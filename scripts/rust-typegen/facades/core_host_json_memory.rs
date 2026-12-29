@@ -25,12 +25,7 @@ pub(super) fn rust_host_memory_records(module: &mut Module) {
         ],
         "../../agent/memory/memory.ts",
     );
-    link(
-        module,
-        false,
-        &[Binding::Type("MemoryLimits")],
-        "../../agent/memory/memory-capacity.ts",
-    );
+    link(module, false, &[Binding::Type("MemoryBinding")], "./session-memory.ts");
     link(
         module,
         false,
@@ -49,7 +44,7 @@ pub(super) fn rust_host_memory_records(module: &mut Module) {
         "createMemoryRecords",
         FunctionKind::Sync,
         Signature::new(
-            vec![Parameter::required("limits", named("MemoryLimits"))],
+            vec![Parameter::required("limits", named("MemoryBinding"))],
             named("MemoryRecords"),
         ),
         vec![],

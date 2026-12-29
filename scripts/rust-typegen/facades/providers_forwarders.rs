@@ -562,112 +562,26 @@ pub(super) fn a2a_server_types(module: &mut Module) {
 }
 
 pub(super) fn composition_agent_definition(module: &mut Module) {
-    header(
+    link(
         module,
-        &[],
-        &[
-            (
-                &["bindCodeMode", "captureAgentCodeMode"],
-                "../../agent/tool/code-mode.ts",
-            ),
-            (&["defineAgent"], "../../agent/define/definition.ts"),
-            (&["ReasoningEffortId"], "../../primitives/brand.ts"),
-            (
-                &["compositionOptions"],
-                "../../internal/rust-host/composition-values.ts",
-            ),
-            (
-                &["requireCompositionRuntime"],
-                "../../internal/rust-host/composition.ts",
-            ),
-            (&["objectValue", "ownData"], "../common/data.ts"),
-            (
-                &["captureModelTarget", "resolveAgentModel"],
-                "../provider/model-selection.ts",
-            ),
-            (&["captureToolDefinitions"], "../../agent/tool/capture.ts"),
-            (&["captureToolSources"], "../tool-source/definition.ts"),
-            (&["captureNativeTools", "captureToolChoice"], "./native-tools.ts"),
-            (&["captureMemoryBinding"], "../memory/definition.ts"),
-            (&["captureRuntimeSkillSources"], "../skill-provider/definition.ts"),
-            (
-                &["captureLifecycleHookOptions", "captureRuntimeContextSections"],
-                "./policy.ts",
-            ),
-            (&["assertAgentIdentitySnapshot"], "../identity/agent.ts"),
-        ],
-        &[
-            (&["ExperimentalCodeModeProvider"], "../../agent/tool/code-mode.ts"),
-            (&["DefinedAgent"], "../../agent/define/definition.ts"),
-        ],
+        false,
+        &[Type("DefinedAgent")],
+        "../../agent/define/definition.ts",
     );
+    link(module, false, &[Type("ReasoningEffortId")], "../../primitives/brand.ts");
+    link(module, false, &[Type("ModelTarget")], "../provider/types.ts");
+    link(module, false, &[Type("RuntimeAgentDefinitionInput")], "./types.ts");
     let parts = parts(module, crate::contracts::composition::agent::definition::emit);
-    place(module, &parts, &[2, 3, 4, 5]);
-    hook_factory(
+    place(module, &parts, &[3, 4, 5]);
+    link(
         module,
+        true,
         &[
-            "compositionOptions",
-            "captureModelTarget",
-            "captureLifecycleHookOptions",
-            "resolveAgentModel",
-            "ReasoningEffortId",
-            "captureToolDefinitions",
-            "captureToolSources",
-            "captureNativeTools",
-            "captureToolChoice",
-            "captureMemoryBinding",
-            "captureRuntimeSkillSources",
-            "captureRuntimeContextSections",
-            "captureAgentCodeMode",
-            "bindCodeMode",
-            "defineAgent",
-            "assertAgentIdentitySnapshot",
-            "objectValue",
-            "ownData",
+            Value("defineRuntimeAgentDefinition"),
+            Value("cloneRuntimeAgentDefinition"),
+            Value("bindRuntimeAgentDefinition"),
         ],
-    );
-    surfaces(
-        module,
-        vec![
-            Surface::new(
-                "defineRuntimeAgentDefinition",
-                &[("input", "RuntimeAgentDefinitionInput")],
-                "RuntimeAgentDefinition",
-                "agentAuthor",
-            )
-            .bridge("requireCompositionRuntime", "coreJsGlue")
-            .operation("compositionHelpers")
-            .layout(&[Slot::Action, Slot::Packed, Slot::Raw("hooks()")], None),
-            Surface::new(
-                "cloneRuntimeAgentDefinition",
-                &[
-                    ("source", "RuntimeAgentDefinition"),
-                    (
-                        "overrides",
-                        "Partial<Omit<RuntimeAgentDefinitionInput, 'id'>> & { readonly id: string }",
-                    ),
-                ],
-                "RuntimeAgentDefinition",
-                "agentClone",
-            )
-            .bridge("requireCompositionRuntime", "coreJsGlue")
-            .operation("compositionHelpers")
-            .layout(&[Slot::Action, Slot::Packed, Slot::Raw("hooks()")], None),
-            Surface::new(
-                "bindRuntimeAgentDefinition",
-                &[
-                    ("input", "RuntimeAgentBindingInput"),
-                    ("selection", "ProviderSelection"),
-                    ("provider?", "ExperimentalCodeModeProvider"),
-                    ("authoring = false", "boolean"),
-                ],
-                "BoundRuntimeAgentDefinition",
-                "agentBind",
-            )
-            .bridge("requireCompositionRuntime", "coreJsGlue")
-            .operation("compositionHelpers")
-            .layout(&[Slot::Action, Slot::Packed, Slot::Raw("hooks()")], None),
-        ],
+        "./definition-binding.ts",
     );
 }
 
@@ -1118,16 +1032,19 @@ pub(super) fn memory(module: &mut Module) {
         &[],
         &[
             (&["requireRustRuntime"], "../../internal/rust-runtime/index.ts"),
-            (
-                &["admitMemorySnapshot", "createMemoryRecords"],
-                "../../internal/rust-host/memory-records.ts",
-            ),
+            (&["admitMemorySnapshot"], "../../internal/rust-host/memory-records.ts"),
         ],
         &[(&["MemoryRecords"], "../../internal/rust-host/memory-records.ts")],
     );
     let parts = parts(module, crate::contracts::agent::memory::state::emit);
     place(module, &parts, &[1, 2]);
-    hooks(module, &["createMemoryRecords", "admitMemorySnapshot"]);
+    link(
+        module,
+        false,
+        &[Value("initializeMemory"), Value("memoryConfiguration")],
+        "../../internal/rust-host/session-memory.ts",
+    );
+    hooks(module, &["admitMemorySnapshot"]);
     const LIMITS: (&str, &str) = (
         "limits = {}",
         "Partial<Pick<AgentMemoryConfig, 'maxItems' | 'maxItemChars' | 'maxStoredChars'>>",
@@ -1138,11 +1055,11 @@ pub(super) fn memory(module: &mut Module) {
     surfaces(
         module,
         vec![
-            records("constructor", &[SEED, LIMITS], "void", "construct")
-                .layout(
-                    &[Slot::Action, Slot::Raw("this"), Slot::Raw("[seed, limits, hooks]")],
-                    None,
-                )
+            Surface::new("constructor", &[SEED, LIMITS], "void", "")
+                .bridge("", "initializeMemory")
+                .operation("")
+                .layout(&[Slot::Raw("this"), Slot::Params], None)
+                .flat()
                 .constructor(),
             records(
                 "static fromSnapshot",
@@ -1192,13 +1109,16 @@ pub(super) fn memory(module: &mut Module) {
     surfaces(
         module,
         vec![
-            records(
+            Surface::new(
                 "resolveMemoryConfig",
                 &[("input", "AgentMemoryConfigInput | undefined")],
                 "AgentMemoryConfig",
-                "config",
+                "",
             )
-            .layout(&[Slot::Action, Slot::Params], None),
+            .bridge("", "memoryConfiguration")
+            .operation("")
+            .layout(&[Slot::Params], None)
+            .flat(),
         ],
     );
 }

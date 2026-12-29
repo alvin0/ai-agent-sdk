@@ -5,8 +5,8 @@ use crate::render::{Declaration, Item, Member, MemberFormat};
 pub(super) fn emit(module: &mut Module) {
     ts_link!(module, type_only [[CallConfig], [ModelToolSchema]] from "../../contract/index.ts");
     ts_link!(module, mixed [
-        [createCompactionHost], [type CompactionHost]
-    ] from "../../internal/rust-host/compaction-host.ts");
+        [compactionHost], [type CompactionHost]
+    ] from "../../internal/rust-host/session-compactor-host.ts");
     ts_link!(module, type_only [[Message]] from "../../message/index.ts");
     ts_link!(module, type_only [[ModelRegistry]] from "../../runtime/index.ts");
     ts_link!(module, type_only [[TokenUsage]] from "../../stream/index.ts");
@@ -228,7 +228,7 @@ pub(super) fn emit(module: &mut Module) {
         fields: vec![],
         binding: "host",
         binding_type: named("CompactionHost"),
-        factory: Factory::FunctionWithOwnedParameter("createCompactionHost", "input"),
+        factory: Factory::FunctionWithOwnedParameter("compactionHost", "input"),
         initializer: vec![Parameter::required("input", named("ContextCompactorOptions"))],
         restore: None,
         delegates: vec![

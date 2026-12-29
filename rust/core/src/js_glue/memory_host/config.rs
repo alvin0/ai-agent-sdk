@@ -99,14 +99,6 @@ fn capture<J: Js>(js: J, current: &J::Value) -> JsResult<J> {
     freeze(js, item)
 }
 
-pub(super) fn seed_records<J: Js>(js: J, owner: &J::Value, seeds: &J::Value) -> JsResult<J> {
-    iterable::for_each(js, seeds, |seed| {
-        js.call_static(owner, "remember", &[seed])?;
-        Ok(())
-    })?;
-    Ok(js.undefined())
-}
-
 fn policy<J: Js>(
     js: J,
     name: &str,

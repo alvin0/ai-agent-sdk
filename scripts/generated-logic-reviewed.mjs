@@ -146,7 +146,6 @@ const GROUPS = [
     "packages/core/src/agent/team/team-mailbox.ts": "4499300b7e40",
     "packages/core/src/agent/team/team-observation.ts": "8ca6ce41d075",
     "packages/core/src/capability/common/data.ts": "7ffdf6d9c9d3",
-    "packages/core/src/composition/agent/definition.ts": "4499300b7e40",
     "packages/core/src/composition/embedding/observation-host.ts": "469c20ac4bf8",
     "packages/core/src/composition/runtime/owner.ts": "b365c2c37a56",
     "packages/core/src/contract/retry-policy.ts": "2f99263e0342",

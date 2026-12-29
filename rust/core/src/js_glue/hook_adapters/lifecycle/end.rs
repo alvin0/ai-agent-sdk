@@ -8,13 +8,6 @@ use crate::js_glue::{callback::bind_callback, promise::promise};
 impl<J: Js> Session<J> {
     pub(super) fn end(&self, reason: J::Value, scope: J::Value) -> JsResult<J> {
         let js = self.hooks.js;
-        // Without a registry no scope could enqueue work or establish an identity.
-        if js.is_undefined(&self.get("registry")?) && js.is_undefined(&self.get("identity")?) {
-            if js.text(&reason).as_deref() == Some("close") {
-                self.set("closed", js.boolean(true))?;
-            }
-            return js.call_static(&js.global_value("Promise")?, "resolve", &[self.get("ending")?]);
-        }
         let host = self.clone();
         promise(js, |job| async move {
             let state = js.record_static(&[("reason", reason.clone()), ("scope", scope)])?;

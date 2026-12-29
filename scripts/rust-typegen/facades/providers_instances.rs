@@ -66,16 +66,7 @@ pub(super) fn hook_session(module: &mut Module) {
         "../../internal/rust-host/agent-hook-registry.ts",
     );
     let lifecycle = "../../internal/rust-host/agent-hook-lifecycle.ts";
-    link(
-        module,
-        false,
-        &[
-            Value("createHookSessionHost"),
-            Value("createHookSessionTracker"),
-            Type("HookSessionHost"),
-        ],
-        lifecycle,
-    );
+    link(module, false, &[Value("createHookSessionTracker")], lifecycle);
     link(
         module,
         false,
@@ -89,7 +80,13 @@ pub(super) fn hook_session(module: &mut Module) {
         Value("endStandaloneLifecycle"),
     ];
     link(module, true, &reexports, lifecycle);
-    hook_factory(module, &["createHookSessionHost", "createHookSessionTracker"]);
+    hook_factory(module, &["createHookSessionTracker"]);
+    link(
+        module,
+        false,
+        &[Value("initializeSessionLifecycle"), Type("LifecycleHost")],
+        "../../internal/rust-host/session-lifecycle.ts",
+    );
     verbatim(module, "type ModelBinding = Pick<CallConfig, 'provider' | 'model'>");
     let tracked = |name, params, result| {
         Surface::new(name, params, result, name)
@@ -123,11 +120,19 @@ pub(super) fn hook_session(module: &mut Module) {
             tracked("close", &[], "Promise<PromiseSettledResult<void>[]>"),
         ],
     );
-    let host = |name, params, result| instance(name, params, result, name, "'sessionHost'");
+    let invoke = |name, params, result, action| {
+        Surface::new(name, params, result, action)
+            .bridge("", "this.host.invoke")
+            .operation("")
+            .layout(&[Slot::Action, Slot::Packed], None)
+            .flat()
+            .method()
+    };
+    let host = |name, params, result| invoke(name, params, result, name);
     let fields = [
         "readonly registry: LifecycleRegistry | undefined",
         "scope: LifecycleScope | undefined",
-        "private readonly host: HookSessionHost",
+        "private readonly host: LifecycleHost",
         "source: 'startup' | 'resume'",
     ];
     let scope = &[
@@ -152,14 +157,12 @@ pub(super) fn hook_session(module: &mut Module) {
         "SessionLifecycle",
         &fields,
         vec![
-            instance(
-                "constructor",
-                &[("session", "AgentSession")],
-                "void",
-                "sessionLifecycle",
-                "hooks()",
-            )
-            .constructor(),
+            Surface::new("constructor", &[("session", "AgentSession")], "void", "")
+                .bridge("", "initializeSessionLifecycle")
+                .operation("")
+                .layout(&[Slot::Raw("this"), Slot::Params], None)
+                .flat()
+                .constructor(),
             host("trackIn", &[("lifecycles", "SessionLifecycleTracker")], "void"),
             host("assertOpen", &[], "void"),
             host("createScope", scope, "LifecycleScope | undefined"),
@@ -168,7 +171,7 @@ pub(super) fn hook_session(module: &mut Module) {
             host("inspectStoredPrompts", &[], "Promise<void>"),
             host("skills", &[], "Promise<void>"),
             host("task", task, "Promise<void>"),
-            instance("close", &[], "Promise<void>", "end", "'sessionHost'").extra(&["'close'"]),
+            invoke("close", &[], "Promise<void>", "end").extra(&["'close'"]),
             host("finishRun", finish, "Promise<void>"),
             host("end", end, "Promise<void>"),
         ],

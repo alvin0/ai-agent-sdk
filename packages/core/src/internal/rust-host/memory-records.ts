@@ -5,7 +5,7 @@ import { agentPolicy } from './agent-policy.ts'
 import { requireRustRuntime } from '../rust-runtime/index.ts'
 import type { UserMessage } from '../../message/index.ts'
 import type { AgentMemoryItem, AgentMemorySeed, AgentMemorySnapshot } from '../../agent/memory/memory.ts'
-import type { MemoryLimits } from '../../agent/memory/memory-capacity.ts'
+import type { MemoryBinding } from './session-memory.ts'
 import { memoryConfigPolicy } from '../../agent/memory/memory-config-policy.ts'
 import { renderMemory } from '../../agent/memory/memory-render.ts'
 export interface MemoryRecords {
@@ -19,7 +19,7 @@ export interface MemoryRecords {
   render(maxChars?: number): string;
 }
 
-export function createMemoryRecords(limits: MemoryLimits): MemoryRecords {
+export function createMemoryRecords(limits: MemoryBinding): MemoryRecords {
   return requireRustRuntime().coreJsGlue('memoryRecords', ['create', limits, { agentPolicy, bindHandleMethods, memoryConfigPolicy, renderMemory }]) as MemoryRecords
 }
 export function admitMemorySnapshot(snapshot: AgentMemorySnapshot): void {

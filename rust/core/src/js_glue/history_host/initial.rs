@@ -1,7 +1,7 @@
 //! Keep first appends in the session journal until a richer operation or
 //! reentrant callback requires materialization. The bound method owns all JS
 //! references so that a journal and its owner can be collected together.
-use super::{Js, JsResult, bind_methods, freeze, number};
+use super::{Js, JsResult, bind_methods, number};
 use std::{cell::Cell, rc::Rc};
 
 /// Scalars of the open journal. They hold no JS reference, so Rust owns them.
@@ -18,7 +18,8 @@ struct Initial<J: Js> {
     progress: Rc<Progress>,
 }
 
-fn open<J: Js>(js: J, api: &J::Value, [owner, admission, limits, handle]: [J::Value; 4]) -> JsResult<J> {
+/// Allocate the first journal on mutation, using the already checked limits.
+pub(super) fn open<J: Js>(js: J, api: &J::Value, [owner, admission, limits, handle]: [J::Value; 4]) -> JsResult<J> {
     let progress = Rc::new(Progress {
         seq: Cell::new(number(js, &js.get_static(&admission, "first")?)),
         bytes: Cell::new(0.),
@@ -284,22 +285,4 @@ pub(super) fn take<J: Js>(js: J, record: &J::Value) -> JsResult<J> {
     let initial = js.get_static(record, "initial")?;
     js.set_static(record, "initial", &js.undefined())?;
     Ok(initial)
-}
-
-pub(super) fn admit<J: Js>(js: J, api: &J::Value, args: &J::Value) -> JsResult<J> {
-    let [owner, limits, runtime] = js.read_slots(args, ["2", "3", "4"])?;
-    let slots = js.read_slots(&limits, ["maxEntries", "maxEntryBytes", "maxBytes"])?;
-    let fields = js.call_static(&js.array(&slots)?, "map", &[js.get_static(api, "captureLimit")?])?;
-    let admission = js.get_static(&runtime, "historyAdmission")?;
-    let data = js.invoke(&admission, &runtime, &[js.stringify(fields)?])?;
-    let decoded = js.parse(data)?;
-    let error = js.get_static(&decoded, "error")?;
-    if js.truthy(&error) {
-        return Err(js.throw(js.call_static(api, "hostError", &[error])?));
-    }
-    let resolved = freeze(js, js.get_static(&decoded, "limits")?)?;
-    let record = js.record_static(&[("limits", resolved.clone())])?;
-    js.call_static(&js.get_static(api, "histories")?, "set", &[owner.clone(), record])?;
-    let handle = js.get_static(&runtime, "RunHistoryHandle")?;
-    open(js, api, [owner, decoded, resolved, handle])
 }

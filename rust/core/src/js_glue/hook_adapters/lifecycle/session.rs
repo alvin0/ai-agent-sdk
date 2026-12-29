@@ -10,17 +10,11 @@ pub(super) struct Session<J: Js> {
 
 pub(super) fn create<J: Js>(hooks: Hooks<J>, owner: J::Value, session: J::Value) -> JsResult<J> {
     let js = hooks.js;
-    js.set_static(&owner, "source", &js.string("startup"))?;
     let inbox = hooks.api("lifecycleInbox", &[])?;
     let reference = crate::js_glue::engine_handles::session_reference(js, &session)?;
     let config = js.get_static(&js.get_static(&session, "options")?, "lifecycleHooks")?;
-    let registry = if js.is_undefined(&config) {
-        js.undefined()
-    } else {
-        let registry = js.construct(&js.get_static(&hooks.api, "LifecycleRegistry")?, &[config])?;
-        hooks.map("owners", "set", &[session, owner.clone()])?;
-        registry
-    };
+    let registry = js.construct(&js.get_static(&hooks.api, "LifecycleRegistry")?, &[config])?;
+    hooks.map("owners", "set", &[session, owner.clone()])?;
     let state = js.record_static(&[
         ("inbox", inbox),
         ("owner", owner),
@@ -86,9 +80,6 @@ impl<J: Js> Session<J> {
 
     fn create_scope(&self, signal: J::Value, emit: J::Value, accounting: J::Value) -> JsResult<J> {
         let js = self.hooks.js;
-        if js.is_undefined(&self.get("registry")?) {
-            return Ok(js.undefined());
-        }
         let session = self.deref()?;
         let holder = js.object()?;
         let output = holder.clone();
@@ -96,7 +87,7 @@ impl<J: Js> Session<J> {
         self.hooks.policy("hookLifecycleScope", js.null(), move |step, peer| {
             let step = js.text(&step).unwrap_or_default();
             Ok(match step.as_str() {
-                "available" => js.boolean(!js.is_undefined(&host.get("registry")?) && !js.is_undefined(&session)),
+                "available" => js.boolean(!js.is_undefined(&session)),
                 "role" => js.opt_get_static(&js.get_static(&js.get_static(&session, "options")?, "team")?, "role")?,
                 _ => {
                     let identity = identity(js, &session, &accounting, js.truthy(&peer))?;

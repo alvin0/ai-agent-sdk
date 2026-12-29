@@ -14,7 +14,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let extra = js.get_static(args, "3")?;
     match action.as_str() {
         "sessionTracker" => js.call_static(&extra, "createHookSessionTracker", &[]),
-        "sessionLifecycle" => session_lifecycle(js, &instance, params, &extra),
         "stagingInit" => staging::init(js, &instance, params, &extra),
         "stagingStage" => staging::stage(js, &instance, params, &extra),
         "lifecycleRegistry" => lifecycle::registry(js, &instance, params, &extra),
@@ -30,13 +29,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "property" | "assign" => member(js, (action.as_str(), &instance), params, &extra),
         method => {
             let field = js.text(&extra).unwrap_or_default();
-            if field == "sessionHost" {
-                return js.call_static(
-                    &js.get_static(&instance, "host")?,
-                    "invoke",
-                    &[js.string(method), js.array(&params)?],
-                );
-            }
             let target = if field.is_empty() {
                 instance
             } else {
@@ -45,22 +37,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             js.call(&target, method, &params)
         }
     }
-}
-
-/// `SessionLifecycle`: `registry`, `scope`, `host` and `source` exist before the host is made.
-fn session_lifecycle<J: Js>(js: J, instance: &J::Value, params: Vec<J::Value>, hooks: &J::Value) -> JsResult<J> {
-    for field in ["registry", "scope", "host", "source"] {
-        js.set(instance, field, &js.undefined())?;
-    }
-    let session = params.into_iter().next().unwrap_or_else(|| js.undefined());
-    let host = js.call_static(hooks, "createHookSessionHost", &[instance.clone(), session])?;
-    js.set_static(instance, "host", &host)?;
-    js.set_static(
-        instance,
-        "registry",
-        &js.get_static(&js.get_static(instance, "host")?, "registry")?,
-    )?;
-    Ok(js.undefined())
 }
 
 /// `ManagedSynthesisGuard`: `guard` exists before `limit`; the runtime guard is made last.

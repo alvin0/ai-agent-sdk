@@ -137,7 +137,64 @@ pub(in crate::composition) fn clone(host: &mut PolicyEffect<'_>) -> PolicyResult
     Ok(json!(options.capture("define", merged, 1)?))
 }
 
+const DEFAULT_EFFORT: &str = "medium";
+const EFFORT: &str = "Runtime agent effort must be a string";
+const LEGACY: &[&str] = &[
+    "id",
+    "name",
+    "description",
+    "maxTokens",
+    "contextWindow",
+    "inputModalities",
+    "instructions",
+    "mode",
+    "tools",
+    "nativeTools",
+    "skills",
+    "toolChoice",
+    "contextSections",
+    "outputFormat",
+    "compaction",
+    "maxTurns",
+    "maxToolCalls",
+    "commentary",
+    "providerOptions",
+];
+
+fn packet(input: &Value, values: &Value) -> PolicyResult {
+    let fields = values.as_object().ok_or_else(|| invalid(UNKNOWN))?;
+    if fields.keys().any(|key| !KEYS.contains(&key.as_str())) {
+        return Err(invalid(UNKNOWN));
+    }
+    for &key in KEYS {
+        if fields.get(key).and_then(|field| field.get("failed")) == Some(&Value::Bool(true)) {
+            return Ok(json!({"failure": key}));
+        }
+    }
+    let present = |key: &str| fields.get(key).is_some_and(|field| !field.is_null());
+    let effort =
+        present("effort") && fields.get("effort").and_then(|field| field.get("kind")) != Some(&json!("string"));
+    let legacy: Vec<_> = LEGACY.iter().filter(|key| present(key)).collect();
+    let identity = ["tools", "nativeTools", "skills", "allowedSkillIds"]
+        .into_iter()
+        .any(present);
+    let bind = input.get("context") != Some(&Value::Bool(true))
+        && (input.get("provider") == Some(&Value::Bool(true)) || present("experimentalCodeMode"));
+    Ok(json!({
+        "identity": identity,
+        "sources": present("toolSources"),
+        "native": present("nativeTools"),
+        "legacy": legacy,
+        "bind": bind,
+        "effortError": effort.then_some(EFFORT),
+        "defaultEffort": DEFAULT_EFFORT,
+    }))
+}
+
 pub(in crate::composition) fn bind(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
+    if let Some(fields) = input.get("fields") {
+        return packet(input, fields);
+    }
     let mut options = Options { host };
     options.keys(1, KEYS, UNKNOWN)?;
     let mut raw = options.project(1, KEYS)?;
@@ -145,7 +202,7 @@ pub(in crate::composition) fn bind(input: &Value, host: &mut PolicyEffect<'_>) -
     let target = options.capture("model", model, 1)?;
     let effort = slot(&raw, "effort");
     if effort != 0 && options.kind(effort)? != "string" {
-        return Err(invalid("Runtime agent effort must be a string"));
+        return Err(invalid(EFFORT));
     }
     let effort = capture_optional(&mut options, "effort", effort)?;
     let captures = capture_binding(&mut options, &mut raw)?;
@@ -213,27 +270,7 @@ fn capture_binding(options: &mut Options<'_, '_>, raw: &mut Fields) -> Result<(u
 
 fn legacy(options: &mut Options<'_, '_>, raw: &Fields, [target, effort, code]: [u64; 3]) -> Result<u64, Value> {
     let mut fields = Fields::new();
-    for key in [
-        "id",
-        "name",
-        "description",
-        "maxTokens",
-        "contextWindow",
-        "inputModalities",
-        "instructions",
-        "mode",
-        "tools",
-        "nativeTools",
-        "skills",
-        "toolChoice",
-        "contextSections",
-        "outputFormat",
-        "compaction",
-        "maxTurns",
-        "maxToolCalls",
-        "commentary",
-        "providerOptions",
-    ] {
+    for &key in LEGACY {
         insert(&mut fields, key, slot(raw, key));
     }
     insert(&mut fields, "experimentalCodeMode", code);
@@ -242,7 +279,7 @@ fn legacy(options: &mut Options<'_, '_>, raw: &Fields, [target, effort, code]: [
         insert(&mut fields, key, options.read(target, field, true)?);
     }
     let effort = if effort == 0 {
-        options.slot("literal", json!("medium"))?
+        options.slot("literal", json!(DEFAULT_EFFORT))?
     } else {
         effort
     };

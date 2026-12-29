@@ -27,24 +27,9 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "seed" => seed_field(js, &value, &js.text(&api).unwrap_or_default()),
         "admit" => admit(js, &api, &value),
         "create" => create(js, value, api),
-        "construct" => construct(js, &value, &api),
         "fromSnapshot" => from_snapshot(js, &value, &api),
         _ => Err(js.error("TypeError", "Unknown memory record operation")),
     }
-}
-
-/// `new AgentMemory(seed, limits)`: bounded records on the owner, then the seed in order.
-fn construct<J: Js>(js: J, owner: &J::Value, args: &J::Value) -> JsResult<J> {
-    let [seed, limits, hooks] = [
-        js.get_static(args, "0")?,
-        js.get_static(args, "1")?,
-        js.get_static(args, "2")?,
-    ];
-    let limits = config::limits(js, &limits)?;
-    let binding = js.record_static(&[("limits", limits), ("owner", owner.clone())])?;
-    let records = js.call_static(&hooks, "createMemoryRecords", &[binding])?;
-    js.set_static(owner, "records", &records)?;
-    config::seed_records(js, owner, &seed)
 }
 
 /// `AgentMemory.fromSnapshot(snapshot, limits)`: admit the snapshot, then restore it into empty memory.

@@ -6,10 +6,11 @@ import type { RunAccountingPort } from '../accounting/contracts.ts'
 import type { AgentSession } from '../define/session.ts'
 import type { CollaborationTask } from '../../contract/collaboration-types.ts'
 import type { HookMessageEvent, LifecycleRegistry, LifecycleScope } from '../../internal/rust-host/agent-hook-registry.ts'
-import { createHookSessionHost, createHookSessionTracker, type HookSessionHost } from '../../internal/rust-host/agent-hook-lifecycle.ts'
+import { createHookSessionTracker } from '../../internal/rust-host/agent-hook-lifecycle.ts'
 import { requireRustRuntime } from '../../internal/rust-runtime/index.ts'
 export { sessionLifecycle, managedLifecycleOptions, beginStandaloneLifecycle, endStandaloneLifecycle } from '../../internal/rust-host/agent-hook-lifecycle.ts'
-const hooks = () => ({ createHookSessionHost, createHookSessionTracker })
+const hooks = () => ({ createHookSessionTracker })
+import { initializeSessionLifecycle, type LifecycleHost } from '../../internal/rust-host/session-lifecycle.ts'
 type ModelBinding = Pick<CallConfig, 'provider' | 'model'>
 /** Tracks started lifecycles through their owning sessions. */
 export class SessionLifecycleTracker {
@@ -30,43 +31,43 @@ export class SessionLifecycleTracker {
 export class SessionLifecycle {
   declare readonly registry: LifecycleRegistry | undefined
   declare scope: LifecycleScope | undefined
-  declare private readonly host: HookSessionHost
+  declare private readonly host: LifecycleHost
   declare source: 'startup' | 'resume'
   constructor(session: AgentSession) {
-    requireRustRuntime().coreJsGlue('instanceGlue', ['sessionLifecycle', this, [session], hooks()])
+    initializeSessionLifecycle(this, session)
   }
   trackIn(lifecycles: SessionLifecycleTracker): void {
-    requireRustRuntime().coreJsGlue('instanceGlue', ['trackIn', this, [lifecycles], 'sessionHost'])
+    this.host.invoke('trackIn', [lifecycles])
   }
   assertOpen(): void {
-    requireRustRuntime().coreJsGlue('instanceGlue', ['assertOpen', this, [], 'sessionHost'])
+    this.host.invoke('assertOpen', [])
   }
   createScope(signal: AbortSignal, emit?: (event: HookMessageEvent) => void, accounting?: RunAccountingPort): LifecycleScope | undefined {
-    return requireRustRuntime().coreJsGlue('instanceGlue', ['createScope', this, [signal, emit, accounting], 'sessionHost']) as LifecycleScope | undefined
+    return this.host.invoke('createScope', [signal, emit, accounting]) as LifecycleScope | undefined
   }
   begin(binding: ModelBinding, task?: string, initialModel?: ModelBinding): Promise<void> {
-    return requireRustRuntime().coreJsGlue('instanceGlue', ['begin', this, [binding, task, initialModel], 'sessionHost']) as Promise<void>
+    return this.host.invoke('begin', [binding, task, initialModel]) as Promise<void>
   }
   prompt(message: UserMessage): Promise<UserMessage> {
-    return requireRustRuntime().coreJsGlue('instanceGlue', ['prompt', this, [message], 'sessionHost']) as Promise<UserMessage>
+    return this.host.invoke('prompt', [message]) as Promise<UserMessage>
   }
   inspectStoredPrompts(): Promise<void> {
-    return requireRustRuntime().coreJsGlue('instanceGlue', ['inspectStoredPrompts', this, [], 'sessionHost']) as Promise<void>
+    return this.host.invoke('inspectStoredPrompts', []) as Promise<void>
   }
   skills(): Promise<void> {
-    return requireRustRuntime().coreJsGlue('instanceGlue', ['skills', this, [], 'sessionHost']) as Promise<void>
+    return this.host.invoke('skills', []) as Promise<void>
   }
   task(action: string, task: CollaborationTask, signal: AbortSignal): Promise<void> {
-    return requireRustRuntime().coreJsGlue('instanceGlue', ['task', this, [action, task, signal], 'sessionHost']) as Promise<void>
+    return this.host.invoke('task', [action, task, signal]) as Promise<void>
   }
   /** End the lifecycle during owner shutdown. */
   close(): Promise<void> {
-    return requireRustRuntime().coreJsGlue('instanceGlue', ['end', this, ['close'], 'sessionHost']) as Promise<void>
+    return this.host.invoke('end', ['close']) as Promise<void>
   }
   finishRun(threw: boolean, failed: boolean, oneShot: boolean): Promise<void> {
-    return requireRustRuntime().coreJsGlue('instanceGlue', ['finishRun', this, [threw, failed, oneShot], 'sessionHost']) as Promise<void>
+    return this.host.invoke('finishRun', [threw, failed, oneShot]) as Promise<void>
   }
   end(reason: 'close' | 'reset' | 'error', scope?: LifecycleScope): Promise<void> {
-    return requireRustRuntime().coreJsGlue('instanceGlue', ['end', this, [reason, scope], 'sessionHost']) as Promise<void>
+    return this.host.invoke('end', [reason, scope]) as Promise<void>
   }
 }

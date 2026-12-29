@@ -2,7 +2,6 @@
 //! method capture, embedding plugin capture, and memory store and tool source definitions.
 //! Host values, module state and effects arrive through `hooks`.
 
-mod agent_definition;
 mod batch;
 mod definitions;
 mod delivery;
@@ -40,9 +39,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "providerTopology" => model::topology(js, &hooks, &at("0")?),
         "nativeToolEvent" => native_event::native_tool_event(js, &hooks, at("0")?, at("1")?),
         "agentIdentity" => identity::assert_snapshot(js, &hooks, at("0")?),
-        "agentAuthor" => agent_definition::author(js, &hooks, at("0")?),
-        "agentClone" => agent_definition::clone(js, &hooks, at("0")?, at("1")?),
-        "agentBind" => agent_definition::bind(js, &hooks, [at("0")?, at("1")?, at("2")?, at("3")?]),
         "runtimeStartup" => startup::activate(js, &hooks, [at("0")?, at("1")?, at("2")?]),
         "finalReport" => delivery::final_report(js, &hooks, [at("0")?, at("1")?, at("2")?, at("3")?]),
         "deliveryAck" => delivery::delivery_ack(js, &hooks, at("0")?, at("1")?),
