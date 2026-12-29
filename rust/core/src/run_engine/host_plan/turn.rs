@@ -6,6 +6,8 @@ use serde::Serialize;
 pub struct Opening {
     until: &'static str,
     turns: u32,
+    /// A following item already handed to the adapter is progress during these reads.
+    together: &'static [&'static str],
     #[serde(skip_serializing_if = "Option::is_none")]
     initial: Option<u32>,
 }
@@ -44,6 +46,7 @@ impl From<u32> for Delivery {
         let opening = inline.then_some(Opening {
             until: boundary,
             turns: 20,
+            together: &["block-end", "finish"],
             initial: (!exact).then_some(2),
         });
         Self {

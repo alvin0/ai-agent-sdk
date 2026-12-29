@@ -122,16 +122,17 @@ function runFacts({ direct, record, request, signal }: OpenRun) {
   return facts.reduce((bits, fact, index) => bits | Number(fact) << index, 0)
 }
 
-type ReadBoundary = { until?: string; initial?: number }
+type ReadBoundary = { until?: string; initial?: number; together?: readonly string[] }
 function reads(batch: { size: number; ahead: string; index: number }, boundary?: string | ReadBoundary) {
   const ahead = batch.ahead.split(" ")
-  if (typeof boundary !== "object" || !boundary.until) return { size: batch.size, index: batch.index, ahead }
+  if (typeof boundary !== "object") return { size: batch.size, index: batch.index, ahead }
+  if (!boundary.until) return { size: batch.size, index: batch.index, ahead, together: boundary.together }
   const until = boundary.until
   const delayed = [...ahead, until]
   let opening = true
   let first = false
   return {
-    size: batch.size, index: batch.index,
+    size: batch.size, index: batch.index, together: boundary.together,
     get initial() {
       first = opening
       opening = false

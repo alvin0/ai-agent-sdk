@@ -77,7 +77,7 @@ function settings(definition: AgentDefinition, options: AgentSessionOptions) {
 }
 
 function prepare(host: Receiver, source: AgentDefinition, input: AgentSessionOptions): Setup {
-  const { options, plan } = captureSessionEntry<Construction>(input, view => settings(source, view))
+  const { options, plan } = captureSessionEntry<Construction>(input, source, view => settings(source, view))
   const definition = plan.mode ? { ...source, mode: plan.mode } : source
   const { owner } = host
   Object.assign(owner, { definition, runtimeLimits: options.runtimeLimits ?? Object.freeze({}) })

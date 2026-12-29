@@ -1,6 +1,7 @@
 //! Turn receipts carry a numeric command, the first effect ordinal out
 //! of band. Additional replies retain their own ordinals.
 //! Only data supplied by the host goes through the JSON codec.
+mod inline;
 mod refusal;
 
 use super::{AbortStep, JsonSession, ModelTiming, Resume, Stamp, commands::AccountingStop, decode};
@@ -81,7 +82,13 @@ impl super::Active {
 
 impl JsonSession {
     fn accept_turn(&mut self, id: EffectId, data: &str) -> Result<String, WireFault> {
-        let (receipt, waiting) = self.turn_input(id, data)?;
+        let (receipt, waiting) = if self.terminal_only.is_some() && data.starts_with('{') {
+            serde_json::from_str::<inline::Inline>(data)
+                .map_err(WireFault::Input)?
+                .receipt(id)?
+        } else {
+            self.turn_input(id, data)?
+        };
         self.accept_resume(receipt, waiting, false)
     }
 

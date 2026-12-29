@@ -120,8 +120,8 @@ function captured(chunks: StreamChunk[] | BodyChunks): chunks is StreamChunk[] {
 }
 
 function singleRead(input: SessionResume) {
-  const { stamp, replies } = input
-  if (!(stamp instanceof ReadStamp) || !plainReceipt(input)) return
+  const { replies } = input
+  if (!plainReceipt(input)) return
   const row = replies[0]!
   if (row.kind !== "model" || row.eof || row.wait?.lastReadAt === undefined) return
   const { chunks, wait } = row
@@ -129,6 +129,23 @@ function singleRead(input: SessionResume) {
   const chunk = textPacket(chunks[0]!)
   if (!chunk) return
   return { chunk, wait, id: row.id }
+}
+
+// Direct turns publish through the iterator. Acknowledgement includes the
+// clock even when there is no background work or catalog change to report.
+export function inlineReceipt(input: SessionResume) {
+  const { replies, stamp } = input
+  if (stamp.work || replies.length !== 1) return
+  const first = replies[0]!
+  if (first.kind === "listened" && Object.keys(input).every(key =>
+    key === "stamp" || key === "replies" || Reflect.get(input, key) === undefined)) {
+    return { id: first.id, data: JSON.stringify({ listen: [stamp.at, stamp.monotonicMs] }) }
+  }
+  const read = singleRead(input)
+  if (!read || read.wait.wakeAt !== undefined) return
+  const { id, chunk, wait } = read
+  return { id, data: JSON.stringify({ delta: [chunk.index, chunk.text, wait.callStartedAt, wait.openedAt,
+    wait.lastReadAt, stamp.at, stamp.monotonicMs] }) }
 }
 
 export function sessionReads(engine: EngineSession, events: RunEventsHandle | undefined,
@@ -143,7 +160,7 @@ export function sessionReads(engine: EngineSession, events: RunEventsHandle | un
     resume(input) {
       const reply = input.replies[0]
       if (reply?.kind === "model" && reply.ready !== undefined) return decode(reply.ready)
-      const lone = singleRead(input)
+      const lone = input.stamp instanceof ReadStamp ? singleRead(input) : undefined
       if (!lone || !waiting()) return full(input)
       const { callStartedAt, openedAt, lastReadAt } = lone.wait
       const times = [lone.id, callStartedAt, openedAt, lastReadAt!]

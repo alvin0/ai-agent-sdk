@@ -105,6 +105,7 @@ interface Decision {
 interface Grant extends Pick<Decision, "handoff" | "project" | "finished"> {
   count: number
   reading?: boolean
+  whileReading?: EventHandoff
   finish?: false
 }
 interface Stop {
@@ -135,7 +136,10 @@ function project(turn: Turn, events: AgentRunEvent[], plan: Decision | Grant) {
     if (conversationId !== undefined) Object.assign(event, { conversationId })
     events[index] = event
   }
-  return turn.inline ? events.map(event => deepFreeze(event)) : freezePacket(events)
+  // Ordinary publications come directly from JSON. Only projected hooks can
+  // hold references supplied by the caller. The delivery array stays private.
+  if (turn.inline && plan.project.length) return events.map(event => deepFreeze(event))
+  return freezePacket(events)
 }
 
 function deaf(plan: Stop, cause: Error) {
@@ -159,6 +163,11 @@ async function interrupt(turn: Turn, session: SessionRunPort, plan: Stop) {
   if (!settled || meta.teardownExpired) throw deaf(plan, cause)
 }
 
+function handoffGrant(grant: Grant, reading: boolean) {
+  if (reading && grant.whileReading !== undefined) grant.handoff = grant.whileReading
+  return grant
+}
+
 function reader(turn: Turn, failures: unknown[]) {
   const { effects, host, inline, controller, lifecycle, engine } = turn
   const sink = Boolean(host.sink)
@@ -173,7 +182,7 @@ function reader(turn: Turn, failures: unknown[]) {
     // An earlier queued event can be prepended to this publication.
     if (grant && grant.count === packet.events?.length) {
       reading = grant.reading ?? reading
-      return grant
+      return handoffGrant(grant, reading)
     }
     const plan = sessionBinding<Decision>({ pull: { inline, sink, reading,
       events: packet.events?.map(e => e.type) ?? [],

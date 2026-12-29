@@ -87,14 +87,29 @@ function normalized(options: AgentSessionOptions, plan: OptionPlan<unknown>): Ag
   return Object.freeze({ ...options, ...patch })
 }
 
-export function captureSessionEntry<T>(input: AgentSessionOptions, create?: (view: AgentSessionOptions) => object) {
+// Cache one successful decision per definition. The key is the complete serialized
+// fact packet. The option view, handles, memory, catalog and limits belong to the new owner.
+const creation = new WeakMap<object, { packet: string; plan: OptionPlan<unknown> }>()
+
+function construction<T>(source: object, packet: string) {
+  const prior = creation.get(source)
+  if (prior?.packet === packet) return prior.plan as OptionPlan<T>
+  const plan = admission<T>(packet)
+  creation.set(source, { packet, plan })
+  return plan
+}
+
+export function captureSessionEntry<T>(input: AgentSessionOptions, source?: object,
+  create?: (view: AgentSessionOptions) => object) {
   const definition = constructingWorkers.get(input)
-  const { packet, value } = entrySnapshot(input, (view: AgentSessionOptions) => {
+  const snapshot = entrySnapshot(input, (view: AgentSessionOptions) => {
     const worker = definition && profileFacts(definition, view)
     if (create) return { create: { options: create(view), worker } }
     return worker ? { worker } : "options"
-  }, entryLayout)
-  const plan = admission<T>(packet)
+  }, entryLayout, undefined, source !== undefined && !definition)
+  const { packet, value } = snapshot
+  const plan = source && "reusable" in snapshot && snapshot.reusable
+    ? construction<T>(source, packet) : admission<T>(packet)
   const options = normalized(value, plan)
   sessionInputs(options, plan.supported)
   if (plan.profile) workerProfiles.set(options, plan.profile)

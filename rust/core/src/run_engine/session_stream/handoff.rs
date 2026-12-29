@@ -1,6 +1,5 @@
 //! Plan a direct reader's next reaction while its typed frames are available.
-//! A queued prefix, a terminal decision, or a delta that depends on the preceding
-//! read uses the same transition on the complete batch at acknowledgement.
+//! A queued prefix or a terminal decision uses the complete batch at acknowledgement.
 use super::{Event, Frame, Span, spans::ToolFrame};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -11,6 +10,8 @@ pub(in crate::run_engine) struct Grant {
     #[serde(skip_serializing_if = "Option::is_none")]
     reading: Option<bool>,
     handoff: Value,
+    #[serde(rename = "whileReading", skip_serializing_if = "Option::is_none")]
+    while_reading: Option<Value>,
     project: Vec<usize>,
     finished: bool,
 }
@@ -38,6 +39,7 @@ impl Grant {
     }
 
     fn push(&mut self, event: &str) {
+        self.while_reading = None;
         self.handoff = match event {
             "step-start" => {
                 self.reading = Some(true);
@@ -46,7 +48,10 @@ impl Grant {
             "text-delta" => match self.reading {
                 Some(true) => json!(10),
                 Some(false) => Value::Bool(true),
-                None => Value::Null,
+                None => {
+                    self.while_reading = Some(json!(10));
+                    Value::Bool(true)
+                }
             },
             "assistant-message" | "span-end" => Value::Bool(true),
             "tool-call" => json!(crate::run_engine::abort_moment::AGENT_CALL),

@@ -1,8 +1,9 @@
 //! A byte reply can satisfy one granted model read. The ordinary run owns
 //! validation, byte charges, deadlines, draft changes and publication.
+use super::inline::text_chunk;
 use super::{Completion, Fault, JsonSession, WireFault, engine, read};
 use crate::{
-    model::{KnownStreamChunk, StreamChunk},
+    model::StreamChunk,
     provider_http::{Feed, stream::Packet},
 };
 use serde_json::Value;
@@ -28,17 +29,6 @@ fn body_chunk(mut chunk: Value) -> Result<(StreamChunk, usize), WireFault> {
         engine::turn::decode_chunk(&raw),
         crate::js_json_utf16::decode(raw).len(),
     ))
-}
-
-fn text_chunk(index: u32, text: String) -> Result<(StreamChunk, usize), WireFault> {
-    let fixed = r#"{"type":"text-delta","index":0,"text":""}"#.len() - 3;
-    let size = fixed + index.to_string().len() + engine::session_stream::string_bytes(&text)?;
-    let value = KnownStreamChunk::TextDelta {
-        index,
-        text,
-        extra: Default::default(),
-    };
-    Ok((StreamChunk::Known(value), size))
 }
 
 impl JsonSession {

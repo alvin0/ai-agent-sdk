@@ -19,7 +19,8 @@ type Pull = {
 type Read = IteratorResult<StreamChunk> | string
 
 type Window =
-  | { size: number; initial?: number | undefined; until?: string | undefined; ahead?: string[]; index?: number }
+  | { size: number; initial?: number | undefined; until?: string | undefined; ahead?: string[]; index?: number
+    together?: readonly string[] | undefined }
   | { size: number; readBytes: number; readChunks: number }
 
 function decode<T extends IteratorResult<StreamChunk>>(value: T | string) {
@@ -88,12 +89,13 @@ function modelReader(iterator: AsyncIterator<StreamChunk>) {
   let packets: ReturnType<typeof bodyPackets>
   let direct: (() => Promise<Read>) | undefined
   let grant: BodyRead | undefined
+  let arrivals = 0
   function next() {
     const source = slots.packetSource
     if (!source) return iterator.next()
     slots.packetSource = undefined
     packets = bodyPackets(source)
-    const pull = packets ? read : adapterRead(iterator, source, slots)
+    const pull = packets ? read : adapterRead(iterator, source, slots, () => { arrivals++ })
     direct = reader.handoff && isHttpStream(source) ? afterHandoff(pull, reader.handoff) : pull
     return direct()
   }
@@ -120,6 +122,7 @@ function modelReader(iterator: AsyncIterator<StreamChunk>) {
     handoff: undefined as { listen: () => Promise<void>; signal: AbortSignal } | undefined,
     next(value?: BodyRead) { grant = value; return direct ? direct() : next() },
     readingBody: () => packets !== undefined,
+    arrivals: () => arrivals,
     close() { closed = true; packets?.close(); packets = undefined },
   }
   return reader
@@ -201,6 +204,7 @@ export class PullTask {
   private timer: ReturnType<typeof setTimeout> | undefined
   private sampled = 0
   private turns = 0
+  private received = 0
   private consumed = 0
   private tick?: () => void
   grant?: BodyRead | undefined
@@ -223,13 +227,23 @@ export class PullTask {
   }
   private sample() {
     this.sampled = this.buffer.length()
+    this.received = this.cursor.reader?.arrivals() ?? 0
     this.turns = Number(this.progress)
     queueMicrotask(this.tick!)
+  }
+  // The adapter can already have received the next item while its Promise
+  // still owes the cursor a reaction. Do not split this granted pair in two.
+  private grew() {
+    if (this.buffer.length() !== this.sampled) return true
+    const allowed = this.window && "together" in this.window ? this.window.together : undefined
+    if (!allowed || !this.cursor.reader || this.received === this.cursor.reader.arrivals()) return false
+    const batch = this.chunks
+    return !Object.hasOwn(batch, "foreign") && allowed.includes(batch.at(-1)?.type ?? "")
   }
   private checkProgress() {
     if (this.cursor.host.current !== this) return
     if (--this.turns > 0) queueMicrotask(this.tick!)
-    else if (this.buffer.length() === this.sampled) this.cursor.drive("progress", this)
+    else if (!this.grew()) this.cursor.drive("progress", this)
     else this.sample()
   }
   append(result: IteratorYieldResult<StreamChunk>) {

@@ -7,12 +7,13 @@ export type ModelRead = {
 }
 
 export function adapterRead(iterator: AsyncIterator<StreamChunk>, source: AsyncIterator<StreamChunk>,
-  slots: ModelRead) {
+  slots: ModelRead, arrived: () => void) {
   let ended = false
   async function read(): Promise<IteratorResult<StreamChunk>> {
     if (ended) return iterator.next()
     try {
       const item = await readAdapterItem(source)
+      arrived()
       ended = item.done || item.failed
       const value = item.done || item.failed
         ? slots.record(undefined, undefined, item) : slots.record(item.value, item.value.type)

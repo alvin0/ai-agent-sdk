@@ -124,10 +124,22 @@ export function snapshotUnsettledModelCall(iterator: Iterator) {
   return snapshots.get(iterator)?.()
 }
 
+// The output classifier is a pure function of a single scalar. Keep this
+// bounded even for an adapter that supplies an open set of chunk names.
+const outputs = new Map<string | false, boolean>()
+function marksOutput(tag: string) {
+  const kind = typeof tag === "string" && tag
+  const known = outputs.get(kind)
+  if (known !== undefined) return known
+  const decision = modelCallPacket<boolean>("output", { kind })
+  if (outputs.size < 32 && (!kind || kind.length <= 64)) outputs.set(kind, decision)
+  return decision
+}
+
 function captureTime({ host, evidence }: Call, kind: string) {
   const attempts = host.attempts.active
   if ((evidence.first === undefined || attempts?.awaitingFirstOutput)
-    && modelCallPacket<boolean>("output", { kind: typeof kind === "string" && kind })) {
+    && marksOutput(kind)) {
     const now = modelClock()
     evidence.first ??= now
     attempts?.markFirstOutput(now)

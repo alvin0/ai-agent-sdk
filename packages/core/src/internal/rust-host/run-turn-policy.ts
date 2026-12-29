@@ -2,6 +2,7 @@ import { pinCatalog } from "./run-turn-catalog.ts"
 import type { ToolCatalog } from "../../agent/tool/registry.ts"
 import { deferred } from "./executor.ts"
 import { decodeRunPublication } from "./run-engine-history-packet.ts"
+import { inlineReceipt } from "./run-session-receipts.ts"
 import { turnChannel } from "./run-channels.ts"
 import { toolRevision } from "./tool-identities.ts"
 
@@ -56,16 +57,21 @@ export function turnCatalog() {
     },
     turnChannel(engine: Parameters<typeof turnChannel>[0], start: Parameters<typeof turnChannel>[1],
       receive: Parameters<typeof turnChannel>[2] | { releaseInput?: () => void }) {
-      const port = turnChannel(engine, start, apply => {
+      function publish(apply: () => string) {
         const packet = typeof receive === "function" ? receive(apply) : unpack(receive, apply)
         slot.receive(packet as { notification?: string })
         return packet
-      })
+      }
+      const port = turnChannel(engine, start, publish)
       const resume = port.resume
       const edited = changed
-      if (edited) port.resume = input => {
-        const receipt = edited() ? { ...input, registryChanged: true } : input
-        return resume(receipt)
+      port.resume = input => {
+        if (edited?.()) {
+          const changed = { ...input, registryChanged: true }
+          return resume(changed)
+        }
+        const reply = inlineReceipt(input)
+        return reply ? publish(() => engine.resumeTurn(0, reply.id, reply.data)) : resume(input)
       }
       return port
     },

@@ -160,11 +160,26 @@ function captureRow(source: object, job: Work, state: Capture): unknown {
   return [length, job.brand < 0 ? null : job.brand, fields]
 }
 
+// Capture the common single opaque option with the same descriptor and receiver
+// reads as captureField. Its value never opens a node or enters the cached plan.
+function registryRow<T extends object>(input: T, describe: (view: T) => unknown) {
+  const descriptor = Object.getOwnPropertyDescriptor(input, "registry") ?? ("registry" in input ? listed : undefined)
+  if (!descriptor?.enumerable) return { value: Object.freeze({}) as T,
+    packet: JSON.stringify({ purpose: describe({} as T), nodes: [[null, null, {}]] }) }
+  const registry: unknown = Reflect.get(input, "registry")
+  const value = Object.freeze({ registry }) as T
+  const packet = JSON.stringify({ purpose: describe(value), nodes: [[null, null, { registry: leaf(registry) }]] })
+  return { value, packet, reusable: typeof registry === "object" && registry !== null }
+}
+
 export function entrySnapshot<T extends object>(input: T, purpose: unknown, layout: Layout,
-  keys: readonly PropertyKey[] = Reflect.ownKeys(input)) {
+  keys: readonly PropertyKey[] = Reflect.ownKeys(input), registryOnly = false) {
   const describe = (view: T): unknown => typeof purpose === "function" ? purpose(view) : purpose
   if (!keys.length) return { value: Object.freeze({}) as T,
     packet: JSON.stringify({ purpose: describe({} as T), nodes: [[null, null, {}]] }), empty: true }
+  if (registryOnly && keys.length === 1 && keys[0] === "registry" && !Array.isArray(input)) {
+    return registryRow(input, describe)
+  }
   const root = {}
   const seen = new Map<object, Work>()
   seen.set(input, { id: 0, brand: -1, view: root, live: false, data: false, shallow: false,
