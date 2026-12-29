@@ -185,7 +185,6 @@ fn agent_state_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> 
         "teamSignals" => super::signal_race::dispatch,
         "observationCompanions" => super::observation_companions::bridge,
         "constructionErrors" => super::construction_error::dispatch,
-        "boundedCall" => super::bounded_call::dispatch,
         "teamSlots" => super::team_slot_store::dispatch,
         "teamNotices" => super::team_notices::dispatch,
         "turnHelpers" => super::turn_helpers::dispatch,

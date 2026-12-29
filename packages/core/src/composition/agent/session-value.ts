@@ -9,7 +9,7 @@ import { streamRuntimeSession } from '../../agent/define/session.ts'
 import { compactRuntimeSession, releaseRuntimeSessionBinding, streamPendingRuntimeSession } from '../../internal/rust-host/agent-session-runtime-binding.ts'
 import { bindCompositionMethods, requireCompositionRuntime } from '../../internal/rust-host/composition.ts'
 import { AgentSdkError } from '../../errors/agent-sdk-error.ts'
-import { atDeadline, BoundaryFailure } from '../lifecycle/bounded.ts'
+import { consumeRunEvents } from '../../internal/rust-host/run-event-listener.ts'
 import { createRunTerminalRecord } from '../delivery/terminal.ts'
 import { finalizeRuntimeRunReport } from '../observation/final-report.ts'
 import type { BoundRuntimeAgentDefinition } from './definition.ts'
@@ -41,8 +41,7 @@ const hooks = {
   releaseRuntimeSessionBinding,
   createRunTerminalRecord,
   finalizeRuntimeRunReport,
-  atDeadline,
-  BoundaryFailure,
+  consumeRunEvents,
   AgentSdkError,
   bindSessionMethods: bindCompositionMethods,
 }

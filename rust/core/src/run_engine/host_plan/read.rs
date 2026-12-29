@@ -51,3 +51,30 @@ mod tests {
         assert_eq!(accounting(true, true), Some("required"));
     }
 }
+
+/// How a session consumes its public events.
+#[derive(Clone, Copy)]
+pub enum Observation {
+    /// Bring a failed listener's report back to the run caller.
+    Run,
+    /// The pending caller already owns the result.
+    Pending,
+    /// A team reads the private stream and supplies its own error boundary.
+    Team,
+}
+
+impl Observation {
+    /// Code and description for an observer outside the run boundary.
+    pub const FAILURE: &str = "RUN_EVENT_OBSERVER_FAILED";
+    /// Safe public message for a failing or timed-out observer.
+    pub const MESSAGE: &str = "Runtime event observer did not complete";
+
+    /// Give the observer a deadline and request a terminal report on failure.
+    pub fn bounded(self) -> Option<bool> {
+        match self {
+            Self::Run => Some(true),
+            Self::Pending => Some(false),
+            Self::Team => None,
+        }
+    }
+}

@@ -591,8 +591,8 @@ pub(in crate::facades) fn emit_composition_agent_session_value(module: &mut Modu
     link(
         module,
         false,
-        &[Val("atDeadline"), Val("BoundaryFailure")],
-        "../lifecycle/bounded.ts",
+        &[Val("consumeRunEvents")],
+        "../../internal/rust-host/run-event-listener.ts",
     );
     link(
         module,
@@ -673,8 +673,7 @@ pub(in crate::facades) fn emit_composition_agent_session_value(module: &mut Modu
             Hook::Value("releaseRuntimeSessionBinding"),
             Hook::Value("createRunTerminalRecord"),
             Hook::Value("finalizeRuntimeRunReport"),
-            Hook::Value("atDeadline"),
-            Hook::Value("BoundaryFailure"),
+            Hook::Value("consumeRunEvents"),
             Hook::Value("AgentSdkError"),
             Hook::Alias("bindSessionMethods", "bindCompositionMethods"),
         ],

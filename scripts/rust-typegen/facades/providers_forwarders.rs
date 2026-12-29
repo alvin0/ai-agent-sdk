@@ -3089,41 +3089,12 @@ pub(super) fn capability_facts(module: &mut Module) {
 }
 
 pub(super) fn bounded_call(module: &mut Module) {
-    header(
+    reexport(
         module,
-        &[],
-        &[(
-            &["compositionPolicy", "requireCompositionRuntime"],
-            "../../internal/rust-host/composition.ts",
-        )],
-        &[(&["RuntimeResources"], "../../platform/resources.ts")],
+        &["BoundaryFailure", "atDeadline"],
+        None,
+        "../../internal/rust-host/run-deadline.ts",
     );
-    module.line("");
-    for line in [
-        "type BoundaryReason = 'failed' | 'timed-out' | 'aborted'",
-        "",
-        "export class BoundaryFailure extends Error {",
-        "  declare readonly reason: BoundaryReason",
-        "  constructor(reason: BoundaryReason, safeCause?: Error) {",
-        "    super(...requireCompositionRuntime().coreJsGlue('boundedCall', ['errorArgs', [safeCause]]) as [string, ErrorOptions?])",
-        "    requireCompositionRuntime().coreJsGlue('boundedCall', ['init', [this, reason]])",
-        "  }",
-        "}",
-        "",
-    ] {
-        module.line(line);
-    }
-    hook_factory(module, &["compositionPolicy", "BoundaryFailure"]);
-    for line in [
-        "export function atDeadline<T>(",
-        "  resources: RuntimeResources, deadlineAt: number, work: (signal: AbortSignal) => T | Promise<T>,",
-        "  options?: { caller?: AbortSignal | undefined; sanitizeFailure?: (error: unknown) => Error | undefined },",
-        "): Promise<T> {",
-        "  return requireCompositionRuntime().coreJsGlue('boundedCall', ['run', [resources, deadlineAt, work, options], hooks()]) as Promise<T>",
-        "}",
-    ] {
-        module.line(line);
-    }
 }
 
 pub(super) fn dispatch_preparation(module: &mut Module) {

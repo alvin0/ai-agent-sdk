@@ -20,7 +20,6 @@ mod auth_provider;
 mod auth_store;
 mod binding;
 mod block_projection;
-mod bounded_call;
 mod bus;
 mod bus_config;
 mod bus_logger;

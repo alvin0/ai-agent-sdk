@@ -1,6 +1,6 @@
 use super::{
     Js, JsResult, Session, Type,
-    consumer::{Consumer, Mode},
+    consumer::{Consumer, Observation},
     default_record, model_overlay,
 };
 use crate::js_glue::{callback::bind_callback, promise::promise, session::bound};
@@ -256,7 +256,7 @@ impl<J: Js> Session<J> {
                 session: &state,
                 handle: &handle,
                 options: &options,
-                mode: Mode::Run,
+                mode: Observation::Run,
             }
             .consume(&scope)
             .await;
@@ -270,7 +270,7 @@ impl<J: Js> Session<J> {
         let js = self.js;
         let error = js.caught(error)?;
         let code = self.hook("codeOf", std::slice::from_ref(&error))?;
-        if js.equal(&code, &js.string("RUN_EVENT_OBSERVER_FAILED")) {
+        if js.equal(&code, &js.string(Observation::FAILURE)) {
             return Err(js.throw(error));
         }
         Ok(())
@@ -289,7 +289,7 @@ impl<J: Js> Session<J> {
                 session: &state,
                 handle: &handle,
                 options: &options,
-                mode: Mode::Pending,
+                mode: Observation::Pending,
             }
             .pending(&scope, result)
             .await
@@ -312,7 +312,7 @@ impl<J: Js> Session<J> {
                 session: &state,
                 handle: &started.legacy,
                 options: &invocation,
-                mode: Mode::Team,
+                mode: Observation::Team,
             }
             .pending(&scope, started.result)
             .await
