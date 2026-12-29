@@ -1,3 +1,5 @@
+#[cfg(feature = "js-glue")]
+pub(super) mod binding;
 use super::{BridgeTask, Credential, Value};
 use crate::{
     io::{

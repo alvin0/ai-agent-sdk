@@ -1,3 +1,4 @@
+import { openExchange } from './http-exchange.ts'
 import type { ModelAdapter } from '../../contract/adapter.ts'
 import type { PreparedProviderBody, RustTaskBindings } from '../rust-runtime/task.ts'
 import type { RunRustTaskOptions } from './executor.ts'
@@ -29,6 +30,8 @@ export function bindHttpAdapter(
   }
   const api = {
     forward: forwardHttpStream, iterate, prepared,
+    exchange: (hooks: object, config: Parameters<typeof openExchange>[2], pipeline: object) =>
+      openExchange(bridge, hooks, config, pipeline),
     direct: (hooks: object) => bridge('preparedHttp', [effects], hooks),
     open: (args: unknown[], hooks: object) => bridge('open', args, hooks),
   }

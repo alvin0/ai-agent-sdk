@@ -57,7 +57,7 @@ pub(super) fn bind<J: Js>(
     ])
 }
 
-fn sync<J: Js>(js: J, sample: Rc<std::cell::Cell<Option<f64>>>) -> SyncEffects {
+pub(in crate::js_glue::provider) fn sync<J: Js>(js: J, sample: Rc<std::cell::Cell<Option<f64>>>) -> SyncEffects {
     let clock = move |name| {
         js.global_value(name)
             .and_then(|clock| js.call_static(&clock, "now", &[]))

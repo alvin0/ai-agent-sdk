@@ -19,7 +19,7 @@ fn other<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         "programWaits" => program_waits::dispatch(js, args),
         "sessionRunOptions" => session::run_options::stream(js, args),
         "iterateRustTask" => task_iterator::open(js, args),
-        "providerBridgeFactory" => provider::install::factory(js, args),
+        "providerHttpExtensions" => provider::install::extensions(js, args),
         _ => Err(js.error("TypeError", "Unknown Core JavaScript glue method")),
     }
 }

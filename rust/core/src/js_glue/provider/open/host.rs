@@ -1,4 +1,4 @@
-pub(super) const SELECTED: [&str; 7] = [
+pub(in crate::js_glue::provider) const SELECTED: [&str; 7] = [
     "content-type",
     "content-length",
     "retry-after",

@@ -1,7 +1,7 @@
 use super::adapter::Build;
 
 mod copilot;
-mod host;
+pub(super) mod host;
 pub(in crate::js_glue) mod operation;
 mod plan;
 

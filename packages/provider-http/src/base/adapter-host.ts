@@ -4,6 +4,8 @@ import {
 import type {
   HttpConnection, ProviderRequest, ProviderRequestLogRecord, ProviderResponseLogRecord,
 } from './http-types.ts'
+import { resolveTransportLimits } from '../transport/limits.ts'
+import { endpointUrl, redactQueryUrl, redactHeaders } from '../transport/http.ts'
 import { adapterCodec, adapterErrorCode, configuredMethods } from '../transport/codec-marker.ts'
 import { bridgeHooks, logRecord, type Callback, type LogPayload } from '../transport/bridge.ts'
 import type { OpenBridge } from '../transport/bridge-types.ts'
@@ -29,6 +31,7 @@ type Api = {
   forward(open: Open, iterate: Api['iterate'], classify: (input: Dispatch, error: unknown) => unknown,
     abort: (signal: AbortController, label: string) => void): Stream
   prepared(): object
+  exchange(hooks: object, config: object, pipeline: object): Direct
   direct(hooks: object): (config: object, pipeline: object, dual: boolean) => Direct
   open(args: unknown[], hooks: object): OpenBridge
   iterate(input: OpenBridge): AsyncIterable<unknown>
@@ -118,9 +121,7 @@ function translatorFor(adapter: Adapter, request: ProviderRequest, callbacks: Ma
 class GenerationStream {
   readonly data: Data = {}
   private direct?: ReturnType<Api['direct']>
-  private dispatch(config: object, pipeline: object) {
-    const state = configured.hooks?.states?.get(this.adapter)
-    const dual = state?.builtin && state.options.protocol.id === 'copilot-dual'
+  private dispatch(config: object, pipeline: object, dual: boolean) {
     this.direct ??= this.api.direct(bridgeHooks)
     return this.direct(config, pipeline, !!dual)
   }
@@ -144,7 +145,7 @@ class GenerationStream {
   }
 
   open(generation: Generation, options: GenerateOptions, context?: Context): Dispatch {
-    context?.declareProviderAttemptAccounting?.()
+    declareAttempt(context)
     const { request, bounds } = captureRequest(this.adapter, generation, options, context)
     const { adapter, base, api, data } = this
     const codec = adapter[adapterCodec]?.(request)
@@ -163,8 +164,15 @@ class GenerationStream {
     }
     const limits = { ...bounds, idleTimeoutMs: request.connection.streamIdleTimeoutMs }
     const pipeline = { limits, codec, logResponse }
+    const route = generationRoute(adapter, translator)
+    if (route === 'exchange') {
+      const transportLimits = resolveTransportLimits(request.connection)
+      const logs = logHooks(adapter, options, data, { logging, logResponse })
+      Object.assign(config, { endpoint: endpointUrl, transportLimits, ...logs })
+      return api.exchange(bridgeHooks, config, pipeline)
+    }
     if (direct(logging, translator, logResponse)) {
-      return this.dispatch(config, { ...pipeline, bounds })
+      return this.dispatch(config, { ...pipeline, bounds }, route === 'dual')
     }
     if (logResponse) callbacks.set('responseLog', value => response(adapter, options, value as LogPayload))
     this.prepareBody()
@@ -172,6 +180,28 @@ class GenerationStream {
     const dispatch = api.open([config, pipeline, callbacks], bridgeHooks)
     if (!translator) return dispatch
     return { ...dispatch, async close() { await dispatch.close(); translator.close() } }
+  }
+}
+
+function declareAttempt(context?: Context) { context?.declareProviderAttemptAccounting?.() }
+
+function generationRoute(adapter: Adapter, translator: unknown) {
+  if (translator) return 'custom'
+  const state = configured.hooks?.states?.get(adapter)
+  if (!state) return 'custom'
+  return state.builtin && state.options.protocol.id === 'copilot-dual' ? 'dual' : 'exchange'
+}
+
+function logHooks(adapter: Adapter, options: GenerateOptions, data: Data,
+  { logging, logResponse }: { logging: boolean; logResponse: boolean }) {
+  function logRequest(value: LogPayload) {
+    const record = logRecord(value)
+    record.body = data.value
+    return adapter.observeRequest(record as unknown as ProviderRequestLogRecord)
+  }
+  return {
+    ...(logging ? { logRequest, redactQueryUrl, redactHeaders } : {}),
+    ...(logResponse ? { logResponse: (value: LogPayload) => response(adapter, options, value) } : {}),
   }
 }
 

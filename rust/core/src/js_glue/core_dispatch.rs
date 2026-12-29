@@ -84,7 +84,7 @@ fn family_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         | "programWaits"
         | "sessionRunOptions"
         | "iterateRustTask"
-        | "providerBridgeFactory" => internal::dispatch(js, method, args),
+        | "providerHttpExtensions" => internal::dispatch(js, method, args),
         "adapterDefaults"
         | "messageLeaf"
         | "capabilityOperation"

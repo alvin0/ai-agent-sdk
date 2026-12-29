@@ -3,68 +3,25 @@ mod family;
 use crate::js_glue::{Js, JsResult, callback::callback_with, sync_policy::overlay};
 use std::slice::from_ref;
 
-// Selection owns the bridge. A runtime replacement gets a new selection;
-// an already issued adapter retains exactly its own runtime and hooks.
-pub(in crate::js_glue) fn factory<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+// Extension callbacks retain their own receiver and Rust runtime. Built-in generation
+// exchanges do not create a task or iterator through this bridge.
+pub(in crate::js_glue) fn extensions<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let selection = js.get_static(args, "0")?;
     let runtime = js.get_static(&selection, "binding")?;
     let hooks = js.get_static(args, "1")?;
-    let data = js.record_static(&[("runtime", runtime), ("hooks", hooks)])?;
-    let bridge = build(js, &data)?;
-    js.set_static(&selection, "providerBridge", &bridge)?;
-    Ok(bridge)
-}
-
-fn build<J: Js>(js: J, data: &J::Value) -> JsResult<J> {
-    let runtime = js.get_static(data, "runtime")?;
-    let glue = js.get_static(&runtime, "providerHttpJsBridge")?;
-    let policy = js.get_static(&runtime, "providerHttpPolicy")?;
-    let hooks = js.get_static(data, "hooks")?;
-    let prepared = callback_with(js, data, |js, data, _| prepare(js, &data))?;
-    let stream = bridge_action(js, data, "stream")?;
-    // The adapter receives the bridge task packet. Bind the execution function on the JS side.
-    let adapter_iterator = js.function(move |[stream, packet, _]| {
-        js.invoke(
-            &stream,
-            &js.undefined(),
-            &[
-                js.get_static(&packet, "plan")?,
-                js.get_static(&packet, "host")?,
-                js.get_static(&packet, "taskOptions")?,
-            ],
-        )
-    })?;
-    let adapter_iterator = js.bind_private(&adapter_iterator, &[js.undefined(), stream.clone()])?;
-    let adapter = invoke(
-        js,
-        &hooks,
-        "adapter",
-        &[glue.clone(), prepared.clone(), adapter_iterator],
-    )?;
-    let family = family::create(js, data)?;
+    let data = js.record_static(&[("runtime", runtime.clone()), ("hooks", hooks)])?;
     let bridge = js.record_static(&[
-        ("glue", glue),
-        (
-            "runCoreCapabilityAsync",
-            js.get_static(&hooks, "runCoreCapabilityAsync")?,
-        ),
-        ("plainData", js.get_static(&hooks, "plainData")?),
-        ("catalog", js.get_static(&hooks, "catalog")?),
         ("sseChunk", js.get_static(&runtime, "providerSseChunk")?),
         ("SseDecoder", js.get_static(&runtime, "ProviderSseDecoder")?),
-        ("policy", policy),
-        ("adapter", adapter),
-        ("family", family),
-        ("copilot", js.boolean(true)),
-        ("prepared", prepared),
-        ("stream", stream),
-        ("json", bridge_action(js, data, "json")?),
-        ("operate", bridge_action(js, data, "operate")?),
+        ("family", family::create(js, &data)?),
+        ("stream", bridge_action(js, &data, "stream")?),
+        ("json", bridge_action(js, &data, "json")?),
+        ("operate", bridge_action(js, &data, "operate")?),
     ])?;
     let version = js.opt_call(&runtime, "providerEndpointPolicyVersion", &[])?;
     if js.equal(&version, &js.number(1.0)) {
         for name in ["endpointPolicy", "endpointTask"] {
-            js.define(&bridge, name, &bridge_action(js, data, name)?)?;
+            js.define(&bridge, name, &bridge_action(js, &data, name)?)?;
         }
     }
     Ok(bridge)
@@ -95,23 +52,6 @@ fn bridge_action<J: Js>(js: J, data: &J::Value, action: &'static str) -> JsResul
             _ => operate(js, &data, [input, host, options], (false, false)),
         }
     })
-}
-
-fn prepare<J: Js>(js: J, data: &J::Value) -> JsResult<J> {
-    let runtime = js.get_static(data, "runtime")?;
-    let prepared = js.get_static(&runtime, "PreparedProviderBody")?;
-    if !js.truthy(&prepared) {
-        let hooks = js.get_static(data, "hooks")?;
-        let error = js.construct(
-            &js.get_static(&hooks, "ModelError")?,
-            &[
-                js.string("The provider-http package requires the core Rust runtime with prepared bodies"),
-                js.string("TRANSPORT"),
-            ],
-        )?;
-        return Err(js.throw(error));
-    }
-    js.call_static(&prepared, "create", &[])
 }
 
 fn operate<J: Js>(

@@ -3,6 +3,8 @@
 mod date;
 mod exchange;
 pub use date::http_date_ms;
+#[cfg(feature = "js-glue")]
+pub(crate) use exchange::binding::Completion;
 #[cfg(feature = "wire-responses")]
 mod model;
 #[cfg(feature = "wire-responses")]

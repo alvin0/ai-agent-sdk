@@ -2,12 +2,12 @@ import { expect, it, vi } from 'vitest'
 import { installProviderHttpBridge } from '../../../packages/core/src/internal/rust-host/provider-http.ts'
 import * as runtime from '../../../packages/core/src/internal/rust-runtime/index.ts'
 
-it('binds each core host bridge once per live runtime, including after a runtime switch', () => {
+function selections() {
   const owner = {}
   const bridge = () => Reflect.get(owner, Symbol.for('@alvin0/ai-agent-sdk/provider-http-bridge')) as unknown
   const current = runtime.getProviderSelection()
   if (!current) throw new Error('Expected an installed core runtime')
-  // Exercise the real Rust factory, including publication to the selection slot.
+  // Exercise the extension bindings and verify publication to the selection slot.
   const factory = vi.fn((method: string, args: readonly unknown[]) => current.binding.coreJsGlue(method, args))
   const make = () => ({
     backend: current.backend,
@@ -19,6 +19,11 @@ it('binds each core host bridge once per live runtime, including after a runtime
   const b = make()
   const missing = make()
   Object.defineProperty(missing.binding, 'providerHttp', { value: undefined })
+  return { owner, bridge, factory, a, b, missing }
+}
+
+it('binds each core host bridge once per live runtime, including after a runtime switch', () => {
+  const { owner, bridge, factory, a, b, missing } = selections()
   const selected = vi.spyOn(runtime, 'getProviderSelection').mockReturnValue(undefined)
   try {
     installProviderHttpBridge(owner)
@@ -42,7 +47,7 @@ it('binds each core host bridge once per live runtime, including after a runtime
     expect(factory).toHaveBeenCalledTimes(2)
     for (const [index, selection] of [a, b].entries()) {
       const [method, args] = factory.mock.calls[index]!
-      expect(method).toBe('providerBridgeFactory')
+      expect(method).toBe('providerHttpExtensions')
       expect(args[0]).toBe(selection)
     }
   } finally {

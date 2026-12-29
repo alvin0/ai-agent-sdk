@@ -3,16 +3,6 @@ use crate::js_glue::Type;
 use std::slice::from_ref;
 
 pub(super) fn create<J: Js>(js: J, data: &J::Value) -> JsResult<J> {
-    let policy = callback_with(js, data, |js, data, args| {
-        let [name, input, effects, custom] = arguments(js, args);
-        if js.equal(&name, &js.string("jsonMedia")) {
-            let value = js.get_static(&input, "0")?;
-            if !js.nullish(&value) && js.type_of(&value) != Type::String {
-                return Err(js.error("TypeError", "contentType?.split is not a function"));
-            }
-        }
-        evaluate(js, &data, [name, input, effects, custom], false)
-    })?;
     let configuration = callback_with(js, data, |js, data, args| {
         let [name, options, fallback] = arguments(js, args);
         configuration(js, &data, [name, options, fallback])
@@ -45,12 +35,7 @@ pub(super) fn create<J: Js>(js: J, data: &J::Value) -> JsResult<J> {
         let task = invoke(js, &runtime, "callHost", &[name, js.string("null")])?;
         invoke(js, &hooks, "runRustTask", &[task, host])
     })?;
-    js.record(&[
-        ("policy", policy),
-        ("configuration", configuration),
-        ("run", run),
-        ("callback", callback),
-    ])
+    js.record(&[("configuration", configuration), ("run", run), ("callback", callback)])
 }
 
 fn configuration<J: Js>(js: J, data: &J::Value, [name, options, fallback]: [J::Value; 3]) -> JsResult<J> {

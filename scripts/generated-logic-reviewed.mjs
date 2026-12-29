@@ -18,7 +18,6 @@ const GROUPS = [
     "packages/core/src/embedding/rust.ts": "7db013e37644",
     "packages/core/src/internal/rust-host/agent-definition-task.ts": "be267021ac81",
     "packages/core/src/internal/rust-host/decision.ts": "a9c1e6340e7a",
-    "packages/core/src/internal/rust-host/provider-http.ts": "6cb753ba36d8",
     "packages/core/src/internal/rust-runtime/index.ts": "7f39e3982b43",
     "packages/core/src/observability/bus.ts": "1c06583caa09",
     "packages/core/src/runtime/require-runtime.ts": "a0647510c571",

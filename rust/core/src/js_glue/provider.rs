@@ -38,6 +38,7 @@ mod credential_store;
 mod embedding;
 mod embedding_catalog;
 mod errors;
+mod exchange;
 mod field_fallback;
 mod generation;
 mod http_boundary;
@@ -156,6 +157,12 @@ fn provider_auth_operation<J: Js>(js: J, method: &str, args: [J::Value; 3], hook
 
 fn provider_operation<J: Js>(js: J, method: &str, args: [J::Value; 3], hooks: J::Value) -> JsResult<J> {
     match method {
+        "generationExchange" => {
+            let [input, _, _] = args;
+            exchange::bind(js, input)
+        }
+        "exchangeHead" => exchange::response(js, args, &hooks),
+        "exchangeError" => exchange::error(js, &hooks, args),
         "open" => open::open(js, args, hooks),
         "jsonTransport" => json_transport::json(js, args, hooks),
         "rawTransport" => json_transport::raw(js, args, hooks),
@@ -267,13 +274,15 @@ fn packet<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J, [J::Value;
         | "copilotHttpRequest"
         | "copilotReadResponse"
         | "configuredPlan"
+        | "generationExchange"
         | "transportLimits"
         | "observeOperation"
         | "translateBridge"
         | "logRecord"
         | "providerMemoryAuth"
         | "providerMemoryCredentials" => 1,
-        "copilotBuild" | "copilotProject" | "copilotSurface" | "copilotDual" | "httpSurface" | "configuredInit" => 2,
+        "exchangeError" | "copilotBuild" | "copilotProject" | "copilotSurface" | "copilotDual" | "httpSurface"
+        | "configuredInit" => 2,
         _ => 3,
     };
     Ok([
