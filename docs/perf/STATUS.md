@@ -9,13 +9,13 @@ The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
 | Runs and turns | **yes** | the binding performs effects | kept | simple 0.50 / 0.74×, one tool 0.56 / 0.56× | no valid run | peak memory |
-| Streaming of a run | **yes** with a mock model, in part over HTTP | the binding performs effects | two differences found: chunks after the expiry of an attempt, missed idle expiry while the reader pauses | 1.01 / 0.88× | no valid run | finding 3 |
+| Streaming of a run | **yes** | the binding performs effects | kept | 1.01 / 0.88× | no valid run | – |
 | Direct run | engine only | the binding performs effects | kept | 1.18 / 1.46× | no valid run | cost |
-| Tools, permission, approval | **yes** | durable operations and the spill store are in `js_glue` | kept, one invalid tool list is accepted (fixed, in the merge check) | 3×4 0.58 / 0.40× | no valid run | spill store for Rust |
+| Tools, permission, approval | **yes** | durable operations and the spill store are in `js_glue` | kept | 3×4 0.58 / 0.40× | no valid run | spill store for Rust |
 | Sessions | **yes**: snapshot, restore, store, hooks | the binding performs effects | kept | create 0.31 / 0.77× | no valid run | – |
 | History, memory, compaction | in part: compaction on request | public classes keep their own rows | kept | see final-benchmark.md | – | compaction that starts by itself for Rust |
 | Teams | **yes** with a mock model | linked and remote members use `js_glue` | kept, bursts of more than 8 refused spawns can differ | no valid run | no valid run | finding 4: workers with tools, usage of the team, a team over HTTP |
-| Model call, retry, failover | **yes** for four wire formats | the binding performs the request | kept | – | – | finding 3 |
+| Model call, retry, failover | **yes** for four wire formats | the binding performs the request | kept | – | – | – |
 | Token accounting | **yes** since `adb1002b` | none in a decision | kept, 28 cases on one fixture | – | – | – |
 | Protocol codecs | yes, JSON in and out | – | kept | – | – | typed request and chunks |
 | Providers, login, registry | in part: installation and prepared calls are rules of the core | logins, catalog | kept | – | – | logins (paused) |
@@ -28,10 +28,10 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: the valid n
 
 | Number | Value |
 |---|---|
-| Scenarios of the [acceptance](../plans/rust-standalone-acceptance.md) | 8 of 11 pass, 3 in part (3, 9, 10) |
+| Scenarios of the [acceptance](../plans/rust-standalone-acceptance.md) | 10 of 11 pass, one in part (10) |
 | Tests of the Rust host that no CI job ran | 9 files until finding 2, 0 after it |
-| Upgrade tests that also pass on 0.1.19 | 957 of 957 at `adb1002b`, native, optimized build without the release profile. 907 of 907 on the release build of `046cac90` |
-| Full suites on the release build of `046cac90` | 9,372 of 9,387 pass, 11 fail, 4 are skipped, the same on native and WASM. One failure is a real difference (a tool list with a wrong type is accepted), two are robustness of a snapshot of declarations, eight test internals that have changed. The fixes are in the merge check |
+| Upgrade tests that also pass on 0.1.19 | 968 of 968 at `e92c77e2`, native, optimized build without the release profile. 907 of 907 on the release build of `046cac90` |
+| Full suites on the release build of `046cac90` | 9,372 of 9,387 pass, 11 fail, 4 are skipped, the same on native and WASM. One failure is a real difference (a tool list with a wrong type is accepted), two are robustness of a snapshot of declarations, eight test internals that have changed. Fixed in `b957fd6e`, checked file by file. The next run of the full suites follows with the next release build |
 | Core ABI | 1035 since `f703fd0e` |
 | Lines of `js_glue` (information) | 122,752 (150,819 before the new direction) |
 

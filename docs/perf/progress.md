@@ -2,12 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
-## Correctness findings 1 and 2 — token accounting and Rust CI (2026-12-30)
+## Correctness findings 1 to 3 — token accounting, Rust CI, streaming (2026-12-30)
 
-- **Range:** `f703fd0e` to `adb1002b`, four commits. Core ABI 1034 → 1035.
+- **Range:** `f703fd0e` to `e92c77e2`, six commits and the documents. Core ABI 1034 → 1035.
 - **Token accounting:** a cached Anthropic prompt was billed with 5 tokens instead of 23 in the Rust SDK, because its usage had only input and output. It has six optional counters now, for four wire formats. Every HTTP attempt is billed, also one that breaks or times out. In TypeScript four cases of broken attempts were charged to the wrong attempt.
 - **Rust CI:** nine test files of the host ran in no job. A script now compares the test files with the tests that ran.
-- **Check:** optimized build of native and WASM, 17 static checks, the core, host and consumer tests, 957 of 957 `upgrade-*` tests on native. The full suites and a release build follow after finding 4.
+- **Streaming (finding 3, `e92c77e2`):** `HttpModel` waited for the reader inside the loop that handles timers. Delivery is one more pending effect of the core now. Order in one poll: cancellation, deadline of the attempt, idle limit, reader. The bill of a Rust run holds all usage that was decoded, also when its chunk was never read. The callback of an attempt in TypeScript reports only what the reader reached, as in 0.1.19.
+- **Full suites (`b957fd6e`):** the 11 failures on the release build of `046cac90` are fixed. One was a difference for users: a tool registry whose `names()` returns a set was accepted.
+- **Check:** optimized build of native and WASM, 17 static checks, the core, host and consumer tests, 968 of 968 `upgrade-*` tests on native. The full suites and a release build follow after finding 4.
 
 ## Phase 2, lanes S1 to S2 and T1 to T2 — sessions, provider calls and the start of a runtime (2026-12-29)
 
