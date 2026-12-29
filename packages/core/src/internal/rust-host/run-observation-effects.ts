@@ -1,6 +1,5 @@
 import { attemptStart, attemptEnd, attemptReport, retryEvent } from "../../runtime/model-call-attempts.ts"
-import { snapshotObservationSpan, validateCaptureReceipt, createCoreSpan, disabledDeliverySummary,
-  NOOP_OBSERVATION_PORT,
+import { snapshotObservationSpan, validateCaptureReceipt, createCoreSpan,
   type CaptureReceipt, type DeliveryMode, type ObservationDeliverySummary } from "../../observation/port.ts"
 import type { DeliveryTracker } from "../../agent/accounting/ledger-support.ts"
 import { AgentSdkError } from "../../errors/agent-sdk-error.ts"
@@ -305,8 +304,7 @@ export function applyReceipt(tracker: DeliveryTracker, { status, boundary }: Cap
   Object.assign(tracker, modelCallPacket<DeliveryTracker>("receipt", facts))
 }
 
-export function deliverySummary(port: ObservationPort, mode: DeliveryMode, tracker: DeliveryTracker) {
-  if (port === NOOP_OBSERVATION_PORT) return disabledDeliverySummary()
+export function deliverySummary(mode: DeliveryMode, tracker: DeliveryTracker) {
   const { lastFailure, ...counts } = tracker
   const summary = modelCallPacket<ObservationDeliverySummary>("delivery", { tracker: counts, mode })
   return lastFailure === undefined ? summary : { ...summary, lastFailure }

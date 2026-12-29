@@ -48,19 +48,12 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> Result<V
         "spanIdentity" => Ok(json!(span::identity(input))),
         "spanPacket" => Ok(span::packet(input).unwrap_or_default()),
         "safeErrorFromHost" => error_host::record(input, host),
-        "disabledDelivery" => Ok(json!({
-            "mode": "operational", "requiredBoundary": "none", "reachedBoundary": "none",
-            "complete": true, "acceptedCritical": 0, "rejectedCritical": 0, "pendingCritical": 0,
-        })),
+        "disabledDelivery" => Ok(disabled_delivery()),
         "safeError" => Ok(error::record(input)),
         "receipt" => validation::receipt(input),
         "traceId" => Ok(json!(valid_id(input, 32))),
         "spanId" => Ok(json!(valid_id(input, 16))),
-        "traceparent" => Ok(json!(format!(
-            "00-{}-{}-01",
-            string(input.get(0)),
-            string(input.get(1))
-        ))),
+        "traceparent" => Ok(traceparent(string(input.get(0)), string(input.get(1))).into()),
         "sequence" => input
             .as_u64()
             .filter(|value| (1..=MAX_SAFE_INTEGER).contains(value))
@@ -77,4 +70,15 @@ pub(crate) const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 pub(crate) fn string(value: Option<&Value>) -> &str {
     value.and_then(Value::as_str).unwrap_or_default()
+}
+
+pub(crate) fn traceparent(trace: &str, span: &str) -> String {
+    format!("00-{trace}-{span}-01")
+}
+
+pub(crate) fn disabled_delivery() -> Value {
+    json!({
+        "mode": "operational", "requiredBoundary": "none", "reachedBoundary": "none",
+        "complete": true, "acceptedCritical": 0, "rejectedCritical": 0, "pendingCritical": 0,
+    })
 }

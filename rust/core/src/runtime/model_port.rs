@@ -1,6 +1,7 @@
 //! The adapter owns the iterator. A call receipt contains only captured facts.
 mod attempts;
 mod ledger;
+mod open;
 mod usage;
 
 use super::policy::{call_first_output_ms, call_output};
@@ -8,6 +9,9 @@ use crate::accounting::policy::{TerminalDelivery, terminal_delivery};
 use serde_json::{Value, json};
 
 pub fn model_call_packet(operation: &str, input: &str) -> String {
+    if operation == "plan" {
+        return open::packet(input).unwrap_or_default();
+    }
     if operation == "dispatch" {
         return crate::model_limits::window::packet("dispatch", input);
     }
@@ -25,7 +29,6 @@ pub fn model_call_packet(operation: &str, input: &str) -> String {
         }),
         "receipt" => crate::accounting::delivery::update("ledgerReceipt", &facts),
         "attempt" => attempts::transition(&facts),
-        "plan" => plan(&facts),
         "report" => report(&facts),
         "checkpoint" => checkpoint(&facts),
         "failure" => json!(super::adapter_failure_kind(
@@ -96,8 +99,7 @@ fn number(facts: &Value, key: &str) -> f64 {
     facts.get(key).and_then(Value::as_f64).unwrap_or_default()
 }
 
-fn plan(facts: &Value) -> Value {
-    let mode = text(facts, "mode");
+fn plan(mode: &str) -> Value {
     let valid = matches!(mode, "operational" | "reliable" | "audit");
     json!({
         "mode": if valid { mode } else { "operational" },

@@ -1,10 +1,11 @@
+import { sampleIdentifier, modelSpan, localSpan, type SpanOpening } from "./model-span.ts"
 import { counters } from "./run-model-input.ts"
 import { openContainedSpan, applyReceipt, deliverySummary, bindPhysicalAttempts,
   type ProviderScope } from "./run-observation-effects.ts"
 import type { DeliveryTracker } from "../../agent/accounting/ledger-support.ts"
 import { isTraceId, isSpanId, createObservationRunScope, type ObservationRunScope,
   createOperationId, type CorrelationContext } from "../../observation/context.ts"
-import { createCoreSpan, NOOP_OBSERVATION_PORT, validateCaptureReceipt,
+import { NOOP_OBSERVATION_PORT, validateCaptureReceipt,
   type DeliveryMode } from "../../observation/port.ts"
 import { captureObservation, checkpointObservation, observationAsyncEffect,
   type ObservationFields } from "./observation.ts"
@@ -25,7 +26,7 @@ import type { ModelCallPolicyDecision } from "../../agent/accounting/contracts.t
 import type { GenerateOptions } from "../../contract/index.ts"
 import type { EndProviderAttemptInput, ProviderAttemptHandle, ModelCallReport,
   ModelInvocationContext } from "../../observation/report.ts"
-import { modelIdentity } from "./run-entropy.ts"
+import { issuedTurnTrace, issuedTurnSpan, modelIdentity } from "./run-entropy.ts"
 import type { CallInput } from "./run-engine-registry.ts"
 import { adapterAttempts } from "./run-model-transport.ts"
 import type { Timing } from "./run-model-io.ts"
@@ -104,7 +105,7 @@ export function modelCallPacket<T>(operation: string, facts: object): T {
   return JSON.parse(requireRustRuntime().modelCallPacket(operation, JSON.stringify(facts))) as T
 }
 
-export interface Plan {
+export interface Plan extends SpanOpening {
   mode: DeliveryMode
   modeError?: string
   initial: Terminal
@@ -132,16 +133,22 @@ export interface Attempts extends Required<Pick<ModelInvocationContext,
 }
 
 type Parent = Partial<CorrelationContext> | undefined
-function identity(source: Parent, key: "runId" | "modelCallId") {
-  return typeof source?.[key] === "string" && source[key].length > 0 ? source[key] : createOperationId()
+function runIdentity(source: Parent) {
+  return typeof source?.runId === "string" && source.runId.length > 0 ? source.runId : createOperationId()
 }
 
-function bindPlan(port: typeof NOOP_OBSERVATION_PORT) {
+function callIdentity(source: Parent) {
+  if (typeof source?.modelCallId === "string" && source.modelCallId.length > 0) {
+    return { modelCallId: source.modelCallId }
+  }
+  return { modelDraw: sampleIdentifier(16) }
+}
+
+function bindPlan(port: typeof NOOP_OBSERVATION_PORT, modelDraw?: string) {
   let mode: unknown, error: SafeErrorRecord | undefined
   try { mode = port.mode } catch (reason) { error = safeErrorRecord(reason) }
-  const plan = modelCallPacket<Plan>("plan", { mode: typeof mode === "string" && mode })
-  const { tracker } = plan
-  if (plan.modeError) tracker.lastFailure = error ?? safeErrorRecord(new TypeError(plan.modeError))
+  const plan = modelCallPacket<Plan>("plan", { mode: typeof mode === "string" ? mode : null, modelDraw })
+  if (plan.modeError) plan.tracker.lastFailure = error ?? safeErrorRecord(new TypeError(plan.modeError))
   return plan
 }
 
@@ -149,24 +156,33 @@ function callPort(input: CallInput) {
   return input.context?.observation ?? input.defaultObservation ?? NOOP_OBSERVATION_PORT
 }
 
-function callSpan(input: CallInput) {
+function initialSpan(input: CallInput) {
   const key = input.context ?? {}, supplied = input.context?.correlation
-  const runId = identity(supplied, "runId"), modelCallId = identity(supplied, "modelCallId")
+  const runId = runIdentity(supplied), id = callIdentity(supplied)
   const scope = scopeFor(key, supplied?.runId === runId ? runId : undefined, input.context?.scope)
-  const startedAt = new Date().toISOString(), started = modelClock()
-  const port = callPort(input)
-  const plan = bindPlan(port)
-  const { tracker } = plan
-  const parent = validParent(supplied)
-  const correlation = correlationFields(supplied, modelCallId)
-  const request = { name: "sdk.model.call" as const, runId, ...parent && { parent },
-    correlation, startedAt, monotonicMs: scope.monotonicMs() }
-  const span = port === NOOP_OBSERVATION_PORT ? createCoreSpan(request) : openContainedSpan(port, request, plan)
-  return { input, runId, modelCallId, port, scope, plan, tracker, span, startedAt, started, mode: plan.mode }
+  return { supplied, runId, id, scope }
 }
 
-function correlationFields(supplied: Parent, modelCallId: string) {
-  const correlation: Partial<CorrelationContext> = { modelCallId }
+function callSpan(input: CallInput) {
+  const { supplied, runId, id, scope } = initialSpan(input)
+  const startedAt = new Date().toISOString(), started = modelClock()
+  const port = callPort(input)
+  const observed = port === NOOP_OBSERVATION_PORT ? undefined : bindPlan(port, id.modelDraw)
+  const parent = validParent(supplied)
+  const extras = correlationFields(supplied)
+  const monotonicMs = scope.monotonicMs()
+  const plan = observed ?? modelSpan<Plan>(modelCallPacket, parent?.traceId, id.modelDraw)
+  const modelCallId = id.modelDraw === undefined ? id.modelCallId : plan.modelCallId!
+  const correlation = { modelCallId, ...extras }
+  const request = { name: "sdk.model.call" as const, runId, ...parent && { parent },
+    correlation, startedAt, monotonicMs }
+  const span = plan.span ? localSpan(plan.span, request) : openContainedSpan(port, request, plan)
+  const { mode, tracker } = plan
+  return { input, runId, modelCallId, port, scope, plan, tracker, span, startedAt, started, mode }
+}
+
+function correlationFields(supplied: Parent) {
+  const correlation: Pick<CorrelationContext, "conversationId" | "turnId" | "sessionId"> = {}
   for (const name of ["conversationId", "turnId", "sessionId"] as const) {
     if (supplied?.[name] !== undefined) Object.assign(correlation, { [name]: supplied[name] })
   }
@@ -175,6 +191,15 @@ function correlationFields(supplied: Parent, modelCallId: string) {
 
 export const modelClock = () => globalThis.performance?.now() ?? Date.now()
 export type Span = ReturnType<typeof callSpan>
+
+// A disabled event has no reader, but the draw, sequence and clocks are observable.
+function advanceEvent(host: Span) {
+  sampleIdentifier(16)
+  host.scope.nextSequence()
+  new Date().toISOString()
+  host.scope.monotonicMs()
+  void host.input.resource
+}
 
 function fields(host: Span, phase: string, data: object): ObservationFields {
   return [createOperationId(), host.scope.nextSequence(), "sdk.model.call", phase, new Date().toISOString(),
@@ -219,7 +244,9 @@ export function bindCallHost(input: CallInput) {
     if (input.context?.[key] !== undefined) Object.assign(invocation, { [key]: input.context[key] })
   }
   const context: ModelInvocationContext = Object.freeze({ ...invocation, ...attempts.callbacks })
-  capture(fields(host, "start", { provider: input.options.provider, model: input.options.model, operation: "stream" }))
+  const data = { provider: input.options.provider, model: input.options.model, operation: "stream" }
+  if (plan.disabled) advanceEvent(host)
+  else capture(fields(host, "start", data))
   return { ...host, capture, context, attempts }
 }
 
@@ -269,7 +296,7 @@ export function callReceipt(host: Host, state: Evidence, unsettled: boolean) {
 
 type Summary = ReturnType<typeof callReceipt>
 export function callReport(host: Host, state: Evidence, result: Summary, unsettled: boolean): ModelCallReport {
-  const { input, span, startedAt, runId, modelCallId, port, tracker, mode } = host
+  const { input, span, startedAt, runId, modelCallId, tracker, mode } = host
   const { traceId, spanId } = span.correlation
   const { firstOutputMs, reported, attempts, possiblyBilledAttemptsWithoutUsage, authoritative } = result
   const error = unsettled ? result.error : state.error ?? result.error
@@ -280,12 +307,13 @@ export function callReport(host: Host, state: Evidence, result: Summary, unsettl
     durationMs: result.durationMs, ...firstOutputMs != null && { firstOutputMs },
     ...state.finishReason !== undefined && { finishReason: state.finishReason },
     dispatchState: result.dispatchState!, coverage: result.coverage, reported, attempts,
-    possiblyBilledAttemptsWithoutUsage, authoritative, delivery: deliverySummary(port, mode, tracker),
+    possiblyBilledAttemptsWithoutUsage, authoritative, delivery: host.plan.disabled ?? deliverySummary(mode, tracker),
     ...error && { error } })
   return trackUsageReportRow(report)
 }
 
 export function endCall(host: Host, summary: Summary) {
+  if (host.plan.disabled && !summary.checkpoint) return advanceEvent(host)
   const event = fields(host, "end", { ...summary.data, reported: { ...summary.reported },
     attemptCount: summary.attempts.length })
   if (summary.checkpoint) return terminalCheckpoint(host, event)
@@ -326,11 +354,19 @@ export function scopeFor(key: object, id: string | undefined, supplied?: Observa
   return scope
 }
 
+function validTrace(value: unknown) {
+  return issuedTurnTrace(value) || isTraceId(value)
+}
+
+function validSpan(value: unknown) {
+  return issuedTurnSpan(value) || (typeof value === "string" && isSpanId(value))
+}
+
 function validParent(value: Parent) {
-  if (!value || !isTraceId(value.traceId) || !isSpanId(value.spanId)
+  if (!value || !validTrace(value.traceId) || !validSpan(value.spanId)
     || typeof value.runId !== "string" || !value.runId.length) return
   const { traceId, spanId } = value
-  const parentSpanId = value.parentSpanId === null || isSpanId(value.parentSpanId) ? value.parentSpanId : null
+  const parentSpanId = value.parentSpanId === null || validSpan(value.parentSpanId) ? value.parentSpanId : null
   const parent = { traceId, spanId, parentSpanId, runId: value.runId }
   for (const key of ["conversationId", "turnId", "modelCallId", "attemptId", "toolCallId",
     "providerRequestId", "sessionId"] as const) {
