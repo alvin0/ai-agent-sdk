@@ -40,7 +40,7 @@ After stage G4 and the lanes S1, S2, T1 and T2, each file was sorted by its main
 | D dead or duplicate | 10,017 | agent 7,474, ledger 877, root files 1,285 |
 | **Together** | **129,481** | |
 
-Of the rules in the table below, those of phase 1 have moved, also the time limit of a summary, approvals, drain and close of a runtime, the plugin transaction and the prepared call. The live team is in work. Phase 3 and 4 follow.
+Of the rules in the table below, those of phase 1 have moved, also the time limit of a summary, approvals, drain and close of a runtime, the plugin transaction and the prepared call. The live team has followed: `Team` runs in the core and a Rust application uses it. Linked and remote members, phase 3 and phase 4 are open.
 
 ## Rules that exist only in `js_glue`
 

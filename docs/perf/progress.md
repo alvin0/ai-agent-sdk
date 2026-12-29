@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Findings 4 and 5 — a team in Rust, performance evidence (2026-12-30)
+
+- **Commits:** `975f6537` (team), `3b7e32cb` (harness).
+- **Team:** a lead and two workers with tools run in Rust alone, with a mock model and over HTTP, in seven endings. `Team::total_usage` and `TeamError` are new. The comparison with 0.1.19 found that the TypeScript binding reported 93 of 155 tokens when a team was closed during its work. A worker now stays attached until its bill has arrived.
+- **Release check of `3b7e32cb`:** release builds of native and WASM, 17 static checks, the core, host and consumer tests, 976 of 976 `upgrade-*` tests, and the full suites: 9,453 pass, 0 fail, 4 skipped, on each backend.
+- **Benchmark:** three valid runs for 0.1.19, native, WASM and Rust alone, see [product-benchmark.md](product-benchmark.md). A timer change for HTTP was tried and left out, because five paired measurements showed no gain (native 1.01, WASM 0.97).
+- **Not met:** HTTP requests in a steady process (1.19×, limit 1.1×), start of a runtime (1.5 to 1.6×), peak memory after a few operations (1.02 to 1.37×).
+
 ## Correctness findings 1 to 3 — token accounting, Rust CI, streaming (2026-12-30)
 
 - **Range:** `f703fd0e` to `e92c77e2`, six commits and the documents. Core ABI 1034 → 1035.

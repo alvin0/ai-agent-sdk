@@ -8,23 +8,23 @@ The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP 
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
-| Runs and turns | **yes** | the binding performs effects | kept | simple 0.50 / 0.74×, one tool 0.56 / 0.56× | no valid run | peak memory |
-| Streaming of a run | **yes** | the binding performs effects | kept | 1.01 / 0.88× | no valid run | – |
-| Direct run | engine only | the binding performs effects | kept | 1.18 / 1.46× | no valid run | cost |
-| Tools, permission, approval | **yes** | durable operations and the spill store are in `js_glue` | kept | 3×4 0.58 / 0.40× | no valid run | spill store for Rust |
-| Sessions | **yes**: snapshot, restore, store, hooks | the binding performs effects | kept | create 0.31 / 0.77× | no valid run | – |
+| Runs and turns | **yes** | the binding performs effects | kept | simple 0.54 / 0.63×, one tool 0.55 / 0.56× | 2.80 / 0.65×, 1.64 / 0.72× | peak memory |
+| Streaming of a run | **yes** | the binding performs effects | kept | 0.95 / 0.88× | 1.31 / 1.01× | – |
+| Direct run | engine only | the binding performs effects | kept | 1.19 / 1.35× | 3.24 / 1.80× | cost |
+| Tools, permission, approval | **yes** | durable operations and the spill store are in `js_glue` | kept | 3×4 0.56 / 0.41×, 8×12 0.28 / 0.22× | 1.41 / 0.61×, 0.42 / 0.28× | spill store for Rust |
+| Sessions | **yes**: snapshot, restore, store, hooks | the binding performs effects | kept | create 0.19 / 0.96× | 0.18 / 0.79× | – |
 | History, memory, compaction | in part: compaction on request | public classes keep their own rows | kept | see final-benchmark.md | – | compaction that starts by itself for Rust |
-| Teams | **yes**, workers with tools, mock model and HTTP | linked and remote members use `js_glue` | kept, bursts of more than 8 refused spawns can differ | no valid run | no valid run | linked and remote members |
+| Teams | **yes**, workers with tools, mock model and HTTP | linked and remote members use `js_glue` | kept, bursts of more than 8 refused spawns can differ | 2 workers, steady 0.62×; 3 workers 0.54 / 0.56× (one run) | 2 workers, steady 0.82× | linked and remote members |
 | Model call, retry, failover | **yes** for four wire formats | the binding performs the request | kept | – | – | – |
 | Token accounting | **yes** since `adb1002b` | none in a decision | kept, 28 cases on one fixture | – | – | – |
 | Protocol codecs | yes, JSON in and out | – | kept | – | – | typed request and chunks |
 | Providers, login, registry | in part: installation and prepared calls are rules of the core | logins, catalog | kept | – | – | logins (paused) |
-| Embedding | **yes** | none in a decision | kept, except for [two getters](callback-parity.md#embeddings) | no valid run of this commit | no valid run | – |
-| `AgentRuntime` | **yes** | start reads caller objects | kept | request 0.96 / 1.20×, start 1.84 / 2.44× | no valid run | cost of the start |
-| Observation, journals | in part: observer with spans for runs, model and tool calls | advanced journal | kept | no valid run of this commit | no valid run | one journal (paused) |
+| Embedding | **yes** | none in a decision | kept, except for [two getters](callback-parity.md#embeddings) | 3 texts 0.57 / 0.69×, 256 texts 0.73 / 0.67× (one run) | no valid run | – |
+| `AgentRuntime` | **yes** | start reads caller objects | kept | request 0.95 / 1.19×, start 1.50 / 1.60× | 3.09 / 1.54×, 4.74 / 2.04× | cost of request and start |
+| Observation, journals | in part: observer with spans for runs, model and tool calls | advanced journal | kept | with an exporter 0.84 / 0.62× (one run) | no valid run | one journal (paused) |
 | MCP, A2A, sandbox, skills, decision, code mode | parts | session pool, catalog swap, admission of skills | kept | – | – | phase 3 and 4 (paused) |
 
-CPU is the new version divided by 0.1.19, below 1 is faster. Source: the valid native run of `046cac90` in [product-benchmark.md](product-benchmark.md#release-build-of-046cac90-2026-12-30-0011-utc7). "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. "Rust independent" means that a Rust application can use it today.
+CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of three valid runs of `3b7e32cb` in [product-benchmark.md](product-benchmark.md), where not marked "one run". "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. "Rust independent" means that a Rust application can use it today.
 
 | Number | Value |
 |---|---|
@@ -35,23 +35,21 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: the valid n
 | Core ABI | 1035 since `f703fd0e` |
 | Lines of `js_glue` (information) | 122,752 (150,819 before the new direction) |
 
-**Against the targets** (≤1.1× the CPU, ≥2× the throughput, memory not above 0.1.19, native, valid run of `046cac90`):
+**Against the targets** (≤1.1× the CPU, ≥2× the throughput, memory not above 0.1.19, native, medians of three valid runs of `3b7e32cb`):
 
 | Target | Young | Steady |
 |---|---|---|
-| Simple request ≤1.1× | 0.50×, met | 0.74×, met |
-| One tool ≤1.1× | 0.56×, met | 0.56×, met |
-| Streaming ≤1.1× | 1.01×, met | 0.88×, met |
-| `AgentRuntime` over HTTP ≤1.1× | 0.96×, met | 1.20×, **not met** |
-| Several steps, 3 steps × 4 tools ≥2× | 2.00×, met without a margin | 2.21×, met |
-| Many tools, 8 steps × 12 tools ≥2× | no valid run of this commit (2.6× before) | no valid run of this commit (2.9× before) |
-| Memory ≤1.0×: peak RSS | 1.08–1.29×, **not met** in 8 of 8 workloads | – |
+| Simple request ≤1.1× | 0.54×, met | 0.63×, met |
+| One tool ≤1.1× | 0.55×, met | 0.56×, met |
+| Streaming ≤1.1× | 0.95×, met | 0.88×, met |
+| `AgentRuntime` over HTTP ≤1.1× | 0.95×, met | 1.19×, **not met** |
+| Several steps, 3 steps × 4 tools ≥2× | 2.08×, met | 2.28×, met |
+| Many tools, 8 steps × 12 tools ≥2× | 3.49×, met | 4.17×, met |
+| Memory ≤1.0×: peak RSS | 1.02–1.37× after a few operations, **not met** | 0.86–1.19× |
 
-One valid run is not enough for a release gate. The harness gets repeated runs and medians, and the Rust SDK as a fourth subject.
+**Rust alone**, CPU after warm-up: 0.07 ms for a simple request, 0.13 ms with one tool, 0.51 ms for 3 steps with 4 tools, 0.43 ms for a team with two workers, 0.72 ms for a request over a real HTTP connection, 8 to 13 MB of peak memory. Start of a runtime 2.4 ms, which is too slow.
 
-**Rust alone:** 54 µs of CPU for a simple request, 111 µs with one tool, 0.42 ms for 3 steps with 4 tools, 2 µs to create a session, about 7 MB of peak memory. Three runs of these rows agree within 2%, of 8 steps with 12 tools within 9%. The mocks differ from those of the Node.js harness, so this is no speed-up against 0.1.19.
-
-**Open regressions against 0.1.19, native:** start of a runtime (1.84 / 2.44×), direct runs (1.18 / 1.46×), a request through a runtime in a long-running process (1.20×), p95 of a simple request in a long-running process (1.96 → 2.96 ms), peak RSS.
+**Open regressions against 0.1.19:** start of a runtime (2.6 ms instead of 1.3 ms), direct runs (1.19 / 1.35×), HTTP requests in a long-running process (1.19×), peak memory after a few operations. On WASM the first operations of a process as well (1.3 to 4.7×), because V8 compiles 27 MB of code. The lane works on them now.
 
 **Risks:** see the audit. Nothing is pushed, so CI has not run on GitHub. Tests with a time limit fail now and then on a loaded machine and pass alone.
 
