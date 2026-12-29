@@ -1,11 +1,37 @@
 //! Native Tokio host for the portable agent SDK.
 
+//!
+//! ```
+//! use ai_agent_sdk::{Agent, Chunk, Error, Finish, ModelRequest, model_stream};
+//!
+//! # async fn example() -> Result<(), Error> {
+//! let helper = Agent::builder("helper").model("mock", "m-1").build()?;
+//! let mut session = helper.session().model_provider("mock", |_: ModelRequest| {
+//!     model_stream([Chunk::text_end(0, "Hello"), Chunk::Finish(Finish::Stop)])
+//! }).open()?;
+//! let answer = session.run("Hi").await?;
+//! assert_eq!(answer.text, "Hello");
+//! # Ok(())
+//! # }
+//! ```
+
+#[doc(hidden)]
 pub use ai_agent_sdk_core as core;
+
+mod agent;
+pub use agent::{Agent, AgentBuilder, Run, Session, SessionBuilder};
+pub use core::model::{ContentBlock, Message};
+pub use core::run_engine::agent::{
+    Budget, Cancel, Chunk, Clock, Content, EndReason, Error, Event, Finish, FunctionTool, Limits, Model, ModelRequest,
+    ModelStream, Moment, OutputFormat, PreparedTool, Random, Report, Response, Role, Tool, ToolChoice, ToolContext,
+    ToolSchema, Usage, model_stream, tool,
+};
+pub use core::run_engine::{ToolMode, ToolResult};
 
 mod node;
 
 use core::io::{AbortSignal, ByteStream, Host, HostError, HttpRequest, HttpResponse, LogLevel, Value};
-use reqwest::{Client, Method, Response, redirect::Policy};
+use reqwest::{Client, Method, redirect::Policy};
 use std::{
     collections::HashMap,
     future::Future,
@@ -69,7 +95,7 @@ impl TokioHost {
 }
 
 pub struct TokioBody {
-    response: Option<Response>,
+    response: Option<reqwest::Response>,
     signal: AbortSignal,
 }
 

@@ -1,8 +1,11 @@
 //! Typed resident session. The host performs each packet's effects, then returns receipts.
 //! Construction and transitions use the same functions as the wire carrier.
+mod chunk;
 mod definition;
 mod error;
 mod output;
+mod ports;
+mod tools;
 mod views;
 
 use super::{
@@ -15,10 +18,16 @@ use crate::{
 };
 use std::sync::Arc;
 
+pub use crate::run_engine::step_budget::Budget;
+pub use chunk::{Chunk, Finish};
 pub(in crate::run_engine) use definition::DEFAULT_PARALLEL;
 pub use definition::{Definition, Limits, ToolSchema};
 pub use error::Error;
-pub use output::{EndReason, Event, Report, Response, Usage};
+pub use output::{End, EndReason, Event, Report, Response, Usage};
+pub use ports::{
+    Cancel, Clock, Model, ModelRequest, ModelStream, OutputFormat, Random, RequestTemplate, ToolChoice, model_stream,
+};
+pub use tools::{FunctionTool, PreparedTool, Tool, ToolContext, tool};
 pub use views::{Content, Role};
 
 /// A paired wall-clock and monotonic sample from the same host.
@@ -78,18 +87,33 @@ pub struct Receipts {
     pub at: Moment,
 }
 
+impl CallTiming {
+    /// Capture the first provider output using the supplied host clock.
+    pub fn observe(&mut self, chunk: &Chunk, clock: &dyn Clock) {
+        if self.first_output_ms.is_none() && crate::runtime::policy::call_output(chunk.kind()) {
+            let start = self.started.elapsed_ms;
+            let now = clock.now().elapsed_ms;
+            self.first_output_ms = Some(crate::runtime::policy::call_first_output_ms(start, now, now - start));
+        }
+    }
+
+    fn end(self, ended: Stamp) -> ModelTiming {
+        ModelTiming {
+            transport: None,
+            model_call_id: self.id,
+            span_id: self.span_id,
+            started: self.started.into(),
+            ended,
+            first_output_ms: self.first_output_ms,
+        }
+    }
+}
+
 impl From<Receipts> for Resume {
     fn from(receipts: Receipts) -> Self {
         let stamp = Stamp::from(receipts.at);
         Self {
-            model_timing: receipts.model.map(|call| ModelTiming {
-                transport: None,
-                model_call_id: call.id,
-                span_id: call.span_id,
-                started: call.started.into(),
-                ended: stamp.clone(),
-                first_output_ms: call.first_output_ms,
-            }),
+            model_timing: receipts.model.map(|call| call.end(stamp.clone())),
             stamp,
             replies: receipts.replies,
             ..Self::default()
@@ -106,13 +130,14 @@ pub struct Packet {
     /// Delay before the next model timer receipt is due.
     pub model_wait_ms: Option<f64>,
     /// Set once, on the last packet.
-    pub end: Option<Result<Response, Error>>,
+    pub end: Option<End>,
 }
 
 /// A single-owner state machine. History survives runs and interruptions.
 pub struct Session {
     state: JsonSession,
     boundary: usize,
+    last_report: Option<Arc<Report>>,
 }
 
 impl Session {
@@ -121,6 +146,7 @@ impl Session {
         Ok(Self {
             state: definition.create(now.at)?,
             boundary: 0,
+            last_report: None,
         })
     }
 
@@ -160,18 +186,40 @@ impl Session {
 
     /// Interrupt an active run, committing any partial assistant message.
     pub fn abort(&mut self, now: Moment, reason: String) -> Result<Packet, Error> {
+        self.interrupt(now, reason, None)
+    }
+
+    /// Include timing when the host has already dispatched a model call.
+    pub fn interrupt(&mut self, now: Moment, reason: String, model: Option<CallTiming>) -> Result<Packet, Error> {
+        let stamp: Stamp = now.into();
         let input = AbortStep {
-            stamp: now.into(),
-            message: Some(reason),
+            model_timing: model.map(|call| call.end(stamp.clone())),
+            stamp,
+            message: Some(reason.clone()),
             performed: true,
             ..AbortStep::default()
         };
-        let packet = self.state.interrupt(input, publication::owned)?;
+        let mut packet = self.state.interrupt(input, publication::owned)?;
+        if let Some(End {
+            result: Err(Error::Cancelled { reason: cause }),
+            ..
+        }) = &mut packet.end
+        {
+            *cause = reason;
+        }
         Ok(self.attach_history(packet))
     }
 
-    fn attach_history(&self, mut packet: Packet) -> Packet {
-        if let Some(Ok(response)) = &mut packet.end {
+    /// Accounting for the most recently settled run, including interruptions.
+    pub fn last_report(&self) -> Option<&Report> {
+        self.last_report.as_deref()
+    }
+
+    fn attach_history(&mut self, mut packet: Packet) -> Packet {
+        if let Some(end) = &packet.end {
+            self.last_report = Some(end.report.clone());
+        }
+        if let Some(Ok(response)) = packet.end.as_mut().map(|end| &mut end.result) {
             response.messages = self.history().iter().skip(self.boundary).cloned().collect();
         }
         packet

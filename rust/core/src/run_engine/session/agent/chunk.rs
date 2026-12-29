@@ -1,0 +1,217 @@
+//! Typed model outputs converted directly to the engine's existing stream contract.
+use super::Error;
+use crate::model::{ContentBlock, ExtraFields, FinishReason, KnownStreamChunk, StreamChunk, UsageCounters};
+use serde_json::{Value, json};
+
+/// How a model stopped generating.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Finish {
+    /// Normal completion.
+    Stop,
+    /// The assistant requested tool calls.
+    ToolCalls,
+    /// Output token limit.
+    MaxTokens,
+    /// The provider cancelled the request.
+    Aborted,
+}
+
+impl Finish {
+    /// Stable finish reason.
+    pub const fn kind(self) -> &'static str {
+        match self {
+            Self::Stop => "stop",
+            Self::ToolCalls => "tool-calls",
+            Self::MaxTokens => "max-tokens",
+            Self::Aborted => "aborted",
+        }
+    }
+}
+
+/// A provider sends one item per block update, usage record or finish.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum Chunk {
+    /// Start a text block at this index.
+    TextStart(u32),
+    /// Append incremental text.
+    Delta { index: u32, text: String },
+    /// Close a text block with its complete text.
+    TextEnd { index: u32, text: String },
+    /// One complete tool invocation.
+    ToolCall {
+        index: u32,
+        id: String,
+        name: String,
+        arguments: Value,
+    },
+    /// The provider's token counts for this call.
+    Usage { input: u64, output: u64 },
+    /// The provider stopped generating.
+    Finish(Finish),
+}
+
+impl Chunk {
+    /// Begin a text block.
+    pub fn text_start(index: u32) -> Self {
+        Self::TextStart(index)
+    }
+
+    /// Append to a text block.
+    pub fn delta(index: u32, text: impl Into<String>) -> Self {
+        Self::Delta {
+            index,
+            text: text.into(),
+        }
+    }
+
+    /// Close a text block.
+    pub fn text_end(index: u32, text: impl Into<String>) -> Self {
+        Self::TextEnd {
+            index,
+            text: text.into(),
+        }
+    }
+
+    /// Supply a complete tool call.
+    pub fn tool_call(index: u32, id: impl Into<String>, name: impl Into<String>, arguments: Value) -> Self {
+        Self::ToolCall {
+            index,
+            id: id.into(),
+            name: name.into(),
+            arguments,
+        }
+    }
+
+    /// Report tokens used.
+    pub const fn usage(input: u64, output: u64) -> Self {
+        Self::Usage { input, output }
+    }
+
+    /// Stable chunk type.
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Self::TextStart(_) => "block-start",
+            Self::Delta { .. } => "text-delta",
+            Self::TextEnd { .. } | Self::ToolCall { .. } => "block-end",
+            Self::Usage { .. } => "usage",
+            Self::Finish(_) => "finish",
+        }
+    }
+
+    fn engine(self) -> KnownStreamChunk {
+        let extra = ExtraFields::new();
+        match self {
+            Self::TextStart(index) => KnownStreamChunk::BlockStart {
+                index,
+                block_type: "text".into(),
+                extra,
+            },
+            Self::Delta { index, text } => KnownStreamChunk::TextDelta { index, text, extra },
+            Self::TextEnd { index, text } => KnownStreamChunk::BlockEnd {
+                index,
+                extra,
+                block: ContentBlock {
+                    kind: "text".into(),
+                    fields: ExtraFields::from_iter([("text".into(), text.into())]),
+                },
+            },
+            Self::ToolCall {
+                index,
+                id,
+                name,
+                arguments,
+            } => KnownStreamChunk::BlockEnd {
+                index,
+                extra,
+                block: ContentBlock {
+                    kind: "tool-call".into(),
+                    fields: ExtraFields::from_iter([
+                        ("id".into(), id.into()),
+                        ("name".into(), name.into()),
+                        ("arguments".into(), arguments.to_string().into()),
+                    ]),
+                },
+            },
+            Self::Usage { input, output } => KnownStreamChunk::Usage {
+                usage: Box::new(UsageCounters {
+                    input_tokens: Some(input.into()),
+                    output_tokens: Some(output.into()),
+                    ..UsageCounters::default()
+                }),
+                extra,
+            },
+            Self::Finish(reason) => KnownStreamChunk::Finish {
+                reason: FinishReason::new(reason.kind()),
+                extra,
+            },
+        }
+    }
+}
+
+fn model_failure(error: Error) -> Value {
+    match error {
+        Error::Model {
+            code,
+            message,
+            retryable,
+            retry_after,
+            status,
+        } => {
+            let mut fields = json!({"code":code, "message":message, "retryable":retryable});
+            if let Some(map) = fields.as_object_mut() {
+                if let Some(status) = status {
+                    map.insert("status".into(), status.into());
+                }
+                if let Some(delay) = retry_after {
+                    map.insert("providerRetryAfterMs".into(), (delay.as_secs_f64() * 1000.0).into());
+                }
+            }
+            fields
+        }
+        other => json!({"code":"MODEL_FAILED", "message":other.to_string()}),
+    }
+}
+
+pub(super) fn read(item: Result<Chunk, Error>) -> StreamChunk {
+    StreamChunk::Known(match item {
+        Ok(chunk) => chunk.engine(),
+        Err(error) => {
+            let mut reason = FinishReason::new("error");
+            let failure = model_failure(error);
+            reason.fields.insert("failure".into(), failure);
+            KnownStreamChunk::Finish {
+                reason,
+                extra: ExtraFields::new(),
+            }
+        }
+    })
+}
+
+impl crate::run_engine::Completion {
+    /// A provider read, with absence denoting EOF. A failed read ends the stream.
+    pub fn model_read(id: crate::run_engine::EffectId, item: Option<Result<Chunk, Error>>) -> Result<Self, Error> {
+        let eof = item.as_ref().is_none_or(Result::is_err);
+        let chunks: Vec<_> = item.into_iter().map(read).collect();
+        let sizes = chunks
+            .iter()
+            .map(crate::run_engine::wire::message_bytes)
+            .collect::<Result<_, _>>()?;
+        Ok(Self::Model {
+            id,
+            chunks,
+            eof,
+            wait: None,
+            sizes,
+        })
+    }
+
+    /// The rejected stream has been dropped by its owner.
+    pub fn closed(id: crate::run_engine::EffectId) -> Self {
+        Self::ModelClosed {
+            id,
+            close: crate::run_engine::turn::ModelClose::Closed,
+        }
+    }
+}

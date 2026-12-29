@@ -123,7 +123,7 @@ impl Definition {
                 .map(TryInto::try_into)
                 .transpose()
                 .map_err(|_| Error::config("invalid token budget"))?,
-            max_tool_result_bytes: Some(4 * 1024 * 1024),
+            max_tool_result_bytes: Some(crate::tool::result::RESULT_BYTES),
             tools: self.tools.iter().map(ToolSchema::register).collect(),
             memory: self.memory.unwrap_or(true).then(Default::default),
             initialized_at: Some(at),
@@ -150,5 +150,30 @@ impl Profile {
             legacy_errors: false,
             render_errors: false,
         }
+    }
+}
+
+impl Definition {
+    /// Resolve the session's limits and memory setting before opening any host resource.
+    pub fn resolve(&self, limits: Limits, memory: Option<bool>) -> Result<Self, Error> {
+        limits.check()?;
+        Ok(Self {
+            memory: memory.or(self.memory),
+            limits: Limits {
+                steps: limits.steps.or(self.limits.steps),
+                parallel: limits.parallel.or(self.limits.parallel),
+                tool_calls: limits.tool_calls.or(self.limits.tool_calls),
+                total_tokens: limits.total_tokens.or(self.limits.total_tokens),
+                model_timeout: limits.model_timeout.or(self.limits.model_timeout),
+                model_idle: limits.model_idle.or(self.limits.model_idle),
+                timeout: limits.timeout.or(self.limits.timeout),
+            },
+            ..self.clone()
+        })
+    }
+
+    /// Verify that the selected provider can serve the configured route.
+    pub fn require_provider<T>(&self, provider: Option<T>) -> Result<T, Error> {
+        provider.ok_or_else(|| Error::config(format!("no model provider registered for {}", self.provider)))
     }
 }

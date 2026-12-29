@@ -10,7 +10,10 @@ fn positive(input: Value, name: &str) -> Result<Value, Fault> {
 
 pub fn settings(host: &mut Effect<'_>) -> Result<Value, Fault> {
     let parallel = positive(host("maxParallel", json!(8))?, "maxParallel")?;
-    let bytes = positive(host("maxResultBytes", json!(4 * 1024 * 1024))?, "maxResultBytes")?;
+    let bytes = positive(
+        host("maxResultBytes", json!(crate::tool::result::RESULT_BYTES))?,
+        "maxResultBytes",
+    )?;
     let duration = if host("hasDuration", Value::Null)? == true {
         let duration = positive(host("maxDurationMs", Value::Null)?, "maxDurationMs")?;
         crate::leaf::dispatch("timeout", &json!({ "value": duration }), host)?;

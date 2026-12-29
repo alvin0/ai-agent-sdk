@@ -40,7 +40,10 @@ fn send_and_reuse_after_abort() -> Result<(), Error> {
     assert!(matches!(first.events.first(), Some(Event::AgentStart)));
     assert!(session.start(input()).is_err());
     let last = session.abort(time(), "stopped".into())?;
-    assert!(matches!(last.end, Some(Err(Error::Cancelled { .. }))));
+    assert!(matches!(
+        last.end.map(|end| end.result),
+        Some(Err(Error::Cancelled { .. }))
+    ));
     assert!(session.history().iter().any(|m| m.role() == Role::User));
     let second = session.start(RunInput {
         run_id: "r2".into(),
@@ -98,7 +101,7 @@ fn typed_session_shares_history_and_event_order() -> Result<(), Error> {
         }),
     })?;
     assert!(matches!(packet.events.last(), Some(Event::AgentEnd)));
-    let response = packet.end.ok_or_else(|| Error::host("missing end"))??;
+    let response = packet.end.ok_or_else(|| Error::host("missing end"))?.result?;
     assert_eq!(response.reason, EndReason::Completed);
     assert_eq!(response.text, "hello");
     assert_eq!(response.report.model_calls, 1);

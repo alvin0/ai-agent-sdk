@@ -1,0 +1,196 @@
+//! Host capabilities for a migratable, single-owner session.
+use super::{Chunk, Error, Limits, Moment, ToolSchema};
+use crate::run_engine::{JsonSession, Messages, ModelStage};
+use futures_util::{Stream, StreamExt, task::AtomicWaker};
+use serde::Serialize;
+use std::{
+    future::poll_fn,
+    pin::Pin,
+    sync::{Arc, Mutex, OnceLock, Weak},
+    task::Poll,
+};
+
+/// Sample wall time and monotonic elapsed time together.
+pub trait Clock: Send + Sync {
+    /// Return a fresh sample. Elapsed time must never go backwards.
+    fn now(&self) -> Moment;
+}
+
+/// Source of independent identities.
+pub trait Random: Send + Sync {
+    /// Fill the entire buffer with random bytes or return an error.
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), Error>;
+}
+
+#[derive(Default)]
+struct Signal {
+    reason: OnceLock<String>,
+    waiters: Mutex<Vec<Weak<AtomicWaker>>>,
+}
+
+/// Cooperative cancellation. All clones observe the first reason.
+#[derive(Clone, Default)]
+pub struct Cancel(Arc<Signal>);
+
+impl Cancel {
+    /// A new, independent signal.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Cancel once, waking every waiting task.
+    pub fn cancel(&self, reason: impl Into<String>) {
+        if self.0.reason.set(reason.into()).is_err() {
+            return;
+        }
+        let waiters = std::mem::take(&mut *self.0.waiters.lock().unwrap_or_else(|e| e.into_inner()));
+        for waiter in waiters.into_iter().filter_map(|w| w.upgrade()) {
+            waiter.wake();
+        }
+    }
+
+    /// Return the original cancellation reason.
+    pub fn reason(&self) -> Option<&str> {
+        self.0.reason.get().map(String::as_str)
+    }
+
+    /// Wait until cancellation, including cancellation before this call.
+    pub async fn cancelled(&self) -> &str {
+        let waiter = Arc::new(AtomicWaker::new());
+        {
+            let mut waiters = self.0.waiters.lock().unwrap_or_else(|e| e.into_inner());
+            waiters.retain(|w| w.strong_count() != 0);
+            waiters.push(Arc::downgrade(&waiter));
+        }
+        poll_fn(|cx| {
+            waiter.register(cx.waker());
+            self.reason().map_or(Poll::Pending, Poll::Ready)
+        })
+        .await
+    }
+}
+
+/// The model's permitted use of tools for this request.
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum ToolChoice {
+    /// The model chooses whether to call a tool.
+    Auto,
+    /// No tool calls are permitted.
+    None,
+}
+
+impl ToolChoice {
+    /// Stable name for logs.
+    pub const fn kind(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::None => "none",
+        }
+    }
+}
+
+/// Output requested from a model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum OutputFormat {
+    /// Plain text.
+    Text,
+}
+
+/// Complete model input. The engine shares immutable messages and tool schemas.
+pub struct ModelRequest {
+    /// Provider route.
+    pub provider: String,
+    /// Model identity.
+    pub model: String,
+    /// Full system instructions for this stage.
+    pub system: Arc<str>,
+    /// Ordered message projection, including any memory prompt.
+    pub messages: Messages,
+    /// Ordered catalog for this request.
+    pub tools: Arc<[ToolSchema]>,
+    /// Tool selection, absent for the provider default.
+    pub tool_choice: Option<ToolChoice>,
+    /// Format override for this stage.
+    pub output_format: Option<OutputFormat>,
+    /// Effective limits of the session.
+    pub limits: Limits,
+    /// Cancellation of the active run.
+    pub cancel: Cancel,
+}
+
+/// Stable parts of an agent's requests. Resolution does not touch the host.
+pub struct RequestTemplate {
+    definition: Arc<super::Definition>,
+    system: Arc<str>,
+}
+
+impl RequestTemplate {
+    /// Prepare fixed instructions once.
+    pub fn new(definition: Arc<super::Definition>) -> Result<Self, Error> {
+        let system = JsonSession::compose_system(definition.instructions.clone(), ("basic", false), "auto", None)?;
+        Ok(Self {
+            definition,
+            system: system.into(),
+        })
+    }
+
+    /// Project a model effect to the current stage.
+    pub fn request(&self, stage: ModelStage, messages: Messages, cancel: Cancel) -> ModelRequest {
+        let change = stage.request_change(!self.definition.tools.is_empty());
+        let system = if change.force {
+            crate::agent_loop::content::forced(&self.system).into()
+        } else {
+            self.system.clone()
+        };
+        ModelRequest {
+            provider: self.definition.provider.clone(),
+            model: self.definition.model.clone(),
+            system,
+            messages,
+            tools: self.definition.tools.clone(),
+            tool_choice: change.disable_tools.then_some(ToolChoice::None),
+            output_format: change.text.then_some(OutputFormat::Text),
+            limits: self.definition.limits,
+            cancel,
+        }
+    }
+}
+
+/// A fallible model stream. A dispatch failure is its first item.
+pub struct ModelStream(Pin<Box<dyn Stream<Item = Result<Chunk, Error>> + Send>>);
+
+impl ModelStream {
+    /// Own a provider stream until completion, cancellation or drop.
+    pub fn new(stream: impl Stream<Item = Result<Chunk, Error>> + Send + 'static) -> Self {
+        Self(Box::pin(stream))
+    }
+
+    /// Read one chunk without prefetching.
+    pub async fn next(&mut self) -> Option<Result<Chunk, Error>> {
+        self.0.next().await
+    }
+}
+
+/// A model provider. Streams are owned by their individual runs.
+pub trait Model: Send + Sync {
+    /// Start a call, returning its independent stream.
+    fn stream(&self, request: ModelRequest) -> ModelStream;
+}
+
+impl<F, S> Model for F
+where
+    F: Fn(ModelRequest) -> S + Send + Sync,
+    S: Stream<Item = Result<Chunk, Error>> + Send + 'static,
+{
+    fn stream(&self, request: ModelRequest) -> ModelStream {
+        ModelStream::new(self(request))
+    }
+}
+
+/// Supply a finite sequence of successful model chunks, for example in a test provider.
+pub fn model_stream<const N: usize>(chunks: [Chunk; N]) -> impl Stream<Item = Result<Chunk, Error>> + Send {
+    futures_util::stream::iter(chunks.into_iter().map(Ok))
+}

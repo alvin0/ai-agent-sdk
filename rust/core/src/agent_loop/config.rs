@@ -36,7 +36,7 @@ fn defaults() -> Value {
         "consecutiveToolErrorWarningAt": 4, "repeatToolWarningAt": 3, "repeatToolLimit": "auto",
         "toolCycleWarningAt": 2, "toolCycleLimit": "auto", "maxToolCycleLength": 4,
         "maxTotalTokens": "auto", "finalReportReserveTokens": 0, "finalizeSteps": 0,
-        "maxTurnDurationMs": "auto", "maxParallel": 8, "maxToolResultBytes": 4 * 1024 * 1024,
+        "maxTurnDurationMs": "auto", "maxParallel": 8, "maxToolResultBytes": crate::tool::result::RESULT_BYTES,
         "maxToolResultTokens": 10_000, "toolResultOverflow": "auto", "maxToolDurationMs": "auto",
         "toolTeardownTimeoutMs": 30_000
     })

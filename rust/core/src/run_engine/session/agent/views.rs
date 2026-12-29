@@ -36,11 +36,11 @@ pub enum Content<'a> {
         name: &'a str,
         arguments: Value,
     },
-    /// A tool response and the rendered text, if present.
+    /// All rendered blocks of a tool response.
     ToolResult {
         id: &'a str,
         is_error: bool,
-        text: Option<&'a str>,
+        blocks: Vec<ContentBlock>,
     },
     /// An extension or incomplete block. All original fields are retained.
     Other(&'a ContentBlock),
@@ -84,14 +84,14 @@ impl ContentBlock {
             },
             "tool-result" => Content::ToolResult {
                 id: text("toolCallId")?,
-                is_error: self.fields.get("isError")?.as_bool()?,
-                text: self
+                is_error: self.fields.get("isError").and_then(Value::as_bool).unwrap_or(false),
+                blocks: self
                     .fields
                     .get("content")?
                     .as_array()?
-                    .first()?
-                    .get("text")
-                    .and_then(Value::as_str),
+                    .iter()
+                    .map(|value| serde::Deserialize::deserialize(value).ok())
+                    .collect::<Option<_>>()?,
             },
             _ => return None,
         })

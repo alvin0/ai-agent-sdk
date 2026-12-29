@@ -7,20 +7,30 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(in crate::run_engine) enum Budget {
+/// The allowance that ended the work phase.
+#[non_exhaustive]
+pub enum Budget {
+    /// Work steps.
     Steps,
+    /// Individual tool calls.
     ToolCalls,
+    /// Total tokens.
     Tokens,
+    /// Repeated sequences of tools.
     ToolCallCycle,
+    /// Repeated identical calls.
     RepeatedToolCall,
+    /// Consecutive tool failures.
     ConsecutiveToolErrors,
+    /// Turn duration.
     Time,
 }
 
 impl Budget {
-    pub(super) const fn label(self) -> &'static str {
+    /// Stable label of this budget.
+    pub const fn label(self) -> &'static str {
         match self {
             Self::Steps => "steps",
             Self::ToolCalls => "tool-calls",

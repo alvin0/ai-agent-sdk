@@ -70,24 +70,29 @@ impl<J: Js> Run<J> {
     }
     fn stage_input(&self, input: J::Value, stage: Option<&str>) -> JsResult<J> {
         let j = self.js;
-        // Each input is already a fresh spread. Nothing observes the intermediate record.
-        match stage {
-            Some("process") => {
-                j.set_static(&input, "outputFormat", &j.record_static(&[("type", j.string("text"))])?)?
+        use crate::run_engine::ModelStage;
+        let stage = match stage {
+            Some("process") => ModelStage::Process,
+            Some("final") => ModelStage::Final,
+            Some("forcedFinal") => ModelStage::ForcedFinal,
+            _ => ModelStage::Standard,
+        };
+        // Preserve the observable late read of the catalog on the final request.
+        let tools =
+            stage == ModelStage::Final && j.truthy(&j.opt_get_static(&j.get_static(&input, "tools")?, "length")?);
+        let change = stage.request_change(tools);
+        if change.text {
+            j.set_static(&input, "outputFormat", &j.record_static(&[("type", j.string("text"))])?)?;
+        }
+        if change.force {
+            let mut system = self.get("forcedSystem")?;
+            if j.nullish(&system) {
+                system = without_tools(j, &j.get_static(&input, "system")?)?;
             }
-            Some("final") if j.truthy(&j.opt_get_static(&j.get_static(&input, "tools")?, "length")?) => {
-                j.set_static(&input, "toolChoice", &j.string("none"))?
-            }
-            Some("forcedFinal") => {
-                let mut system = self.get("forcedSystem")?;
-                if j.nullish(&system) {
-                    // A session without a turn or tool limit has no prepared text.
-                    system = without_tools(j, &j.get_static(&input, "system")?)?;
-                }
-                j.set_static(&input, "system", &system)?;
-                j.set_static(&input, "toolChoice", &j.string("none"))?;
-            }
-            _ => {}
+            j.set_static(&input, "system", &system)?;
+        }
+        if change.disable_tools {
+            j.set_static(&input, "toolChoice", &j.string("none"))?;
         }
         Ok(input)
     }

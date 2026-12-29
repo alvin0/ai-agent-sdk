@@ -193,10 +193,7 @@ impl ModelFailure {
 impl ModelFailure {
     pub(in crate::run_engine) fn to_error(&self) -> crate::run_engine::agent::Error {
         use crate::run_engine::agent::Error;
-        if matches!(
-            &*self.code,
-            "MODEL_TIMEOUT" | "MODEL_RESPONSE_TOO_LARGE" | Self::OVER_LEDGER
-        ) {
+        if self.code == Self::OVER_LEDGER {
             return Error::limit(&self.code, &self.message);
         }
         Error::Model {

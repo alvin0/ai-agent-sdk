@@ -53,7 +53,7 @@ pub enum EndReason {
     ConcludedByTool(String),
     /// The engine exhausted a named budget.
     BudgetExhausted {
-        budget: &'static str,
+        budget: super::Budget,
         forced_final_answer: bool,
     },
     /// The provider omitted usage needed to enforce a budget.
@@ -83,7 +83,7 @@ impl EndReason {
                 forced_final_answer,
                 ..
             } => Ok(Self::BudgetExhausted {
-                budget: budget.label(),
+                budget: *budget,
                 forced_final_answer: *forced_final_answer,
             }),
             Reason::Aborted => Err(Error::Cancelled {
@@ -110,6 +110,12 @@ pub struct Report {
     pub model_calls: usize,
     /// Whether the engine has complete usage information.
     pub authoritative: bool,
+    /// All reported tokens, including interrupted calls.
+    pub usage: Usage,
+    /// Number of steps attempted.
+    pub steps: u32,
+    /// Number of tool calls charged.
+    pub tool_calls: u32,
 }
 
 /// Answer and the committed messages of this invocation.
@@ -126,30 +132,44 @@ pub struct Response {
     /// Cumulative token counters.
     pub usage: Usage,
     /// Run accounting.
-    pub report: Report,
+    pub report: Arc<Report>,
     /// Pinned messages shared with the session.
     pub messages: Vec<Arc<Message>>,
 }
 
-impl Response {
-    pub(in crate::run_engine::session) fn capture(response: response::Response<'_>) -> Result<Self, Error> {
+/// Terminal accounting is present even if no answer was produced.
+#[derive(Debug)]
+pub struct End {
+    /// Answer or reason for failure.
+    pub result: Result<Response, Error>,
+    /// Accounting shared with the session.
+    pub report: Arc<Report>,
+}
+
+impl End {
+    pub(in crate::run_engine::session) fn capture(response: response::Response<'_>) -> Self {
         let outcome = response.outcome.turn.facts;
         let report = response.report;
-        Ok(Self {
-            text: outcome.text.to_string(),
-            reason: EndReason::from_engine(&outcome.reason)?,
+        let report = Arc::new(Report {
+            run_id: report.run_id.into(),
+            trace_id: report.trace_id.into(),
+            duration_ms: report.duration_ms,
+            model_calls: report.model_calls.len(),
+            authoritative: outcome.evidence.authoritative,
             steps: outcome.steps,
             tool_calls: outcome.tool_calls,
             usage: Usage::from(&outcome.evidence.reported),
-            report: Report {
-                run_id: report.run_id.into(),
-                trace_id: report.trace_id.into(),
-                duration_ms: report.duration_ms,
-                model_calls: report.model_calls.len(),
-                authoritative: outcome.evidence.authoritative,
-            },
+        });
+        let result = EndReason::from_engine(&outcome.reason).map(|reason| Response {
+            text: outcome.text.to_string(),
+            reason,
+            steps: report.steps,
+            tool_calls: report.tool_calls,
+            usage: report.usage,
+            report: report.clone(),
             messages: Vec::new(),
-        })
+        });
+        Self { result, report }
     }
 }
 
@@ -157,6 +177,36 @@ impl Response {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Event {
+    /// A lifecycle hook message.
+    HookSystemMessage(String),
+    /// Waiting for clarification.
+    UserInputRequest,
+    /// Clarification received.
+    UserInputResponse,
+    /// Permission requested.
+    ApprovalRequest,
+    /// Interim token counts.
+    UsageProgress(Usage),
+    /// Partial reasoning.
+    ReasoningDelta { index: u32, text: String },
+    /// Image fragment.
+    ImageDelta {
+        item_id: String,
+        media_type: String,
+        data: String,
+    },
+    /// Replacement assistant message.
+    AssistantReplacement(Arc<Message>),
+    /// Completed reasoning.
+    AssistantReasoning(String),
+    /// Provider tool call.
+    AssistantNativeTool(crate::model::ContentBlock),
+    /// Compaction started.
+    CompactionStart { id: String },
+    /// Compaction ended.
+    CompactionEnd { id: String },
+    /// A future extension can preserve its name without stopping delivery.
+    Other { kind: &'static str },
     /// A run began.
     AgentStart,
     /// An operation began.
@@ -176,7 +226,11 @@ pub enum Event {
     /// The assistant's visible text.
     AssistantText(String),
     /// A tool call was announced.
-    ToolCall { id: String, name: String },
+    ToolCall {
+        id: String,
+        name: String,
+        arguments: Result<Value, String>,
+    },
     /// The corresponding result, including recoverable failures.
     ToolResult { id: String, result: Arc<ToolResult> },
     /// The step ended.
@@ -193,6 +247,19 @@ impl Event {
     /// Stable name for logging and language bindings.
     pub const fn kind(&self) -> &'static str {
         match self {
+            Self::HookSystemMessage(_) => "hook-system-message",
+            Self::UserInputRequest => "user-input-request",
+            Self::UserInputResponse => "user-input-response",
+            Self::ApprovalRequest => "approval-request",
+            Self::UsageProgress(_) => "usage-progress",
+            Self::ReasoningDelta { .. } => "reasoning-delta",
+            Self::ImageDelta { .. } => "image-delta",
+            Self::AssistantReplacement(_) => "assistant-replacement",
+            Self::AssistantReasoning(_) => "assistant-reasoning",
+            Self::AssistantNativeTool(_) => "assistant-native-tool",
+            Self::CompactionStart { .. } => "compaction-start",
+            Self::CompactionEnd { .. } => "compaction-end",
+            Self::Other { kind } => kind,
             Self::AgentStart => "agent-start",
             Self::SpanStart { .. } => "span-start",
             Self::TurnStart { .. } => "turn-start",

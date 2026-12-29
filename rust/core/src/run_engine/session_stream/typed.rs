@@ -1,6 +1,6 @@
 //! Capture the same public frames before the wire encoder takes ownership.
 use super::{Delivery, Event, Frame, Marker, Span, StreamDelivery, WireFault, spans::ToolFrame};
-use crate::run_engine::{Fault, agent};
+use crate::run_engine::{agent, protocol::Maintenance};
 
 impl StreamDelivery {
     pub(super) fn deliver(
@@ -16,17 +16,17 @@ impl StreamDelivery {
             return self.queue.publish_batch(frames, (closing, self.batch_mode()), answer);
         }
         Ok(Delivery {
-            typed: frames.iter().map(project).collect::<Result<_, _>>()?,
+            typed: frames.iter().map(project).collect(),
             ready: !frames.is_empty() || closing,
             ..Delivery::default()
         })
     }
 }
 
-fn project(frame: &Frame<'_>) -> Result<agent::Event, WireFault> {
+fn project(frame: &Frame<'_>) -> agent::Event {
     use agent::Event::*;
-    Ok(match frame {
-        Frame::Core { event, .. } | Frame::Untraced(event) => return core_event(event),
+    match frame {
+        Frame::Core { event, .. } | Frame::Untraced(event) => core_event(event),
         Frame::Lifecycle(Marker::AgentStart { .. }) => AgentStart,
         Frame::Lifecycle(Marker::AgentEnd { .. }) => AgentEnd,
         Frame::Lifecycle(Marker::TurnEnd { .. }) => TurnEnd,
@@ -34,13 +34,20 @@ fn project(frame: &Frame<'_>) -> Result<agent::Event, WireFault> {
             SpanStart { name: name.clone() }
         }
         Frame::Span(Span::SpanEnd { .. }) | Frame::Tool(ToolFrame::SpanEnd { .. }) => SpanEnd,
-        Frame::Maintenance { .. } => return Err(WireFault::Run(Fault::InvalidConfig)),
-    })
+        Frame::Maintenance { event, .. } => match event {
+            Maintenance::CompactionStart { compaction_id, .. } => CompactionStart {
+                id: compaction_id.clone(),
+            },
+            Maintenance::CompactionEnd { compaction_id, .. } => CompactionEnd {
+                id: compaction_id.clone(),
+            },
+        },
+    }
 }
 
-fn core_event(event: &Event) -> Result<agent::Event, WireFault> {
+fn core_event(event: &Event) -> agent::Event {
     use agent::Event::*;
-    Ok(match event {
+    match event {
         Event::TurnStart { turn } => TurnStart { turn: *turn },
         Event::StepStart { step, forced_final, .. } => StepStart {
             step: *step,
@@ -61,11 +68,36 @@ fn core_event(event: &Event) -> Result<agent::Event, WireFault> {
         Event::ToolCall { call, .. } => ToolCall {
             id: call.call_id.clone(),
             name: call.tool_name.clone(),
+            arguments: crate::run_engine::arguments::read(&call.raw_arguments).map_err(|e| e.message),
         },
         Event::ToolResult { call, result, .. } => ToolResult {
             id: call.call_id.clone(),
             result: result.clone(),
         },
-        _ => return Err(WireFault::Run(Fault::InvalidConfig)),
-    })
+        Event::HookSystemMessage { message, .. } => HookSystemMessage(message.clone()),
+        Event::UserInputRequest { .. } => UserInputRequest,
+        Event::UserInputResponse { .. } => UserInputResponse,
+        Event::ApprovalRequest { .. } => ApprovalRequest,
+        Event::UsageProgress { usage, .. } => UsageProgress(agent::Usage::from(usage.as_ref())),
+        Event::ReasoningDelta { index, text, .. } => ReasoningDelta {
+            index: *index,
+            text: text.clone(),
+        },
+        Event::ImageDelta {
+            item_id,
+            data,
+            media_type,
+            ..
+        } => ImageDelta {
+            item_id: item_id.clone(),
+            media_type: media_type.clone(),
+            data: data.clone(),
+        },
+        Event::AssistantReplacement { message, .. } => AssistantReplacement(message.clone().into()),
+        Event::AssistantReasoning { body, .. } => AssistantReasoning(body.text.to_string()),
+        Event::AssistantNativeTool { call, .. } => AssistantNativeTool(call.clone()),
+    }
 }
+
+#[cfg(test)]
+mod tests;

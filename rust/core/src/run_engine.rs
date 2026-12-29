@@ -59,6 +59,7 @@ mod session;
 pub(crate) use session::{idle, memory_refusal, release_plan};
 #[cfg(feature = "js-glue")]
 pub(crate) use trace::compaction_id;
+mod stage_request;
 mod step_budget;
 pub(crate) mod store_call;
 mod structured_output;

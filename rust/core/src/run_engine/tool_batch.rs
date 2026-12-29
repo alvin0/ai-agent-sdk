@@ -287,6 +287,12 @@ impl ToolBatch {
     }
 }
 
+impl From<SlotId> for HostValueId {
+    fn from(slot: SlotId) -> Self {
+        Self(slot.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Action, Fault, HostValueId, Mode, Preparation, SlotId, ToolBatch, ToolCall};

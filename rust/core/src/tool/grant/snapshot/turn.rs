@@ -204,7 +204,7 @@ fn execution(root: &Node, limits: Option<&Node>, (mode, agent, turns): (&str, bo
     config.insert("maxParallel".into(), number(bound("maxParallel"), 8_u64));
     config.insert(
         "maxToolResultBytes".into(),
-        number(bound("maxToolResultBytes"), 4_194_304),
+        number(bound("maxToolResultBytes"), crate::tool::result::RESULT_BYTES),
     );
     config.insert("useToolScheduler".into(), Value::Bool(true));
     // A turn without a mode confirms an answer only when its caller asks for that.

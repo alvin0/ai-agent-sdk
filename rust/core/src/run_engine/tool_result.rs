@@ -151,7 +151,7 @@ impl ToolResult {
     }
 
     pub(super) fn bound_retention(self, limit: Option<u64>) -> Result<Self, Fault> {
-        let limit = limit.unwrap_or(4 * 1024 * 1024);
+        let limit = limit.unwrap_or(crate::tool::result::RESULT_BYTES);
         // Avoid allocating a second JSON document just to measure small, shallow replies.
         if self.fits_retention(limit) {
             return Ok(self);

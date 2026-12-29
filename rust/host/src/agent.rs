@@ -1,0 +1,178 @@
+//! Builders capture resources. The core validates definitions and selects all work.
+mod clock;
+mod run;
+mod tools;
+
+use crate::core::run_engine::agent::{self, Definition, RequestTemplate};
+use crate::{Clock, Error, Limits, Message, Model, Random, Report, Tool};
+use std::{collections::HashMap, sync::Arc};
+
+pub use run::{Run, Session};
+
+type Tools = HashMap<String, Arc<dyn Tool>>;
+
+/// A validated, reusable agent definition and its tool implementations.
+#[derive(Clone)]
+pub struct Agent {
+    definition: Arc<Definition>,
+    tools: Arc<Tools>,
+}
+
+impl Agent {
+    /// Begin defining an agent.
+    pub fn builder(id: impl Into<String>) -> AgentBuilder {
+        AgentBuilder {
+            definition: Definition {
+                id: id.into(),
+                ..Definition::default()
+            },
+            tools: Vec::new(),
+        }
+    }
+
+    /// Configure a new conversation with independent history.
+    pub fn session(&self) -> SessionBuilder {
+        SessionBuilder {
+            agent: self.clone(),
+            providers: HashMap::new(),
+            limits: Limits::default(),
+            memory: None,
+            clock: Arc::new(clock::System::default()),
+            random: Arc::new(clock::Entropy),
+        }
+    }
+}
+
+/// Builder for an agent and its capabilities.
+pub struct AgentBuilder {
+    definition: Definition,
+    tools: Vec<Arc<dyn Tool>>,
+}
+
+impl AgentBuilder {
+    /// Select the provider and model for this agent.
+    pub fn model(mut self, provider: impl Into<String>, model: impl Into<String>) -> Self {
+        self.definition.provider = provider.into();
+        self.definition.model = model.into();
+        self
+    }
+
+    /// Set the application instructions.
+    pub fn instructions(mut self, instructions: impl Into<String>) -> Self {
+        self.definition.instructions = instructions.into();
+        self
+    }
+
+    /// Register a tool in model catalog order.
+    pub fn tool(mut self, tool: impl Tool + 'static) -> Self {
+        self.tools.push(Arc::new(tool));
+        self
+    }
+
+    /// Set all default limits.
+    pub fn limits(mut self, limits: Limits) -> Self {
+        self.definition.limits = limits;
+        self
+    }
+
+    /// Set the work step budget.
+    pub fn max_steps(mut self, steps: u32) -> Self {
+        self.definition.limits.steps = Some(steps);
+        self
+    }
+
+    /// Enable or disable task memory.
+    pub fn memory(mut self, enabled: bool) -> Self {
+        self.definition.memory = Some(enabled);
+        self
+    }
+
+    /// Validate before opening a session.
+    pub fn build(mut self) -> Result<Agent, Error> {
+        self.definition.tools = self.tools.iter().map(|tool| tool.schema()).collect();
+        self.definition.validate()?;
+        let names = self.definition.tools.iter().map(|schema| schema.name.clone());
+        let tools = names.zip(self.tools).collect();
+        Ok(Agent {
+            definition: Arc::new(self.definition),
+            tools: Arc::new(tools),
+        })
+    }
+}
+
+/// A set of host resources for one session.
+pub struct SessionBuilder {
+    agent: Agent,
+    providers: HashMap<String, Arc<dyn Model>>,
+    limits: Limits,
+    memory: Option<bool>,
+    clock: Arc<dyn Clock>,
+    random: Arc<dyn Random>,
+}
+
+impl SessionBuilder {
+    /// Register a provider by the route used in the definition.
+    pub fn model_provider(mut self, provider: impl Into<String>, model: impl Model + 'static) -> Self {
+        self.providers.insert(provider.into(), Arc::new(model));
+        self
+    }
+
+    /// Override individual limits for this session.
+    pub fn limits(mut self, limits: Limits) -> Self {
+        self.limits = limits;
+        self
+    }
+
+    /// Override task memory for this session.
+    pub fn memory(mut self, enabled: bool) -> Self {
+        self.memory = Some(enabled);
+        self
+    }
+
+    /// Supply a clock for timestamps and elapsed time samples.
+    pub fn clock(mut self, clock: impl Clock + 'static) -> Self {
+        self.clock = Arc::new(clock);
+        self
+    }
+
+    /// Supply a source of run, trace and span identities.
+    pub fn random(mut self, random: impl Random + 'static) -> Self {
+        self.random = Arc::new(random);
+        self
+    }
+
+    /// Resolve the provider and allocate the conversation.
+    pub fn open(mut self) -> Result<Session, Error> {
+        let definition = Arc::new(self.agent.definition.resolve(self.limits, self.memory)?);
+        let model = definition.require_provider(self.providers.remove(&definition.provider))?;
+        let state = agent::Session::open(&definition, self.clock.now())?;
+        let resources = Resources {
+            tools: self.agent.tools,
+            clock: self.clock,
+            random: self.random,
+            model,
+            requests: RequestTemplate::new(definition)?,
+        };
+        Ok(Session { state, resources })
+    }
+}
+
+struct Resources {
+    tools: Arc<Tools>,
+    model: Arc<dyn Model>,
+    requests: RequestTemplate,
+    clock: Arc<dyn Clock>,
+    random: Arc<dyn Random>,
+}
+
+impl Session {
+    /// Borrow the committed transcript between runs.
+    pub fn history(&self) -> &[Arc<Message>] {
+        self.state.history()
+    }
+
+    /// Inspect the last run even after failure or cancellation.
+    pub fn last_report(&self) -> Option<&Report> {
+        self.state.last_report()
+    }
+}

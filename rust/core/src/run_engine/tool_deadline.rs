@@ -90,3 +90,10 @@ impl BodyDeadline {
         }
     }
 }
+
+impl ToolDeadline {
+    /// Maximum time that the host should wait for this body.
+    pub fn duration(self) -> std::time::Duration {
+        std::time::Duration::from_secs_f64(self.milliseconds.0 / 1000.0)
+    }
+}

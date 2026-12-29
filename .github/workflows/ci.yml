@@ -351,6 +351,10 @@ jobs:
           rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
           rustup override set 1.99.1
 
+      - name: Test the independent Rust consumer without Node.js on PATH
+        if: matrix.check == 'workspace'
+        run: bash scripts/check-rust-standalone.sh
+
       - name: Rust architecture and formatting gates
         if: matrix.check == 'workspace'
         run: |

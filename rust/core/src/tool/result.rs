@@ -2,6 +2,9 @@
 
 use serde_json::{Value, json};
 
+/// Default maximum rendered result size in bytes.
+pub(crate) const RESULT_BYTES: u64 = 4 * 1024 * 1024;
+
 pub fn failure(message: &Value, code: &Value) -> Value {
     let text = format!("Error: {}", message.as_str().unwrap_or_default());
     json!({
