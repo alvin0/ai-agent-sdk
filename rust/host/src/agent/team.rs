@@ -156,6 +156,11 @@ impl Team {
     }
 
     /// Close a worker and release its slot after cancellation has been observed.
+    ///
+    /// Close holds the team lock and signals the worker before joining its task.
+    /// The task polls cancellation independently of the tool and gives it priority.
+    /// A tool awaiting this lock in [Team::send] drops its pending send on cancellation.
+    /// It cannot keep close waiting for the lock or deliver mail after close returns.
     pub async fn close_worker(&self, worker: &Worker) -> Result<(), Error> {
         self.inner.lock().await.close_worker(worker).await
     }
