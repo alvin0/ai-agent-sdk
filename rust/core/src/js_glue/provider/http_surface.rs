@@ -78,12 +78,13 @@ fn merged<J: Js>(js: J, hooks: &J::Value, layers: &[J::Value]) -> JsResult<J> {
 }
 
 fn endpoint_headers<J: Js>(js: J, headers: J::Value, defaults: J::Value, hooks: &J::Value) -> JsResult<J> {
+    // A rejected default must leave even the ownKeys trap of the caller's headers untouched.
+    let fixed = merged(js, hooks, &[layer(js, defaults)?])?;
     if js.type_of(&headers) != Type::Function {
         let headers = if js.nullish(&headers) { js.object()? } else { headers };
-        let fixed = merged(js, hooks, &[layer(js, defaults)?, layer(js, headers)?])?;
-        return bind_callback(js, &fixed, move |[fixed, _, _]| Ok(fixed));
+        let captured = merged(js, hooks, &[layer(js, fixed)?, layer(js, headers)?])?;
+        return bind_callback(js, &captured, move |[fixed, _, _]| Ok(fixed));
     }
-    let fixed = merged(js, hooks, &[layer(js, defaults)?])?;
     let state = js.record_static(&[("fixed", fixed), ("headers", headers), ("hooks", hooks.clone())])?;
     bind_callback(js, &state, move |[state, context, _]| {
         let headers = js.invoke(&js.get_object_static(&state, "headers")?, &js.undefined(), &[context])?;
