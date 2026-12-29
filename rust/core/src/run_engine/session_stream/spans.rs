@@ -29,6 +29,8 @@ use std::collections::BTreeMap;
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::run_engine) struct Details {
+    #[serde(skip)]
+    pub(in crate::run_engine) typed: bool,
     agent_id: Option<String>,
     agent_name: Option<String>,
     #[serde(default, deserialize_with = "crate::run_engine::trace::optional_label")]
@@ -330,5 +332,14 @@ impl Spans {
             self.end_tool((call, result), facts.at, output);
         }
         Ok(())
+    }
+}
+
+impl Details {
+    pub(in crate::run_engine) fn typed() -> Self {
+        Self {
+            typed: true,
+            ..Self::default()
+        }
     }
 }

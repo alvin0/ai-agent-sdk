@@ -169,6 +169,18 @@ pub(in crate::run_engine) struct ToolDescriptor {
 }
 
 impl ToolRegistration {
+    pub(in crate::run_engine) fn callback(name: String, timeout_ms: Option<f64>) -> Self {
+        Self::Callback(CallbackRegistration {
+            name,
+            classify_concurrency: true,
+            budget_exempt: false,
+            completion_exempt: false,
+            awaits_person: false,
+            timeout: timeout_ms.and_then(super::super::tool_deadline::BodyDeadline::new),
+            max_output_tokens: None,
+        })
+    }
+
     pub(in crate::run_engine) fn inheritable(&self) -> bool {
         match self {
             Self::Name(name) => crate::team::inheritable_tool_name(name),

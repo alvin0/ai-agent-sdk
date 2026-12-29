@@ -24,7 +24,6 @@ pub(crate) const DEFAULT_LIMITS: [(&str, u32); 3] = [
     ("maxItemChars", 65_536),
     ("maxStoredChars", 1_048_576),
 ];
-#[cfg(feature = "js-glue")]
 pub(crate) const DEFAULT_INJECTED: u32 = 12_000;
 
 fn limits(host: &mut PolicyEffect<'_>) -> PolicyResult {

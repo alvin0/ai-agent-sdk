@@ -98,6 +98,8 @@ pub(super) struct RunPolicy {
     pub(super) max_injected_chars: u32,
 }
 
+mod defaults;
+
 impl Config {
     pub(super) fn run_policy(&self) -> RunPolicy {
         RunPolicy {

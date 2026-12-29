@@ -2,6 +2,7 @@
 mod admission;
 mod effects;
 mod operations;
+pub(super) use operations::owned;
 mod turn;
 use super::{
     Active, JsonSession, Stamp, TurnOutcome,
@@ -66,6 +67,8 @@ pub(super) struct Publication<'a> {
     notification: Option<&'static str>,
     #[serde(skip)]
     events: Option<EncodedEvents>,
+    #[serde(skip)]
+    typed: Vec<crate::run_engine::agent::Event>,
     #[serde(skip)]
     delta: Option<Delta<'a>>,
     #[serde(skip)]
@@ -229,6 +232,7 @@ impl JsonSession {
             // already end delivery on both paths.
             turn_pull: self.terminal_only.is_some() && step.done.is_none() && delivery.batch.is_some(),
             events: delivery.batch,
+            typed: delivery.typed,
             body: delivery.body,
             admission: delivery.admission,
             ..Publication::control()

@@ -10,7 +10,7 @@ pub(super) struct Route {
     pub(super) model: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Start {
     pub(super) caller_tools: Option<Vec<CallerTool>>,
@@ -76,7 +76,7 @@ pub(super) struct MemoryBinding {
     pub(super) conversation_id: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Resume {
     #[serde(skip)]
@@ -118,7 +118,7 @@ pub(super) struct CutOff {
     pub(super) code: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct AbortStep {
     pub(super) reaction: Option<engine::abort_moment::Reaction>,

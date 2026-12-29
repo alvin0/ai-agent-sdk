@@ -189,3 +189,28 @@ impl ModelFailure {
         }
     }
 }
+
+impl ModelFailure {
+    pub(in crate::run_engine) fn to_error(&self) -> crate::run_engine::agent::Error {
+        use crate::run_engine::agent::Error;
+        if matches!(
+            &*self.code,
+            "MODEL_TIMEOUT" | "MODEL_RESPONSE_TOO_LARGE" | Self::OVER_LEDGER
+        ) {
+            return Error::limit(&self.code, &self.message);
+        }
+        Error::Model {
+            code: self.code.clone(),
+            message: self.message.clone(),
+            status: self.status,
+            retry_after: self
+                .provider_retry_after_ms
+                .and_then(|ms| std::time::Duration::try_from_secs_f64(ms / 1000.0).ok()),
+            retryable: self
+                .extra
+                .get("retryable")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or_default(),
+        }
+    }
+}

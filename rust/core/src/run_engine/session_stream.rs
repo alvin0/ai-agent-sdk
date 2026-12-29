@@ -1,5 +1,6 @@
 mod program;
 mod spans;
+mod typed;
 pub(super) use program::ProgramTrace;
 
 use super::{
@@ -51,6 +52,7 @@ impl Surface {
 
 pub(super) struct StreamDelivery {
     queue: RunEvents,
+    typed: bool,
     max_turns: Option<u64>,
     mode: super::deep::Mode,
     pub(super) surface: Surface,
@@ -157,6 +159,7 @@ impl StreamDelivery {
         let trace = Trace::admit(trace_id, span_id, details.parent_span_id.take())?;
         Ok(Self {
             queue,
+            typed: details.typed,
             template: RefCell::default(),
             max_turns,
             mode,
@@ -192,6 +195,9 @@ impl StreamDelivery {
         end: TurnEnd<'_>,
         facts: &Facts<'_>,
     ) -> Result<Option<(&'a Event, bool)>, WireFault> {
+        if self.typed {
+            return Ok(None);
+        }
         let Some(Frame::Core { event, trace }) = text_frame(&self.spans.borrow(), batch, end, facts) else {
             return Ok(None);
         };
@@ -236,7 +242,7 @@ impl StreamDelivery {
             .try_borrow_mut()
             .map_err(|_| WireFault::Run(Fault::HostFailure))?;
         if let Some(frame) = text_frame(&spans, events, end, facts) {
-            return self.queue.publish_batch(&[frame], (false, self.batch_mode()), Some(""));
+            return self.deliver(&[frame], false, Some(""));
         }
         let maintenance = events.0;
         let early = first_traced(spans.begun(), started, facts.outside.0, events.1.len());
@@ -253,7 +259,7 @@ impl StreamDelivery {
             output.push(Frame::Span(spans.root_start(facts.at)));
         }
         if outcome.is_some() && !spans.begun() {
-            return self.queue.publish(&output, true, self.batch_mode());
+            return self.deliver(&output, true, None);
         }
         spans.maintenance(maintenance, facts.at, &mut output)?;
         let (events, late) = events.split_at(events.len().saturating_sub(facts.outside.1));
@@ -262,7 +268,7 @@ impl StreamDelivery {
         if let Some(outcome) = outcome.filter(|_| spans.ends()) {
             if let Some(failure) = over_ledger(&outcome.turn.facts.reason) {
                 spans.refuse_chat(failure, facts, &mut output);
-                return self.queue.publish(&output, true, self.batch_mode());
+                return self.deliver(&output, true, None);
             }
             spans.root_end(facts, outcome.turn.facts, &mut output);
             let ends = late.iter().position(ends_session).unwrap_or(late.len());
@@ -270,7 +276,7 @@ impl StreamDelivery {
             output.extend(late.iter().map(Frame::Untraced));
             if breaks_off(outcome.turn.facts) {
                 output.extend(farewell.iter().map(Frame::Untraced));
-                return self.queue.publish(&output, true, self.batch_mode());
+                return self.deliver(&output, true, None);
             }
             output.push(Frame::Lifecycle(Marker::TurnEnd {
                 outcome: &outcome.turn,
@@ -283,9 +289,9 @@ impl StreamDelivery {
         } else if outcome.is_some() {
             output.extend(late.iter().map(Frame::Untraced));
         }
-        self.queue.publish_batch(
+        self.deliver(
             &output,
-            (end.is_over(), self.batch_mode()),
+            end.is_over(),
             Some(outcome.map_or("", |o| &*o.turn.facts.text)),
         )
     }

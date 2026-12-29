@@ -1,0 +1,99 @@
+//! Borrowed views leave provider-specific metadata in its original message.
+use crate::model::{ContentBlock, Message};
+use serde_json::Value;
+
+/// A conversation participant.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Role<'a> {
+    /// Application instruction.
+    System,
+    /// User input, including tool result messages.
+    User,
+    /// Model output.
+    Assistant,
+    /// A protocol with a separate tool role.
+    Tool,
+    /// An unrecognized role, preserved verbatim.
+    Other(&'a str),
+}
+
+/// A typed view of an open provider block.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum Content<'a> {
+    /// Text visible to the model.
+    Text(&'a str),
+    /// A reasoning block.
+    Reasoning(&'a str),
+    /// An image with its source metadata.
+    Image(&'a ContentBlock),
+    /// A document with its source metadata.
+    Document(&'a ContentBlock),
+    /// An invocation with decoded arguments.
+    ToolCall {
+        id: &'a str,
+        name: &'a str,
+        arguments: Value,
+    },
+    /// A tool response and the rendered text, if present.
+    ToolResult {
+        id: &'a str,
+        is_error: bool,
+        text: Option<&'a str>,
+    },
+    /// An extension or incomplete block. All original fields are retained.
+    Other(&'a ContentBlock),
+}
+
+impl Message {
+    /// Borrow the message's role without copying its metadata.
+    pub fn role(&self) -> Role<'_> {
+        match self.role.as_str() {
+            "system" => Role::System,
+            "user" => Role::User,
+            "assistant" => Role::Assistant,
+            "tool" => Role::Tool,
+            other => Role::Other(other),
+        }
+    }
+
+    /// Iterate over typed views of the original blocks.
+    pub fn blocks(&self) -> impl Iterator<Item = Content<'_>> {
+        self.content.iter().map(ContentBlock::view)
+    }
+}
+
+impl ContentBlock {
+    /// View a known block, preserving the source of an unknown one.
+    pub fn view(&self) -> Content<'_> {
+        self.known().unwrap_or(Content::Other(self))
+    }
+
+    fn known(&self) -> Option<Content<'_>> {
+        let text = |key| self.fields.get(key)?.as_str();
+        Some(match self.kind.as_str() {
+            "text" => Content::Text(text("text")?),
+            "reasoning" => Content::Reasoning(text("text")?),
+            "image" => Content::Image(self),
+            "document" => Content::Document(self),
+            "tool-call" => Content::ToolCall {
+                id: text("id")?,
+                name: text("name")?,
+                arguments: crate::run_engine::arguments::read(text("arguments")?).ok()?,
+            },
+            "tool-result" => Content::ToolResult {
+                id: text("toolCallId")?,
+                is_error: self.fields.get("isError")?.as_bool()?,
+                text: self
+                    .fields
+                    .get("content")?
+                    .as_array()?
+                    .first()?
+                    .get("text")
+                    .and_then(Value::as_str),
+            },
+            _ => return None,
+        })
+    }
+}

@@ -40,6 +40,7 @@ impl Publication<'_> {
             model_wait_ms: Some(delay),
             events_ready,
             ref events,
+            typed: _,
             ref delta,
             admission_failure: None,
             model_tool_slots: None,

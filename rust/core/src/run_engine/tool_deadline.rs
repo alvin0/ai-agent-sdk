@@ -74,6 +74,10 @@ impl ToolDeadline {
 }
 
 impl BodyDeadline {
+    pub(super) fn new(ms: f64) -> Option<Self> {
+        crate::tool::definition::timeout(ms).map(Self)
+    }
+
     pub(super) fn result(self) -> ToolOutcome {
         ToolOutcome {
             error: Some(ToolFailure {

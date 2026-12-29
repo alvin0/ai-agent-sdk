@@ -111,3 +111,15 @@ impl super::JsonSession {
         }
     }
 }
+
+pub(in crate::run_engine::session) fn owned(
+    value: Publication<'_>,
+) -> Result<super::super::agent::Packet, super::WireFault> {
+    use super::super::agent;
+    Ok(agent::Packet {
+        effects: value.step.effects.to_vec(),
+        events: value.typed,
+        model_wait_ms: value.model_wait_ms,
+        end: value.response.map(agent::Response::capture),
+    })
+}

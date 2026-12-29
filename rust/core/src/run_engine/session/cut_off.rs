@@ -15,10 +15,18 @@ impl JsonSession {
     }
 
     pub(super) fn accept_abort(&mut self, receipt: AbortStep) -> Result<String, WireFault> {
+        self.interrupt(receipt, publication::packet)
+    }
+
+    pub(super) fn interrupt<T>(
+        &mut self,
+        receipt: AbortStep,
+        emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
+    ) -> Result<T, WireFault> {
         if self.admitting() {
-            return self.abort_lifecycle(receipt, publication::packet);
+            return self.abort_lifecycle(receipt, emit);
         }
-        self.abort_run(receipt, publication::packet)
+        self.abort_run(receipt, emit)
     }
 
     fn abort_run<T>(

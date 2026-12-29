@@ -1,5 +1,6 @@
 //! Session admission, transcript ownership, and publication.
 mod admission;
+pub mod agent;
 mod caller_memory;
 mod commands;
 mod compaction;
@@ -67,7 +68,7 @@ pub(super) use response::{PublicOutcome, TurnOutcome};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Stamp {
     pub(super) at: String,

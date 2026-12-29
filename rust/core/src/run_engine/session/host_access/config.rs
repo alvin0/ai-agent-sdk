@@ -57,7 +57,12 @@ struct RunLimits {
 impl RunLimits {
     fn resolve(&self, profile: &Profile, lead: bool) -> Value {
         let mut result = serde_json::Map::new();
-        result.insert("maxParallel".into(), self.parallel.unwrap_or(8).into());
+        result.insert(
+            "maxParallel".into(),
+            self.parallel
+                .unwrap_or(crate::run_engine::agent::DEFAULT_PARALLEL)
+                .into(),
+        );
         result.insert("useToolScheduler".into(), Value::Bool(true));
         result.insert(
             "spillToolOutput".into(),

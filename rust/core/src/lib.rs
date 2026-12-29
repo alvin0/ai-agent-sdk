@@ -1,6 +1,19 @@
 //! Portable agent lifecycle and policies. A host provides tools, model streams,
 //! storage and I/O. The same crate is used directly by Rust hosts and by both
 //! JavaScript bindings.
+//!
+//! ```
+//! use ai_agent_sdk_core::run_engine::agent::{Definition, Moment, Session};
+//!
+//! let agent = Definition {
+//!     id: "helper".into(), provider: "mock".into(), model: "m-1".into(),
+//!     ..Definition::default()
+//! };
+//! let now = Moment { at: "2026-01-01T00:00:00Z".into(), elapsed_ms: 0.0 };
+//! let session = Session::open(&agent, now)?;
+//! assert!(session.history().is_empty());
+//! # Ok::<(), ai_agent_sdk_core::run_engine::agent::Error>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

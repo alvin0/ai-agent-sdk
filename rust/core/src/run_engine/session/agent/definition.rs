@@ -1,0 +1,154 @@
+//! Validated inputs shared by resident sessions and host builders.
+use super::{Error, JsonSession, SessionConfig, ToolRegistration};
+use crate::tool::definition::admit_tool;
+use serde::Serialize;
+use serde_json::Value;
+use std::{collections::HashSet, sync::Arc, time::Duration};
+
+pub(in crate::run_engine) const DEFAULT_PARALLEL: u64 = 8;
+
+/// A tool advertised to the model. Execution capabilities remain in the host.
+#[derive(Clone, Debug, Serialize)]
+pub struct ToolSchema {
+    /// Name in a model tool call.
+    pub name: String,
+    /// Human-readable purpose.
+    pub description: String,
+    /// JSON schema for the model's arguments.
+    pub parameters: Value,
+    /// Maximum body execution time.
+    #[serde(skip)]
+    pub timeout: Option<Duration>,
+}
+
+impl ToolSchema {
+    fn check(&self) -> Result<(), Error> {
+        let duration = self.timeout.map(|d| d.as_secs_f64() * 1000.0);
+        if admit_tool(&self.name, &self.description, duration, None) < 0.0 || !self.parameters.is_object() {
+            return Err(Error::config(format!("invalid tool definition: {}", self.name)));
+        }
+        Ok(())
+    }
+
+    fn register(&self) -> ToolRegistration {
+        ToolRegistration::callback(self.name.clone(), self.timeout.map(|d| d.as_secs_f64() * 1000.0))
+    }
+}
+
+/// Optional limits. An absent limit inherits its enclosing definition.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Limits {
+    /// Work steps before the final answer.
+    pub steps: Option<u32>,
+    /// Independent tools allowed to overlap.
+    pub parallel: Option<u32>,
+    /// Number of charged calls.
+    pub tool_calls: Option<u32>,
+    /// Input and output tokens combined.
+    pub total_tokens: Option<u32>,
+    /// Maximum elapsed time of a model call.
+    pub model_timeout: Option<Duration>,
+    /// Maximum interval between chunks.
+    pub model_idle: Option<Duration>,
+    /// Maximum elapsed time of a run.
+    pub timeout: Option<Duration>,
+}
+
+impl Limits {
+    pub(super) fn check(self) -> Result<(), Error> {
+        let counts = [self.steps, self.parallel, self.tool_calls, self.total_tokens];
+        let times = [self.model_timeout, self.model_idle, self.timeout];
+        if counts.contains(&Some(0)) || times.into_iter().flatten().any(|d| d.is_zero()) {
+            return Err(Error::config("limits must be positive"));
+        }
+        Ok(())
+    }
+}
+
+/// Immutable agent settings. No host resources are stored in the definition.
+#[derive(Clone, Debug, Default)]
+pub struct Definition {
+    /// Application's stable name for this agent.
+    pub id: String,
+    /// Provider identity used for model resolution.
+    pub provider: String,
+    /// Requested model ID.
+    pub model: String,
+    /// Instructions supplied by the application.
+    pub instructions: String,
+    /// Ordered tool catalog.
+    pub tools: Arc<[ToolSchema]>,
+    /// Definition defaults.
+    pub limits: Limits,
+    /// Whether to include task memory. Defaults to enabled.
+    pub memory: Option<bool>,
+}
+
+impl Definition {
+    /// Validate before registering any model or opening a session.
+    pub fn validate(&self) -> Result<(), Error> {
+        for (field, value) in [
+            ("agent", &self.id),
+            ("provider", &self.provider),
+            ("model", &self.model),
+        ] {
+            if value.is_empty() || value.trim() != value {
+                return Err(Error::config(format!("invalid {field} identifier")));
+            }
+        }
+        self.limits.check()?;
+        let mut names = HashSet::new();
+        for schema in self.tools.iter() {
+            schema.check()?;
+            if !names.insert(&schema.name) {
+                return Err(Error::config(format!("duplicate tool: {}", schema.name)));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn create(&self, at: String) -> Result<JsonSession, Error> {
+        self.validate()?;
+        let profile = Profile::standalone();
+        let config = SessionConfig {
+            provider: self.provider.clone(),
+            model: self.model.clone(),
+            max_parallel: self.limits.parallel.map_or(DEFAULT_PARALLEL, u64::from),
+            max_turns: self.limits.steps.map(u64::from),
+            max_tool_calls: self.limits.tool_calls.map(f64::from),
+            max_total_tokens: self
+                .limits
+                .total_tokens
+                .map(f64::from)
+                .map(TryInto::try_into)
+                .transpose()
+                .map_err(|_| Error::config("invalid token budget"))?,
+            max_tool_result_bytes: Some(4 * 1024 * 1024),
+            tools: self.tools.iter().map(ToolSchema::register).collect(),
+            memory: self.memory.unwrap_or(true).then(Default::default),
+            initialized_at: Some(at),
+            use_tool_scheduler: profile.scheduled,
+            legacy_tool_errors: profile.legacy_errors,
+            custom_tool_errors: profile.render_errors,
+            ..SessionConfig::default()
+        };
+        JsonSession::from_config(config).map_err(|fault| Error::config(fault.to_string()))
+    }
+}
+
+// Only the carrier selects compatibility and delivery behavior.
+struct Profile {
+    scheduled: bool,
+    legacy_errors: bool,
+    render_errors: bool,
+}
+
+impl Profile {
+    const fn standalone() -> Self {
+        Self {
+            scheduled: true,
+            legacy_errors: false,
+            render_errors: false,
+        }
+    }
+}

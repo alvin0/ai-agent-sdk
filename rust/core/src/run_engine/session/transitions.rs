@@ -13,6 +13,22 @@ impl JsonSession {
     }
 
     pub(super) fn accept_resume(&mut self, input: Resume, waiting: bool, short: bool) -> Result<String, WireFault> {
+        let quiet = self.active.as_ref().is_some_and(|active| active.stream.is_none());
+        self.advance(input, waiting, |value, pull| {
+            if short && pull {
+                value.encode_pull(quiet)
+            } else {
+                publication::packet(value)
+            }
+        })
+    }
+
+    pub(super) fn advance<T>(
+        &mut self,
+        input: Resume,
+        waiting: bool,
+        publish: impl Fn(publication::Publication<'_>, bool) -> Result<T, WireFault>,
+    ) -> Result<T, WireFault> {
         if input.registry_changed
             && let Some(active) = self.active.as_mut()
         {
@@ -22,20 +38,16 @@ impl JsonSession {
             stream.request_batch()?;
         }
         if self.admitting() {
-            return self.resume_lifecycle(input, publication::packet);
+            return self.resume_lifecycle(input, |packet| publish(packet, false));
         }
         if input.observation.is_some() {
-            return self.apply_observation(input, publication::packet);
+            return self.apply_observation(input, |packet| publish(packet, false));
         }
-        let input = match self.prepare_usage(input, publication::packet)? {
+        let input = match self.prepare_usage(input, |packet| publish(packet, false))? {
             std::ops::ControlFlow::Break(result) => return Ok(result),
             std::ops::ControlFlow::Continue(input) => input,
         };
-        if !short {
-            return self.resume_run(input, publication::packet);
-        }
-        let quiet = self.active.as_ref().is_some_and(|active| active.stream.is_none());
-        self.resume_run(input, |value| value.encode_pull(quiet))
+        self.resume_run(input, |packet| publish(packet, true))
     }
 
     pub(super) fn apply_observation<T>(

@@ -84,6 +84,7 @@ impl EventQueue {
             self.close(true);
         }
         Ok(Delivery {
+            typed: Vec::new(),
             ready: true,
             batch: Some(batch),
             body,

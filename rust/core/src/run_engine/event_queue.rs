@@ -21,6 +21,7 @@ pub(super) enum PushFault {
 
 #[derive(Default)]
 pub(super) struct Delivery {
+    pub(super) typed: Vec<super::agent::Event>,
     pub(super) ready: bool,
     pub(super) batch: Option<EncodedEvents>,
     pub(super) body: Option<Box<Body>>,
@@ -28,8 +29,10 @@ pub(super) struct Delivery {
 }
 
 impl Delivery {
-    pub(super) fn then(self, next: Self) -> Self {
+    pub(super) fn then(mut self, next: Self) -> Self {
+        self.typed.extend(next.typed);
         Self {
+            typed: self.typed,
             ready: self.ready || next.ready,
             body: next.body.or(self.body),
             admission: next.admission.or(self.admission),
@@ -258,6 +261,12 @@ mod frames;
 pub struct RunEvents(Arc<Mutex<EventQueue>>);
 
 impl RunEvents {
+    pub(super) fn typed() -> Self {
+        Self(Arc::new(Mutex::new(EventQueue::new(Limits {
+            max_events: 0,
+            max_bytes: 0,
+        }))))
+    }
     pub fn new(max_events: f64, max_bytes: f64) -> Result<Self, Fault> {
         let limit = |value: f64| {
             #[expect(

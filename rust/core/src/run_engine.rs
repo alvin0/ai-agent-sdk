@@ -97,6 +97,7 @@ pub use protocol::{
     ToolOutcome, ToolPreparation, ToolResult, ToolSettlement,
 };
 use protocol::{BrokeOff, ModelFailure, Pending, Reason};
+pub use session::agent;
 pub use session::{JsonHistory, JsonMemory, JsonSession, JsonTeamSessions, ManagedFault, MemberSession, SharedTeam};
 pub use terminal_gate::{Decision as TerminalDecision, Hook as TerminalHook};
 pub use tool_around::{body_result, late_body_result};

@@ -3,7 +3,7 @@ use super::{HistoryLimits, HookConfig, MemoryConfig, RestoredHistory, ToolRegist
 use crate::run_engine as engine;
 use serde::Deserialize;
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct SessionConfig {
     #[serde(default)]
