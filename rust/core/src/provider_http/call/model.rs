@@ -232,6 +232,21 @@ fn finish(reason: FinishReason) -> Result<Chunk, Error> {
     }
 }
 
+impl super::Exchange {
+    /// Drive a model operation until it settles or the caller cancels it.
+    /// Cancellation wins a simultaneous completion. Dropping the operation
+    /// releases its pending effects, including any unacknowledged delivery.
+    pub async fn until_cancelled<T>(
+        signal: &crate::run_engine::agent::Cancel,
+        operation: impl Future<Output = Result<T, Error>>,
+    ) -> Result<T, Error> {
+        match super::super::race(signal.cancelled(), operation).await {
+            Ok(reason) => Err(Error::Cancelled { reason: reason.into() }),
+            Err(result) => result,
+        }
+    }
+}
+
 impl From<super::CallFailure> for Error {
     fn from(failure: super::CallFailure) -> Self {
         Self::Model {

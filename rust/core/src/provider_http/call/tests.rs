@@ -6,6 +6,10 @@ use serde_json::json;
 type Test = Result<(), Box<dyn std::error::Error>>;
 
 fn call() -> Exchange {
+    timed_call(None)
+}
+
+fn timed_call(ms: Option<u64>) -> Exchange {
     let target = Target {
         url: "https://example.test/v1/responses".into(),
         origin: "https://example.test".into(),
@@ -20,6 +24,7 @@ fn call() -> Exchange {
         options: json!({}),
     };
     ProviderCall::new(generation, target, "{}".into())
+        .limits(Default::default(), ms)
         .retry(Retry {
             max_retries: 1,
             initial_delay_ms: 50,
@@ -164,5 +169,99 @@ fn abort_cancels_the_pending_read_and_disposes_the_response() -> Test {
         .err()
         .ok_or("expected abort")?;
     assert_eq!(error.code, "ABORTED");
+    Ok(())
+}
+
+#[test]
+fn delivery_can_expire_before_the_next_consumer_poll() -> Test {
+    let mut exchange = call();
+    authorize(&mut exchange)?;
+    send(&mut exchange, 200)?;
+    let read = exchange
+        .poll()?
+        .actions
+        .into_iter()
+        .find_map(|action| match action {
+            Action::Read(id, _) => Some(id),
+            _ => None,
+        })
+        .ok_or("expected body read")?;
+    exchange.complete(read, Receipt::Bytes(Some(content())))?;
+    let mut elapsed = None;
+    let mut delivery = None;
+    for action in exchange.poll()?.actions {
+        match action {
+            Action::Wait(id, _) => elapsed = Some(id),
+            Action::Chunks(id, _) => delivery = Some(id),
+            _ => {}
+        }
+    }
+    let delivery = delivery.ok_or("missing delivery")?;
+    exchange.complete(elapsed.ok_or("missing idle timer during delivery")?, Receipt::Elapsed)?;
+    let result = exchange.poll()?;
+    assert!(result.actions.iter().any(|op| matches!(op, Action::Close(_))));
+    assert!(
+        result
+            .actions
+            .iter()
+            .any(|op| matches!(op, Action::Cancel(id) if *id == delivery))
+    );
+    let failure = result
+        .result
+        .ok_or("missing terminal result")?
+        .err()
+        .ok_or("expected timeout")?;
+    assert_eq!(failure.code, "TIMEOUT");
+    assert_eq!(exchange.complete(delivery, Receipt::Consumed), Err(InvalidReceipt));
+    Ok(())
+}
+
+fn terminal_delivery() -> Result<(Exchange, super::Ticket, super::Ticket), Box<dyn std::error::Error>> {
+    let mut exchange = timed_call(Some(900));
+    authorize(&mut exchange)?;
+    let mut elapsed = None;
+    for action in exchange.poll()?.actions {
+        match action {
+            Action::Wait(id, 900) => elapsed = Some(id),
+            Action::Send(id, _) => exchange.complete(
+                id,
+                Receipt::Head(HttpResponse {
+                    status: 200,
+                    body: true,
+                    headers: vec![("content-type".into(), "text/event-stream".into())],
+                }),
+            )?,
+            _ => {}
+        }
+    }
+    let mut data = Some(content());
+    for _ in 0..10 {
+        for action in exchange.poll()?.actions {
+            match action {
+                Action::Read(id, _) => exchange.complete(id, Receipt::Bytes(data.take()))?,
+                Action::Chunks(id, rows) if rows.len() == 1 => {
+                    return Ok((exchange, elapsed.ok_or("missing attempt deadline")?, id));
+                }
+                Action::Chunks(id, _) => exchange.complete(id, Receipt::Consumed)?,
+                _ => {}
+            }
+        }
+    }
+    Err("missing final delivery".into())
+}
+
+#[test]
+fn simultaneous_receipts_prioritize_abort_then_attempt_then_delivery() -> Test {
+    for abort in [false, true] {
+        let (mut exchange, timer, delivery) = terminal_delivery()?;
+        exchange.complete(delivery, Receipt::Consumed)?;
+        exchange.complete(timer, Receipt::Elapsed)?;
+        if abort {
+            exchange.abort();
+        }
+        let result = exchange.poll()?.result.ok_or("incomplete exchange")?;
+        let failure = result.err().ok_or("delivery won after expiry")?;
+        assert_eq!(failure.code, if abort { "ABORTED" } else { "TIMEOUT" });
+    }
     Ok(())
 }

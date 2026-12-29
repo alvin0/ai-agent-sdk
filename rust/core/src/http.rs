@@ -29,6 +29,7 @@ pub struct SseLimits {
     pub max_event_chars: usize,
     pub max_response_bytes: usize,
     pub max_response_chunks: usize,
+    /// Maximum time between activity, including time waiting for the consumer to resume.
     pub idle_timeout_ms: u64,
     pub display_name: String,
 }
@@ -158,8 +159,8 @@ impl<H: Host> SseStream<'_, H> {
         self.session_reads = true;
     }
 
-    /// Hand off the next read and optional idle timer together. The host samples the
-    /// clock only on renewed demand, relative to the last activity in this stream.
+    /// Hand off the next read and optional idle timer together. The timer runs
+    /// from the last activity even when the read waits for renewed demand.
     pub(crate) fn schedule_read(&mut self) -> Option<ReadSchedule> {
         if self.body.is_none() || !self.pending.is_empty() {
             return None;
@@ -170,6 +171,16 @@ impl<H: Host> SseStream<'_, H> {
         let since = self.idle.last_activity()?;
         self.scheduled = true;
         Some(ReadSchedule { since: Some(since) })
+    }
+
+    /// Keep delivery subject to the same deadline as the next read.
+    pub(crate) async fn deliver<T>(&mut self, enabled: bool, action: impl Future<Output = T>) -> Result<T, SseError> {
+        if !enabled || self.session_reads {
+            return Ok(action.await);
+        }
+        let remaining = self.idle.remaining(self.host)?;
+        let timer = self.host.sleep(remaining, &self.signal);
+        self.idle.read(async { Ok(action.await) }, timer, &self.signal).await
     }
 
     /// Take an already decoded frame without touching the reader, clocks or timers.

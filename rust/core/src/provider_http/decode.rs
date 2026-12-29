@@ -16,6 +16,7 @@ use super::{
     logs::ResponseLog,
     session::{Endpoint, Session},
 };
+use usage::plain_output;
 
 pub(super) async fn json_response<H: Host>(
     session: &mut Session<'_, H>,
@@ -159,7 +160,7 @@ pub(super) async fn stream<H: Host>(
         .then(|| ResponseLog::new(&response.headers));
     let mut events =
         sse_response(session.host, response, limits, signal).map_err(|error| sse_failure(error, &failed))?;
-    if !session.portable && session.request.request_timeout_ms.is_some() {
+    if session.attempt_bounds_idle() {
         events.use_session_deadline();
     }
     session.response_log = log;
@@ -176,28 +177,17 @@ pub(super) async fn stream<H: Host>(
                 break;
             }
         }
-        output.push_many(session, translator.finish()?).await?;
-    } else {
-        let mut frame = Value::Null;
-        loop {
-            let pending = signal.race(session.host.call("translate", frame, signal));
-            let pulled = match race_idle(session, pending, signal).await? {
-                Ok(value) => value,
-                Err(error) => return Err(failure::host_failure(error, failed)),
-            };
-            if pulled.get("done").and_then(Value::as_bool) == Some(true) {
-                break;
-            }
-            frame = if pulled.get("read").and_then(Value::as_bool) == Some(true) {
-                json!({"event": next_event(&mut events, &mut session.response_log, &failed).await?})
-            } else if let Some(chunk) = pulled.get("chunk") {
-                output.push(session, chunk.clone()).await?;
-                Value::Null
-            } else {
-                return Err(error("MALFORMED_RESPONSE", "invalid provider translator reply"));
-            };
-        }
+        let last = translator.finish()?;
+        let delivery = session.has_delivery();
+        return events
+            .deliver(delivery, async {
+                output.push_many(session, last).await?;
+                output.end(session).await
+            })
+            .await
+            .map_err(|error| sse_failure(error, &failed))?;
     }
+    output.translate(session, &mut events, failed).await?;
     output.end(session).await
 }
 
@@ -226,20 +216,6 @@ fn translate_packet<H: Host>(
     packet
 }
 
-async fn race_idle<T>(
-    session: &Session<'_, impl Host>,
-    pull: impl Future<Output = T>,
-    signal: &AbortSignal,
-) -> Result<T, Value> {
-    let ms = session.request.limits.idle_timeout_ms;
-    super::race(pull, session.host.sleep(ms, signal)).await.map_err(|_| {
-        error(
-            "TIMEOUT",
-            format!("{} stream idle for more than {ms}ms", session.request.display_name),
-        )
-    })
-}
-
 async fn next_event<H: Host>(
     events: &mut SseStream<'_, H>,
     log: &mut Option<ResponseLog>,
@@ -260,13 +236,6 @@ fn sse_failure(failure: crate::http::SseError, failed: &str) -> Value {
         return failure::host_failure(cause, failed.to_owned());
     }
     error(&failure.code, failure.message.into_string())
-}
-
-fn plain_output(chunk: &Value) -> bool {
-    !matches!(
-        chunk.get("type").and_then(Value::as_str),
-        Some("usage" | "usage-progress" | "finish")
-    )
 }
 
 struct Output<'a, Emit> {
@@ -308,10 +277,46 @@ where
         {
             return self.emit_chunks(Emission::BeforeRead(chunks, schedule)).await;
         }
-        self.push_many(session, chunks).await
+        if chunks.is_empty() {
+            return Ok(());
+        }
+        events
+            .deliver(session.has_delivery(), self.push_many(session, chunks))
+            .await
+            .map_err(|failure| sse_failure(failure, &self.display_name))?
+    }
+
+    async fn translate<H: Host>(
+        &mut self,
+        session: &mut Session<'_, H>,
+        events: &mut SseStream<'_, H>,
+        failed: String,
+    ) -> Result<(), Value> {
+        let signal = self.signal;
+        let mut frame = Value::Null;
+        loop {
+            let pending = signal.race(session.host.call("translate", frame, signal));
+            let pulled = match session.race_idle(pending, signal).await? {
+                Ok(value) => value,
+                Err(error) => return Err(failure::host_failure(error, failed)),
+            };
+            if pulled.get("done").and_then(Value::as_bool) == Some(true) {
+                break;
+            }
+            frame = if pulled.get("read").and_then(Value::as_bool) == Some(true) {
+                json!({"event": next_event(events, &mut session.response_log, &failed).await?})
+            } else if let Some(chunk) = pulled.get("chunk") {
+                self.push(session, chunk.clone()).await?;
+                Value::Null
+            } else {
+                return Err(error("MALFORMED_RESPONSE", "invalid provider translator reply"));
+            };
+        }
+        Ok(())
     }
 
     async fn push_many(&mut self, session: &mut Session<'_, impl Host>, chunks: Vec<Value>) -> Result<(), Value> {
+        let chunks = usage::prepare(session, chunks);
         if !session.request.batch_emits || chunks.len() < 2 {
             for chunk in chunks {
                 self.push(session, chunk).await?;
@@ -321,8 +326,7 @@ where
 
         let mut pending = Vec::new();
         for chunk in chunks {
-            // Usage and finish only take effect after the previous public
-            // chunks have been acknowledged, including on consumer return.
+            // Do not publish a usage or finish ahead of earlier rows.
             if self.finish.is_some() || !plain_output(&chunk) {
                 self.flush_batch(&mut pending).await?;
                 self.push(session, chunk).await?;

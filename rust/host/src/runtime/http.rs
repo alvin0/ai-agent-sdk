@@ -13,7 +13,11 @@ use crate::{
 };
 use reqwest::{Client, Url, redirect::Policy};
 use std::{future::Future, pin::Pin, rc::Rc, sync::Arc, task::Poll, time::Duration};
-use tokio::{runtime::Builder, sync::mpsc, task::LocalSet};
+use tokio::{
+    runtime::Builder,
+    sync::{mpsc, oneshot},
+    task::LocalSet,
+};
 
 /// Byte, event, chunk and idle limits for one streaming response.
 pub use crate::core::http::SseLimits;
@@ -31,11 +35,13 @@ struct Limits {
 }
 
 type Resolve = dyn Fn() -> Pin<Box<dyn Future<Output = Result<String, Error>> + Send>> + Send + Sync;
-type Output = mpsc::Sender<Result<StreamChunk, Error>>;
+type Output = mpsc::Sender<(Vec<StreamChunk>, oneshot::Sender<()>)>;
+type End = oneshot::Sender<Result<(), Error>>;
 
 struct Job {
     request: ModelRequest,
     output: Output,
+    end: End,
     retry: Retry,
     limits: Limits,
 }
@@ -52,8 +58,12 @@ struct Provider {
 /// Give the complete endpoint URL, including its path. Redirects are disabled.
 /// By default there is no SDK deadline for connection, response headers, or a
 /// whole attempt. The system TCP timeout still applies. The first SSE bytes
-/// after the headers and later progress have a 300 s idle deadline. Requests
-/// and responses are each limited to 32 MiB. Error bodies are read up to 1 MiB.
+/// after the headers and later progress have a 300 s idle deadline. A consumer
+/// pause counts toward both the idle and attempt deadlines, including while
+/// previously received events await delivery. Expiry discards undelivered events.
+/// Usage already decoded before expiry remains in the attempt's partial bill.
+///
+/// Requests and responses are limited to 32 MiB each. Error bodies are read up to 1 MiB.
 /// A stream allows 100,000 chunks, 100,000 events and 1,048,576 chars per event.
 ///
 /// The agent stream carries text, completed tool calls, usage updates and endings.
@@ -175,20 +185,51 @@ fn validate(protocol: ModelProtocol, endpoint: &str) -> Result<Url, Error> {
 impl Model for HttpModel {
     fn stream(&self, request: ModelRequest) -> ModelStream {
         let (output, mut input) = mpsc::channel(1);
-        let jobs = self.jobs.clone();
-        let mut pending = Some(Job {
+        let (end, mut terminal) = oneshot::channel();
+        let cancel = request.cancel.clone();
+        let mut rows = Vec::new().into_iter();
+        let job = Job {
             request,
             output,
+            end,
             retry: self.retry.clone(),
             limits: self.limits.clone(),
-        });
+        };
+        let mut pending = Some((self.jobs.clone(), job));
+        let mut consumed: Option<oneshot::Sender<()>> = None;
+        let mut done = false;
         call::model_stream(move |cx| {
-            if let Some(job) = pending.take()
-                && jobs.send(job).is_err()
-            {
-                return Poll::Ready(Some(Err(Error::host("HTTP provider worker stopped"))));
+            if done {
+                return Poll::Ready(None);
             }
-            input.poll_recv(cx)
+            if let Some((jobs, job)) = pending.take() {
+                let _ = jobs.send(job);
+            }
+            // A terminal receipt retires all pending delivery tickets.
+            if let Poll::Ready(result) = Pin::new(&mut terminal).poll(cx) {
+                done = true;
+                let status = result.unwrap_or_else(|_| Err(Error::host("HTTP provider worker stopped")));
+                return Poll::Ready(status.err().map(Err));
+            }
+            if cancel.reason().is_some() {
+                return Poll::Pending;
+            }
+            if let Some(chunk) = rows.next() {
+                return Poll::Ready(Some(Ok(chunk)));
+            }
+            if let Some(previous) = consumed.take() {
+                let _ = previous.send(());
+            }
+            match input.poll_recv(cx) {
+                Poll::Ready(Some((batch, ack))) => {
+                    consumed = Some(ack);
+                    rows = batch.into_iter();
+                    let first = rows.next().ok_or_else(|| Error::host("Empty HTTP delivery"));
+                    Poll::Ready(Some(first))
+                }
+                // The sender can disappear just before the worker posts its result.
+                _ => Poll::Pending,
+            }
         })
     }
 }
@@ -197,29 +238,27 @@ async fn serve(provider: Rc<Provider>, mut jobs: mpsc::UnboundedReceiver<Job>) {
     while let Some(job) = jobs.recv().await {
         let provider = provider.clone();
         tokio::task::spawn_local(async move {
-            let cancel = job.request.cancel.clone();
-            let output = job.output.clone();
+            let Job {
+                request,
+                output,
+                end,
+                retry,
+                limits,
+            } = job;
+            let cancel = request.cancel.clone();
             let result = tokio::select! {
-                biased;
                 _ = output.closed() => return,
-                reason = cancel.cancelled() => Err(Error::Cancelled { reason: reason.into() }),
-                answer = provider.run(job) => answer,
+                answer = call::Exchange::until_cancelled(
+                    &cancel, provider.run(request, &output, (retry, limits))
+                ) => answer,
             };
-            if let Err(error) = result {
-                let _ = output.send(Err(error)).await;
-            }
+            let _ = end.send(result);
         });
     }
 }
 
 impl Provider {
-    async fn run(&self, job: Job) -> Result<(), Error> {
-        let Job {
-            request,
-            output,
-            retry,
-            limits,
-        } = job;
+    async fn run(&self, request: ModelRequest, output: &Output, (retry, limits): (Retry, Limits)) -> Result<(), Error> {
         let mut call = ProviderCall::model(self.protocol, request, self.url.clone(), self.origin.clone())?
             .retry(retry)
             .limits(limits.stream, limits.attempt_ms);
@@ -231,13 +270,12 @@ impl Provider {
         loop {
             let packet = exchange.poll().map_err(invalid)?;
             for action in packet.actions {
-                effects.issue(action, self, &output).await?;
+                effects.issue(action, self, output).await?;
             }
             if let Some(result) = packet.result {
                 return result.map_err(|failure| effects.failure(failure));
             }
-            let (ticket, receipt) = effects.next().await?;
-            exchange.complete(ticket, receipt).map_err(invalid)?;
+            effects.resume(&mut exchange).await?;
         }
     }
 

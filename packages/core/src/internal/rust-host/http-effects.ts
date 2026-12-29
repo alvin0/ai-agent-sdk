@@ -2,7 +2,13 @@ import { bodyResponse } from "./freeze-packet.ts"
 
 // Delegate demand, IteratorClose and concurrent next()/return() ordering to
 // the host's async generator. The provider operation owns all stream policy.
-type Direct = { source: AsyncIterable<unknown>; teardown: AbortController; label: string; signal?: AbortSignal }
+type Direct = {
+  source: AsyncIterable<unknown>
+  teardown: AbortController
+  label: string
+  signal?: AbortSignal
+  retired?(): boolean
+}
 type Dispatch = { close(): unknown } | Direct
 const streams = new WeakSet<object>()
 
@@ -54,7 +60,7 @@ function bodyPort(dispatch: Dispatch) {
 async function* packetRows(owner: object, dispatch: Direct, values: unknown[], port?: Port) {
   for (let i = 0; i < values.length; i++) {
     if (i > 0) await Promise.resolve()
-    if (dispatch.signal?.aborted) return
+    if (dispatch.signal?.aborted || dispatch.retired?.()) return
     if (port && i + 1 === values.length) bodies.set(owner, port)
     yield values[i]
   }

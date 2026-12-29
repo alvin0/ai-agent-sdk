@@ -253,29 +253,21 @@ function dispatcher({ network, faults }: Driver, submit: Submit, publish: (id: n
   return { perform, close, read }
 }
 
-function defer(network: Driver['network'], submit: Submit, perform: (action: Action) => void) {
+// Keep the idle timer running while only the body read waits for demand.
+function defer(network: Driver['network'], perform: (action: Action) => void) {
   return function delay(commands: Action[], delivery: Delivery) {
     const waiting: Action[] = []
     for (const work of commands) {
-      if (work.action === 'read' || work.action === 'wait') waiting.push(work)
-      else perform(work)
+      if (work.action === 'read') waiting.push(work)
+      else if (work.action === 'wait' && delivery.since !== null) {
+        perform({ ...work, ms: Math.max(0, timerDelay(work.ms, delivery.since)) })
+      } else perform(work)
     }
     network.prefetch()
-    function resume() {
-      for (const work of waiting) {
-        if (work.action === 'wait' && delivery.since !== null) {
-          const ms = timerDelay(work.ms, delivery.since)
-          if (ms <= 0) return submit({ kind: 'answer', id: work.id })
-          perform({ ...work, ms })
-        } else perform(work)
-      }
-    }
-    return { resume }
+    return { resume() { for (const work of waiting) perform(work) } }
   }
 }
 
-// Schedule relative to the last received bytes. Demand can have been withheld
-// for an arbitrary amount of time before the iterator asks for another batch.
 function timerDelay(ms: number, since: number) {
   let now: number
   try { now = performance.now() } catch { return 0 }
@@ -295,15 +287,14 @@ function dispatchResult(result: string | number, actions: ReturnType<typeof disp
 function stream(driver: Driver) {
   const { advance, faults, teardown, label, signal } = driver
   const actions = dispatcher(driver, submit, (id, rows) => publish({ answer: id }, rows))
-  const delay = defer(driver.network, submit, actions.perform)
+  const delay = defer(driver.network, actions.perform)
   function publish(demand: Demand, rows: unknown[]) {
     acknowledgment = demand
     output.resolve({ done: false, value: rows })
   }
   const finished = deferred<void>()
   let output = deferred<IteratorResult<unknown[]>>()
-  let acknowledgment: Demand | undefined
-  let closed = false, cancelled = false
+  let acknowledgment: Demand | undefined, closed = false, cancelled = false
   function submit(receipt: object | number, data?: Uint8Array | string) {
     if (closed) return
     try {
@@ -334,6 +325,7 @@ function stream(driver: Driver) {
   if (signal.aborted) onAbort()
   else submit({ kind: 'begin' })
   return {
+    retired() { return closed || cancelled },
     [Symbol.asyncIterator]() { return this },
     next() {
       if (!closed && acknowledgment !== undefined) {
@@ -390,5 +382,5 @@ export function openExchange(bridge: Bridge, hooks: object, config: Config, pipe
   const advance = plan.start()
   const network = http(bridge, config, teardown, plan.selected)
   const source = stream({ advance, network, faults: errors(bridge, hooks), teardown, label, signal })
-  return { source, signal, teardown, label }
+  return { source, signal, teardown, label, retired: source.retired }
 }

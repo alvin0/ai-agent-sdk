@@ -3,11 +3,32 @@ use serde_json::{Value, json};
 
 use super::Session;
 
+pub(super) fn plain_output(chunk: &Value) -> bool {
+    !matches!(
+        chunk.get("type").and_then(Value::as_str),
+        Some("usage" | "usage-progress" | "finish")
+    )
+}
+
+// Physical billing covers the whole decoded packet, even if a terminal
+// receipt retires some rows before the consumer requests another batch.
+// Live attempt callbacks, by contrast, observe only rows reached on demand.
+pub(super) fn prepare(session: &mut Session<'_, impl Host>, mut rows: Vec<Value>) -> Vec<Value> {
+    if session.portable {
+        rows.retain_mut(|row| normalize(session, row));
+    }
+    rows
+}
+
 pub(super) fn account(session: &mut Session<'_, impl Host>, mut chunk: Value) -> Option<Value> {
+    (session.portable || normalize(session, &mut chunk)).then_some(chunk)
+}
+
+fn normalize(session: &mut Session<'_, impl Host>, chunk: &mut Value) -> bool {
     let progress = match chunk.get("type").and_then(Value::as_str) {
         Some("usage-progress") => true,
         Some("usage") => false,
-        _ => return Some(chunk),
+        _ => return true,
     };
     let usage = chunk.get("usage").unwrap_or(&Value::Null);
     session.evidence.reported = Some(usage.clone());
@@ -24,7 +45,7 @@ pub(super) fn account(session: &mut Session<'_, impl Host>, mut chunk: Value) ->
     .validate(true);
     session.attempts.observe(validation, progress);
     if !progress && !validation.complete {
-        return None;
+        return false;
     }
     let counters = validation.counters;
     let reported = [
@@ -39,11 +60,11 @@ pub(super) fn account(session: &mut Session<'_, impl Host>, mut chunk: Value) ->
     .filter_map(|(key, value)| value.map(|value| (key.into(), json!(value))))
     .collect::<serde_json::Map<_, _>>();
     if reported.is_empty() {
-        return None;
+        return false;
     }
-    crate::provider_http::put(&mut chunk, "usage", Value::Object(reported));
+    crate::provider_http::put(chunk, "usage", Value::Object(reported));
     if progress && let Some(id) = &session.attempt_id {
-        crate::provider_http::put(&mut chunk, "attemptId", json!(id));
+        crate::provider_http::put(chunk, "attemptId", json!(id));
     }
-    Some(chunk)
+    true
 }

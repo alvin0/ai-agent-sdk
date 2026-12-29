@@ -3,7 +3,7 @@ use crate::{
     TokioBody,
     core::{
         io::{AbortSignal, ByteStream, Host, HttpRequest, HttpResponse},
-        provider_http::call::{Action, CallFailure, Credential, Receipt, Ticket, http_date_ms},
+        provider_http::call::{Action, CallFailure, Credential, Exchange, Receipt, Ticket, http_date_ms},
     },
 };
 use std::{collections::BTreeMap, rc::Rc, time::Duration};
@@ -78,13 +78,14 @@ impl Effects {
                 Reply::new(ticket, Receipt::Elapsed)
             }),
             Action::Chunks(ticket, chunks) => {
-                for chunk in chunks {
-                    output
-                        .send(Ok(chunk))
-                        .await
-                        .map_err(|_| Error::host("Stream dropped"))?;
-                }
-                self.complete(ticket, Receipt::Consumed);
+                let output = output.clone();
+                self.start(ticket, async move {
+                    let (ack, consumed) = tokio::sync::oneshot::channel();
+                    if output.send((chunks, ack)).await.is_err() || consumed.await.is_err() {
+                        return Reply::new(ticket, Receipt::Failed);
+                    }
+                    Reply::new(ticket, Receipt::Consumed)
+                });
             }
             Action::Cancel(ticket) => {
                 if let Some(task) = self.handles.remove(&ticket) {
@@ -113,19 +114,32 @@ impl Effects {
         self.start(ticket, async move { Reply::new(ticket, receipt) });
     }
 
-    /// Ignore a late completion after the exchange cancelled its timer or read.
-    pub(super) async fn next(&mut self) -> Result<(Ticket, Receipt), Error> {
-        while let Some(outcome) = self.tasks.join_next().await {
+    /// Give the core all available receipts before its next poll. A late
+    /// completion for a retired ticket cannot reopen the body.
+    pub(super) async fn resume(&mut self, exchange: &mut Exchange) -> Result<(), Error> {
+        let mut submitted = false;
+        loop {
+            let outcome = if submitted {
+                let Some(next) = self.tasks.try_join_next() else {
+                    return Ok(());
+                };
+                next
+            } else {
+                self.tasks
+                    .join_next()
+                    .await
+                    .ok_or_else(|| Error::host("HTTP exchange stalled"))?
+            };
             match outcome {
                 Ok(reply) if self.handles.remove(&reply.ticket).is_some() => {
                     self.body = reply.body.or_else(|| self.body.take());
-                    return Ok((reply.ticket, reply.receipt));
+                    exchange.complete(reply.ticket, reply.receipt).map_err(super::invalid)?;
+                    submitted = true;
                 }
                 Err(error) if !error.is_cancelled() => return Err(Error::host("HTTP effect failed")),
                 _ => {}
             }
         }
-        Err(Error::host("HTTP exchange stalled"))
     }
 }
 

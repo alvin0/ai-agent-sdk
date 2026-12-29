@@ -123,6 +123,29 @@ impl<'a, H: Host> Session<'a, H> {
         }
     }
 
+    /// Exchange streams can have an unacknowledged batch in addition to a pending read.
+    pub(super) fn has_delivery(&self) -> bool {
+        self.portable || self.schedule_reads
+    }
+
+    /// A shorter overall deadline subsumes the idle timer. Legacy transports
+    /// guard their own delivery when they have a session timer.
+    pub(super) fn attempt_bounds_idle(&self) -> bool {
+        self.request
+            .request_timeout_ms
+            .is_some_and(|ms| !self.has_delivery() || ms <= self.request.limits.idle_timeout_ms)
+    }
+
+    pub(super) async fn race_idle<T>(&self, pull: impl Future<Output = T>, signal: &AbortSignal) -> Result<T, Value> {
+        let ms = self.request.limits.idle_timeout_ms;
+        super::race(pull, self.host.sleep(ms, signal)).await.map_err(|_| {
+            failure::error(
+                "TIMEOUT",
+                format!("{} stream idle for more than {ms}ms", self.request.display_name),
+            )
+        })
+    }
+
     /// Use the URL and origin of the prepared target when no endpoint callback is needed.
     pub(super) fn target(mut self, target: Option<&super::call::Target>) -> Self {
         self.portable = target.is_some();
@@ -149,9 +172,16 @@ impl<'a, H: Host> Session<'a, H> {
                 None => std::future::pending().await,
             }
         };
-        let result = match race(self.execute(&signal, emit), deadline).await {
-            Ok(result) => result,
-            Err(_) => {
+        // An exchange can receive demand and an elapsed timer in one poll.
+        // The deadline wins that tie. An enclosing cancellation wins both.
+        let result = if self.has_delivery() {
+            race(deadline, self.execute(&signal, emit)).await.err()
+        } else {
+            race(self.execute(&signal, emit), deadline).await.ok()
+        };
+        let result = match result {
+            Some(result) => result,
+            None => {
                 let cause = json!({"name": "TimeoutError", "message": "The operation was aborted due to timeout"});
                 controller.abort(cause.clone());
                 let ms = request_timeout.unwrap_or_default();
