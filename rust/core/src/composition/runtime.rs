@@ -16,18 +16,29 @@ pub(super) fn preflight(host: &mut PolicyEffect<'_>) -> PolicyResult {
     Ok(Value::Null)
 }
 
+/// Numbers of registered components at the end of the drain.
+#[derive(serde::Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct ClosePlan {
+    teams: u32,
+    sessions: u32,
+    providers: u32,
+}
+
+/// Close owned components in reverse order under a shared deadline.
 pub async fn close(host: &impl Host, signal: &AbortSignal) -> PolicyResult {
     let ends = step(host, signal, "quiescence", Value::Null).await?;
     step(host, signal, "disposeEmbeddings", Value::Null).await?;
     let rows = step(host, signal, "closingComponents", Value::Null).await?;
-    let count = |key| rows.get(key).and_then(Value::as_u64).unwrap_or_default();
-    for index in (0..count("teams")).rev() {
+    let plan: ClosePlan =
+        serde_json::from_value(rows).map_err(|_| policy_fault("TypeError", "Invalid closing components"))?;
+    for index in (0..plan.teams).rev() {
         step(host, signal, "closeTeam", json!(index)).await?;
     }
-    if count("sessions") != 0 {
+    if plan.sessions != 0 {
         step(host, signal, "closeSessions", Value::Null).await?;
     }
-    for index in (0..count("providers")).rev() {
+    for index in (0..plan.providers).rev() {
         let clock = step(host, signal, "closeClock", Value::Null).await?;
         let expired = deadline_reached(&clock, 0, 1);
         let action = if expired { "providerTimedOut" } else { "closeProvider" };

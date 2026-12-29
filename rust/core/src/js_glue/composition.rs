@@ -1,6 +1,5 @@
 mod activation;
 pub(super) mod author;
-mod catalog;
 mod credential_definition;
 mod delivery;
 mod embedding_observation;
@@ -10,7 +9,6 @@ mod memory_run;
 mod native_tools;
 mod observation_extensions;
 mod options;
-mod owner;
 mod preflight;
 mod provider_definition;
 mod provider_preflight;
@@ -36,7 +34,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
             observation_extensions::dispatch(js, method, args)
         }
         "compositionProviderActivation" => activation::dispatch(js, args),
-        "compositionModelCatalog" => catalog::create(js, args),
         "compositionMemoryRun" => memory_run::create(js, args),
         "compositionMemoryKey" => memory_identity::key(js, args),
         "compositionMemoryResume" => memory_identity::resume(js, args),
@@ -50,7 +47,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionEmbeddingObservation" => embedding_observation::create(js, args),
         "compositionExporterPreflight" => preflight::exporters(js, args),
         "compositionProviderPreflight" => provider_preflight::dispatch(js, args),
-        "compositionOwner" | "createCompositionOwner" => owner::dispatch(js, method, args),
         _ => Err(js.error("TypeError", "Unknown Core JavaScript glue method")),
     }
 }

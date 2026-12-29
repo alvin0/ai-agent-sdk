@@ -112,6 +112,11 @@ pub fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -
             let count = input.as_u64().and_then(|n| usize::try_from(n).ok()).unwrap_or_default();
             observation_port::process_event(count, effect)
         }
+        "catalogAvailable" => Ok(serde_json::json!(matches!(
+            input.as_str(),
+            Some("static" | "fresh" | "empty")
+        ))),
+        "retireTeam" => Ok(serde_json::json!(input.as_u64().is_some_and(|count| count > 1024))),
         "observationMode" => observation::mode(input),
         "observationHealth" => Ok(observation::health(input)),
         "observationSnapshot" => Ok(observation::snapshot(input)),
