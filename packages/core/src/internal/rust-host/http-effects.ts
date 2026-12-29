@@ -4,6 +4,11 @@ import { bodyResponse } from "./freeze-packet.ts"
 // the host's async generator. The provider operation owns all stream policy.
 type Direct = { source: AsyncIterable<unknown>; teardown: AbortController; label: string; signal?: AbortSignal }
 type Dispatch = { close(): unknown } | Direct
+const streams = new WeakSet<object>()
+
+/** A forwarded HTTP iterator may still have rows from a single read after yielding its first chunk. */
+export function isHttpStream(iterator: object) { return streams.has(iterator) }
+
 export function forwardHttpStream(
   open: (options: unknown, context?: unknown) => Dispatch | Promise<Dispatch>,
   iterate: (dispatch: Dispatch) => AsyncIterable<unknown>,
@@ -12,6 +17,7 @@ export function forwardHttpStream(
 ) {
   return function stream(options: unknown, context?: unknown): AsyncGenerator<unknown> {
     const iterator = forward()
+    streams.add(iterator)
     async function* forward(): AsyncGenerator<unknown> {
       const dispatch = await open(options, context)
       try {

@@ -3,11 +3,11 @@ import { createAgentRuntime } from '@alvin0/ai-agent-sdk-core'
 import { openAiAdapter, openAiPlugin } from '@alvin0/ai-agent-sdk-provider-openai'
 
 const model = 'gpt-6-luna'
-function transport() {
+function transport(tail = '') {
   // Both deltas arrive before the first public yield. The end of the response arrives only after the packet.
   const packet = ['A', 'B'].map(content =>
     'data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content } }] }) + '\n\n')
-  const bytes = new TextEncoder().encode(packet.join(''))
+  const bytes = new TextEncoder().encode(packet.join('') + tail)
   return {
     apiKey: 'offline', api: 'chat-completions' as const,
     fetch: async () => new Response(new ReadableStream<Uint8Array>({
@@ -91,4 +91,21 @@ it.each(['run', 'stream', 'reader'] as const)('preserves abort timing for a sess
     expect(trace).toEqual([['reader', 'A'], ['reader', 'B'],
       ['AgentRunError', 'Agent run did not complete', 'STREAM_CLOSED', true]])
   } else expect(trace).toEqual([[mode === 'run' ? 'observer' : 'reader', 'A'], failure])
+})
+
+it('stops a runtime HTTP listener before the buffered second row even with a complete ending', async () => {
+  const source = transport('data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+  const runtime = await createAgentRuntime({ providers: [openAiPlugin(source)] })
+  const session = runtime.agent({ id: 'test', instructions: 'Read.', model: { provider: 'openai', id: model } })
+    .createSession({})
+  const abort = new AbortController()
+  const trace: string[] = []
+  try {
+    await expect(session.run('hi', { signal: abort.signal, onEvent(event) {
+      if (event.type !== 'assistant-delta') return
+      trace.push(event.text)
+      abort.abort(new Error('stop at the first row'))
+    } })).rejects.toMatchObject({ code: 'AGENT_RUN_FAILED' })
+  } finally { await session.close(); await runtime.close() }
+  expect(trace).toEqual(['A'])
 })

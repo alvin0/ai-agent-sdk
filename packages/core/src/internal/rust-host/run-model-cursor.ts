@@ -1,7 +1,7 @@
 import { adapterRead, type ModelRead } from "../../agent/loop/turn/model-read-host.ts"
 import { BodyChunks } from "./run-session-receipts.ts"
 import { PUBLISHED, SILENT } from "./freeze-packet.ts"
-import { bodyPackets, type BodyRead } from "./http-effects.ts"
+import { bodyPackets, isHttpStream, type BodyRead } from "./http-effects.ts"
 import type { StreamChunk } from "../../stream/index.ts"
 import { cursorReceipts, type Drive, type PullHost } from "./run-cursor-receipts.ts"
 import type { Timing } from "./run-model-io.ts"
@@ -94,17 +94,22 @@ function modelReader(iterator: AsyncIterator<StreamChunk>) {
     if (!source) return iterator.next()
     slots.packetSource = undefined
     packets = bodyPackets(source)
-    direct = packets ? read : adapterRead(iterator, source, slots)
+    const pull = packets ? read : adapterRead(iterator, source, slots)
+    direct = reader.handoff && isHttpStream(source) ? afterHandoff(pull, reader.handoff) : pull
     return direct()
   }
+  // A delegated adapter can already have the next row buffered, even when it
+  // keeps ownership of the HTTP body. Give the reader the same turn on either path.
+  function afterHandoff(pull: () => Promise<Read>, handoff: NonNullable<typeof reader.handoff>) {
+    return async (): Promise<Read> => {
+      await handoff.listen()
+      if (handoff.signal.aborted || closed) return { done: true, value: undefined }
+      return pull()
+    }
+  }
+  let closed = false
   async function read(): Promise<Read> {
     const pending = packets!
-    // The adapter normally yields to the consumer between iterator results.
-    // A buffered HTTP row can otherwise commit straight into the engine in this stack.
-    if (reader.handoff) {
-      await reader.handoff.listen()
-      if (reader.handoff.signal.aborted || packets !== pending) return { done: true, value: undefined }
-    }
     const packet = await pending.read(grant)
     if (packets !== pending) return { done: true, value: undefined }
     if (packet !== undefined) return packet
@@ -116,7 +121,7 @@ function modelReader(iterator: AsyncIterator<StreamChunk>) {
     handoff: undefined as { listen: () => Promise<void>; signal: AbortSignal } | undefined,
     next(value?: BodyRead) { grant = value; return direct ? direct() : next() },
     readingBody: () => packets !== undefined,
-    close() { packets?.close(); packets = undefined },
+    close() { closed = true; packets?.close(); packets = undefined },
   }
   return reader
 }
