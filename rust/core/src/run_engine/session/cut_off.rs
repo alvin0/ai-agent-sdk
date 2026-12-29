@@ -116,7 +116,9 @@ impl JsonSession {
         let ended = ended.map_err(WireFault::Run)?;
         let ended = if teardown_expired { CallEnd::Stuck } else { ended };
         let transport = model_timing.as_ref().and_then(|timing| timing.transport.as_ref());
-        active.run.retain_provider_accounting(model_report.as_ref(), transport);
+        active
+            .run
+            .retain_provider_accounting(model_report.as_ref(), transport, teardown_expired);
         let started = model_timing.is_some() || model_report.is_some();
         let mut step = active
             .run

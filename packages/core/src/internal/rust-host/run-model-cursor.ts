@@ -57,12 +57,22 @@ function granted(window: { ahead?: string[]; index?: number }, chunk: StreamChun
   return !window.ahead || window.ahead.includes(chunk?.type)
 }
 
+// Only capture positions in the reservation and completion logs. The engine
+// already has the counters and associates them with the right attempt.
+function usagePosition(timing: Timing | undefined, chunk: StreamChunk) {
+  const transport = timing?.transport
+  if (!transport || chunk?.type !== "usage") return
+  const positions = transport.usageAt ??= []
+  positions.push([transport.open.length, transport.attempts.length])
+}
+
 // The first handoff can end a pull early. Later batches keep their normal size.
-function chunkWriter() {
+function chunkWriter(timing?: Timing) {
   let crossed = false
   let full: ReturnType<typeof readWindow> | undefined
   return (chunks: StreamChunk[], value: StreamChunk, limit: number, window?: Window) => {
     const chunk = captureChunk(chunks, value)
+    usagePosition(timing, chunk)
     chunks.push(chunk)
     if (!window) return chunks.length
     if ("readBytes" in window) {
@@ -304,7 +314,7 @@ export class PullTask {
 /** Rust owns demand. The iterator, timer, and pending JS values belong to this cursor. */
 export function runModelCursor(iterator: AsyncIterator<StreamChunk>, observe?: Observer,
   timing?: Timing) {
-  const cursor = { ...openCursor(iterator, timing), append: chunkWriter(), observe }
+  const cursor = { ...openCursor(iterator, timing), append: chunkWriter(timing), observe }
   const { host, drive, reader } = cursor
   let opening: PullTask | undefined
   function start(resolve: PullTask["resolve"], reject: PullTask["reject"]) {

@@ -111,7 +111,7 @@ pub(super) fn model_call(active: &Active, timing: ModelTiming, end: &ModelEnd) -
     };
     if let Some(transport) = timing.transport {
         let clock = (timing.started.monotonic_ms, timing.ended.monotonic_ms);
-        transport.apply(&mut record, clock, matches!(end.call, CallEnd::Stuck));
+        transport.apply(&mut record, clock, end);
     }
     let missing = (record.coverage == Coverage::Missing).then_some(UsageDiagnostic::Missing.code());
     if let Some(code) = end.usage_fault.or(missing) {

@@ -73,7 +73,11 @@ impl Usage {
 
 /// The code of the error in what a provider said about its use.
 pub(super) fn fault(raw: &UsageCounters) -> Option<&'static str> {
-    let seen = read(raw).validate(true);
+    validation_fault(&read(raw).validate(true))
+}
+
+/// The same diagnostic applies to the logical call and the credited attempt.
+pub(super) fn validation_fault(seen: &UsageValidation) -> Option<&'static str> {
     if seen.overflow {
         Some("USAGE_COUNTER_OVERFLOW")
     } else {

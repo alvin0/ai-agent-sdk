@@ -78,6 +78,9 @@ pub struct ModelEnd {
     pub(in crate::run_engine) finish: String,
     pub(in crate::run_engine) authoritative: bool,
     pub(in crate::run_engine) usage: Option<Box<UsageCounters>>,
+    /// The same settled evidence that the run charged to its budget.
+    #[serde(skip)]
+    pub(in crate::run_engine) attempts: Option<Box<crate::run_engine::report::transport::Settlement>>,
     /// The counters as the provider sent them.
     #[serde(skip)]
     pub(in crate::run_engine) streamed: Option<Box<UsageCounters>>,

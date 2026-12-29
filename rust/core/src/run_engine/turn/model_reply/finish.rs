@@ -3,6 +3,17 @@ use super::{AgentRun, Fault, ModelStage, Phase, Reason, Step, ToolCall};
 use crate::run_engine::{ToolSurface, token_budget::Stop};
 
 impl AgentRun {
+    pub(super) fn reply_failure(
+        &self,
+        assembled: &super::Assembly,
+        has_calls: bool,
+        valid: bool,
+    ) -> Option<super::ModelFailure> {
+        self.validation_stage()
+            .failure(has_calls, valid)
+            .or_else(|| (!assembled.usable_calls()).then(super::ModelFailure::unusable_call))
+    }
+
     pub(in crate::run_engine) fn finish_model(
         &mut self,
         step: &mut Step,

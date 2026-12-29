@@ -138,11 +138,8 @@ impl JsonSession {
             active.receive_observed_model(provider_sequence, model_report.as_ref())?;
             return Ok((finished(active, crate::run_engine::Reason::EventBufferOverflow), stamp));
         }
-        if provider_sequence.is_some()
-            || active.run.budget.tokens.is_some()
-            || active.run.work_clock.is_some()
-            || model_report.is_some()
-        {
+        let guarded = active.run.budget.tokens.is_some() || active.run.work_clock.is_some();
+        if provider_sequence.is_some() || guarded || model_report.is_some() {
             active.run.validate(&replies).map_err(WireFault::Run)?;
         }
         active.receive_observed_model(provider_sequence, model_report.as_ref())?;
@@ -161,7 +158,9 @@ impl JsonSession {
         }
         let settled_hook = active.observation.as_ref().and_then(|run| run.settled_hook(&replies));
         let transport = model_timing.as_ref().and_then(|timing| timing.transport.as_ref());
-        active.run.retain_provider_accounting(model_report.as_ref(), transport);
+        active
+            .run
+            .retain_provider_accounting(model_report.as_ref(), transport, false);
         if let Some(batch) = input.background {
             active.run.hold_background(batch);
         }

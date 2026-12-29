@@ -4,7 +4,7 @@ use crate::{
     run_engine::{
         CallEnd, Event, Fault, ModelStage, ReasoningKind, Step, TextPhase, ToolCall,
         model_assembly::Blocks,
-        report::transport::Tally,
+        report::transport::{Settlement, Tally},
         usage::{Usage, UsageEvidence},
     },
 };
@@ -13,7 +13,7 @@ use serde_json::Value;
 /// What the host knows of a call's usage besides its stream.
 pub(super) enum Accounted {
     Report(Box<UsageCounters>, bool),
-    Attempts(Tally),
+    Attempts(Tally, bool),
 }
 
 /// What the chunk said that the run did not take. The provider has billed it all the same.
@@ -29,6 +29,8 @@ pub(in crate::run_engine) struct Round {
     pub(super) usage: Option<UsageCounters>,
     pub(super) refused: Refused,
     pub(super) accounted_usage: Option<Accounted>,
+    earlier: Vec<crate::accounting::UsageValidation>,
+    pub(super) attempts: Option<Box<Settlement>>,
     pub(super) finish: Option<FinishReason>,
     pub(super) replay: Option<Value>,
     pub(super) admission: AdmissionState,
@@ -77,24 +79,40 @@ impl Round {
 
     pub(super) fn refuse(&mut self, chunk: StreamChunk) {
         match chunk {
-            StreamChunk::Known(KnownStreamChunk::Usage { usage, .. }) => self.refused.usage = Some(*usage),
+            StreamChunk::Known(KnownStreamChunk::Usage { usage, .. }) => {
+                self.retain_previous();
+                self.refused.usage = Some(*usage);
+            }
             StreamChunk::Known(KnownStreamChunk::Finish { reason, .. }) => self.refused.finish = Some(reason),
             _ => (),
         }
     }
 
+    fn retain_previous(&mut self) {
+        if let Some(usage) = self.sent_usage() {
+            let counters = crate::run_engine::usage::validate(usage);
+            self.earlier.push(counters);
+        }
+    }
+
     pub(super) fn record_usage_evidence(&mut self, usage: &mut Usage) -> UsageEvidence {
         let stream = self.refused.usage.as_ref().or(self.usage.as_ref());
-        match &mut self.accounted_usage {
-            Some(Accounted::Report(reported, exact)) => usage.record(Some(reported), *exact),
-            Some(Accounted::Attempts(tally)) => match tally.settle(stream) {
-                Some(totals) => {
-                    usage.record(Some(&totals.reported), totals.exact);
-                    // The record of the call adds its attempts itself.
-                    Usage::default().add(stream)
+        match self.accounted_usage.take() {
+            Some(Accounted::Report(reported, exact)) => usage.record(Some(&reported), exact),
+            Some(Accounted::Attempts(tally, expired)) => {
+                let timeout = self
+                    .admission
+                    .failure()
+                    .is_some_and(|f| f.code == "MODEL_TEARDOWN_TIMEOUT");
+                let earlier = std::mem::take(&mut self.earlier);
+                if let Some(settled) = tally.settle(earlier, stream, expired || timeout) {
+                    let evidence = settled.charge(usage);
+                    self.attempts = Some(settled);
+                    evidence
+                } else {
+                    usage.add(stream)
                 }
-                None => usage.add(stream),
-            },
+            }
             None => usage.add(stream),
         }
     }
@@ -211,6 +229,14 @@ impl Round {
         }
     }
 
+    pub(super) fn complete(&self) -> bool {
+        self.admission.failure().is_none()
+            && self
+                .finish
+                .as_ref()
+                .is_none_or(|reason| !matches!(reason.kind.as_str(), "error" | "aborted" | "max-tokens"))
+    }
+
     /// The held end of a complete reply, with the index of its text.
     pub(super) fn take_tail(&mut self, complete: bool) -> Option<(u32, String)> {
         let text = self.marker.finish();
@@ -223,6 +249,7 @@ impl Round {
         if emit_events {
             step.events.push(Event::Usage { usage: usage.clone() });
         }
+        self.retain_previous();
         self.usage = Some(*usage);
     }
 

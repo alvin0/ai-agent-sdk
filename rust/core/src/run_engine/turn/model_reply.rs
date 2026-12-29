@@ -118,12 +118,7 @@ impl AgentRun {
     fn assemble_model(&mut self, step: &mut Step, mut round: Round) -> Result<(), Fault> {
         let evidence = round.record_usage_evidence(&mut self.usage);
         self.charge_stream(&evidence);
-        let complete = round.admission.failure().is_none()
-            && round
-                .finish
-                .as_ref()
-                .is_none_or(|reason| !matches!(reason.kind.as_str(), "error" | "aborted" | "max-tokens"));
-        let tail = round.take_tail(complete);
+        let tail = round.take_tail(round.complete());
         let call = round.call_end()?;
         let sent = round.sent_usage();
         let (sent_usage, usage_fault) = (sent.is_some(), sent.and_then(crate::run_engine::usage::fault));
@@ -155,6 +150,7 @@ impl AgentRun {
             finish: provider_finish,
             usage: sent_usage.then(|| Box::new(evidence.reported)),
             streamed: round.usage.clone().map(Box::new),
+            attempts: round.attempts.take(),
             usage_fault,
             rejected: None,
             authoritative: evidence.authoritative,
@@ -318,10 +314,7 @@ impl AgentRun {
             return self.publish_exact_reply(step, (assembled, usage), (finish, calls));
         }
         if !matches!(finish.as_str(), "error" | "aborted")
-            && let Some(failure) = self
-                .validation_stage()
-                .failure(!calls.is_empty(), valid)
-                .or_else(|| (!assembled.usable_calls()).then(ModelFailure::unusable_call))
+            && let Some(failure) = self.reply_failure(&assembled, !calls.is_empty(), valid)
         {
             if let Some(end) = &mut step.model {
                 end.rejected = Some(failure.clone());

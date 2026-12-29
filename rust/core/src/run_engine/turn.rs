@@ -40,17 +40,16 @@ impl AgentRun {
         &mut self,
         report: Option<&super::report::ModelRecord>,
         transport: Option<&super::report::transport::Transport>,
+        expired: bool,
     ) {
         let Phase::Model(round) = &mut self.phase else {
             return;
         };
         if let Some(report) = report {
-            round.accounted_usage = Some(Accounted::Report(
-                Box::new(report.reported.clone()),
-                report.authoritative,
-            ));
+            let counts = Box::new(report.reported.clone());
+            round.accounted_usage = Some(Accounted::Report(counts, report.authoritative));
         } else if let Some(transport) = transport {
-            round.accounted_usage = Some(Accounted::Attempts(transport.tally()));
+            round.accounted_usage = Some(Accounted::Attempts(transport.tally(), expired));
         }
     }
 
@@ -79,6 +78,7 @@ impl AgentRun {
                 usage: reported.filter(|_| round.sent_usage().is_some()),
                 usage_fault: round.sent_usage().and_then(crate::run_engine::usage::fault),
                 streamed: round.usage.clone().map(Box::new),
+                attempts: round.attempts.take(),
                 rejected: None,
                 failure: None,
                 call: CallEnd::CLOSED,

@@ -10,7 +10,9 @@ import type { AttemptUsageReport } from "../../observation/usage.ts"
 import { registerModelRead, runModelCursor } from "./run-model-cursor.ts"
 import type { BodyChunks } from "./run-session-receipts.ts"
 
-type TransportReceipt = { attempts: AttemptUsageReport[]; open: (object | null)[]; dispatched: boolean;
+type TransportReceipt = {
+  usageAt?: [started: number, ended: number][]
+  attempts: AttemptUsageReport[]; open: (object | null)[]; dispatched: boolean;
   declared: boolean; retry?: import("../../runtime/model-stream.ts").RuntimeAdapterRegistration["retryPolicy"] }
 type ReadReceipt = { callStartedAt: number; openedAt: number; lastReadAt?: number; wakeAt?: number }
 export type ModelCompletion = {
