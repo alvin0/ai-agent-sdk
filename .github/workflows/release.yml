@@ -79,6 +79,10 @@ jobs:
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo clippy --locked -p ai-agent-sdk-wasm --all-features --target wasm32-unknown-unknown -- -D warnings
           cargo test --locked --workspace
+          cargo test --locked -p ai-agent-sdk
+          bash scripts/check-rust-standalone.sh
+          python3 scripts/check-rust-test-targets.py --self-test
+          python3 scripts/check-rust-test-targets.py
 
       - name: Build publishable packages
         run: |

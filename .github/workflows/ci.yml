@@ -372,6 +372,8 @@ jobs:
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo test --locked -p ai-agent-sdk
           cargo test --locked --workspace --features ai-agent-sdk/companion-sandbox
+          python3 scripts/check-rust-test-targets.py --self-test
+          python3 scripts/check-rust-test-targets.py
 
       - name: WASM target lint and test compilation
         if: matrix.check == 'workspace'
