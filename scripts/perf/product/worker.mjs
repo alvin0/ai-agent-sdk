@@ -2,16 +2,18 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
+import { setImmediate as tick } from 'node:timers/promises'
 import { agents } from './agents.mjs'
 import { runtime } from './runtime.mjs'
 import { countCrossings } from './crossings.mjs'
-import { memoryProbe } from './memory.mjs'
+import { memoryProbe, resident } from './memory.mjs'
 import { activity, plan } from './metrics.mjs'
 import { loadSdk, verifyBackend } from './sdk.mjs'
 
 globalThis.fetch = () => assert.fail('Unexpected network request in offline benchmark')
-const { name, backend, candidate, baseline, side, probe, block } = JSON.parse(process.argv[2])
+const { name, backend, candidate, baseline, side, probe, block, profile } = JSON.parse(process.argv[2])
 const cold = name === 'cold-start'
+const directory = side === 'baseline' ? baseline : candidate
 const measureWasm = side === 'candidate' && backend === 'wasm'
 const make = cold ? agents.simple : { ...agents, ...runtime }[name]
 
@@ -25,7 +27,7 @@ async function timed(job) {
   const samples = []
   const start = activity()
   let reference
-  for (let round = -plan.warmupPerBlock; round < plan.roundsPerBlock; round++) {
+  async function runRound(round) {
     if (job.clock) job.clock.mockMs = 0
     const cpu = process.cpuUsage()
     const time = process.hrtime.bigint()
@@ -35,9 +37,28 @@ async function timed(job) {
     reference ??= output
     assert.deepEqual(output, reference, name + ' output drift on ' + side + ' round ' + round)
     job.check?.(output)
-    samples.push({ block, side, round, load: loadavg()[0], ...sample })
+    return { block, side, round, load: loadavg()[0], ...sample }
   }
-  return { output: reference, samples, start, end: activity() }
+
+  const warmup = await warm(runRound, samples)
+  for (let i = 0; i < plan.roundsPerBlock; i++) samples.push(await runRound(i))
+  return { output: reference, samples, warmup, start, end: activity(), finished: resident() }
+}
+
+async function warm(runRound, samples) {
+  const start = performance.now()
+  let maxLoad1 = 0
+  let operations = 0
+  while (operations < plan.warmupPerBlock || performance.now() - start < plan.minWarmupMs[profile]) {
+    const sample = await runRound(-1 - operations)
+    // Avoid retaining thousands of warm-up records on fast operations.
+    if (operations < plan.warmupPerBlock) samples.push(sample)
+    maxLoad1 = Math.max(maxLoad1, sample.load)
+    operations++
+    // Give finalizers a turn even in fixtures consisting entirely of microtasks.
+    if (operations % 128 === 0) await tick()
+  }
+  return { operations, elapsedMs: performance.now() - start, maxLoad1 }
 }
 
 async function coldStart(sdk, start) {
@@ -47,7 +68,8 @@ async function coldStart(sdk, start) {
   const job = make(sdk, () => { sample = timing(launch, undefined, 0) })
   const output = await job.measure()
   assert(sample)
-  return { output, start, end: activity(), samples: [{ block, side, round: 0, load: loadavg()[0], ...sample }] }
+  const samples = [{ block, side, round: 0, load: loadavg()[0], ...sample }]
+  return { output, start, end: activity(), finished: resident(), samples }
 }
 
 async function diagnostic(job, memory, calls) {
@@ -73,10 +95,11 @@ async function run() {
   const memory = probe === 'memory' ? memoryProbe(measureWasm) : undefined
   const start = cold ? activity() : undefined
   if (cold) memory?.begin()
-  const sdk = await loadSdk(side === 'baseline' ? baseline : candidate, name)
+  const sdk = await loadSdk(directory, name)
   memory?.imported()
   if (cold && probe === 'timing') return coldStart(sdk, start)
-  return runFixture(sdk, memory, calls)
+  const imported = probe === 'timing' ? resident() : undefined
+  return { imported, ...await runFixture(sdk, memory, calls) }
 }
 
 async function runFixture(sdk, memory, calls) {

@@ -1,0 +1,56 @@
+# Product benchmark
+
+2026-12-29 (UTC+7). [Runner](../../scripts/perf/product/README.md) trees before this report were `f5cb3be7bd1e255c34714d3d24dc1d5968780d46` for native and `e65c4a6fdbdf471e68c70bf92a7ea66ab6b64e96` for WASM. Workspace tree `20b2aa95ef6be0800d08819d74aff9c78bc5febe`. Both installations declare 0.1.19. The baseline uses the [npm lockfile](../../scripts/perf/product/baseline/package-lock.json).
+
+linux x64, AMD Ryzen 3 PRO 4350G with Radeon Graphics, 8 logical CPUs (8 available), Node v24.13.0. Native addon 59,247,800 bytes. Core WASM 28,727,661 bytes raw and 9,559,352 bytes gzipped.
+
+**The native run was valid. The full WASM run was invalid.** The one-minute load exceeded 2.0 during the two embedding workloads. The last two rows are a separate run. They do not replace any samples in the full run.
+
+- native started 2026-12-28T22:59:40.269Z. Load (1/5/15 min) 0.59/4.85/8.17 → 1.24/1.74/4.51. Peak sampled 1 min 1.98, mean other busy cores 0.219, 730.1 s, valid.
+- wasm started 2026-12-28T23:38:31.228Z. Load (1/5/15 min) 0.4/1.11/1.84 → 1.87/1.68/1.69. Peak sampled 1 min 2.17, mean other busy cores 0.240, 864.5 s, **invalid**.
+- WASM repeat started 2026-12-28T23:54:15.001Z. Load (1/5/15 min) 0.73/1.37/1.58 → 1.13/1.37/1.56. Peak sampled 1 min 1.20, mean other busy cores 0.204, 68.3 s, valid.
+
+Workspace / npm, with the range of paired block ratios in brackets. CPU is mean user plus system time. Throughput is operations per elapsed second. Anon is mean end-of-block Linux `RssAnon`. Each plan has four alternating pairs of fresh processes and 25 samples per process. Young warms up 40 times. Steady warms up for at least 40 operations and three seconds. Cold start uses 16 fresh pairs with no warm-up and appears in the first column of each pair.
+
+| Workload | Backend | CPU young | CPU steady | Throughput young | Throughput steady | Anon young | Anon steady |
+|---|---|---:|---:|---:|---:|---:|---:|
+| cold-start | native | 0.59 [0.52–0.66] | — | 1.70 [1.52–2.14] | — | 1.18 [1.12–1.23] | — |
+| cold-start | WASM (invalid) | 1.85 [1.53–2.07] | — | 0.76 [0.67–0.89] | — | 2.33 [2.25–2.37] | — |
+| simple | native | 0.76 [0.66–0.87] | 0.92 [0.59–1.17] | 1.12 [0.97–1.29] | 0.98 [0.85–1.29] | 1.01 [1.00–1.02] | 0.61 [0.61–0.61] |
+| simple | WASM (invalid) | 3.63 [3.45–4.05] | 1.85 [1.50–2.59] | 0.57 [0.52–0.62] | 0.65 [0.56–0.74] | 2.40 [2.39–2.41] | 0.77 [0.75–0.79] |
+| one-tool | native | 0.99 [0.85–1.07] | 1.30 [1.17–1.64] | 0.96 [0.86–1.07] | 0.77 [0.61–0.90] | 0.98 [0.96–1.02] | 0.62 [0.60–0.71] |
+| one-tool | WASM (invalid) | 1.98 [1.92–2.04] | 1.26 [0.97–1.78] | 0.72 [0.68–0.74] | 0.81 [0.66–1.02] | 2.17 [2.05–2.44] | 0.83 [0.79–0.87] |
+| stream-listener | native | 0.92 [0.86–0.98] | 0.87 [0.83–0.94] | 1.02 [0.93–1.11] | 1.08 [1.06–1.11] | 1.23 [1.22–1.24] | 0.81 [0.71–1.06] |
+| stream-listener | WASM (invalid) | 1.31 [1.22–1.36] | 1.02 [0.85–1.14] | 0.93 [0.88–0.99] | 0.99 [0.89–1.12] | 2.02 [1.99–2.05] | 1.46 [1.45–1.46] |
+| stream-reader | native | 1.03 [0.99–1.08] | 0.92 [0.88–0.95] | 0.91 [0.86–0.95] | 0.96 [0.92–1.00] | 1.23 [1.22–1.25] | 1.15 [1.13–1.18] |
+| stream-reader | WASM (invalid) | 1.62 [1.56–1.69] | 1.04 [1.02–1.06] | 0.75 [0.73–0.79] | 0.92 [0.89–0.94] | 2.13 [2.12–2.15] | 1.72 [1.70–1.73] |
+| steps-3x4 | native | 0.71 [0.63–0.76] | 0.70 [0.61–0.85] | 1.50 [1.40–1.68] | 1.30 [1.07–1.45] | 0.74 [0.73–0.75] | 0.69 [0.68–0.70] |
+| steps-3x4 | WASM (invalid) | 1.58 [1.44–1.70] | 0.86 [0.76–0.96] | 1.07 [1.00–1.16] | 1.23 [1.15–1.39] | 1.60 [1.58–1.63] | 0.90 [0.88–0.92] |
+| steps-8x12 | native | 0.37 [0.35–0.40] | 0.31 [0.30–0.32] | 2.55 [2.32–2.68] | 2.90 [2.87–2.96] | 0.51 [0.51–0.52] | 0.91 [0.87–0.93] |
+| steps-8x12 | WASM (invalid) | 0.51 [0.50–0.53] | 0.42 [0.40–0.44] | 2.21 [2.13–2.28] | 2.35 [2.31–2.41] | 0.78 [0.78–0.78] | 1.05 [1.03–1.08] |
+| session-3x4 | native | 0.37 [0.35–0.38] | 0.36 [0.34–0.39] | 2.55 [2.37–2.77] | 2.62 [2.53–2.66] | 0.54 [0.53–0.54] | 0.77 [0.76–0.78] |
+| session-3x4 | WASM (invalid) | 0.77 [0.73–0.81] | 0.52 [0.45–0.59] | 1.89 [1.77–1.96] | 2.12 [1.92–2.27] | 0.98 [0.97–0.99] | 0.87 [0.87–0.88] |
+| session-3x4-resolver | native | 0.53 [0.51–0.55] | 0.73 [0.62–0.82] | 1.76 [1.72–1.85] | 1.50 [1.34–1.76] | 0.62 [0.62–0.62] | 0.80 [0.79–0.81] |
+| session-3x4-resolver | WASM (invalid) | 0.95 [0.93–0.98] | 0.75 [0.64–0.82] | 1.38 [1.33–1.42] | 1.45 [1.31–1.73] | 1.07 [1.05–1.08] | 0.87 [0.86–0.87] |
+| observation | native | 1.21 [1.13–1.31] | 1.39 [0.97–2.02] | 0.78 [0.74–0.83] | 0.60 [0.53–0.70] | 0.85 [0.84–0.86] | 0.60 [0.57–0.62] |
+| observation | WASM (invalid) | 2.09 [1.96–2.26] | 1.76 [1.26–2.88] | 0.56 [0.53–0.59] | 0.48 [0.38–0.57] | 1.89 [1.85–1.91] | 0.69 [0.67–0.71] |
+| create-session | native | 1.25 [1.23–1.27] | 8.06 [7.60–8.59] | 0.44 [0.42–0.44] | 0.12 [0.11–0.13] | 1.20 [1.19–1.22] | 1.06 [1.03–1.12] |
+| create-session | WASM (invalid) | 3.96 [2.27–11.61] | 9.10 [6.05–17.01] | 0.17 [0.08–0.28] | 0.13 [0.10–0.16] | 2.22 [2.20–2.24] | 1.32 [1.25–1.36] |
+| direct | native | 1.51 [1.50–1.54] | 2.75 [2.22–3.22] | 0.60 [0.59–0.61] | 0.41 [0.37–0.44] | 1.23 [1.21–1.26] | 0.62 [0.62–0.63] |
+| direct | WASM (invalid) | 3.25 [3.03–3.38] | 3.21 [3.09–3.52] | 0.42 [0.40–0.45] | 0.40 [0.38–0.41] | 2.57 [2.54–2.62] | 0.90 [0.89–0.92] |
+| agents-100 | native | 0.82 [0.78–0.83] | 0.81 [0.78–0.83] | 0.99 [0.96–1.03] | 1.00 [0.96–1.06] | 0.98 [0.95–1.00] | 0.98 [0.95–1.00] |
+| agents-100 | WASM (invalid) | 0.87 [0.77–0.98] | 0.83 [0.78–0.86] | 0.97 [0.85–1.11] | 1.00 [0.94–1.06] | 0.80 [0.80–0.81] | 0.80 [0.78–0.81] |
+| team-3 | native | 0.61 [0.60–0.62] | 0.86 [0.69–0.94] | 1.42 [1.39–1.46] | 1.13 [1.09–1.18] | 0.57 [0.56–0.58] | 0.71 [0.65–0.76] |
+| team-3 | WASM (invalid) | 1.39 [1.34–1.45] | 0.96 [0.85–1.18] | 1.06 [1.03–1.09] | 1.06 [0.89–1.18] | 1.19 [1.16–1.20] | 0.67 [0.65–0.68] |
+| runtime-http | native | 1.33 [1.24–1.40] | 1.73 [1.57–1.81] | 0.71 [0.67–0.76] | 0.58 [0.56–0.61] | 1.00 [0.99–1.02] | 0.75 [0.73–0.76] |
+| runtime-http | WASM (invalid) | 3.67 [3.36–3.82] | 2.16 [2.00–2.32] | 0.47 [0.45–0.52] | 0.50 [0.48–0.53] | 2.25 [2.19–2.32] | 1.10 [1.08–1.11] |
+| start-runtime | native | 3.40 [3.21–3.79] | 7.71 [7.22–7.99] | 0.25 [0.23–0.26] | 0.17 [0.17–0.17] | 1.27 [1.26–1.28] | 1.00 [0.99–1.02] |
+| start-runtime | WASM (invalid) | 8.47 [8.13–9.01] | 5.83 [5.59–6.16] | 0.20 [0.19–0.20] | 0.19 [0.19–0.20] | 3.00 [2.91–3.09] | 1.00 [0.98–1.04] |
+| embedMany-3 | native | 1.53 [1.49–1.58] | 2.64 [2.24–3.33] | 0.50 [0.49–0.51] | 0.34 [0.29–0.41] | 0.97 [0.97–0.98] | 1.03 [0.98–1.06] |
+| embedMany-3 | WASM (invalid) | 3.75 [3.60–3.84] | 3.58 [2.72–4.32] | 0.35 [0.33–0.37] | 0.29 [0.22–0.36] | 2.47 [2.40–2.50] | 1.20 [1.19–1.24] |
+| embedMany-256 | native | 3.58 [2.86–4.14] | 4.92 [4.52–5.43] | 0.22 [0.21–0.24] | 0.19 [0.18–0.21] | 1.34 [1.33–1.35] | 0.73 [0.72–0.75] |
+| embedMany-256 | WASM (invalid) | 3.23 [2.52–3.66] | 3.18 [2.85–3.50] | 0.31 [0.29–0.33] | 0.30 [0.28–0.33] | 2.49 [2.45–2.57] | 1.22 [1.19–1.24] |
+| embedMany-3 | WASM repeat | 3.81 [3.61–4.34] | 3.45 [3.26–3.77] | 0.33 [0.30–0.34] | 0.31 [0.30–0.31] | 2.42 [2.35–2.49] | 1.19 [1.16–1.22] |
+| embedMany-256 | WASM repeat | 3.11 [2.44–3.58] | 3.13 [2.85–3.47] | 0.32 [0.30–0.35] | 0.29 [0.28–0.30] | 2.53 [2.46–2.57] | 1.23 [1.18–1.27] |
+
+All table rows used Node defaults. WASM measured agents-100 first with 5 s after each of its 16 timing processes. These 80 seconds count toward the total duration. Earlier WASM attempts exceeded the 2.0 load limit at 2.42, 2.19 and 2.60. Raw samples are in `/tmp/claude-0/s/208457560084/scratchpad/codex/ci1/out/steady-native.json`, `/tmp/claude-0/s/208457560084/scratchpad/codex/ci1/out/steady-wasm.json` and `/tmp/claude-0/s/208457560084/scratchpad/codex/ci1/out/wasm-embeddings.json` on the measurement host.

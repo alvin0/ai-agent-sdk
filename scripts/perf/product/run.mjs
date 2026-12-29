@@ -3,11 +3,12 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { availableParallelism, cpus, loadavg } from 'node:os'
 import { resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { agents } from './agents.mjs'
 import { runtime } from './runtime.mjs'
 import { binarySizes, installation } from './sdk.mjs'
-import { allocations, compare, plan, quiet, schedule, summary, validity } from './metrics.mjs'
+import { allocations, compare, compareMemory, plan, quiet, schedule, summary, validity } from './metrics.mjs'
 import targets from './targets.json' with { type: 'json' }
 
 const workloads = ['cold-start', ...Object.keys({ ...agents, ...runtime })]
@@ -31,50 +32,92 @@ function child(options, probe, side, block) {
   return data
 }
 
-function measure(options) {
-  const { name, backend } = options
-  const blocks = []
-  const samples = []
-  let outputSha256
-  function checked(probe, side, block) {
-    const data = child(options, probe, side, block)
-    outputSha256 ??= data.outputSha256
-    assert.equal(data.outputSha256, outputSha256, [name, side, probe, block, 'output mismatch'].join(' '))
-    return data
+// Space out the most CPU-intensive WASM workers. Include the gap in the load
+// check and the total suite duration, outside all worker and operation timers.
+async function gapLoads(name, backend) {
+  const loads = []
+  if (backend === 'wasm' && name === 'agents-100') {
+    for (let i = 0; i < plan.wasmAgents100GapSeconds; i++) {
+      await delay(1000)
+      loads.push(loadavg()[0])
+    }
   }
-  for (const { block, side } of schedule(name === 'cold-start')) {
-    const data = checked('timing', side, block)
-    blocks.push({ block, side, start: data.start, end: data.end, outputSha256: data.outputSha256 })
-    samples.push(...data.samples)
-  }
-  const memory = {}
-  const stats = {}
-  for (const side of ['baseline', 'candidate']) {
-    memory[side] = checked('memory', side)
-    stats[side] = summary(samples, side, memory[side])
-  }
-  const crossings = backend === 'wasm' ? checked('crossings', 'candidate') : null
-  const comparison = compare(name, backend, stats.baseline, stats.candidate)
-  return { name, blocks, samples, outputSha256, memory, stats, crossings, ...comparison }
+  return loads
 }
 
-function printRow(row) {
-  const fixed = value => value.toFixed(3)
-  const range = metric => [metric.minMean, metric.maxMean].map(fixed).join('..')
-  for (const [side, stats] of Object.entries(row.stats)) {
-    const { cpuMs, elapsedMs, mockMs, opsPerSecond, v8AllocatedBytes, peakRssBytes } = stats
-    const times = [cpuMs.mean, elapsedMs.mean, mockMs.mean, elapsedMs.p50, elapsedMs.p95, elapsedMs.p99]
-    console.log(row.name, side, ...times.map(fixed), fixed(opsPerSecond), range(cpuMs), range(elapsedMs),
-      Math.round(v8AllocatedBytes), stats.rssAfterImportBytes, stats.rssGrowthBytes, peakRssBytes,
-      stats.wasmMemoryBytes ?? '-')
+async function measureProfile({ name, backend }, profile, checked) {
+  const blocks = []
+  const samples = []
+  for (const { block, side } of schedule(profile === 'cold')) {
+    const { samples: batch, ...data } = checked('timing', side, block, profile)
+    blocks.push({ block, side, ...data, gapLoads: await gapLoads(name, backend) })
+    samples.push(...batch)
   }
-  const { toJs, toRust, toRustWithoutGlue } = row.crossings ?? {}
-  if (row.crossings) console.log('WASM calls', { toJs, toRust, toRustWithoutGlue })
-  const ratios = Object.entries(row.ratios).map(([key, value]) => key + '=' + fixed(value))
-  const proposed = Object.entries(row.proposed).map(([key, { met, source }]) =>
+  const baseline = summary(samples, 'baseline', blocks)
+  const candidate = summary(samples, 'candidate', blocks)
+  const comparison = compare(name, backend, baseline, candidate)
+  return { blocks, samples, stats: { baseline, candidate }, ...comparison }
+}
+
+async function measure(options) {
+  const { name, backend } = options
+  let outputSha256
+  function checked(probe, side, block, profile) {
+    const data = child({ ...options, profile }, probe, side, block)
+    outputSha256 ??= data.outputSha256
+    const label = [name, profile, side, probe, block, 'output mismatch'].join(' ')
+    assert.equal(data.outputSha256, outputSha256, label)
+    return data
+  }
+  const profiles = {}
+  const names = name === 'cold-start' ? ['cold'] : Object.keys(plan.minWarmupMs)
+  for (const profile of names) profiles[profile] = await measureProfile(options, profile, checked)
+  const memory = { baseline: checked('memory', 'baseline'), candidate: checked('memory', 'candidate') }
+  const crossings = backend === 'wasm' ? checked('crossings', 'candidate') : null
+  return { name, profiles, outputSha256, memory, memoryRatios: compareMemory(backend, memory), crossings }
+}
+
+const fixed = value => value.toFixed(3)
+
+function printTargets(profile, proposed) {
+  const checks = Object.entries(proposed).map(([key, { met, source }]) =>
     key + '(' + source + ')=' + (met ? 'met' : 'miss'))
-  console.log('Ratios', ...ratios)
-  if (proposed.length) console.log(targets.state, ...proposed)
+  if (checks.length) console.log(targets.state, profile, ...checks)
+}
+
+function printProfile(name, profile, { stats, blocks, proposed }) {
+  const range = metric => [metric.minMean, metric.maxMean].map(fixed).join('..')
+  for (const [side, data] of Object.entries(stats)) {
+    const { cpuMs, elapsedMs, mockMs, opsPerSecond, anonBytes, fileBytes } = data
+    const times = [cpuMs.mean, elapsedMs.mean, mockMs.mean, elapsedMs.p50, elapsedMs.p95, elapsedMs.p99]
+    const warmups = blocks.filter(b => b.side === side).map(b => b.warmup?.operations ?? 0)
+    console.log(name, profile, side, ...times.map(fixed), fixed(opsPerSecond), range(cpuMs), range(elapsedMs),
+      anonBytes?.mean ?? '-', fileBytes?.mean ?? '-', warmups.join('/'))
+  }
+  printTargets(profile, proposed)
+}
+
+function printRow({ name, profiles, memory, memoryRatios, crossings }) {
+  const comparisons = []
+  for (const [profile, data] of Object.entries(profiles)) {
+    printProfile(name, profile, data)
+    const ratios = Object.entries(data.ratios).map(([key, { mean, min, max }]) =>
+      key + '=' + fixed(mean) + ' [' + fixed(min) + '..' + fixed(max) + ']')
+    comparisons.push(profile + ' ' + ratios.join(' '))
+  }
+  console.log('Ratios', name, comparisons.join(' | '))
+  for (const [side, data] of Object.entries(memory)) {
+    const { v8AllocatedBytes, rssGrowthBytes, peakRssBytes, wasmMemoryBytes, imported, finished } = data
+    console.log('Memory', name, side, { v8AllocatedBytes, rssGrowthBytes, peakRssBytes, wasmMemoryBytes,
+      imported, finished })
+  }
+  console.log('Memory ratios', 'v8Allocated=' + fixed(memoryRatios.v8Allocated),
+    'peakRss=' + fixed(memoryRatios.peakRss))
+  printTargets('memory', memoryRatios.proposed)
+  if (crossings) {
+    const { toJs, toRust, toRustWithoutGlue } = crossings
+    console.log('WASM calls', { toJs, toRust, toRustWithoutGlue })
+  }
 }
 
 function revision(cwd) {
@@ -109,21 +152,25 @@ async function main() {
   const selection = filter.length ? filter : workloads
   for (const name of selection) assert(workloads.includes(name), 'Unknown workload ' + name)
   const options = { backend, baseline: resolve(oldDir), candidate: resolve(newDir) }
+  const start = performance.now()
   const env = await environment(options)
   const rows = []
   const report = { env, valid: false, rows }
   writeFileSync(output, JSON.stringify(report) + '\n')
   console.log(JSON.stringify(env, null, 2))
-  console.log('workload side CPUms elapsedMs mockMs p50ms p95ms p99ms ops/s CPUrange wallRange',
-    'v8AllocatedBytes rssAfterImportBytes rssGrowthBytes peakRssBytes wasmMemoryBytes')
+  console.log('workload profile side CPUms elapsedMs mockMs p50ms p95ms p99ms ops/s CPUrange wallRange',
+    'endAnonBytes endFileBytes warmupOperations')
   for (const name of selection) {
-    const row = measure({ ...options, name })
+    const row = await measure({ ...options, name })
     rows.push(row)
     printRow(row)
     writeFileSync(output, JSON.stringify(report) + '\n')
   }
   env.loadAfter = loadavg()
-  Object.assign(report, validity(env.loadBefore, env.loadAfter, rows))
+  env.durationMs = performance.now() - start
+  const profiles = rows.flatMap(row => Object.values(row.profiles))
+  Object.assign(report, validity(env.loadBefore, env.loadAfter, profiles))
+  console.log('Duration seconds', fixed(env.durationMs / 1000))
   writeFileSync(output, JSON.stringify(report, null, 2) + '\n')
   console.log('Load after', env.loadAfter, 'peak 1m', report.maxLoad1, 'other cores', report.otherCores)
   if (report.valid) console.log('Valid run.', output)
