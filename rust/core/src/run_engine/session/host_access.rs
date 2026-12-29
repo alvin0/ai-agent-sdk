@@ -37,6 +37,7 @@ enum Request {
     Configure(Box<super::agent::SessionOptions>),
     Compaction(super::agent::options::Compaction),
     Operation(crate::team::host_ports::operation::Operation),
+    Worker(crate::team::drive::worker::Worker),
     Drive(crate::team::drive::Request),
     Pull(pull::Pull),
     Stop(pull::Stop),
@@ -127,6 +128,7 @@ impl Request {
     fn packet(self) -> Result<String, WireFault> {
         let reply = match self {
             Self::Operation(input) => return encode(&input.resolve()),
+            Self::Worker(input) => return encode(&input.resolve()),
             Self::Drive(input) => return encode(&input.resolve()),
             Self::Pull(input) => input.plan(),
             Self::Stop(input) => input.plan(),

@@ -95,7 +95,7 @@ impl<J: Js> Live<J> {
                 if !self.team.js.is_undefined(&scope) {
                     self.cancel_once(&scope, id, reason)?
                 } else if self.runs_for_message(&id)? {
-                    self.cancel_effect(&[id, reason])?
+                    self.method("effects", "cancel", &[id, reason])?
                 } else {
                     // Only a run that a message started ends. The task of the worker goes on.
                     return self.empty();
@@ -114,7 +114,7 @@ impl<J: Js> Live<J> {
     }
     fn runs_for_message(&self, id: &J::Value) -> JsResult<J, bool> {
         let js = self.team.js;
-        Ok(js.truthy(&js.opt_get_static(&self.effect_entry(id)?, "wake")?))
+        Ok(js.truthy(&js.opt_get_static(&self.method("memberEntries", "get", from_ref(id))?, "wake")?))
     }
     fn cancel_once(&self, scope: &J::Value, id: J::Value, reason: J::Value) -> JsResult<J> {
         let js = self.team.js;
@@ -124,7 +124,7 @@ impl<J: Js> Live<J> {
         }
         let task = self.task(move |s, job| async move {
             s.method("team", "beginCloseWorker", from_ref(&id))?;
-            let cancel = s.cancel_effect(&[id.clone(), reason])?;
+            let cancel = s.method("effects", "cancel", &[id.clone(), reason])?;
             job.wait_result(Ok(cancel)).await?;
             if s.terminal()? {
                 return s.empty();

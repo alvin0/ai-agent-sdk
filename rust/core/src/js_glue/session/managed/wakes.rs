@@ -228,3 +228,32 @@ impl<J: Js> Live<J> {
         Ok(())
     }
 }
+
+impl<J: Js> Live<J> {
+    /// An idle member can have an application-owned task ahead of the incoming mail.
+    pub(super) fn begin_worker_wake(&self, a: &[J::Value]) -> JsResult<J> {
+        let id = self.arg(a, 0);
+        let signal = self.arg(a, 1);
+        self.task(move |s, job| async move {
+            let name = s.name_of(&id)?;
+            let hold = s.external_pending(&name)?;
+            if !s.team.js.is_undefined(&hold) {
+                job.wait_result(Ok(s.wait(hold, signal)?)).await?;
+            }
+            s.wake_started(&name)?;
+            s.empty()
+        })
+    }
+
+    /// Linked and local members report through the same observer.
+    pub(super) fn end_worker_wake(&self, a: &[J::Value]) -> JsResult<J> {
+        let name = self.name_of(&self.arg(a, 0))?;
+        let aborted = self.aborted(&self.arg(a, 1))?;
+        let failed = self.team.js.truthy(&self.arg(a, 2));
+        let value = self.arg(a, 3);
+        self.task(move |s, job| async move {
+            let result = if failed { Err(s.team.js.throw(value)) } else { Ok(value) };
+            s.wake_ended(&job, (name, aborted), result).await
+        })
+    }
+}

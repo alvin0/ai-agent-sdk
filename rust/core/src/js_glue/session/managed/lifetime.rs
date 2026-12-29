@@ -150,7 +150,7 @@ impl<J: Js> Live<J> {
             };
         let transport = self.method("linked", "dispose", from_ref(&cause))?;
         let told = self.cancel_all(&cause)?;
-        let draining = self.dispose_effects(&[cause])?;
+        let draining = self.method("effects", "dispose", &[cause])?;
         let workers = if js.truthy(&end_members) {
             let end = self.bind(&[], |s, _| s.end_all())?;
             js.call_static(&draining, "then", &[end])?

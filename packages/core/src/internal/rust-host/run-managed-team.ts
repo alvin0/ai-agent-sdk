@@ -18,7 +18,7 @@ import { AgentSdkError } from "../../errors/index.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 import { runStamp } from "./run-engine-effects.ts"
 import { workerSetupHost } from "./run-worker-setup.ts"
-import { workerCallScope, workerAdmissionScope, controlScope } from "./run-team-scopes.ts"
+import { workerCallScope, controlScope } from "./run-team-scopes.ts"
 import { linkedTeamEffects } from "./run-linked-team-effects.ts"
 import { teamObservers } from "./run-team-observers.ts"
 import { progressHost } from "./run-team-progress.ts"
@@ -29,7 +29,7 @@ import { callerMemory } from "./run-engine-memory.ts"
 import { sessionHooks, attachTeamSession, cancelOwnedSession, hasRun, exposeTeamSessionOptions,
 } from "./run-engine-session.ts"
 import { driveManagedMember } from "./drive-managed-member.ts"
-import { memberHost } from "./run-team-member-effects.ts"
+import { workerDrives } from "./run-team-member-effects.ts"
 import { receiverHandles } from "./run-team-receiver.ts"
 import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
 import { spawnWorker } from "./run-team-spawn.ts"
@@ -76,11 +76,11 @@ function capabilities() {
     AgentTeam, AgentSdkError, requireRustRuntime, captureManaged, openManaged, driveManagedMember,
     ...receiverHandles(), ownedActions, reusable, managed, queueBindings, agentPolicy, freezePacket, runStamp,
     membersView, workersView, messagesView, terminalView, timelineView, spawnWorker, workerResult,
-    memoryHost, teamObservers, ...memberHost, ...progressHost, leadLayers, ...waitHost, runControl,
+    memoryHost, teamObservers, workerDrives, ...progressHost, leadLayers, ...waitHost, runControl,
     callerJournal, callerMemory,
     teamSessionPorts, systemRandomId, linkedTeamEffects, attachTeamSession, workerLimits, runTraceId,
     controlGrants, attached, leadSynthesis, teamBoard, sessionHooks, exposeTeamSessionOptions,
-    ...workerSetupHost(), workerCallScope, workerAdmissionScope, controlScope,
+    ...workerSetupHost(), workerCallScope, controlScope,
     endLifecycleEffect, sendMail, stageStart, beginHostWait, messageOf, trackHost, cancelOwnedSession, hasRun,
     ignore() {},
   }

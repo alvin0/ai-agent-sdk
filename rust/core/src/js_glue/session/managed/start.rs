@@ -57,25 +57,27 @@ impl<J: Js> Live<J> {
         self.callbacks(
             "connection",
             &[
-                ("attach", |s, a| {
-                    let entry = s.arg(a, 0);
-                    let [id, worker, timeout] = s.team.js.read_slots(&entry, ["member", "worker", "timeoutMs"])?;
-                    s.attach(id, worker, (entry, timeout))
-                }),
                 ("lookup", |s, a| s.lookup(&s.arg(a, 0))),
-                ("release", |s, a| s.release(&s.arg(a, 0))),
                 ("closeWorker", Self::close_worker),
                 ("cancelSetup", |s, a| {
                     let close = s.start_close(s.arg(a, 0), s.team.js.undefined(), s.arg(a, 1))?;
                     s.closed_in_time(close)
                 }),
-                ("ensure", Self::ensure),
-                ("ready", Self::ready_effect),
-                ("cancel", Self::cancel_effect),
+                ("change", |s, _| {
+                    s.notify_change()?;
+                    s.empty()
+                }),
+                ("setupWorker", |s, a| {
+                    s.setup_worker(s.arg(a, 0), s.arg(a, 1), s.arg(a, 2))
+                }),
+                ("callerPort", |s, a| s.caller_transport(&s.arg(a, 0), s.arg(a, 1))),
+                ("startMail", |s, a| s.deliver_start(s.arg(a, 0), s.arg(a, 1))),
+                ("wakeLimit", |s, _| s.wake_limit()),
+                ("beginWake", Self::begin_worker_wake),
+                ("endWake", Self::end_worker_wake),
+                ("endMember", Self::end_member),
                 ("timeline", |s, a| s.timeline(&s.arg(a, 0))),
                 ("wake", |s, a| s.wakes(&s.arg(a, 0))),
-                ("activate", Self::activate),
-                ("admit", Self::admit_port),
                 ("dispatch", Self::dispatch),
                 ("configure", Self::configure),
             ],
@@ -83,7 +85,7 @@ impl<J: Js> Live<J> {
     }
     fn connect(&self) -> JsResult<J, ()> {
         let js = self.team.js;
-        let bound = self.connection_callbacks()?;
+        let bound = self.host("workerDrives", &[self.state.clone(), self.connection_callbacks()?])?;
         self.put("effects", bound.clone())?;
         let ensure = js.get_static(&bound, "ensure")?;
         self.put("ensureSetup", ensure)?;

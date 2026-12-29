@@ -88,7 +88,7 @@ impl<J: Js> Live<J> {
                 ("wake", Self::wake_lead),
                 ("wakeRun", Self::wake_run),
                 ("cancel", Self::cancel_group),
-                ("ready", Self::activate),
+                ("ready", |s, a| s.method("effects", "activate", a)),
                 ("join", |s, a| s.wait(s.arg(a, 0), s.arg(a, 1))),
                 ("wait", Self::wait_group),
                 ("publish", |s, a| s.event(&s.arg(a, 0))),
@@ -167,7 +167,7 @@ impl<J: Js> Live<J> {
             let members = js.elements(&ids)?;
             let mut pending = Vec::new();
             for member in &members {
-                pending.push(s.cancel_effect(&[member.clone(), reason.clone()])?);
+                pending.push(s.method("effects", "cancel", &[member.clone(), reason.clone()])?);
             }
             pending.extend(s.cancel_each(&members, &reason)?);
             let tasks = js.array(&pending)?;

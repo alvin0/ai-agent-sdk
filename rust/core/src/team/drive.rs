@@ -2,6 +2,8 @@
 //! promises. Only the coordinator can grant or replace a reply slot.
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod worker;
+
 pub(crate) const UNAVAILABLE: &str = "Member is unavailable or already has a run command";
 
 #[derive(Deserialize)]
@@ -148,7 +150,6 @@ impl Lease {
 }
 
 /// Validate an incoming generation before replacing an existing worker.
-#[cfg(any(test, feature = "js-glue"))]
 pub(crate) fn register(previous: u32, generation: u32) -> Result<(), &'static str> {
     // A worker that answers a late message can reuse its generation.
     if previous > generation {
@@ -158,12 +159,11 @@ pub(crate) fn register(previous: u32, generation: u32) -> Result<(), &'static st
 }
 
 /// A member effect starts once and only while its scope is active.
-#[cfg(any(test, feature = "js-glue"))]
-pub(crate) fn ready(attached: bool, started: bool, aborted: bool) -> Result<bool, &'static str> {
+pub(crate) fn ready(attached: bool, started: bool) -> Result<(), &'static str> {
     if !attached || started {
         return Err("Unknown or started Rust member effect");
     }
-    Ok(!aborted)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -188,9 +188,9 @@ mod tests {
     fn stale_and_cancelled_generations_do_not_start() {
         assert!(register(2, 1).is_err());
         assert!(register(2, 2).is_ok());
-        assert_eq!(ready(true, false, true), Ok(false));
-        assert!(ready(false, false, false).is_err());
-        assert!(ready(true, true, false).is_err());
+        assert_eq!(ready(true, false), Ok(()));
+        assert!(ready(false, false).is_err());
+        assert!(ready(true, true).is_err());
     }
 
     #[test]

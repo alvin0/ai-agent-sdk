@@ -1,5 +1,5 @@
 //! Member slots of one managed team. JS collections hold the user objects, so
-//! the collector sees them. Rust makes every change to them.
+//! the collector sees them. The port driver installs the active generation.
 use super::{Js, JsResult, Live, Team, from_ref};
 use crate::js_glue::iterable;
 use crate::js_glue::promise::Deferred;
@@ -34,16 +34,6 @@ impl<J: Js> Team<J> {
 }
 
 impl<J: Js> Live<J> {
-    pub(super) fn store_worker(
-        &self,
-        id: J::Value,
-        [worker, transport, timeout, pending]: [J::Value; 4],
-    ) -> JsResult<J> {
-        self.host(
-            "storeWorker",
-            &[self.get("capabilities")?, id, worker, transport, timeout, pending],
-        )
-    }
     pub(super) fn notify_change(&self) -> JsResult<J, ()> {
         let js = self.team.js;
         let resolve = self.get("changed")?;

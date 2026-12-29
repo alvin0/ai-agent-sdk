@@ -43,16 +43,6 @@ pub(crate) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
             Some("taskList") => json!("list"),
             _ => Value::Null,
         }),
-        "teamPortCancel" => {
-            let started: Vec<bool> = decode(input)?;
-            Ok(json!(
-                started
-                    .into_iter()
-                    .enumerate()
-                    .filter_map(|(i, s)| (!s).then_some(i))
-                    .collect::<Vec<_>>()
-            ))
-        }
         "teamPortQueues" => Ok(leases::queues()),
         "teamPortCollision" => leases::collision(input),
         "teamPortBatch" => leases::check(input),
@@ -191,15 +181,6 @@ mod tests {
         );
         assert_eq!(super::hook_layers(true), Some(["common", "local"]));
         assert_eq!(super::hook_layers(false), None);
-        Ok(())
-    }
-
-    #[test]
-    fn cancelled_generations_release_only_unstarted_promises() -> Result<(), Fault> {
-        assert_eq!(
-            dispatch("teamPortCancel", &json!([false, true, true, false]))?,
-            json!([0, 3])
-        );
         Ok(())
     }
 }

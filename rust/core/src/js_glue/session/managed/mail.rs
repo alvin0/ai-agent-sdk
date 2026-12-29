@@ -28,7 +28,7 @@ impl<J: Js> Live<J> {
             }
             self.timeline(&js.get_static(&update, "timeline")?)?;
             self.wakes(&update)?;
-            self.activate_all(&js.get_static(&update, "ready")?)?;
+            self.method("effects", "activateAll", &[js.get_static(&update, "ready")?])?;
             self.frozen(js.get_static(&update, "receipt")?)
         })
     }
@@ -80,16 +80,16 @@ impl<J: Js> Live<J> {
             self.host("trackHost", &[self.get("deliveries")?, task])?;
         }
         for id in self.list(update, "cancelSetups")? {
-            self.cancel_effect(&[id])?;
+            self.method("effects", "cancel", &[id])?;
         }
         for id in self.list(update, "prepareSetups")? {
-            self.ignore(&self.ensure(&[id])?)?;
+            self.ignore(&self.method("effects", "ensure", &[id])?)?;
         }
         for id in self.list(update, "removed")? {
             self.forget(&[id])?;
         }
         for row in self.list(update, "activations")? {
-            self.rearm(&row)?;
+            self.method("effects", "rearm", &[row])?;
         }
         let wake = js.get_static(update, "wakeLead")?;
         if js.truthy(&wake) {

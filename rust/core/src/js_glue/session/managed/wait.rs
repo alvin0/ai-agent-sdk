@@ -139,7 +139,7 @@ impl<J: Js> Live<J> {
         if self.route(&name)? == "worker" {
             let id = self.local_id(&name, "attached")?;
             if js.is_undefined(&until) {
-                self.release(&id)?;
+                self.method("effects", "release", &[id])?;
             } else if js.truthy(&self.method("holds", "has", from_ref(&id))?) {
                 return self.empty();
             }
@@ -179,7 +179,7 @@ impl<J: Js> Live<J> {
         let input = js.record_static(&[("reason", self.arg(a, 1)), ("member", member)])?;
         let update = self.announce("wake", input)?;
         self.wakes(&update)?;
-        self.activate_all(&js.get_static(&update, "ready")?)
+        self.method("effects", "activateAll", &[js.get_static(&update, "ready")?])
     }
     pub(super) fn ticket(&self, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
