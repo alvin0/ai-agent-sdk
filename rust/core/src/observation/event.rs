@@ -1,6 +1,8 @@
 //! Public, privacy-filtered event envelopes. The wire data is shared with local diagnostics.
+mod calls;
 use super::local;
 use crate::run_engine::agent::{Moment, Report};
+pub use calls::{CallIds, CallKind, CallSpan, CallSpans};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -56,10 +58,13 @@ pub struct ObservationEvent {
     pub correlation: Correlation,
     /// Sanitized fields specific to the operation.
     pub data: Map<String, Value>,
+    /// Child call details, if call spans were requested.
+    #[serde(skip)]
+    pub call: Option<CallSpan>,
 }
 
 /// Terminal status of an observed run.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RunStatus {
     /// The run produced an answer.
     Success,

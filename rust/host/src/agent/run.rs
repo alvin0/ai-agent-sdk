@@ -82,6 +82,9 @@ impl<'s> Run<'s> {
             }
             match self.advance().await {
                 Ok(packet) => {
+                    if let Some(permit) = &mut self.permit {
+                        permit.dispatch(&packet);
+                    }
                     self.work.accept(packet.effects, packet.model_wait_ms);
                     self.events = packet.events.into();
                     self.result = packet.end.map(|end| end.result);
@@ -130,6 +133,9 @@ impl<'s> Run<'s> {
             error = self.signals.interrupted() => return Err(error),
             batch = self.work.perform(host, &self.signals) => batch?,
         };
+        if let Some(permit) = &mut self.permit {
+            permit.complete(&receipts);
+        }
         self.session.state.resume(receipts)
     }
 

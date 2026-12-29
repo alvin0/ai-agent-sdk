@@ -5,8 +5,8 @@ use crate::{
     agent::clock::System,
     core::{
         leaf::identifier::random_draw,
-        observation::{EmbeddingSummary, RunStatus, RuntimeSpan},
-        run_engine::agent::RunInput,
+        observation::{CallIds, CallSpans, EmbeddingSummary, RunStatus, RuntimeSpan},
+        run_engine::agent::{Packet, Receipts, RunInput},
     },
 };
 use std::sync::{
@@ -36,10 +36,11 @@ where
 pub(super) struct Observers {
     senders: Vec<SyncSender<Arc<ObservationEvent>>>,
     clock: System,
+    calls: bool,
 }
 
 impl Observers {
-    pub(super) fn start(observers: Vec<Box<dyn Observer>>) -> Result<Option<Arc<Self>>, Error> {
+    pub(super) fn start(observers: Vec<Box<dyn Observer>>, calls: bool) -> Result<Option<Arc<Self>>, Error> {
         if observers.is_empty() {
             return Ok(None);
         }
@@ -55,6 +56,7 @@ impl Observers {
         Ok(Some(Arc::new(Self {
             senders,
             clock: System::default(),
+            calls,
         })))
     }
 }
@@ -62,11 +64,17 @@ pub(super) struct Active {
     observers: Arc<Observers>,
     span: RuntimeSpan,
     terminal_id: String,
+    children: Option<Box<(CallSpans, Moment)>>,
 }
 
 impl Observers {
     pub(super) fn run(self: &Arc<Self>, input: &RunInput, lost: &AtomicU64) -> Option<Active> {
-        self.open(RuntimeSpan::run(input), &input.started, lost)
+        let mut active = self.open(RuntimeSpan::run(input), &input.started, lost)?;
+        if self.calls {
+            let calls = CallSpans::new(&active.span, call_ids);
+            active.children = Some(Box::new((calls, input.started.clone())));
+        }
+        Some(active)
     }
 
     pub(super) fn embedding(self: &Arc<Self>, lost: &AtomicU64) -> Option<Active> {
@@ -83,6 +91,7 @@ impl Observers {
             observers: self.clone(),
             span,
             terminal_id,
+            children: None,
         })
     }
 
@@ -96,9 +105,47 @@ impl Observers {
     }
 }
 
+fn call_ids() -> Option<CallIds> {
+    Some(CallIds {
+        span: draw::<8>()?,
+        start: draw::<16>()?,
+        end: draw::<16>()?,
+    })
+}
+
 impl Active {
+    pub(super) fn dispatch(&mut self, packet: &Packet, lost: &AtomicU64) {
+        let Some((calls, sample)) = self.children.as_deref_mut() else {
+            return;
+        };
+        for event in calls.dispatch(packet, sample) {
+            self.observers.publish(event, lost);
+        }
+    }
+
+    pub(super) fn complete(&mut self, receipts: &Receipts, lost: &AtomicU64) {
+        let Some((calls, sample)) = self.children.as_deref_mut() else {
+            return;
+        };
+        sample.clone_from(&receipts.at);
+        for event in calls.complete(receipts) {
+            self.observers.publish(event, lost);
+        }
+    }
+
     pub(super) fn run(self, clock: &dyn Clock, outcome: (RunStatus, Option<&Report>), lost: &AtomicU64) {
-        if let Some(event) = self.span.finish_run(self.terminal_id, &clock.now(), outcome) {
+        let now = clock.now();
+        let mut sequence = None;
+        if let Some(children) = self.children {
+            let (calls, _) = *children;
+            let (events, last) = calls.finish(&now);
+            for event in events {
+                self.observers.publish(event, lost);
+            }
+            sequence = Some(last);
+        }
+        if let Some(mut event) = self.span.finish_run(self.terminal_id, &now, outcome) {
+            event.sequence = sequence.unwrap_or(event.sequence);
             self.observers.publish(event, lost);
         }
     }

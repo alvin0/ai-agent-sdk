@@ -24,6 +24,7 @@ use provider::{Providers, SharedEmbedding};
 use std::{sync::Arc, time::Duration};
 
 pub use crate::core::composition::{CloseReport, RuntimeUsage};
+pub use crate::core::observation::{CallKind, CallSpan, RunStatus};
 pub use observer::{Correlation, ObservationEvent, ObservationPhase, Observer};
 pub use provider::RuntimeEmbedding;
 
@@ -34,6 +35,7 @@ pub struct RuntimeBuilder {
     embeddings: Providers<SharedEmbedding>,
     groups: Vec<provider::Group>,
     observers: Vec<Box<dyn Observer>>,
+    calls: bool,
     failure: Option<Error>,
 }
 
@@ -70,6 +72,13 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Include model and tool spans in all observer streams. By default
+    /// observers receive just the enclosing run and embedding spans.
+    pub fn observe_calls(mut self) -> Self {
+        self.calls = true;
+        self
+    }
+
     /// Add an independent, best-effort observer of span events.
     pub fn observer(mut self, observer: impl Observer) -> Self {
         self.observers.push(Box::new(observer));
@@ -92,7 +101,7 @@ impl RuntimeBuilder {
         let inner = Inner {
             models: self.models,
             embeddings: self.embeddings,
-            gate: Arc::new(Gate::new(Observers::start(self.observers)?)),
+            gate: Arc::new(Gate::new(Observers::start(self.observers, self.calls)?)),
         };
         Ok(Runtime { inner: Arc::new(inner) })
     }

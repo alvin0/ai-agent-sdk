@@ -2377,5 +2377,60 @@
       "cancel"
     ],
     "interrupted": true
+  },
+  "failover": {
+    "transport": {
+      "requests": [
+        "first/a",
+        "spare/b"
+      ],
+      "runs": [
+        {
+          "visible": "ok",
+          "tokens": 5
+        }
+      ]
+    },
+    "invalid": {
+      "requests": [
+        "first/a"
+      ],
+      "runs": [
+        {
+          "visible": "",
+          "tokens": 0,
+          "error": "INVALID_REQUEST"
+        }
+      ]
+    },
+    "visible": {
+      "requests": [
+        "first/a"
+      ],
+      "runs": [
+        {
+          "visible": "partial",
+          "tokens": 5,
+          "error": "TRANSPORT"
+        }
+      ]
+    },
+    "cooldown": {
+      "requests": [
+        "first/a",
+        "spare/b",
+        "spare/b"
+      ],
+      "runs": [
+        {
+          "visible": "ok",
+          "tokens": 5
+        },
+        {
+          "visible": "ok",
+          "tokens": 5
+        }
+      ]
+    }
   }
 }

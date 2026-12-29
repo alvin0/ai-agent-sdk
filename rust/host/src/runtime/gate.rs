@@ -5,7 +5,7 @@ use crate::{
     Clock,
     core::{
         observation::{EmbeddingSummary, RunStatus},
-        run_engine::agent::RunInput,
+        run_engine::agent::{Packet, Receipts, RunInput},
     },
     embedding::{EmbeddingError, EmbeddingMany},
 };
@@ -171,6 +171,20 @@ impl Permit {
             .observers
             .take()
             .and_then(|sinks| sinks.run(input, &self.gate.lost));
+    }
+
+    /// Observe the dispatch without changing the host work queue.
+    pub(crate) fn dispatch(&mut self, packet: &Packet) {
+        if let Some(active) = &mut self.observed {
+            active.dispatch(packet, &self.gate.lost);
+        }
+    }
+
+    /// Observe the terminal receipts before the turn resumes.
+    pub(crate) fn complete(&mut self, receipts: &Receipts) {
+        if let Some(active) = &mut self.observed {
+            active.complete(receipts, &self.gate.lost);
+        }
     }
 
     /// Account for this operation once and publish the final event.

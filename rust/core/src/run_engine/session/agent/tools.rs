@@ -212,3 +212,18 @@ impl ToolSettlement {
         Self { slot, outcome }
     }
 }
+
+impl ToolOutcome {
+    /// Whether the native tool body produced a successful result.
+    pub(crate) fn observed_success(&self) -> bool {
+        self.error.is_none()
+    }
+}
+
+impl ToolSettlement {
+    /// Identity and success of a native tool body without its return value.
+    pub(crate) fn observed(&self) -> (SlotId, bool) {
+        let ok = matches!(&self.outcome,ToolSettlementOutcome::Result {result} if result.observed_success());
+        (self.slot, ok)
+    }
+}
