@@ -135,24 +135,27 @@ class RetryingAdapter extends ModelAdapter {
     const random = this.options.random ?? Math.random
     let retries = 0
 
+    const runner = new RetryAttemptRunner(this.options)
     while (true) {
-      const attempt = yield* new RetryAttemptRunner(this.options).runAttempt(options, dispatch)
+      // Schedule in the turn that finishes teardown, before yielding back to
+      // the outer generator. A listener can cancel the wait in the next turn.
+      const attempt = yield* runner.runAttempt(options, dispatch, failure => {
+        const decision = retryDecision({ policy, options, failure, retries, random })
+        if (decision.type === 'finish') return { kind: 'finish', chunk: decision }
+        const { delayMs } = decision
+        retries += 1
+        this.observeRetry({ options, context, policy, attempt: retries, failure, delayMs })
+        return { kind: 'wait', ready: cancellableDelay(delayMs, options.signal) }
+      })
       if (attempt.kind === 'forward') {
         yield* attempt.chunks
         return
       }
-
-      const failure = attempt.failure
-      const decision = retryDecision({ policy, options, failure, retries, random })
-      if (decision.type === 'finish') {
-        yield decision
+      if (attempt.kind === 'finish') {
+        yield attempt.chunk
         return
       }
-      const delayMs = decision.delayMs
-
-      retries += 1
-      this.observeRetry({ options, context, policy, attempt: retries, failure, delayMs })
-      if (!await cancellableDelay(delayMs, options.signal)) {
+      if (!await attempt.ready) {
         yield {
           type: 'finish',
           reason: {
