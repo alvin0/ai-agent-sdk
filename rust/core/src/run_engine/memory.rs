@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
 
+pub(super) const SNAPSHOT_VERSION: u8 = 1;
 const OBJECTIVE: &str = "original-objective";
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -232,7 +233,7 @@ impl Memory {
         let mut items = self.rows.values().collect::<Vec<_>>();
         items.sort_by_key(|item| item.position);
         Snapshot {
-            version: 1,
+            version: SNAPSHOT_VERSION,
             items,
             explicit_original_objective: self.explicit_objective,
         }

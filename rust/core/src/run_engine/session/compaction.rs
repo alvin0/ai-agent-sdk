@@ -15,6 +15,8 @@ pub(super) use operation::Manual;
 mod plan_phase;
 mod policy;
 mod receipt;
+mod resident;
+pub use resident::{Compacted, Summarizing};
 mod selection;
 mod usage;
 use super::{JsonSession, Stamp};
@@ -148,18 +150,34 @@ impl JsonSession {
     fn start_summary(
         &mut self,
         request: Request,
-        mut estimate: plan_phase::Estimate,
+        estimate: plan_phase::Estimate,
         instructions: String,
     ) -> Result<String, WireFault> {
+        let stamp = request.stamp.clone();
+        let prepared = self.prepare_summary(request, estimate, |selected, request| {
+            let summary = SummaryRequest::new(selected, request, instructions)?;
+            let bytes = summary.width();
+            Ok((summary, bytes))
+        })?;
+        let Some((summary_request, notice)) = prepared else {
+            return encode(&Option::<SummaryRequest>::None);
+        };
+        self.publish_maintenance(&summary_request, notice, &stamp)
+    }
+
+    fn prepare_summary<T>(
+        &mut self,
+        request: Request,
+        mut estimate: plan_phase::Estimate,
+        project: impl FnOnce(&[&std::sync::Arc<Message>], &Request) -> Result<(T, usize), WireFault>,
+    ) -> Result<Option<(T, crate::run_engine::protocol::Maintenance)>, WireFault> {
         if self.prune_history(&request)? {
             estimate = self.request_estimate(&request)?;
         }
         let Some(plan) = self.compaction_plan(&request, &estimate)? else {
-            return encode(&Option::<SummaryRequest>::None);
+            return Ok(None);
         };
-        // The plan selects a prefix of this exact surface, including replacements.
-        let summary_request = SummaryRequest::new(&estimate.selected(&plan), &request, instructions)?;
-        let request_bytes = summary_request.width();
+        let (summary_request, request_bytes) = project(&estimate.selected(&plan), &request)?;
         let attempt = Attempt {
             id: request.id.clone(),
             trigger: request.trigger,
@@ -182,7 +200,7 @@ impl JsonSession {
             request_bytes,
             request_limit: request.max_summary_request_bytes,
         }));
-        self.publish_maintenance(&summary_request, notice, &request.stamp)
+        Ok(Some((summary_request, notice)))
     }
 
     fn accept_summary_batch(
@@ -305,24 +323,6 @@ impl JsonSession {
             }
         }
         Ok(())
-    }
-
-    fn prune_history(&mut self, request: &Request) -> Result<bool, WireFault> {
-        let mut writes = Vec::new();
-        for row in self.log.surface() {
-            let event = self.log.event_at(row.seq).ok_or(invalid_plan())?;
-            let pruned =
-                crate::run_engine::compaction_prune::prune(event, row.seq, request.max_tool_result_chars, &request.id)
-                    .map_err(WireFault::Run)?;
-            writes.extend(pruned.into_iter().flatten());
-        }
-        if writes.is_empty() {
-            return Ok(false);
-        }
-        self.log.append_batch(writes)?;
-        self.history = self.log.messages().cloned().collect();
-        self.sync_compacted_history();
-        Ok(true)
     }
 
     fn record_summary_call(&mut self, report: Option<ModelRecord>) {

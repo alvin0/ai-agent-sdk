@@ -9,6 +9,16 @@ pub struct FailureFacts {
     dispatched: bool,
 }
 
+impl FailureFacts {
+    pub(in crate::run_engine::session) fn store(failure: super::super::agent::StoreFailure) -> Self {
+        Self {
+            caller_aborted: false,
+            dispatched: true,
+            operation_aborted: matches!(failure, super::super::agent::StoreFailure::Expired),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(in crate::run_engine::session) enum Failure {
     Load,

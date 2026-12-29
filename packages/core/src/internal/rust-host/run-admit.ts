@@ -1,3 +1,4 @@
+import { performMemoryStore } from "./run-memory-store-effect.ts"
 import type { Action, Context, OpenRun, Reply } from "./run-effect-ports.ts"
 import type { RunCapabilities, SkillDiscovery } from "./run-capabilities.ts"
 import type { Completion, Effect } from "./run-protocol.ts"
@@ -91,6 +92,13 @@ function sources(run: Run, id: number): Reply {
   return Promise.resolve(pending).then(value => snapshot(run, id, value), failed)
 }
 
+function memory(run: OpenRun, effect: Action<"memoryStore">) {
+  const store = run.direct?.memoryStore
+  const logger = run.logContext?.logger
+  if (store === undefined || logger === undefined) throw new Error("Missing memory store capability")
+  return performMemoryStore(effect, store, run.runSignal, logger)
+}
+
 export function admit(run: OpenRun, effect: Effect, context?: Context): Reply {
   switch (effect.kind) {
     case "terminalRecovery":
@@ -98,6 +106,7 @@ export function admit(run: OpenRun, effect: Effect, context?: Context): Reply {
     case "finalPrompt":
     case "finalConfirmed": return immediate(effect, run.direct)
     case "lifecycleAdmission": return lifecycle(run as Run, effect, context)
+    case "memoryStore": return memory(run, effect)
     case "prepareToolSources": return sources(run as Run, effect.id)
     default: return run.issueOther(effect, context)
   }

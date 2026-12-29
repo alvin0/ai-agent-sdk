@@ -8,7 +8,6 @@ mod engine;
 pub(super) use engine::{root_correlation, sources};
 mod estimate;
 mod live;
-mod memory;
 mod model;
 mod observation;
 mod projection;
@@ -41,7 +40,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("checkpointDiagnostic") => {
             super::tool_flow::diagnostic(js, &js.get_static(args, "1")?, &js.get_static(args, "2")?)
         }
-        Some("memoryDescriptor") => memory::descriptor(js, args),
         Some("openObservation") => observation::open_run(js, args),
         Some("programContexts") => receipts::program(js, args),
         Some("beforeStep") => receipts::before_step(js, args),
@@ -57,8 +55,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("settleControl") => control::settle(js, args),
         Some("controlResult") => control::complete(js, args),
         Some("maintain") => Err(js.error("Error", "Missing compaction capability")),
-        Some("memory") => memory::complete(js, args),
-        Some("performMemory") => memory::perform(js, args),
         Some("recoverSession") => recovery::recover(js, args),
         key => runtime(js, args, key),
     }

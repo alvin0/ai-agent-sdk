@@ -110,6 +110,9 @@ impl Work {
                 self.start_read(id, host)?;
                 self.model = Some(host.model.stream(request));
             }
+            effect @ Effect::MemoryStore { .. } => {
+                self.waiting = Some(super::store::dispatch(&host.store, effect.store_call()?)?);
+            }
             Effect::Pull { id } => self.start_read(id, host)?,
             Effect::RequestError {
                 id,

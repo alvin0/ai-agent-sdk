@@ -108,16 +108,7 @@ impl<J: Js> Run<J> {
     }
     fn issue_host(&self, effect: &J::Value, context: J::Value, kind: Option<&str>) -> JsResult<J> {
         let j = self.js;
-        let signal = self.get("runSignal")?;
         match kind {
-            Some("memoryStore") => {
-                let store = self.direct("memoryStore")?;
-                let logger = j.opt_get_static(&self.get("logContext")?, "logger")?;
-                if j.is_undefined(&store) || j.is_undefined(&logger) {
-                    return Err(j.error("Error", "Missing memory store capability"));
-                }
-                self.host("performMemoryStore", &[effect.clone(), store, signal, logger])
-            }
             Some("captureModelCatalog") => self.catalog(effect),
             _ => j.call_static(&self.get("capabilities")?, "perform", &[effect.clone(), context]),
         }

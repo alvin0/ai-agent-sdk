@@ -4,7 +4,6 @@ import { runUserInputEffect } from "./run-user-input-effect.ts"
 import type { RunCapabilities } from "./run-capabilities.ts"
 import type { HookContext } from "./run-callbacks.ts"
 import { toolRegistrations } from "./run-registrations.ts"
-import { performMemoryStore } from "./run-memory-store-effect.ts"
 import { effectReceipt, methodBinder } from "./run-effect-binding.ts"
 import { resolveProgramContexts } from "./run-program-contexts.ts"
 import { completeBatch, ReadStamp } from "./run-session-receipts.ts"
@@ -177,7 +176,7 @@ const openPorts = () => ({
   toolContext: (run: object, call: object) => ({ ...run, ...call }),
   deleteTools(target: { tools?: unknown }) { delete target.tools },
   appendTool: (captured: { tools: Iterable<ToolDefinition> }, tool: ToolDefinition) => [...captured.tools, tool],
-  toolRegistrations, performMemoryStore, resolveProgramContexts,
+  toolRegistrations, resolveProgramContexts,
   deepFreeze, messageOf, ToolError, runUserInputEffect, reviewEffects, estimatorPorts, programState, immutableTools,
   programToolFacts, runPipelineTimer, invokeTimedHook,
 })

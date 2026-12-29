@@ -25,6 +25,14 @@ impl Kind {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", tag = "op")]
 enum Request {
+    Envelope {
+        load: bool,
+        keys: Vec<Option<String>>,
+    },
+    Store {
+        load: bool,
+        result: Value,
+    },
     Checkpoint {
         code: Option<String>,
     },
@@ -87,6 +95,8 @@ fn open(broker: Kind, max: Option<f64>) -> Value {
 impl Request {
     fn decide(self) -> Value {
         match self {
+            Self::Envelope { load, keys } => super::application::envelope(load, keys),
+            Self::Store { load, result } => json!(crate::run_engine::session::memory_refusal(load, &result)),
             Self::Checkpoint { code } => json!(code.as_deref() == Some("TOOL_TEARDOWN_TIMEOUT")),
             Self::Admission {
                 aborted,

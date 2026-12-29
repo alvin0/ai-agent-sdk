@@ -55,8 +55,6 @@ mod request_trace;
 mod run_end;
 mod schedule;
 mod session;
-#[cfg(feature = "js-glue")]
-pub(crate) use session::memory_refusal;
 #[doc(hidden)]
 pub mod settlement;
 #[doc(hidden)]

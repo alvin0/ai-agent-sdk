@@ -63,6 +63,24 @@ impl Estimate {
 }
 
 impl JsonSession {
+    pub(super) fn prune_history(&mut self, request: &Request) -> Result<bool, WireFault> {
+        let mut writes = Vec::new();
+        for row in self.log.surface() {
+            let event = self.log.event_at(row.seq).ok_or(invalid_plan())?;
+            let pruned =
+                crate::run_engine::compaction_prune::prune(event, row.seq, request.max_tool_result_chars, &request.id)
+                    .map_err(WireFault::Run)?;
+            writes.extend(pruned.into_iter().flatten());
+        }
+        if writes.is_empty() {
+            return Ok(false);
+        }
+        self.log.append_batch(writes)?;
+        self.history = self.log.messages().cloned().collect();
+        self.sync_compacted_history();
+        Ok(true)
+    }
+
     pub(super) fn request_estimate(&self, request: &Request) -> Result<Estimate, WireFault> {
         let memory = self.compaction_memory(&request.id)?;
         let surface = self.log.caller_surface()?;

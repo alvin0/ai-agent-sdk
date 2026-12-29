@@ -20,6 +20,26 @@ struct RestoredItem {
     updated_at: String,
 }
 
+impl crate::run_engine::agent::MemorySnapshot {
+    // The application store omits an unset objective. Session checkpoints retain it.
+    pub(in crate::run_engine) fn write<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct View<'a> {
+            version: u8,
+            items: &'a [RestoredItem],
+            #[serde(skip_serializing_if = "std::ops::Not::not")]
+            explicit_original_objective: bool,
+        }
+        View {
+            version: self.0.version,
+            items: &self.0.items,
+            explicit_original_objective: self.0.explicit_original_objective,
+        }
+        .serialize(out)
+    }
+}
+
 impl Memory {
     pub(in crate::run_engine) fn install_persisted(&mut self, snapshot: Restored, stamp: &str) -> Result<(), Fault> {
         *self = Self::restore(self.config.clone(), snapshot, stamp)?;
@@ -31,7 +51,7 @@ impl Memory {
     }
 
     pub(in crate::run_engine) fn restore(mut config: Config, snapshot: Restored, stamp: &str) -> Result<Self, Fault> {
-        if snapshot.version != 1 {
+        if snapshot.version != super::SNAPSHOT_VERSION {
             return Err(Fault::InvalidMemory);
         }
         config.seed.clear();

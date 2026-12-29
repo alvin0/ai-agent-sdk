@@ -55,12 +55,47 @@ enum Item<'a> {
     },
 }
 
+impl Item<'_> {
+    fn message(self) -> std::sync::Arc<Message> {
+        let (role, source, content, id) = match self {
+            Self::Replay {
+                role,
+                source,
+                content,
+                id,
+            } => (role, source.into_owned(), content, id),
+            Self::Instruction {
+                role,
+                source,
+                content,
+                id,
+            } => (role, source, Vec::from(content), id),
+        };
+        Message {
+            role: role.to_owned(),
+            content,
+            extra: crate::model::ExtraFields::from_iter([("source".into(), source), ("id".into(), Value::String(id))]),
+        }
+        .into()
+    }
+}
+
 impl SummaryRequest {
-    pub(super) fn new(
+    pub(super) fn native(
+        selected: &[&std::sync::Arc<Message>],
+        request: &Request,
+    ) -> Result<crate::run_engine::Messages, WireFault> {
+        Self::items(selected, request, String::new(), |items| {
+            Ok(items.into_iter().map(Item::message).collect())
+        })
+    }
+
+    fn items<T>(
         selected: &[&std::sync::Arc<Message>],
         request: &Request,
         instructions: String,
-    ) -> Result<Self, WireFault> {
+        finish: impl FnOnce(Vec<Item<'_>>) -> Result<T, WireFault>,
+    ) -> Result<T, WireFault> {
         let normalized = history_pairing::normalize(selected).map_err(|_| invalid_plan())?;
         let mut replay = Replay::new(request.max_summary_input_chars, request.max_summary_request_chars);
         let mut items = Vec::with_capacity(normalized.len() + 1);
@@ -88,9 +123,20 @@ impl SummaryRequest {
             role: "user",
             id: message_id(&request.id, "instructions"),
         });
+        finish(items)
+    }
+
+    pub(super) fn new(
+        selected: &[&std::sync::Arc<Message>],
+        request: &Request,
+        instructions: String,
+    ) -> Result<Self, WireFault> {
+        let messages = Self::items(selected, request, instructions, |items| {
+            serde_json::value::to_raw_value(&items).map_err(WireFault::Output)
+        })?;
         Ok(Self {
             max_tokens: request.generation.as_ref().map(selection::SummaryLimits::maximum),
-            messages: serde_json::value::to_raw_value(&items).map_err(WireFault::Output)?,
+            messages,
             request: Options {
                 system: request.system.clone().filter(|s| !s.is_empty()),
             },

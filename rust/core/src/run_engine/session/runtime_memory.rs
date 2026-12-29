@@ -3,12 +3,10 @@ mod failure;
 pub(super) use failure::Failure;
 pub use failure::FailureFacts;
 
-use crate::run_engine::{
-    EffectId, Fault,
-    memory::{Restored, Snapshot},
-};
+use super::agent::{Error, MemoryWrite, StoreOptions, StoredMemory};
+use crate::run_engine::{EffectId, Fault, memory::Restored};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, value::RawValue};
+use serde_json::Value;
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -41,6 +39,25 @@ pub(super) struct Binding {
 }
 
 impl Config {
+    pub(super) fn fixed(options: StoreOptions) -> Result<Self, Error> {
+        let timeout_ms = options
+            .timeout
+            .map(|d| {
+                u32::try_from(d.as_nanos().div_ceil(1_000_000)).map_err(|_| Error::config("invalid store timeout"))
+            })
+            .transpose()?;
+        Ok(Self {
+            binding_id: "session".into(),
+            scope: Scope::Fixed { key: options.key },
+            requirement: if options.required {
+                Requirement::Required
+            } else {
+                Requirement::BestEffort
+            },
+            timeout_ms,
+        })
+    }
+
     pub(super) fn capture(self, agent: &str, conversation: &str) -> Result<Binding, Fault> {
         if !bounded(&self.binding_id, 256) || self.timeout_ms.is_some_and(|ms| ms == 0 || ms > 2_147_483_647) {
             return Err(Fault::InvalidMemory);
@@ -87,7 +104,7 @@ pub enum Request {
     Commit {
         binding_id: String,
         key: String,
-        input: Box<RawValue>,
+        input: Box<MemoryWrite>,
         #[serde(skip_serializing_if = "Option::is_none")]
         timeout_ms: Option<u32>,
     },
@@ -107,6 +124,12 @@ pub(in crate::run_engine) enum State {
 #[serde(try_from = "String")]
 pub(in crate::run_engine) struct Revision(String);
 
+impl Revision {
+    pub(super) fn value(&self) -> String {
+        self.0.clone()
+    }
+}
+
 impl TryFrom<String> for Revision {
     type Error = Fault;
 
@@ -124,9 +147,17 @@ impl TryFrom<String> for Revision {
 #[derive(Deserialize)]
 #[serde(tag = "status", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Load {
-    Loaded { snapshot: Value, revision: String },
+    /// Native store data is already typed.
+    #[serde(skip_deserializing)]
+    Record(StoredMemory),
+    Loaded {
+        snapshot: Value,
+        revision: String,
+    },
     NotFound,
-    Failed { facts: FailureFacts },
+    Failed {
+        facts: FailureFacts,
+    },
 }
 
 #[derive(Deserialize)]
@@ -147,14 +178,21 @@ pub(super) enum Committed {
     Failed { failure: Failure, aborted: bool },
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Commit<'a> {
-    pub(super) snapshot: Snapshot<'a>,
-    pub(super) expected_revision: &'a Option<Revision>,
-}
-
 impl State {
+    fn install(&mut self, revision: String, snapshot: Option<Restored>) -> Loaded {
+        *self = Self::Closed;
+        match (Revision::try_from(revision), snapshot) {
+            (Ok(revision), Some(snapshot)) => {
+                *self = Self::Writable(Some(revision));
+                Loaded::Install(Box::new(snapshot))
+            }
+            _ => Loaded::Failed {
+                failure: Failure::Load,
+                aborted: false,
+            },
+        }
+    }
+
     pub(super) fn invalidate(&mut self) {
         *self = Self::Closed;
     }
@@ -172,19 +210,8 @@ impl State {
             return Err(Fault::CompletionOrder);
         }
         let value = match reply {
-            Load::Loaded { snapshot, revision } => {
-                *self = Self::Closed;
-                match (Revision::try_from(revision), serde_json::from_value(snapshot)) {
-                    (Ok(revision), Ok(snapshot)) => {
-                        *self = Self::Writable(Some(revision));
-                        Loaded::Install(Box::new(snapshot))
-                    }
-                    _ => Loaded::Failed {
-                        failure: Failure::Load,
-                        aborted: false,
-                    },
-                }
-            }
+            Load::Loaded { snapshot, revision } => self.install(revision, serde_json::from_value(snapshot).ok()),
+            Load::Record(record) => self.install(record.revision, Some(record.snapshot.0)),
             Load::NotFound => {
                 *self = Self::Writable(None);
                 Loaded::KeepLocal
@@ -238,19 +265,18 @@ impl State {
 }
 
 /// Why the engine refuses the answer of a store, and whether the caller cut it off.
-#[cfg(feature = "js-glue")]
-pub(crate) fn refusal(load: bool, result: &str) -> Option<(&'static str, bool)> {
+pub(crate) fn refusal(load: bool, result: &Value) -> Option<(&'static str, bool)> {
     let id = EffectId(0);
     let refused = |failure: Failure, aborted| Some((failure.information().0, aborted));
     if load {
-        let reply = serde_json::from_str(result).map(|reply| State::Loading(id).loaded(id, reply));
+        let reply = Load::deserialize(result).map(|reply| State::Loading(id).loaded(id, reply));
         match reply {
             Ok(Ok(Loaded::Install(_) | Loaded::KeepLocal)) => None,
             Ok(Ok(Loaded::Failed { failure, aborted })) => refused(failure, aborted),
             _ => refused(Failure::Load, false),
         }
     } else {
-        let reply = serde_json::from_str(result).map(|reply| State::Committing(id).committed(id, reply));
+        let reply = Save::deserialize(result).map(|reply| State::Committing(id).committed(id, reply));
         match reply {
             Ok(Ok(Committed::Saved(_))) => None,
             Ok(Ok(Committed::Failed { failure, aborted })) => refused(failure, aborted),

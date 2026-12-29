@@ -2,9 +2,12 @@
 mod callbacks;
 mod cancellation;
 pub(crate) mod clock;
+mod compact;
 mod retry;
 mod run;
 mod snapshot;
+mod store;
+pub use store::{MemoryStore, StoreFuture};
 mod tools;
 mod work;
 
@@ -49,6 +52,7 @@ impl Agent {
             providers: HashMap::new(),
             owner: None,
             on_error: None,
+            store: None,
             handlers: callbacks::Handlers::default(),
             options: self.definition.session_options(),
             clock: Arc::new(clock::System::default()),
@@ -120,6 +124,7 @@ pub struct SessionBuilder {
     agent: Agent,
     providers: HashMap<String, Arc<dyn Model>>,
     on_error: Option<retry::Handler>,
+    store: Option<(crate::StoreOptions, Arc<dyn MemoryStore>)>,
     handlers: callbacks::Handlers,
     options: agent::SessionOptions,
     clock: Arc<dyn Clock>,
@@ -181,11 +186,18 @@ impl SessionBuilder {
         let definition = Arc::new(settings);
         let model = definition.require_provider(self.providers.remove(&definition.provider))?;
         let now = self.clock.now();
-        let state = match snapshot {
+        let mut state = match snapshot {
             Some(saved) => agent::Session::restore(&definition, now, saved)?,
             None => agent::Session::open(&definition, now)?,
         };
+        let store = if let Some((options, store)) = self.store {
+            state.bind_store(options)?;
+            Some(store)
+        } else {
+            None
+        };
         let resources = Resources {
+            store,
             owner: self.owner,
             tools: self.agent.tools,
             clock: self.clock,
@@ -200,6 +212,7 @@ impl SessionBuilder {
 }
 
 struct Resources {
+    store: Option<Arc<dyn MemoryStore>>,
     owner: Option<Arc<Gate>>,
     tools: Arc<Tools>,
     model: Arc<dyn Model>,

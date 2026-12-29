@@ -1,7 +1,7 @@
 //! Run the memory effect protocol alongside session admission and final publication.
 use super::{
     Active, JsonSession, Stamp,
-    runtime_memory::{Binding, Commit, Committed, Failure, Load, Loaded, Request, Save, State},
+    runtime_memory::{Binding, Committed, Failure, Load, Loaded, Request, Save, State},
 };
 use crate::{
     model::Message,
@@ -218,11 +218,10 @@ impl JsonSession {
         };
         let storage = self.memory.as_ref().ok_or(WireFault::Run(Fault::InvalidMemory))?;
         let input = storage.read(|memory| {
-            serde_json::value::to_raw_value(&Commit {
-                snapshot: memory.snapshot(),
-                expected_revision: revision,
-            })
-            .map_err(WireFault::Output)
+            Ok(Box::new(super::agent::MemoryWrite {
+                snapshot: super::agent::MemorySnapshot(memory.snapshot().into()),
+                expected_revision: revision.as_ref().map(super::runtime_memory::Revision::value),
+            }))
         })?;
         let id = active.run.next_id().map_err(WireFault::Run)?;
         active.runtime_memory.state.begin_commit(id).map_err(WireFault::Run)?;

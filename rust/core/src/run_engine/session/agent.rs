@@ -2,6 +2,7 @@
 //! Construction and transitions use the same functions as the wire carrier.
 mod callbacks;
 mod chunk;
+pub use super::compaction::{Compacted, Summarizing};
 pub use callbacks::{
     Approval, ApprovalAnswer, BatchItem, BeforeStep, Callback, Callbacks, Interception, StepAction, ToolDecision,
     ToolReview,
@@ -12,6 +13,8 @@ pub(crate) mod options;
 mod output;
 mod ports;
 mod snapshot;
+mod store;
+pub use store::{MemorySnapshot, MemoryWrite, StoreCall, StoreFailure, StoreOperation, StoreOptions, StoredMemory};
 mod tools;
 mod views;
 
@@ -174,6 +177,16 @@ impl Session {
             .active
             .as_ref()
             .map_or(&self.state.history, |a| &a.run.history)
+    }
+
+    /// Select a compactable prefix for an exclusive manual operation.
+    pub fn begin_compaction(
+        &mut self,
+        template: &RequestTemplate,
+        id: String,
+        now: Moment,
+    ) -> Result<Option<(ModelRequest, Summarizing<'_>)>, Error> {
+        self.state.manual_summary(template, id, now)
     }
 
     /// Begin a run after the preceding one has settled.

@@ -65,3 +65,15 @@ pub(super) fn interrupt(stage: Stage) -> serde_json::Value {
     };
     serde_json::json!({"stage":name,"close":close,"review":review})
 }
+
+/// A non-string key, even if it would be invisible on the wire, rejects the reply.
+pub(super) fn envelope(load: bool, keys: Vec<Option<String>>) -> serde_json::Value {
+    for key in keys {
+        match key.as_deref() {
+            Some("revision") => {}
+            Some("snapshot") if load => {}
+            _ => return serde_json::Value::Null,
+        }
+    }
+    serde_json::json!(crate::run_engine::memory::SNAPSHOT_VERSION)
+}

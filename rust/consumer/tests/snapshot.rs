@@ -71,3 +71,154 @@ async fn a_snapshot_cannot_cross_agents_or_silently_discard_memory() -> Test {
     assert!(matches!(conversation(&agent).restore(saved), Err(Error::Config { .. })));
     Ok(())
 }
+
+#[derive(Clone, Default)]
+struct Notebook(std::sync::Arc<std::sync::Mutex<Option<ai_agent_sdk::StoredMemory>>>);
+
+impl ai_agent_sdk::MemoryStore for Notebook {
+    fn load(&self, key: String, max_items: usize) -> ai_agent_sdk::StoreFuture<'_, Option<ai_agent_sdk::StoredMemory>> {
+        Box::pin(async move {
+            assert_eq!(key, "project");
+            assert!(max_items > 0);
+            Ok(self.0.lock().map_err(|_| Error::host("lock"))?.clone())
+        })
+    }
+    fn commit(&self, key: String, input: ai_agent_sdk::MemoryWrite) -> ai_agent_sdk::StoreFuture<'_, String> {
+        Box::pin(async move {
+            assert_eq!(key, "project");
+            let mut memory = self.0.lock().map_err(|_| Error::host("lock"))?;
+            let old = memory.as_ref().map(|item| item.revision.clone());
+            assert_eq!(old, input.expected_revision);
+            let revision = if old.is_some() { "second" } else { "first" }.to_string();
+            *memory = Some(ai_agent_sdk::StoredMemory {
+                snapshot: input.snapshot,
+                revision: revision.clone(),
+            });
+            Ok(revision)
+        })
+    }
+}
+
+#[tokio::test]
+async fn two_sessions_share_the_revision_and_the_persisted_task_memory() -> Test {
+    let agent = helper().memory(true).build()?;
+    let notebook = Notebook::default();
+    let config = || ai_agent_sdk::StoreOptions {
+        key: "project".into(),
+        required: true,
+        timeout: Some(std::time::Duration::from_secs(2)),
+    };
+    for (question, expected) in [(QUESTION, "first"), ("Tomorrow?", "second")] {
+        let mut session = conversation(&agent).memory_store(config(), notebook.clone()).open()?;
+        assert_eq!(session.run(question).await?.text, "21 C");
+        let stored = notebook
+            .0
+            .lock()
+            .map_err(|_| Error::host("lock"))?
+            .clone()
+            .ok_or("missing memory")?;
+        assert_eq!(stored.revision, expected);
+        assert_eq!(
+            serde_json::to_value(stored.snapshot)?,
+            serde_json::to_value(session.snapshot()?)?
+                .get("memory")
+                .ok_or("no memory")?
+                .clone()
+        );
+    }
+    assert!(
+        conversation(&agent)
+            .memory(false)
+            .memory_store(config(), notebook)
+            .open()
+            .is_err()
+    );
+    Ok(())
+}
+
+struct Unavailable(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl ai_agent_sdk::MemoryStore for Unavailable {
+    fn load(&self, _key: String, _limit: usize) -> ai_agent_sdk::StoreFuture<'_, Option<ai_agent_sdk::StoredMemory>> {
+        Box::pin(std::future::pending())
+    }
+    fn commit(&self, _key: String, _input: ai_agent_sdk::MemoryWrite) -> ai_agent_sdk::StoreFuture<'_, String> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async { Err(Error::host("write after load timeout")) })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn expired_load_never_acquires_a_write_revision() -> Test {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let agent = helper().memory(true).build()?;
+    for required in [true, false] {
+        let writes = Arc::new(AtomicUsize::new(0));
+        let options = ai_agent_sdk::StoreOptions {
+            key: "project".into(),
+            required,
+            timeout: Some(std::time::Duration::from_millis(8)),
+        };
+        let mut session = conversation(&agent)
+            .memory_store(options, Unavailable(writes.clone()))
+            .open()?;
+        let result = session.run(QUESTION).await;
+        if required {
+            assert!(result.is_err());
+        } else {
+            assert_eq!(result?.text, "21 C");
+        }
+        assert_eq!(writes.load(Ordering::SeqCst), 0);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn compacted_conversation_restores_the_checkpoint_and_retained_turns() -> Test {
+    let agent = helper().memory(false).build()?;
+    let mut session = conversation(&agent).open()?;
+    let limit = std::time::Duration::from_secs(2);
+    assert!(session.compact(limit).await?.is_none());
+    for index in 0..4 {
+        session
+            .run(format!("Prior request {index} {}", "word ".repeat(400)))
+            .await?;
+    }
+    let prior = session.history().len();
+    let checkpoint = session.compact(limit).await?.ok_or("no checkpoint")?;
+    assert_eq!(checkpoint.summary, "21 C");
+    assert!(checkpoint.replaced > 1);
+    let restored = conversation(&agent).restore(session.snapshot()?)?;
+    assert_eq!(restored.history().len(), prior - checkpoint.replaced + 1);
+    assert_eq!(restored.history().len(), session.history().len());
+    assert!(serde_json::to_string(restored.history())?.contains("compacted-summary"));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn interrupted_summary_releases_the_session_and_keeps_the_journal() -> Test {
+    use futures_util::{StreamExt, stream};
+    let agent = helper().memory(false).build()?;
+    let mut session = agent
+        .session()
+        .model_provider("mock", |request: ModelRequest| {
+            if request.output_format.is_some() {
+                stream::pending().left_stream()
+            } else {
+                stream::iter(answer().into_iter().map(Ok)).right_stream()
+            }
+        })
+        .open()?;
+    for index in 0..4 {
+        session.run(format!("Request {index} {}", "word ".repeat(400))).await?;
+    }
+    let prior = serde_json::to_value(session.history())?;
+    let summary = session.compact(std::time::Duration::from_millis(10)).await;
+    assert!(matches!(summary, Err(Error::Limit { .. })));
+    assert_eq!(serde_json::to_value(session.history())?, prior);
+    assert_eq!(session.run("Again?").await?.text, "21 C");
+    Ok(())
+}

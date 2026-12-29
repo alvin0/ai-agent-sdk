@@ -33,7 +33,6 @@ pub use recovery_gate::Context as TerminalRecoveryContext;
 mod response;
 mod runtime_memory;
 mod runtime_memory_port;
-#[cfg(feature = "js-glue")]
 pub(crate) use runtime_memory::refusal as memory_refusal;
 pub use runtime_memory::{Load as RuntimeMemoryLoad, Request as RuntimeMemoryRequest, Save as RuntimeMemorySave};
 mod shared_history;

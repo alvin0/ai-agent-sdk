@@ -1,5 +1,13 @@
 use crate::accounting::is_safe_integer;
 
+pub(crate) const THRESHOLD_RATIO: f64 = 0.8;
+pub(crate) const RETAIN_RATIO: f64 = 0.2;
+pub(crate) const SUMMARY_INPUT_CHARS: u32 = 12_000;
+pub(crate) const SUMMARY_REQUEST_CHARS: u32 = 256_000;
+pub(crate) const SUMMARY_REQUEST_BYTES: u32 = 33_554_432;
+pub(crate) const SUMMARY_RESPONSE_BYTES: u32 = 8_388_608;
+pub(crate) const SUMMARY_EVENTS: u32 = 50_000;
+pub(crate) const TOOL_RESULT_CHARS: u32 = 24_000;
 const UNDEFINED: f64 = f64::NEG_INFINITY;
 const NO_DEFAULT: f64 = f64::NAN;
 const HOST_VALIDATED: f64 = f64::INFINITY;
@@ -79,12 +87,12 @@ fn validate_choices<E>(read: &mut impl FnMut(Fact, f64) -> Result<f64, E>) -> Re
     if read(Fact::HasProvider, NO_DEFAULT)? != read(Fact::HasModel, NO_DEFAULT)? {
         return Ok(Some(Error::IncompleteProvider));
     }
-    let threshold = read(Fact::ThresholdRatio, 0.8)?;
+    let threshold = read(Fact::ThresholdRatio, THRESHOLD_RATIO)?;
     if !ratio(threshold) {
         return Ok(Some(Error::ThresholdRatio));
     }
     if read(Fact::HasRetainTokens, NO_DEFAULT)? == 0.0 {
-        let retain = read(Fact::RetainRatio, 0.2)?;
+        let retain = read(Fact::RetainRatio, RETAIN_RATIO)?;
         if !ratio(retain) {
             return Ok(Some(Error::RetainRatio));
         }
@@ -141,29 +149,34 @@ pub fn validate_compaction_config<E>(mut read: impl FnMut(Fact, f64) -> Result<f
         (Fact::MaxSummaryTokens, 1.0, 4096.0, Error::MaxSummaryTokens),
         (Fact::CompactionRetries, 0.0, 1.0, Error::CompactionRetries),
         (Fact::MaxOverflowRetries, 0.0, 1.0, Error::MaxOverflowRetries),
-        (Fact::MaxSummaryInputChars, 1.0, 12_000.0, Error::MaxSummaryInputChars),
+        (
+            Fact::MaxSummaryInputChars,
+            1.0,
+            f64::from(SUMMARY_INPUT_CHARS),
+            Error::MaxSummaryInputChars,
+        ),
         (
             Fact::MaxSummaryRequestChars,
             1.0,
-            256_000.0,
+            f64::from(SUMMARY_REQUEST_CHARS),
             Error::MaxSummaryRequestChars,
         ),
         (
             Fact::MaxSummaryRequestBytes,
             1.0,
-            33_554_432.0,
+            f64::from(SUMMARY_REQUEST_BYTES),
             Error::MaxSummaryRequestBytes,
         ),
         (
             Fact::MaxSummaryResponseBytes,
             1.0,
-            8_388_608.0,
+            f64::from(SUMMARY_RESPONSE_BYTES),
             Error::MaxSummaryResponseBytes,
         ),
         (
             Fact::MaxSummaryStreamEvents,
             1.0,
-            50_000.0,
+            f64::from(SUMMARY_EVENTS),
             Error::MaxSummaryStreamEvents,
         ),
     ] {
@@ -177,7 +190,7 @@ pub fn validate_compaction_config<E>(mut read: impl FnMut(Fact, f64) -> Result<f
     if !timeout(read(Fact::TeardownTimeout, 30_000.0)?) {
         return Ok(Some(Error::Timeout));
     }
-    if !integer(read(Fact::MaxToolResultChars, 24_000.0)?, 1.0) {
+    if !integer(read(Fact::MaxToolResultChars, f64::from(TOOL_RESULT_CHARS))?, 1.0) {
         return Ok(Some(Error::MaxToolResultChars));
     }
     Ok(None)
