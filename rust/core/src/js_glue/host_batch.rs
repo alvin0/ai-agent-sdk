@@ -5,44 +5,14 @@ use super::{Js, JsResult};
 pub(super) enum Fact {
     Undefined,
     Null,
-    Boolean(bool),
+    Boolean,
     Number(f64),
     Thrown,
     Register,
 }
 
-pub(super) struct Row<V, const N: usize> {
+pub(super) struct Row<const N: usize> {
     pub facts: [Fact; N],
-    reply: V,
-}
-
-impl<V, const N: usize> Row<V, N> {
-    pub fn values<J: Js<Value = V>>(self, js: J) -> JsResult<J, Vec<V>> {
-        let mut registers = None;
-        self.facts
-            .into_iter()
-            .enumerate()
-            .map(|(i, fact)| {
-                Ok(match fact {
-                    Fact::Undefined => js.undefined(),
-                    Fact::Null => js.null(),
-                    Fact::Boolean(v) => js.boolean(v),
-                    Fact::Number(v) => js.number(v),
-                    Fact::Thrown => {
-                        let values = js.get_object_static(&self.reply, "registers")?;
-                        return Err(js.throw(js.get(&values, &i.to_string())?));
-                    }
-                    Fact::Register => {
-                        let values = match registers.as_ref() {
-                            Some(value) => value,
-                            None => registers.insert(js.get_object_static(&self.reply, "registers")?),
-                        };
-                        js.get(values, &i.to_string())?
-                    }
-                })
-            })
-            .collect()
-    }
 }
 
 pub(super) fn read<J: Js, const N: usize>(
@@ -50,7 +20,7 @@ pub(super) fn read<J: Js, const N: usize>(
     batch: &J::Value,
     source: &J::Value,
     (keys, probes): ([&'static str; N], bool),
-) -> JsResult<J, Row<J::Value, N>> {
+) -> JsResult<J, Row<N>> {
     const {
         assert!(N > 0);
     }
@@ -66,11 +36,11 @@ pub(super) fn read<J: Js, const N: usize>(
         *fact = match tag {
             0 => Fact::Undefined,
             1 => Fact::Null,
-            2 | 3 => Fact::Boolean(*tag == 3),
+            2 | 3 => Fact::Boolean,
             5 => Fact::Number(f64::from_ne_bytes(*number)),
             7 => Fact::Thrown,
             _ => Fact::Register,
         };
     }
-    Ok(Row { facts, reply })
+    Ok(Row { facts })
 }

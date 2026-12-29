@@ -1,6 +1,4 @@
 pub(super) mod adapter;
-pub(super) mod auth;
-pub(super) mod headers;
 pub(super) mod runtime;
 mod snapshot;
 

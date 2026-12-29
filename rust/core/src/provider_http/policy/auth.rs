@@ -5,6 +5,13 @@ pub(super) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
     if operation == "credential" {
         return credential(input);
     }
+    if operation == "credentialFacts" {
+        let bounds = input.get(0).and_then(Value::as_array);
+        let low = bounds.and_then(|pair| pair.first()).and_then(Value::as_u64);
+        let high = bounds.and_then(|pair| pair.last()).and_then(Value::as_u64);
+        validate(input, low.zip(high))?;
+        return Ok(Value::Null);
+    }
     if operation == "authPlan" {
         return Ok(plan(
             string(input.get(0)),
@@ -21,17 +28,14 @@ pub(super) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
         return Ok(json!({ "headers": {}, "query": {} }));
     }
     let value = credential(&json!([scheme.get(field), input.get(1), shape.get("label")]))?;
-    Ok(auth_value(kind, name, value))
-}
-
-pub(super) fn auth_value(kind: &str, name: &str, value: Value) -> Value {
-    match kind {
-        "bearer" => json!({ "headers": { "authorization": format!("Bearer {}", string(Some(&value))) }, "query": {} }),
-        "header" => json!({ "headers": { (name): value }, "query": {} }),
-        "query" => json!({ "headers": {}, "query": { (name): value } }),
-        "dynamic" => json!({ "headers": value, "query": {} }),
-        _ => json!({ "headers": {}, "query": {} }),
+    let target = string(shape.get("target"));
+    let key = string(shape.get("name"));
+    let prefix = string(shape.get("prefix"));
+    let mut output = json!({ "headers": {}, "query": {} });
+    if let Some(fields) = output.get_mut(target) {
+        *fields = json!({ (key): format!("{prefix}{}", string(Some(&value))) });
     }
+    Ok(output)
 }
 
 fn plan(kind: &str, name: &str, label: Option<&str>) -> Value {
@@ -41,24 +45,38 @@ fn plan(kind: &str, name: &str, label: Option<&str>) -> Value {
         "query" => ("value", format!("the \u{60}{name}\u{60} query credential")),
         _ => return Value::Null,
     };
-    json!({ "field": field, "label": label.unwrap_or(&fallback) })
+    let target = if kind == "query" { "query" } else { "headers" };
+    let (name, prefix) = if kind == "bearer" {
+        ("authorization", "Bearer ")
+    } else {
+        (name, "")
+    };
+    json!({
+        "field": field, "label": label.unwrap_or(&fallback), "target": target, "name": name, "prefix": prefix
+    })
 }
 
 fn credential(input: &Value) -> Result<Value, Fault> {
-    let display = string(input.get(1));
-    let label = string(input.get(2));
     let value = input
         .get(0)
         .and_then(Value::as_str)
         .ok_or_else(|| Fault::type_error("raw.trim is not a function"))?;
     let value = js_trim(value);
-    if value.is_empty() {
+    let codes = value.encode_utf16().map(u64::from);
+    validate(input, codes.clone().min().zip(codes.max()))?;
+    Ok(json!(value))
+}
+
+fn validate(input: &Value, bounds: Option<(u64, u64)>) -> Result<(), Fault> {
+    let display = string(input.get(1));
+    let label = string(input.get(2));
+    let Some((low, high)) = bounds else {
         return Err(Fault::sdk(
             "INVALID_CREDENTIAL",
             format!("{display}: the API key resolved from {label} is blank; set {label} to the raw key"),
         ));
-    }
-    if !value.bytes().all(|byte| (0x21..=0x7e).contains(&byte)) {
+    };
+    if low < 0x21 || high > 0x7e {
         return Err(Fault::sdk(
             "INVALID_CREDENTIAL",
             format!(
@@ -70,7 +88,7 @@ fn credential(input: &Value) -> Result<Value, Fault> {
             ),
         ));
     }
-    Ok(json!(value))
+    Ok(())
 }
 
 pub(in crate::provider_http) fn hex_digest(bytes: Option<&Value>) -> Value {

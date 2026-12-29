@@ -63,19 +63,19 @@ pub(super) fn redact(input: &Value) -> Value {
     )
 }
 
-pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
+pub(super) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
     if operation == "unionAuth" {
-        return union(input, host);
+        return union(input);
     }
     if operation == "captureHeaders" {
         let layer = input.get(0).unwrap_or(&Value::Null);
-        let (name, headers) = capture(layer, host)?;
+        let (name, headers) = capture(layer)?;
         return Ok(json!({ "layer": name, "headers": headers }));
     }
     let mut headers = Map::new();
     let mut sensitive_names = Vec::new();
     for layer in input.get(0).and_then(Value::as_array).into_iter().flatten() {
-        let (name, captured) = capture(layer, host)?;
+        let (name, captured) = capture(layer)?;
         for (key, value) in captured {
             ownership(&key, &name)?;
             headers.insert(key.clone(), value);
@@ -103,7 +103,7 @@ pub(super) fn configured(host: &mut Host<'_>) -> Result<Value, Fault> {
     let mut layers = Vec::with_capacity(SOURCES.len());
     for (source, layer) in SOURCES {
         let input = host.call("source", json!([source, layer]))?;
-        layers.push(capture(&input, host)?);
+        layers.push(capture(&input)?);
     }
     for (name, headers) in &layers {
         for key in headers.keys() {
@@ -113,56 +113,40 @@ pub(super) fn configured(host: &mut Host<'_>) -> Result<Value, Fault> {
     Ok(json!(layers))
 }
 
-fn capture(layer: &Value, host: &mut Host<'_>) -> Result<(String, Map<String, Value>), Fault> {
-    let owned;
-    let mut layer = layer;
-    if layer.is_number() {
-        owned = host.call("layer", layer.clone())?;
-        layer = &owned;
-    }
+fn capture(layer: &Value) -> Result<(String, Map<String, Value>), Fault> {
     let name = string(layer.get("layer")).to_owned();
-    if let Some(entries) = layer.get("captured").and_then(Value::as_array) {
-        let headers = entries
-            .iter()
-            .filter_map(|entry| Some((entry.get(0)?.as_str()?.to_owned(), entry.get(1)?.clone())))
-            .collect();
-        return Ok((name, headers));
-    }
-    let source = layer.get("headers").unwrap_or(&Value::Null);
     let mut headers = Map::new();
-    if source.is_number() {
-        let owned = host.call("headerKeys", source.clone())?;
-        match owned.as_str() {
+    if let Some(fields) = layer.get("fields") {
+        match fields.as_str() {
             Some("record") => return Err(Fault::sdk(INVALID, "Headers must be a record")),
             Some("plain") => return Err(Fault::sdk(INVALID, "Headers must be a plain record")),
             _ => {}
         }
-        for key in owned.as_array().into_iter().flatten() {
-            let Some(key) = key.as_str() else {
-                return Err(Fault::sdk(INVALID, "Header names must be strings"));
-            };
-            let entry = host.call("headerValue", json!([source, key]))?;
-            if entry.is_null() {
-                return Err(Fault::sdk(INVALID, "Header values must not use accessors"));
+        for field in fields.as_array().into_iter().flatten() {
+            match field.as_str() {
+                Some("symbol") => return Err(Fault::sdk(INVALID, "Header names must be strings")),
+                Some("accessor") => return Err(Fault::sdk(INVALID, "Header values must not use accessors")),
+                _ => {}
             }
-            let lower = string(entry.get("name")).to_owned();
-            let length = entry.get("length").and_then(Value::as_u64);
+            let lower = string(field.get("name")).to_owned();
+            let length = field.get("length").and_then(Value::as_u64);
             insert(
                 &mut headers,
                 lower,
-                entry.get("handle").cloned().unwrap_or_default(),
+                field.get("handle").cloned().unwrap_or_default(),
                 length,
             )?;
         }
     } else {
-        let record = source
-            .as_object()
+        let record = layer
+            .get("headers")
+            .and_then(Value::as_object)
             .ok_or_else(|| Fault::sdk(INVALID, "Headers must be a record"))?;
         for (key, value) in record {
             let length = value
                 .as_str()
                 .filter(|value| !value.contains(['\r', '\n', '\0']))
-                .map(|value| value.encode_utf16().count() as u64);
+                .and_then(|text| u64::try_from(text.encode_utf16().count()).ok());
             insert(&mut headers, key.to_lowercase(), value.clone(), length)?;
         }
     }
@@ -199,17 +183,12 @@ pub(crate) fn ownership(name: &str, layer: &str) -> Result<(), Fault> {
     Ok(())
 }
 
-fn union(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
+fn union(input: &Value) -> Result<Value, Fault> {
     let kind = string(input.get(1));
     let mut owners = HashMap::new();
     let mut result = Map::new();
     for (index, entry) in input.get(0).and_then(Value::as_array).into_iter().flatten().enumerate() {
-        let fields = if entry.is_number() {
-            host.call("authEntries", entry.clone())?
-        } else {
-            entry.clone()
-        };
-        for (name, value) in fields.as_object().into_iter().flatten() {
+        for (name, value) in entry.as_object().into_iter().flatten() {
             let lower = name.to_lowercase();
             if owners.insert(lower.clone(), index).is_some_and(|owner| owner != index) {
                 return Err(Fault::sdk(

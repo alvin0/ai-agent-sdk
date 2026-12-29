@@ -301,76 +301,7 @@ export interface ResolvedTransportLimits {
 }
 
 pub(super) fn connection(module: &mut Module) {
-    let core = [
-        Value("AgentSdkError"),
-        Value("ModelError"),
-        Value("APP_IDENTITY"),
-        Type("ModelInvocationContext"),
-        Type("ResolvedRetryPolicy"),
-    ];
-    link(module, false, &core, "@alvin0/ai-agent-sdk-core");
-    link(
-        module,
-        false,
-        &[Value("DEFAULT_REQUEST_TIMEOUT_MS"), Type("HttpConnection")],
-        "../base/http-adapter.ts",
-    );
-    let layers = [Value("DEFAULT_TRANSPORT_HEADERS")];
-    link(module, false, &layers, "../transport/header-layers.ts");
-    module.line("import { operation as run } from '../transport/operation.ts'");
-    link(
-        module,
-        false,
-        &[Value("requireProviderHttpRuntime")],
-        "../transport/bridge.ts",
-    );
-    link(module, false, &[Value("transportHooks")], "../transport/connection.ts");
-    link(
-        module,
-        false,
-        &[Value("observeCredentialOperation")],
-        "../observation/operations.ts",
-    );
-    link(module, false, &[Type("HttpCatalog")], "./catalog.ts");
-    link(module, false, &[Type("HttpProviderOptions")], "./http-options.ts");
-    verbatim(
-        module,
-        r##"interface ConnectionHost<Dialect extends object> {
-  readonly options: HttpProviderOptions<Dialect>
-  readonly dialect: Dialect
-  readonly retry: ResolvedRetryPolicy
-  readonly catalogCache: HttpCatalog<Dialect>
-  readonly displayName: string
-}"##,
-    );
-    verbatim(
-        module,
-        r##"interface ConnectionOperation {
-  signal: AbortSignal | undefined; context: ModelInvocationContext | undefined; model: string | undefined
-}"##,
-    );
-    verbatim(
-        module,
-        r##"const hooks = { AgentSdkError, ModelError, APP_IDENTITY, DEFAULT_REQUEST_TIMEOUT_MS, DEFAULT_TRANSPORT_HEADERS,
-  observeCredentialOperation, transportHooks, run, plainData: () => requireProviderHttpRuntime().plainData }
-export { hooks as connectionHooks }"##,
-    );
-    let mut signature = Signature::new(
-        vec![
-            Parameter::required("host", named("ConnectionHost<Dialect>")),
-            Parameter::required("provider", named("string")),
-            Parameter::required("input", named("ConnectionOperation")),
-        ],
-        promise(named("HttpConnection")),
-    );
-    signature.generic = vec![bounded("Dialect", named("object"))];
-    direct(
-        module,
-        ("configuredConnection", &[]),
-        signature,
-        "configuredConnection",
-        "hooks",
-    );
+    link(module, true, &[Value("configuredConnection")], "./connection-host.ts");
 }
 
 pub(super) struct Method {
@@ -657,13 +588,6 @@ export interface HeaderContext {
 }
 
 pub(super) fn header_layers(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Value("AgentSdkError")],
-        "@alvin0/ai-agent-sdk-core/provider",
-    );
-    link(module, false, &[Value("requireProviderHttpRuntime")], "./bridge.ts");
     verbatim(
         module,
         r##"export type HeaderLayer = 'transport' | 'sdk-attribution' | 'wire-protocol' | 'endpoint' | 'auth'"##,
@@ -684,61 +608,13 @@ pub(super) fn header_layers(module: &mut Module) {
         ("accept", V::Text("text/event-stream")),
     ]);
     constant(module, &[], "DEFAULT_TRANSPORT_HEADERS", transport.freeze());
-    module.line("const state = {}");
-    module.line("const hooks = { AgentSdkError }");
-    let input = || Parameter::required("input", named("HeaderLayerInput"));
-    let layered = |module: &mut Module, name: &'static str, param: Parameter, result: Ty, operation: &'static str| {
-        let signature = Signature::new(vec![param], result);
-        let first = Arg::Ref(signature.params[0].name);
-        call(
-            module,
-            (name, &[]),
-            signature,
-            vec![
-                Arg::Text(operation),
-                Arg::Array(vec![first, Arg::Ref("undefined"), Arg::Ref("state")]),
-                Arg::Ref("hooks"),
-            ],
-        );
-    };
-    let signature = Signature::new(vec![Parameter::required("name", named("string"))], named("boolean"));
-    direct(
-        module,
-        ("isSensitiveHeaderName", &[]),
-        signature,
-        "sensitiveHeader",
-        "hooks",
-    );
-    layered(
-        module,
-        "captureHeaderLayer",
-        input(),
-        named("HeaderLayerInput"),
-        "captureHeaderLayer",
-    );
-    let prepare = Ty::Callback(vec![], Box::new(named("void")));
-    let source = named("(key: string, layer: HeaderLayer) => HeaderLayerInput");
-    let signature = Signature::new(
-        vec![
-            Parameter::required("prepare", prepare),
-            Parameter::required("source", source),
-        ],
-        named("readonly HeaderLayerInput[]"),
-    );
-    let args = vec![
-        Arg::Text("configuredHeaderLayers"),
-        Arg::Array(vec![Arg::Ref("prepare"), Arg::Ref("source"), Arg::Ref("state")]),
-        Arg::Ref("hooks"),
+    let exports = [
+        Value("isSensitiveHeaderName"),
+        Value("captureHeaderLayer"),
+        Value("configuredHeaderLayers"),
+        Value("mergeHeaderLayers"),
     ];
-    call(module, ("configuredHeaderLayers", &[]), signature, args);
-    let layers = Parameter::required("layers", named("readonly HeaderLayerInput[]"));
-    layered(
-        module,
-        "mergeHeaderLayers",
-        layers,
-        named("HeaderMergeResult"),
-        "mergeHeaderLayers",
-    );
+    link(module, true, &exports, "./header-host.ts");
 }
 
 pub(super) fn configuration_support(module: &mut Module) {
@@ -833,7 +709,7 @@ pub(super) fn codec_marker(module: &mut Module) {
 
 const CONFIGURED_HOOKS: [&str; 3] = [
     "const hooks = { allocate: () => Reflect.construct(HttpModelAdapter, [], ConfiguredHttpAdapter), httpPrototype: HttpModelAdapter.prototype, configuredPrototype: ConfiguredHttpAdapter.prototype,",
-    "  snapshotConfiguration, resolveRetryPolicy, HttpCatalog, catalogHooks, connectionHooks, markRequestLogUnread, markResponseLogUnread, configuredConnection,",
+    "  snapshotConfiguration, resolveRetryPolicy, HttpCatalog, catalogHooks, markRequestLogUnread, markResponseLogUnread, configuredConnection,",
     "  catalogModelInfo, resolvedCatalogModelInfo, marker, appendQuery, mergeRequestBody }",
 ];
 
@@ -900,7 +776,6 @@ pub(super) fn http_provider(module: &mut Module) {
         &[Value("HttpCatalog"), Value("catalogHooks")],
         "./catalog.ts",
     );
-    link(module, false, &[Value("connectionHooks")], "./connection.ts");
     link(module, false, &[Value("snapshotConfiguration")], "./installed.ts");
     link(module, false, &[Type("HttpProviderOptions")], "./http-options.ts");
     link(module, false, &[Type("SseEvent")], "../stream/sse.ts");

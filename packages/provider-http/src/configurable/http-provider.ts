@@ -11,7 +11,6 @@ import { mergeRequestBody } from '../common/body-merge.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
 import { configuredConnection } from './installed.ts'
 import { HttpCatalog, catalogHooks } from './catalog.ts'
-import { connectionHooks } from './connection.ts'
 import { snapshotConfiguration } from './installed.ts'
 import type { HttpProviderOptions } from './http-options.ts'
 import type { SseEvent } from '../stream/sse.ts'
@@ -77,7 +76,7 @@ Object.defineProperty(
 )
 Object.defineProperty(ConfiguredHttpAdapter.prototype, Symbol.for('@alvin0/ai-agent-sdk/provider-http-history-packet'), { value: true })
 const hooks = { allocate: () => Reflect.construct(HttpModelAdapter, [], ConfiguredHttpAdapter), httpPrototype: HttpModelAdapter.prototype, configuredPrototype: ConfiguredHttpAdapter.prototype,
-  snapshotConfiguration, resolveRetryPolicy, HttpCatalog, catalogHooks, connectionHooks, markRequestLogUnread, markResponseLogUnread, configuredConnection,
+  snapshotConfiguration, resolveRetryPolicy, HttpCatalog, catalogHooks, markRequestLogUnread, markResponseLogUnread, configuredConnection,
   catalogModelInfo, resolvedCatalogModelInfo, marker, appendQuery, mergeRequestBody }
 Object.freeze(Object.assign(configuredMethods, { hooks,
   configuredCodec: Object.getOwnPropertyDescriptor(ConfiguredHttpAdapter.prototype, adapterCodec)!.value,

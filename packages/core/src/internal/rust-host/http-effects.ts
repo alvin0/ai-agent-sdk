@@ -124,7 +124,11 @@ export function captureHttpOperation(
   connection: { headers: object; sensitiveHeaderNames?: readonly string[] },
   idleTimeoutMs: unknown, codec: unknown, context: { startProviderAttempt?: unknown } | undefined, classifier: unknown,
 ): string {
-  return JSON.stringify([display, provider, model, Object.entries(connection.headers),
+  // Direct sends use the original headers at fetch. Preserve descriptor reads and
+  // shape errors here without serializing any credential into the admission.
+  const headers = Object.entries(connection.headers).map(([name, value]) =>
+    [name, typeof value === 'string' ? '' : value])
+  return JSON.stringify([display, provider, model, headers,
     connection.sensitiveHeaderNames, { limits: { idleTimeoutMs }, codec },
     typeof context?.startProviderAttempt, typeof classifier])
 }

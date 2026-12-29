@@ -225,7 +225,7 @@ pub(super) fn stream_limits(image: bool, input: Option<&Value>, host: &mut Host<
     Ok(json!({ "maxEvents": values.get("maxSseEvents"), "maxEventChars": values.get("maxSseEventChars") }))
 }
 
-pub(crate) const CONNECTION_FIELDS: [(&str, Option<u32>); 12] = [
+const CONNECTION_FIELDS: [(&str, Option<u32>); 12] = [
     ("streamIdleTimeoutMs", Some(300_000)),
     ("requestTimeoutMs", None),
     ("maxRequestBytes", Some(super::MAX_REQUEST_BYTES)),

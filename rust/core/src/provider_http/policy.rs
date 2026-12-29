@@ -19,7 +19,7 @@ mod request;
 pub(crate) mod runtime;
 pub(super) use auth::hex_digest;
 #[cfg(feature = "js-glue")]
-pub(crate) use configuration::{CONNECTION_FIELDS, catalog_defaults};
+pub(crate) use configuration::catalog_defaults;
 pub(super) use headers::sensitive as sensitive_header_name;
 #[cfg(feature = "js-glue")]
 pub(crate) use objects::fits_plain;
@@ -144,13 +144,8 @@ pub fn dispatch(
         }
         "operationRecord" => Ok(observation::record(input)),
         "operationError" => Ok(observation::error(input)),
-        "credential" | "authPlan" | "authScheme" => auth::dispatch(operation, input),
-        "authValue" => Ok(auth::auth_value(
-            string(input.get(0)),
-            string(input.get(1)),
-            input.get(2).cloned().unwrap_or_default(),
-        )),
-        "captureHeaders" | "mergeHeaders" | "unionAuth" => headers::dispatch(operation, input, host),
+        "credential" | "credentialFacts" | "authPlan" | "authScheme" => auth::dispatch(operation, input),
+        "captureHeaders" | "mergeHeaders" | "unionAuth" => headers::dispatch(operation, input),
         "sensitiveName" => Ok(json!(headers::sensitive(string(input.get(0))))),
         "redactHeaders" => Ok(headers::redact(input)),
         "mergeBody" | "snapshotJson" => objects::dispatch(operation, input, host),

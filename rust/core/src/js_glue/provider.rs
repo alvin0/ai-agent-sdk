@@ -18,7 +18,6 @@ mod codex_refresh;
 mod codex_standalone;
 mod codex_store;
 mod configuration;
-mod configured_connection;
 mod copilot_adapter;
 mod copilot_bridge_http;
 mod copilot_dual;
@@ -62,9 +61,6 @@ mod values;
 use super::{Js, JsResult, promise::promise};
 
 pub fn provider_bridge<J: Js>(js: J, method: &str, args: J::Value, hooks: J::Value) -> JsResult<J> {
-    if matches!(method, "authUnion" | "authCredential" | "authScheme" | "authEffects") {
-        return configuration::auth::auth(js, method, args, hooks);
-    }
     if method == "fieldFallbackBind" {
         return field_fallback::bind(js, args, hooks);
     }
@@ -165,7 +161,6 @@ fn provider_operation<J: Js>(js: J, method: &str, args: [J::Value; 3], hooks: J:
         "jsonTransport" => json_transport::json(js, args, hooks),
         "rawTransport" => json_transport::raw(js, args, hooks),
         "configuredPlan" => installed::compile(js, &args[0]),
-        "configuredConnection" => configured_connection::connect(js, args, hooks),
         "catalogInit" | "catalogFailed" | "catalogResolve" => catalog::dispatch(js, method, args, hooks),
         "observeOperation" => {
             let [input, _, _] = args;
@@ -190,9 +185,6 @@ fn provider_operation<J: Js>(js: J, method: &str, args: [J::Value; 3], hooks: J:
         }
         "ownData" | "captureMethod" | "plainObject" | "identifier" | "snapshotJson" | "defineProtocol"
         | "isDefinedProtocol" | "resolveDialect" => configuration::data(js, method, args, &hooks),
-        "sensitiveHeader" | "captureHeaderLayer" | "mergeHeaderLayers" | "configuredHeaderLayers" => {
-            configuration::headers::headers(js, method, args, &hooks)
-        }
         "copilotHttp" => copilot_http::http(js, args, hooks),
         "copilotHttpRequest" | "copilotReadResponse" => {
             let [request, _, _] = args;
