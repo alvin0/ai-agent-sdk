@@ -10,8 +10,7 @@ type Entries = Record<"hookFault" | "authored" | "leaseStore" | "leaseCapability
   | "registerHooks" | "childStep" | "authorityGeneration" | "attach" | "programFacts"
     | "programAdmission" | "authorityParse" | "capture"
   | "hookTiming" | "dispatchCapture"
-    | "defaults"
-  | "request" | "deny" | "perform" | "broker" | "permission", (...args: unknown[]) => unknown>
+    | "defaults", (...args: unknown[]) => unknown>
 const live = new WeakMap<object, Entries>()
 
 export function toolEntries(): Entries {
@@ -30,6 +29,7 @@ export function toolFlow<T>(method: keyof Entries, a?: unknown, b?: unknown, c?:
 
 
 interface Contract {
+  payloadRaw: readonly string[]
   observation: {
     keys: (keyof import("../../observation/index.ts").CorrelationContext)[]
     duplicate: string

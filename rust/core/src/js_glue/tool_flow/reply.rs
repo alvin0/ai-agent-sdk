@@ -274,9 +274,3 @@ pub(super) fn relabel<J: Js>(js: J, fault: &J::Value, kind: &str) -> JsResult<J>
 pub(in crate::js_glue) fn fatal<J: Js>(js: J, fault: &J::Value) -> JsResult<J, bool> {
     matches(js, fault, "disposition", "fatal")
 }
-
-/// Record a value that a policy callback threw.
-pub(super) fn failure<J: Js>(js: J, owner: &J::Value, cause: J::Value) -> JsResult<J> {
-    let fault = js.call_static(&js.get_static(owner, "cap")?, "fault", &[cause])?;
-    relabel(js, &fault, "failure")
-}

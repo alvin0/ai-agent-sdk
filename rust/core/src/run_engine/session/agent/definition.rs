@@ -89,6 +89,8 @@ pub struct Definition {
     pub memory: Option<bool>,
     /// The host provides a decision after an eligible failed model request.
     pub on_request_error: bool,
+    /// Hook, interceptor and approval capabilities supplied by the host.
+    pub callbacks: super::Callbacks,
 }
 
 impl Definition {
@@ -144,6 +146,7 @@ impl Definition {
             custom_tool_errors: profile.render_errors,
             ..SessionConfig::default()
         };
+        self.callbacks.configure(&mut config);
         if let Some(snapshot) = snapshot {
             snapshot.apply(&self.id, &mut config)?;
         }

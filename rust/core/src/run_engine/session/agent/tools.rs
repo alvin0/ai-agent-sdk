@@ -125,11 +125,26 @@ impl ToolCall {
 
     /// Prepare the arguments of an engine call.
     pub fn prepare(&self, tool: &dyn Tool, position: (u32, u32), cancel: Cancel) -> Result<PreparedTool, Error> {
+        let (args, context) = self.parsed(position, cancel)?;
+        tool.prepare(args, context)
+    }
+
+    /// Parse a call once for both preparation and review.
+    pub fn review(&self, position: (u32, u32), cancel: Cancel) -> Result<super::ToolReview, Error> {
+        let (args, context) = self.parsed(position, cancel)?;
+        Ok(super::ToolReview {
+            args,
+            context,
+            tool_name: self.tool_name.clone(),
+        })
+    }
+
+    fn parsed(&self, position: (u32, u32), cancel: Cancel) -> Result<(Value, ToolContext), Error> {
         let args = crate::run_engine::arguments::read(&self.raw_arguments).map_err(|e| Error::Tool {
             code: e.code,
             message: e.message,
         })?;
-        tool.prepare(
+        Ok((
             args,
             ToolContext {
                 call_id: self.call_id.clone(),
@@ -137,7 +152,7 @@ impl ToolCall {
                 step: position.1,
                 cancel,
             },
-        )
+        ))
     }
 }
 

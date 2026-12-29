@@ -5,12 +5,10 @@ import { createApprovalRequest } from "../../agent/tool/approval.ts"
 import { performLifecycleWave, type Accepted } from "./run-lifecycle-wave.ts"
 import type { AdmissionCallbacks } from "./run-lifecycle-admission.ts"
 import type { ApprovalRequest, ApprovalDecision } from "../../agent/tool/approval.ts"
-import { ToolError } from "../../agent/tool/errors.ts"
+import { approvalEffect } from "./run-tool-approval.ts"
 import type { ToolCallContext, ToolInterceptor } from "../../agent/tool/pipeline-contract.ts"
 import { RunReadyMailbox } from "./run-ready-mailbox.ts"
-import { brokerReceipt } from "./tool-interceptor-decisions.ts"
 import { resumeHost, trackHost } from "./host-executor.ts"
-import { toolFlow } from "./tool-host-contract.ts"
 import type { PolicyEffect, PolicyReceipt } from "./run-interceptors.ts"
 import type { ToolFault } from "./run-protocol.ts"
 import { toolContract, missing } from "./tool-host-contract.ts"
@@ -94,11 +92,16 @@ export function toolPolicyPort(policies: readonly ToolInterceptor[], cap: ToolCa
     return active.size ? Promise.allSettled(active) : undefined
   }
   function perform(actions: readonly PolicyEffect[]): PolicyReceipt[] | Promise<PolicyReceipt[]> {
+    const single = actions.find(action => action.kind === "hook" || action.kind === "parseHook")
+    if (single) {
+      if (actions.length !== 1) throw new TypeError(single.kind)
+      return lifecycleEffect(owner, single)
+    }
     for (const action of actions) {
-      if (action.kind !== "invoke" && action.kind !== "resolve") return toolFlow("perform", owner, actions)
       try {
         if (action.kind === "invoke") calls.start(action)
-        else calls.resolve(action.epoch, action.request, action.verdict)
+        else if (action.kind === "resolve") calls.resolve(action.epoch, action.request, action.verdict)
+        else if (action.kind !== "hook" && action.kind !== "parseHook") approvalEffect(owner, action)
       } catch (error) { failed(error) }
     }
     return mailbox.take()
@@ -160,19 +163,12 @@ type Channel = { mailbox: RunReadyMailbox<PolicyReceipt>
   watch(task: Promise<unknown>): void; failed(error: unknown): void }
 
 function policyOwner(policies: readonly ToolInterceptor[], cap: ToolCapabilities, { mailbox, watch, failed }: Channel) {
-  async function permission(effect: Extract<PolicyEffect, { kind: "permission" }>) {
-    const answer = await toolFlow("request", owner, effect)
-    toolFlow("permission", owner, effect.args, answer)
-  }
-  async function deny(effect: Extract<PolicyEffect, { kind: "notifyDenial" }>) {
-    const advance = toolFlow<() => { pending: unknown } | undefined>("deny", owner, effect)
-    for (let step = advance(); step; step = advance()) await step.pending
-  }
   const owner = {
-    policies, cap, permission, deny, brokerReceipt, mailbox, watch, failed,
+    policies, cap, mailbox, watch,
     track(task: Promise<unknown>) { watch(task.catch(failed)) },
-    fatal(message: string, code: string) { failed(ToolError.fatal(message, code)) },
-    answer: undefined as Promise<unknown> | undefined, asked: undefined as PreToolDecision | undefined,
+    answer: undefined as Promise<PolicyReceipt> | undefined,
+    replacing: undefined as Awaited<ReturnType<NonNullable<ToolInterceptor["permission"]>>> | undefined,
+    asked: undefined as PreToolDecision | undefined,
     retained: [] as unknown[], hookArgs: undefined as number | undefined,
     fire(effect: Extract<PolicyEffect, { kind: "hook" }>, raw: boolean, permission: boolean) {
       const host = cap.lifecycle
@@ -188,10 +184,34 @@ function policyOwner(policies: readonly ToolInterceptor[], cap: ToolCapabilities
         wave: effect.wave, payload, foreground: call.signal, background: registration.signal,
         retain: value => this.retained.push(value) - 1, completeBackground: registration.completeBackground,
       })
-      return resumeHost(pending, (reply: Accepted) => [{ kind: "hook", reply }])
+      return resumeHost(pending, (reply: Accepted): PolicyReceipt[] => [{ kind: "hook", reply }])
     },
   }
   return owner
+}
+
+function lifecycleEffect(owner: ReturnType<typeof policyOwner>,
+  action: Extract<PolicyEffect, { kind: "hook" | "parseHook" }>) {
+  if (action.kind === "parseHook") return parseRetained(owner, action.handle)
+  const { event } = action.wave
+  const permission = event === "PermissionRequest"
+  const reply = owner.fire(action, toolContract().payloadRaw.includes(event), permission)
+  // The pending call is observable between the permission hook and the broker.
+  return permission ? Promise.resolve(reply).then().then() : reply
+}
+
+function parseRetained(owner: ReturnType<typeof policyOwner>, handle: number): PolicyReceipt[] {
+  const { retained, hookArgs } = owner
+  try {
+    if (!Object.hasOwn(retained, handle) || hookArgs === undefined) missing("replacement")
+    let args: number | null
+    try { args = owner.cap.replace(hookArgs, retained[handle]) }
+    catch { args = null }
+    return [{ kind: "hookParsed", args }]
+  } finally {
+    owner.hookArgs = undefined
+    retained.length = 0
+  }
 }
 
 function toolFields(effect: Extract<PolicyEffect, { kind: "hook" }>, call: ToolCallContext, raw: boolean,

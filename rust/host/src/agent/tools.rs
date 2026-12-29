@@ -9,6 +9,7 @@ use tokio::time::Sleep;
 
 #[derive(Default)]
 pub(super) struct Group {
+    requests: super::callbacks::Requests,
     prepared: BTreeMap<SlotId, PreparedTool>,
     running: BTreeMap<SlotId, Body>,
 }
@@ -48,6 +49,43 @@ impl Resources {
 }
 
 impl Group {
+    pub(super) async fn review(&mut self, host: &Resources, review: &mut super::callbacks::Review) -> Completion {
+        let slot = review.slot;
+        review.request.answer(review.reply.as_mut().await, |args| {
+            let Some(call) = self.requests.calls.get_mut(&slot) else {
+                return false;
+            };
+            let Some(tool) = host.tools.get(&call.tool_name) else {
+                return false;
+            };
+            let Ok(work) = tool.prepare(args.clone(), call.context.clone()) else {
+                return false;
+            };
+            call.args = args;
+            self.prepared.insert(slot, work);
+            true
+        })
+    }
+
+    fn prepare(
+        &mut self,
+        host: &Resources,
+        (slot, call): (SlotId, ToolCall),
+        (at, cancel): ((u32, u32), Cancel),
+    ) -> Result<PreparedTool, Error> {
+        if !host.handlers.profile().before_tool {
+            return host.prepare(call, at, cancel);
+        }
+        let tool = host
+            .tools
+            .get(call.name())
+            .ok_or_else(|| Error::host("missing tool handle"))?;
+        let review = call.review(at, cancel)?;
+        let work = tool.prepare(review.args.clone(), review.context.clone())?;
+        self.requests.calls.insert(slot, review);
+        Ok(work)
+    }
+
     pub(super) fn dispatch(
         &mut self,
         host: &Resources,
@@ -72,7 +110,7 @@ impl Group {
                 turn,
                 ..
             } => {
-                let mode = host.prepare(call, (turn, step), cancel).map(|tool| {
+                let mode = self.prepare(host, (slot, call), ((turn, step), cancel)).map(|tool| {
                     let mode = tool.mode;
                     self.prepared.insert(slot, tool);
                     mode
@@ -94,7 +132,7 @@ impl Group {
                 }))
             }
             Effect::SettleTools { id, slots, .. } => Ok(Some(Pending::Settle(id, slots))),
-            _ => Err(Error::host("unsupported session effect")),
+            effect => self.requests.dispatch(host, effect.callback()?),
         }
     }
 
@@ -103,6 +141,7 @@ impl Group {
             .prepared
             .remove(&slot)
             .ok_or_else(|| Error::host("unknown tool slot"))?;
+        self.requests.calls.remove(&slot);
         let timer = deadline.map(|delay| Box::pin(tokio::time::sleep(delay)));
         self.running.insert(
             slot,

@@ -137,3 +137,91 @@ async fn parity() -> Test {
     compare_case("invalid", Some(json!({}))).await?;
     compare_case("failure", Some(json!({"city":"fail"}))).await
 }
+
+#[tokio::test]
+async fn callbacks_follow_the_shared_interceptor_and_broker_order() -> Test {
+    for case in ["allow", "deny", "replace"] {
+        callback_case(case).await?;
+    }
+    Ok(())
+}
+
+async fn callback_case(case: &'static str) -> Test {
+    use ai_agent_sdk::{StepAction, ToolDecision};
+    let (step, log) = std::sync::mpsc::channel::<String>();
+    let (body, before, broker, batch) = (step.clone(), step.clone(), step.clone(), step.clone());
+    let weather = tool(
+        "weather",
+        "Weather of a city",
+        json!({"type":"object"}),
+        move |args: WeatherArgs, _| {
+            assert_eq!(args.city, if case == "replace" { "Hanoi" } else { "Hue" });
+            assert!(body.send("execute".into()).is_ok());
+            async { Ok("21 C") }
+        },
+    );
+    let mut session = helper()
+        .tool(weather)
+        .build()?
+        .session()
+        .model_provider("mock", |request: ModelRequest| {
+            let chunks = if request.messages.iter().any(|m| m.role() == Role::Assistant) {
+                answer()
+            } else {
+                vec![
+                    Chunk::tool_call(0, "w1", "weather", json!({"city":"Hue"})),
+                    Chunk::Finish(Finish::ToolCalls),
+                ]
+            };
+            stream::iter(chunks.into_iter().map(Ok))
+        })
+        .before_step(move |_| {
+            assert!(step.send("beforeStep".into()).is_ok());
+            async { StepAction::Proceed }
+        })
+        .before_tool(move |call| {
+            assert!(before.send(format!("before {}", call.tool_name)).is_ok());
+            async move {
+                if case == "replace" {
+                    ToolDecision::Replace(json!({"city":"Hanoi"}))
+                } else {
+                    ToolDecision::Ask("location".into())
+                }
+            }
+        })
+        .approve(move |request| callback_approval(request, broker.clone(), case))
+        .after_tool_batch(move |calls| {
+            assert_eq!(calls.len(), 1);
+            assert!(batch.send("afterToolBatch".into()).is_ok());
+            async {}
+        })
+        .open()?;
+    let reply = session.run(QUESTION).await?;
+    let fixture: Value = serde_json::from_slice(include_bytes!("parity.json"))?;
+    let actual = json!({
+        "log":log.try_iter().collect::<Vec<_>>(), "text":reply.text, "steps":reply.steps, "toolCalls":reply.tool_calls,
+    });
+    assert_eq!(&actual, fixture.get(case).ok_or("missing case")?);
+    Ok(())
+}
+
+async fn callback_approval(
+    request: ai_agent_sdk::Approval,
+    broker: std::sync::mpsc::Sender<String>,
+    case: &str,
+) -> ai_agent_sdk::ApprovalAnswer {
+    use ai_agent_sdk::ApprovalAnswer;
+    assert_eq!(request.call.args, json!({"city":"Hue"}));
+    let reason = request.reason.unwrap_or_default();
+    assert!(
+        broker
+            .send(format!("request {} {reason}", request.call.tool_name))
+            .is_ok()
+    );
+    tokio::task::yield_now().await;
+    if case == "allow" {
+        ApprovalAnswer::Allow
+    } else {
+        ApprovalAnswer::Deny(reason)
+    }
+}

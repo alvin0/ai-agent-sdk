@@ -23,6 +23,8 @@ pub(super) struct Work {
 }
 
 pub(super) enum Pending {
+    Intercept(super::callbacks::Review),
+    Callback(std::pin::Pin<Box<dyn Future<Output = Completion> + Send>>),
     Read(EffectId, f64, Option<Instant>),
     Execute(EffectId, PreparedTool),
     Review(EffectId, retry::Review),
@@ -68,6 +70,8 @@ impl Work {
                     let read = (*id, *opened, *deadline);
                     self.read(read, host).await?
                 }
+                Pending::Callback(reply) => reply.as_mut().await,
+                Pending::Intercept(review) => self.tools.review(host, review).await,
                 Pending::Execute(id, tool) => Completion::executed(*id, tool.body.as_mut().await),
                 Pending::Review(id, review) => Completion::RetryDecision {
                     id: *id,

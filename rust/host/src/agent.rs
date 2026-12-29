@@ -1,4 +1,5 @@
 //! Builders capture resources. The core validates definitions and selects all work.
+mod callbacks;
 mod cancellation;
 pub(crate) mod clock;
 mod retry;
@@ -48,6 +49,7 @@ impl Agent {
             providers: HashMap::new(),
             owner: None,
             on_error: None,
+            handlers: callbacks::Handlers::default(),
             options: self.definition.session_options(),
             clock: Arc::new(clock::System::default()),
             random: Arc::new(clock::Entropy),
@@ -118,6 +120,7 @@ pub struct SessionBuilder {
     agent: Agent,
     providers: HashMap<String, Arc<dyn Model>>,
     on_error: Option<retry::Handler>,
+    handlers: callbacks::Handlers,
     options: agent::SessionOptions,
     clock: Arc<dyn Clock>,
     random: Arc<dyn Random>,
@@ -173,6 +176,7 @@ impl SessionBuilder {
             owner.check()?;
         }
         let mut settings = self.agent.definition.resolve_options(self.options)?;
+        settings.callbacks = self.handlers.profile();
         settings.on_request_error = self.on_error.is_some();
         let definition = Arc::new(settings);
         let model = definition.require_provider(self.providers.remove(&definition.provider))?;
@@ -188,6 +192,7 @@ impl SessionBuilder {
             random: self.random,
             model,
             on_error: self.on_error,
+            handlers: self.handlers,
             requests: RequestTemplate::new(definition)?,
         };
         Ok(Session { state, resources })
@@ -199,6 +204,7 @@ struct Resources {
     tools: Arc<Tools>,
     model: Arc<dyn Model>,
     on_error: Option<retry::Handler>,
+    handlers: callbacks::Handlers,
     requests: RequestTemplate,
     clock: Arc<dyn Clock>,
     random: Arc<dyn Random>,

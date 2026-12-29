@@ -1,6 +1,11 @@
 //! Typed resident session. The host performs each packet's effects, then returns receipts.
 //! Construction and transitions use the same functions as the wire carrier.
+mod callbacks;
 mod chunk;
+pub use callbacks::{
+    Approval, ApprovalAnswer, BatchItem, BeforeStep, Callback, Callbacks, Interception, StepAction, ToolDecision,
+    ToolReview,
+};
 mod definition;
 mod error;
 pub(crate) mod options;

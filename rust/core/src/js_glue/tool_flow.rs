@@ -2,7 +2,6 @@
 //! supplies its own context so nested and detached callbacks cannot cross runs.
 use super::{Js, JsResult, Type, callback::bind_shared};
 mod admission;
-mod approval;
 mod attachment;
 pub(super) use attachment::attach;
 mod authority;
@@ -69,7 +68,6 @@ fn live<J: Js>(js: J, key: &'static str) -> JsResult<J> {
 
 pub(super) mod batch;
 mod body;
-mod policy;
 mod prepare;
 mod reply;
 pub(super) use reply::{diagnostic, ending, fatal};
@@ -123,11 +121,6 @@ fn operations<J: Js>(js: J) -> JsResult<J> {
         ("programAdmission", js.entry("program-admission", admission::admit)?),
         ("authorityParse", js.entry("authority-parse", authority::parse)?),
         ("capture", js.entry("tool-capture", capture)?),
-        ("request", js.entry("tool-request", approval::request)?),
-        ("deny", js.entry("tool-deny", approval::deny)?),
-        ("perform", js.entry("tool-policy-wave", policy::perform)?),
-        ("permission", js.entry("tool-permission", approval::permission)?),
-        ("broker", js.entry("tool-broker", approval::receipt)?),
         (
             "bodyResult",
             js.entry("tool-body-result", |js, [json, timed, _]| {
@@ -178,10 +171,6 @@ fn matches<J: Js>(js: J, v: &J::Value, key: &str, s: &str) -> JsResult<J, bool> 
     Ok(js.equal(&js.get(v, key)?, &js.string(s)))
 }
 
-fn promise<J: Js>(js: J, value: J::Value) -> JsResult<J> {
-    js.call_static(&live(js, "Promise")?, "resolve", &[value])
-}
-
 fn at<J: Js>(js: J, array: &J::Value, key: &J::Value) -> JsResult<J> {
     let n = js
         .numeric(key)
@@ -195,9 +184,6 @@ fn optional<J: Js>(js: J, target: &J::Value, key: &str, value: J::Value) -> JsRe
         js.set(target, key, &value)?;
     }
     Ok(())
-}
-fn send<J: Js>(js: J, owner: &J::Value, value: J::Value) -> JsResult<J> {
-    js.call_static(&js.get_static(owner, "mailbox")?, "post", &[value])
 }
 fn capture<J: Js>(js: J, [source, _, _]: [J::Value; 3]) -> JsResult<J> {
     let row = js.record_static(&[("name", js.get_static(&source, "name")?)])?;

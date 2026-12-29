@@ -33,3 +33,21 @@ impl ApprovalRequest {
 fn present<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<Option<Value>, D::Error> {
     Value::deserialize(decoder).map(Some)
 }
+
+impl From<&crate::run_engine::agent::Approval> for ApprovalRequest {
+    fn from(value: &crate::run_engine::agent::Approval) -> Self {
+        let call = &value.call;
+        Self {
+            approval_request_id: value.id.clone(),
+            provider_call_id: call.context.call_id.clone(),
+            call_id: call.context.call_id.clone(),
+            tool_name: call.tool_name.clone(),
+            step: call.context.step,
+            turn: call.context.turn,
+            args: Some(call.args.clone()),
+            reason: value.reason.clone().map(Value::String),
+            run_id: None,
+            conversation_id: None,
+        }
+    }
+}
