@@ -16,7 +16,7 @@ use serde::Serialize;
 /// The answer to the host for a message that has arrived.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Accepted {
+pub(super) struct Accepted {
     receipt: OwnedReceipt,
     #[serde(skip_serializing_if = "Option::is_none")]
     timeline: Option<Box<serde_json::value::RawValue>>,
@@ -39,13 +39,27 @@ impl JsonTeamSessions {
             Address::Local(target) => target,
             Address::Linked(peer) => return owner.begin_linked((request, peer)),
         };
-        let sender = request.sender;
-        if request.delivery == Delivery::Wakeup && target != MemberId::LEAD {
-            return self.queue_host_wakeup((sender, target), request.message, &request.stamp);
+        let value = self.commit_message(
+            (request.sender, target),
+            (request.message, request.delivery),
+            &request.stamp,
+        )?;
+        Ok(encode(&value)?)
+    }
+
+    /// A wake targets a generation. A quiet message updates its journal directly.
+    pub(super) fn commit_message(
+        &mut self,
+        (sender, target): (Sender, MemberId),
+        (message, delivery): (Input, Delivery),
+        stamp: &Stamp,
+    ) -> Result<Accepted, ManagedFault> {
+        if delivery == Delivery::Wakeup && target != MemberId::LEAD {
+            return self.queue_host_wakeup((sender, target), message, stamp);
         }
-        let (receipt, wake_lead) =
-            self.0
-                .deliver_local_message((sender, target), (request.message, request.delivery), &request.stamp)?;
+        let (receipt, wake_lead) = self
+            .0
+            .deliver_local_message((sender, target), (message, delivery), stamp)?;
         self.accepted(receipt, wake_lead, Vec::new())
     }
 
@@ -54,15 +68,15 @@ impl JsonTeamSessions {
         receipt: OwnedReceipt,
         wake_lead: bool,
         ready: Vec<MemberId>,
-    ) -> Result<String, ManagedFault> {
+    ) -> Result<Accepted, ManagedFault> {
         let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        Ok(encode(&Accepted {
+        Ok(Accepted {
             receipt,
             timeline: owner.take_timeline()?,
             wake_lead,
             activations: std::mem::take(&mut self.0.activations),
             ready,
-        })?)
+        })
     }
 
     fn queue_host_wakeup(
@@ -70,7 +84,7 @@ impl JsonTeamSessions {
         participants: (Sender, MemberId),
         message: Input,
         stamp: &Stamp,
-    ) -> Result<String, ManagedFault> {
+    ) -> Result<Accepted, ManagedFault> {
         let (receipt, record) = self
             .0
             .accept_audited_input(participants, (message, Delivery::Wakeup), stamp)?;

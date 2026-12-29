@@ -19,7 +19,7 @@ type State = {
   closedSignal: AbortSignal
   effects: {
     dispatch(event: unknown): void
-    attach(entry: Admission): void
+    attach(entry: Admission, admission: Promise<void>): void
     timeline(events: Admission["timeline"]): void
     wake(row: Admission): void
     ensure(id: number, signal?: AbortSignal): Promise<{ worker: ManagedAgentWorker }>
@@ -34,7 +34,7 @@ type State = {
   surface: { markPending(name: string, until: Promise<void>): void }
 }
 
-function admit(state: State, request: ManagedAgentSpawnRequest, signal?: AbortSignal) {
+function admit(state: State, admission: Promise<void>, request: ManagedAgentSpawnRequest, signal?: AbortSignal) {
   const { terminal, effects } = state
   if (terminal?.rejection !== undefined) {
     const row = terminal.rejection
@@ -44,7 +44,7 @@ function admit(state: State, request: ManagedAgentSpawnRequest, signal?: AbortSi
   }
   state.closedSignal.throwIfAborted()
   const entry = state.team.spawnLocal(request, runStamp(), signal, state.hostSends, hasRun(state.lead))
-  effects.attach(entry)
+  effects.attach(entry, admission)
   effects.timeline(entry.timeline)
   effects.wake(entry)
   return entry
@@ -79,12 +79,23 @@ function mark(state: State, entry: Admission, release: boolean) {
   return undefined
 }
 
-export async function spawnWorker(state: State, request: ManagedAgentSpawnRequest, signal?: AbortSignal) {
-  const entry = admit(state, request, signal)
+async function publish(state: State, admission: Promise<void>,
+  request: ManagedAgentSpawnRequest, signal?: AbortSignal) {
+  const entry = admit(state, admission, request, signal)
   const { member, worker, launch, ready } = entry
   const setup = launch.setup ? state.effects.ensure(member, signal) : undefined
   for (const id of ready) state.effects.activate(id)
   const admitted = setup ? await join(state, member, setup, signal) : freezePacket(worker)
   if (launch.hold) await mark(state, entry, launch.hold.args[0])
   return admitted
+}
+
+export function spawnWorker(state: State, request: ManagedAgentSpawnRequest, signal?: AbortSignal) {
+  const admission = deferred<void>()
+  const response = publish(state, admission.promise, request, signal)
+  // Hand the caller its admission before the worker can enter SubagentStart.
+  // Immediate quiet mail and closeWorker both run in the spawn continuation.
+  const release = () => queueMicrotask(admission.resolve)
+  void response.then(release, release)
+  return response
 }

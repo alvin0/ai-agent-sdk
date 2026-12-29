@@ -178,7 +178,7 @@ impl<J: Js> Live<J> {
         }
         let input = js.record_static(&[("reason", self.arg(a, 1)), ("member", member)])?;
         let update = self.announce("wake", input)?;
-        self.wakes(&update)?;
+        self.method("effects", "wake", from_ref(&update))?;
         self.method("effects", "activateAll", &[js.get_static(&update, "ready")?])
     }
     pub(super) fn ticket(&self, a: &[J::Value]) -> JsResult<J> {

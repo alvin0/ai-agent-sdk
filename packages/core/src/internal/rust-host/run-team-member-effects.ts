@@ -1,4 +1,5 @@
 import { memberCallScope, workerAdmissionScope, workerCallScope } from "./run-team-scopes.ts"
+import { mailDriver } from "./run-team-mail.ts"
 import { deferred } from "./executor.ts"
 import { sessionBinding } from "./session-bindings.ts"
 import { messageOf } from "../../errors/thrown-value.ts"
@@ -19,19 +20,18 @@ type Entry = {
   response: ReturnType<typeof deferred<void>>
   timeoutMs: number | undefined
   prepared: Prepared | undefined
+  admission?: Promise<void>
   wake?: boolean | undefined
 }
 type Slot = Source & { worker: Worker; setup?: Promise<Prepared>; pending: Promise<void> }
-type Hooks = { lifecycleHooks?: object | object[] }
 type State = {
   labels: { setup: string; followup: string }
   terminal?: unknown
+  closing: Map<Id, unknown>
   holds: Map<Id, () => void>
   capabilities: Map<Id, Slot>
   memberEntries: Map<Id, Entry>
   team: { failStart(id: Id, generation: number, message: string): void; finishMail(replies: never[]): void }
-  options: Hooks & { workerSessionOptions?: Hooks }
-  binding: { hooks?: unknown }
   reportWake: unknown
   reportWorker: unknown
   hosted?: boolean
@@ -45,6 +45,7 @@ type Callbacks = {
   startMail(id: Id, signal: Scope): Promise<boolean>
   wakeLimit(): number | undefined
   beginWake(id: Id, signal: Scope): Effect
+  drainMail(name: string, started: Effect): Effect
   endWake(id: Id, signal: Scope, failed: boolean, answer: unknown): Effect
   endMember(id: Id): Effect
 }
@@ -54,37 +55,6 @@ function plan<T = { kind: "proceed" }>(worker: object) {
   const reply = sessionBinding<T & { kind: string } | { kind: "error"; message: string }>({ worker })
   if ("message" in reply) throw new Error(reply.message)
   return reply
-}
-
-function starts(options: Hooks | undefined) {
-  const hooks = options?.lifecycleHooks
-  if (hooks == null) return false
-  const sources = Array.isArray(hooks) ? hooks : [hooks]
-  return sources.some(source => "SessionStart" in source || "SubagentStart" in source)
-}
-
-const publicStartTurns = 14
-const publicSetupTurns = 6
-const modelSetupTurns = 36
-const wakeTurnsAfterBegin = 35
-const idleNotificationTurns = 16
-
-// These checkpoints preserve the promise order of the public and model
-// entry points. The start hook may issue a message during this handoff.
-function workerReady(state: State, active: Port, setup: Promise<Prepared>) {
-  const exposed = "launch" in active
-  const hooks = state.binding.hooks != null
-  if (!exposed && !hooks) return setup
-  const worker = hooks && state.options.workerSessionOptions
-  const start = hooks && (starts(state.options) || starts(worker || undefined))
-  if (exposed) return ready(setup, start ? publicStartTurns : publicSetupTurns)
-  return ready(setup, start ? 0 : modelSetupTurns)
-}
-
-async function ready(setup: Promise<Prepared>, turns: number) {
-  const worker = await setup
-  for (let i = 0; i < turns; i++) await Promise.resolve()
-  return worker
 }
 
 function reservations(state: State, effects: Callbacks) {
@@ -131,8 +101,10 @@ function reservations(state: State, effects: Callbacks) {
     } finally { scope.dispose() }
   }
   return { rearm, release, ensure,
-    attach: (entry: Port & { member: Id; worker: Worker; timeoutMs?: number }) =>
-      attach(entry.member, entry.worker, entry, entry.timeoutMs),
+    attach(entry: Port & { member: Id; worker: Worker; timeoutMs?: number }, admission: Promise<void>) {
+      attach(entry.member, entry.worker, entry, entry.timeoutMs)
+      memberEntries.get(entry.member)!.admission = admission
+    },
     admit: (worker: Worker & { member: Id }, port: Port) => attach(worker.member, worker, port, worker.timeoutMs) }
 }
 
@@ -152,9 +124,10 @@ function runner(state: State, effects: Callbacks, ensure: ReturnType<typeof rese
     if (request.action.send) return send(request, worker, signal)
     return drive(request, worker, signal)
   }
-  async function start(request: Request, parent: Scope, timeout: number | undefined) {
-    const worker = await workerReady(state, request.port, ensure(request.id))
-    if (parent.aborted) return
+  async function start(request: Request, parent: Scope, timeout: number | undefined, admission?: Promise<void>) {
+    const worker = await ensure(request.id)
+    if (admission) await admission
+    if (parent.aborted || state.closing.has(request.id)) return
     const scope = workerCallScope(parent, timeout)
     try { return await run(request, worker, scope.signal) }
     finally { scope.dispose() }
@@ -162,13 +135,14 @@ function runner(state: State, effects: Callbacks, ensure: ReturnType<typeof rese
   return async (request: Request, entry: Entry, signal: Scope, timeout: number | undefined) => {
     const { action, id } = request
     if (action.wake) {
-      await effects.beginWake(id, signal)
-      // Accept messages queued immediately behind a wake before the first request.
-      for (let i = 0; i < wakeTurnsAfterBegin; i++) await undefined
+      const name = state.capabilities.get(id)!.worker.name
+      await effects.drainMail(name, effects.beginWake(id, signal))
     }
     let answer: unknown
     try {
-      answer = action.setup ? await start(request, signal, timeout) : await run(request, entry.prepared!, signal)
+      answer = action.setup
+        ? await start(request, signal, timeout, entry.admission)
+        : await run(request, entry.prepared!, signal)
     } catch (error) {
       if (!action.wake) throw error
       await effects.endWake(id, signal, true, error)
@@ -192,9 +166,31 @@ function fail(state: State, id: Id, entry: Entry, error: unknown) {
   entry.response.reject(error)
 }
 
-async function afterIdle(state: State) {
-  // Allow an idle notification to enqueue the next piece of work.
-  for (let i = 0; i < idleNotificationTurns; i++) await undefined
+type Waiters = Map<string, Set<Promise<void>>>
+const observers = new WeakMap<object, Waiters>()
+
+export function idleWait(state: object, wait: (name: string, signal?: Scope) => Promise<void>) {
+  const members: Waiters = new Map()
+  observers.set(state, members)
+  return (name: string, signal?: Scope) => {
+    const called = wait(name, signal)
+    const pending = members.get(name) ?? new Set<Promise<void>>()
+    members.set(name, pending)
+    pending.add(called)
+    const clear = () => {
+      pending.delete(called)
+      if (pending.size === 0) members.delete(name)
+    }
+    void called.then(clear, clear)
+    return called
+  }
+}
+
+// Observers of this generation get the idle notification before its settlement mail.
+async function afterIdle(state: State, id: Id) {
+  const worker = state.capabilities.get(id)?.worker
+  const pending = worker && observers.get(state)?.get(worker.name)
+  if (pending) await Promise.allSettled(pending)
   if (state.terminal === undefined) state.team.finishMail([])
 }
 
@@ -216,7 +212,7 @@ function launches(state: State, effects: Callbacks, setup: ReturnType<typeof res
       scope = memberCallScope(cancellation, action.setup ? undefined : timeout)
       await execute({ id, port, action }, entry, scope.signal, timeout)
       response.resolve()
-      if (action.wake) await afterIdle(state)
+      if (action.wake) await afterIdle(state, id)
     } catch (error) { fail(state, id, entry, error) }
     finally {
       scope?.dispose()
@@ -263,7 +259,9 @@ function cancellations(state: State, effects: Callbacks) {
   return { cancel, dispose }
 }
 
-export function workerDrives(state: State, effects: Callbacks) {
+export function workerDrives(state: State & Parameters<typeof mailDriver>[0],
+  host: Omit<Callbacks, "startMail" | "drainMail">) {
+  const effects = { ...host, ...mailDriver(state) }
   const setup = reservations(state, effects)
   return { ...effects, ...setup, ...launches(state, effects, setup), ...cancellations(state, effects) }
 }

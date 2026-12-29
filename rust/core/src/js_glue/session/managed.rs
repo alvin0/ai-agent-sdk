@@ -7,7 +7,6 @@ mod close;
 mod configuration;
 mod control;
 mod lifetime;
-mod mail;
 mod members;
 pub(super) mod peers;
 mod progress;

@@ -20,7 +20,6 @@ pub(super) fn dispatch(op: &str, f: &Value) -> Result<Value, Fault> {
         }
         "teamPortFacadeWake" => decision::member_wake(decode(f)?),
         "teamPortFacadeTicket" => decision::host_wait(decode(f)?),
-        "teamPortFacadeDelivery" => decision::delivery_lease(decode(f)?),
         "teamPortFacadeReply" => decision::publish_delivery(decode(f)?),
         "teamPortFacadeClose" => match decode::<[bool; 2]>(f)? {
             [_, true] => "retired",

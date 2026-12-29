@@ -6,6 +6,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Operation {
+    Delivery {
+        source: Source,
+        terminal: bool,
+        aborted: bool,
+    },
     SetupFailure {
         aborted: bool,
         attached: bool,
@@ -46,6 +51,9 @@ pub(crate) enum Operation {
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub(crate) enum Action {
+    Discard,
+    Deliver,
+    Cancelled,
     CancelSetup,
     Closed,
     Store,
@@ -66,6 +74,11 @@ impl Operation {
     /// Decide which callback may run or which competing receipt to publish.
     pub(crate) fn resolve(self) -> Action {
         match self {
+            Self::Delivery {
+                source,
+                terminal,
+                aborted,
+            } => source.receipt(terminal, aborted),
             Self::SetupFailure {
                 aborted: true,
                 attached: true,
@@ -130,6 +143,28 @@ fn select(available: Vec<bool>, timing: Option<f64>) -> Action {
         .filter(|_| !indices.is_empty())
         .map(|ms| (ms + 0.5).floor().max(1.0));
     Action::Select { indices, delay }
+}
+
+/// A sender can be satisfying a setup dependency or sending directly.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Source {
+    Mail,
+    Setup,
+    Start,
+}
+
+impl Source {
+    fn receipt(self, terminal: bool, aborted: bool) -> Action {
+        match self {
+            Self::Mail if crate::run_engine::team_decisions::delivery_lease([aborted]) == "discard" => Action::Discard,
+            Self::Mail => Action::Deliver,
+            _ if terminal => Action::Discard,
+            // The worker itself reports an interrupted run, once.
+            Self::Start if aborted => Action::Cancelled,
+            _ => Action::Deliver,
+        }
+    }
 }
 
 #[cfg(test)]

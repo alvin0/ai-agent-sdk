@@ -109,7 +109,7 @@ impl<J: Js> Live<J> {
             ("progress", self.field("progress", "perform")?),
             ("wakeRun", js.get_static(&bound, "wakeRun")?),
             ("wakeLead", wake),
-            ("mail", self.bind(&[], |s, a| s.wakes(&s.arg(a, 0)))?),
+            ("mail", self.field("effects", "wake")?),
             ("join", js.get_static(&bound, "join")?),
             ("wait", js.get_static(&bound, "wait")?),
             ("publish", js.get_static(&bound, "publish")?),
@@ -243,12 +243,7 @@ impl<J: Js> Live<J> {
                 Err(js.throw(js.new_instance("Error", &[js.string(&text)])?))
             })?;
             let req = js.record_static(&[("target", self.arg(a, 1)), ("message", self.arg(a, 2))])?;
-            let wait = self.field("waits", "waitForLocalEffect")?;
-            let start = || self.control(&[id, self.get("mail")?, req.clone(), signal, wait]);
-            if self.sends_through_host()? {
-                return self.keep_send(&req, start);
-            }
-            start()
+            self.host("collaboration", &[self.state.clone(), id, req, signal])
         })
     }
     fn control(&self, a: &[J::Value]) -> JsResult<J> {

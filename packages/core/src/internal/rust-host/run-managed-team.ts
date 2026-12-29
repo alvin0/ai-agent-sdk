@@ -1,7 +1,8 @@
 import { awaitProviderEffect } from "./http-effects.ts"
 import { trackHost } from "./host-executor.ts"
 import { captureManaged, openManaged } from "./run-team-admission.ts"
-import { stageStart, sendMail, beginHostWait } from "./run-team-ports.ts"
+import { collaboration } from "./run-team-mail.ts"
+import { beginHostWait } from "./run-team-ports.ts"
 import { membersView, messagesView, workersView, terminalView, timelineView,
   workerResult } from "./run-team-views.ts"
 import { queueBindings } from "./run-team-setup-batch.ts"
@@ -29,7 +30,7 @@ import { callerMemory } from "./run-engine-memory.ts"
 import { sessionHooks, attachTeamSession, cancelOwnedSession, hasRun, exposeTeamSessionOptions,
 } from "./run-engine-session.ts"
 import { driveManagedMember } from "./drive-managed-member.ts"
-import { workerDrives } from "./run-team-member-effects.ts"
+import { idleWait, workerDrives } from "./run-team-member-effects.ts"
 import { receiverHandles } from "./run-team-receiver.ts"
 import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
 import { spawnWorker } from "./run-team-spawn.ts"
@@ -65,7 +66,9 @@ export function callbackHost() {
     bindCallbacks(group: Record<string, Function>, state: object) {
       let entries = fields.get(group)
       if (!entries) { entries = Object.entries(group); fields.set(group, entries) }
-      return Object.fromEntries(entries.map(([key, fn]) => [key, Reflect.apply(bind, fn, [undefined, state])]))
+      const methods = Object.fromEntries(entries.map(([key, fn]) => [key, Reflect.apply(bind, fn, [undefined, state])]))
+      if (group === callbacks.teamMethods) methods.whenIdle = idleWait(state, methods.whenIdle)
+      return methods
     },
   }
 }
@@ -81,7 +84,7 @@ function capabilities() {
     teamSessionPorts, systemRandomId, linkedTeamEffects, attachTeamSession, workerLimits, runTraceId,
     controlGrants, attached, leadSynthesis, teamBoard, sessionHooks, exposeTeamSessionOptions,
     ...workerSetupHost(), workerCallScope, controlScope,
-    endLifecycleEffect, sendMail, stageStart, beginHostWait, messageOf, trackHost, cancelOwnedSession, hasRun,
+    endLifecycleEffect, collaboration, beginHostWait, messageOf, trackHost, cancelOwnedSession, hasRun,
     ignore() {},
   }
 }
