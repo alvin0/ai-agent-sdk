@@ -9,6 +9,7 @@ function routeKey(route: string & { isWellFormed?(): boolean }): string {
 }
 
 interface Slots {
+  opaque: Map<unknown, string> | undefined
   registrations: Map<number, RuntimeAdapterRegistration>
   topology: { get(name: string): number }
 }
@@ -19,11 +20,40 @@ export interface RouteStore extends RegistryAdapterStore {
 }
 
 export function RouteStore(runtime: ReturnType<typeof requireRustRuntime>, retry?: RouteStore["retry"]): RouteStore {
-  return runtime.coreJsGlue("hostHelpers", ["routeStore", [runtime, retry], {
+  const created = runtime.coreJsGlue("hostHelpers", ["routeStore", [runtime, retry], {
     routeKey, contains: (rows: RuntimeAdapterRegistration[], key: unknown) => rows.some(row => row.provider.id === key),
-    /** Rust gives the slot of a name. The map holds the registration of that slot. */
-    find(this: Slots, route: string) { return this.registrations.get(this.topology.get(routeKey(route))) },
-  }]) as RouteStore
+  }]) as RouteStore & { routes: Slots }
+  const slots = created.routes
+  function slot(route: string) {
+    const key = typeof route === "string" ? routeKey(route) : slots.opaque?.get(route)
+    return key === undefined ? undefined : slots.topology.get(key)
+  }
+  return Object.assign(created, {
+    get(route: string) {
+      const id = slot(route)
+      return id === undefined ? undefined : slots.registrations.get(id)
+    },
+    has(route: string) {
+      const id = slot(route)
+      return id !== undefined && slots.registrations.has(id)
+    },
+  })
+}
+
+interface RouteState { adapters: RegistryAdapterStore }
+
+export function findRoute(provider: string, state: unknown) {
+  return (state as RouteState).adapters.get(provider)
+}
+
+export function hasRoute(provider: string, state: unknown) {
+  return (state as RouteState).adapters.has(provider)
+}
+
+export function requireRoute(provider: string, state: unknown): RuntimeAdapterRegistration {
+  const registration = findRoute(provider, state)
+  if (registration !== undefined) return registration
+  return requireRustRuntime().coreJsGlue("registryRoutes", ["missing", state, provider]) as never
 }
 
 export function createNamedRegistryAdapterStore(): RouteStore {

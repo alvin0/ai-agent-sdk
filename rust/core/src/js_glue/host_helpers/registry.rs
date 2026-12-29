@@ -64,26 +64,16 @@ pub(super) fn validate_adapter<J: Js>(js: J, hooks: &J::Value, provider: J::Valu
     Ok(js.undefined())
 }
 
-/// Provider family, plugin id and a retryability check for a registration's failures.
-pub(super) fn evidence<J: Js>(js: J, registration: J::Value) -> JsResult<J> {
-    let evidence = js.object()?;
-    for (field, key) in [("family", "providerFamily"), ("pluginId", "providerPluginId")] {
-        if !js.is_undefined(&js.opt_get(&registration, field)?) {
-            js.set(&evidence, key, &js.get(&registration, field)?)?;
-        }
-    }
-    if !js.is_undefined(&registration) {
-        let retryable = bind_callback(js, &registration, move |[registration, code, _]| {
-            let policy = js.get_static(&registration, "retryPolicy")?;
-            if js.equal(&js.get_static(&policy, "mode")?, &js.string("always")) {
-                return Ok(js.boolean(true));
-            }
-            let codes = js.get_static(&js.get_static(&registration, "retryPolicy")?, "retryableCodes")?;
-            js.call_static(&codes, "includes", &[code])
-        })?;
-        js.set_static(&evidence, "isRetryable", &retryable)?;
-    }
-    Ok(evidence)
+/// Capture the retry policy only at failure, while the captured registration is still bound.
+pub(super) fn retry<J: Js>(js: J, registration: J::Value, code: J::Value) -> JsResult<J> {
+    let policy = || js.get_static(&registration, "retryPolicy");
+    let mode = js.text(&js.get_static(&policy()?, "mode")?);
+    let result = crate::run_engine::host_plan::binding::registration_retry(mode.as_deref(), || {
+        let codes = js.get_static(&policy()?, "retryableCodes")?;
+        js.call_static(&codes, "includes", &[code])
+            .map(|listed| js.truthy(&listed))
+    })?;
+    Ok(js.boolean(result))
 }
 
 pub(super) fn positive<J: Js>(js: J, hooks: &J::Value, value: J::Value, label: J::Value) -> JsResult<J> {

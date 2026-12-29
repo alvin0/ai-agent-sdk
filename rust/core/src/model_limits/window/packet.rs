@@ -124,6 +124,8 @@ fn valid_context(ctx: &Context) -> bool {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Options {
     max_bytes: usize,
+    #[serde(default)]
+    defaults: serde_json::Map<String, Value>,
 }
 
 #[derive(Deserialize)]
@@ -141,7 +143,14 @@ fn normalize(input: &str) -> Option<String> {
     // Preserve own key order even when a caller has edited the metadata.
     let (provider, id, raw, options): (&str, &str, &serde_json::value::RawValue, Options) =
         serde_json::from_str(input).ok()?;
-    let info: Info<'_> = serde_json::from_str(raw.get()).ok()?;
+    if !options.defaults.is_empty() {
+        return None;
+    }
+    normalized(provider, id, raw.get(), options.max_bytes)
+}
+
+fn normalized(provider: &str, id: &str, raw: &str, max_bytes: usize) -> Option<String> {
+    let info: Info<'_> = serde_json::from_str(raw).ok()?;
     if provider != info.provider
         || id != info.id
         || info.name.is_empty()
@@ -161,14 +170,14 @@ fn normalize(input: &str) -> Option<String> {
         let message = format!("route \"{provider}\" resolved model \"{id}\" with {reason}");
         return Some(json!({"raise":"ModelError","args":[message,"INVALID_MODEL_INFO"]}).to_string());
     }
-    let prefix = raw.get().strip_suffix('}')?;
+    let prefix = raw.strip_suffix('}')?;
     let context = if window.is_some() {
         ""
     } else {
         r#","context":{"contextWindow":200000}"#
     };
     let out = format!(r#"{prefix}{context},"inputModalities":["text","image","document"]}}"#);
-    (out.len() <= options.max_bytes).then(|| format!("[{out},true]"))
+    (out.len() <= max_bytes).then(|| format!("[{out},true]"))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -181,11 +190,16 @@ struct Config<'a> {
 }
 
 fn call(input: &str) -> Option<String> {
-    let (mut config, info, defaults): (Config<'_>, Value, Value) = serde_json::from_str(input).ok()?;
+    let (config, info, defaults): (Config<'_>, Value, Value) = serde_json::from_str(input).ok()?;
+    let config = apply_defaults(config, &info, &defaults)?;
+    Some(json!([{"config":config},false,[["context",1,"context"],["inputModalities",1,"inputModalities"]]]).to_string())
+}
+
+fn apply_defaults<'a>(mut config: Config<'a>, info: &Value, defaults: &Value) -> Option<Config<'a>> {
     if config.max_tokens.is_some() || !info.get("inputModalities")?.is_array() || !defaults.is_object() {
         return None;
     }
-    let context: Context = serde_json::from_value(info.get("context")?.clone()).ok()?;
+    let context = Context::deserialize(info.get("context")?).ok()?;
     if !valid_context(&context) {
         return None;
     }
@@ -199,9 +213,10 @@ fn call(input: &str) -> Option<String> {
             config.max_tokens = Some(n);
         }
     }
-    Some(json!([{"config":config},false,[["context",1,"context"],["inputModalities",1,"inputModalities"]]]).to_string())
+    Some(config)
 }
 
+/// Resolve a catalog or call packet, returning an empty result for a live host projection.
 #[must_use]
 pub fn packet(operation: &str, input: &str) -> String {
     match operation {
@@ -229,22 +244,15 @@ fn dispatch(input: &str) -> Option<String> {
     if !defaults.as_object()?.is_empty() || options.get("provider")? != provider || options.get("model")? != model {
         return None;
     }
-    let meta = format!(
-        r#"[{},{},{},{{"maxBytes":{limit}}}]"#,
-        json!(provider),
-        json!(model),
-        info.get()
-    );
-    let result = normalize(&meta)?;
+    let result = normalized(provider, model, info.get(), limit)?;
     let normalized: Value = serde_json::from_str(&result).ok()?;
     let info = normalized.get(0)?;
-    let packet = call(&json!([options, info, defaults]).to_string())?;
-    let reply: Value = serde_json::from_str(&packet).ok()?;
-    let config = reply.get(0)?.get("config")?;
+    let config = Config::deserialize(&options).ok()?;
+    let config = serde_json::to_value(apply_defaults(config, info, &defaults)?).ok()?;
     let replay = slots.is_none_or(|states| states.contains(&true));
     Some(
         json!({
-            "config":config, "merge":config != &options, "model":info,
+            "config":config, "merge":config != options, "model":info,
             "projection":{"input":false, "tools":false, "replay":replay}
         })
         .to_string(),

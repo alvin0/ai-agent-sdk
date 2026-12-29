@@ -280,6 +280,7 @@ pub(super) fn adapter(module: &mut Module) {
         ],
         "./model-info.ts",
     );
+    link(module, false, &[Value("prepareAdapter")], "../internal/rust-host/run-adapter-call.ts");
     module.item::<PreparedCall>();
     let method = |name, params, result, body| Method {
         name,
@@ -340,7 +341,7 @@ pub(super) fn adapter(module: &mut Module) {
                 "prepareCall",
                 vec![provider(), model(), signal("signal"), context()],
                 promise("PreparedAdapterCall"),
-                bind("prepare", &["provider", "model", "signal", "context"]),
+                MethodBody::ForwardSelf("prepareAdapter"),
             ),
             method(
                 "stream",

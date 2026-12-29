@@ -6,14 +6,14 @@ import type { AdapterRegistrationHandle, ModelProviderPlugin, PluginRegistration
 import { deepFreeze, SDK_VERSION } from '../primitives/index.ts'
 import { callRustHost } from '../internal/rust-host/callback.ts'
 import { requireRustRuntime } from '../internal/rust-runtime/index.ts'
-import { createModelCallHandle } from './model-call-handle.ts'
+import { prepareRegisteredModel, resolveRegisteredModel, streamRegisteredModel } from '../internal/rust-host/run-registry-dispatch.ts'
 import { bindRunEngineRegistry, registerRunAdapter } from '../internal/rust-host/run-engine-registry.ts'
 import * as metadata from './model-metadata.ts'
-import { prepareRegistryCall, type PreparedCall } from './registry-call.ts'
+import type { PreparedCall } from './registry-call.ts'
 import { adapterHooks } from './model-stream.ts'
 import { createRegistryStream } from './registry-dispatch.ts'
 import { RegistryRoutes } from './registry-routes.ts'
-import { positiveSafeInteger, registrationEvidence, validateRuntimeDefaults } from './registry-support.ts'
+import { positiveSafeInteger, validateRuntimeDefaults } from './registry-support.ts'
 export type { PreparedCall } from './registry-call.ts'
 export type { AdapterRegistrationHandle, StreamMiddleware } from '../plugin/provider-plugin.ts'
 /**
@@ -38,7 +38,7 @@ export interface ModelRegistryOptions {
    */
   readonly defaults?: RuntimeDefaults;
 }
-const hooks = { ...metadata, RegistryRoutes, callRustHost, deepFreeze, SDK_VERSION, createModelCallHandle, prepareRegistryCall, adapterHooks, createRegistryStream, positiveSafeInteger, registrationEvidence, validateRuntimeDefaults }
+const hooks = { ...metadata, RegistryRoutes, callRustHost, deepFreeze, SDK_VERSION, adapterHooks, createRegistryStream, positiveSafeInteger, validateRuntimeDefaults }
 /**
  * Routes model calls to registered adapters.
  *
@@ -118,8 +118,7 @@ export class ModelRegistry {
    * @returns validated, detached metadata.
    */
   resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<ResolvedModelInfo> {
-    const state = this.state
-    return requireRustRuntime().coreJsGlue('modelRegistry', ['resolveModelInfo', state, [provider, model, signal]]) as Promise<ResolvedModelInfo>
+    return resolveRegisteredModel(provider, model, signal, this.state)
   }
   /** The retry policy captured for one route. */
   retryPolicy(provider: string): ResolvedRetryPolicy {
@@ -134,8 +133,7 @@ export class ModelRegistry {
    * @returns the prepared config and its registration-bound stream entry point.
    */
   prepareCall(config: CallConfig, signal?: AbortSignal, invocationContext?: ModelInvocationContext): Promise<PreparedCall> {
-    const state = this.state
-    return requireRustRuntime().coreJsGlue('modelRegistry', ['prepareCall', state, [config, signal, invocationContext]]) as Promise<PreparedCall>
+    return prepareRegisteredModel(config, signal, invocationContext, this.state)
   }
   /**
    * Stream one model call as raw chunks.
@@ -148,7 +146,6 @@ export class ModelRegistry {
    * @returns the chunk stream, wrapped by any installed middleware.
    */
   stream(options: GenerateOptions, context?: ModelInvocationContext): ModelCallHandle {
-    const state = this.state
-    return requireRustRuntime().coreJsGlue('modelRegistry', ['stream', state, [options, context]]) as ModelCallHandle
+    return streamRegisteredModel(options, context, this.state)
   }
 }

@@ -54,3 +54,8 @@ pub fn check_model(
         || image.is_some_and(unknown)
         || document.is_some_and(unknown)
 }
+
+/// An unconditional policy does not inspect the failure code list.
+pub fn registration_retry<E>(mode: Option<&str>, listed: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
+    Ok(mode == Some("always") || listed()?)
+}

@@ -20,12 +20,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
                 catalog(js, &scope, &adapter, (provider, &options)).await
             })
         }
-        "prepare" => {
-            let args = args.clone();
-            promise::promise(js, |scope| async move {
-                prepare(js, &scope, &args, (&adapter, provider)).await
-            })
-        }
         _ => Err(js.error("TypeError", "Unknown adapter default operation")),
     }
 }
@@ -70,34 +64,4 @@ async fn catalog<J: Js>(
             ("observedAt", timestamp),
         ])?,
     )
-}
-
-async fn prepare<J: Js>(
-    js: J,
-    scope: &promise::Scope<J>,
-    args: &J::Value,
-    (adapter, provider): (&J::Value, J::Value),
-) -> JsResult<J> {
-    let model = js.get(args, "3")?;
-    let signal = js.get(args, "4")?;
-    let context = js.get(args, "5")?;
-    let resolve = "resolveModel";
-    let model = callback::call_value(js, scope, resolve, || {
-        js.call_static(adapter, resolve, &[provider, model, signal])
-    })
-    .await?;
-    let result = js.record(&[("model", model.clone())])?;
-    let state = js.record(&[("adapter", adapter.clone()), ("context", context)])?;
-    let method = "stream";
-    let dispatch = callback::bind_callback(js, &state, move |[state, input, invocation]| {
-        let adapter = js.get_static(&state, "adapter")?;
-        let context = if js.is_undefined(&invocation) {
-            js.get_static(&state, "context")?
-        } else {
-            invocation
-        };
-        js.call_static(&adapter, method, &[input, context])
-    })?;
-    js.define(&result, method, &dispatch)?;
-    Ok(result)
 }

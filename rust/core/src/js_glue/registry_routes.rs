@@ -12,9 +12,7 @@ pub(super) fn invoke<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("install") => routes.install(first, second()?),
         Some("onAdaptersUpdated") => routes.subscribe(first),
         Some("listProviders") => routes.providers(),
-        Some("registration") => routes.registration(first),
-        Some("has") => routes.store("has", &[first]),
-        Some("find") => routes.store("get", &[first]),
+        Some("missing") => routes.missing(first),
         _ => Err(js.error("TypeError", "Unknown registry routes operation")),
     }
 }
@@ -196,18 +194,14 @@ impl<J: Js> Routes<J> {
         js.call_static(&values, "map", &[copy])
     }
 
-    fn registration(&self, provider: J::Value) -> JsResult<J> {
+    fn missing(&self, provider: J::Value) -> JsResult<J> {
         let js = self.js;
-        let row = self.store("get", std::slice::from_ref(&provider))?;
-        if js.is_undefined(&row) {
-            let message = js.call_static(
-                &js.string("no adapter registered for provider route \""),
-                "concat",
-                &[provider, js.string("\"")],
-            )?;
-            return Err(self.error(message, "NO_ADAPTER")?);
-        }
-        Ok(row)
+        let message = js.call_static(
+            &js.string("no adapter registered for provider route \""),
+            "concat",
+            &[provider, js.string("\"")],
+        )?;
+        Err(self.error(message, "NO_ADAPTER")?)
     }
 }
 

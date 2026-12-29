@@ -413,6 +413,12 @@ pub(in crate::facades) fn emit_runtime_registry_plugin(module: &mut Module) {
 pub(in crate::facades) fn emit_runtime_registry_routes(module: &mut Module) {
     use core_composition_shapes::{Call, Class, Initializer, Method, MethodCall, StatePacket};
     link(module, false, &[Val("routeState"),Val("registerRoutes")], "../internal/rust-host/route-admission.ts");
+    link(
+        module,
+        false,
+        &[Val("requireRoute"), Val("findRoute"), Val("hasRoute")],
+        "../internal/rust-host/registry-route-store.ts",
+    );
     link(module, false, &[Val("ModelAdapter")], "../contract/adapter.ts");
     link(module, false, &[Ty("ProviderInfo")], "../contract/model-info.ts");
     link(
@@ -474,15 +480,19 @@ pub(in crate::facades) fn emit_runtime_registry_routes(module: &mut Module) {
         name,
         comments,
         signature: Signature::new(params, result),
-        call: if name == "registerAdapter" {
-            MethodCall::Operation(Call::Configure("registerRoutes", "this.state"))
-        } else { MethodCall::State {
-            field: "state",
-            loader: "requireRustRuntime",
-            family: "registryRoutes",
-            operation: name,
-            packing: StatePacket::Direct(2),
-        } },
+        call: match name {
+            "registerAdapter" => MethodCall::Operation(Call::Configure("registerRoutes", "this.state")),
+            "registration" => MethodCall::Operation(Call::Configure("requireRoute", "this.state")),
+            "find" => MethodCall::Operation(Call::Configure("findRoute", "this.state")),
+            "has" => MethodCall::Operation(Call::Configure("hasRoute", "this.state")),
+            _ => MethodCall::State {
+                field: "state",
+                loader: "requireRustRuntime",
+                family: "registryRoutes",
+                operation: name,
+                packing: StatePacket::Direct(2),
+            },
+        },
         getter: false,
         returns: true,
     };
@@ -670,7 +680,12 @@ pub(in crate::facades) fn emit_runtime_registry(module: &mut Module) {
         &[Val("requireRustRuntime")],
         "../internal/rust-runtime/index.ts",
     );
-    link(module, false, &[Val("createModelCallHandle")], "./model-call-handle.ts");
+    link(
+        module,
+        false,
+        &[Val("prepareRegisteredModel"), Val("resolveRegisteredModel"), Val("streamRegisteredModel")],
+        "../internal/rust-host/run-registry-dispatch.ts",
+    );
     link(
         module,
         false,
@@ -681,7 +696,7 @@ pub(in crate::facades) fn emit_runtime_registry(module: &mut Module) {
     link(
         module,
         false,
-        &[Val("prepareRegistryCall"), Ty("PreparedCall")],
+        &[Ty("PreparedCall")],
         "./registry-call.ts",
     );
     link(module, false, &[Val("adapterHooks")], "./model-stream.ts");
@@ -692,7 +707,6 @@ pub(in crate::facades) fn emit_runtime_registry(module: &mut Module) {
         false,
         &[
             Val("positiveSafeInteger"),
-            Val("registrationEvidence"),
             Val("validateRuntimeDefaults"),
         ],
         "./registry-support.ts",
@@ -761,12 +775,9 @@ pub(in crate::facades) fn emit_runtime_registry(module: &mut Module) {
             core_composition_shapes::HostHook::Link(Hook::Value("callRustHost")),
             core_composition_shapes::HostHook::Link(Hook::Value("deepFreeze")),
             core_composition_shapes::HostHook::Link(Hook::Value("SDK_VERSION")),
-            core_composition_shapes::HostHook::Link(Hook::Value("createModelCallHandle")),
-            core_composition_shapes::HostHook::Link(Hook::Value("prepareRegistryCall")),
             core_composition_shapes::HostHook::Link(Hook::Value("adapterHooks")),
             core_composition_shapes::HostHook::Link(Hook::Value("createRegistryStream")),
             core_composition_shapes::HostHook::Link(Hook::Value("positiveSafeInteger")),
-            core_composition_shapes::HostHook::Link(Hook::Value("registrationEvidence")),
             core_composition_shapes::HostHook::Link(Hook::Value("validateRuntimeDefaults")),
         ],
     );
@@ -927,13 +938,7 @@ pub(in crate::facades) fn emit_runtime_registry(module: &mut Module) {
                         ],
                         applied("Promise", vec![named("ResolvedModelInfo")]),
                     ),
-                    call: MethodCall::State {
-                        field: "state",
-                        loader: "requireRustRuntime",
-                        family: "modelRegistry",
-                        operation: "resolveModelInfo",
-                        packing: core_composition_shapes::StatePacket::Array,
-                    },
+                    call: MethodCall::Operation(Call::Configure("resolveRegisteredModel", "this.state")),
                     comments: &["Resolve validated metadata for one exact model."],
                     getter: false,
                     returns: true,
@@ -965,13 +970,7 @@ pub(in crate::facades) fn emit_runtime_registry(module: &mut Module) {
                         ],
                         applied("Promise", vec![named("PreparedCall")]),
                     ),
-                    call: MethodCall::State {
-                        field: "state",
-                        loader: "requireRustRuntime",
-                        family: "modelRegistry",
-                        operation: "prepareCall",
-                        packing: core_composition_shapes::StatePacket::Array,
-                    },
+                    call: MethodCall::Operation(Call::Configure("prepareRegisteredModel", "this.state")),
                     comments: &["Capture an adapter registration and configuration for one dispatch."],
                     getter: false,
                     returns: true,
@@ -985,13 +984,7 @@ pub(in crate::facades) fn emit_runtime_registry(module: &mut Module) {
                         ],
                         named("ModelCallHandle"),
                     ),
-                    call: MethodCall::State {
-                        field: "state",
-                        loader: "requireRustRuntime",
-                        family: "modelRegistry",
-                        operation: "stream",
-                        packing: core_composition_shapes::StatePacket::Array,
-                    },
+                    call: MethodCall::Operation(Call::Configure("streamRegisteredModel", "this.state")),
                     comments: &["Stream a model call through the current adapter and middleware chain."],
                     getter: false,
                     returns: true,

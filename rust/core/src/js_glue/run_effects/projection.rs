@@ -48,7 +48,6 @@ pub(super) fn registry<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     ])?;
     let ports = js.record_static(&[
         ("state", state.clone()),
-        ("routes", js.get_static(&store, "routes")?),
         ("store", store),
         ("middleware", middleware),
         ("dispatch", read("dispatch")?),
@@ -99,12 +98,12 @@ fn lookup<J: Js>(js: J, [ports, provider, class]: [J::Value; 3], transport: bool
     if js.nullish(&ports) {
         return Ok(none);
     }
-    let [dispatch, middleware, routes] = js.read_slots(&ports, ["dispatch", "middleware", "routes"])?;
+    let [dispatch, middleware, routes] = js.read_slots(&ports, ["dispatch", "middleware", "store"])?;
     if !js.truthy(&dispatch) || js.numeric(&js.get_static(&middleware, "length")?) != Some(0.0) {
         return Ok(none);
     }
     // run-engine-registry.ts:55
-    let registration = crate::js_glue::host_helpers::routes::registered(js, &routes, &provider)?;
+    let registration = js.call_static(&routes, "get", &[provider])?;
     if !js.truthy(&registration) || !js.is_undefined(&js.get_static(&registration, "pluginId")?) {
         return Ok(none);
     }

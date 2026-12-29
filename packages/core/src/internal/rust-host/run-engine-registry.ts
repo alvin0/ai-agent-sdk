@@ -78,11 +78,14 @@ export function transportRegistration(registry: ModelRegistry, provider: string)
   return ports?.transport(ports, provider)
 }
 
-interface RegistryState extends Pick<AdapterStreamInput, "maxCatalogBytes" | "defaults"> {
+export interface RegistryState extends Pick<AdapterStreamInput, "maxCatalogBytes" | "defaults"> {
   routes: RegistryRoutes
   middleware: StreamMiddleware[]
 }
-export type CallInput = CreateModelCallHandleOptions & { registry?: RegistryState; prepared?: PreparedDispatch }
+export type CallInput = (CreateModelCallHandleOptions & { registry?: undefined; prepared?: undefined })
+  | (Omit<CreateModelCallHandleOptions, "stream" | "dispatchState"> & {
+    registry: RegistryState; prepared?: PreparedDispatch | undefined
+  })
 type Source = AsyncIterator<StreamChunk>
 export type OpenAdapter = {
   source?: Source | undefined

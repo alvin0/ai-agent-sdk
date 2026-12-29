@@ -98,14 +98,6 @@ pub(super) fn registry_support(module: &mut Module) {
         &[Value("requireRustRuntime")],
         "../internal/rust-runtime/index.ts",
     );
-    verbatim(
-        module,
-        "type RegistrationEvidence = {
-  providerFamily?: NonNullable<RuntimeAdapterRegistration['family']>
-  providerPluginId?: NonNullable<RuntimeAdapterRegistration['pluginId']>
-  isRetryable?: (code: string) => boolean
-}",
-    );
     hook_factory(
         module,
         &[
@@ -136,10 +128,10 @@ pub(super) fn registry_support(module: &mut Module) {
                 "validateAdapter",
             ),
             host(
-                "registrationEvidence",
-                &[("registration", "RuntimeAdapterRegistration | undefined")],
-                "RegistrationEvidence",
-                "registrationEvidence",
+                "registrationRetry",
+                &[("registration", "RuntimeAdapterRegistration"), ("code", "string")],
+                "boolean",
+                "registrationRetry",
             ),
             host(
                 "positiveSafeInteger",

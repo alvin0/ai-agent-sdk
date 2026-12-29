@@ -66,7 +66,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "shieldControlTools" => shield::shield(js, &hooks, &at("0")?),
         "registrationHandle" => registry::handle(js, &hooks, at("0")?, at("1")?),
         "validateAdapter" => registry::validate_adapter(js, &hooks, at("0")?, at("1")?),
-        "registrationEvidence" => registry::evidence(js, at("0")?),
+        "registrationRetry" => registry::retry(js, at("0")?, at("1")?),
         "positive" => registry::positive(js, &hooks, at("0")?, at("1")?),
         "runtimeDefaults" => registry::defaults(js, &hooks, at("0")?),
         _ => Err(js.error("TypeError", "Unknown host helper operation")),

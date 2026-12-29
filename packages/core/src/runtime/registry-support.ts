@@ -7,11 +7,6 @@ import type { RuntimeAdapterRegistration } from './model-stream.ts'
 import type { AdapterRegistrationHandle } from '../plugin/provider-plugin.ts'
 import { modelRuntimePolicy } from './require-runtime.ts'
 import { requireRustRuntime } from '../internal/rust-runtime/index.ts'
-type RegistrationEvidence = {
-  providerFamily?: NonNullable<RuntimeAdapterRegistration['family']>
-  providerPluginId?: NonNullable<RuntimeAdapterRegistration['pluginId']>
-  isRetryable?: (code: string) => boolean
-}
 const hooks = () => ({ ModelError, REGISTRY_ERROR_CODES, captureRuntimeDefaults, modelRuntimePolicy, requireRustRuntime })
 export function adapterRegistrationHandle(release: () => void, replace: (providers: readonly string[]) => void): AdapterRegistrationHandle {
   return requireRustRuntime().coreJsGlue('hostHelpers', ['registrationHandle', [release, replace], hooks()]) as AdapterRegistrationHandle
@@ -19,8 +14,8 @@ export function adapterRegistrationHandle(release: () => void, replace: (provide
 export function validateAdapterInfo(provider: string, info: ProviderInfo): void {
   requireRustRuntime().coreJsGlue('hostHelpers', ['validateAdapter', [provider, info], hooks()])
 }
-export function registrationEvidence(registration: RuntimeAdapterRegistration | undefined): RegistrationEvidence {
-  return requireRustRuntime().coreJsGlue('hostHelpers', ['registrationEvidence', [registration], hooks()]) as RegistrationEvidence
+export function registrationRetry(registration: RuntimeAdapterRegistration, code: string): boolean {
+  return requireRustRuntime().coreJsGlue('hostHelpers', ['registrationRetry', [registration, code], hooks()]) as boolean
 }
 export function positiveSafeInteger(value: number, label: string): number {
   return requireRustRuntime().coreJsGlue('hostHelpers', ['positive', [value, label], hooks()]) as number

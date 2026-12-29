@@ -14,6 +14,7 @@ import type { ModelInvocationContext } from '../observation/report.ts'
 import type { GenerateOptions } from './generate-options.ts'
 import type { ResolvedRetryPolicy } from './retry-policy.ts'
 import type { ModelCatalogOptions, ModelCatalogSnapshot, ModelInfo, ProviderInfo, ResolvedModelInfo } from './model-info.ts'
+import { prepareAdapter } from '../internal/rust-host/run-adapter-call.ts'
 /**
  * One adapter-owned model-resolution generation, bound to its eventual stream call.
  *
@@ -96,7 +97,7 @@ export abstract class ModelAdapter {
    * @returns metadata plus a one-generation stream entry point.
    */
   prepareCall(provider: string, model: string, signal?: AbortSignal, context?: ModelInvocationContext): Promise<PreparedAdapterCall> {
-    return requireRustRuntime().coreJsGlue('adapterDefaults', ['prepare', this, provider, model, signal, context]) as Promise<PreparedAdapterCall>
+    return prepareAdapter(this, provider, model, signal, context)
   }
   /**
    * Stream one model call as raw chunks. The only required method.

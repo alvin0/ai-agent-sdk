@@ -23,9 +23,7 @@ impl<J: Js> Registry<J> {
             "onAdaptersUpdated" => self.route("onAdaptersUpdated", &[arg("0")?]),
             "listProviders" => self.route("listProviders", &[]),
             "retryPolicy" => js.get(&self.route("registration", &[arg("0")?])?, "retryPolicy"),
-            "listModels" | "modelCatalog" | "resolveModelInfo" => self.lookup(operation, input),
-            "prepareCall" => self.prepare([arg("0")?, arg("1")?, arg("2")?]),
-            "stream" => self.stream(arg("0")?, arg("1")?, js.undefined()),
+            "listModels" | "modelCatalog" => self.lookup(operation, input),
             _ => Err(js.error("TypeError", "Unknown model registry operation")),
         }
     }
@@ -68,10 +66,10 @@ impl<J: Js> Registry<J> {
 
     fn lookup(&self, key: &str, args: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let key = match key {
-            "listModels" => Lookup::List,
-            "modelCatalog" => Lookup::Catalog,
-            _ => Lookup::Resolved,
+        let key = if key == "listModels" {
+            Lookup::List
+        } else {
+            Lookup::Catalog
         };
         let registry = Self {
             js,
@@ -97,10 +95,6 @@ impl<J: Js> Registry<J> {
                 };
                 ("modelCatalog", vec![provider.clone(), options])
             }
-            Lookup::Resolved => (
-                "resolveModel",
-                vec![provider.clone(), value.clone(), js.get(&args, "2")?],
-            ),
         };
         let (call, owner) = js.scoped_function(move |_| js.call(&adapter, method, &parameters))?;
         let result = scope
@@ -112,64 +106,8 @@ impl<J: Js> Registry<J> {
         let meta = match key {
             Lookup::List => "validateCatalogModels",
             Lookup::Catalog => "validateModelCatalogSnapshot",
-            Lookup::Resolved => {
-                let id = js.get(&js.get(&registration, "provider")?, "id")?;
-                let options = js.record(&[("maxBytes", max_bytes), ("defaults", self.get("defaults")?)])?;
-                return self.hook("normalizeResolvedModelInfo", &[id, value, result, options]);
-            }
         };
         self.hook(meta, &[provider, result, self.get("maxCatalogModels")?, max_bytes])
-    }
-
-    fn prepare(&self, [config, signal, context]: [J::Value; 3]) -> JsResult<J> {
-        let js = self.js;
-        let dispatch = js.function5(move |[state, options, context, prepared, _]| {
-            Self { js, state }.stream(options, context, prepared)
-        })?;
-        let dispatch = js.bind_private(&dispatch, &[js.undefined(), self.state.clone()])?;
-        let host = js.record(&[
-            ("maxCatalogBytes", self.get("maxCatalogBytes")?),
-            ("defaults", self.get("defaults")?),
-            ("registration", self.registration_callback()?),
-            ("dispatch", dispatch),
-        ])?;
-        self.hook("prepareRegistryCall", &[config, signal, context, host])
-    }
-
-    fn registration_callback(&self) -> JsResult<J> {
-        let js = self.js;
-        let routes = self.get("routes")?;
-        let register = js.function(move |[routes, provider, _]| js.call(&routes, "registration", &[provider]))?;
-        js.bind_private(&register, &[js.undefined(), routes])
-    }
-
-    fn stream(&self, options: J::Value, context: J::Value, prepared: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let registration = js.opt_get(&prepared, "registration")?;
-        let registration = if js.nullish(&registration) {
-            self.route("find", &[js.get(&options, "provider")?])?
-        } else {
-            registration
-        };
-        let args = js.record(&[("options", options.clone())])?;
-        js.spread(&args, self.hook("registrationEvidence", &[registration])?)?;
-        if !js.is_undefined(&context) {
-            js.define(&args, "context", &context)?;
-        }
-        let observation = self.get("observation")?;
-        if !js.is_undefined(&observation) {
-            js.define(&args, "defaultObservation", &observation)?;
-        }
-        js.define(&args, "resource", &self.get("observationResource")?)?;
-        let route_present = if js.is_undefined(&prepared) {
-            self.route("has", &[js.get(&options, "provider")?])?
-        } else {
-            js.boolean(true)
-        };
-        js.define(&args, "routePresent", &route_present)?;
-        js.define(&args, "registry", &self.state)?;
-        js.define(&args, "prepared", &prepared)?;
-        self.hook("createModelCallHandle", &[args])
     }
 }
 
@@ -177,5 +115,4 @@ impl<J: Js> Registry<J> {
 enum Lookup {
     List,
     Catalog,
-    Resolved,
 }
