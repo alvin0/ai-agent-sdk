@@ -54,8 +54,6 @@ pub struct BridgeTask {
     queue: Queue,
     abort: AbortController,
     join_utf16_surrogates: bool,
-    // Only tasks whose host captures a single lease signal may opt in.
-    pub(crate) lease_callbacks: bool,
 }
 
 impl BridgeTask {
@@ -73,7 +71,6 @@ impl BridgeTask {
             abort,
             // JavaScript text can hold half of a character. Without this the text would fail or change.
             join_utf16_surrogates: true,
-            lease_callbacks: false,
         }
     }
 

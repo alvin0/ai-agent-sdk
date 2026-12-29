@@ -70,6 +70,25 @@ export interface EmbeddingLimiter {
 }
 
 export interface EmbeddingPolicyBindings {
+  readonly EmbeddingFlow: new () => {
+    recover(packet: string): string;
+    skip(id: number): string;
+    check(words: string | Float64Array | Uint32Array): string;
+    packed?(): boolean;
+    start(packet: string, bytes: string | Float64Array | Uint32Array): string;
+    poll(aborted: boolean): string;
+    lengths(words: string | Float64Array | Uint32Array): string;
+    measured(words: string | Float64Array | Uint32Array): string;
+    read(packet: string, words: string | Float64Array | Uint32Array): string;
+    sent(id: number, words: string | Float64Array | Uint32Array): string;
+    failed(id: number, code: string, words: string | Float64Array | Uint32Array): string;
+    fault(id?: number): string;
+    drawn(id: number, value: number): string;
+    waited(id: number, value: number, aborted: boolean): string;
+    written(id: number): string;
+    usage(words: string | Float64Array | Uint32Array): string;
+    free?(): void;
+  };
   readonly EmbeddingCompositionState: new (capacity: number) => {
     apply(operation: string, input: string): string;
     free?(): void;

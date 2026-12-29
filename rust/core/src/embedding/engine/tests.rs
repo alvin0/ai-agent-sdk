@@ -90,6 +90,8 @@ fn cancelled_calls_reject_late_receipts() -> Result<(), EmbeddingError> {
         call.resume(Receipt::Cancelled),
         Err(EmbeddingError::Cancelled(_))
     ));
+    let fault = Receipt::Fault(None, EmbeddingError::Configuration("late".into()));
+    assert!(call.resume(fault).is_err());
     let late = Receipt::Sent(0, vec![VectorFacts::read(0, &[1.0], false)]);
     assert!(call.resume(late).is_err());
     assert!(call.resume(Receipt::Poll { cancelled: false }).is_err());

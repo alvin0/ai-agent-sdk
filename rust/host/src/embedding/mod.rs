@@ -1,15 +1,20 @@
 //! Typed embeddings on Tokio. Each call has its own concurrency budget.
 //! An optional shared semaphore caps simultaneous sends across models and calls.
 mod builder;
+mod counts;
+mod ports;
+pub use crate::Cancel;
+use crate::{Clock, Random};
+use ai_agent_sdk_core::embedding::engine::Settings;
+pub use counts::{Counters, Limits, Usage};
 mod driver;
 mod output;
 
 use std::{future::Future, pin::Pin, sync::Arc};
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::Semaphore;
 
 pub use ai_agent_sdk_core::embedding::engine::{
-    Cancellation, Counters, Coverage, EmbeddingError, Issue, Limits, Profile, ProviderError, Purpose, RetryPolicy,
-    Settings, Truncation, Usage, Warning,
+    Cancellation, Coverage, EmbeddingError, Issue, ProviderError, Purpose, RetryPolicy, Truncation, Warning,
 };
 pub use ai_agent_sdk_core::execution::retry::RetryBackoff;
 pub use builder::EmbeddingBuilder;
@@ -30,23 +35,20 @@ pub struct Item {
     pub text: Arc<str>,
 }
 
-/// One physical provider request.
-#[derive(Debug)]
+/// Input to one physical request. Item indexes refer to the original call.
 pub struct EmbeddingBatch {
-    /// Captured route and options.
-    pub settings: Arc<Settings>,
-    /// Retrieval recipe selected by the caller.
+    /// Model selected for this handle.
+    pub model: Arc<str>,
+    /// Requested output width, if any.
+    pub dimensions: Option<u32>,
+    /// How to handle inputs beyond the provider limit.
+    pub truncation: Truncation,
+    /// Requested recipe.
     pub purpose: Purpose,
-    /// Items in input order, excluding cache hits.
+    /// Only texts in this batch.
     pub items: Vec<Item>,
-    /// Plan ordinal, starting at zero.
-    pub batch_index: u32,
-    /// Send number, starting at one.
-    pub attempt: u32,
-    /// Measured UTF-8 size.
-    pub bytes: f64,
-    /// Estimated token count.
-    pub estimated_tokens: f64,
+    /// Shared cancellation signal for the logical call.
+    pub cancel: Cancel,
 }
 
 /// One vector in a provider reply.
@@ -101,28 +103,6 @@ pub trait EmbeddingCache: Send + Sync {
     fn set<'a>(&'a self, key: &'a str, space: &'a str, values: &'a [f64]) -> CacheFuture<'a, ()>;
 }
 
-/// Thread-safe cancellation of a logical call. Clones share the same signal.
-#[derive(Clone, Debug)]
-pub struct Cancel(watch::Sender<bool>);
-
-impl Default for Cancel {
-    fn default() -> Self {
-        Self(watch::channel(false).0)
-    }
-}
-
-impl Cancel {
-    /// Interrupt provider work, cache access, permit acquisition and retry timers.
-    pub fn cancel(&self) {
-        self.0.send_replace(true);
-    }
-
-    /// Whether cancellation was requested.
-    pub fn is_cancelled(&self) -> bool {
-        *self.0.borrow()
-    }
-}
-
 /// Per-call overrides. A requested space takes precedence over the handle default.
 #[derive(Default)]
 pub struct CallOptions {
@@ -139,6 +119,10 @@ type Dispatch = dyn Fn(EmbeddingBatch) -> SendFuture + Send + Sync;
 #[derive(Clone)]
 pub struct EmbeddingModel {
     settings: Arc<Settings>,
+    dimensions: Option<u32>,
+    model: Arc<str>,
+    clock: Arc<dyn Clock>,
+    random: Arc<dyn Random>,
     dispatch: Arc<Dispatch>,
     cache: Option<Arc<dyn EmbeddingCache>>,
     limiter: Option<Arc<Semaphore>>,
@@ -147,7 +131,7 @@ pub struct EmbeddingModel {
 impl EmbeddingModel {
     /// Configure a provider route and model.
     pub fn builder(provider: impl Into<String>, model: impl Into<String>) -> EmbeddingBuilder {
-        EmbeddingBuilder::new(Settings::new(provider, model))
+        EmbeddingBuilder::new(provider, model)
     }
 
     /// Embed a single text.
@@ -156,6 +140,7 @@ impl EmbeddingModel {
     }
 
     /// Embed a collection, preserving the caller's order.
+    /// Dropping the future stops outstanding requests and discards even finished batches.
     pub async fn embed_many(
         &self,
         texts: impl IntoIterator<Item = impl Into<Arc<str>>>,

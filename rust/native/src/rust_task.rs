@@ -181,7 +181,7 @@ impl PreparedProviderBody {
 
 #[napi(js_name = "embeddingCall")]
 pub fn embedding_call(input: String, sync: Option<Dispatch<'_>>) -> Result<RustTask> {
-    let task = ai_agent_sdk_core::embedding::task::task(&input, sync_effects(sync)?).map_err(binding_error)?;
+    let task = ai_agent_sdk_core::embedding::iterator::task(&input, sync_effects(sync)?).map_err(binding_error)?;
     Ok(RustTask::new(task))
 }
 

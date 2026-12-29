@@ -1,28 +1,21 @@
-import { callUser, performWire } from '../../internal/rust-host/host-executor.ts'
-import { effectReceipt } from '../../internal/rust-host/run-effect-binding.ts'
-import type { EmbeddingManyResult } from '../../embedding/result.ts'
-import { createRustHost, runRustTask } from '../../internal/rust-host/index.ts'
-import { awaitProviderEffect } from '../../internal/rust-host/http-effects.ts'
-import type { RunRustTaskOptions } from '../../internal/rust-host/executor.ts'
 import type { PreparedEmbeddingCall } from '../../embedding/adapter.ts'
-import { EmbeddingError } from '../../embedding/errors.ts'
 import type { EmbedManyInput, EmbedOneInput, EmbeddingModelHandle } from '../../embedding/handle.ts'
-import { estimateTokens } from '../../embedding/limits.ts'
 import type { EmbeddingSpaceId } from '../../embedding/profile.ts'
-import { requireEmbeddingRuntime } from '../../embedding/rust.ts'
-import { validateBatchResult, validatePreDispatch } from '../../embedding/validation.ts'
-import { compositionPolicy } from '../../internal/rust-host/composition.ts'
-import { embeddingCacheKey, readEmbeddingCacheEntry, resolveEmbeddingCache, writeEmbeddingCacheEntry } from './cache.ts'
+import { effectReceipt } from '../../internal/rust-host/run-effect-binding.ts'
+import { resolveEmbeddingCache } from './cache.ts'
+import { terminal } from './call-batch.ts'
+import { runPrepared } from './call-loop.ts'
+import type { Call, Defaults } from './call-packet.ts'
 import type { EmbeddingHandleDependencies } from './handle-types.ts'
 import { captureEmbeddingItems, embeddingFault } from './input-host.ts'
 import { resolveEmbeddingConcurrency } from './limiter.ts'
-import { normalizeModelFailure } from '../../errors/failure.ts'
-import { beginEmbeddingCallObservation } from './observation.ts'
-import { scratch, encoder } from './planner-host.ts'
-import { embeddingRetryDispatcher } from './retry-host.ts'
 import { embeddingConfigurationError } from './manager-options.ts'
-import { embeddingState } from './state.ts'
-import { truncationWarnings, usageWarning } from './usage-host.ts'
+import { beginEmbeddingCallObservation } from './observation.ts'
+
+function snapshot(source: PreparedEmbeddingCall): PreparedEmbeddingCall {
+  const { profile, spaceId, model, limits } = source
+  return { profile, spaceId, model, limits, embedBatch: (request, context) => source.embedBatch(request, context) }
+}
 
 export function embeddingHandle(dependencies: EmbeddingHandleDependencies): EmbeddingModelHandle {
   const { options: source, adapter, operations, retryPolicy } = dependencies
@@ -33,53 +26,46 @@ export function embeddingHandle(dependencies: EmbeddingHandleDependencies): Embe
     batchLimits: typeof batchLimits === 'object' && batchLimits !== null ? { ...batchLimits } : batchLimits,
     cache: storage == null ? storage : { scope: storage.scope, store: storage.store },
   }
-  const defaults = effectReceipt<{ provider: string; model: string }>(
+  const defaults = effectReceipt<Defaults>(
     'embedding', 'defaults', options, resolveEmbeddingConcurrency, embeddingConfigurationError, embeddingFault,
     resolveEmbeddingCache,
   )
-  type Ports = { spaceId?: EmbeddingSpaceId; signal?: AbortSignal }
-  const capabilities = {
-    ...defaults, dimensions, batchLimits: options.batchLimits, options, dependencies, retryPolicy,
-    captureEmbeddingItems, embeddingState, get beginEmbeddingCallObservation() { return beginEmbeddingCallObservation },
-    usageWarning,
-    batchCallback: (embed: PreparedEmbeddingCall['embedBatch'], receiver: PreparedEmbeddingCall) =>
-      (...args: Parameters<typeof embed>) => Reflect.apply(embed, receiver, args),
-    prepareEmbeddingCall: (...args: Parameters<typeof adapter.prepareEmbeddingCall>) => callUser(
-      adapter.prepareEmbeddingCall, adapter, ...args),
-    embeddingRetryDispatcher, estimateTokens, validatePreDispatch, validateBatchResult,
-    truncationWarnings, embeddingCacheKey, readEmbeddingCacheEntry, writeEmbeddingCacheEntry, normalizeModelFailure,
-    scratch, encoder, compositionPolicy, embeddingFault,
-    async drive(config: { signal?: AbortSignal }, ports: Ports) {
-      return operations.execute('embedding-call', config, async lease => {
-        ports.signal = lease.signal
-        const host = createRustHost()
-        const task = requireEmbeddingRuntime().embeddingCall!('{"operation":"embed","lease":true}', host.sync)
-        const taskOptions: RunRustTaskOptions & { awaitProviderEffect: typeof awaitProviderEffect; ports: typeof ports;
-          performWire: typeof performWire } = {
-          awaitProviderEffect, ports, performWire,
-          signal: lease.signal,
-          settleAfterAbort: true,
-          rehydrateEmbeddingError(value) {
-            return effectReceipt('embedding', 'error', { fault: value, provider: defaults.provider,
-              model: defaults.model, spaceId: ports.spaceId, EmbeddingError })
-          },
-        }
-        const outcome = await runRustTask(task, host, taskOptions)
-        return effectReceipt<Omit<EmbeddingManyResult, 'embeddings'> & { vectors: EmbeddingManyResult['embeddings'] }>(
-          'embedding', 'result', Object.assign(ports, { outcome }))
+  const { provider, model } = defaults
+  async function execute(purpose: EmbedOneInput['purpose'], values: EmbedManyInput['values'],
+    signal: AbortSignal | undefined, expected: EmbeddingSpaceId | undefined) {
+    const items = captureEmbeddingItems(values)
+    const observation = beginEmbeddingCallObservation({ route: provider, model, purpose, itemCount: items.length },
+      dependencies)
+    const evidence: Call['evidence'] = { cacheHits: 0, providerAttempts: 0 }
+    try {
+      const config = signal === undefined ? {} : { signal }
+      const outcome = await operations.execute('embedding-call', config, async lease => {
+        const prepared = await adapter.prepareEmbeddingCall(provider, model, {
+          ...dimensions === undefined ? {} : { dimensions },
+          ...options.batchLimits === undefined ? {} : { limits: options.batchLimits },
+        }, lease.signal, observation.context)
+        return runPrepared({
+          fixed: defaults, dimensions, purpose, expected, items, prepared: snapshot(prepared),
+          signal: lease.signal, retry: retryPolicy, observation, evidence,
+        })
       })
+      observation.end({ status: 'success', ...evidence })
+      return outcome
+    } catch (error) {
+      try { observation.end({ status: terminal(error), ...evidence, error }) } catch { /* Preserve the call error. */ }
+      throw error
     }
   }
   return Object.freeze({
     async embed(input: EmbedOneInput) {
-      const { purpose, value, signal, expectedSpace } = input
-      return effectReceipt<Awaited<ReturnType<EmbeddingModelHandle['embed']>>>(
-        'embedding', 'execute', { ...capabilities, purpose }, performWire, signal, true, expectedSpace, [value])
+      const { vectors, ...rest } = await execute(input.purpose, [input.value], input.signal,
+        input.expectedSpace ?? expectedSpace)
+      return Object.freeze({ embedding: vectors[0]!, ...rest })
     },
     async embedMany(input: EmbedManyInput) {
-      const { purpose, values, signal, expectedSpace } = input
-      return effectReceipt<EmbeddingManyResult>('embedding', 'execute', { ...capabilities, purpose }, performWire,
-        signal, false, expectedSpace, values)
+      const { vectors, ...rest } = await execute(input.purpose, input.values, input.signal,
+        input.expectedSpace ?? expectedSpace)
+      return Object.freeze({ embeddings: Object.freeze(vectors), ...rest })
     },
   })
 }

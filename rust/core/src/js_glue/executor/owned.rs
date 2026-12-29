@@ -67,9 +67,6 @@ impl<J: Js> Running<J> {
                         Err(error) => Err(js.throw(self.original(host_value(js, &error, join)?)?)),
                     };
                 }
-                if let Some((job, _)) = &self.retry {
-                    return self.finish_retry(job, result, join);
-                }
                 let (key, value) = match result {
                     Ok(value) => ("Ok", value),
                     Err(error) => ("Err", error),
@@ -77,39 +74,6 @@ impl<J: Js> Running<J> {
                 js.record_static(&[(key, host_value(js, &value, join)?)])
             })
             .transpose()
-    }
-    fn finish_retry(
-        self: &Rc<Self>,
-        job: &crate::js_glue::composition::RetryJob<J>,
-        result: Result<Value, Value>,
-        join: bool,
-    ) -> JsResult<J> {
-        let js = self.js;
-        match result {
-            Ok(reply) => {
-                let value = host_value(js, &reply, join)?;
-                if reply.get("phase").and_then(Value::as_str) != Some("failed") {
-                    return Ok(value);
-                }
-                let error = js.get_static(&value, "error")?;
-                if js.has(&error, "cause")? {
-                    let cause = self.original(js.get_static(&error, "cause")?)?;
-                    js.set_static(&error, "cause", &cause)?;
-                }
-                Ok(value)
-            }
-            Err(fault) => {
-                let raw = host_value(js, &fault, join)?;
-                let error = if fault.get("embeddingFault").is_none() {
-                    self.original(raw)?
-                } else if js.is_undefined(&js.get_static(&raw, "code")?) {
-                    js.new_instance("Error", &[js.get_static(&raw, "message")?])?
-                } else {
-                    job.error(&raw, job.route()?)?
-                };
-                Err(js.throw(error))
-            }
-        }
     }
 }
 

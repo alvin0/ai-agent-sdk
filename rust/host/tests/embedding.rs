@@ -1,51 +1,22 @@
-use ai_agent_sdk::{
-    TokioHost,
-    core::{
-        embedding::task::{EmbeddingCall, run},
-        io::{AbortSignal, HostError, Value},
-    },
-};
+#[path = "embedding/evidence.rs"]
+mod evidence;
+
 use serde::Deserialize;
-use serde_json::json;
-use std::{cell::RefCell, error::Error, io, rc::Rc};
+use serde_json::Value;
+use std::error::Error;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Fixture {
     name: String,
     values: Vec<String>,
-    max_items: f64,
-    max_bytes: f64,
+    max_items: u32,
+    max_bytes: u32,
     usage: String,
     batches: Vec<Vec<u32>>,
     vectors: Vec<Vec<f64>>,
-    usage_report: UsageReport,
+    usage_report: Value,
     warnings: Vec<Value>,
-}
-
-#[derive(Debug, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-struct UsageReport {
-    status: String,
-    tokens: Option<Tokens>,
-    batches: f64,
-    batches_with_usage: f64,
-    provider_attempts: f64,
-    inputs_from_cache: f64,
-    inputs_from_provider: f64,
-}
-
-#[derive(Debug, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-struct Tokens {
-    input_tokens: f64,
-    total_tokens: Option<f64>,
-}
-
-#[derive(Deserialize)]
-struct Plan {
-    start: u32,
-    end: u32,
 }
 
 fn deterministic_vector(text: &str) -> Vec<f64> {
@@ -61,134 +32,59 @@ fn deterministic_vector(text: &str) -> Vec<f64> {
         .collect()
 }
 
-fn callback_error(error: impl std::fmt::Display) -> HostError {
-    HostError::Other(error.to_string())
+struct FixtureProvider {
+    usage: String,
+    batches: Arc<tokio::sync::Mutex<Vec<Vec<u32>>>>,
 }
 
-#[derive(Default)]
-struct Evidence {
-    batches: Vec<Vec<u32>>,
-    vectors: Vec<Vec<Vec<f64>>>,
-    counters: Vec<Value>,
-}
-
-fn measure(texts: &[String], payload: &Value) -> Result<Value, HostError> {
-    let index: u32 = serde_json::from_value(payload.clone()).map_err(callback_error)?;
-    let text = texts
-        .get(index as usize)
-        .ok_or_else(|| callback_error("missing input"))?;
-    Ok(json!({ "bytes": text.len(), "tokens": text.len().div_ceil(4) }))
-}
-
-fn embed(fixture: &Fixture, evidence: &mut Evidence, payload: Value) -> Result<Value, HostError> {
-    let Plan { start, end } = serde_json::from_value(payload).map_err(callback_error)?;
-    let indexes = (start..end).collect::<Vec<_>>();
-    let vectors = indexes.iter().rev().copied().collect::<Vec<_>>();
-    let texts = fixture
-        .values
-        .get(start as usize..end as usize)
-        .ok_or_else(|| callback_error("missing batch"))?;
-    evidence.batches.push(indexes.clone());
-    evidence
-        .vectors
-        .push(texts.iter().rev().map(|text| deterministic_vector(text)).collect());
-    let input: usize = texts
-        .iter()
-        .map(|text| text.encode_utf16().count().div_ceil(4).max(1))
-        .sum();
-    evidence.counters.push(match fixture.usage.as_str() {
-        "absent" => Value::Null,
-        "inconsistent" => json!({ "input": input, "total": input.saturating_sub(1) }),
-        _ => json!({ "input": input, "total": input }),
-    });
-    Ok(json!({ "attempts": 1, "indexes": indexes, "vectors": vectors }))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Outcome {
-    vectors: Vec<VectorRef>,
-    usage: UsageReport,
-    usage_warnings: Vec<WarningRef>,
-}
-
-#[derive(Deserialize)]
-struct VectorRef {
-    batch: usize,
-    position: usize,
-}
-
-#[derive(Deserialize)]
-struct WarningRef {
-    batch: usize,
-    code: u8,
-}
-
-fn warning(reference: WarningRef, evidence: &Evidence) -> Value {
-    let (code, message) = if reference.code == 1 {
-        (
-            "usage-unreported",
-            "provider reported no usage for this batch; no token count was assumed",
-        )
-    } else {
-        (
-            "usage-malformed",
-            "provider reported usage that could not be read as embedding token counts",
-        )
-    };
-    json!({ "code": code, "message": message, "itemIndexes": evidence.batches.get(reference.batch) })
+impl EmbeddingProvider for FixtureProvider {
+    async fn embed_batch(&self, batch: EmbeddingBatch) -> Result<BatchResult, ProviderError> {
+        let indexes = batch.items.iter().map(|item| item.index).collect();
+        self.batches.lock().await.push(indexes);
+        let mut vectors = Vec::new();
+        let mut input = 0_u64;
+        for item in batch.items.iter().rev() {
+            let length = item.text.encode_utf16().count().div_ceil(4).max(1);
+            input += u64::try_from(length).map_err(|_| ProviderError::new("error", "invalid length"))?;
+            vectors.push(Vector::new(item.index, deterministic_vector(&item.text)));
+        }
+        let total = if self.usage == "inconsistent" {
+            input.saturating_sub(1)
+        } else {
+            input
+        };
+        let usage = (self.usage != "absent").then_some(Counters {
+            input_tokens: Some(input),
+            total_tokens: Some(total),
+        });
+        Ok(BatchResult {
+            vectors,
+            usage,
+            warnings: Vec::new(),
+        })
+    }
 }
 
 async fn replay(fixture: Fixture) -> Result<(), Box<dyn Error>> {
-    let fixture = Rc::new(fixture);
-    let evidence = Rc::new(RefCell::new(Evidence::default()));
-    let measure_fixture = Rc::clone(&fixture);
-    let embed_fixture = Rc::clone(&fixture);
-    let embed_evidence = Rc::clone(&evidence);
-    let usage_evidence = Rc::clone(&evidence);
-    let host = TokioHost::new()?
-        .with_callback("batchBoundary", async |_, _| Ok(Value::Null))
-        .with_callback("measure", async move |payload, _| {
-            measure(&measure_fixture.values, &payload)
-        })
-        .with_callback("embedBatch", async move |payload, _| {
-            embed(&embed_fixture, &mut embed_evidence.borrow_mut(), payload)
-        })
-        .with_callback("usage", async move |_, _| Ok(json!(usage_evidence.borrow().counters)));
-    let count = u32::try_from(fixture.values.len())?;
-    let call = EmbeddingCall {
-        input_count: count,
-        pending_count: count,
-        concurrency: 2,
-        max_items: Some(fixture.max_items),
-        max_tokens: None,
-        max_bytes: Some(fixture.max_bytes),
-        cached_indexes: Vec::new(),
+    let batches = Arc::default();
+    let provider = FixtureProvider {
+        usage: fixture.usage,
+        batches: Arc::clone(&batches),
     };
-    let result = run(&host, call, &AbortSignal::default())
-        .await
-        .map_err(|error| io::Error::other(error.to_string()))?;
-    let outcome: Outcome = serde_json::from_value(result)?;
-    let evidence = evidence.borrow();
-    let vectors = outcome
-        .vectors
-        .iter()
-        .map(|reference| {
-            evidence
-                .vectors
-                .get(reference.batch)
-                .and_then(|batch| batch.get(reference.position))
-                .ok_or_else(|| io::Error::other("invalid vector reference"))
+    let model = EmbeddingModel::builder("fake", "parity")
+        .dimensions(2)
+        .concurrency(2)
+        .limits(Limits {
+            items: Some(fixture.max_items),
+            bytes: Some(fixture.max_bytes),
+            tokens: None,
         })
-        .collect::<Result<Vec<_>, _>>()?;
-    let warnings = outcome
-        .usage_warnings
-        .into_iter()
-        .map(|reference| warning(reference, &evidence))
-        .collect::<Vec<_>>();
-    assert_eq!(vectors, fixture.vectors.iter().collect::<Vec<_>>(), "{}", fixture.name);
-    assert_eq!(evidence.batches, fixture.batches, "{}", fixture.name);
-    assert_eq!(outcome.usage, fixture.usage_report, "{}", fixture.name);
+        .open(provider)?;
+    let result = model.embed_many(fixture.values, DOCUMENT).await?;
+    let (usage, warnings) = evidence::report(&result);
+    assert_eq!(result.vectors, fixture.vectors, "{}", fixture.name);
+    assert_eq!(*batches.lock().await, fixture.batches, "{}", fixture.name);
+    assert_eq!(usage, fixture.usage_report, "{}", fixture.name);
     assert_eq!(warnings, fixture.warnings, "{}", fixture.name);
     Ok(())
 }
@@ -214,16 +110,18 @@ use std::sync::{
 
 #[derive(Default)]
 struct Mock {
+    retried: AtomicUsize,
     pointer: Arc<AtomicUsize>,
     settled: Arc<tokio::sync::Mutex<Vec<u32>>>,
 }
 
 impl EmbeddingProvider for Mock {
     async fn embed_batch(&self, batch: EmbeddingBatch) -> Result<BatchResult, ProviderError> {
+        let batch_start = batch.items.first().map_or(u32::MAX, |item| item.index);
         let mut vectors = Vec::new();
         for item in batch.items.into_iter().rev() {
             match item.text.as_ref() {
-                "retry" if batch.attempt == 1 => {
+                "retry" if self.retried.fetch_add(1, Ordering::SeqCst) == 0 => {
                     let mut failure = ProviderError::new("SERVER", "transient");
                     failure.retry_after_ms = Some(5.0);
                     return Err(failure);
@@ -238,8 +136,8 @@ impl EmbeddingProvider for Mock {
             self.pointer.store(v.values.as_ptr().addr(), Ordering::SeqCst);
             vectors.push(v);
         }
-        let count = vectors.iter().fold(0.0, |n, _| n + 1.0);
-        self.settled.lock().await.push(batch.batch_index);
+        let count = vectors.iter().fold(0, |n, _| n + 1);
+        self.settled.lock().await.push(batch_start);
         Ok(BatchResult {
             vectors,
             usage: Some(Counters {
@@ -277,7 +175,7 @@ async fn reorders_concurrent_batches_and_vectors() -> Result<(), Box<dyn Error>>
         .concurrency(4)
         .truncation(Truncation::Allow)
         .limits(Limits {
-            items: Some(32.0),
+            items: Some(32),
             ..Limits::default()
         })
         .open(mock)?;
@@ -291,7 +189,7 @@ async fn reorders_concurrent_batches_and_vectors() -> Result<(), Box<dyn Error>>
     assert_eq!(result.usage.inputs_from_provider, 256);
     assert_eq!(result.usage.batches, 8);
     assert_eq!(result.usage.status, Coverage::Complete);
-    assert_eq!(result.usage.tokens.and_then(|t| t.total_tokens), Some(256.0));
+    assert_eq!(result.usage.tokens.and_then(|t| t.total_tokens), Some(256));
     assert!(result.warnings.first().is_some_and(|w| w.item_indexes == [1]));
     Ok(())
 }
@@ -359,9 +257,83 @@ async fn cancellation_drops_inflight_work_and_releases_shared_capacity() -> Resu
     while limiter.available_permits() > 0 {
         tokio::task::yield_now().await;
     }
-    cancel.cancel();
+    cancel.cancel("stop");
     assert!(matches!(running.await?, Err(EmbeddingError::Cancelled(_))));
     assert_eq!(limiter.available_permits(), 1);
     model.embed("two", DOCUMENT).await?;
+    Ok(())
+}
+
+struct Samples(Arc<AtomicUsize>);
+
+impl ai_agent_sdk::Clock for Samples {
+    fn now(&self) -> ai_agent_sdk::Moment {
+        let n = self.0.fetch_add(1, Ordering::SeqCst);
+        ai_agent_sdk::Moment {
+            at: "2026-12-29T00:00:00Z".into(),
+            elapsed_ms: if n == 0 { 0.0 } else { 1.0 },
+        }
+    }
+}
+
+impl ai_agent_sdk::Random for Samples {
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), ai_agent_sdk::Error> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        bytes.fill(0);
+        Ok(())
+    }
+}
+
+struct Transient(AtomicUsize);
+
+impl EmbeddingProvider for Transient {
+    async fn embed_batch(&self, batch: EmbeddingBatch) -> Result<BatchResult, ProviderError> {
+        assert_eq!(batch.model.as_ref(), "m");
+        assert_eq!(batch.dimensions, Some(1));
+        assert_eq!(batch.purpose, DOCUMENT);
+        assert_eq!(batch.truncation, Truncation::Reject);
+        assert_eq!(batch.cancel.reason(), None);
+        if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(ProviderError::new("SERVER", "temporary"));
+        }
+        Ok(BatchResult {
+            vectors: vec![Vector::new(0, vec![1.0])],
+            ..BatchResult::default()
+        })
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn jitter_and_timer_use_the_shared_sdk_ports() -> Result<(), Box<dyn Error>> {
+    let time = Arc::new(AtomicUsize::new(0));
+    let draws = Arc::new(AtomicUsize::new(0));
+    let mut retry = ai_agent_sdk::embedding::RetryPolicy::default();
+    retry.backoff.initial_delay = 1.0;
+    let model = EmbeddingModel::builder("p", "m")
+        .dimensions(1)
+        .retry(retry)
+        .clock(Samples(time.clone()))
+        .random(Samples(draws.clone()))
+        .open(Transient(AtomicUsize::new(0)))?;
+    model.embed("one", DOCUMENT).await?;
+    assert_eq!(time.load(Ordering::SeqCst), 2);
+    assert_eq!(draws.load(Ordering::SeqCst), 1);
+    Ok(())
+}
+
+struct Interrupted;
+
+impl EmbeddingProvider for Interrupted {
+    async fn embed_batch(&self, _batch: EmbeddingBatch) -> Result<BatchResult, ProviderError> {
+        std::panic::resume_unwind(Box::new("provider unwind"))
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn provider_unwinds_reach_the_requesting_task() -> Result<(), Box<dyn Error>> {
+    let model = EmbeddingModel::builder("p", "m").open(Interrupted)?;
+    let result = tokio::spawn(async move { model.embed("one", DOCUMENT).await }).await;
+    let payload = result.err().ok_or("expected the task to unwind")?.try_into_panic()?;
+    assert_eq!(payload.downcast_ref::<&str>(), Some(&"provider unwind"));
     Ok(())
 }

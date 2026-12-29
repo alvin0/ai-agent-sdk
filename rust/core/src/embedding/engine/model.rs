@@ -11,6 +11,13 @@ pub enum Purpose {
 }
 
 impl Purpose {
+    /// Parse a purpose passed by a binding.
+    pub fn parse(value: &str) -> Option<Self> {
+        [Self::RetrievalQuery, Self::RetrievalDocument]
+            .into_iter()
+            .find(|purpose| purpose.name() == value)
+    }
+
     /// Stable provider vocabulary.
     pub fn name(self) -> &'static str {
         match self {

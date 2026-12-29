@@ -13,7 +13,6 @@ use super::{
     promise::{CompletionBatch, Scope, promise},
 };
 use crate::io::bridge::{BridgeTask, Effect};
-use errors::has;
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
@@ -29,9 +28,6 @@ enum Pending<V> {
 pub(super) struct Running<J: Js> {
     js: J,
     task: J::Value,
-    lease: bool,
-    wire: Option<(J::Value, J::Value)>,
-    retry: Option<(super::composition::RetryJob<J>, J::Value)>,
     channel: Option<Rc<super::promise::Channel<J>>>,
     owned: Rc<RefCell<Option<crate::provider_http::stream::Stream>>>,
     provider: Option<super::provider::Operation<J>>,
@@ -56,21 +52,6 @@ pub(super) struct Running<J: Js> {
     local_reply: Cell<bool>,
     failure: RefCell<Option<J::Error>>,
     disposed: Cell<bool>,
-}
-
-/// Retry effects already have a Rust task and a fixed callback set. Keep
-/// their channel here instead of exporting a JS Map of bound Rust functions.
-pub(super) fn run_retry<J: Js>(
-    js: J,
-    task: BridgeTask,
-    (host, signal): (J::Value, J::Value),
-    job: super::composition::RetryJob<J>,
-) -> JsResult<J> {
-    let mut running = setup::owned(js, task)?;
-    running.retry = Some((job, signal));
-    running.host = host;
-    let running = Rc::new(running);
-    promise(js, |scope| running.run(scope))
 }
 
 pub fn run_task<J: Js>(js: J, args: J::Value) -> JsResult<J> {
@@ -113,10 +94,7 @@ impl<J: Js> Running<J> {
             self.dispose(reason)?;
             return result;
         }
-        let signal = match &self.retry {
-            Some((_, signal)) => signal.clone(),
-            None => js.get(&self.options, "signal")?,
-        };
+        let signal = js.get(&self.options, "signal")?;
         let weak = Rc::downgrade(&self);
         let (wake, listener) = js.scoped_function(move |_| {
             if let Some(running) = weak.upgrade() {
@@ -252,9 +230,7 @@ impl<J: Js> Running<J> {
     }
 
     fn settle_after_abort(&self) -> JsResult<J, bool> {
-        Ok(self.retry.is_some()
-            || self.outlet.is_some()
-            || self.js.truthy(&self.js.get(&self.options, "settleAfterAbort")?))
+        Ok(self.outlet.is_some() || self.js.truthy(&self.js.get(&self.options, "settleAfterAbort")?))
     }
 
     fn close_body(&self, id: u32, reason: &J::Value) -> JsResult<J, ()> {
@@ -297,17 +273,9 @@ impl<J: Js> Running<J> {
 
     fn complete(self: &Rc<Self>, done: J::Value) -> JsResult<J> {
         let js = self.js;
-        if self.retry.is_some() {
-            return Ok(done);
-        }
         if js.has(&done, "Err")? {
             let error = js.get(&done, "Err")?;
-            let embedding = js.get(&self.options, "rehydrateEmbeddingError")?;
-            let error = if js.truthy(&embedding) && has(js, &error, "embeddingFault")? {
-                js.invoke(&embedding, &self.options, &[error])?
-            } else {
-                self.original(error)?
-            };
+            let error = self.original(error)?;
             return Err(js.throw(error));
         }
         let value = js.get(&done, "Ok")?;

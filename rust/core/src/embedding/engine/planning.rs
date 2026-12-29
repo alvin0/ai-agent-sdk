@@ -121,3 +121,73 @@ impl Call {
         Ok(Effect::Send(batch))
     }
 }
+
+use super::CacheFacts;
+use super::validation;
+use crate::embedding::request;
+
+impl Call {
+    pub(super) fn start(&mut self) -> Result<Effect, EmbeddingError> {
+        if let Some(limit) = self
+            .settings
+            .max_input_tokens
+            .filter(|n| request::token_limit_applies(*n))
+        {
+            if self.plans.custom {
+                self.phase = Phase::Lengths;
+                return Ok(Effect::CheckLengths);
+            }
+            validation::lengths(
+                limit,
+                self.inputs.iter().map(|i| default_token_estimate(f64::from(i.bytes))),
+            )?;
+        }
+        self.read()
+    }
+
+    pub(super) fn checked(&mut self, rows: Vec<f64>) -> Result<Effect, EmbeddingError> {
+        if rows.len() != self.inputs.len() {
+            return Err(EmbeddingError::protocol());
+        }
+        let limit = self.settings.max_input_tokens.ok_or_else(EmbeddingError::protocol)?;
+        validation::lengths(limit, rows.into_iter())?;
+        self.read()
+    }
+
+    pub(super) fn read(&mut self) -> Result<Effect, EmbeddingError> {
+        if let Some(scope) = &self.settings.cache_scope {
+            self.phase = Phase::Reads;
+            let keys = self
+                .inputs
+                .iter_mut()
+                .map(|input| {
+                    let parts = std::mem::take(&mut input.parts);
+                    self.settings.profile.cache_key(scope, self.purpose, &parts)
+                })
+                .collect();
+            return Ok(Effect::Read(keys));
+        }
+        self.phase = Phase::Running;
+        self.plans
+            .pending
+            .extend((0..).zip(&self.inputs).map(|(index, _)| index));
+        self.poll(false)
+    }
+
+    pub(super) fn partition(&mut self, rows: Vec<Option<CacheFacts>>) -> Result<Effect, EmbeddingError> {
+        if rows.len() != self.inputs.len() {
+            return Err(EmbeddingError::protocol());
+        }
+        for (index, (slot, candidate)) in (0..).zip(self.report.sources.iter_mut().zip(rows)) {
+            if candidate.is_some_and(|c| c.space == self.space && c.vector.cacheable(self.settings.profile.dimensions))
+            {
+                *slot = Some(super::Source::Cache(index));
+                self.cache_hits += 1;
+            } else {
+                self.plans.pending.push(index);
+            }
+        }
+        self.phase = Phase::Running;
+        self.poll(false)
+    }
+}

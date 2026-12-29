@@ -77,7 +77,7 @@ impl Storage {
         Ok(EmbeddingMany {
             vectors,
             space: outcome.space,
-            usage: outcome.usage,
+            usage: outcome.usage.try_into()?,
             warnings,
         })
     }

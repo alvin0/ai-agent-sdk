@@ -21,7 +21,6 @@ export interface RunRustTaskOptions {
   /** Internal callbacks that consume Rust error handles while the registry is alive. */
   errorCallbacks?: ReadonlyMap<string, RustErrorCallback>;
   describeCallbackError?: (callback: string, error: unknown) => Record<string, unknown> | undefined;
-  rehydrateEmbeddingError?: (error: unknown) => unknown;
   onEmitOne?: (value: unknown, acknowledge: (id: number) => void, id: number) => void;
   onEmitMany?: (values: unknown[], acknowledge: (id: number) => void, id: number) => void;
   onEmit?: (value: unknown, signal: AbortSignal) => unknown | Promise<unknown>;

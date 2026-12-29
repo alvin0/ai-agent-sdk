@@ -172,7 +172,7 @@ impl PreparedProviderBody {
 #[cfg(feature = "sdk-runtime")]
 #[wasm_bindgen(js_name = embeddingCall)]
 pub fn embedding_call(input: &str, sync: Option<SyncDispatch>) -> Result<RustTask, JsError> {
-    ai_agent_sdk_core::embedding::task::task(input, sync_effects(sync))
+    ai_agent_sdk_core::embedding::iterator::task(input, sync_effects(sync))
         .map(RustTask)
         .map_err(binding_error)
 }

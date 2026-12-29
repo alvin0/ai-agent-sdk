@@ -49,9 +49,7 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
             crate::js_json_utf16::text_size(input.as_str().unwrap_or_default()).1
         )),
         "capabilityStart" | "capabilityEnd" | "capabilityErrorStatus" => platform::dispatch(operation, input, host),
-        "embeddingPreDispatch" | "embeddingBatchResult" | crate::embedding::errors::VALIDATION_OPERATION => {
-            embedding::dispatch(operation, input, host)
-        }
+        crate::embedding::errors::VALIDATION_OPERATION => embedding::dispatch(operation, input, host),
         "embeddingProfile"
         | "embeddingLimits"
         | "embeddingUnknownCapabilities"

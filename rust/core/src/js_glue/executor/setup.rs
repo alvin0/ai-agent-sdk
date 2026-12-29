@@ -40,9 +40,6 @@ pub(super) fn owned<J: Js>(js: J, task: BridgeTask) -> JsResult<J, Running<J>> {
         outlet: None,
         redirect: js.undefined(),
         http: None,
-        retry: None,
-        lease: task.lease_callbacks,
-        wire: None,
         owned: Rc::new(RefCell::new(Some(crate::provider_http::stream::Stream::new(task)))),
         host: js.undefined(),
         task: js.undefined(),
@@ -97,23 +94,13 @@ pub(in crate::js_glue) fn prepare<J: Js>(
     } else {
         js.get(&task, "completeEmit")?
     };
-    let lease = owned.as_ref().is_some_and(|task| task.lease_callbacks);
-    let wire = wire_ports(js, &options, lease)?;
-    let channel = if lease {
-        crate::js_glue::promise::Channel::new(js, js.get_static(&options, "awaitProviderEffect")?)?
-    } else {
-        None
-    };
     let running = Rc::new(Running {
-        retry: None,
         provider: None,
         outlet: None,
         http: http_capability(js, &args)?,
         js,
         task,
-        lease,
-        wire,
-        channel,
+        channel: None,
         owned: Rc::new(RefCell::new(owned.map(crate::provider_http::stream::Stream::new))),
         host,
         redirect,
@@ -159,20 +146,4 @@ fn advances<J: Js>(js: J, task: &J::Value, emit_one: &J::Value, owned: bool) -> 
         js.get(task, "pollDirect")?
     };
     Ok((advance, advance_one, poll_direct))
-}
-
-type WirePorts<V> = Option<(V, V)>;
-fn wire_ports<J: Js>(js: J, options: &J::Value, lease: bool) -> JsResult<J, WirePorts<J::Value>> {
-    // Only owned callback leases may expose a wire capability table.
-    let wire = if lease {
-        let decoder = js.get_static(options, "performWire")?;
-        if js.is_undefined(&decoder) {
-            None
-        } else {
-            Some((decoder, js.get_static(options, "ports")?))
-        }
-    } else {
-        None
-    };
-    Ok(wire)
 }

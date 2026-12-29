@@ -200,18 +200,8 @@ impl<J: Js> Running<J> {
                 let callback = op.callback_name(js)?;
                 let value = op.callback_value(js)?;
                 let payload = if js.is_undefined(&value) { js.null() } else { value };
-                let bytes = if let Some((perform, ports)) = &self.wire {
-                    crate::js_glue::run_effects::embedding::lease::resume(
-                        js,
-                        scope,
-                        (perform, ports),
-                        (callback, payload),
-                    )
-                    .await?
-                } else {
-                    let invocation = js.call(&self.host, "call", &[callback, payload, signal.clone()]);
-                    scope.wait_result(invocation).await?
-                };
+                let invocation = js.call(&self.host, "call", &[callback, payload, signal.clone()]);
+                let bytes = scope.wait_result(invocation).await?;
                 if js.type_of(&bytes) != Type::Null && !js.is_instance(&bytes, &js.global_value("Uint8Array")?)? {
                     return Err(js.error("TypeError", "Expected a byte effect result"));
                 }
@@ -230,27 +220,6 @@ impl<J: Js> Running<J> {
         if let (Some(port), EffectPayload::Owned(Effect::Call { callback, .. }, _)) = (&self.provider, &op.payload) {
             return port.call(scope, callback, (op.callback_value(js)?, signal)).await;
         }
-        if self.lease
-            && matches!(&op.payload, EffectPayload::Owned(Effect::Call{callback,..},_) if callback=="batchBoundary")
-        {
-            // Cached measurements still yield to outstanding provider work.
-            self.ready.checkpoint(scope).await?;
-            return Ok(js.null());
-        }
-        if let (Some((job, _)), EffectPayload::Owned(Effect::Call { callback, .. }, _)) = (&self.retry, &op.payload) {
-            let result = job.effect(callback, op.callback_value(js)?);
-            if !self.lease
-                && let Ok(value) = &result
-                && matches!(
-                    js.type_of(value),
-                    Type::Undefined | Type::Null | Type::Boolean | Type::String | Type::Number
-                )
-            {
-                self.ready.checkpoint(scope).await?;
-                return result;
-            }
-            return scope.wait_result(result).await;
-        }
         self.host_callback(scope, op, signal).await
     }
 
@@ -261,21 +230,8 @@ impl<J: Js> Running<J> {
         signal: &J::Value,
     ) -> JsResult<J> {
         let js = self.js;
-        if let Some((perform, ports)) = &self.wire {
-            return crate::js_glue::run_effects::embedding::lease::resume(
-                js,
-                scope,
-                (perform, ports),
-                (op.callback_name(js)?, op.callback_value(js)?),
-            )
-            .await;
-        }
         let callback = op.callback_name(js)?;
         let value = op.callback_value(js)?;
-        if self.lease {
-            let effect = js.call_static(&self.host, "call", &[callback, value, signal.clone()]);
-            return scope.wait_result(effect).await;
-        }
         let handlers = js.get(&self.options, "errorCallbacks")?;
         let handler = js.opt_call(&handlers, "get", std::slice::from_ref(&callback))?;
         let invoked = if js.truthy(&handler) {

@@ -24,16 +24,7 @@ pub(super) fn project<J: Js>(js: J, runs: J::Value, batches: J::Value, cached: J
     let invalid = || js.error("TypeError", "Invalid embedding vector run");
     let index = |v: &J::Value| {
         js.numeric(v)
-            .filter(|n| n.is_finite() && n.fract() == 0. && *n >= 0. && *n <= u32::MAX as f64)
-            .map(|n| {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "finite integral index checked in the u32 range above"
-                )]
-                let index = n as u32;
-                index
-            })
+            .and_then(|n| crate::embedding::engine::number(n).ok())
             .ok_or_else(invalid)
     };
     for run in js.elements(&runs)? {
@@ -42,7 +33,7 @@ pub(super) fn project<J: Js>(js: J, runs: J::Value, batches: J::Value, cached: J
             [count, start] => (index(count)?, cached.clone(), index(start)?),
             [count, id, start] => (
                 index(count)?,
-                js.get_static(&super::batch_at(js, &batches, id.clone())?, "vectors")?,
+                js.get_static(&batch_at(js, &batches, id.clone())?, "vectors")?,
                 index(start)?,
             ),
             _ => return Err(invalid()),
@@ -56,4 +47,12 @@ pub(super) fn project<J: Js>(js: J, runs: J::Value, batches: J::Value, cached: J
         }
     }
     js.array(&result)
+}
+
+fn batch_at<J: Js>(js: J, batches: &J::Value, index: J::Value) -> JsResult<J> {
+    let batch = js.call_static(batches, "get", &[index])?;
+    if js.is_undefined(&batch) {
+        return Err(js.error("Error", "Missing completed embedding batch"));
+    }
+    Ok(batch)
 }

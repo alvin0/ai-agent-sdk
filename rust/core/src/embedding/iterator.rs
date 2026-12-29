@@ -1,5 +1,9 @@
-use super::{AbortSignal, Host, Value, call};
+//! Async iterator compatibility for the standalone concurrency utility.
 use crate::embedding::limiter::{EmbeddingFinish, EmbeddingLimiter};
+use crate::io::{
+    AbortSignal, Host, HostError, Value,
+    bridge::{BridgeTask, SyncEffects},
+};
 use futures_util::{StreamExt, stream::FuturesUnordered};
 use serde::Deserialize;
 use serde_json::json;
@@ -10,11 +14,11 @@ use std::{
 };
 
 #[derive(Deserialize)]
-pub(super) struct Input {
+struct Input {
     limit: u32,
 }
 
-pub(super) async fn run(host: &impl Host, input: Input) -> Result<Value, Value> {
+async fn run(host: &impl Host, input: Input) -> Result<Value, Value> {
     let driver = Driver {
         host,
         signal: AbortSignal::default(),
@@ -152,5 +156,25 @@ impl Drop for PullGuard<'_> {
         for waker in self.0.waiting.take() {
             waker.wake();
         }
+    }
+}
+
+/// Create the independent iterable limiter used by runBatchesWithConcurrency.
+pub fn task(input: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
+    let input = crate::js_json_utf16::from_host(input)?;
+    Ok(BridgeTask::new(
+        sync,
+        move |host, _| async move { run(&host, input).await },
+    ))
+}
+
+async fn call(host: &impl Host, name: &str, payload: Value, signal: &AbortSignal) -> Result<Value, Value> {
+    host.call(name, payload, signal).await.map_err(effect_fault)
+}
+
+fn effect_fault(error: HostError) -> Value {
+    match error {
+        HostError::Callback(cause) | HostError::Aborted(cause) => cause,
+        error => json!({"message":error.to_string()}),
     }
 }

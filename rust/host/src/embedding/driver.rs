@@ -11,7 +11,7 @@ use std::{
     task::Poll,
     time::Duration,
 };
-use tokio::{task::JoinSet, time::Instant};
+use tokio::task::JoinSet;
 
 enum Message {
     Reply(u32, Result<BatchResult, ProviderError>),
@@ -24,6 +24,7 @@ struct Driver<'a> {
     texts: Vec<Arc<str>>,
     purpose: Purpose,
     keys: Arc<Vec<String>>,
+    cancel: crate::Cancel,
     storage: Storage,
     tasks: JoinSet<Message>,
 }
@@ -51,13 +52,13 @@ pub(super) async fn execute(
         model,
         texts,
         purpose,
+        cancel: options.cancel.clone(),
         storage: Storage::default(),
         keys: Arc::default(),
         tasks: JoinSet::new(),
     };
-    let mut cancellation = options.cancel.0.subscribe();
     let result = {
-        let mut cancelled = pin!(cancellation.wait_for(|v| *v));
+        let mut cancelled = pin!(options.cancel.cancelled());
         let mut work = pin!(driver.run(&mut call));
         poll_fn(|context| {
             if cancelled.as_mut().poll(context).is_ready() {
@@ -68,7 +69,7 @@ pub(super) async fn execute(
         .await
     };
     if let Some(result) = result
-        && !options.cancel.is_cancelled()
+        && options.cancel.reason().is_none()
     {
         return result;
     }
@@ -93,12 +94,18 @@ impl Driver<'_> {
                     Receipt::Poll { cancelled: false }
                 }
                 Effect::Wait { batch, delay_ms, .. } => {
-                    self.tasks.spawn(timer(batch, delay_ms));
+                    self.tasks.spawn(timer(self.model.clock.clone(), batch, delay_ms));
                     Receipt::Poll { cancelled: false }
                 }
-                Effect::Draw(id) => draw(id)?,
+                Effect::Draw(id) => draw(self.model.random.as_ref(), id)?,
                 Effect::Pending => self.receive().await?,
-                Effect::Collect => Receipt::Usage(self.storage.responses.values().map(|r| r.usage).collect()),
+                Effect::Collect => Receipt::Usage(
+                    self.storage
+                        .responses
+                        .values()
+                        .map(|r| r.usage.map(Into::into))
+                        .collect(),
+                ),
                 Effect::Finish(outcome) => return self.storage.publish(outcome),
                 Effect::CheckLengths | Effect::Measure(_) => return Err(invalid()),
             };
@@ -131,13 +138,12 @@ impl Driver<'_> {
             .collect::<Result<_, EmbeddingError>>()?;
         let model = self.model.clone();
         let request = EmbeddingBatch {
-            settings: model.settings.clone(),
+            model: model.model.clone(),
+            dimensions: model.dimensions,
+            truncation: model.settings.truncation,
             purpose: self.purpose,
             items,
-            batch_index: batch.id,
-            attempt: batch.attempt,
-            bytes: batch.bytes,
-            estimated_tokens: batch.estimated_tokens,
+            cancel: self.cancel.clone(),
         };
         self.tasks.spawn(async move {
             let result = dispatch(model, request).await;
@@ -159,12 +165,15 @@ impl Driver<'_> {
     }
 
     async fn receive(&mut self) -> Result<Receipt, EmbeddingError> {
-        let message = self
-            .tasks
-            .join_next()
-            .await
-            .ok_or_else(invalid)?
-            .map_err(|error| EmbeddingError::Configuration(error.to_string()))?;
+        let message =
+            self.tasks
+                .join_next()
+                .await
+                .ok_or_else(invalid)?
+                .map_err(|error| match error.try_into_panic() {
+                    Ok(payload) => std::panic::resume_unwind(payload),
+                    Err(cancelled) => EmbeddingError::Configuration(cancelled.to_string()),
+                })?;
         Ok(match message {
             Message::Reply(batch, Err(failure)) => Receipt::Failed {
                 batch,
@@ -202,21 +211,23 @@ async fn dispatch(model: EmbeddingModel, request: EmbeddingBatch) -> Result<Batc
     (model.dispatch)(request).await
 }
 
-fn draw(id: u32) -> Result<Receipt, EmbeddingError> {
+fn draw(random: &dyn crate::Random, id: u32) -> Result<Receipt, EmbeddingError> {
     let mut bytes = [0; 4];
-    getrandom::fill(&mut bytes).map_err(|e| EmbeddingError::Configuration(e.to_string()))?;
+    random
+        .fill(&mut bytes)
+        .map_err(|e| EmbeddingError::Configuration(e.to_string()))?;
     Ok(Receipt::Drawn(
         id,
         f64::from(u32::from_ne_bytes(bytes)) / 4_294_967_296.0,
     ))
 }
 
-async fn timer(batch: u32, delay_ms: f64) -> Message {
-    let start = Instant::now();
+async fn timer(clock: Arc<dyn crate::Clock>, batch: u32, delay_ms: f64) -> Message {
+    let start = clock.now().elapsed_ms;
     tokio::time::sleep(Duration::from_secs_f64(delay_ms / 1000.0)).await;
     Message::Timer(Receipt::Waited {
         batch,
-        elapsed_ms: start.elapsed().as_secs_f64() * 1000.0,
+        elapsed_ms: clock.now().elapsed_ms - start,
         cancelled: false,
     })
 }

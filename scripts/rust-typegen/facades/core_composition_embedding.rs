@@ -795,106 +795,11 @@ pub(in crate::facades) fn emit_composition_embedding_call_host(module: &mut Modu
 }
 
 pub(in crate::facades) fn emit_composition_embedding_retry_host(module: &mut Module) {
-    use core_composition_shapes::Slot::{Bool, Value};
-    link(
+    alias(
         module,
-        false,
-        &[Val("captureRequestIndexes"), Val("observeEmbeddingContext")],
-        "./vector-projection.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("resolveRetryPolicy")],
-        "../../contract/retry-policy.ts",
-    );
-    link(module, false, &[Val("EmbeddingError")], "../../embedding/errors.ts");
-    link(
-        module,
-        false,
-        &[Val("normalizeModelFailure")],
-        "../../errors/failure.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("createRustHost")],
-        "../../internal/rust-host/index.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
-    link(module, false, &[Val("embeddingFault")], "./input-host.ts");
-    link(
-        module,
-        false,
-        &[
-            Ty("BatchState"),
-            Ty("EmbeddingBatchDispatcher"),
-            Ty("EmbeddingRetryLedger"),
-            Ty("EmbeddingRetryOptions"),
-        ],
-        "./retry.ts",
-    );
-    link(module, false, &[Val("embeddingState")], "./state.ts");
-    constants_shape::emit(
-        module,
-        false,
-        "pending",
-        Some(named("BatchState")),
-        constants_shape::Value::Record(vec![("phase", constants_shape::Value::Text("pending"))]).freeze(),
-    );
-    hooks(
-        module,
-        "hooks",
-        &[
-            "resolveRetryPolicy",
-            "EmbeddingError",
-            "normalizeModelFailure",
-            "captureRequestIndexes",
-            "observeEmbeddingContext",
-            "createRustHost",
-            "embeddingFault",
-            "embeddingState",
-            "pending",
-        ],
-    );
-    let dispatcher = || Parameter::required("dispatcher", named("EmbeddingBatchDispatcher"));
-    let glue = |slots| Call::Packet {
-        loader: "requireCompositionRuntime",
-        bind_runtime: false,
-        family: "compositionEmbeddingRetry",
-        slots,
-    };
-    glue(&[Value("dispatcher"), Value("options"), Bool(true), Value("hooks")]).emit(
-        module,
-        "embeddingRetryLedger",
-        &[],
-        Signature::new(
-            vec![
-                dispatcher(),
-                Parameter::defaulted("options", named("EmbeddingRetryOptions"), DefaultValue::EmptyObject),
-            ],
-            named("EmbeddingRetryLedger"),
-        ),
-    );
-    glue(&[Value("dispatcher"), Value("options"), Bool(false), Value("hooks")]).emit(
-        module,
-        "embeddingRetryDispatcher",
-        &[],
-        Signature::new(
-            vec![
-                dispatcher(),
-                Parameter::required("options", named("EmbeddingRetryOptions")),
-            ],
-            Type::Indexed(
-                Box::new(named("EmbeddingRetryLedger")),
-                Box::new(crate::render::literal("dispatch")),
-            ),
-        ),
+        "export",
+        &[("embeddingRetryLedger", "embeddingRetryLedger", false)],
+        Some("./retry-driver.ts"),
     );
 }
 
@@ -902,7 +807,12 @@ pub(in crate::facades) fn emit_composition_embedding_retry_host(module: &mut Mod
 // projection, parent, delivery and error policy. The host only samples its
 // clock and entropy, advances the supplied scope and attaches opaque values.
 fn observation_packets(module: &mut Module) {
-    link(module, false, &[Ty("ObservationRunScope")], "../../observation/context.ts");
+    link(
+        module,
+        false,
+        &[Ty("ObservationRunScope")],
+        "../../observation/context.ts",
+    );
     module.line("function sampleSpan(scope: ObservationRunScope, name: string, runId: string, correlation: object) {");
     module.line("  return { name, runId, correlation, startedAt: new Date().toISOString(),");
     module.line("    monotonicMs: scope.monotonicMs() }");
@@ -955,8 +865,18 @@ pub(in crate::facades) fn emit_composition_embedding_observation_host(module: &m
         ],
         "./observation-capability.ts",
     );
-    link(module, false, &[Val("hostBatch")], "../../internal/rust-host/host-batch.ts");
-    link(module, false, &[Val("snapshotPlain")], "../../internal/rust-host/plain.ts");
+    link(
+        module,
+        false,
+        &[Val("hostBatch")],
+        "../../internal/rust-host/host-batch.ts",
+    );
+    link(
+        module,
+        false,
+        &[Val("snapshotPlain")],
+        "../../internal/rust-host/plain.ts",
+    );
     link(module, false, &[Val("deepFreeze")], "../../primitives/freeze.ts");
     link(module, false, &[Val("SDK_VERSION")], "../../primitives/version.ts");
     link(

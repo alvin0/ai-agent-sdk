@@ -60,6 +60,7 @@ mod descriptor_graph;
 mod diagnostic_error;
 mod dispatch_preparation;
 mod embedding_facade;
+pub mod embedding_packet;
 mod embedding_validation;
 mod engine_handles;
 mod event_buffer;

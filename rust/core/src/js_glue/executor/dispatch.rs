@@ -70,10 +70,7 @@ impl<J: Js> Running<J> {
         let local = self.provider.is_some()
             && matches!(&op.payload, EffectPayload::Owned(Effect::Call{callback,..},_)
                 if !matches!(callback.as_str(), "body" | "startAttempt"));
-        let (pending, signal) = if local || (self.lease && matches!(op.kind, EffectKind::Call | EffectKind::CallBytes))
-        {
-            // Local callbacks never receive a signal. Embedding callbacks use the
-            // captured lease. The scheduler still owns their pending IDs.
+        let (pending, signal) = if local {
             (Pending::Lease, js.undefined())
         } else if self.http.is_some() && matches!(op.kind, EffectKind::Read | EffectKind::ReadRun) {
             // A stream reader accepts no AbortSignal. Store its cancellation
@@ -137,15 +134,9 @@ impl<J: Js> Running<J> {
     }
 
     pub(super) fn can_dispatch(&self) -> JsResult<J, bool> {
-        if self.lease || self.provider.is_some() {
-            // Both drivers settle in-flight work on abort. drive() forwards
+        if self.provider.is_some() {
+            // Provider requests settle in-flight work on abort. drive() forwards
             // cancellation to the Rust scheduler before polling it.
-            return Ok(true);
-        }
-        if let Some((_, signal)) = &self.retry {
-            // The retry policy always settles on abort, but a caller's
-            // signal may still expose a live aborted getter.
-            self.aborted(signal)?;
             return Ok(true);
         }
         let signal = self.js.get(&self.options, "signal")?;

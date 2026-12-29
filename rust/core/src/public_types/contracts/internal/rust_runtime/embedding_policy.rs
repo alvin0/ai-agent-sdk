@@ -120,8 +120,41 @@ union! {
     }
 }
 
+union! {
+    internal inline host EmbeddingWords {
+        Text(String),
+        Numbers(Box<Float64Array>),
+        Sizes(Box<Uint32Array>),
+    }
+}
+
+record! {
+    internal inline host EmbeddingFlowShape {
+        method recover: JsFn<(Arg<symbols::Packet, String>,), String> => "recover";
+        method skip: JsFn<(Arg<symbols::Id, f64>,), String> => "skip";
+        method check: JsFn<(Arg<symbols::Words, EmbeddingWords>,), String> => "check";
+        method packed: JsFn<(), bool> => "packed", "Option::is_none";
+        method start: JsFn<(Arg<symbols::Packet, String>, Arg<symbols::Bytes, EmbeddingWords>,), String> => "start";
+        method poll: JsFn<(Arg<symbols::Aborted, bool>,), String> => "poll";
+        method lengths: JsFn<(Arg<symbols::Words, EmbeddingWords>,), String> => "lengths";
+        method measured: JsFn<(Arg<symbols::Words, EmbeddingWords>,), String> => "measured";
+        method read: JsFn<(Arg<symbols::Packet, String>, Arg<symbols::Words, EmbeddingWords>,), String> => "read";
+        method sent: JsFn<(Arg<symbols::Id, f64>, Arg<symbols::Words, EmbeddingWords>,), String> => "sent";
+        method failed: JsFn<(Arg<symbols::Id, f64>,
+            Arg<symbols::Code, String>, Arg<symbols::Words, EmbeddingWords>,), String> => "failed";
+        method fault: JsFn<(OptArg<symbols::Id, f64>,), String> => "fault";
+        method drawn: JsFn<(Arg<symbols::Id, f64>, Arg<symbols::Value, f64>,), String> => "drawn";
+        method waited: JsFn<(Arg<symbols::Id, f64>,
+            Arg<symbols::Value, f64>, Arg<symbols::Aborted, bool>,), String> => "waited";
+        method written: JsFn<(Arg<symbols::Id, f64>,), String> => "written";
+        method usage: JsFn<(Arg<symbols::Words, EmbeddingWords>,), String> => "usage";
+        method free: JsFn<(), Void> => "free", "Option::is_none";
+    }
+}
+
 record! {
     exported named host EmbeddingPolicyBindings {
+        readonly embedding_flow: Constructor<(), EmbeddingFlowShape> => "EmbeddingFlow";
         readonly embedding_composition_state: Constructor<(Arg<symbols::Capacity, f64>,),
             EmbeddingPolicyBindingsEmbeddingCompositionStateResultShape> => "EmbeddingCompositionState";
         readonly embedding_batch_planner: Constructor<(Arg<symbols::MaxItems, f64>, Arg<symbols::MaxTokens,

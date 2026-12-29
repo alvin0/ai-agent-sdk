@@ -7,7 +7,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let input = js.get(args, "1")?;
     let fault = js.get(args, "2")?;
     match js.text(&command).as_deref() {
-        Some("items") => items(js, input, fault),
         Some("identifier") => {
             let field = scalar(js, js.get(args, "3")?)?;
             let value = policy(
@@ -85,50 +84,4 @@ fn fallback<J: Js>(js: J, fault: &J::Value, input: &J::Value) -> JsResult<J> {
     } else {
         to_host(js, &identity)
     }
-}
-
-fn input_error<J: Js>(js: J, fault: &J::Value, index: Option<&J::Value>, tag: u8) -> JsResult<J> {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "Array.from supplies an unsigned item index"
-    )]
-    let position = index.and_then(|value| js.numeric(value)).map(|i| i as usize);
-    let json =
-        crate::embedding::validation::input_issue(tag, position).map_err(|e| js.error("Error", &e.to_string()))?;
-    Err(js.throw(js.invoke(fault, &js.undefined(), &[js.parse(js.string(&json))?])?))
-}
-
-fn items<J: Js>(js: J, values: J::Value, fault: J::Value) -> JsResult<J> {
-    if !js.is_array(&values)? {
-        return input_error(js, &fault, None, 0);
-    }
-    let capture = js.function(move |[value, index, _]| {
-        let part = |text| js.record_static(&[("type", js.string("text")), ("text", text)]);
-        let parts = if js.type_of(&value) == Type::String {
-            js.array(&[part(value)?])?
-        } else if js.is_array(&value)? {
-            capture_parts(js, &value, &fault, &index)?
-        } else {
-            return input_error(js, &fault, Some(&index), 3);
-        };
-        js.record_static(&[("index", index), ("contentParts", parts)])
-    })?;
-    js.call_static(&js.global_value("Array")?, "from", &[values, capture])
-}
-
-fn capture_parts<J: Js>(js: J, value: &J::Value, fault: &J::Value, index: &J::Value) -> JsResult<J> {
-    let part = |text| js.record_static(&[("type", js.string("text")), ("text", text)]);
-    let mut parts = Vec::new();
-    crate::js_glue::iterable::for_each(js, value, |item| {
-        if js.type_of(&item) != Type::Object
-            || !js.equal(&js.get_static(&item, "type")?, &js.string("text"))
-            || js.type_of(&js.get_static(&item, "text")?) != Type::String
-        {
-            return input_error(js, fault, Some(index), 4).map(drop);
-        }
-        parts.push(js.freeze_object(part(js.get_static(&item, "text")?)?)?);
-        Ok(())
-    })?;
-    js.freeze_object(js.array(&parts)?)
 }

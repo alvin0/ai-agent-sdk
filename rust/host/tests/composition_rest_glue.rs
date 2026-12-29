@@ -1,8 +1,15 @@
+#[path = "embedding/evidence.rs"]
+mod evidence;
+#[path = "embedding/rejection.rs"]
+mod rejection;
+use ai_agent_sdk::embedding::{
+    BatchResult, Counters, EmbeddingBatch, EmbeddingModel, EmbeddingProvider, ProviderError, Purpose, RetryPolicy,
+    Vector,
+};
 use ai_agent_sdk::{
     TokioHost,
     core::{
         composition::{EmbeddingState, dispatch},
-        embedding::task::{RetryInput, run_prepared, run_retry},
         io::{AbortSignal, HostError, bridge::policy::Fault},
         leaf::assembly::Assembly,
     },
@@ -87,31 +94,41 @@ async fn replays_embedding_composition_with_tokio_host() -> TestResult {
         "../../../tests/fixtures/parity/embedding/composition-call.json"
     ))?;
     assert_retry(&expected).await?;
-    let host = TokioHost::new()?
-        .with_callback("prepare", async |_, _| {
-            Ok(json!({
-                "inputCount":3, "pendingCount":3, "concurrency":1, "cachedIndexes":[]
-            }))
-        })
-        .with_callback("measure", async |_, _| Ok(json!({"bytes":3,"tokens":1})))
-        .with_callback("batchBoundary", async |_, _| Ok(Value::Null))
-        .with_callback("embedBatch", async |_, _| {
-            Ok(json!({"attempts":1,"indexes":[0,1,2],"vectors":[2,1,0]}))
-        })
-        .with_callback("usage", async |_, _| Ok(json!([{"input":4,"total":4}])));
-    let output = run_prepared(&host, &AbortSignal::default()).await.map_err(fault)?;
+    let model = EmbeddingModel::builder("fixture", "fixture-model")
+        .dimensions(2)
+        .open(Reverse)?;
+    let result = model
+        .embed_many(["one", "two", "six"], Purpose::RetrievalDocument)
+        .await?;
+    let (usage, warnings) = evidence::report(&result);
+    let output = json!({"usage":usage,"usageWarnings":warnings});
     assert_usage(&output, &expected);
-    let mut values = Vec::new();
-    for reference in output.get("vectors").and_then(Value::as_array).into_iter().flatten() {
-        let position = reference
-            .get("position")
-            .and_then(Value::as_u64)
-            .ok_or("missing position")?;
-        values.push(json!([2_u64.saturating_sub(position), 0.5]));
-    }
-    assert_eq!(Some(&json!(values)), expected.pointer("/result/embeddings"));
+    let vectors: Vec<Vec<f64>> = serde_json::from_value(field(&field(&expected, "result"), "embeddings"))?;
+    assert_eq!(result.vectors, vectors);
+    assert_eq!(Some(&json!(result.space)), expected.pointer("/result/space"));
     assert_eq!(output.get("usageWarnings"), expected.pointer("/result/warnings"));
     Ok(())
+}
+
+struct Reverse;
+
+impl EmbeddingProvider for Reverse {
+    async fn embed_batch(&self, batch: EmbeddingBatch) -> Result<BatchResult, ProviderError> {
+        let vectors = batch
+            .items
+            .iter()
+            .rev()
+            .map(|item| Vector::new(item.index, vec![f64::from(item.index), 0.5]))
+            .collect();
+        Ok(BatchResult {
+            vectors,
+            usage: Some(Counters {
+                input_tokens: Some(4),
+                total_tokens: Some(4),
+            }),
+            warnings: Vec::new(),
+        })
+    }
 }
 
 fn assert_usage(output: &Value, expected: &Value) {
@@ -135,16 +152,18 @@ fn assert_usage(output: &Value, expected: &Value) {
 }
 
 async fn assert_retry(expected: &Value) -> TestResult {
-    let failure = json!({
-        "failureCode":"EMBEDDING_RESPONSE_MALFORMED", "message":"provider vector rejected",
-        "dispatch":"unknown", "original":true, "handle":12,
-    });
-    let host = TokioHost::new()?.with_callback("attempt", async move |_, _| Err(HostError::Callback(failure.clone())));
-    let input: RetryInput = serde_json::from_value(json!({
-        "policy":{"mode":"normal","maxRetries":0,"initialDelayMs":1,"maxDelayMs":1,"jitterRatio":0},
-        "customSleep":false, "separateRequestSignal":false, "succeeded":false, "shapedErrors":true,
-    }))?;
-    let result = run_retry(&host, input, &AbortSignal::default()).await.map_err(fault)?;
+    let policy = RetryPolicy {
+        max_retries: Some(0),
+        ..RetryPolicy::default()
+    };
+    let mut failure = ProviderError::new("EMBEDDING_RESPONSE_MALFORMED", "provider vector rejected");
+    failure.item_indexes.push(4);
+    let retry = rejection::replay_failure(policy, failure.clone())?;
+    let original = retry.failure.as_ref() == Some(&failure);
+    let result = json!({"phase":retry.phase,"records":retry.records,"error":{"original":original}});
+    assert_eq!(retry.delays, Vec::<f64>::new());
+    assert_eq!(retry.retryable, Some(false));
+    assert_eq!(retry.dispatch.as_deref(), Some("unknown"));
     assert_eq!(result.get("phase"), expected.pointer("/retry/phase"));
     assert_eq!(result.get("records"), expected.pointer("/retry/records"));
     assert_eq!(result.pointer("/error/original"), expected.pointer("/retry/original"));

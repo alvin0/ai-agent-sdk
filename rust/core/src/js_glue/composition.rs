@@ -8,8 +8,6 @@ mod embedding_input;
 mod embedding_manager;
 mod embedding_observation;
 mod embedding_registry;
-mod embedding_retry;
-pub(super) use embedding_retry::RetryJob;
 mod exporter_lifecycle;
 mod failover;
 mod logger;
@@ -68,7 +66,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionEmbeddingObservation" => embedding_observation::create(js, args),
         "compositionEmbeddingRegistry" => embedding_registry::create(js, args),
         "compositionEmbeddingManager" => embedding_manager::create(js, args),
-        "compositionEmbeddingRetry" => embedding_retry::create(js, args),
         "compositionExporterPreflight" => preflight::exporters(js, args),
         "compositionProviderPreflight" => provider_preflight::dispatch(js, args),
         "compositionEmbeddingInput" => embedding_input::dispatch(js, args),

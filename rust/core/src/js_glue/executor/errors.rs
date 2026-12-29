@@ -31,22 +31,6 @@ impl<J: Js> Running<J> {
             }
             return js.stringify(js.record(&[("handle", id), ("providerFailure", port.failure(error)?)])?);
         }
-        if !J::CALLBACK_TASKS_ONLY
-            && let Some((job, _)) = &self.retry
-        {
-            self.errors.borrow_mut().insert(handle, error.clone());
-            let evidence = match callback {
-                Some(callback) => job.describe(callback.clone(), error)?,
-                None => js.undefined(),
-            };
-            let output = if js.is_undefined(&evidence) {
-                js.object()?
-            } else {
-                evidence
-            };
-            js.set_static(&output, "handle", &id)?;
-            return js.stringify(output);
-        }
         self.describe_general((id, handle), error, callback)
     }
     fn describe_general(
@@ -107,7 +91,7 @@ impl<J: Js> Running<J> {
         {
             return port.rehydrate(&value, self.original(js.get_static(&value, "cause")?)?);
         }
-        let rehydrate = if self.outlet.is_some() || self.retry.is_some() {
+        let rehydrate = if self.outlet.is_some() {
             js.undefined()
         } else {
             js.get(&self.options, "rehydrateError")?
@@ -123,7 +107,7 @@ impl<J: Js> Running<J> {
         {
             return Ok(original);
         }
-        if self.outlet.is_some() || self.retry.is_some() {
+        if self.outlet.is_some() {
             return Ok(value);
         }
         let fallback = js.get(&self.options, "rehydrateUnhandledError")?;

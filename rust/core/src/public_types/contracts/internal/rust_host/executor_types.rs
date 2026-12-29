@@ -58,8 +58,6 @@ record! {
         mutable error_callbacks: ReadonlyMap<String, RustErrorCallback> => "errorCallbacks", "Option::is_none";
         mutable describe_callback_error: JsFn<(Arg<symbols::Callback, String>, Arg<symbols::Error, Unknown>,
             ), RunRustTaskOptionsDescribeCallbackErrorResultUnion> => "describeCallbackError", "Option::is_none";
-        mutable rehydrate_embedding_error: JsFn<(Arg<symbols::Error, Unknown>,), Unknown> =>
-            "rehydrateEmbeddingError", "Option::is_none";
         mutable on_emit_one: JsFn<(Arg<symbols::Value, Unknown>, Arg<symbols::Acknowledge,
             JsFn<(Arg<symbols::Id, f64>,), Void>>, Arg<symbols::Id, f64>,), Void> => "onEmitOne", "Option::is_none";
         mutable on_emit_many: JsFn<(Arg<symbols::Values, Vec<Unknown>>, Arg<symbols::Acknowledge,

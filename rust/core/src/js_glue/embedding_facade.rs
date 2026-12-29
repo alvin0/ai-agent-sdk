@@ -24,16 +24,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             policy(js, &operation, &json!(numbers))
         }
         "hasEmbeddingUsage" => has_usage(js, &value),
-        "usageBatch" => {
-            // Capture after all settlements. Never stringify an adapter-owned
-            // usage value: even malformed or throwing fields are independent.
-            let rows = js
-                .elements(&value)?
-                .iter()
-                .map(|row| usage_evidence(js, row))
-                .collect::<JsResult<J, Vec<_>>>()?;
-            decode(js, Value::Array(rows))
-        }
         "usageEvidence" => decode(js, usage_evidence(js, &value)?),
         "unknownEmbeddingModel" => unknown_model(js, value, js.get(args, "2")?, &js.get(args, "3")?),
         _ => Err(js.error("TypeError", "Unknown embedding facade operation")),

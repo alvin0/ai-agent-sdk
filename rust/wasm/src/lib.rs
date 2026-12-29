@@ -37,6 +37,8 @@ mod delivery;
 #[cfg(feature = "sdk-runtime")]
 mod embedding;
 #[cfg(feature = "sdk-runtime")]
+mod embedding_flow;
+#[cfg(feature = "sdk-runtime")]
 mod embedding_manager;
 #[cfg(feature = "sdk-runtime")]
 mod embedding_usage;

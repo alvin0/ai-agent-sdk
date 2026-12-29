@@ -13,7 +13,7 @@ mod host;
 mod observation;
 #[path = "core_leaf/timing.rs"]
 mod timing;
-use host::{Arena, EntryCursor, field, items, text};
+use host::{Arena, field, items, text};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -264,10 +264,7 @@ fn embedding_result_recordings() -> TestResult {
         serde_json::from_str(include_str!("../../../tests/fixtures/parity/embedding/validation.json"))?;
     let batch = field(&fixture, "batch");
     for case in items(field(&fixture, "cases")) {
-        let mut cursor = EntryCursor::new(batch, items(field(case, "vectors")));
-        let result = leaf::dispatch("embeddingBatchResult", &Value::Null, &mut |kind, payload| {
-            cursor.effect(kind, &payload)
-        })?;
+        let result = validate_fixture(batch, items(field(case, "vectors")))?;
         let expected = field(case, "error");
         if expected.is_null() {
             assert!(result.is_null());
@@ -281,4 +278,36 @@ fn embedding_result_recordings() -> TestResult {
         }
     }
     Ok(())
+}
+
+fn validate_fixture(batch: &Value, rows: &[Value]) -> Result<Value, Box<dyn Error>> {
+    use ai_agent_sdk::core::embedding::engine::{self, EmbeddingError, Truncation, VectorFacts};
+    let mut facts = Vec::new();
+    for vector in rows {
+        let index = serde_json::from_value(field(vector, "index").clone())?;
+        let values = items(field(vector, "values"))
+            .iter()
+            .map(|n| n.as_f64().unwrap_or(f64::NAN))
+            .collect::<Vec<_>>();
+        facts.push(VectorFacts::read(index, &values, field(vector, "truncated") == true));
+    }
+    let expected = items(field(batch, "items"))
+        .iter()
+        .map(|item| field(item, "index").as_f64().unwrap_or(f64::NAN))
+        .collect::<Vec<_>>();
+    let actual = facts.iter().map(|row| row.index).collect::<Vec<_>>();
+    let truncation = if field(batch, "truncation") == "reject" {
+        Truncation::Reject
+    } else {
+        Truncation::Allow
+    };
+    let result = engine::indexes(&expected, &actual)
+        .and_then(|()| engine::vectors(&facts, field(batch, "dimensions").as_f64(), truncation));
+    let Err(error) = result else { return Ok(Value::Null) };
+    let EmbeddingError::InvalidVector(issue) = error else {
+        return Err(error.into());
+    };
+    let indexes = (!issue.item_indexes.is_empty()).then_some(issue.item_indexes);
+    let limit = issue.limit.map(|value| value.to_string().parse::<u32>()).transpose()?;
+    Ok(json!({"code":issue.code,"message":issue.message,"facts":{"itemIndexes":indexes,"limit":limit}}))
 }

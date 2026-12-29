@@ -55,6 +55,19 @@ impl RetryPolicy {
         Ok(())
     }
 
+    /// Guard the standalone retry ledger before attempting a batch.
+    pub fn admit(batch: &str, succeeded: bool, cancelled: bool) -> Result<(), EmbeddingError> {
+        if succeeded {
+            return Err(EmbeddingError::Configuration(format!(
+                "embedding batch {batch} already succeeded and must not be dispatched again"
+            )));
+        }
+        if cancelled {
+            return Err(EmbeddingError::Cancelled(super::Cancellation::Dispatch(Vec::new())));
+        }
+        Ok(())
+    }
+
     /// Decide whether a failure admits another send, respecting provider delay precedence.
     pub fn recover(&self, failure: &mut ProviderError, attempt: u32, cancelled: bool) -> Recovery {
         let always = self.max_retries.is_none();
