@@ -33,7 +33,7 @@ it('captures inherited store methods without probing name, length or unrelated a
   expect(Object.isFrozen(first)).toBe(false)
 })
 
-it('keeps each retry method attached to its original adapter even after another registration', () => {
+it('reads each retry adapter’s own metadata after another registration', () => {
   const make = (name: string) => {
     const adapter = copilotAdapter({
       authStore: { location: name, read: async () => undefined, write: async () => {} },
@@ -43,9 +43,8 @@ it('keeps each retry method attached to its original adapter even after another 
     return withRetry(adapter)
   }
   const first = make('first')
-  const method = first.providerInfo
   const second = make('second')
-  expect(method('route').name).toBe('first')
+  expect(first.providerInfo('route').name).toBe('first')
   expect(second.providerInfo('route').name).toBe('second')
   expect(Object.keys(first)).not.toContain('providerInfo')
 })

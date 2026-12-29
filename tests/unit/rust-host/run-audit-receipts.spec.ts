@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { leadSynthesis } from '../../../packages/core/src/internal/rust-host/run-lead-synthesis.ts'
 import { admitLifecycle } from '../../../packages/core/src/internal/rust-host/run-callbacks.ts'
-import * as binding from '../../../packages/core/src/internal/rust-host/run-effect-binding.ts'
 import { releaseEffects } from '../../../packages/core/src/internal/rust-host/run-effect-lifetime.ts'
 import { runInlineAgentHost } from '../../../packages/core/src/internal/rust-host/run-turn-port.ts'
 import * as channels from '../../../packages/core/src/internal/rust-host/run-channels.ts'
@@ -24,14 +23,16 @@ afterEach(() => { vi.restoreAllMocks() })
 function joinLead(step: object, wait = vi.fn(), end = vi.fn()) {
   const engine = {
     advanceLeadJoin(input: string) {
-      return JSON.stringify(JSON.parse(input).open ? { kind: 'start', invocation: 1, invalid: 'Unknown lead join step' } : { order: [], step })
+      return JSON.stringify(JSON.parse(input).open
+        ? { kind: 'start', invocation: 1, invalid: 'Unknown lead join step' } : { order: [], step })
     },
     endLeadJoin(input: string) {
       if (JSON.parse(input).kind.settled.timeout) end()
       return JSON.stringify({ order: [], members: [] })
     },
   }
-  return leadSynthesis(engine as never, {} as never, { wait, sender: { hostSends: () => false } } as never).run(async () => ({} as never), undefined)
+  const lead = leadSynthesis(engine as never, {} as never, { wait, sender: { hostSends: () => false } } as never)
+  return lead.run(async () => ({} as never), undefined)
 }
 
 it('keeps one deadline per join and rejects unrelated failures even after expiry', async () => {
@@ -63,15 +64,16 @@ it('rejects unknown join and turn dispositions', async () => {
 it('reads then once and routes throwing accessors and synchronous discovery to failed', async () => {
   const error = new Error('accessor')
   const failed = vi.fn(() => ({ kind: 'failure' } as never))
-  const receipt = vi.spyOn(binding, 'effectReceipt')
+  const receipt = vi.spyOn(lifecycle, 'performLifecycleAdmission')
+  const host = { lifecycle: {} } as never
   let reads = 0
-  receipt.mockReturnValueOnce({ get then() { reads++; return (resolve: (reply: number) => void) => resolve(42) } })
+  receipt.mockReturnValueOnce({ get then() { reads++; return (resolve: (n: number) => void) => resolve(42) } } as never)
   const effect = { id: 1 } as never
   const signal = new AbortController().signal
-  expect(await admitLifecycle(effect, undefined, signal, undefined, failed)).toMatchObject({ reply: 42 })
+  expect(await admitLifecycle(effect, host, signal, undefined, failed)).toMatchObject({ reply: 42 })
   expect(reads).toBe(1)
-  receipt.mockReturnValueOnce({ get then() { throw error } })
-  expect(await admitLifecycle(effect, undefined, signal, undefined, failed)).toMatchObject({ kind: 'failure' })
+  receipt.mockReturnValueOnce({ get then() { throw error } } as never)
+  expect(await admitLifecycle(effect, host, signal, undefined, failed)).toMatchObject({ kind: 'failure' })
   expect(failed.mock.calls).toEqual([[1, error]])
 })
 
@@ -79,7 +81,9 @@ it('runs all turn releases and preserves the first exception', async () => {
   const first = new Error('scope')
   const steps: string[] = []
   const fail = (key: string) => () => { steps.push(key); throw key === 'scope' ? first : new Error(key) }
-  vi.spyOn(scopes, 'runAbortScope').mockImplementation(controller => ({ signal: controller.signal, dispose: fail('scope') }))
+  vi.spyOn(scopes, 'runAbortScope').mockImplementation(controller => ({
+    signal: controller.signal, dispose: fail('scope'),
+  }))
   vi.spyOn(input, 'openTurnInput').mockReturnValue(fail('input'))
   vi.spyOn(lifecycle, 'endLifecycleEffect').mockImplementation(fail('end'))
   const effects = engine.runEffects

@@ -71,7 +71,11 @@ async fn shares_providers_and_adds_only_known_usage() -> Test {
     let totals = runtime.usage();
     assert_eq!((totals.runs, totals.incomplete_runs), (3, 1));
     assert_eq!(
-        (totals.input_tokens, totals.output_tokens, totals.total_tokens),
+        (
+            totals.tokens.input_tokens,
+            totals.tokens.output_tokens,
+            totals.tokens.total_tokens
+        ),
         (Some(6), Some(4), Some(10))
     );
     assert_eq!(runtime.close(Duration::ZERO).await.active_at_close, 0);
@@ -225,7 +229,7 @@ async fn deadline_aborts_a_tool_and_an_embedding_and_denies_later_calls() -> Tes
     assert!(matches!(embedding, Err(EmbeddingError::Cancelled(_))));
     assert_eq!((closed.active_at_close, closed.aborted, closed.drained), (2, 2, 0));
     let report = session.last_report().ok_or("missing report")?;
-    assert_eq!(runtime.usage().total_tokens, report.usage.total_tokens);
+    assert_eq!(runtime.usage().tokens.total_tokens, report.usage.total_tokens);
     assert_eq!(runtime.usage().runs, 1);
     assert!(runtime.session(&agent).open().is_err());
     assert!(session.run("denied").await.is_err());
@@ -257,7 +261,7 @@ async fn dropping_a_turn_publishes_one_report_and_releases_admission() -> Test {
         () = started.notified() => (),
     }
     assert_eq!(runtime.usage().runs, 1);
-    assert_eq!(runtime.usage().total_tokens, Some(3));
+    assert_eq!(runtime.usage().tokens.total_tokens, Some(3));
     assert_eq!(runtime.close(Duration::ZERO).await.active_at_close, 0);
     Ok(())
 }
@@ -303,7 +307,7 @@ async fn a_second_turn_on_the_same_session_counts_once() -> Test {
     let first = session.run("start").await?;
     let second = session.run("follow up").await?;
     assert_ne!(first.report.run_id, second.report.run_id);
-    assert_eq!(runtime.usage().total_tokens, Some(8));
+    assert_eq!(runtime.usage().tokens.total_tokens, Some(8));
     assert_eq!(runtime.usage().runs, 2);
     Ok(())
 }

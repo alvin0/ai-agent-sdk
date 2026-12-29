@@ -407,7 +407,7 @@
           "withRetry",
           "withoutRunReport"
         ],
-        "declarationSha256": "2729c47026da57ab7c0184e84b2211c23140689b68ca453a4150989b6927a4c6"
+        "declarationSha256": "20cbce5083d5f798eedcc8bfe3f98da8468211c860b6b21eebb101dcbf496f61"
       },
       "./agent": {
         "exports": [
@@ -784,7 +784,7 @@
           "validateSkillSource",
           "withApprovalPersistence"
         ],
-        "declarationSha256": "61a0ede6dbcacb7ad485f3d1bb6fd536d783126cbe523e69a7b7acd8d88d1b56"
+        "declarationSha256": "483fded05215176c18a9bc7d0e93fd9fd0349c8dbee066f4b5942aec288c697f"
       },
       "./memory": {
         "exports": [
@@ -823,7 +823,7 @@
           "resolveMemoryConfig",
           "selectCompactablePrefix"
         ],
-        "declarationSha256": "b076574a8e89a471a9119f4eebfa800c0c0dcdddefa3240b35051f62aaa776e7"
+        "declarationSha256": "c87548cd3e8fb8c6f9f0c3587227f0d4029d591e64ab2295280e596930a79e18"
       },
       "./provider": {
         "exports": [
@@ -887,7 +887,7 @@
           "defineModelProviderPlugin",
           "failoverProviderPlugin"
         ],
-        "declarationSha256": "dd473d4d458d7088827c5455eb03379fb9c8db51255e1f3c6061f5eae8b14884"
+        "declarationSha256": "7818cfd462f61ab86cefab1e6d7e1c2923d91d0629bc80bbeb9807b8c484c441"
       },
       "./skills": {
         "exports": [
@@ -946,7 +946,7 @@
           "validateSkillResourcePath",
           "validateSkillSource"
         ],
-        "declarationSha256": "726655c05429261981e3bdf3d44167adbb3fd5ed569a13d0003052066ebade9e"
+        "declarationSha256": "61a03372ec5ad5b528db8611924253f77c7a59fd158455d72163fc251e32c5ae"
       },
       "./tools": {
         "exports": [
@@ -1052,7 +1052,7 @@
           "validateJsonFileContent",
           "withApprovalPersistence"
         ],
-        "declarationSha256": "51366eb25ccaff5aa8bb7b6033de977e87d902f48fcd563f1576455a6c9b3a22"
+        "declarationSha256": "994aa3d7c018d4e21c0f99dd25d9e4e55618fb8ca81b83ae4237c652e3af8bb2"
       },
       "./observability": {
         "exports": [
@@ -1113,7 +1113,7 @@
           "projectMetrics",
           "projectTrace"
         ],
-        "declarationSha256": "7603d1e198a36b7a2573cd4f3b9330427c8102399b9e59a943bcd79448ad3dd1"
+        "declarationSha256": "fa229a82a3e754a384dcded390c521b44c0ce52f93f2a629299ea7229c34b7f2"
       }
     },
     "@alvin0/ai-agent-sdk-provider-http": {
@@ -1195,7 +1195,7 @@
           "transportJson",
           "withCredentialRefresh"
         ],
-        "declarationSha256": "48ee6089a8be8f1f7e4726109afffd11b55dfd6b23b768f36e382733ae9911e1"
+        "declarationSha256": "3a8e13cbe10b8789fb9d5035d38248e4cd7841ca8c0ad8a3674696424158dcca"
       }
     },
     "@alvin0/ai-agent-sdk-protocol-responses": {
@@ -1235,7 +1235,7 @@
           "serializeResponsesRequest",
           "translateResponsesStream"
         ],
-        "declarationSha256": "390a5669fbf852d74899f6366b934edbef70dd5d9719d4ccd3dd184545b85628"
+        "declarationSha256": "366d036783535dff822b98f5383744e121c32be14b2a615515d928d9095a4b75"
       }
     },
     "@alvin0/ai-agent-sdk-protocol-anthropic-messages": {
@@ -1284,7 +1284,7 @@
           "serializeAnthropicRequest",
           "translateAnthropicStream"
         ],
-        "declarationSha256": "50ffe01da531e086f6d3a57c5858a267301a6953e7c40e9e555f246b7e769873"
+        "declarationSha256": "59a0ee21b78600e641ad6a2570098b9a1b42dfff60512e55d60d639c55d2de81"
       }
     },
     "@alvin0/ai-agent-sdk-protocol-gemini-interactions": {
@@ -1321,7 +1321,7 @@
           "serializeGeminiInteractionsRequest",
           "translateGeminiInteractionsStream"
         ],
-        "declarationSha256": "df31ce35a9bf2b234570737253232a3ded750f5ff0cf2c507d6a78b82354d291"
+        "declarationSha256": "e1c3561c2bd9f7e90938544f50296a5ab3f839db4bf73709c000fed3d727c92b"
       }
     },
     "@alvin0/ai-agent-sdk-provider-openai": {
@@ -1345,7 +1345,7 @@
           "openAiPlugin",
           "openAiResponsesProtocol"
         ],
-        "declarationSha256": "a7ded45babf7e7559f8df1806b9d3f129dca9f1801c63381e51208a70ada02dd"
+        "declarationSha256": "17d7eb3cb1617bea6349b24a448ecd0022fce96ff5216558ba4ca07cc1b8d7ac"
       }
     },
     "@alvin0/ai-agent-sdk-provider-gemini": {
@@ -1366,7 +1366,7 @@
           "geminiInteractionsProtocol",
           "geminiPlugin"
         ],
-        "declarationSha256": "58ce2980de908680db5f84a5e1daf3999170acf69f7b13265d8060e92968b4ce"
+        "declarationSha256": "f44adb5a93df67e9e075543506b478c0207cf48ac9f97f319214e375a2841d24"
       }
     }
   }

@@ -77,7 +77,7 @@ async fn compare(case: &'static str) -> Test {
         assert_eq!(runtime.usage().tokens, ai_agent_sdk::Usage::default());
         assert_eq!(runtime.usage().incomplete_runs, 1);
     } else {
-        assert_eq!(runtime.usage().total_tokens, Some(tokens));
+        assert_eq!(runtime.usage().tokens.total_tokens, Some(tokens));
     }
     let actual = json!({ "requests":rx.try_iter().collect::<Vec<_>>(), "runs":runs });
     let fixture: Value = serde_json::from_slice(include_bytes!("parity.json"))?;

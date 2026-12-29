@@ -109,7 +109,7 @@ async fn reuse(runtime: &Runtime, pending: Arc<Notify>) -> Test {
     let second = Agent::builder("second").model("service", "gpt-6-luna").build()?;
     let mut session = runtime.session(&second).open()?;
     assert_eq!(session.run("two").await?.text, "AB");
-    assert_eq!(runtime.usage().total_tokens, Some(10));
+    assert_eq!(runtime.usage().tokens.total_tokens, Some(10));
     let error = session.run("wrong key").await.err().ok_or("expected auth error")?;
     assert!(
         matches!(&error, Error::Model { code, status: Some(401), .. } if code == "AUTH"),

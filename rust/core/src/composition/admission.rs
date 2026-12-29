@@ -26,13 +26,6 @@ pub struct RuntimeUsage {
     pub tokens: Usage,
 }
 
-impl std::ops::Deref for RuntimeUsage {
-    type Target = Usage;
-    fn deref(&self) -> &Usage {
-        &self.tokens
-    }
-}
-
 impl RuntimeUsage {
     /// Fold the session's terminal report once, without recounting model events.
     pub fn record(&mut self, report: &Report) {

@@ -141,7 +141,7 @@ async fn non_streaming_call_observers_see_every_parallel_tool_and_model() -> Tes
     let agent = Agent::builder("test").model("local", "m").tool(plugin).build()?;
     let mut session = runtime.session(&agent).open()?;
     assert_eq!(session.run("SECRET prompt").await?.text, "SECRET reply");
-    assert_eq!(runtime.usage().total_tokens, Some(7));
+    assert_eq!(runtime.usage().tokens.total_tokens, Some(7));
     runtime.close(Duration::ZERO).await;
     verify(
         rx,
@@ -265,7 +265,7 @@ async fn unwind_in_an_observer_disconnects_only_its_worker() -> Test {
     let lost = runtime.lost_observations();
     assert_eq!(session.run("two").await?.text, "ok");
     assert_eq!(runtime.lost_observations(), lost + 4);
-    assert_eq!(runtime.usage().total_tokens, Some(6));
+    assert_eq!(runtime.usage().tokens.total_tokens, Some(6));
     let closed = tokio::time::timeout(limit, runtime.close(Duration::ZERO)).await?;
     assert_eq!(closed.active_at_close, 0);
     Ok(())

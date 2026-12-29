@@ -60,7 +60,7 @@ async fn switches_without_copying_history_and_shares_the_cooldown() -> Test {
         assert_eq!(session.run("message").await?.text, "ok");
     }
     assert_eq!(calls.load(Ordering::SeqCst), 2);
-    assert_eq!(runtime.usage().total_tokens, Some(8));
+    assert_eq!(runtime.usage().tokens.total_tokens, Some(8));
     assert_eq!(runtime.usage().runs, 2);
     assert_eq!(runtime.close(Duration::ZERO).await.active_at_close, 0);
     Ok(())
@@ -114,7 +114,7 @@ async fn an_aborted_stream_after_usage_stays_billed_to_one_model() -> Test {
     let report = session.last_report().ok_or("missing usage report")?;
     assert_eq!(report.model_calls, 1);
     assert_eq!(report.usage.total_tokens, Some(5));
-    assert_eq!(runtime.usage().total_tokens, Some(5));
+    assert_eq!(runtime.usage().tokens.total_tokens, Some(5));
     assert_eq!(runtime.usage().runs, 1);
     Ok(())
 }

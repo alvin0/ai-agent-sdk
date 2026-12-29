@@ -105,7 +105,9 @@ function createSkills({ definition, options, plan }: Setup) {
 function additional(tools: NonNullable<AgentSessionOptions["tools"]>) {
   if (!("names" in tools)) return [...tools]
   const result = []
-  for (const name of tools.names()) {
+  const names = tools.names()
+  if (!Array.isArray(names)) throw new TypeError("Expected an array")
+  for (const name of names) {
     const tool = tools.get(name)
     if (tool !== undefined) result.push(tool)
   }

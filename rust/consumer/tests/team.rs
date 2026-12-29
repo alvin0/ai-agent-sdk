@@ -254,7 +254,7 @@ async fn parallel_mail_and_failure() -> Test {
         "tokens":alpha.usage.total_tokens,"traces":traces.len()});
     assert_eq!(fixture()?.pointer("/team/idle"), Some(&idle));
     assert_eq!(runtime.usage().runs, 4);
-    assert_eq!(runtime.usage().total_tokens, Some(21));
+    assert_eq!(runtime.usage().tokens.total_tokens, Some(21));
     team.close().await?;
     runtime.close(Duration::from_secs(1)).await;
     Ok(())

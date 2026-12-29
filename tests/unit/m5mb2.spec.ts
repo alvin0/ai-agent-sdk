@@ -45,10 +45,15 @@ it('carries negative zero and bigint through the scalar transport without coerci
 })
 
 it('transports absent composition task input and ignores inherited effects', async () => {
-  await expect(compositionTask('runtimeClose', undefined, 'composition', () => null)).resolves.toBeNull()
+  const invoke = vi.fn((_payload: unknown) => null)
+  await expect(compositionTask('memoryPersistence', undefined, 'composition', invoke))
+    .resolves.toEqual({ status: 'loaded', revision: null })
+  expect(invoke.mock.calls.map(([payload]) => payload)).toEqual([
+    ['begin', null], ['invoke', null], ['succeeded', 'loaded'],
+  ])
   const inherited = vi.fn(() => null)
-  const effects = Object.create({ get quiescence() { return inherited() } }) as Record<string, () => unknown>
-  await expect(compositionSteps('runtimeClose', effects)).rejects.toBeDefined()
+  const effects = Object.create({ get begin() { return inherited() } }) as Record<string, () => unknown>
+  await expect(compositionSteps('memoryPersistence', effects)).rejects.toBeDefined()
   expect(inherited).not.toHaveBeenCalled()
 })
 

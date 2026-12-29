@@ -82,7 +82,7 @@ async fn verify(fixture: Fixture) -> Test {
     let served = tokio::time::timeout(Duration::from_secs(10), job).await?;
     served??;
     assert_eq!(result?.text, "ok");
-    assert_eq!(runtime.usage().total_tokens, Some(5));
+    assert_eq!(runtime.usage().tokens.total_tokens, Some(5));
     runtime.close(Duration::from_secs(1)).await;
     Ok(())
 }
