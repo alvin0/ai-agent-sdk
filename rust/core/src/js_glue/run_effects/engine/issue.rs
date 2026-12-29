@@ -179,7 +179,10 @@ impl<J: Js> Run<J> {
         let tools = if j.is_undefined(&team) {
             team
         } else {
-            self.input_schemas(&self.port("request")?, team, &self.source("trailingSchemas")?)?
+            self.host(
+                "inputSchemas",
+                &[self.port("request")?, team, self.source("trailingSchemas")?],
+            )?
         };
         j.invoke(&maintain, &j.undefined(), &[trigger, input, tools])
     }

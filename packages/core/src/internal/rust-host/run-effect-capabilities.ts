@@ -3,7 +3,7 @@ import type { EffectLease as Handles } from "./run-leases.ts"
 import type { HookContext } from "./run-engine-effects.ts"
 import type { Completion, Effect, Control } from "./run-protocol.ts"
 import { invokeTimedHook, issueCallback } from "./run-callbacks.ts"
-import { modelInput } from "./run-model-input.ts"
+import { inputSchemas, modelInput } from "./run-model-input.ts"
 import { runUserInputEffect } from "./run-user-input-effect.ts"
 import { ModelError } from "../../errors/model-error.ts"
 import { ToolError } from "../../agent/tool/errors.ts"
@@ -13,8 +13,8 @@ import { safeErrorRecord } from "../../observation/index.ts"
 
 type Task = { immediate: boolean; complete: ((value: unknown) => Completion) | undefined;
   reject: ((error: unknown) => Completion) | undefined }
-const host = { invokeTimedHook, modelInput, runUserInputEffect, ModelError, ToolError, deepFreeze, messageOf,
-  safeErrorRecord }
+const host = { invokeTimedHook, modelInput, inputSchemas, runUserInputEffect, ModelError, ToolError, deepFreeze,
+  messageOf, safeErrorRecord }
 
 function handoff(context?: HookContext) {
   return context?.handoff ?? 0

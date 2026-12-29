@@ -1,0 +1,106 @@
+import type { GenerateOptions } from "../../contract/index.ts"
+import type { ModelInvocationContext } from "../../observation/report.ts"
+import { runAbortScope } from "./run-abort-scope.ts"
+import { modelIdentity, runTraceId, runSpanId } from "./run-entropy.ts"
+import type { EffectLease } from "./run-leases.ts"
+import { runEngineAdapter, transportRegistration } from "./run-engine-registry.ts"
+import { adapterContext, directTiming, requestTool, type ModelPort } from "./run-engine-model.ts"
+import { attachModel, runStamp, type Timing, type ReadPort, type ModelCompletion } from "./run-model-io.ts"
+import { streamTransport } from "./run-model-transport.ts"
+import type { Drive } from "./run-model-cursor.ts"
+
+export type Choose = (key: string | undefined, bits: number) => number
+export type Attach = () => Drive
+type Identity = ReturnType<typeof modelIdentity>
+type Run = ReadPort & Pick<EffectLease, "registry" | "direct"> & {
+  context: ModelInvocationContext | undefined
+  signal: AbortSignal | undefined
+  first: Identity | undefined
+  lastRequest?: GenerateOptions
+  dispatch: ModelPort["dispatch"]
+  invocationContextForProvider: ModelPort["invocationContextForProvider"]
+  dispatchFailure(id: number, timing: Timing, error: unknown): ModelCompletion
+}
+type Opening = {
+  first: Identity | undefined
+  controller: AbortController
+  scope: ReturnType<typeof runAbortScope>
+  input: GenerateOptions
+  call: GenerateOptions
+  cursor: Attach
+}
+
+function source(run: Run, input: GenerateOptions, key: string | undefined, choose: Choose) {
+  let bits = Number(Boolean(input.model)) + (Number(run.direct !== undefined) << 1)
+  let action = choose(key, bits)
+  let adapter
+  if (action === 1) {
+    adapter = runEngineAdapter(run.registry, input.provider)
+    bits |= adapter ? 12 : 4
+    action = choose(key, bits)
+  }
+  if (action === 2) {
+    const observed = run.context?.observation || run.context?.scope
+    bits |= observed ? 48 : 16
+    action = choose(key, bits)
+  }
+  const first = run.first
+  run.first = undefined
+  let transport
+  if (action === 3) {
+    transport = transportRegistration(run.registry, input.provider)
+    action = choose(key, bits | (transport ? 192 : 64))
+  }
+  return { action, adapter, transport, first }
+}
+
+function startRegistry(run: Run, { controller, scope, input, call, first, cursor }: Opening) {
+  const started = runStamp()
+  const registry = run.registry
+  const handle = registry.stream(call, run.invocationContextForProvider())
+  const modelCallId = handle.modelCallId
+  if (modelCallId == null) Object.assign(run, { pullWindow: undefined })
+  const timing = { modelCallId: modelCallId ?? first?.modelCallId ?? runTraceId(), spanId: first?.spanId ?? runSpanId(),
+    started }
+  run.stream = attachModel(handle, controller, scope.dispose, cursor(), { kind: "registry", handle, request: input,
+    timing })
+}
+
+function transportContext(run: Run, timing: Timing) {
+  const { context } = run
+  return { ...context, correlation: { ...context?.correlation, parentSpanId: run.direct?.parentSpanId,
+    spanId: timing.spanId, modelCallId: timing.modelCallId } } as ModelInvocationContext
+}
+
+function startDirect(run: Run, { controller, scope, call, cursor }: Opening,
+  { adapter, transport, action }: ReturnType<typeof source>, timing: Timing) {
+  const stream = action === 5
+    ? adapter!.stream(call, adapterContext(run.context, run.direct?.parentSpanId, timing))
+    : streamTransport(transport!, call, transportContext(run, timing), timing)
+  run.stream = attachModel(stream, controller, scope.dispose, cursor(), { kind: "direct", timing })
+}
+
+export function bindDispatch(state: object, choose: Choose, cursor: Attach) {
+  const run = state as Run
+  run.dispatch = (id, input, ms, plan) => {
+    const controller = new AbortController()
+    const scope = runAbortScope(controller, run.signal)
+    const call = { ...input, ...input.tools && { tools: input.tools.map(requestTool) }, signal: scope.signal }
+    Object.assign(run, { openedModel: true, report: undefined, accountingStop: undefined, timing: undefined })
+    if (run.direct?.usagePolicy !== undefined) run.lastRequest = call
+    const route = source(run, input, plan, choose)
+    const opening = { first: route.first, controller, scope, input, call, cursor }
+    if (route.action === 4) {
+      try { startRegistry(run, opening) }
+      catch (error) { scope.dispose(); throw error }
+    } else {
+      const timing = directTiming(route.first)
+      try { startDirect(run, opening, route, timing) }
+      catch (error) {
+        scope.dispose()
+        return run.dispatchFailure(id, timing, error)
+      }
+    }
+    return run.pull(id, ms)
+  }
+}

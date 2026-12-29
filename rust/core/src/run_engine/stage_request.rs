@@ -18,6 +18,37 @@ impl ModelStage {
     }
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Template {
+    name: ModelStage,
+    label: &'static str,
+    text: bool,
+    disable: bool,
+    when_tools: bool,
+    forced: Option<String>,
+}
+
+/// The binding prepares the same projection for measuring and sending a request.
+pub fn templates() -> impl serde::Serialize {
+    use ModelStage::{Final, ForcedFinal, Process, Standard};
+    [Standard, Process, Final, ForcedFinal].map(|stage| {
+        let change = stage.request_change(false);
+        Template {
+            name: stage,
+            label: match stage {
+                Final => "finalAnswer",
+                ForcedFinal => "forcedFinal",
+                Standard | Process => stage.as_str(),
+            },
+            text: change.text,
+            disable: change.disable_tools,
+            when_tools: !change.disable_tools && stage.request_change(true).disable_tools,
+            forced: change.force.then(|| crate::agent_loop::content::forced("")),
+        }
+    })
+}
+
 /// Location of the skill schemas inside the fixed part of a lead request.
 pub struct LeadLayout {
     /// Number of fixed schemas following the skills.
@@ -79,6 +110,30 @@ impl CatalogPlan {
 #[cfg(test)]
 mod tests {
     use super::{CatalogPlan, LeadLayout};
+
+    #[test]
+    fn request_labels_are_wire_fields() -> Result<(), serde_json::Error> {
+        let encoded = serde_json::to_value(super::templates())?;
+        let fields: Vec<_> = encoded
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|stage| {
+                let get = |key: &str| stage.get(key).and_then(serde_json::Value::as_str).unwrap_or_default();
+                (get("name"), get("label"))
+            })
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                ("standard", "standard"),
+                ("process", "process"),
+                ("final", "finalAnswer"),
+                ("forcedFinal", "forcedFinal"),
+            ]
+        );
+        Ok(())
+    }
 
     #[test]
     fn disclosure_stops_at_the_first_regular_tool() -> Result<(), String> {

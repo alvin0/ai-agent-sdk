@@ -1,0 +1,126 @@
+import type { StreamChunk } from "../../stream/index.ts"
+import type { PullTask } from "./run-model-cursor.ts"
+import type { Timing } from "./run-model-io.ts"
+
+export type Drive = (event: number, current: boolean, type?: string) => number
+
+const grant = {
+  ignore: 0, read: 1, wait: 2, consume: 3, consumeFailure: 4, closed: 5, buffer: 6, late: 7, lateFailure: 8,
+  accept: 9, fail: 10, close: 11, closeBuffered: 12, closeFailed: 13, flush: 14, wake: 15, end: 16, delegate: 17,
+  refuse: 18, stamp: 19, deliver: 20, timed: 21,
+}
+const receipt = { pull: 1, value: 2, error: 3, close: 4, progress: 5, timeout: 6, end: 7, full: 8, refused: 9,
+  chunk: 10, timed: 11, filled: 12 }
+
+type ErrorSlot = { reason: unknown }
+type Item = IteratorResult<StreamChunk>
+type Reply = ErrorSlot | Item
+
+export interface PullHost {
+  next(): void
+  now(): number
+  current: PullTask | undefined
+  delegated: boolean
+  buffered: Reply | undefined
+  late: Item | { error: ErrorSlot } | undefined
+  unread: StreamChunk[]
+  pending: Promise<unknown> | undefined
+  interrupted: ErrorSlot | undefined
+}
+
+function release(host: PullHost) {
+  const task = host.current!
+  task.cancel()
+  host.current = undefined
+  return task
+}
+
+function finish(host: PullHost, eof: boolean, error?: ErrorSlot) {
+  const task = release(host)
+  const { chunks, wait } = task
+  if (error) return task.resolve({ chunks, eof, error })
+  task.resolve(!eof && wait ? { chunks, eof, wait } : { chunks, eof })
+}
+
+function close(host: PullHost, reason: ErrorSlot, action: number) {
+  host.interrupted = reason
+  if (action === grant.closeBuffered) host.late = host.buffered as Item
+  if (action === grant.closeFailed) host.late = { error: host.buffered as ErrorSlot }
+  host.buffered = undefined
+  if (!host.current) return
+  host.unread = host.current.chunks
+  finish(host, true, reason)
+}
+
+function settle(host: PullHost, action: number, value: unknown) {
+  if (action === grant.refuse) return release(host).reject((value as ErrorSlot).reason)
+  if (action === grant.end) return finish(host, true, value === host.current ? undefined : value as ErrorSlot)
+  if (action === grant.wake) host.current!.wait!.wakeAt = host.now()
+  finish(host, false)
+  if (action === grant.delegate) host.delegated = true
+}
+
+export function cursorReceipts(host: PullHost, send: Drive, timing?: Timing) {
+  let direct = !timing
+
+  function note(result: Item) {
+    if (!timing) return host.current!.deliver(result)
+    const chunk = result.value
+    if (timing.firstOutputMs !== undefined) {
+      send(receipt.timed, false)
+      direct = true
+    } else if (send(receipt.chunk, false, chunk?.type) === grant.stamp) {
+      timing.firstOutputMs = host.now() - timing.started.monotonicMs
+      direct = true
+    }
+  }
+
+  function accept(reply: Reply, failed: boolean) {
+    const task = host.current!
+    if (task.wait) task.wait.lastReadAt = host.now()
+    if (failed) return drive("end", reply)
+    const item = reply as Item
+    if (item.done) return drive("end", task)
+    try { note(item) }
+    catch (reason) { return drive("refused", { reason }) }
+    if (task.append(item) === task.limit) return drive("filled", task)
+    task.direct = direct
+    host.next()
+    task.check()
+  }
+
+  function start(task: PullTask, action: number) {
+    if (action === grant.closed) return task.resolve({ chunks: [], eof: true, error: host.interrupted! })
+    host.current = task
+    if (task.waitMs !== undefined) {
+      task.wait = { openedAt: host.now() }
+      task.arm()
+    }
+    task.direct = direct
+    if (action === grant.read) return host.next()
+    if (action === grant.wait) return
+    const reply = host.buffered!
+    host.buffered = undefined
+    accept(reply, action === grant.consumeFailure)
+  }
+
+  function arrival(reply: Reply, action: number, failed: boolean) {
+    if (action === grant.lateFailure) { host.late = { error: reply as ErrorSlot }; return }
+    if (action === grant.accept || action === grant.fail) return accept(reply, failed)
+    if (!failed && !direct && !(reply as Item).done) note(reply as Item)
+    if (action === grant.late) host.late = reply as Item
+    else host.buffered = reply
+  }
+
+  function drive(op: keyof typeof receipt, value: unknown): void {
+    const owns = op === "timeout" || op === "progress" ? host.current === value : host.current !== undefined
+    const action = send(receipt[op], owns)
+    host.delegated = false
+    if (action === grant.ignore) return
+    if (op === "pull") return start(value as PullTask, action)
+    if (op === "close") return close(host, value as ErrorSlot, action)
+    if (op === "value" || op === "error") return arrival(value as Reply, action, op === "error")
+    settle(host, action, value)
+  }
+  return drive
+}

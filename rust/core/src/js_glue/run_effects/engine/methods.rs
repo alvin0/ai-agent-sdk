@@ -66,7 +66,10 @@ fn long<J: Js>(j: J) -> JsResult<J> {
         j.shared(("run.method", method as usize), build)
     };
     j.record_static(&[
-        ("dispatch", carrier(Run::dispatch)?),
+        (
+            "dispatchFailure",
+            carrier(|s, [id, timing, error, _]| s.failure(id, timing, (error, s.js.array(&[])?)))?,
+        ),
         ("exclusive", carrier(Run::exclusive)?),
         ("attach", carrier(Run::attach_program)?),
         ("timedLaunch", carrier(Run::timed_launch)?),

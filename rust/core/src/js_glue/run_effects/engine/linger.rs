@@ -30,7 +30,7 @@ impl<J: Js> Run<J> {
             let kind = j.text(&j.get_static(&effect, "kind")?).unwrap_or_default();
             match activity(&kind).outstanding(started, || self.asks())? {
                 Outstanding::Unsent => {
-                    let timing = self.direct_timing(self.take("first")?)?;
+                    let timing = self.host("directTiming", &[self.take("first")?])?;
                     self.put("unsent", &timing)?;
                 }
                 Outstanding::None => (),

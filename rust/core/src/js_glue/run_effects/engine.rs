@@ -21,7 +21,6 @@ macro_rules! bind_pair {
 mod batch;
 mod catalog;
 mod cursor;
-mod dispatch;
 mod effects;
 mod followup;
 mod input;
@@ -30,6 +29,7 @@ mod launch;
 mod lifetime;
 mod linger;
 mod logger;
+mod routing;
 pub(in crate::js_glue) use logger::root_correlation;
 mod memory;
 mod methods;
@@ -41,7 +41,6 @@ mod publication;
 mod sources;
 mod termination;
 mod tools;
-mod transport;
 mod turn;
 mod turn_catalog;
 pub(super) fn turn_catalog<J: Js>(js: J, state: J::Value) -> JsResult<J> {
@@ -204,9 +203,14 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResul
         Some("issue") => run.issue_capability(),
         Some("releaseEffects") => run.release_effects(),
         Some("pinTurn") => run.pin_turn(),
-        Some("modelInput") => run.model_input(),
-        Some("requestLimit") => run.measure_request(&run.get("base")?),
-        Some("programWidths") => run.program_widths(),
+        Some("requestStages") => {
+            let plans = crate::run_engine::stage_request::templates();
+            let data = serde_json::to_string(&plans).map_err(|_| js.error("Error", "Invalid stage plan"))?;
+            Ok(js.string(&data))
+        }
+        Some("leadSchemas") => {
+            run.lead_schemas(run.state.clone(), js.get_static(args, "2")?, &js.get_static(args, "3")?)
+        }
         Some("linkedMemory") => run.linked_memory(),
         _ => run.bind_effects(js.get_static(args, "2")?),
     }

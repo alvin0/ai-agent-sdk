@@ -68,15 +68,8 @@ impl<J: Js> Run<J> {
             let ask = crate::agent_mode::control_names::REQUEST_USER_INPUT;
             j.call_static(&names, "push", &[j.string(ask)])?;
         }
-        let state = j.record_static(&[
-            ("host", self.field("host", "inputHost")?),
-            ("bytes", bytes),
-            ("base", request),
-            ("schemas", schemas),
-            ("byName", names),
-            ("forcedSystem", forced),
-        ])?;
-        Self::new(j, state).program_widths()
+        let host = self.field("host", "inputHost")?;
+        j.call_static(&host, "programRequestWidths", &[bytes, request, schemas, names, forced])
     }
     fn request_limit(&self, request: J::Value) -> JsResult<J> {
         let j = self.js;
@@ -84,12 +77,8 @@ impl<J: Js> Run<J> {
         if j.is_undefined(&bytes) {
             return Ok(bytes);
         }
-        let state = j.record_static(&[
-            ("host", self.field("host", "inputHost")?),
-            ("bytes", bytes),
-            ("forcedSystem", forced),
-        ])?;
-        Self::new(j, state).measure_request(&request)
+        let host = self.field("host", "inputHost")?;
+        j.call_static(&host, "modelRequestLimit", &[bytes, request, forced])
     }
     pub(super) fn catalog_host(&self) -> JsResult<J> {
         let j = self.js;

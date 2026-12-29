@@ -25,14 +25,14 @@ import type { ModelCallPolicyDecision } from "../../agent/accounting/contracts.t
 import type { GenerateOptions } from "../../contract/index.ts"
 import type { EndProviderAttemptInput, ProviderAttemptHandle, ModelCallReport,
   ModelInvocationContext } from "../../observation/report.ts"
-import { modelIdentity, runSpanId, runTraceId } from "./run-entropy.ts"
-import { transportRegistration, runEngineAdapter, type CallInput } from "./run-engine-registry.ts"
-import { runAbortScope } from "./run-abort-scope.ts"
-import { streamAdapter } from "../../runtime/model-stream.ts"
+import { modelIdentity } from "./run-entropy.ts"
+import type { CallInput } from "./run-engine-registry.ts"
+import { adapterAttempts } from "./run-model-transport.ts"
+import type { Timing } from "./run-model-io.ts"
 import { deepFreeze } from "../../primitives/freeze.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 import {
-  attachModel, disposeModel, returnStream, runStamp, type ModelClosed, type ModelCompletion, type ModelTiming,
+  disposeModel, returnStream, runStamp, type ModelClosed, type ModelCompletion, type ModelTiming,
   type OpenStream,
 } from "./run-model-io.ts"
 export { runStamp, type ModelCompletion, type ModelClosed } from "./run-model-io.ts"
@@ -68,30 +68,29 @@ type AttemptPorts = Pick<ModelInvocationContext,
   "declareProviderAttemptAccounting" | "startProviderAttempt" | "recordProviderRetry">
 
 // The attempt members open on their first read. Most adapters never read them.
-function adapterContext(context: ModelInvocationContext | undefined, parentSpanId: string | undefined,
-  timing: ModelTiming, open: (timing: ModelTiming, traceId: string | undefined, host: object) => AttemptPorts) {
+export function directTiming(initial?: ReturnType<typeof modelIdentity>) {
+  const { spanId, modelCallId } = initial ?? modelIdentity()
+  return { spanId, modelCallId, started: runStamp() }
+}
+
+export function adapterContext(context: ModelInvocationContext | undefined, parentSpanId: string | undefined,
+  timing: Timing): ModelInvocationContext {
   const { spanId, modelCallId } = timing
   const correlation = Object.freeze({ ...context?.correlation, parentSpanId, spanId, modelCallId })
   let ports: AttemptPorts | undefined
-  const late = (key: keyof AttemptPorts) => live(() => (ports ??= open(timing, correlation.traceId, modelPorts()))[key])
+  const late = (key: keyof AttemptPorts) => live(() => (ports ??= adapterAttempts(timing, correlation.traceId))[key])
   return Object.freeze(Object.defineProperties({ ...context, correlation }, {
     declareProviderAttemptAccounting: late("declareProviderAttemptAccounting"),
     startProviderAttempt: late("startProviderAttempt"),
     recordProviderRetry: late("recordProviderRetry"),
-  }))
+  })) as ModelInvocationContext
 }
 export function modelPorts() {
-  return { adapterContext, copy: (source: object) => ({ ...source }), ModelError, snapshotUnsettledModelCall,
-    copyRequest: (source: GenerateOptions) => ({
-      ...source, ...source.tools && { tools: source.tools.map(requestTool) },
-    }),
+  return { directTiming, copy: (source: object) => ({ ...source }), ModelError, snapshotUnsettledModelCall,
     errorCodeOf, messageOf, normalizeModelFailure, safeErrorRecord,
-    performWire, waitForHost, streamTeardown, runStamp, modelIdentity, runSpanId, runTraceId,
-    transportRegistration, runEngineAdapter, runAbortScope, streamAdapter, deepFreeze, requireRustRuntime, attachModel,
+    performWire, waitForHost, streamTeardown, runStamp, deepFreeze,
     disposeModel, observationScope,
     completion: (kind: string, id: number, chunks: unknown[], eof: boolean) => ({ kind, id, chunks, eof }),
-    registryStream: (kind: string, handle: object, request: object, timing: object) =>
-      ({ kind, handle, request, timing }),
     returnStream,
     deferReturn: (active: OpenStream) => Promise.resolve().then(() => returnStream(active)),
   }

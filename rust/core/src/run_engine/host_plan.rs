@@ -7,6 +7,9 @@ pub mod lifetimes;
 #[path = "host_steps.rs"]
 pub mod steps;
 
+/// Pull grants for timed or interrupted model iterators.
+pub mod cursor;
+
 macro_rules! layout {
     ($name:ident { $($field:ident),+ $(,)? }) => {
         #[derive(Clone, Copy)]
@@ -84,17 +87,21 @@ pub fn team_close_default(queue: f64) -> u32 {
 /// of the JS functions. In particular the commit receipt survives abort.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum Plan {
+pub enum Plan {
+    /// Return the issued receipt even after cancellation.
     Commit,
+    /// Finish a lifecycle callback after cancellation.
     Cleanup,
     /// The abort came first, and the callback still hears about it.
     Late,
+    /// Use a registered adapter when available.
     Adapter,
+    /// Check for a direct transport.
     Transport,
+    /// Try an adapter before the transport.
     AdapterOrTransport,
 }
 
-#[cfg(any(test, feature = "js-glue"))]
 impl Plan {
     /// Available sources, in lookup order, for a request with or without a model name.
     pub(crate) fn sources(plan: Option<Self>, named: bool) -> [bool; 2] {
@@ -135,6 +142,51 @@ impl ModelRoute {
             Self::Transport if !available() => Self::Registry,
             route => route,
         }
+    }
+}
+
+/// A source lookup or the final route of a model dispatch.
+pub enum Source {
+    /// Ask the host for a native model adapter.
+    LookupAdapter,
+    /// Check whether observation already owns the request.
+    ReadContext,
+    /// Inspect the transport registration.
+    LookupTransport,
+    /// Use the granted route.
+    Launch(ModelRoute),
+}
+
+/// Capture only the facts required for the next lookup. Context can be
+/// supplied lazily, since it can borrow an observation scope.
+pub struct Sources {
+    /// The request carries the name of a model.
+    pub named: bool,
+    /// The caller supports direct adapter calls.
+    pub direct: bool,
+    /// Whether a matching adapter was found.
+    pub adapter: Option<bool>,
+    /// Whether the invocation already owns an observation scope.
+    pub observed: Option<bool>,
+    /// A matching transport registration was located.
+    pub transport: Option<bool>,
+}
+
+impl Sources {
+    /// Request one optional lookup, or grant dispatch.
+    pub fn next(self, plan: Option<Plan>) -> Source {
+        let [lookup, fallback] = Plan::sources(plan, self.named);
+        if lookup && self.adapter.is_none() {
+            return Source::LookupAdapter;
+        }
+        let choices = [self.direct, self.adapter == Some(true), fallback];
+        let Ok(route) = ModelRoute::select(choices, || self.observed.ok_or(())) else {
+            return Source::ReadContext;
+        };
+        if route == ModelRoute::Transport && self.transport.is_none() {
+            return Source::LookupTransport;
+        }
+        Source::Launch(route.resolve(|| self.transport == Some(true)))
     }
 }
 

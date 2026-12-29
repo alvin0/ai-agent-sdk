@@ -3,6 +3,8 @@ import { BodyChunks } from "./run-session-receipts.ts"
 import { PUBLISHED, SILENT } from "./freeze-packet.ts"
 import { bodyPackets, type BodyRead } from "./http-effects.ts"
 import type { StreamChunk } from "../../stream/index.ts"
+import { cursorReceipts, type Drive, type PullHost } from "./run-cursor-receipts.ts"
+import type { Timing } from "./run-model-io.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 
 export interface WaitReceipt { openedAt: number; lastReadAt?: number; wakeAt?: number }
@@ -15,13 +17,7 @@ type Pull = {
   wait?: WaitReceipt | undefined
 }
 type Read = IteratorResult<StreamChunk> | string
-type Task = {
-  grant?: BodyRead | undefined
-  direct: boolean
-  take(result: Read): void
-  published(packet: string): void
-}
-export type Drive = (host: object, event: string | undefined, value: unknown, current?: object, timing?: object) => void
+export type { Drive }
 
 type Window =
   | { size: number; initial?: number | undefined; until?: string | undefined; ahead?: string[]; index?: number }
@@ -117,13 +113,13 @@ function modelReader(iterator: AsyncIterator<StreamChunk>) {
   }
 }
 
-function openCursor(iterator: AsyncIterator<StreamChunk>, send: Drive, timing?: object) {
+function openCursor(iterator: AsyncIterator<StreamChunk>, send: Drive, timing?: Timing) {
   const reader = timing && modelReader(iterator)
-  const host = {
+  const host: PullHost = {
     now: () => performance.now(),
     delegated: false,
     pending: undefined as Promise<unknown> | undefined,
-    buffered: undefined, interrupted: undefined, current: undefined as Task | undefined, unread: [], late: undefined,
+    buffered: undefined, interrupted: undefined, current: undefined, unread: [], late: undefined,
     next() {
       try {
         const pending = Promise.resolve(reader ? reader.next(host.current?.grant) : iterator.next())
@@ -140,9 +136,9 @@ function openCursor(iterator: AsyncIterator<StreamChunk>, send: Drive, timing?: 
     // Abort can retire that pull before this reaction runs.
     if (typeof value === "string" && value.startsWith(PUBLISHED)) return host.current?.published(value.slice(1))
     if (host.current?.direct) host.current.take(value)
-    else drive(undefined, decode(value))
+    else drive("value", decode(value))
   }
-  function drive(event: string | undefined, value: unknown) { send(host, event, value, host.current, timing) }
+  const drive = cursorReceipts(host, send, timing)
   return { host, drive, reader }
 }
 
@@ -188,7 +184,7 @@ function timeout(task: PullTask) {
 }
 
 // Progress checks keep the identity of their original pull, even after it settles.
-class PullTask {
+export class PullTask {
   private readonly buffer: BatchBuffer
   private timer: ReturnType<typeof setTimeout> | undefined
   private sampled = 0
@@ -281,7 +277,7 @@ class PullTask {
 
 /** Rust owns demand. The iterator, timer, and pending JS values belong to this cursor. */
 export function runModelCursor(iterator: AsyncIterator<StreamChunk>, observe?: Observer,
-  send = effectReceipt<Drive>("cursor"), timing?: object) {
+  send = effectReceipt<Drive>("cursor"), timing?: Timing) {
   const cursor = { ...openCursor(iterator, send, timing), append: chunkWriter(), observe }
   const { host, drive, reader } = cursor
   let opening: PullTask | undefined
