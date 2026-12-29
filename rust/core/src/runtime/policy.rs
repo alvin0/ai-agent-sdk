@@ -54,10 +54,12 @@ fn snapshot<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
 }
 
 fn prepared<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
-    if read(0)? != 0 {
-        return Ok(1);
-    }
-    Ok(if read(1)? == 0 { 2 } else { 0 })
+    use super::plugin::{Dispatch, dispatch};
+    Ok(match dispatch(read(0)? != 0, || read(1).map(|value| value != 0))? {
+        Dispatch::Ready => 0,
+        Dispatch::Repeated => 1,
+        Dispatch::Changed => 2,
+    })
 }
 
 fn call_coverage<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {

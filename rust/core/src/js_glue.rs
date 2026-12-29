@@ -135,8 +135,6 @@ mod program_waits;
 mod promise;
 mod provider;
 mod quickjs;
-mod registry_plugin;
-mod registry_prepared;
 mod registry_routes;
 mod reply_packet;
 mod report_budget;

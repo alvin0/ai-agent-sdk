@@ -3,10 +3,10 @@ use super::{
     compaction_summary, compaction_windows, compactor, composition, context_estimator, context_observations,
     context_optimizer, core_leaf, definition_host, event_buffer, failover, history_host, history_journal,
     history_metadata, history_validation, hook_adapters, host_effects, identity, image_host, internal, ledger,
-    ledger_support, ledger_usage, memory_host, memory_render, model_metadata, model_registry, registry_plugin,
-    registry_prepared, registry_routes, runtime_selection, session, skill_catalog, skill_catalog_discovery,
-    skill_catalog_entries, skill_definition, skill_provider_definition, skill_provider_snapshot, skill_revision,
-    skill_tools, surface_compaction, terminal, tool_pairing,
+    ledger_support, ledger_usage, memory_host, memory_render, model_metadata, model_registry, registry_routes,
+    runtime_selection, session, skill_catalog, skill_catalog_discovery, skill_catalog_entries, skill_definition,
+    skill_provider_definition, skill_provider_snapshot, skill_revision, skill_tools, surface_compaction, terminal,
+    tool_pairing,
 };
 
 pub fn core_glue<J: Js>(js: J, method: &str, args: J::Value) -> JsResult<J> {
@@ -142,12 +142,10 @@ fn runtime_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         "observationProjection" => super::observation_projection::project,
         "newBusLogger" => bus_logger::create,
         "newBlockAssembler" => assembler::create,
-        "installRegistryPlugin" => registry_plugin::install,
         "failover" => failover::dispatch,
         "modelAttemptStream" => attempt_stream::open,
         "modelRegistry" => model_registry::dispatch,
         "registryRoutes" => registry_routes::invoke,
-        "prepareRegistryCall" => registry_prepared::prepare,
         "modelMetadata" => model_metadata::dispatch,
         _ => return agent_state_glue(js, method, args),
     };

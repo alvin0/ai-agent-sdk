@@ -7,7 +7,8 @@ pub(crate) mod config;
 pub mod decision_codes;
 mod discover;
 mod input;
-mod plugin;
+pub mod plugin;
+mod plugin_binding;
 pub mod policy;
 mod raw;
 pub mod registry;
@@ -61,8 +62,11 @@ pub fn dispatch_policy(
 ) -> crate::io::bridge::PolicyResult {
     match operation {
         "retryConfig" => config::retry(input, host),
-        "installPlugin" => plugin::install(host),
-        "uninstallPlugin" => plugin::uninstall(host),
+        "installPlugin" => plugin_binding::install(host),
+        "pluginAdmission" => plugin_binding::admit(input),
+        "preparedDefault" => plugin_binding::defaults(input),
+        "dispatchPrepared" => plugin_binding::dispatch(input, host),
+        "uninstallPlugin" => plugin_binding::uninstall(host),
         "adapterFailure" => Ok(raw::failure(input)),
         "registryPositive" => registry::positive(
             input.get("value").unwrap_or(&Value::Null),

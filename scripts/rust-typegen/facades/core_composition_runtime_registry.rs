@@ -4,11 +4,7 @@ pub(in crate::facades) fn emit_runtime_registry_call(module: &mut Module) {
     link(
         module,
         false,
-        &[
-            Val("callConfigEquals"),
-            Ty("CallConfig"),
-            Ty("CallConfigAdapterDefaults"),
-        ],
+        &[Ty("CallConfig"), Ty("CallConfigAdapterDefaults")],
         "../contract/call-config.ts",
     );
     link(
@@ -34,31 +30,12 @@ pub(in crate::facades) fn emit_runtime_registry_call(module: &mut Module) {
         &[Ty("ResolvedRetryPolicy")],
         "../contract/retry-policy.ts",
     );
-    link(module, false, &[Val("ModelError")], "../errors/model-error.ts");
-    link(
-        module,
-        false,
-        &[Val("callRustHost")],
-        "../internal/rust-host/callback.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("requireRustRuntime")],
-        "../internal/rust-runtime/index.ts",
-    );
-    link(module, false, &[Val("deepFreeze")], "../primitives/freeze.ts");
+    link(module, false, &[Val("prepareBoundCall")], "./registry-preparation.ts");
     link(
         module,
         false,
         &[Ty("ModelCallHandle"), Ty("ModelInvocationContext")],
         "../observation/report.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("normalizeResolvedModelInfo"), Val("resolveCallWithModelInfo")],
-        "./model-metadata.ts",
     );
     link(
         module,
@@ -201,27 +178,7 @@ pub(in crate::facades) fn emit_runtime_registry_call(module: &mut Module) {
             },
         ],
     );
-    hooks(
-        module,
-        "hooks",
-        &[
-            "callRustHost",
-            "callConfigEquals",
-            "ModelError",
-            "deepFreeze",
-            "normalizeResolvedModelInfo",
-            "resolveCallWithModelInfo",
-        ],
-    );
-    Call::Glue {
-        loader: "requireRustRuntime",
-        loaded: false,
-        family: "prepareRegistryCall",
-        operation: None,
-        nested: false,
-        hooks: Some(core_composition_shapes::Hooks::Reference("hooks")),
-    }
-    .emit(
+    Call::Forward("prepareBoundCall").emit(
         module,
         "prepareRegistryCall",
         &[],
@@ -242,18 +199,16 @@ pub(in crate::facades) fn emit_runtime_registry_call(module: &mut Module) {
 
 pub(in crate::facades) fn emit_runtime_registry_plugin(module: &mut Module) {
     link(module, false, &[Ty("ModelAdapter")], "../contract/adapter.ts");
-    link(module, false, &[Val("ModelError")], "../errors/model-error.ts");
     link(
         module,
         false,
-        &[Val("requireRustRuntime")],
-        "../internal/rust-runtime/index.ts",
+        &[Val("installBoundPlugin")],
+        "./registry-installation.ts",
     );
     link(
         module,
         false,
         &[
-            Val("PluginError"),
             Ty("ModelProviderPlugin"),
             Ty("PluginRegistrationHandle"),
             Ty("StreamMiddleware"),
@@ -387,16 +342,7 @@ pub(in crate::facades) fn emit_runtime_registry_plugin(module: &mut Module) {
             ),
         ],
     );
-    hooks(module, "hooks", &["ModelError", "PluginError"]);
-    Call::Glue {
-        loader: "requireRustRuntime",
-        loaded: false,
-        family: "installRegistryPlugin",
-        operation: None,
-        nested: false,
-        hooks: Some(core_composition_shapes::Hooks::Reference("hooks")),
-    }
-    .emit(
+    Call::Forward("installBoundPlugin").emit(
         module,
         "installProviderPlugin",
         &[],
@@ -412,7 +358,12 @@ pub(in crate::facades) fn emit_runtime_registry_plugin(module: &mut Module) {
 
 pub(in crate::facades) fn emit_runtime_registry_routes(module: &mut Module) {
     use core_composition_shapes::{Call, Class, Initializer, Method, MethodCall, StatePacket};
-    link(module, false, &[Val("routeState"),Val("registerRoutes")], "../internal/rust-host/route-admission.ts");
+    link(
+        module,
+        false,
+        &[Val("routeState"), Val("registerRoutes")],
+        "../internal/rust-host/route-admission.ts",
+    );
     link(
         module,
         false,
@@ -446,12 +397,7 @@ pub(in crate::facades) fn emit_runtime_registry_routes(module: &mut Module) {
         ],
         "../plugin/provider-plugin.ts",
     );
-    link(
-        module,
-        false,
-        &[Val("validateAdapterInfo")],
-        "./registry-support.ts",
-    );
+    link(module, false, &[Val("validateAdapterInfo")], "./registry-support.ts");
     link(
         module,
         false,
@@ -510,7 +456,9 @@ pub(in crate::facades) fn emit_runtime_registry_routes(module: &mut Module) {
         parameter_properties: &[],
         load: None,
         initializer: Initializer::Bind {
-            field: "state", ty: named("unknown"), call: Call::Configure("routeState", "hooks"),
+            field: "state",
+            ty: named("unknown"),
+            call: Call::Configure("routeState", "hooks"),
         },
         methods: vec![
             method(
@@ -683,32 +631,28 @@ pub(in crate::facades) fn emit_runtime_registry(module: &mut Module) {
     link(
         module,
         false,
-        &[Val("prepareRegisteredModel"), Val("resolveRegisteredModel"), Val("streamRegisteredModel")],
+        &[
+            Val("prepareRegisteredModel"),
+            Val("resolveRegisteredModel"),
+            Val("streamRegisteredModel"),
+        ],
         "../internal/rust-host/run-registry-dispatch.ts",
     );
     link(
         module,
         false,
-        &[Val("bindRunEngineRegistry"),Val("registerRunAdapter")],
+        &[Val("bindRunEngineRegistry"), Val("registerRunAdapter")],
         "../internal/rust-host/run-engine-registry.ts",
     );
     core_composition_shapes::namespace_import(module, "metadata", "./model-metadata.ts");
-    link(
-        module,
-        false,
-        &[Ty("PreparedCall")],
-        "./registry-call.ts",
-    );
+    link(module, false, &[Ty("PreparedCall")], "./registry-call.ts");
     link(module, false, &[Val("adapterHooks")], "./model-stream.ts");
     link(module, false, &[Val("createRegistryStream")], "./registry-dispatch.ts");
     link(module, false, &[Val("RegistryRoutes")], "./registry-routes.ts");
     link(
         module,
         false,
-        &[
-            Val("positiveSafeInteger"),
-            Val("validateRuntimeDefaults"),
-        ],
+        &[Val("positiveSafeInteger"), Val("validateRuntimeDefaults")],
         "./registry-support.ts",
     );
     link(module, true, &[Ty("PreparedCall")], "./registry-call.ts");
