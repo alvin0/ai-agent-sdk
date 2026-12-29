@@ -103,6 +103,7 @@ pub enum OutputFormat {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct ModelRequest {
+    pub(crate) attempts: super::AttemptLog,
     /// Provider route.
     pub provider: String,
     /// Model identity.
@@ -153,6 +154,7 @@ impl RequestTemplate {
             self.system.clone()
         };
         ModelRequest {
+            attempts: Default::default(),
             provider: self.definition.provider.clone(),
             model: self.definition.model.clone(),
             system,

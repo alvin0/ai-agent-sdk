@@ -1,57 +1,12 @@
 //! Owned results keep no borrow of the live engine.
-use super::Error;
+use super::{Error, Usage};
 use crate::{
-    model::{Message, UsageCounters},
+    model::Message,
     run_engine::{Reason, ToolResult, session::response},
 };
-use serde::Serialize;
+
 use serde_json::Value;
 use std::sync::Arc;
-
-/// Token counts reported by the provider. See Report::authoritative for coverage.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct Usage {
-    /// Prompt tokens.
-    pub input_tokens: u64,
-    /// Generated tokens.
-    pub output_tokens: u64,
-    /// Total tokens charged.
-    pub total_tokens: u64,
-}
-
-impl Usage {
-    /// Count a provider's prompt and completion tokens.
-    pub const fn new(input_tokens: u64, output_tokens: u64) -> Self {
-        Self {
-            input_tokens,
-            output_tokens,
-            total_tokens: input_tokens.saturating_add(output_tokens),
-        }
-    }
-}
-
-impl From<&UsageCounters> for Usage {
-    fn from(raw: &UsageCounters) -> Self {
-        fn count(value: &Option<Value>) -> u64 {
-            value
-                .as_ref()
-                .and_then(|v| v.as_u64().or_else(|| v.as_f64()?.to_string().parse().ok()))
-                .unwrap_or_default()
-        }
-        let input_tokens = count(&raw.input_tokens);
-        let output_tokens = count(&raw.output_tokens);
-        Self {
-            input_tokens,
-            output_tokens,
-            total_tokens: raw.total_tokens.as_ref().map_or_else(
-                || input_tokens.saturating_add(output_tokens),
-                |_| count(&raw.total_tokens),
-            ),
-        }
-    }
-}
 
 /// The final state of a turn that returned an answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,6 +79,8 @@ pub struct Report {
     pub duration_ms: f64,
     /// Number of model calls in the report.
     pub model_calls: usize,
+    /// Physical provider attempts, in model-call and dispatch order.
+    pub attempts: Vec<super::AttemptUsage>,
     /// Whether the engine has complete usage information.
     pub authoritative: bool,
     /// All reported tokens, including interrupted calls.
@@ -175,10 +132,11 @@ impl End {
             trace_id: report.trace_id.into(),
             duration_ms: report.duration_ms,
             model_calls: report.model_calls.len(),
-            authoritative: outcome.evidence.authoritative,
+            attempts: report.model_calls.iter().flat_map(|call| call.bills()).collect(),
+            authoritative: report.usage.authoritative,
             steps: outcome.steps,
             tool_calls: outcome.tool_calls,
-            usage: Usage::from(&outcome.evidence.reported),
+            usage: Usage::from(report.usage.reported.as_ref()),
         });
         let result = EndReason::from_engine(&outcome.reason, fault).map(|reason| Response {
             text: outcome.text.to_string(),

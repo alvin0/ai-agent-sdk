@@ -22,7 +22,7 @@ impl Usage {
     /// Record what a stream said about its call. The exact total follows from the
     /// separate counters when the provider gives none.
     pub(super) fn add(&mut self, raw: Option<&UsageCounters>) -> UsageEvidence {
-        let evidence = raw.map_or_else(UsageValidation::default, |raw| read(raw).validate(true));
+        let evidence = raw.map_or_else(UsageValidation::default, provider);
         self.push(evidence.counters, evidence.complete)
     }
 
@@ -73,7 +73,7 @@ impl Usage {
 
 /// The code of the error in what a provider said about its use.
 pub(super) fn fault(raw: &UsageCounters) -> Option<&'static str> {
-    validation_fault(&read(raw).validate(true))
+    validation_fault(&provider(raw))
 }
 
 /// The same diagnostic applies to the logical call and the credited attempt.
@@ -83,6 +83,10 @@ pub(super) fn validation_fault(seen: &UsageValidation) -> Option<&'static str> {
     } else {
         (seen.invalid_fields | seen.invalid_relationships != 0).then_some("USAGE_INVALID")
     }
+}
+
+pub(super) fn provider(raw: &UsageCounters) -> UsageValidation {
+    read(raw).validate(true)
 }
 
 pub(super) fn validate(raw: &UsageCounters) -> UsageValidation {

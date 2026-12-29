@@ -8,7 +8,10 @@ use crate::{
     model::ToolDefinition,
     run_engine::{
         EffectId, ModelStage,
-        agent::{Cancel, Chunk, Error, ModelRequest, Moment, OutputFormat, RequestTemplate, ToolChoice},
+        agent::{
+            AttemptLog, Cancel, Chunk, Clock, Error, ModelRequest, Moment, OutputFormat, RequestTemplate, ToolChoice,
+            Usage,
+        },
     },
 };
 use serde_json::Value;
@@ -19,6 +22,10 @@ pub struct Compacted {
     pub summary: String,
     /// Number of original journal messages shadowed by the checkpoint.
     pub replaced: usize,
+    /// Billed counters across the summary provider's physical attempts.
+    pub usage: Usage,
+    /// Whether every attempt returned complete usage.
+    pub authoritative: bool,
 }
 
 /// A summary stream waiting for provider chunks.
@@ -26,6 +33,7 @@ pub struct Summarizing<'a> {
     session: &'a mut JsonSession,
     start: String,
     cancel: Cancel,
+    attempts: AttemptLog,
 }
 
 impl Request {
@@ -99,6 +107,7 @@ impl JsonSession {
             session: self,
             start,
             cancel: model.cancel.clone(),
+            attempts: Default::default(),
         };
         if let Some(work) = &pending.session.compaction
             && work
@@ -112,6 +121,11 @@ impl JsonSession {
 }
 
 impl Summarizing<'_> {
+    /// Attach this request's physical attempts before opening the provider stream.
+    pub fn track_attempts(&mut self, request: &mut ModelRequest, clock: std::sync::Arc<dyn Clock>) {
+        self.attempts = request.track_attempts(clock);
+    }
+
     /// Accept a single chunk. The caller stops polling on a failed admission.
     pub fn push(&mut self, chunk: Chunk) -> Result<(), Error> {
         let Completion::Model { chunks, sizes, .. } = Completion::model_read(EffectId(0), Some(Ok(chunk)))? else {
@@ -147,6 +161,15 @@ impl Summarizing<'_> {
             .finish_summary()
             .map_err(|error| Error::model(error.code, error.message))
             .and_then(|(summary, usage)| {
+                let mut ledger = crate::run_engine::usage::Usage::default();
+                let bill = match self
+                    .attempts
+                    .transport(&attempt.id, &now.clone().into())
+                    .and_then(|log| log.tally().settle(Vec::new(), usage.as_ref(), false))
+                {
+                    Some(settled) => settled.charge(&mut ledger),
+                    None => ledger.add(usage.as_ref()),
+                };
                 let answer = Summary {
                     summary,
                     provider,
@@ -158,6 +181,8 @@ impl Summarizing<'_> {
                     .publish_compaction((attempt.id.clone(), plan), answer, &now.at)?;
                 Ok(Compacted {
                     summary: checkpoint.summary,
+                    usage: Usage::from(&bill.reported),
+                    authoritative: bill.authoritative,
                     replaced: checkpoint.shadowed_seqs.len(),
                 })
             });

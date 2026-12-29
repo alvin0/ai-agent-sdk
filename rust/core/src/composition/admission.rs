@@ -1,7 +1,7 @@
 //! Shared admission and accounting for a group of concurrent runs.
 use crate::{
     lifecycle::{QuiescenceDecision, RuntimeLifecycle, RuntimeStatus},
-    run_engine::agent::Report,
+    run_engine::agent::{Report, Usage},
 };
 
 /// Outcome of closing admission and waiting for live operations.
@@ -22,12 +22,15 @@ pub struct RuntimeUsage {
     pub runs: u64,
     /// Reports whose token totals are not authoritative.
     pub incomplete_runs: u64,
-    /// Reported input tokens.
-    pub input_tokens: u64,
-    /// Reported output tokens.
-    pub output_tokens: u64,
-    /// Provider totals, which can differ from input plus output.
-    pub total_tokens: u64,
+    /// Counters reported across the runs, including partial usage.
+    pub tokens: Usage,
+}
+
+impl std::ops::Deref for RuntimeUsage {
+    type Target = Usage;
+    fn deref(&self) -> &Usage {
+        &self.tokens
+    }
 }
 
 impl RuntimeUsage {
@@ -36,9 +39,7 @@ impl RuntimeUsage {
         let usage = report.usage;
         self.runs = self.runs.saturating_add(1);
         self.incomplete_runs = self.incomplete_runs.saturating_add(u64::from(!report.authoritative));
-        self.input_tokens = self.input_tokens.saturating_add(usage.input_tokens);
-        self.output_tokens = self.output_tokens.saturating_add(usage.output_tokens);
-        self.total_tokens = self.total_tokens.saturating_add(usage.total_tokens);
+        self.tokens.include(usage);
     }
 }
 

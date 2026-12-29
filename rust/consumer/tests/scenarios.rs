@@ -210,7 +210,7 @@ impl Case {
             .session
             .last_report()
             .ok_or_else(|| Error::host("lost accounting"))?;
-        let total = report.usage.total_tokens;
+        let total = report.usage.total_tokens.unwrap_or_default();
         let calls = report.model_calls;
         let mut result = match reply {
             Ok(response) => success(response),

@@ -1,5 +1,7 @@
 //! Inactive-exporter HTTP accounting. The adapter owns dispatch and retries.
 //! A physical attempt ends synchronously, then the model step merges all rows.
+mod native;
+pub use native::{AttemptLog, AttemptUsage};
 mod tally;
 use super::{AttemptRecord, Coverage, DispatchState, ModelRecord, Status};
 use crate::{
@@ -100,21 +102,25 @@ struct Terminal {
     error: Option<Value>,
 }
 
+fn coverage(unsent: bool, complete: bool, counters: Counters) -> Coverage {
+    match terminal_attempt_coverage(unsent, complete, counters != Counters::default()) {
+        AttemptCoverage::Complete => Coverage::Complete,
+        AttemptCoverage::Missing => Coverage::Missing,
+        AttemptCoverage::Partial => Coverage::Partial,
+        AttemptCoverage::NotApplicable => Coverage::NotApplicable,
+    }
+}
+
 pub fn transport_attempt(packet: &str) -> serde_json::Result<String> {
     let input: Input = serde_json::from_str(&js_json_utf16::encode(packet))?;
     let terminal = input.terminal;
     let duration_ms = (input.ended.monotonic_ms - input.started.monotonic_ms).max(0.);
     let evidence = terminal.reported.as_ref().map(validate).unwrap_or_default();
-    let coverage = match terminal_attempt_coverage(
+    let coverage = coverage(
         matches!(terminal.dispatch_state, DispatchState::NotSent),
         evidence.complete && terminal.usage_final != Some(false),
-        evidence.counters != Counters::default(),
-    ) {
-        AttemptCoverage::Complete => Coverage::Complete,
-        AttemptCoverage::Missing => Coverage::Missing,
-        AttemptCoverage::Partial => Coverage::Partial,
-        AttemptCoverage::NotApplicable => Coverage::NotApplicable,
-    };
+        evidence.counters,
+    );
     let extra = [
         ("origin", Some(json!(input.origin))),
         (

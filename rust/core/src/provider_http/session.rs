@@ -94,6 +94,7 @@ pub(super) struct Session<'a, H> {
     endpoint: Option<Endpoint>,
     pub(super) portable: bool,
     pub(super) schedule_reads: bool,
+    pub(super) attempts: crate::run_engine::agent::AttemptLog,
 }
 
 impl<'a, H: Host> Session<'a, H> {
@@ -118,6 +119,7 @@ impl<'a, H: Host> Session<'a, H> {
             endpoint: None,
             portable: false,
             schedule_reads: false,
+            attempts: Default::default(),
         }
     }
 
@@ -189,6 +191,9 @@ impl<'a, H: Host> Session<'a, H> {
             }
             let _ = self.host.call("endAttempt", json!(self.evidence), &cleanup).await;
         }
+        if self.evidence.dispatch_state != "not-sent" {
+            self.attempts.finish(result.is_ok());
+        }
         if self.evidence.dispatch_state != "not-sent"
             && let Err(error) = &mut result
         {
@@ -205,6 +210,7 @@ impl<'a, H: Host> Session<'a, H> {
     ) -> Result<Value, Value> {
         let (endpoint, body) = self.prepare(signal).await?;
         self.admit(&endpoint.origin, signal).await?;
+        self.attempts.begin();
         self.evidence.dispatch_state = "unknown";
         let response = self.dispatch(&endpoint, body, signal).await?;
         if !(200..300).contains(&response.status) {

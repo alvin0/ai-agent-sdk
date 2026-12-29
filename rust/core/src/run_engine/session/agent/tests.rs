@@ -95,6 +95,7 @@ fn typed_session_shares_history_and_event_order() -> Result<(), Error> {
         }],
         at: time(),
         model: Some(CallTiming {
+            attempts: Default::default(),
             id: "call".into(),
             span_id: "1234567890abcdef".into(),
             started: time(),

@@ -72,7 +72,7 @@ async fn shares_providers_and_adds_only_known_usage() -> Test {
     assert_eq!((totals.runs, totals.incomplete_runs), (3, 1));
     assert_eq!(
         (totals.input_tokens, totals.output_tokens, totals.total_tokens),
-        (6, 4, 10)
+        (Some(6), Some(4), Some(10))
     );
     assert_eq!(runtime.close(Duration::ZERO).await.active_at_close, 0);
     Ok(())
@@ -257,7 +257,7 @@ async fn dropping_a_turn_publishes_one_report_and_releases_admission() -> Test {
         () = started.notified() => (),
     }
     assert_eq!(runtime.usage().runs, 1);
-    assert_eq!(runtime.usage().total_tokens, 3);
+    assert_eq!(runtime.usage().total_tokens, Some(3));
     assert_eq!(runtime.close(Duration::ZERO).await.active_at_close, 0);
     Ok(())
 }
@@ -303,7 +303,7 @@ async fn a_second_turn_on_the_same_session_counts_once() -> Test {
     let first = session.run("start").await?;
     let second = session.run("follow up").await?;
     assert_ne!(first.report.run_id, second.report.run_id);
-    assert_eq!(runtime.usage().total_tokens, 8);
+    assert_eq!(runtime.usage().total_tokens, Some(8));
     assert_eq!(runtime.usage().runs, 2);
     Ok(())
 }

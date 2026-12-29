@@ -16,11 +16,12 @@ impl Session {
         let prepared = self
             .state
             .begin_compaction(&host.requests, host.identity::<16>()?, host.clock.now())?;
-        let Some((request, mut pending)) = prepared else {
+        let Some((mut request, mut pending)) = prepared else {
             return Ok(None);
         };
         signals.local = request.cancel.clone();
         signals.check()?;
+        pending.track_attempts(&mut request, host.clock.clone());
         let mut stream = host.model.stream(request);
         loop {
             let item = tokio::select! {

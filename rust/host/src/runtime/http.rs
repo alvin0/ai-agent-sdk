@@ -56,9 +56,9 @@ struct Provider {
 /// and responses are each limited to 32 MiB. Error bodies are read up to 1 MiB.
 /// A stream allows 100,000 chunks, 100,000 events and 1,048,576 chars per event.
 ///
-/// The agent stream carries text, completed tool calls, final usage and endings.
+/// The agent stream carries text, completed tool calls, usage updates and endings.
 /// It omits reasoning, image and other extension blocks, partial tool arguments,
-/// raw protocol events and intermediate usage updates.
+/// raw protocol events.
 #[derive(Clone)]
 pub struct HttpModel {
     jobs: mpsc::UnboundedSender<Job>,

@@ -1,6 +1,6 @@
 //! Typed model outputs converted directly to the engine's existing stream contract.
 use super::{Error, Usage};
-use crate::model::{ContentBlock, ExtraFields, FinishReason, KnownStreamChunk, StreamChunk, UsageCounters};
+use crate::model::{ContentBlock, ExtraFields, FinishReason, KnownStreamChunk, StreamChunk};
 use serde_json::{Value, json};
 
 /// How a model stopped generating.
@@ -48,6 +48,8 @@ pub enum Chunk {
     },
     /// The provider's token counts for this call.
     Usage(Usage),
+    /// Cumulative provisional usage for the current attempt.
+    UsageProgress(Usage),
     /// The provider stopped generating.
     Finish(Finish),
 }
@@ -96,6 +98,7 @@ impl Chunk {
             Self::Delta { .. } => "text-delta",
             Self::TextEnd { .. } | Self::ToolCall { .. } => "block-end",
             Self::Usage(_) => "usage",
+            Self::UsageProgress(_) => "usage-progress",
             Self::Finish(_) => "finish",
         }
     }
@@ -134,12 +137,12 @@ impl Chunk {
                     ]),
                 },
             },
+            Self::UsageProgress(usage) => KnownStreamChunk::UsageProgress {
+                usage: Box::new(usage.into()),
+                extra,
+            },
             Self::Usage(usage) => KnownStreamChunk::Usage {
-                usage: Box::new(UsageCounters {
-                    input_tokens: Some(usage.input_tokens.into()),
-                    output_tokens: Some(usage.output_tokens.into()),
-                    ..UsageCounters::default()
-                }),
+                usage: Box::new(usage.into()),
                 extra,
             },
             Self::Finish(reason) => KnownStreamChunk::Finish {

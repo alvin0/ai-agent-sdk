@@ -72,7 +72,7 @@ async fn injectable_ports_and_history() -> Result<(), Error> {
     let result = session.run("one").await?;
     assert_eq!(result.report.duration_ms, 0.0);
     assert_eq!(result.report.run_id, "01".repeat(16));
-    assert_eq!(result.usage.total_tokens, 14);
+    assert_eq!(result.usage.total_tokens, Some(14));
     assert_eq!(result.messages.len(), 4);
     assert_eq!(session.history().len(), 4);
     let next = session.run("two").await?;

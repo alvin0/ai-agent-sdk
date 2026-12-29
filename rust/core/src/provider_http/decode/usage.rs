@@ -22,6 +22,7 @@ pub(super) fn account(session: &mut Session<'_, impl Host>, mut chunk: Value) ->
         reasoning_tokens: read("reasoningTokens"),
     }
     .validate(true);
+    session.attempts.observe(validation, progress);
     if !progress && !validation.complete {
         return None;
     }

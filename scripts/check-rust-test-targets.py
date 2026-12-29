@@ -74,6 +74,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         self_test()
     elif not sys.argv[1:]:
+        verify(ROOT / "rust/core", ["-p", "ai-agent-sdk-core", "--all-features"])
         verify(ROOT / "rust/host", ["-p", "ai-agent-sdk", "--all-features"])
         verify(ROOT / "rust/consumer", ["--manifest-path", "rust/consumer/Cargo.toml", "--all-features"])
     else:

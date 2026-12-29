@@ -36,7 +36,7 @@ async fn run_on_tokio() -> Test {
     let reply = tokio::spawn(async move { session.run(QUESTION).await }).await??;
     assert_eq!(reply.text, "21 C");
     assert_eq!(reply.report.model_calls, 1);
-    assert_eq!(reply.usage.total_tokens, 7);
+    assert_eq!(reply.usage.total_tokens, Some(7));
     Ok(())
 }
 

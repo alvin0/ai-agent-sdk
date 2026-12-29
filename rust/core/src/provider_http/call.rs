@@ -79,6 +79,7 @@ type ReadSlot = Rc<Cell<Option<Delivery>>>;
 
 /// One prepared operation. No network resources are allocated until its first poll.
 pub struct ProviderCall {
+    attempts: crate::run_engine::agent::AttemptLog,
     request: Rc<Request>,
     body: Option<PreparedBody>,
     target: Option<Target>,
@@ -150,6 +151,7 @@ impl ProviderCall {
         Self {
             request: request.into(),
             body,
+            attempts: Default::default(),
             target: None,
             retry: Retry::default(),
             before_read: None,
@@ -173,6 +175,7 @@ impl ProviderCall {
         loop {
             let exposed = Cell::new(false);
             let mut attempt = Session::new(host, self.request.clone(), self.body.clone()).target(self.target.as_ref());
+            attempt.attempts = self.attempts.clone();
             attempt.schedule_reads = self.before_read.is_some();
             let response = attempt
                 .run(signal, async |emission, signal| {

@@ -60,20 +60,98 @@ impl Model for Failover {
 
 enum Selection {
     Opening(Arc<Group>, ModelRequest),
+    Probing(Box<Probe>),
     Forwarding(ModelStream),
     Done,
 }
 
+struct Probe {
+    group: Arc<Group>,
+    request: ModelRequest,
+    remaining: std::vec::IntoIter<u32>,
+    failures: Failures<Error>,
+    current: Option<(u32, f64, ModelStream)>,
+}
+
 impl Selection {
     async fn next(self) -> Option<(Result<Chunk, Error>, Self)> {
-        match self {
-            Self::Opening(group, request) => Some(match group.choose(request).await {
-                Ok((chunk, stream)) => (Ok(chunk), Self::Forwarding(stream)),
-                Err(error) => (Err(error), Self::Done),
-            }),
-            Self::Forwarding(mut stream) => stream.next().await.map(|item| (item, Self::Forwarding(stream))),
-            Self::Done => None,
+        let probe = match self {
+            Self::Opening(group, request) => {
+                let now = group.now();
+                let remaining = group.routes().order(now).into_iter();
+                Box::new(Probe {
+                    group,
+                    request,
+                    remaining,
+                    failures: Failures::new(),
+                    current: None,
+                })
+            }
+            Self::Probing(probe) => probe,
+            Self::Forwarding(mut stream) => {
+                return stream.next().await.map(|item| (item, Self::Forwarding(stream)));
+            }
+            Self::Done => return None,
+        };
+        Some(match probe.next().await {
+            Ok((chunk, next)) => (Ok(chunk), next),
+            Err(error) => (Err(error), Self::Done),
+        })
+    }
+}
+
+impl Probe {
+    async fn next(mut self: Box<Self>) -> Result<(Chunk, Selection), Error> {
+        while let Some((index, generation, mut stream)) = self.candidate()? {
+            let item = stream.next().await;
+            cancelled(&self.request)?;
+            let failure = match item {
+                Some(Ok(chunk @ Chunk::UsageProgress(_))) => {
+                    self.current = Some((index, generation, stream));
+                    return Ok((chunk, Selection::Probing(self)));
+                }
+                Some(Ok(chunk)) => {
+                    self.group.routes().succeed(index, generation);
+                    return Ok((chunk, Selection::Forwarding(stream)));
+                }
+                Some(Err(error)) => error,
+                None => Error::model("UNKNOWN", "the adapter produced no chunks"),
+            };
+            drop(stream);
+            if !self.failed(index, failure)? {
+                break;
+            }
         }
+        Err(self
+            .failures
+            .first()
+            .unwrap_or_else(|| Error::host("missing failover route")))
+    }
+
+    fn candidate(&mut self) -> Result<Option<(u32, f64, ModelStream)>, Error> {
+        cancelled(&self.request)?;
+        if self.current.is_some() {
+            return Ok(self.current.take());
+        }
+        let Some(index) = self.remaining.next() else {
+            return Ok(None);
+        };
+        let generation = self.group.routes().generation(index);
+        self.request.attempts.select_route();
+        Ok(Some((index, generation, self.group.open(index, self.request.clone())?)))
+    }
+
+    fn failed(&mut self, index: u32, failure: Error) -> Result<bool, Error> {
+        let Some(code) = model_code(&failure) else {
+            return Err(failure);
+        };
+        let eligible = classify_failure(code) != FailoverClassification::Ineligible;
+        if eligible {
+            let delay = cooldown(code, requested(&failure));
+            let now = self.group.now();
+            self.group.routes().trip(index, now, delay);
+        }
+        Ok(self.failures.record(failure, eligible))
     }
 }
 
@@ -84,43 +162,6 @@ impl Group {
 
     fn routes(&self) -> std::sync::MutexGuard<'_, FailoverRoutes> {
         self.routes.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    async fn choose(&self, request: ModelRequest) -> Result<(Chunk, ModelStream), Error> {
-        let now = self.now();
-        let order = self.routes().order(now);
-        let mut failures = Failures::new();
-        for index in order {
-            cancelled(&request)?;
-            let generation = self.routes().generation(index);
-            let mut stream = self.open(index, request.clone())?;
-            let first = stream.next().await;
-            cancelled(&request)?;
-            let failure = match first {
-                Some(Ok(chunk)) => {
-                    self.routes().succeed(index, generation);
-                    return Ok((chunk, stream));
-                }
-                Some(Err(error)) => error,
-                None => Error::model("UNKNOWN", "the adapter produced no chunks"),
-            };
-            drop(stream);
-            let Some(code) = model_code(&failure) else {
-                return Err(failure);
-            };
-            let eligible = classify_failure(code) != FailoverClassification::Ineligible;
-            if eligible {
-                let delay = cooldown(code, requested(&failure));
-                let now = self.now();
-                self.routes().trip(index, now, delay);
-            }
-            if !failures.record(failure, eligible) {
-                break;
-            }
-        }
-        Err(failures
-            .first()
-            .unwrap_or_else(|| Error::host("missing failover route")))
     }
 
     fn open(&self, index: u32, mut request: ModelRequest) -> Result<ModelStream, Error> {
@@ -168,6 +209,7 @@ mod tests {
 
     fn request() -> ModelRequest {
         ModelRequest {
+            attempts: Default::default(),
             provider: "logical".into(),
             model: "auto".into(),
             system: "".into(),

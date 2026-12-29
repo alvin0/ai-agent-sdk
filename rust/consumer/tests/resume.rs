@@ -110,7 +110,7 @@ fn check_result(state: &State, count: u32, reply: ai_agent_sdk::Response, events
     assert_eq!(reply.text, "done");
     assert_eq!(reply.reason, EndReason::Completed);
     assert_eq!(reply.tool_calls, count);
-    assert_eq!(reply.usage.total_tokens, if count == 0 { 7 } else { 14 });
+    assert_eq!(reply.usage.total_tokens, Some(if count == 0 { 7 } else { 14 }));
     assert_eq!(state.requests.load(Ordering::SeqCst), if count == 0 { 1 } else { 2 });
     assert_eq!(state.bodies.load(Ordering::SeqCst), usize::try_from(count)?);
     assert_eq!(
@@ -170,7 +170,7 @@ async fn run_deadline_stops_tool() -> Test {
     let result = timeout(Duration::from_secs(1), session.run("hello")).await?;
     assert!(matches!(result, Err(Error::Limit {code,..}) if code=="RUN_TIMEOUT"));
     assert_eq!(state.requests.load(Ordering::SeqCst), 1);
-    assert_eq!(session.last_report().map(|r| r.usage.total_tokens), Some(7));
+    assert_eq!(session.last_report().map(|r| r.usage.total_tokens), Some(Some(7)));
     Ok(())
 }
 

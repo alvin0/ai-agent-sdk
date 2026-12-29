@@ -125,7 +125,9 @@ impl ProviderCall {
             headers,
             credential: Some(wire.credential),
         };
-        Ok(Self::new(generation, target, wire.body))
+        let mut call = Self::new(generation, target, wire.body);
+        call.attempts = request.attempts;
+        Ok(call)
     }
 }
 fn protocol_request(input: &ModelRequest) -> ProtocolRequest {
@@ -185,6 +187,7 @@ fn convert(item: StreamChunk) -> Option<Result<Chunk, Error>> {
         KnownStreamChunk::BlockStart { index, block_type, .. } if block_type == "text" => Ok(Chunk::text_start(index)),
         KnownStreamChunk::TextDelta { index, text, .. } => Ok(Chunk::delta(index, text)),
         KnownStreamChunk::BlockEnd { index, block, .. } => return end(index, block),
+        KnownStreamChunk::UsageProgress { usage, .. } => Ok(Chunk::UsageProgress(usage.as_ref().into())),
         KnownStreamChunk::Usage { usage, .. } => Ok(Chunk::Usage(usage.as_ref().into())),
         KnownStreamChunk::Finish { reason, .. } => finish(reason),
         _ => return None,

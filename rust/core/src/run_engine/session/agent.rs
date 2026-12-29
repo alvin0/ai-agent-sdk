@@ -16,6 +16,7 @@ mod ports;
 mod snapshot;
 mod store;
 pub use store::{MemorySnapshot, MemoryWrite, StoreCall, StoreFailure, StoreOperation, StoreOptions, StoredMemory};
+mod tokens;
 mod tools;
 mod views;
 
@@ -29,17 +30,22 @@ use crate::{
 use std::sync::Arc;
 
 pub use crate::run_engine::protocol::RetryDecision;
+pub use crate::run_engine::report::{
+    Coverage,
+    transport::{AttemptLog, AttemptUsage},
+};
 pub use crate::run_engine::step_budget::Budget;
 pub use chunk::{Chunk, Finish, ModelPoll};
 pub(in crate::run_engine) use definition::DEFAULT_PARALLEL;
 pub use definition::{Definition, Limits, ToolSchema};
 pub use error::Error;
 pub use options::SessionOptions;
-pub use output::{End, EndReason, Event, Report, Response, Usage};
+pub use output::{End, EndReason, Event, Report, Response};
 pub use ports::{
     Cancel, Clock, Model, ModelRequest, ModelStream, OutputFormat, Random, RequestTemplate, ToolChoice, model_stream,
 };
 pub use snapshot::SessionSnapshot;
+pub use tokens::Usage;
 pub use tools::{FunctionTool, PreparedTool, Tool, ToolContext, tool};
 pub use views::{Content, Role};
 
@@ -80,6 +86,8 @@ pub struct RunInput {
 
 /// Host timing for a terminal model receipt.
 pub struct CallTiming {
+    /// Provider observations attached at dispatch.
+    pub attempts: AttemptLog,
     /// Call identity local to the host.
     pub id: String,
     /// Correlation with the call's span.
@@ -103,6 +111,11 @@ pub struct Receipts {
 impl CallTiming {
     /// Capture the first provider output at the supplied monotonic time.
     pub fn observe(&mut self, chunk: &Chunk, now: f64) {
+        match chunk {
+            Chunk::UsageProgress(usage) => self.attempts.stream(*usage, true, &self.started),
+            Chunk::Usage(usage) => self.attempts.stream(*usage, false, &self.started),
+            _ => {}
+        }
         if self.first_output_ms.is_none() && crate::runtime::policy::call_output(chunk.kind()) {
             let start = self.started.elapsed_ms;
             self.first_output_ms = Some(crate::runtime::policy::call_first_output_ms(start, now, now - start));
@@ -111,7 +124,7 @@ impl CallTiming {
 
     fn end(self, ended: Stamp) -> ModelTiming {
         ModelTiming {
-            transport: None,
+            transport: self.attempts.transport(&self.id, &ended),
             model_call_id: self.id,
             span_id: self.span_id,
             started: self.started.into(),

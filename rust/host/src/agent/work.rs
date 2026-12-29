@@ -102,8 +102,9 @@ impl Work {
         match effect {
             Effect::Model { id, stage, messages } => {
                 let template = self.template.as_ref().unwrap_or(&host.requests);
-                let request = template.request(stage, messages, cancel);
+                let mut request = template.request(stage, messages, cancel);
                 self.timing = Some(CallTiming {
+                    attempts: request.track_attempts(host.clock.clone()),
                     id: host.identity::<16>()?,
                     span_id: host.identity::<8>()?,
                     started: host.clock.now(),

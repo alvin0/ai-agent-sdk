@@ -28,11 +28,17 @@ pub(super) enum Status {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(super) enum Coverage {
+/// How much of a provider bill is known.
+pub enum Coverage {
+    /// Complete final counters.
     Complete,
+    /// At least one reported counter but no complete final bill.
     Partial,
+    /// An estimate is available.
     Estimated,
+    /// No reported counters for potentially billed work.
     Missing,
+    /// No provider work was dispatched.
     NotApplicable,
 }
 
@@ -123,13 +129,13 @@ struct CoverageCounts {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct UsageReport<'a> {
-    reported: Cow<'a, UsageCounters>,
+    pub(super) reported: Cow<'a, UsageCounters>,
     #[serde(skip_serializing_if = "Option::is_none")]
     estimated: Option<UsageCounters>,
     #[serde(skip_serializing_if = "Option::is_none")]
     budget_tokens: Option<f64>,
     coverage: CoverageCounts,
-    authoritative: bool,
+    pub(super) authoritative: bool,
 }
 
 impl<'a> UsageReport<'a> {

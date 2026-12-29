@@ -45,7 +45,7 @@ async fn observe(runtime: &Runtime) -> Result<Value, Error> {
     }
     let result = reader.finish().await;
     let report = session.last_report().ok_or_else(|| Error::host("missing report"))?;
-    let tokens = report.usage.total_tokens;
+    let tokens = report.usage.total_tokens.unwrap_or_default();
     Ok(match result {
         Ok(_) => json!({ "visible":visible, "tokens":tokens }),
         Err(Error::Model { code, .. }) => json!({ "visible":visible, "tokens":tokens, "error":code }),
@@ -72,7 +72,13 @@ async fn compare(case: &'static str) -> Test {
         runs.push(observe(&runtime).await?);
     }
     let tokens: u64 = runs.iter().filter_map(|run| run.get("tokens")?.as_u64()).sum();
-    assert_eq!(runtime.usage().total_tokens, tokens);
+    if case == "invalid" {
+        assert_eq!(tokens, 0); // The TypeScript parity fixture uses totalTokens ?? 0.
+        assert_eq!(runtime.usage().tokens, ai_agent_sdk::Usage::default());
+        assert_eq!(runtime.usage().incomplete_runs, 1);
+    } else {
+        assert_eq!(runtime.usage().total_tokens, Some(tokens));
+    }
     let actual = json!({ "requests":rx.try_iter().collect::<Vec<_>>(), "runs":runs });
     let fixture: Value = serde_json::from_slice(include_bytes!("parity.json"))?;
     assert_eq!(

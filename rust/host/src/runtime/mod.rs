@@ -59,7 +59,7 @@ impl RuntimeBuilder {
     /// Register a logical provider backed by ordered (provider, model) pairs.
     /// Each candidate names a registered provider. The pair overrides the agent's
     /// logical model for dispatch. Cooldowns are shared across runtime sessions.
-    /// After the first published chunk the selected stream owns the call.
+    /// Provisional usage does not commit the route. The next kind of output does.
     pub fn failover<P: Into<String>, M: Into<String>>(
         mut self,
         route: impl Into<String>,
