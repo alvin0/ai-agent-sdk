@@ -69,6 +69,11 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
         "normalizeApiKey" => Ok(api_key::normalize(input)),
         "isNativeToolSchema" => tool_schema::is_native(host),
         "callConfigEquals" => call_config::equal(host),
+        "randomHex" => input
+            .as_u64()
+            .filter(|n| (1..=u64::from(constants::PLATFORM_MAX_RANDOM_BYTES)).contains(n))
+            .map(Value::from)
+            .ok_or_else(|| Fault::new("RangeError", "Random identifier size exceeds its bound")),
         "timeout" => timeout(input),
         _ => Err(Fault::new("TypeError", "Unknown Core leaf operation")),
     }

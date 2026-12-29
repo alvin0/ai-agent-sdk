@@ -93,7 +93,6 @@ fn family_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         | "busHelpers"
         | "capabilityOperation"
         | "observationPrivacy"
-        | "runtimeResources"
         | "retryPolicy"
         | "observationUsage" => core_leaf::dispatch(js, method, args),
         _ => runtime_glue(js, method, args),
@@ -194,7 +193,6 @@ fn agent_state_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> 
         "observationCompanions" => super::observation_companions::bridge,
         "constructionErrors" => super::construction_error::dispatch,
         "boundedCall" => super::bounded_call::dispatch,
-        "platformAdapter" => super::platform_adapter::dispatch,
         "teamSlots" => super::team_slot_store::dispatch,
         "teamNotices" => super::team_notices::dispatch,
         "turnHelpers" => super::turn_helpers::dispatch,

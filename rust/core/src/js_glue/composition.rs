@@ -13,7 +13,6 @@ mod memory_run;
 mod native_tools;
 mod observation_extensions;
 mod observation_port;
-mod operations;
 mod options;
 mod owner;
 mod preflight;
@@ -38,7 +37,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionTeam" => team::create(js, args),
         "compositionDelivery" => delivery::dispatch(js, args),
         "compositionRegistryStream" => registry_stream::create(js, args),
-        "compositionOperations" => operations::create(js, args),
         "compositionOptions" => options::capture(js, args),
         "compositionObservationPort" => observation_port::create(js, args),
         "compositionObservationExtensions" | "compositionIntegrationCompleteness" => {

@@ -3304,17 +3304,11 @@ pub(super) fn platform_adapter(module: &mut Module) {
         &[Value("readClock"), Value("randomDraw")],
         "../internal/rust-host/platform-effects.ts",
     );
-    header(
-        module,
-        &[],
-        &[(&["requireRustRuntime"], "../internal/rust-runtime/index.ts")],
-        &[],
-    );
     link(
         module,
         false,
-        &[Value("UnsupportedRuntimeError")],
-        "./unsupported-error.ts",
+        &[Value("capturePlatform"), Value("platform")],
+        "./capture.ts",
     );
     link(
         module,
@@ -3322,28 +3316,20 @@ pub(super) fn platform_adapter(module: &mut Module) {
         &[Value("UnsupportedRuntimeError")],
         "./unsupported-error.ts",
     );
+    link(module, false, &[Type("RuntimePlatform")], "./capture.ts");
+    link(module, true, &[Type("RuntimePlatform")], "./capture.ts");
     module.line("");
     for line in [
-        "export interface RuntimePlatform {",
-        "  monotonicNow(): number",
-        "  wallNow(): number",
-        "  randomHex(bytes: number): string",
-        "  controller(): AbortController",
-        "  after(milliseconds: number, callback: () => void): () => void",
-        "}",
-        "",
-        "const hooks = { UnsupportedRuntimeError }",
-        "const platform = <T>(action: string, input?: unknown): T =>",
-        "  requireRustRuntime().coreJsGlue('platformAdapter', [action, input, hooks]) as T",
-        "",
         "/** Advanced standalone entrypoints share ID generation without allocating a runtime. */",
-        "export function systemRandomHex(bytes: number): string { return bytes === 8 || bytes === 16 ? randomDraw(bytes, 'hex') : platform('randomHex', bytes) }",
+        "export function systemRandomHex(bytes: number): string {",
+        "  return bytes === 8 || bytes === 16 ? randomDraw(bytes, 'hex') : platform('randomHex', bytes)",
+        "}",
         "export function systemRandomId(): string { return randomDraw(16, 'uuid') }",
         "export function systemMonotonicNow(): number { return readClock() }",
         "",
         "/** Validate and capture the Universal baseline without constructing resources or reading plugins. */",
         "export function createRuntimePlatform(host: typeof globalThis = globalThis): RuntimePlatform {",
-        "  return platform('create', host)",
+        "  return capturePlatform(host)",
         "}",
     ] {
         module.line(line);

@@ -1,5 +1,5 @@
 //! Draw receipts for host-provided cryptographic entropy.
-use super::constants::PLATFORM_RANDOM_ATTEMPTS;
+use super::constants::{PLATFORM_MAX_RANDOM_BYTES, PLATFORM_RANDOM_ATTEMPTS};
 use serde_json::{Map, Value};
 
 const DRAW_BYTES: usize = 80;
@@ -56,7 +56,12 @@ pub fn random_draw(draw: &str, layout: &str, attempt: u32) -> Option<String> {
             None => again(),
         };
     }
-    if !matches!((count, layout), (8, "hex" | "raw") | (16, "hex" | "raw" | "uuid")) {
+    if layout == "platform" {
+        let size = u32::try_from(count).ok()?;
+        if !(1..=PLATFORM_MAX_RANDOM_BYTES).contains(&size) {
+            return None;
+        }
+    } else if !matches!((count, layout), (8, "hex" | "raw") | (16, "hex" | "raw" | "uuid")) {
         return None;
     }
     if zero(data) {

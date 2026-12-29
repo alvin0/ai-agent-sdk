@@ -1,95 +1,9 @@
-use super::super::{
-    Binding::{Type as ImportType, Value},
-    Module, Parameter, field, link, named,
-};
-use super::forward::{Slot::Ref, array, callback, required};
-use super::handle::{BoundClass, Method, binding};
-use crate::render::{Declaration, Item, MemberFormat};
-
-struct CancellationScope;
-impl Declaration for CancellationScope {
-    fn declaration() -> Item {
-        let methods = ["cancel", "dispose"].map(|name| {
-            let mut method = field(name, callback(vec![], named("void")), false, false, &[]);
-            method.format = MemberFormat::Method;
-            method
-        });
-        let mut members = vec![field("signal", named("AbortSignal"), true, false, &[])];
-        members.extend(methods);
-        Item::Interface {
-            exported: true,
-            name: "CancellationScope",
-            docs: &[],
-            generic: vec![],
-            bases: vec![],
-            members,
-        }
-    }
-}
+use super::super::{Binding::Value, Module, link, named};
+use super::forward::required;
+use crate::render::{Declaration, Item};
 
 pub(super) fn resources(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Value("requireRustRuntime")],
-        "../internal/rust-runtime/index.ts",
-    );
-    link(module, false, &[ImportType("RuntimePlatform")], "./adapter.ts");
-    link(
-        module,
-        false,
-        &[Value("diagnosticErrorCode")],
-        "../errors/diagnostic-code.ts",
-    );
-    module.item::<CancellationScope>();
-    let procedure = || callback(vec![], named("void"));
-    BoundClass {
-        name: "RuntimeResources",
-        generic: vec![],
-        constructor: Some(vec![required("platform", "RuntimePlatform")]),
-        readonly_param: Some("platform"),
-        constructor_defaults: vec![],
-        binding: binding(vec![
-            ("name", named("string"), false),
-            ("args", array("unknown", false), true),
-        ]),
-        operation: "runtimeResources",
-        slots: vec![Ref("platform"), Ref("diagnosticErrorCode")],
-        packet: true,
-        interfaces: vec![],
-        fields: vec![],
-        methods: vec![
-            Method::getter("pendingTimers", named("number")),
-            Method::getter("isClosed", named("boolean")),
-            Method::getter("pendingListeners", named("number")),
-            Method::new(
-                "after",
-                vec![
-                    required("milliseconds", "number"),
-                    Parameter::required("callback", procedure()),
-                ],
-                procedure(),
-            ),
-            Method::new(
-                "onAbort",
-                vec![
-                    required("signal", "AbortSignal"),
-                    Parameter::required("callback", procedure()),
-                ],
-                procedure(),
-            ),
-            Method::new(
-                "cancellation",
-                vec![
-                    Parameter::required("signals", array("AbortSignal", true)),
-                    Parameter::optional("timeoutMs", named("number")),
-                ],
-                named("CancellationScope"),
-            ),
-            Method::new("close", vec![], named("void")),
-        ],
-    }
-    .emit(module);
+    link(module, true, &[], "./resources-host.ts");
 }
 
 struct UniversalFeature;

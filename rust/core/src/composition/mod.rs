@@ -19,8 +19,7 @@ mod exporter;
 pub mod facade_constants;
 mod integration;
 mod lifecycle;
-#[cfg(feature = "js-glue")]
-pub(crate) use lifecycle::{lease_transition, runtime_transition};
+pub use lifecycle::{lease_transition, runtime_transition};
 pub(crate) mod logger;
 mod memory;
 mod native_tools;
@@ -78,8 +77,6 @@ pub fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -
         "integrationCompleteness" => integration::completeness(effect),
         "integrationEvidence" => integration::validate(effect),
         "runtimeQuiescence" => Ok(lifecycle::report(input)),
-        "runtimeLifecycleSnapshot" => lifecycle::runtime(input),
-        "runtimeLeaseSnapshot" => lifecycle::lease(input),
         "memoryResume" => memory::resume(input),
         "memoryRevision" => memory::revision(effect, input),
         "toolSourceDefinition" => tool_source::validate(input, effect),

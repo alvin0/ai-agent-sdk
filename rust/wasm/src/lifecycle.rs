@@ -78,3 +78,15 @@ impl RuntimeLeaseState {
         self.inner.complete_if_open()
     }
 }
+
+/// One allocation-free admission or close transition.
+#[wasm_bindgen(js_name = runtimeTransition)]
+pub fn runtime_transition(snapshot: u32, event: u32, aborted: bool, settled: bool) -> u32 {
+    ai_agent_sdk_core::composition::runtime_transition(snapshot, event, aborted, settled)
+}
+
+/// One allocation-free lease transition.
+#[wasm_bindgen(js_name = leaseTransition)]
+pub fn lease_transition(snapshot: u32, event: u32) -> u32 {
+    ai_agent_sdk_core::composition::lease_transition(snapshot, event)
+}
