@@ -159,32 +159,6 @@ pub(super) fn usage<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     ])
 }
 
-pub(super) fn answer<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
-    let at = |key| js.get_static(args, key);
-    let id = at("1")?;
-    let outcome = js.text(&at("4")?);
-    let value = at("5")?;
-    let reply = |kind: &str| js.record_static(&[("kind", js.string(kind)), ("requestId", id.clone())]);
-    if outcome.as_deref() != Some("throw") && js.truthy(&js.get_static(&at("3")?, "aborted")?) {
-        return reply(if js.truthy(&js.get_static(&at("2")?, "aborted")?) {
-            "aborted"
-        } else {
-            "unanswered"
-        });
-    }
-    if outcome.as_deref() != Some("value") {
-        let row = reply("failed")?;
-        js.set_static(&row, "cause", &value)?;
-        return Ok(row);
-    }
-    if js.equal(&value, &js.string("abort")) {
-        return reply("aborted");
-    }
-    let row = reply("answered")?;
-    js.set_static(&row, "response", &value)?;
-    Ok(row)
-}
-
 pub(super) fn program<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let requests = js.get_static(args, "1")?;
     // As in the turn catalog, later entries replace earlier ones for the same name.

@@ -1,3 +1,4 @@
+import { questionTool } from "./run-user-input-effect.ts"
 import { imagePlaceholderHandle, resolveImageRetention } from "../../agent/history/image-retention.ts"
 import type { RunTurnOptions } from "../../agent/loop/turn/types.ts"
 import type { RunAgentOptions } from "../../agent/mode/run-agent.ts"
@@ -151,7 +152,7 @@ function slots(options: Options, turn: Turn, plan: Plan, ids: ReturnType<typeof 
   const { source, plainSource, captureRequestCatalog, delivery } = catalog
   const { measure, interactive, exact, report } = plan.execution
   const programHost = plan.programs === undefined ? undefined : {
-    question: flow("questionTool", interactive, userInput), binding: turn.engine,
+    question: questionTool(interactive, userInput), binding: turn.engine,
     generation: programGenerations(), source, plainSource,
   }
   const { trace, interceptors, approvals, spillStore, contextSections, validateOutput, finalize } = options

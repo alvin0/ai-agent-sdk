@@ -7,7 +7,7 @@ type Entries = Record<"hookFault" | "authored" | "leaseStore" | "leaseCapability
   | "bodyFailed" | "execute" | "add" | "outcome" | "bodyResult" | "deadline" | "capability" | "link"
   | "prepareEffects" | "fault" | "singlePrepare"
   | "programOpen" | "programStart" | "programLoad" | "programRelease"
-  | "registerHooks" | "childStep" | "authorityGeneration" | "attach" | "programFacts"
+  | "registerHooks" | "controlTool" | "authorityGeneration" | "attach" | "programFacts"
     | "programAdmission" | "authorityParse" | "capture"
   | "hookTiming" | "dispatchCapture"
     | "defaults", (...args: unknown[]) => unknown>

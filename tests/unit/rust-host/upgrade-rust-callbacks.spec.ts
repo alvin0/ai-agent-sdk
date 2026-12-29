@@ -43,3 +43,57 @@ it.each(["allow", "deny", "replace"] as const)("shares %s callback order with Ru
     expect({ log, text, steps: outcome.steps, toolCalls: outcome.toolCalls }).toEqual(fixture[decision])
   } finally { await session.close() }
 })
+
+function guardedSession(log: string[], decision: string, started: () => void) {
+  const registry = new ModelRegistry()
+  registry.registerAdapter(["mock"], new Script([batch(call("w1", "weather", '{"city":"Hue"}')), answer("21 C")]))
+  const weather = defineTool({
+    name: "weather", description: "Weather of a city", parameters: { type: "object" },
+    parse(value) {
+      if (typeof (value as { city?: string }).city !== "string") throw new Error("city required")
+      return value
+    },
+    execute() { log.push("execute"); return "21 C" },
+  })
+  const agent = defineAgent({ id: "helper", provider: "mock", model: "m-1",
+    instructions: "Be short.", tools: [weather] })
+  return agent.createSession({ registry, interceptors: [{
+    name: "review", rewritesArguments: () => decision === "invalidRewrite", async before(input) {
+      log.push("before")
+      if (decision === "invalidRewrite") {
+        input.replaceArgs?.({})
+        return { kind: "allow" } as const
+      }
+      return { kind: "ask", reason: "location" } as const
+    },
+  }], ...decision === "cancelApproval" && { approvals: {
+    request(_, signal) {
+      log.push("request")
+      started()
+      return new Promise<"abort">(resolve => signal!.addEventListener("abort", () => {
+        log.push("cancel")
+        resolve("abort")
+      }, { once: true }))
+    },
+  } } })
+}
+
+it.each(["noApprover", "invalidRewrite", "cancelApproval"])("shares %s with Rust", async decision => {
+  const log: string[] = []
+  const abort = new AbortController()
+  let start!: () => void
+  const started = new Promise<void>(resolve => { start = resolve })
+  const session = guardedSession(log, decision, start)
+  try {
+    const run = session.run("Weather in Hue?", { signal: abort.signal })
+    if (decision === "cancelApproval") {
+      await started
+      abort.abort("stop")
+      await expect(run).rejects.toMatchObject({ code: "AGENT_RUN_FAILED" })
+      expect({ log, interrupted: true }).toEqual(fixture[decision])
+    } else {
+      const { text, outcome } = await run
+      expect({ log, text, steps: outcome.steps, toolCalls: outcome.toolCalls }).toEqual(fixture[decision])
+    }
+  } finally { await session.close() }
+})

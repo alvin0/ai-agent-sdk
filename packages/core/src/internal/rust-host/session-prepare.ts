@@ -1,3 +1,4 @@
+import { questionTool } from "./run-user-input-effect.ts"
 import { pressureCallback } from "./run-pressure.ts"
 import { PreparationGrant } from "./run-guard-limits.ts"
 import { resolveCompactionConfig } from "../../agent/memory/compaction-config.ts"
@@ -93,7 +94,7 @@ function retain(drive: Setup, memory: ReturnType<typeof ownedMemoryStore>) {
   const prepare = configuration?.prepareTools
   const admitted = programs(drive)
   const question = admitted === undefined ? undefined
-    : flow("questionTool", profile.interactive, ownedSessionBroker(owner))
+    : questionTool(profile.interactive, ownedSessionBroker(owner))
   const programSource = context.programSource === "static" ? undefined : drive.source
   const binding = drive.grant.run.memory === "bind" ? {
     config: memory!.descriptor, agentId: definition.id, conversationId: owner.conversationId,

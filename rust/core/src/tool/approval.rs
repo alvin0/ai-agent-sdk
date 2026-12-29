@@ -50,16 +50,56 @@ pub fn admit<E>(
     Ok(Ok(true))
 }
 
+/// Receipts of the durable approval journal.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Receipt<D> {
+    Opened,
+    Saved,
+    Decided(D),
+}
+
+/// Work requested from the broker and its store.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Journal<D> {
+    SavePending,
+    AwaitDecision,
+    SaveDecision(D),
+}
+
+impl<D> Receipt<D> {
+    pub(crate) fn next(self) -> Journal<D> {
+        match self {
+            Self::Opened => Journal::SavePending,
+            Self::Saved => Journal::AwaitDecision,
+            Self::Decided(value) => Journal::SaveDecision(value),
+        }
+    }
+}
+
 /// A decision can be saved only after both the pending record and the decision are available.
 pub async fn persist<D: Clone, E, Save: Future<Output = Result<(), E>>>(
     save_pending: impl Future<Output = Result<(), E>>,
     decide: impl Future<Output = Result<D, E>>,
     save_decision: impl FnOnce(D) -> Save,
 ) -> Result<D, E> {
-    save_pending.await?;
-    let decision = decide.await?;
-    save_decision(decision.clone()).await?;
-    Ok(decision)
+    let mut pending = std::pin::pin!(save_pending);
+    let mut answer = std::pin::pin!(decide);
+    let mut request: Journal<D> = Receipt::Opened.next();
+    loop {
+        request = match request {
+            Journal::SavePending => {
+                pending.as_mut().await?;
+                Receipt::Saved.next()
+            }
+            Journal::AwaitDecision => Receipt::Decided(answer.as_mut().await?).next(),
+            Journal::SaveDecision(value) => {
+                save_decision(value.clone()).await?;
+                return Ok(value);
+            }
+        };
+    }
 }
 
 /// Use a host journal and a decision future that observes the caller's cancellation signal.

@@ -6,6 +6,14 @@ pub(crate) const LOSSY: [&str; 2] = [
     "INVALID_TOOL_RESULT",
 ];
 
+pub(crate) fn packet(operation: &str, input: &Value) -> Value {
+    if operation == "broker" {
+        crate::run_engine::hook_port::broker::packet(input)
+    } else {
+        contract()
+    }
+}
+
 pub(crate) fn contract() -> Value {
     let mut contract = json!({
         "observation": {

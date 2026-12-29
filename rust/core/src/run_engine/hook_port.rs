@@ -1,5 +1,7 @@
 //! A continuation can still run after the scheduler has retired its ticket.
 //! The host binds the live methods at that point, including newly added ones.
+mod application;
+pub(crate) mod broker;
 use serde_json::{Value, json};
 
 pub(crate) const SPAN_FIELDS: [&str; 11] = [

@@ -1,3 +1,4 @@
+import { answerQuestion } from "./run-user-input-effect.ts"
 import { captured } from "../../agent/tool/callback-binding.ts"
 export { programGenerations } from "./program-handles.ts"
 import { attachNestedToolPort, type NestedToolDescriptor } from "../../agent/tool/nested.ts"
@@ -30,7 +31,7 @@ export interface ProgramsHost {
 /** JS references for a single attachment, retained by the child callbacks. */
 export function programState(host: ProgramsHost, parent: ToolCallRequest) {
   return {
-    host, parent, captured, prepareCall, createApprovalRequest, toolFaultSink,
+    host, parent, captured, prepareCall, createApprovalRequest, toolFaultSink, answerQuestion,
     executionHost: nestedHost, runToolDeadline, toolPolicyPort, runAround,
     reviewEffects, runProgramPort, attachNestedToolPort, settlesWithin, stageTeardown,
     index: (tools: readonly ToolDefinition[]) => new Map(tools.map((tool, index) => [tool.name, index])),

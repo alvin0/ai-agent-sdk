@@ -199,7 +199,7 @@ fn answer<J: Js>(js: J, [s, _, _]: [J::Value; 3]) -> JsResult<J> {
     let asked = js.get_static(&s, "asked")?;
     js.set_static(&s, "asked", &js.undefined())?;
     let done = bind_shared(js, "child-answered", &s, |js, [s, answer, _]| {
-        question::answer(js, [answer, js.get_static(&s, "fault")?])
+        js.call_static(&s, "answerQuestion", &[answer, js.get_static(&s, "fault")?])
     })?;
     js.call_static(&asked, "then", &[done])
 }

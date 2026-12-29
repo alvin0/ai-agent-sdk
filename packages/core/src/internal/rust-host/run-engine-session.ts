@@ -1,4 +1,4 @@
-import { clarificationSchema } from "./run-engine-schema.ts"
+import { questionTool } from "./run-user-input-effect.ts"
 import { PreparationGrant } from "./run-guard-limits.ts"
 import { requestTool } from "./run-engine-model.ts"
 import { sessionFlow } from "./session-flow.ts"
@@ -32,7 +32,6 @@ import { messageOwners, modelRequestLimit, programRequestWidths } from "./run-mo
 import { renderSession } from "./agent-session-system-instructions.ts"
 import type { RuntimeCompactionOutcome, RuntimeSessionConfiguration } from "./agent-session-runtime-binding.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
-import { markValidatedControl } from "../../agent/tool/generated-control.ts"
 
 import type { AgentDefinition } from "../../agent/define/definition.ts"
 import type { AgentSession } from "../../agent/define/session.ts"
@@ -227,7 +226,7 @@ function capabilities() {
     runAbortScope, prepareSkills,
     runTraceId, runSpanId, memberIdentity, toolSchema,
     handles, projectCallable,
-    programRequestWidths, clarificationSchema, markValidatedControl, admitEntry,
+    programRequestWidths, questionTool, admitEntry,
     programGenerations, modelRequestLimit,
     observationStart, runObservationEffects, observationScope, safeErrorRecord,
     deepFreeze,

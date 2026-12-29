@@ -1,0 +1,116 @@
+//! Typed admission of interactive tool approvals and questions.
+use crate::{
+    permission::{ApprovalPolicy, approval_policy},
+    tool::{approval, definition::positive_safe_integer},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Kind {
+    Approval,
+    UserInput,
+}
+
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Approval => "approval",
+            Self::UserInput => "user-input",
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", tag = "op")]
+enum Request {
+    Question {
+        reply: super::application::Reply,
+        stopped: bool,
+        parent: bool,
+        cancelled: bool,
+    },
+    Child {
+        stage: super::application::Stage,
+    },
+    Late {
+        failures: Vec<bool>,
+    },
+    Open {
+        broker: Kind,
+        max: Option<f64>,
+    },
+    Admit {
+        broker: Kind,
+        fresh: bool,
+        aborted: Option<bool>,
+        duplicate: Option<String>,
+        count: Option<u64>,
+        max: u64,
+    },
+    Resolve {
+        decision: String,
+    },
+    Response {
+        form: crate::mode::user_input::Form,
+        present: bool,
+        texts: Option<bool>,
+    },
+    Persist {
+        receipt: approval::Receipt<()>,
+    },
+}
+
+fn open(broker: Kind, max: Option<f64>) -> Value {
+    let limit = max.unwrap_or(1024.0);
+    if positive_safe_integer(limit) {
+        json!({"max":limit})
+    } else {
+        json!({"error":format!("{} maxPending must be a positive safe integer",broker.name())})
+    }
+}
+
+impl Request {
+    fn decide(self) -> Value {
+        match self {
+            Self::Question {
+                reply,
+                stopped,
+                parent,
+                cancelled,
+            } => super::application::question(reply, stopped, parent, cancelled),
+            Self::Child { stage } => super::application::interrupt(stage),
+            Self::Late { failures } => json!(failures.iter().position(|failed| *failed)),
+            Self::Open { broker, max } => open(broker, max),
+            Self::Admit {
+                broker,
+                fresh,
+                aborted,
+                duplicate,
+                count,
+                max,
+            } => {
+                let result = approval::admit(
+                    (fresh, max),
+                    || aborted.ok_or("signal"),
+                    || Ok(duplicate),
+                    || count.ok_or("occupancy"),
+                );
+                match result {
+                    Err(read) => json!({"read":read}),
+                    Ok(Ok(true)) => json!({"park":true}),
+                    Ok(Ok(false)) => json!({"answer":"abort"}),
+                    Ok(Err(error)) => json!({"error":error.message(broker.name())}),
+                }
+            }
+            Self::Response { form, present, texts } => json!(form.problem(present, texts)),
+            Self::Resolve { decision } => json!(approval_policy(&decision) != ApprovalPolicy::Invalid),
+            Self::Persist { receipt } => json!(receipt.next()),
+        }
+    }
+}
+
+pub(crate) fn packet(value: &Value) -> Value {
+    Request::deserialize(value).map_or(Value::Null, Request::decide)
+}

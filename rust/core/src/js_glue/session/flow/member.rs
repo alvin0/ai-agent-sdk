@@ -1,7 +1,7 @@
 //! One worker invocation. Keep private synchronous values in Rust. Only
 //! reentrant callbacks share the JS cell for lazy data and accepted response.
 use super::{Flow, Js, JsResult, inherited_tools};
-use crate::js_glue::{promise::promise, request_facts, tool_flow::question};
+use crate::js_glue::{promise::promise, request_facts};
 mod callbacks;
 mod settlement;
 mod stores;
@@ -245,7 +245,7 @@ impl<J: Js> Flow<J> {
         let enabled = !js.is_undefined(&programs);
         let question = if enabled {
             let interactive = js.get_static(&w.driver, "interactive")?;
-            question::tool(js, &self.host, [interactive, r.broker.clone()])?
+            js.call_static(&self.host, "questionTool", &[interactive, r.broker.clone()])?
         } else {
             js.undefined()
         };

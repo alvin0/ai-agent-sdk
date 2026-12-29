@@ -5,12 +5,10 @@ mod admission;
 mod attachment;
 pub(super) use attachment::attach;
 mod authority;
-mod child;
 pub(super) mod control;
 mod deadline;
 mod lifecycle;
 mod program;
-pub(super) mod question;
 mod setup;
 
 use std::{collections::HashMap, sync::LazyLock};
@@ -90,7 +88,10 @@ pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
             })?,
         ),
         ("registerHooks", js.entry("register-hooks", lifecycle::capture)?),
-        ("childStep", js.entry("child-step", child::drive)?),
+        (
+            "controlTool",
+            js.entry("control-tool", |js, [name, _, _]| control::tool(js, &name))?,
+        ),
         ("hookTiming", js.entry("hook-timing", lifecycle::timing)?),
         ("dispatchCapture", js.entry("dispatch-capture", setup::capture)?),
         ("defaults", js.entry("registry-defaults-capture", setup::defaults)?),

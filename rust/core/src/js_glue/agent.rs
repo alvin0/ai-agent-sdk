@@ -1,7 +1,6 @@
 mod action_fusion;
 mod agent_helpers;
 mod answer;
-mod approval;
 mod budget_reminders;
 mod code_mode;
 mod finalize_window;
@@ -70,7 +69,6 @@ mod turn_config;
 mod turn_content;
 mod turn_state;
 mod turn_support;
-mod user_input;
 mod user_input_tool;
 
 use super::{Js, JsResult, Type};
@@ -116,7 +114,6 @@ fn general_bridge<J: Js>(js: J, method: &str, args: J::Value, hooks: J::Value) -
         "outputSchemaTree" => output_schema_tree::dispatch(js, &args, &hooks),
         "nestedGrant" => nested_grant::dispatch(js, &args, &hooks),
         "toolRegistry" => tool_registry::dispatch(js, &args, hooks),
-        "toolApproval" => approval::dispatch(js, &args, hooks),
         "toolErrorCode" | "toolErrorRendering" | "renderToolError" | "toolErrorDisposition" | "publicToolException" => {
             tool_errors::dispatch(js, method, &args, &hooks)
         }
@@ -176,7 +173,6 @@ fn turn_bridge<J: Js>(js: J, method: &str, args: J::Value, hooks: J::Value) -> J
         "streamChunkValidator" => stream_validation::create(js, js.get(&args, "0")?),
         "turnContent" => turn_content::dispatch(js, &args, hooks),
         "userInputTool" => user_input_tool::create(js, &js.get(&args, "0")?, hooks),
-        "userInput" => user_input::dispatch(js, &args, &hooks),
         "modelRoundRequest" => model_round_request::dispatch(js, args, hooks),
         "modelRoundResult" => model_round_result::dispatch(js, args, hooks),
         _ => Err(js.error("TypeError", "Unknown Core agent JavaScript bridge method")),

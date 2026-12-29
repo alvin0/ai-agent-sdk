@@ -128,26 +128,44 @@ impl ResponseProblem {
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Form {
+    Answers,
+    Answer,
+    Key,
+}
+
+impl Form {
+    pub(crate) fn problem(self, present: bool, texts: Option<bool>) -> Option<&'static str> {
+        match self {
+            Self::Answers if !present => Some(MISSING_ANSWERS),
+            Self::Answer if !present || texts != Some(true) => Some(ResponseProblem::Invalid.prefix()),
+            Self::Key if !present => Some(ResponseProblem::Unknown.prefix()),
+            _ => None,
+        }
+    }
+}
+
 /// Check a portable answer against the question identities in publication order.
 pub fn response_problem(questions: &[&str], response: &serde_json::Value) -> Option<String> {
     let Some(answers) = response.get("answers").and_then(serde_json::Value::as_object) else {
         return Some(MISSING_ANSWERS.to_owned());
     };
     for id in questions {
-        let valid = answers
+        let values = answers
             .get(*id)
             .and_then(|answer| answer.get("answers"))
-            .and_then(serde_json::Value::as_array)
-            .is_some_and(|values| {
-                !values.is_empty()
-                    && values.iter().all(|value| {
-                        value
-                            .as_str()
-                            .is_some_and(|text| !crate::provider_http::policy::js_trim(text).is_empty())
-                    })
-            });
-        if !valid {
-            return Some(format!("{}{id}\"", ResponseProblem::Invalid.prefix()));
+            .and_then(Value::as_array);
+        let present = values.is_some_and(|items| !items.is_empty());
+        let texts = values.map(|items| {
+            items.iter().all(|v| {
+                v.as_str()
+                    .is_some_and(|s| !crate::provider_http::policy::js_trim(s).is_empty())
+            })
+        });
+        if let Some(prefix) = Form::Answer.problem(present, texts) {
+            return Some(format!("{prefix}{id}\""));
         }
     }
     answers

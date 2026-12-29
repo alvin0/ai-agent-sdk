@@ -2353,5 +2353,29 @@
     "text": "21 C",
     "steps": 2,
     "toolCalls": 1
+  },
+  "noApprover": {
+    "log": [
+      "before"
+    ],
+    "steps": 2,
+    "text": "21 C",
+    "toolCalls": 0
+  },
+  "invalidRewrite": {
+    "log": [
+      "before"
+    ],
+    "steps": 2,
+    "text": "21 C",
+    "toolCalls": 0
+  },
+  "cancelApproval": {
+    "log": [
+      "before",
+      "request",
+      "cancel"
+    ],
+    "interrupted": true
   }
 }

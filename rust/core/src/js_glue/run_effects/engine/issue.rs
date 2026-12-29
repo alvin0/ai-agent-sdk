@@ -2,7 +2,6 @@
 //! and invokes the selected continuation, including for synchronous failures.
 use super::super::{TEARDOWN_MS, capabilities, hooks};
 use super::{Args, Js, JsResult, Run};
-use crate::js_glue::tool_flow::question;
 
 impl<J: Js> Run<J> {
     fn port(&self, key: &'static str) -> JsResult<J> {
@@ -26,15 +25,6 @@ impl<J: Js> Run<J> {
         match kind.as_str() {
             "checkpointModel" | "checkpointTool" => self.checkpoint_issue(kind == "checkpointModel"),
             "spillToolOutput" => self.spill_issue(),
-            "userInput" => {
-                self.put("immediate", &j.boolean(true))?;
-                j.set_static(&self.parent("port")?, "asked", &self.user_issue()?)?;
-                self.receipt("userInputOpened", &[])
-            }
-            "userInputWait" => {
-                self.put("complete", &bind_pair!(self, user_done)?)?;
-                self.port("asked")
-            }
             "renderToolError" => {
                 self.put("immediate", &j.boolean(true))?;
                 hooks::immediate(
@@ -70,37 +60,6 @@ impl<J: Js> Run<J> {
                 self.source("trailingSchemas")?,
             ],
         )
-    }
-    fn user_issue(&self) -> JsResult<J> {
-        let j = self.js;
-        let work = self.port("work")?;
-        if j.is_undefined(&work) {
-            return self.user_call(std::array::from_fn(|_| j.undefined()));
-        }
-        let method = j.get_static(&work, "measure")?;
-        j.invoke(
-            &method,
-            &work,
-            &[self.argument("slot")?, j.string("person"), bind_pair!(self, user_call)?],
-        )
-        .or_else(|e| j.member_failure(&method, "work.measure", e))
-    }
-    fn user_call(&self, _: Args<J>) -> JsResult<J> {
-        let request = self.argument("request")?;
-        self.host("deepFreeze", &[self.js.get_static(&request, "questions")?])?;
-        self.host(
-            "runUserInputEffect",
-            &[
-                self.js.get_static(&self.port("direct")?, "userInput")?,
-                request,
-                self.argument("timeoutMs")?,
-                self.port("signal")?,
-            ],
-        )
-    }
-    fn user_done(&self, [answer, ..]: Args<J>) -> JsResult<J> {
-        let answer = question::answer(self.js, [answer, self.field("handles", "fault")?])?;
-        self.receipt("userInputSettled", &[("answer", answer)])
     }
     fn spill_issue(&self) -> JsResult<J> {
         let j = self.js;

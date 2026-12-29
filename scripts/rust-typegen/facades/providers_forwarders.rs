@@ -237,16 +237,19 @@ pub(super) fn approval(module: &mut Module) {
     header(
         module,
         &[],
-        &[
-            (&["systemRandomId"], "../../platform/adapter.ts"),
-            (&["detachedFrozen"], "../../primitives/index.ts"),
-            (&["agentGlue"], "../mode/glue.ts"),
-        ],
+        &[(
+            &[
+                "issueApproval",
+                "fixedApproval",
+                "interactiveApproval",
+                "persistentApproval",
+            ],
+            "../../internal/rust-host/run-interactive-broker.ts",
+        )],
         &[],
     );
     let parts = parts(module, crate::contracts::agent::tool::approval::emit);
     place(module, &parts, &[0]);
-    object(module, "host", &["systemRandomId", "detachedFrozen"]);
     surfaces(
         module,
         vec![
@@ -256,9 +259,10 @@ pub(super) fn approval(module: &mut Module) {
                 "ApprovalRequest",
                 "request",
             )
-            .bridge("", "agentGlue")
-            .operation("toolApproval")
-            .layout(&[Slot::Action, Slot::Params], Some("host")),
+            .bridge("", "issueApproval")
+            .operation("")
+            .layout(&[Slot::Params], None)
+            .flat(),
         ],
     );
     place(module, &parts, &[1]);
@@ -271,9 +275,10 @@ pub(super) fn approval(module: &mut Module) {
                 "ApprovalBroker",
                 "fixed",
             )
-            .bridge("", "agentGlue")
-            .operation("toolApproval")
-            .layout(&[Slot::Action, Slot::Params], Some("host"))
+            .bridge("", "fixedApproval")
+            .operation("")
+            .layout(&[Slot::Params], None)
+            .flat()
             .docs(&[
                 "A broker that answers every request the same way, without asking anyone.",
                 "",
@@ -295,9 +300,10 @@ pub(super) fn approval(module: &mut Module) {
                 "InteractiveApprovalBroker",
                 "interactive",
             )
-            .bridge("", "agentGlue")
-            .operation("toolApproval")
-            .layout(&[Slot::Action, Slot::Params], Some("host"))
+            .bridge("", "interactiveApproval")
+            .operation("")
+            .layout(&[Slot::Params], None)
+            .flat()
             .docs(&["Create an interactive approval broker.", "@returns the broker."]),
         ],
     );
@@ -311,9 +317,10 @@ pub(super) fn approval(module: &mut Module) {
                 "ApprovalBroker",
                 "persist",
             )
-            .bridge("", "agentGlue")
-            .operation("toolApproval")
-            .layout(&[Slot::Action, Slot::Params], Some("host")),
+            .bridge("", "persistentApproval")
+            .operation("")
+            .layout(&[Slot::Params], None)
+            .flat(),
         ],
     );
 }
@@ -323,14 +330,16 @@ pub(super) fn user_input(module: &mut Module) {
         module,
         &[],
         &[
-            (&["detachedFrozen"], "../../primitives/index.ts"),
-            (&["agentGlue"], "./glue.ts"),
+            (
+                &["interactiveInput", "fixedInput"],
+                "../../internal/rust-host/run-interactive-broker.ts",
+            ),
+            (&["responseProblem"], "../../internal/rust-host/run-user-answers.ts"),
         ],
         &[],
     );
     let parts = parts(module, crate::contracts::agent::mode::user_input::emit);
     place(module, &parts, &[0, 1]);
-    object(module, "host", &["detachedFrozen"]);
     surfaces(
         module,
         vec![
@@ -340,23 +349,20 @@ pub(super) fn user_input(module: &mut Module) {
                 "string | undefined",
                 "problem",
             )
-            .bridge("", "agentGlue")
-            .operation("userInput")
-            .layout(&[Slot::Action, Slot::Params], Some("host"))
+            .bridge("", "responseProblem")
+            .operation("")
+            .layout(&[Slot::Params], None)
+            .flat()
             .docs(&["Why a response fails to answer these questions, or undefined when it does."]),
         ],
     );
     place(module, &parts, &[2]);
     surfaces(module, vec![
         Surface::new("createUserInputBroker", &[("options = {}", "InteractiveUserInputBrokerOptions")], "InteractiveUserInputBroker", "interactive")
-            .bridge("", "agentGlue")
-            .operation("userInput")
-            .layout(&[Slot::Action, Slot::Params], Some("host"))
+            .bridge("", "interactiveInput").operation("").layout(&[Slot::Params],None).flat()
             .docs(&["Create a broker for GUIs and CLIs that pause one tool call and resume it by id.", "The waiter is installed before listeners run, so a synchronous listener is safe."]),
         Surface::new("fixedUserInputBroker", &[("response", "UserInputResponse | ((request: UserInputRequest) => UserInputDecision | Promise<UserInputDecision>)")], "UserInputBroker", "fixed")
-            .bridge("", "agentGlue")
-            .operation("userInput")
-            .layout(&[Slot::Action, Slot::Params], Some("host"))
+            .bridge("", "fixedInput").operation("").layout(&[Slot::Params],None).flat()
             .docs(&["A headless broker useful for policy-driven runs and tests."]),
     ]);
 }

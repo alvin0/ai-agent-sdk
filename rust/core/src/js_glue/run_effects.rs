@@ -15,7 +15,6 @@ mod memory;
 mod model;
 mod observation;
 mod projection;
-mod question;
 mod receipts;
 mod recovery;
 mod resolver;
@@ -38,7 +37,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("turnFailure") => accounting::fail(js, args),
         Some("section") => receipts::section(js, args),
         Some("usage") => receipts::usage(js, args),
-        Some("question") => question::run(js, args),
         Some("admitWave") => lifecycle::admission::admit(js, args),
         Some("sectionContext") => receipts::section_context(js, args),
         Some("resolveSection") => resolver::resolve(js, args),

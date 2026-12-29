@@ -68,7 +68,7 @@ pub fn task(callback: &str, sync: bridge::SyncEffects) -> Option<bridge::BridgeT
 /// Stateless policy operations shared by the JS bindings.
 pub fn policy(operation: &str, input: &Value) -> Value {
     match operation {
-        "hostContract" => host::contract(),
+        "hostContract" | "broker" => host::packet(operation, input),
         "hookInterrupted" => crate::run_engine::hook_port::interrupted(input),
         "spanFields" => crate::run_engine::hook_port::span_fields(input),
         "readHook" => crate::run_engine::hook_port::read(input),
