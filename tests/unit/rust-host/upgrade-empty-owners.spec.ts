@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { createUserMessage } from "@alvin0/ai-agent-sdk-core"
+import { createUserMessage, defineAgent } from "@alvin0/ai-agent-sdk-core"
 import { AgentMemory, History } from "@alvin0/ai-agent-sdk-core/agent"
 
 it("preserves the empty history view, the first write and a detached empty checkpoint", () => {
@@ -82,4 +82,13 @@ it("validates explicit history and memory limits before acquisition", () => {
     `[RangeError: history maxEntries must be a positive safe integer]`)
   expect(() => new AgentMemory([], { maxItems: 0 })).toThrowErrorMatchingInlineSnapshot(
     `[RangeError: agent memory maxItems must be a positive safe integer]`)
+})
+
+it("retains only frozen limits on a resolved definition", () => {
+  const agent = defineAgent({ id: "guide", instructions: "Help.", provider: "mock", model: "gpt-6-luna",
+    memory: { maxItems: 2 } })
+  expect(Object.isFrozen(agent.memory)).toBe(true)
+  expect(Reflect.set(agent.memory, "maxItems", 0)).toBe(false)
+  expect(agent.memory.maxItems).toBe(2)
+  expect(() => new AgentMemory([], { ...agent.memory, maxItems: 0 })).toThrow(RangeError)
 })

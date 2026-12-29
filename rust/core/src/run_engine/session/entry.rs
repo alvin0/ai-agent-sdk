@@ -25,6 +25,7 @@ type Input = Snapshot<Purpose>;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Purpose {
+    Release(super::host_access::Release),
     ManagedTeam,
     ManagedOpen(Value),
     Options,
@@ -242,6 +243,9 @@ impl Invocation {
 }
 
 fn admit(input: &Input) -> Result<String, Fault> {
+    if let Purpose::Release(release) = &input.purpose {
+        return Ok(release.resolve().to_string());
+    }
     let root = input
         .root()
         .ok_or_else(|| Fault::new("TypeError", "Invalid session entry"))?;

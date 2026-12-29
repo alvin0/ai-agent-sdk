@@ -12,9 +12,11 @@ import type { AgentCompactionConfig } from "../../agent/memory/compaction-config
 import { expireReleaseActive, type SessionTransport } from "./run-leases.ts"
 export type { SessionTransport } from "./run-leases.ts"
 import type { AdmissionCallbacks } from "./run-lifecycle-admission.ts"
-import { expireUnregister, expireReleaseEffects, expireFreeSession, type SessionState } from "./run-leases.ts"
-import { sessionActivationSnapshot } from "./agent-session-hooks.ts"
-import { waitForHost } from "./run-host-executor.ts"
+import { expireUnregister, expireReleaseEffects, type SessionState } from "./run-leases.ts"
+import { detachedMemory, retainedCheckpoint } from "./session-checkpoint.ts"
+export { experimentalSessionSnapshot } from "./session-checkpoint.ts"
+export { experimentalSessionRunning, experimentalSessionIdle, trackSessionObserver, closeExperimentalSession,
+  resetExperimentalSession, cancelOwnedSession } from "./session-release.ts"
 import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
 import { diagnosticErrorCode } from "../../errors/diagnostic-code.ts"
 import { hostError, sessionDiagnostics } from "./session-bindings.ts"
@@ -100,7 +102,7 @@ function standing(owner: AgentSession, { sealed, active }: SessionState) {
     | Number(observerRuns.has(owner)) << 3
 }
 
-function end(owner: AgentSession, state: SessionState, reason: "close" | "reset" | "error") {
+export function end(owner: AgentSession, state: SessionState, reason: "close" | "reset" | "error") {
   state.tracking?.tracker.delete(state.tracking.reference)
   expireUnregister(state)
   const current = state.lifecycleRun
@@ -220,23 +222,10 @@ function workerCapabilities() {
 // Keep the capability bag lazy. Several host modules import the session facade.
 function capabilities() {
   return {
-    driveFrame, end, expireFreeSession, waitForHost, sessionActivationSnapshot,
-    abortAndDrain(active: NonNullable<SessionState["active"]>, reason: unknown) {
-      active.controller.abort(reason)
-      return active.done.then(() => {}, () => {})
-    },
+    driveFrame, end, detachedMemory, retainedCheckpoint,
     retire(state: SessionState, reason: string) {
       state.active?.controller.abort(new Error(reason))
       expireReleaseActive(state)
-    },
-    storeCheckpoint(state: SessionState) {
-      const checkpoint = state.engine.closedCheckpoint()
-      state.checkpoint = checkpoint.slice(1)
-      state.detachedUnanswered = checkpoint[0] === "1"
-    },
-    project(owner: AgentSession, version: number, contents: object, extra?: object) {
-      return deepFreeze({ version, conversationId: owner.conversationId, agentId: owner.definition.id, ...contents,
-        ...extra })
     },
     AgentMemory, callerMemory, History, canonicalHistoryEntries, states, closed, historyExposed, memoryExposed,
     observerRuns, standing, teamGrants: new WeakMap(), hostError, sessionDiagnostics,
@@ -372,29 +361,9 @@ export function experimentalSessionMemory(owner: AgentSession): AgentMemory | un
   return flow("memory", owner)
 }
 
-export function resetExperimentalSession(owner: AgentSession, renew: () => void): void { flow("reset", owner, renew) }
-export function cancelOwnedSession(owner: AgentSession, reason?: unknown): Promise<void> | undefined {
-  return flow("cancel", owner, reason)
-}
-export function closeExperimentalSession(owner: AgentSession): Promise<void> | undefined {
-  return flow("close", owner)
-}
-export function trackSessionObserver(owner: AgentSession, observer: AgentInvocationOptions["onEvent"],
-  result: Promise<AgentResponse>): Promise<AgentResponse> {
-  return flow("observe", owner, observer, result)
-}
-export function experimentalSessionIdle(owner: AgentSession, signal?: AbortSignal): Promise<void> | undefined {
-  return flow("idle", owner, signal)
-}
 export function experimentalSessionOutcome(owner: AgentSession): AgentResponse["outcome"] | undefined {
   return states.get(owner)?.outcome
 }
 /** Whether a session has a run now. A team asks this for each new worker. */
 export const hasRun = (owner: AgentSession): boolean =>
   observerRuns.has(owner) || states.get(owner)?.active !== undefined
-export function experimentalSessionRunning(owner: AgentSession): boolean | undefined {
-  return flow("running", owner)
-}
-export function experimentalSessionSnapshot(owner: AgentSession): AgentSessionSnapshot | undefined {
-  return flow("checkpoint", owner)
-}

@@ -74,7 +74,7 @@ type Dispatch<J> = fn(J, &<J as Js>::Value) -> JsResult<J>;
 /// Families whose methods share one entry that also takes the name.
 fn family_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
     match method {
-        "createCompositionOwner" | "captureTeamOptions" => composition::dispatch(js, method, args),
+        "createCompositionOwner" => composition::dispatch(js, method, args),
         method if method.starts_with("composition") => composition::dispatch(js, method, args),
         "contextSections"
         | "sessionSetup"

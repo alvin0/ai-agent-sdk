@@ -13,22 +13,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let hooks = js.get(args, "3")?;
     match js.text(&js.get(args, "0")?).as_deref() {
         Some("lookup") => lookup(js, &host, second),
-        Some("retainedSnapshot") => {
-            let key = if js.truthy(&js.get_static(&host, "sharedMemory")?) {
-                "memory"
-            } else {
-                "closedMemory"
-            };
-            let store = js.get_static(&host, key)?;
-            let snapshot = overlay(js, second)?;
-            if !js.nullish(&store) {
-                let memory = js.call_static(&store, "snapshot", &[])?;
-                if !js.nullish(&memory) {
-                    js.set_static(&snapshot, "memory", &memory)?;
-                }
-            }
-            freeze(js, snapshot)
-        }
         Some("activationSnapshot") => activations(js, &host),
         _ => combined(js, host, second, hooks),
     }

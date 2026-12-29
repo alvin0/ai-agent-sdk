@@ -1,12 +1,14 @@
 import { expect, it } from 'vitest'
+import { retainedSnapshot } from '../../../packages/core/src/internal/rust-host/session-checkpoint.ts'
 import { defineAgent } from '../../../packages/core/src/agent/index.ts'
 import { requireRustRuntime } from '../../../packages/core/src/internal/rust-runtime/index.ts'
 import { flow } from "../../../packages/core/src/internal/rust-host/run-engine-session.ts"
-const finishDrive = (owner: object, state: object, effects: object, signal: AbortSignal, success: object, run: () => Promise<unknown>) =>
-  flow<Promise<unknown>>("finishDrive", owner, state, effects, signal, success, run)
+type Drive = [object, object, object, AbortSignal, object, () => Promise<unknown>]
+const finishDrive = (...args: Drive) => flow<Promise<unknown>>("finishDrive", ...args)
 import { fixture } from '../helpers/team-batch-fixture.ts'
 
-it('retains factory order and getter failures without adopting the synchronous definition or serializing the overlay', async () => {
+it('retains factory order and getter failures without adopting the synchronous definition or serializing the overlay',
+  async () => {
   const calls: string[] = []
   const failure = new Error('overlay getter')
   const worker = defineAgent({ id: 'audit', provider: 'test', model: 'gpt-6-luna', instructions: 'Review.' })
@@ -47,7 +49,7 @@ it.each([true, false])('reads only the retained store selected for shared=%s', s
     get memory() { log.push('live'); return store },
     get closedMemory() { log.push('closed'); return store },
   }
-  const result = requireRustRuntime().coreJsGlue('sessionHooks', ['retainedSnapshot', state, snapshot]) as typeof snapshot
+  const result = retainedSnapshot(state, snapshot)
   expect(log).toEqual(['shared', sharedMemory ? 'live' : 'closed', 'checkpoint', 'method', 'snapshot'])
   expect(result.memory).toBe(previous)
   expect(Object.isFrozen(result)).toBe(true)
@@ -58,7 +60,8 @@ it('does not inspect an aborted factory failure and contains a throwing diagnost
   const cause = Object.defineProperty(new Error(), 'message', {
     get() { reads.push('message'); throw new Error('unreadable') },
   })
-  const outcome = (aborted: boolean) => requireRustRuntime().coreJsGlue('diagnosticError', ['workerSetup', cause, aborted])
+  const outcome = (aborted: boolean) =>
+    requireRustRuntime().coreJsGlue('diagnosticError', ['workerSetup', cause, aborted])
   expect(outcome(true)).toEqual({ kind: 'cancelled' })
   expect(reads).toEqual([])
   expect(outcome(false)).toEqual({ kind: 'failed', message: '<unrenderable value>' })

@@ -1,4 +1,4 @@
-use super::{Fields, Options, absent, invalid, positive, put};
+use super::{invalid, positive};
 use crate::io::bridge::{PolicyEffect, PolicyResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -155,63 +155,14 @@ fn packet(scope: Scope, fields: &Value) -> PolicyResult {
     Ok(json!({"actions": actions}))
 }
 
-pub(in crate::composition) fn session(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
-    options(Scope::Session, input, host)
+pub(in crate::composition) fn session(input: &Value, _: &mut PolicyEffect<'_>) -> PolicyResult {
+    packet(Scope::Session, input.get("fields").unwrap_or(&Value::Null))
 }
 
-pub(in crate::composition) fn invocation(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
-    options(
-        Scope::Invocation(input.get("context") == Some(&Value::Bool(true))),
-        input,
-        host,
+pub(in crate::composition) fn invocation(input: &Value, _: &mut PolicyEffect<'_>) -> PolicyResult {
+    let selection = input.get("context") == Some(&Value::Bool(true));
+    packet(
+        Scope::Invocation(selection),
+        input.get("fields").unwrap_or(&Value::Null),
     )
-}
-
-// Keep the sequential SDK port. It uses the same field admission and order as the packet carrier.
-fn options(scope: Scope, input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
-    if let Some(fields) = input.get("fields") {
-        return packet(scope, fields);
-    }
-    let mut port = Options { host };
-    let mut output = Fields::new();
-    if absent(input) {
-        return port.record(output);
-    }
-    port.keys(1, scope.fields(), scope.unsupported())?;
-    let slots = if matches!(scope, Scope::Session) {
-        Some(port.project(1, SESSION)?)
-    } else {
-        None
-    };
-    for &key in scope.fields() {
-        let slot = match &slots {
-            Some(slots) => slots.get(key).and_then(Value::as_u64).unwrap_or_default(),
-            None => port.read(1, key, false)?,
-        };
-        if slot == 0 {
-            continue;
-        }
-        let field = metadata(&mut port, key, slot)?;
-        let captured = match scope.action(key, &field)? {
-            Action::Capture => port.capture(key, slot, 1)?,
-            Action::Copy => slot,
-        };
-        put(&mut output, key, captured);
-    }
-    port.record(output)
-}
-
-fn metadata(port: &mut Options<'_, '_>, key: &str, slot: u64) -> Result<Field, Value> {
-    let mut field = Field::default();
-    match key {
-        "memory" | "strictSkillCandidates" | "onSkillDiagnostic" | "onEvent" | "includeTraceEvents" => {
-            field.kind = port.kind(slot)?.as_str().unwrap_or_default().to_owned();
-            if key == "memory" && field.kind == "boolean" {
-                field.value = port.value(slot)?;
-            }
-        }
-        "imagePolicy" | "documentPolicy" | "maxTokens" => field.value = port.value(slot)?,
-        _ => {}
-    }
-    Ok(field)
 }

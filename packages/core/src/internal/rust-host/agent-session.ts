@@ -8,17 +8,14 @@ import { modelToolCatalog } from '../../agent/tool/program-exposure.ts'
 import { agentPolicy } from './agent-policy.ts'
 import type { ContextCompactor } from '../../agent/memory/compaction.ts'
 import { sessionSystemInstructions } from './agent-session-system-instructions.ts'
-import { SessionIdleState } from './agent-session-idle-state.ts'
-import { SessionInputState } from './agent-session-input-state.ts'
 import { History } from '../../agent/history/history.ts'
 import { bindModelRequestBoundary, bindQueuedInput } from '../../agent/loop/turn/model-request-boundary.ts'
 import { bindCompactionAccounting } from '../../agent/memory/accounting-binding.ts'
 import { AgentMemory } from '../../agent/memory/memory.ts'
 import { compactionModeCatalog } from '../../agent/mode/mode-catalog.ts'
 import { runSessionDefinition as runDefinition } from '../../agent/define/session-run-definition.ts'
-import { combinedSessionHooks, sessionSkillLookup, sessionActivationSnapshot } from './agent-session-hooks.ts'
+import { combinedSessionHooks, sessionSkillLookup } from './agent-session-hooks.ts'
 import { validateSessionSnapshot } from '../../agent/define/session/validation.ts'
-import { newConversationId } from './agent-session-common.ts'
 import { captureResumedSkillActivations, prepareSkills } from '../../agent/define/session/skills.ts'
 import { runtimeSessionConfiguration } from './agent-session-runtime-binding.ts'
 import { bindSkillProviderLogger } from '../../agent/skill/provider/context.ts'
@@ -32,7 +29,8 @@ export type AgentSessionHost = Pick<AgentSession, 'memory' | 'skills' | 'isRunni
 type Factory = { prototype: AgentSessionHost; resume(args: [(options: AgentSessionOptions) => AgentSession, AgentSession['definition'], AgentResumeSessionOptions, (session: AgentSession) => void]): AgentSession }
 import { createSessionReceiver } from './session-receiver.ts'
 import { installHandleMethods } from './bind-handle-methods.ts'
-const sessionPrototype = Object.defineProperties({}, {
+import { sessionControls } from './session-controls.ts'
+const sessionPrototype = Object.defineProperties({ ...sessionControls }, {
   lifecycle: { configurable: true, get(this: { owner: AgentSession }) { return this.owner.lifecycle } },
   definition: { configurable: true, get(this: { owner: AgentSession }) { return this.owner.definition } },
   options: { configurable: true, get(this: { owner: AgentSession }) { return this.owner.options } },
@@ -45,7 +43,7 @@ const sessionPrototype = Object.defineProperties({}, {
   skills: { configurable: true, get(this: Record<string, unknown>) { return this.skillCatalog } },
   isRunning: { configurable: true, get(this: Record<string, unknown>) { return this.active } },
 })
-const hooks = { sessionPrototype, installHandleMethods, agentDefinitionTask, modelToolCatalog, agentPolicy, sessionSystemInstructions, SessionIdleState, SessionInputState, History, bindModelRequestBoundary, bindQueuedInput, bindCompactionAccounting, AgentMemory, compactionModeCatalog, runDefinition, combinedSessionHooks, sessionSkillLookup, sessionActivationSnapshot, validateSessionSnapshot, newConversationId, captureResumedSkillActivations, prepareSkills, runtimeSessionConfiguration, bindSkillProviderLogger, createSessionLedger, runRuntimeCompaction, sessionCallConfig }
+const hooks = { sessionPrototype, installHandleMethods, agentDefinitionTask, modelToolCatalog, agentPolicy, sessionSystemInstructions, History, bindModelRequestBoundary, bindQueuedInput, bindCompactionAccounting, AgentMemory, compactionModeCatalog, runDefinition, combinedSessionHooks, sessionSkillLookup, validateSessionSnapshot, captureResumedSkillActivations, prepareSkills, runtimeSessionConfiguration, bindSkillProviderLogger, createSessionLedger, runRuntimeCompaction, sessionCallConfig }
 let factory: Factory | undefined
 const sessionFactory = () => factory ??= requireRustRuntime().coreJsGlue('agentSessionFactory', [hooks]) as Factory
 type Open = (input: AgentInput | undefined, invocation: AgentInvocationOptions, instructions?: string) => AgentRunHandle

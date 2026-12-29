@@ -53,18 +53,6 @@ pub(super) fn agent_session(module: &mut Module) {
         &[Value("sessionSystemInstructions")],
         "./agent-session-system-instructions.ts",
     );
-    link(
-        module,
-        false,
-        &[Value("SessionIdleState")],
-        "./agent-session-idle-state.ts",
-    );
-    link(
-        module,
-        false,
-        &[Value("SessionInputState")],
-        "./agent-session-input-state.ts",
-    );
     link(module, false, &[Value("History")], "../../agent/history/history.ts");
     link(
         module,
@@ -94,11 +82,7 @@ pub(super) fn agent_session(module: &mut Module) {
     link(
         module,
         false,
-        &[
-            Value("combinedSessionHooks"),
-            Value("sessionSkillLookup"),
-            Value("sessionActivationSnapshot"),
-        ],
+        &[Value("combinedSessionHooks"), Value("sessionSkillLookup")],
         "./agent-session-hooks.ts",
     );
     link(
@@ -106,12 +90,6 @@ pub(super) fn agent_session(module: &mut Module) {
         false,
         &[Value("validateSessionSnapshot")],
         "../../agent/define/session/validation.ts",
-    );
-    link(
-        module,
-        false,
-        &[Value("newConversationId")],
-        "./agent-session-common.ts",
     );
     link(
         module,
@@ -176,8 +154,6 @@ type Factory = { prototype: AgentSessionHost; resume(args: [(options: AgentSessi
             "modelToolCatalog",
             "agentPolicy",
             "sessionSystemInstructions",
-            "SessionIdleState",
-            "SessionInputState",
             "History",
             "bindModelRequestBoundary",
             "bindQueuedInput",
@@ -187,9 +163,7 @@ type Factory = { prototype: AgentSessionHost; resume(args: [(options: AgentSessi
             "runDefinition",
             "combinedSessionHooks",
             "sessionSkillLookup",
-            "sessionActivationSnapshot",
             "validateSessionSnapshot",
-            "newConversationId",
             "captureResumedSkillActivations",
             "prepareSkills",
             "runtimeSessionConfiguration",
@@ -224,7 +198,8 @@ fn session_projections(module: &mut Module) {
         ("skills", "skillCatalog"),
         ("isRunning", "active"),
     ];
-    module.line("const sessionPrototype = Object.defineProperties({}, {");
+    link(module, false, &[Value("sessionControls")], "./session-controls.ts");
+    module.line("const sessionPrototype = Object.defineProperties({ ...sessionControls }, {");
     for (source, ty, fields) in [
         ("this.owner", "{ owner: AgentSession }", owner.as_slice()),
         ("this", "Record<string, unknown>", local.as_slice()),

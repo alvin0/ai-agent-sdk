@@ -21,7 +21,7 @@ fn dispatch<J: Js>(js: J, api: J::Value, args: &[J::Value]) -> JsResult<J> {
     let name = js.text(&get(0)).unwrap_or_default();
     let hooks = Hooks { js, api, scope: get(2) };
     if name == "session" {
-        return session::create(hooks, get(1), get(2));
+        return session::create(hooks, get(1), get(2), get(3));
     }
     other(hooks, &name, get)
 }

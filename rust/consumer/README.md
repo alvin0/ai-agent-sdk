@@ -12,6 +12,9 @@ PATH and inspect the normal dependency graph. To run a single scenario with Carg
 * `tests/scenarios.rs` exercises parallel and exclusive calls, budgets, deadlines and reuse.
 * `tests/resume.rs` and `tests/deadlines.rs` check interrupted reads, cancellation and unwinding.
 * `tests/retry.rs` checks the error handler, cancellation during its wait and usage across attempts.
+* `tests/snapshot.rs` saves a settled session with `Session::snapshot`, serializes the result,
+  and restores it with `SessionBuilder::restore` using a newly bound provider. History and task
+  memory travel with the snapshot. The host must supply its tools and provider again.
 * `tests/parity.json` contains observations from the 0.1.19 TypeScript mock adapter. Both the
   consumer and `tests/unit/rust-host/rust-standalone.spec.ts` in the repository read it.
   The fixture checks requests, public event order, accounting and the outcome. After interruption,

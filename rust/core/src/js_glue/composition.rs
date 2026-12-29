@@ -51,7 +51,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionExporterPreflight" => preflight::exporters(js, args),
         "compositionProviderPreflight" => provider_preflight::dispatch(js, args),
         "compositionOwner" | "createCompositionOwner" => owner::dispatch(js, method, args),
-        "captureTeamOptions" => capture_team_options(js, &js.get(args, "0")?),
         _ => Err(js.error("TypeError", "Unknown Core JavaScript glue method")),
     }
 }
@@ -111,29 +110,6 @@ fn scalar<J: Js>(js: J, value: J::Value) -> JsResult<J, Value> {
         Type::Number if js.numeric(&value).is_some_and(f64::is_finite) => from_host(js, value),
         _ => Ok(Value::Bool(false)),
     }
-}
-
-fn capture_team_options<J: Js>(js: J, effect: &J::Value) -> JsResult<J> {
-    let mut thrown = None;
-    let result = crate::composition::dispatch("teamOptions", &Value::Null, &mut |kind, payload| {
-        let dispatch = || {
-            let payload = to_host(js, &payload)?;
-            let value = js.invoke(effect, &js.undefined(), &[js.string(kind), payload])?;
-            from_host(js, value)
-        };
-        dispatch().map_err(|error| {
-            thrown = Some(error);
-            Value::Null
-        })
-    });
-    if let Some(error) = thrown {
-        return Err(error);
-    }
-    let (ok, value) = match result {
-        Ok(value) => (true, value),
-        Err(fault) => (false, fault),
-    };
-    js.array(&[js.boolean(ok), to_host(js, &value)?])
 }
 
 pub(super) fn to_host<J: Js>(js: J, value: &Value) -> JsResult<J> {

@@ -10,7 +10,7 @@ const validated = new WeakSet<object>()
 
 export function memoryConfiguration(input: AgentMemoryConfigInput | undefined) {
   const config = requireRustRuntime().coreJsGlue("memoryRecords", ["config", input]) as AgentMemoryConfig
-  validated.add(config)
+  if (Object.isFrozen(config)) validated.add(config)
   return config
 }
 

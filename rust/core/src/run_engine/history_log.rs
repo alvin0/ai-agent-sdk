@@ -22,7 +22,7 @@ use identifiers::HistoryIdentifiers;
 pub(in crate::run_engine) use images::Images;
 pub(in crate::run_engine) use order::Full;
 pub(super) use queued::{HeldInput, WithQueue};
-pub(super) use restored::Restored;
+pub(super) use restored::{Checkpoint, Restored};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use surface_store::SurfaceStore;

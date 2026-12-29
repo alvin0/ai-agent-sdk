@@ -3,6 +3,7 @@ mod cancellation;
 pub(crate) mod clock;
 mod retry;
 mod run;
+mod snapshot;
 mod tools;
 mod work;
 
@@ -163,7 +164,11 @@ impl SessionBuilder {
     }
 
     /// Resolve the provider and allocate the conversation.
-    pub fn open(mut self) -> Result<Session, Error> {
+    pub fn open(self) -> Result<Session, Error> {
+        self.open_with(None)
+    }
+
+    fn open_with(mut self, snapshot: Option<agent::SessionSnapshot>) -> Result<Session, Error> {
         if let Some(owner) = &self.owner {
             owner.check()?;
         }
@@ -171,7 +176,11 @@ impl SessionBuilder {
         settings.on_request_error = self.on_error.is_some();
         let definition = Arc::new(settings);
         let model = definition.require_provider(self.providers.remove(&definition.provider))?;
-        let state = agent::Session::open(&definition, self.clock.now())?;
+        let now = self.clock.now();
+        let state = match snapshot {
+            Some(saved) => agent::Session::restore(&definition, now, saved)?,
+            None => agent::Session::open(&definition, now)?,
+        };
         let resources = Resources {
             owner: self.owner,
             tools: self.agent.tools,

@@ -6,7 +6,6 @@ pub(super) mod managed;
 pub(super) mod options;
 pub(super) mod run_options;
 pub(super) mod setup;
-mod snapshot;
 
 use super::{Js, JsResult};
 use crate::io::bridge::policy::Fault;
@@ -47,12 +46,6 @@ pub(super) fn factory<J: Js>(js: J, hooks: J::Value) -> JsResult<J> {
 
 const SESSION: &[&str] = &[
     "restore",
-    "snapshot",
-    "inject",
-    "observeRoundBoundary",
-    "hasUnansweredInput",
-    "lastOutcome",
-    "whenIdle",
     "stream",
     "streamPending",
     "runDefinition",
@@ -60,15 +53,10 @@ const SESSION: &[&str] = &[
     "combinedHooks",
     "callConfig",
     "systemInstructions",
-    "drainInjections",
     "skillLookup",
-    "compactionHistory",
     "compactionTools",
-    "createLedger",
     "openPending",
     "runtime",
-    "historyLimits",
-    "running",
 ];
 
 fn methods<J: Js>(js: J, proto: &J::Value, hooks: &J::Value) -> JsResult<J, ()> {
@@ -209,10 +197,6 @@ impl<J: Js> Session<J> {
         js.invoke(&js.get(&self.hooks, name)?, &js.undefined(), args)
     }
 
-    fn construct(&self, name: &str, args: &[J::Value]) -> JsResult<J> {
-        self.js.construct(&self.js.get(&self.hooks, name)?, args)
-    }
-
     fn bind(&self, name: &str, args: &[J::Value]) -> JsResult<J> {
         bound(self.js, &self.state, name, args)
     }
@@ -255,18 +239,8 @@ impl<J: Js> Session<J> {
         let js = self.js;
         let arg = |key| js.get(args, key);
         match name {
-            "historyLimits" => self.option("historyLimits"),
-            "running" => self.get("active"),
             "runtime" => self.runtime(),
             "restore" => self.restore(&arg("0")?),
-            "snapshot" => self.snapshot(),
-            "inject" => {
-                js.call_static(&self.get("lifecycle")?, "assertOpen", &[])?;
-                js.call_static(&self.input_state()?, "inject", &[arg("0")?])
-            }
-            "observeRoundBoundary" => js.call(&self.input_state()?, name, &[arg("0")?]),
-            "drainInjections" | "hasUnansweredInput" | "lastOutcome" => js.call(&self.input_state()?, name, &[]),
-            "whenIdle" => js.call(&self.idle_state()?, name, &[arg("0")?]),
             "stream" => js.call_static(
                 &self.state,
                 "openHandle",

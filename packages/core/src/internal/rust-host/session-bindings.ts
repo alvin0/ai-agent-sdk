@@ -63,6 +63,7 @@ export interface RunBinding {
 }
 
 interface Profile {
+  retained: boolean
   execution: { maxTurns?: number }
   surface: {
     trailing: number

@@ -39,6 +39,7 @@ fn send_and_reuse_after_abort() -> Result<(), Error> {
     let first = session.start(input())?;
     assert!(matches!(first.events.first(), Some(Event::AgentStart)));
     assert!(session.start(input()).is_err());
+    assert!(session.snapshot().is_err());
     let last = session.abort(time(), "stopped".into())?;
     assert!(matches!(
         last.end.map(|end| end.result),

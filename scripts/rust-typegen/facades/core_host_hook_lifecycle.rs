@@ -182,6 +182,7 @@ pub(super) fn rust_host_agent_hook_lifecycle(module: &mut Module) {
             vec![
                 Parameter::required("owner", named("SessionLifecycle")),
                 Parameter::required("session", named("AgentSession")),
+                Parameter::required("config", named("LifecycleHooksConfig")),
             ],
             named("HookSessionHost"),
         ),
@@ -192,6 +193,7 @@ pub(super) fn rust_host_agent_hook_lifecycle(module: &mut Module) {
             Packet::Operation("session"),
             Packet::Argument("owner"),
             Packet::Argument("session"),
+            Packet::Argument("config"),
         ],
     );
     module.item::<Decl<3>>();

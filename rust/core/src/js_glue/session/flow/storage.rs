@@ -112,7 +112,7 @@ impl<J: Js> Flow<J> {
         let mut args = vec![
             js.get_static(state, "engine")?,
             self.bind(&data, |f, d, _| {
-                f.detached(&f.js.get_static(d, "0")?, &f.js.get_static(d, "1")?)
+                f.h("detachedMemory", &[f.js.get_static(d, "0")?, f.js.get_static(d, "1")?])
             })?,
         ];
         if !js.is_undefined(existing) {
@@ -177,7 +177,7 @@ impl<J: Js> Flow<J> {
         }
         let state = js.get_static(data, "state")?;
         let owner = js.get_static(data, "owner")?;
-        let saved = self.retained(&owner, &state)?;
+        let saved = self.h("retainedCheckpoint", &[owner.clone(), state.clone()])?;
         let mut snapshot = js.opt_get_static(&saved, "history")?;
         if js.nullish(&snapshot) {
             snapshot = js.parse(js.call_static(&js.get_static(&state, "engine")?, "snapshot", &[])?)?;

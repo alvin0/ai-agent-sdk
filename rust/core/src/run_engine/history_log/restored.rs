@@ -6,7 +6,7 @@ use super::{
 };
 use crate::run_engine::history_surface::Operation;
 use crate::{history::content::validate_stored, io::bridge::policy::Fault as HistoryFault, model::Message};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use std::collections::HashSet;
 
@@ -14,19 +14,96 @@ use std::collections::HashSet;
 #[serde(deny_unknown_fields)]
 pub(in crate::run_engine) struct Restored {
     version: u8,
-    entries: Vec<Box<RawValue>>,
+    entries: Rows,
 }
 
-// Only used to retain the original decoder's malformed-row diagnostics.
+// Wire entries keep their original key order. The Rust SDK can supply the same rows directly.
 #[derive(Deserialize)]
+#[serde(from = "Vec<Box<RawValue>>")]
+enum Rows {
+    Wire(Vec<Box<RawValue>>),
+    Typed(Vec<Row>),
+}
+
+impl From<Vec<Box<RawValue>>> for Rows {
+    fn from(rows: Vec<Box<RawValue>>) -> Self {
+        Self::Wire(rows)
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::run_engine) struct Checkpoint {
+    version: u8,
+    entries: Vec<Row>,
+}
+
+impl From<Checkpoint> for Restored {
+    fn from(value: Checkpoint) -> Self {
+        Self {
+            version: value.version,
+            entries: Rows::Typed(value.entries),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Row {
-    #[serde(rename = "seq")]
-    _seq: u64,
-    #[serde(rename = "event")]
-    _event: HistoryEvent,
-    #[serde(rename = "surfaceOp")]
-    _surface_op: Operation,
+    seq: u64,
+    event: HistoryEvent,
+    surface_op: Operation,
+}
+
+impl HistoryLog {
+    pub(in crate::run_engine) fn owned_checkpoint(
+        &self,
+        waiting: &crate::run_engine::injected::Queue,
+    ) -> Result<Checkpoint, WireFault> {
+        let mut entries: Vec<_> = self
+            .entries
+            .rows()
+            .iter()
+            .map(|row| Row {
+                seq: u64::from(row.seq.value()),
+                event: row.event.clone(),
+                surface_op: row.surface_op.clone(),
+            })
+            .collect();
+        let base = u64::try_from(entries.len()).map_err(|_| WireFault::Run(Fault::IdExhausted))?;
+        for (message, offset) in waiting.entries().iter().zip(1_u64..) {
+            let seq = base.checked_add(offset).ok_or(WireFault::Run(Fault::IdExhausted))?;
+            let event = HistoryEvent::User {
+                message: message.clone(),
+            };
+            entries.push(Row {
+                seq,
+                event,
+                surface_op: Operation::default(),
+            });
+        }
+        Ok(Checkpoint { version: 1, entries })
+    }
+
+    fn restore_typed(&mut self, rows: Vec<Row>) -> Result<(), WireFault> {
+        let mut staged = Vec::with_capacity(rows.len());
+        for (row, expected) in rows.into_iter().zip(1_u64..) {
+            if row.seq != expected {
+                return Err(WireFault::Run(Fault::InvalidHistorySnapshot));
+            }
+            staged.push(Write {
+                event: row.event,
+                surface_op: row.surface_op,
+            });
+        }
+        self.restore_writes(staged, Origin::New)
+    }
+
+    fn restore_writes(&mut self, staged: Vec<Write<HistoryEvent>>, origin: Origin<'_>) -> Result<(), WireFault> {
+        validate(staged.iter().filter_map(|row| row.event.message().map(AsRef::as_ref)))?;
+        self.append_rows(staged, (false, None), origin)?;
+        Ok(())
+    }
 }
 
 impl HistoryLog {
@@ -60,10 +137,14 @@ impl HistoryLog {
         if restored.version != 1 || !self.entries.rows().is_empty() {
             return Err(WireFault::Run(Fault::InvalidHistorySnapshot));
         }
+        let entries = match restored.entries {
+            Rows::Typed(entries) => return self.restore_typed(entries),
+            Rows::Wire(entries) => entries,
+        };
         let mut shapes = Shapes::default();
-        let mut staged = Vec::with_capacity(restored.entries.len());
-        let mut orders = Vec::with_capacity(restored.entries.len());
-        for (row, expected) in restored.entries.into_iter().zip(1_u64..) {
+        let mut staged = Vec::with_capacity(entries.len());
+        let mut orders = Vec::with_capacity(entries.len());
+        for (row, expected) in entries.into_iter().zip(1_u64..) {
             let entry: Stored = serde_json::from_str(row.get())
                 .map_err(|error| WireFault::Input(serde_json::from_str::<Row>(row.get()).err().unwrap_or(error)))?;
             if entry.seq != expected {
@@ -72,9 +153,7 @@ impl HistoryLog {
             staged.push(entry.write);
             orders.push(shapes.intern(entry.shape));
         }
-        validate(staged.iter().filter_map(|row| row.event.message().map(AsRef::as_ref)))?;
-        self.append_rows(staged, (false, None), Origin::Host(orders))?;
-        Ok(())
+        self.restore_writes(staged, Origin::Host(orders))
     }
 }
 

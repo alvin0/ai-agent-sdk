@@ -1,7 +1,7 @@
 use super::{Config, Fault, Item, Kind, Memory, OBJECTIVE, js_trim, text_units};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::run_engine) struct Restored {
     version: u8,
@@ -10,7 +10,7 @@ pub(in crate::run_engine) struct Restored {
     explicit_original_objective: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RestoredItem {
     id: String,
@@ -80,5 +80,26 @@ impl Memory {
             },
         );
         Ok(())
+    }
+}
+
+impl From<super::Snapshot<'_>> for Restored {
+    fn from(snapshot: super::Snapshot<'_>) -> Self {
+        let items = snapshot
+            .items
+            .into_iter()
+            .map(|item| RestoredItem {
+                id: item.id.clone(),
+                kind: item.kind,
+                content: item.content.clone(),
+                created_at: item.created_at.clone(),
+                updated_at: item.updated_at.clone(),
+            })
+            .collect();
+        Self {
+            version: snapshot.version,
+            items,
+            explicit_original_objective: snapshot.explicit_original_objective,
+        }
     }
 }

@@ -114,10 +114,10 @@ impl Definition {
         Ok(())
     }
 
-    pub(super) fn create(&self, at: String) -> Result<JsonSession, Error> {
+    pub(super) fn create(&self, at: String, snapshot: Option<super::SessionSnapshot>) -> Result<JsonSession, Error> {
         self.validate()?;
         let profile = Profile::standalone();
-        let config = SessionConfig {
+        let mut config = SessionConfig {
             provider: self.provider.clone(),
             model: self.model.clone(),
             model_limits: self.limits.model_limits()?,
@@ -144,6 +144,9 @@ impl Definition {
             custom_tool_errors: profile.render_errors,
             ..SessionConfig::default()
         };
+        if let Some(snapshot) = snapshot {
+            snapshot.apply(&self.id, &mut config)?;
+        }
         JsonSession::from_config(config).map_err(|fault| Error::config(fault.to_string()))
     }
 }

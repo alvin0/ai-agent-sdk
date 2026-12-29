@@ -44,23 +44,6 @@ impl<J: Js> Flow<J> {
         js.set_static(&state, "admit", &admit)?;
         Ok(js.undefined())
     }
-    /// Reset the session. The lead of a team takes its seat again with a new session.
-    pub(super) fn reset(&self, owner: &J::Value, renew: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let running = js.truthy(&self.running(owner)?);
-        let state = self.state(owner)?;
-        let exposed = js.opt_get_static(&js.get_static(owner, "options")?, "team")?;
-        let managed = js.opt_get_static(&state, "managedConfiguration")?;
-        self.release_lease(owner, ("reset", running), js.undefined())?;
-        js.invoke(renew, &js.undefined(), &[])?;
-        if js.is_undefined(&managed) {
-            return Ok(managed);
-        }
-        self.replace_options(owner, managed)?;
-        self.attach(owner, js.get_static(&state, "admit")?)?;
-        let [team, name, instructions] = js.read_slots(&exposed, ["team", "name", "instructions"])?;
-        self.expose(owner.clone(), team, (name, instructions))
-    }
     fn replace_options(&self, owner: &J::Value, options: J::Value) -> JsResult<J, ()> {
         let js = self.js;
         js.call_static(

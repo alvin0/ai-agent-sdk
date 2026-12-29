@@ -9,7 +9,7 @@ pub fn policy(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<V
     match operation {
         "sessionLease" => lease(input),
         "sessionAdmit" => admit(input),
-        "sessionReset" => reset(host),
+        "sessionReset" => reset(input, host),
         "sessionRelease" => release(host),
         _ => Err(Fault::new("TypeError", "Unknown session lifecycle operation")),
     }
@@ -51,22 +51,55 @@ fn admit(input: &Value) -> Result<Value, Fault> {
     Err(Fault::new("Error", message))
 }
 
-fn reset(host: &mut Effect<'_>) -> Result<Value, Fault> {
+#[derive(Clone, Copy)]
+enum Renewal {
+    End,
+    Conversation,
+    History,
+    ImageRetention,
+    Memory,
+    Input,
+    Skills,
+    Compactor,
+}
+
+impl Renewal {
+    fn actions(registry: bool) -> impl Iterator<Item = Self> {
+        registry.then_some(Self::End).into_iter().chain([
+            Self::Conversation,
+            Self::History,
+            Self::ImageRetention,
+            Self::Memory,
+            Self::Input,
+            Self::Skills,
+            Self::Compactor,
+        ])
+    }
+
+    fn operation(self) -> &'static str {
+        match self {
+            Self::End => "end",
+            Self::Conversation => "conversation",
+            Self::History => "history",
+            Self::ImageRetention => "imageRetention",
+            Self::Memory => "memory",
+            Self::Input => "input",
+            Self::Skills => "skills",
+            Self::Compactor => "compactor",
+        }
+    }
+}
+
+fn reset(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
+    if let Some(registry) = input.get("registry").and_then(Value::as_bool) {
+        let actions: Vec<_> = Renewal::actions(registry).map(Renewal::operation).collect();
+        return Ok(json!(actions));
+    }
     admit(&json!({"name": "reset", "active": host("active", Value::Null)?}))?;
     host("assertOpen", Value::Null)?;
-    if host("hasRegistry", Value::Null)? == Value::Bool(true) {
-        host("end", Value::Null)?;
-    }
-    for step in [
-        "conversation",
-        "history",
-        "imageRetention",
-        "memory",
-        "input",
-        "skills",
-        "compactor",
-    ] {
-        host(step, Value::Null)?;
+    let registry = host("hasRegistry", Value::Null)? == Value::Bool(true);
+    for action in Renewal::actions(registry) {
+        host(action.operation(), Value::Null)?;
     }
     Ok(Value::Null)
 }

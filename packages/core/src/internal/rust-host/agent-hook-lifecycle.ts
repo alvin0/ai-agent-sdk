@@ -42,8 +42,8 @@ export function endStandaloneLifecycle(scope: LifecycleScope, failed: boolean): 
 }
 export type HookSessionHost = Pick<SessionLifecycle, 'registry'>
 
-export function createHookSessionHost(owner: SessionLifecycle, session: AgentSession): HookSessionHost {
-  return bridge('session', owner, session)
+export function createHookSessionHost(owner: SessionLifecycle, session: AgentSession, config: LifecycleHooksConfig): HookSessionHost {
+  return bridge('session', owner, session, config)
 }
 export type HookSessionTracker = Pick<SessionLifecycleTracker, 'add' | 'delete' | 'close'> & {
   size(): number;

@@ -1,4 +1,4 @@
-use super::{Session, bound, policy};
+use super::policy;
 use crate::js_glue::{Js, JsResult};
 use serde_json::Value;
 
@@ -63,33 +63,4 @@ pub(super) fn resume<J: Js>(js: J, hooks: &J::Value, args: &J::Value) -> JsResul
         Ok(Value::Null)
     })?;
     Ok(session)
-}
-
-// Empty sessions have no queued input or idle waiters. Defer their callback
-// graphs until the first consumer, retaining one instance across resets.
-impl<J: Js> Session<J> {
-    pub(super) fn input_state(&self) -> JsResult<J> {
-        let input = self.get("inputState")?;
-        if !self.js.is_undefined(&input) {
-            return Ok(input);
-        }
-        let options = self.js.record_static(&[
-            ("history", self.bind("compactionHistory", &[])?),
-            ("historyLimits", self.bind("historyLimits", &[])?),
-            ("isRunning", self.bind("running", &[])?),
-        ])?;
-        let input = self.construct("SessionInputState", &[options])?;
-        self.set("inputState", &input)?;
-        Ok(input)
-    }
-
-    pub(super) fn idle_state(&self) -> JsResult<J> {
-        let idle = self.get("idleState")?;
-        if !self.js.is_undefined(&idle) {
-            return Ok(idle);
-        }
-        let idle = self.construct("SessionIdleState", &[bound(self.js, &self.state, "running", &[])?])?;
-        self.set("idleState", &idle)?;
-        Ok(idle)
-    }
 }

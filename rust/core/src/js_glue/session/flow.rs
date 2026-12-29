@@ -33,7 +33,6 @@ pub(in crate::js_glue) mod failure;
 mod finish;
 mod join;
 mod launch;
-mod lease;
 mod linked;
 mod member;
 mod opening;
@@ -68,10 +67,8 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
     match method.as_str() {
         "finishDrive" => flow.finish_drive(owner, args),
         "inputs" | "memberSnapshot" | "retain" | "invocation" => flow.entry(&method, owner, args),
-        "observe" | "idle" | "running" | "retained" | "detached" | "checkpoint" | "cancel" | "close" => {
-            flow.lease(&method, owner, (a, b))
-        }
-        "reset" => flow.reset(&owner, &a),
+        "reachHistory" => flow.reach_history(&owner).map(|()| js.undefined()),
+        "releaseHandle" => release_handle(js, owner, a),
         "profileFacts" => flow.profile_facts(&owner, &a),
         "profile" => flow.resolve_profile(&owner),
         "member" => flow.member(owner, args),
@@ -332,4 +329,17 @@ pub(super) fn inherited_tools<J: Js>(js: J, host: &J::Value, state: &J::Value) -
         return Err(js.throw(js.call_static(host, "hostError", &[js.get_static(&diagnostics, "lead")?])?));
     }
     js.get_static(state, "tools")
+}
+
+// WASM child handles may still borrow a closed engine. Return the lead and engine together.
+fn release_handle<J: Js>(js: J, state: J::Value, closing: J::Value) -> JsResult<J> {
+    use crate::js_glue::engine_handles;
+    let engine = js.get_static(&state, "engine")?;
+    if js.truthy(&closing) {
+        let pair = js.object()?;
+        engine_handles::mark_close(js, &pair)?;
+        engine_handles::end_lead(js, &engine, &pair)?;
+    }
+    engine_handles::release(js, &engine)?;
+    Ok(js.undefined())
 }

@@ -23,8 +23,8 @@ pub use agent::{Agent, AgentBuilder, RequestError, Run, Session, SessionBuilder}
 pub use core::model::{ContentBlock, Message};
 pub use core::run_engine::agent::{
     Budget, Cancel, Chunk, Clock, Content, EndReason, Error, Event, Finish, FunctionTool, Limits, Model, ModelRequest,
-    ModelStream, Moment, OutputFormat, PreparedTool, Random, Report, Response, RetryDecision, Role, Tool, ToolChoice,
-    ToolContext, ToolSchema, Usage, model_stream, tool,
+    ModelStream, Moment, OutputFormat, PreparedTool, Random, Report, Response, RetryDecision, Role, SessionSnapshot,
+    Tool, ToolChoice, ToolContext, ToolSchema, Usage, model_stream, tool,
 };
 pub use core::run_engine::{ToolMode, ToolResult};
 pub use runtime::{Observer, Runtime};

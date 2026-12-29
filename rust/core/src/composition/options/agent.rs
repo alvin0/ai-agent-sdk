@@ -191,117 +191,12 @@ fn packet(input: &Value, values: &Value) -> PolicyResult {
     }))
 }
 
-pub(in crate::composition) fn bind(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
-    if let Some(fields) = input.get("fields") {
-        return packet(input, fields);
-    }
-    let mut options = Options { host };
-    options.keys(1, KEYS, UNKNOWN)?;
-    let mut raw = options.project(1, KEYS)?;
-    let model = slot(&raw, "model");
-    let target = options.capture("model", model, 1)?;
-    let effort = slot(&raw, "effort");
-    if effort != 0 && options.kind(effort)? != "string" {
-        return Err(invalid(EFFORT));
-    }
-    let effort = capture_optional(&mut options, "effort", effort)?;
-    let captures = capture_binding(&mut options, &mut raw)?;
-    let code = options.capture("codeMode", slot(&raw, "experimentalCodeMode"), 1)?;
-    let bound_code = if input.get("context") == Some(&Value::Bool(true)) {
-        0
-    } else {
-        options.capture("boundCodeMode", code, 1)?
-    };
-    let legacy = legacy(&mut options, &raw, [target, effort, bound_code])?;
-    let mut fields = Fields::new();
-    for (key, value) in [
-        ("model", target),
-        ("experimentalCodeMode", code),
-        ("effort", effort),
-        ("maxTokens", slot(&raw, "maxTokens")),
-        ("legacy", legacy),
-        ("toolSources", captures.0),
-        ("memory", captures.1),
-    ] {
-        insert(&mut fields, key, value);
-    }
-    let hooks = options.capture("lifecycleHooks", slot(&raw, "lifecycleHooks"), 1)?;
-    insert(&mut fields, "lifecycleHooks", hooks);
-    options.record(fields)
-}
-
-fn capture_binding(options: &mut Options<'_, '_>, raw: &mut Fields) -> Result<(u64, u64), Value> {
-    let tools = capture_optional(options, "tools", slot(raw, "tools"))?;
-    let sources = options.capture("toolSources", slot(raw, "toolSources"), 1)?;
-    let native = options.capture("nativeTools", slot(raw, "nativeTools"), 1)?;
-    let choice = options.capture("toolChoice", slot(raw, "toolChoice"), 1)?;
-    let memory = capture_optional(options, "memory", slot(raw, "memory"))?;
-    let skills = capture_optional(options, "skills", slot(raw, "skills"))?;
-    let sections = options.capture("contextSections", slot(raw, "contextSections"), 1)?;
-    let provider = options.capture("providerOptions", slot(raw, "providerOptions"), 1)?;
-    for (key, value) in [
-        ("tools", tools),
-        ("nativeTools", native),
-        ("skills", skills),
-        ("allowedSkillIds", slot(raw, "allowedSkillIds")),
-    ] {
-        insert(raw, key, value);
-    }
-    let identity = options.record_slot(
-        ["tools", "nativeTools", "skills", "allowedSkillIds"]
-            .into_iter()
-            .filter_map(|key| raw.get(key).cloned().map(|value| (key.to_owned(), value)))
-            .collect(),
-    )?;
-    options.capture("assertIdentity", identity, 1)?;
-    if options.host("length", json!(native))? == 0 {
-        raw.remove("nativeTools");
-    }
-    for (key, value) in [
-        ("toolChoice", choice),
-        ("contextSections", sections),
-        ("providerOptions", provider),
-    ] {
-        raw.remove(key);
-        insert(raw, key, value);
-    }
-    Ok((sources, memory))
-}
-
-fn legacy(options: &mut Options<'_, '_>, raw: &Fields, [target, effort, code]: [u64; 3]) -> Result<u64, Value> {
-    let mut fields = Fields::new();
-    for &key in LEGACY {
-        insert(&mut fields, key, slot(raw, key));
-    }
-    insert(&mut fields, "experimentalCodeMode", code);
-    insert(&mut fields, "skillIds", slot(raw, "allowedSkillIds"));
-    for (key, field) in [("provider", "provider"), ("model", "id")] {
-        insert(&mut fields, key, options.read(target, field, true)?);
-    }
-    let effort = if effort == 0 {
-        options.slot("literal", json!(DEFAULT_EFFORT))?
-    } else {
-        effort
-    };
-    insert(&mut fields, "effort", effort);
-    let input = options.record_slot(fields)?;
-    options.capture("legacy", input, 1)
-}
-
-fn capture_optional(options: &mut Options<'_, '_>, key: &str, slot: u64) -> Result<u64, Value> {
-    if slot == 0 {
-        Ok(0)
-    } else {
-        options.capture(key, slot, 1)
-    }
+pub(in crate::composition) fn bind(input: &Value, _: &mut PolicyEffect<'_>) -> PolicyResult {
+    packet(input, input.get("fields").unwrap_or(&Value::Null))
 }
 
 fn insert(fields: &mut Fields, key: &str, slot: u64) {
     super::put(fields, key, slot);
-}
-
-fn slot(fields: &Fields, key: &str) -> u64 {
-    fields.get(key).and_then(Value::as_u64).unwrap_or_default()
 }
 
 impl Options<'_, '_> {

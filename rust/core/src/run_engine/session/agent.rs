@@ -6,6 +6,7 @@ mod error;
 pub(crate) mod options;
 mod output;
 mod ports;
+mod snapshot;
 mod tools;
 mod views;
 
@@ -30,6 +31,7 @@ pub use output::{End, EndReason, Event, Report, Response, Usage};
 pub use ports::{
     Cancel, Clock, Model, ModelRequest, ModelStream, OutputFormat, Random, RequestTemplate, ToolChoice, model_stream,
 };
+pub use snapshot::SessionSnapshot;
 pub use tools::{FunctionTool, PreparedTool, Tool, ToolContext, tool};
 pub use views::{Content, Role};
 
@@ -149,6 +151,7 @@ impl Packet {
 
 /// A single-owner state machine. History survives runs and interruptions.
 pub struct Session {
+    agent_id: String,
     state: JsonSession,
     boundary: usize,
     last_report: Option<Arc<Report>>,
@@ -157,11 +160,7 @@ pub struct Session {
 impl Session {
     /// Validate a definition and initialize its journal.
     pub fn open(definition: &Definition, now: Moment) -> Result<Self, Error> {
-        Ok(Self {
-            state: definition.create(now.at)?,
-            boundary: 0,
-            last_report: None,
-        })
+        Self::initialize(definition, now, None)
     }
 
     /// The committed conversation, without transient prompt projections.

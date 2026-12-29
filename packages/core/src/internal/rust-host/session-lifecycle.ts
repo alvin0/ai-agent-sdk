@@ -29,6 +29,7 @@ class Inactive implements LifecycleHost {
 
 export function initializeSessionLifecycle(owner: SessionLifecycle, session: AgentSession) {
   Object.assign(owner, { registry: undefined, scope: undefined, host: undefined, source: "startup" })
-  const host = session.options.lifecycleHooks === undefined ? new Inactive() : createHookSessionHost(owner, session)
+  const config = session.options.lifecycleHooks
+  const host = config === undefined ? new Inactive() : createHookSessionHost(owner, session, config)
   Object.assign(owner, { host, registry: host.registry })
 }

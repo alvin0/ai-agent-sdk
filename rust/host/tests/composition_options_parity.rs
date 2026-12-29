@@ -1,3 +1,6 @@
+#[path = "composition_options_parity/packet.rs"]
+mod packet;
+
 use ai_agent_sdk::core::composition::dispatch;
 use serde_json::{Value, json};
 use std::{error::Error, io};
@@ -156,7 +159,12 @@ fn runtime_capture_options_match_the_typescript_recording() -> Result<(), Box<dy
             Some("captureOwner") => "runtimeOptions",
             _ => return Err(io::Error::other("Unknown recorded operation").into()),
         };
-        let result = run(operation, row.get("input").cloned().unwrap_or_default(), json!(false));
+        let input = row.get("input").cloned().unwrap_or_default();
+        let result = if operation == "runtimeOptions" {
+            run(operation, input, json!(false))
+        } else {
+            packet::capture(operation, &input)
+        };
         assert_recorded(&result, row);
     }
     Ok(())
@@ -317,20 +325,8 @@ fn agent_binding_matches_recorded_validation_and_model_overrides() -> Result<(),
                     .map(|(key, value)| (key.clone(), value.clone())),
             );
         }
-        let mut slots = Slots::root(input);
-        let result = dispatch(
-            "agentBind",
-            &json!({"present":true,"context":true}),
-            &mut |name, input| {
-                if name == "capture" && input.get(0) == Some(&json!("toolSources")) {
-                    return Ok(slots.retain(Some(json!([]))));
-                }
-                slots.effect(name, input)
-            },
-        );
-        match result {
-            Ok(value) => {
-                let bound = slots.get(Some(&value));
+        match packet::bind(&input) {
+            Ok(bound) => {
                 assert_eq!(bound.get("model"), expected.get("model"));
                 assert_eq!(bound.get("maxTokens"), expected.get("maxTokens"));
                 assert_eq!(bound.get("toolSources"), expected.get("toolSources"));

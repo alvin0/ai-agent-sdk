@@ -41,6 +41,7 @@ enum Request {
     Open(Box<Opening>),
     HistoryFailure { serialized: bool },
 
+    Observer([bool; 2]),
     Release(Release),
     Snapshot(Snapshot),
     Availability(Availability),
@@ -137,6 +138,7 @@ impl Request {
                 }
             }
 
+            Self::Observer(facts) => json!(leases::observer(facts)),
             Self::Release(input) => input.resolve(),
 
             Self::Availability(input) => input.resolve(),
@@ -155,20 +157,22 @@ impl Request {
 }
 
 #[derive(Deserialize)]
-struct Release {
+pub(super) struct Release {
     kind: String,
     sealed: bool,
     closing: bool,
     active: bool,
+    #[serde(default)]
+    observer: bool,
 }
 impl Release {
-    fn resolve(self) -> Value {
+    pub(super) fn resolve(&self) -> Value {
         release_receipt([
             self.kind == "cancel",
             self.kind == "reset",
             self.sealed,
             self.closing,
-            self.active,
+            self.active || (self.observer && self.kind != "cancel"),
         ])
     }
 }

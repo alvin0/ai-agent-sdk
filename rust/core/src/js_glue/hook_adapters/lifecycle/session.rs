@@ -8,11 +8,10 @@ pub(super) struct Session<J: Js> {
     pub(super) state: J::Value,
 }
 
-pub(super) fn create<J: Js>(hooks: Hooks<J>, owner: J::Value, session: J::Value) -> JsResult<J> {
+pub(super) fn create<J: Js>(hooks: Hooks<J>, owner: J::Value, session: J::Value, config: J::Value) -> JsResult<J> {
     let js = hooks.js;
     let inbox = hooks.api("lifecycleInbox", &[])?;
     let reference = crate::js_glue::engine_handles::session_reference(js, &session)?;
-    let config = js.get_static(&js.get_static(&session, "options")?, "lifecycleHooks")?;
     let registry = js.construct(&js.get_static(&hooks.api, "LifecycleRegistry")?, &[config])?;
     hooks.map("owners", "set", &[session, owner.clone()])?;
     let state = js.record_static(&[

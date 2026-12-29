@@ -56,7 +56,7 @@ mod run_end;
 mod schedule;
 mod session;
 #[cfg(feature = "js-glue")]
-pub(crate) use session::{idle, memory_refusal, release_plan};
+pub(crate) use session::memory_refusal;
 #[cfg(feature = "js-glue")]
 pub(crate) use trace::compaction_id;
 #[doc(hidden)]
