@@ -1,3 +1,4 @@
+import { pressureCallback } from "./run-pressure.ts"
 import { PreparationGrant } from "./run-guard-limits.ts"
 import { resolveCompactionConfig } from "../../agent/memory/compaction-config.ts"
 import { renderSession } from "./agent-session-system-instructions.ts"
@@ -104,7 +105,8 @@ function retain(drive: Setup, memory: ReturnType<typeof ownedMemoryStore>) {
 function callbacks(drive: Prepared, slots: ReturnType<typeof runSlots>) {
   const { grant: { run }, profile, prepare, programs } = drive
   if (drive.stream && drive.stream.events === undefined) slots.publishEvents = false
-  if (run.managed || run.discovery || prepare || programs || profile.compaction !== "disabled") {
+  if (profile.compaction !== "disabled") slots.maintain = pressureCallback(drive)
+  if (run.managed || run.discovery || prepare || programs) {
     flow("bindCallbacks", drive, slots)
   }
   if (prepare === undefined) return

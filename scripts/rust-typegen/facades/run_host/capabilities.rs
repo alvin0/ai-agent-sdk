@@ -51,7 +51,10 @@ const OPTIONAL: Fields = &[
     ("userInput", "UserInputBroker"),
     (
         "maintain",
-        "(trigger: Exclude<CompactionTrigger, 'manual'>, effects: CompactionEffects) => Promise<unknown>",
+        concat!(
+            "(trigger: Exclude<CompactionTrigger, 'manual'>, effects: CompactionEffects, ",
+            "tools?: readonly unknown[]) => Promise<unknown>"
+        ),
     ),
     ("notifyProgramStream", "() => void"),
     ("toolTeardownMs", "number"),

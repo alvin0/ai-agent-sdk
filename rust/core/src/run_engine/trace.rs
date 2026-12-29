@@ -147,8 +147,7 @@ fn well_formed(value: &str, width: usize) -> bool {
 }
 
 /// The public name of a compaction. The seed is random.
-#[cfg(feature = "js-glue")]
-pub(crate) fn compaction_id(seed: &str) -> String {
+pub(super) fn compaction_id(seed: &str) -> String {
     message_id(b"agent-sdk compaction\0", seed.as_bytes(), 0)
 }
 

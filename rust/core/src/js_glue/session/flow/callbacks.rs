@@ -1,5 +1,4 @@
 use super::{Flow, Js, JsResult};
-use crate::js_glue::run_effects::compact::Compaction;
 
 impl<J: Js> Flow<J> {
     pub(super) fn control(&self, d: &J::Value, args: &[J::Value]) -> JsResult<J> {
@@ -136,52 +135,16 @@ impl<J: Js> Flow<J> {
         js.set_static(holder, "compactionModels", &memo)?;
         Ok(memo)
     }
-    pub(super) fn maintain(&self, d: &J::Value, args: &[J::Value]) -> JsResult<J> {
-        let js = self.js;
-        let state = js.get_static(d, "state")?;
-        let arg = |i| args.get(i).cloned().unwrap_or_else(|| js.undefined());
-        let compaction = Compaction {
-            api: self.host.clone(),
-            owner: js.get_static(d, "owner")?,
-            engine: js.get_static(&state, "engine")?,
-            invocation: js.get_static(d, "invocation")?,
-            policy: js.get_static(d, "compaction")?,
-            memo: self.model_memo(&state)?,
-        };
-        let signal = js.get_static(&js.get_static(d, "scope")?, "signal")?;
-        let delivery = js.record_static(&[
-            (
-                "tools",
-                if js.is_undefined(&arg(2)) {
-                    js.get_static(d, "schemas")?
-                } else {
-                    arg(2)
-                },
-            ),
-            ("trigger", arg(0)),
-            ("lifecycle", js.get_static(&state, "lifecycle")?),
-            ("runId", js.get_static(d, "runId")?),
-            ("notify", js.opt_get_static(&js.get_static(d, "stream")?, "notify")?),
-            ("additionalInstructions", js.get_static(d, "instructions")?),
-            ("effects", arg(1)),
-        ])?;
-        compaction.maintain(js, signal, delivery)
-    }
     pub(super) fn bind_callbacks(&self, d: &J::Value, slots: &J::Value) -> JsResult<J> {
         let js = self.js;
-        let [grant, programs, profile, prepare] = js.read_slots(d, ["grant", "programs", "profile", "prepare"])?;
+        let [grant, programs, prepare] = js.read_slots(d, ["grant", "programs", "prepare"])?;
         let run = js.get_static(&grant, "run")?;
         let programs = !js.is_undefined(&programs);
-        let callbacks: [(&str, bool, super::Transition<J>); 5] = [
+        let callbacks: [(&str, bool, super::Transition<J>); 4] = [
             ("managedControl", self.flag(&run, "managed")?, Self::control),
             ("captureRequestCatalog", programs, Self::catalog),
             ("discoverSkills", self.flag(&run, "discovery")?, Self::skills_start),
             ("prepareToolSources", !js.is_undefined(&prepare), Self::tool_sources),
-            (
-                "maintain",
-                !self.is(&profile, "compaction", "disabled")?,
-                Self::maintain,
-            ),
         ];
         for (name, enabled, callback) in callbacks {
             if enabled {

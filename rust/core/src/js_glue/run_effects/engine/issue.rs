@@ -25,7 +25,6 @@ impl<J: Js> Run<J> {
         let kind = j.text(&self.argument("kind")?).unwrap_or_default();
         match kind.as_str() {
             "checkpointModel" | "checkpointTool" => self.checkpoint_issue(kind == "checkpointModel"),
-            "maintain" => self.maintain_issue(),
             "spillToolOutput" => self.spill_issue(),
             "userInput" => {
                 self.put("immediate", &j.boolean(true))?;
@@ -102,39 +101,6 @@ impl<J: Js> Run<J> {
     fn user_done(&self, [answer, ..]: Args<J>) -> JsResult<J> {
         let answer = question::answer(self.js, [answer, self.field("handles", "fault")?])?;
         self.receipt("userInputSettled", &[("answer", answer)])
-    }
-    fn maintain_issue(&self) -> JsResult<J> {
-        let j = self.js;
-        let maintain = self.source("maintain")?;
-        if !j.truthy(&maintain) {
-            return Err(j.error("Error", "Missing compaction capability"));
-        }
-        self.put("complete", &bind_pair!(self, maintained)?)?;
-        self.put("reject", &bind_pair!(self, maintenance_failed)?)?;
-        let trigger = self.argument("trigger")?;
-        let model = self.port("model")?;
-        let input = j.record_static(&[
-            ("context", j.get_static(&model, "invocationContextForProvider")?),
-            ("observer", self.port("observer")?),
-            ("openScope", j.get_static(&model, "beginObservationScope")?),
-            ("finishScope", j.get_static(&model, "takeObservationReceipt")?),
-        ])?;
-        let team = self.opt("context", "modelTools")?;
-        let tools = if j.is_undefined(&team) {
-            team
-        } else {
-            self.host(
-                "inputSchemas",
-                &[self.port("request")?, team, self.source("trailingSchemas")?],
-            )?
-        };
-        j.invoke(&maintain, &j.undefined(), &[trigger, input, tools])
-    }
-    fn maintained(&self, _: Args<J>) -> JsResult<J> {
-        self.receipt("maintenanceComplete", &[("failed", self.js.boolean(false))])
-    }
-    fn maintenance_failed(&self, _: Args<J>) -> JsResult<J> {
-        self.receipt("maintenanceComplete", &[("failed", self.js.boolean(true))])
     }
     fn spill_issue(&self) -> JsResult<J> {
         let j = self.js;

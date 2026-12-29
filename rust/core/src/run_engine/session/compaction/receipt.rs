@@ -94,7 +94,7 @@ impl JsonSession {
             return match (receipt.hook, receipt.routing, receipt.prepared, receipt.setting) {
                 (None, None, None, Some(setting)) => setting.admit(),
                 (Some(reply), None, None, None) => self.resume_compact_hook(&receipt.id, reply, receipt.aborted),
-                (None, Some(routing), None, None) => routing.resolve(),
+                (None, Some(routing), None, None) => routing.resolve(&receipt.id),
                 (None, None, Some(prepared), None) => self.admit_prepared(&receipt.id, prepared),
                 _ => Err(WireFault::Run(Fault::CompletionKind)),
             };

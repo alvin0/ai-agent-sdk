@@ -70,7 +70,7 @@ import { applyEffects } from "./run-effect-driver.ts"
 import { estimateUsage } from "./run-usage-estimator.ts"
 import { retainSummaryReplay } from "./encoded-run-history.ts"
 import { LifecycleHookStop } from "./agent-hook-stop.ts"
-import { modelCompactionBudget } from "../../agent/memory/compaction-budget.ts"
+import { runCompaction } from "./run-pressure.ts"
 import { snapshotUnsettledModelCall } from "../../runtime/model-call-runtime.ts"
 import { waitForSettlement } from "../../async/index.ts"
 import { ModelError } from "../../errors/model-error.ts"
@@ -232,7 +232,7 @@ function capabilities() {
     observationStart, runObservationEffects, observationScope, safeErrorRecord,
     deepFreeze,
     runStamp, runModelCursor, applyEffects, estimateUsage, retainSummaryReplay, LifecycleHookStop, performLifecycleWave,
-    modelCompactionBudget, snapshotUnsettledModelCall, waitForSettlement, ModelError,
+    runCompaction, snapshotUnsettledModelCall, waitForSettlement, ModelError,
     memberRequest, memberTrace, requestTool, queueBindings, openWorkerObservation, freezePacket,
     AgentSdkError, AgentRunError,
     StreamAbortError,

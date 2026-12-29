@@ -120,11 +120,19 @@ pub(super) struct Routing {
     report: bool,
     observed: bool,
     teardown: String,
+    #[serde(default)]
+    missing: bool,
+    #[serde(default)]
+    limited: bool,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Route<'a> {
+    id: String,
+    refresh: bool,
+    skip: bool,
+    remember: bool,
     provider: &'a str,
     model: &'a str,
     resolve: bool,
@@ -136,10 +144,16 @@ struct Route<'a> {
 }
 
 impl Routing {
-    pub(super) fn resolve(self) -> Result<String, WireFault> {
+    pub(super) fn resolve(self, seed: &str) -> Result<String, WireFault> {
         let provider = self.summarization_provider.as_ref().unwrap_or(&self.provider);
         let model = self.summarization_model.as_ref().unwrap_or(&self.model);
         encode(&Route {
+            id: crate::run_engine::trace::compaction_id(seed),
+            // A manual request rechecks metadata even after a successful budget lookup.
+            refresh: self.trigger == CompactionTrigger::Manual,
+            // No known budget means no pressure threshold, unless the caller supplied a limit.
+            skip: self.missing && !self.limited && self.trigger == CompactionTrigger::Pressure,
+            remember: self.missing && self.limited,
             provider,
             model,
             resolve: provider != &self.provider || model != &self.model,

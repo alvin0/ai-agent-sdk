@@ -69,7 +69,7 @@ export interface RunCapabilities extends ModelCapabilities {
   renderToolError?: ((error: ToolErrorModelInput) => string) | undefined
   workTime?: (boolean) | undefined
   userInput?: (UserInputBroker) | undefined
-  maintain?: ((trigger: Exclude<CompactionTrigger, 'manual'>, effects: CompactionEffects) => Promise<unknown>) | undefined
+  maintain?: ((trigger: Exclude<CompactionTrigger, 'manual'>, effects: CompactionEffects, tools?: readonly unknown[]) => Promise<unknown>) | undefined
   notifyProgramStream?: (() => void) | undefined
   toolTeardownMs?: (number) | undefined
   modelTeardownMs?: (number) | undefined

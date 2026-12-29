@@ -13,7 +13,8 @@ import { deepFreeze } from "../../primitives/index.ts"
 import { messageOf } from "../../errors/thrown-value.ts"
 import { safeErrorRecord } from "../../observation/index.ts"
 
-type Task = { immediate: boolean; complete: ((value: unknown) => Completion) | undefined;
+type Task = { context?: HookContext | undefined;
+  immediate: boolean; complete: ((value: unknown) => Completion) | undefined;
   reject: ((error: unknown) => Completion) | undefined }
 const host = { invokeTimedHook, modelInput, inputSchemas, runUserInputEffect, ToolError, deepFreeze,
   messageOf, safeErrorRecord }
@@ -44,6 +45,19 @@ function resolveInput(port: Port, task: Task, id: number) {
   return port.registry.resolveModelInfo(port.request.provider, port.request.model, port.signal)
 }
 
+function maintainRun(handles: Handles, task: Task, effect: Extract<Effect, { kind: "maintain" }>,
+  context?: HookContext) {
+  const { direct, model, observer, request } = handles
+  const maintain = direct?.maintain
+  if (!maintain) return effectReceipt<never>("maintain")
+  task.complete = () => ({ kind: "maintenanceComplete", id: effect.id, failed: false })
+  task.reject = () => ({ kind: "maintenanceComplete", id: effect.id, failed: true })
+  const team = context?.modelTools
+  const tools = team === undefined ? undefined : inputSchemas(request, team, direct.trailingSchemas)
+  return maintain(effect.trigger, { context: model.invocationContextForProvider, observer,
+    openScope: model.beginObservationScope, finishScope: model.takeObservationReceipt }, tools)
+}
+
 function handoff(context?: HookContext) {
   return context?.handoff ?? 0
 }
@@ -58,6 +72,7 @@ export function effectCapabilities(handles: Handles, issue: (task: Task) => Comp
       case "listen":
         task.complete = () => ({ kind: "listened", id: effect.id })
         return direct?.listen?.()
+      case "maintain": return maintainRun(handles, task, effect, task.context)
       case "resolveModelInput": return resolveInput(port, task, effect.id)
       case "rejectModelInput": throw new ModelError(effect.message, effect.code)
       default: return issue(task)
