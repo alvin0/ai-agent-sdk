@@ -2,6 +2,7 @@
 //! identity and presence. Only the plan decides what the host may do next.
 /// Open the model and tool effect ports.
 pub mod binding;
+pub(crate) mod codes;
 #[path = "host_lifetimes.rs"]
 pub mod lifetimes;
 #[path = "host_steps.rs"]

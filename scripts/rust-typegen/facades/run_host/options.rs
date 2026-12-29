@@ -100,6 +100,7 @@ const GUARDS: [&str; 7] = [
 ];
 
 pub(super) fn guards(m: &mut Module) {
+    super::codes::emit(m);
     let names = GUARDS.map(quote).join(", ");
     m.line(&format!("export const guardOptionNames = [{names}] as const"));
 }

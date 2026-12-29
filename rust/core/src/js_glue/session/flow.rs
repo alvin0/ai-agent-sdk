@@ -1,6 +1,6 @@
 //! Session operations. All live values retained between transitions belong to
 //! JS objects bound to the callback, never to a Rust closure or global.
-use crate::js_glue::{Js, JsResult, Type};
+use crate::js_glue::{Js, JsResult};
 
 struct Operation<'a, V> {
     op: &'a str,
@@ -22,7 +22,6 @@ mod carriers;
 mod catalog;
 mod compaction;
 pub(in crate::js_glue) mod failure;
-mod finish;
 mod join;
 mod linked;
 mod member;
@@ -51,18 +50,23 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
     let a = arg(0);
     let b = arg(1);
     match method.as_str() {
-        "finishDrive" => flow.finish_drive(owner, args),
+        "terminal" => failure::terminal(js, owner),
+        "publicationError" => failure::error(js, &flow.host, [&owner, &a, &b]),
+        "reportCause" => failure::reported(js, &flow.host, owner, a),
+        "interrupted" => failure::interrupted(js, &flow.host, [owner, a, b]),
         "reachHistory" => flow.reach_history(&owner).map(|()| js.undefined()),
         "releaseHandle" => release_handle(js, owner, a),
         "mirrorHistory" => flow.history(&owner, &a, &b),
         "mirrorMemory" => flow.memory(&owner, &a, &b),
-        "transport" => flow.make_transport(owner, a),
-        "render" => flow.render(&owner, &a, (b, &arg(2))),
+        "callerStores" => {
+            crate::js_glue::caller_store::session(js, &owner, &a, b)?;
+            Ok(js.undefined())
+        }
         "forced" => super::without_tools(js, &owner),
         "spillReader" => crate::js_glue::tool_flow::spill::with_reader(js, &flow.host, owner, a),
         "member" => flow.member(owner, args),
         "linkedMemory" => flow.linked_memory(owner),
-        "instructions" => flow.instructions(&owner, a),
+        "instructionPlan" => instructions(js, &owner),
         "synthesis" => flow.synthesis(owner, a, b),
         "teamPorts" => super::managed::ports::ports(js, flow.host, owner),
         "teamCatalog" => flow.team_catalog(owner, a),
@@ -79,7 +83,6 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
         "bindCallbacks" => flow.bind_callbacks(&owner, &a),
         "captureSources" => flow.capture_sources(&owner, &a).map(|()| js.undefined()),
         "questionTool" => crate::js_glue::tool_flow::question::tool(js, &flow.host, [owner, a]),
-        "finishPrepared" => flow.settle_drive(&owner, (&a, &b), || flow.invoke_run(&arg(2))),
         _ => Err(js.error("TypeError", "Unknown session operation")),
     }
 }
@@ -158,111 +161,16 @@ impl<J: Js> Flow<J> {
         } else {
             js.get_static(profile, "restrictedSource")?
         };
-        self.render(owner, profile, (instructions, &source))
-    }
-    fn render(
-        &self,
-        owner: &J::Value,
-        profile: &J::Value,
-        (instructions, source): (J::Value, &J::Value),
-    ) -> JsResult<J> {
-        let js = self.js;
-        let definition = js.get_static(owner, "definition")?;
-        let owned = js.equal(source, &js.string("owner"));
-        let base = if owned {
-            js.call_static(owner, "systemInstructions", std::slice::from_ref(&instructions))?
-        } else {
-            let skills = if js.equal(source, &js.string("managed")) {
-                js.get_static(owner, "skills")?
-            } else {
-                js.undefined()
-            };
-            self.h(
-                "sessionSystemInstructions",
-                &[js.record_static(&[
-                    ("definition", definition.clone()),
-                    ("skills", skills),
-                    ("team", js.undefined()),
-                ])?],
-            )?
-        };
-        let commentary = js.get_static(&definition, "commentary")?;
-        let policy = js.call_static(
-            &self.runtime,
-            "composeSessionSystem",
-            &[
-                js.string(""),
-                js.get_static(profile, "mode")?,
-                if js.type_of(&commentary) == Type::String {
-                    commentary
-                } else {
-                    js.string("")
-                },
-                js.undefined(),
-            ],
-        )?;
-        // Join the text of the application here. A binding argument is UTF-8, it
-        // would replace a character that ends in the middle.
-        let gap = js.string("\n\n");
-        let head = if owned || js.nullish(&instructions) {
-            base
-        } else {
-            js.call_static(&base, "concat", &[gap.clone(), instructions])?
-        };
-        let empty = js.string("");
-        if js.equal(&policy, &empty) {
-            return Ok(head);
-        }
-        if js.equal(&head, &empty) {
-            return Ok(policy);
-        }
-        js.call_static(&head, "concat", &[gap, policy])
+        self.h("renderSession", &[owner.clone(), profile.clone(), instructions, source])
     }
 }
 
-impl<J: Js> Flow<J> {
-    fn instructions(&self, input: &J::Value, extra: J::Value) -> JsResult<J> {
-        use crate::run_engine::host_plan::{instruction_base, instruction_sections};
-        let js = self.js;
-        let definition = js.get_static(input, "definition")?;
-        let skills = js.get_static(input, "skills")?;
-        let team = js.get_static(input, "team")?;
-        let mut base = js.get_static(&definition, "instructions")?;
-        if instruction_base([!js.is_undefined(&skills)]) == "render" {
-            base = self.h(
-                "renderSkillCatalog",
-                &[
-                    base,
-                    js.call_static(&skills, "summaries", &[])?,
-                    js.get_static(&definition, "skillOptions")?,
-                ],
-            )?;
-        }
-        match instruction_sections([!js.is_undefined(&team), !js.is_undefined(&extra)]) {
-            "team" => {
-                let target = js.get_static(&team, "team")?;
-                let read = js.get_static(&target, "instructionsFor")?;
-                let mut name = js.get_static(&team, "name")?;
-                if js.nullish(&name) {
-                    name = js.get_static(&definition, "id")?;
-                }
-                // int32y agent-session-system-instructions.ts:24
-                let value = js
-                    .invoke(&read, &target, &[name])
-                    .or_else(|e| js.member_failure(&read, "team.team.instructionsFor", e))?;
-                let text = self.h("interpolate", &[value])?;
-                self.h(
-                    "agentPolicy",
-                    &[js.string("composeInstructions"), js.array(&[base, text, extra])?],
-                )
-            }
-            "overlay" => self.h(
-                "agentPolicy",
-                &[js.string("appendInstructions"), js.array(&[base, extra])?],
-            ),
-            _ => Ok(base),
-        }
-    }
+fn instructions<J: Js>(js: J, mask: &J::Value) -> JsResult<J> {
+    use crate::run_engine::host_plan::{instruction_base, instruction_sections};
+    let bits = crate::js_glue::descriptor_graph::word(js.numeric(mask));
+    let base = instruction_base([bits & 1 != 0]);
+    let sections = instruction_sections([bits & 2 != 0, bits & 4 != 0]);
+    js.record_static(&[("base", js.string(base)), ("sections", js.string(sections))])
 }
 
 pub(super) fn inherited_tools<J: Js>(js: J, host: &J::Value, state: &J::Value) -> JsResult<J> {

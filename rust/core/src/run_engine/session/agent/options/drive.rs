@@ -1,4 +1,5 @@
 //! Select the work limits and publication facts for a newly opened run.
+use crate::run_engine::host_plan::codes::PreparationGrant;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -15,7 +16,7 @@ pub(in crate::run_engine::session) struct Preparation {
 impl Preparation {
     pub(in crate::run_engine::session) fn resolve(&self) -> u32 {
         let simple = !(self.skills || self.programs || self.runtime || self.callbacks || self.caller);
-        rules(&self.kinds) + 16 * u32::from(simple)
+        rules(&self.kinds) | (PreparationGrant::PRESSURE * u32::from(simple))
     }
 }
 
@@ -26,13 +27,10 @@ pub(crate) fn rules(kinds: &str) -> u32 {
     let mut kinds = kinds.chars();
     let mut next = || kinds.next().unwrap_or('u');
     let [render, duration, tokens, ledger, events, bytes] = std::array::from_fn(|_| next());
-    let flags = [
-        render == 'f',
-        duration == 'n',
-        tokens == 'n' || !matches!(ledger, 'u' | '-'),
-        events != 'u' || bytes != 'u',
-    ];
-    flags.iter().rev().fold(0, |bits, &flag| bits * 2 + u32::from(flag))
+    (PreparationGrant::RENDER * u32::from(render == 'f'))
+        | (PreparationGrant::WORK_TIME * u32::from(duration == 'n'))
+        | (PreparationGrant::REQUIRES_REPORT * u32::from(tokens == 'n' || !matches!(ledger, 'u' | '-')))
+        | (PreparationGrant::EXACT_STREAM_LIMIT * u32::from(events != 'u' || bytes != 'u'))
 }
 
 #[cfg(test)]

@@ -1,19 +1,7 @@
 //! Admission for an issued wave and ordered publication of tool slots.
 use super::lifetimes::{cleanup, settlement};
 
-layout!(Delivery {
-    listener,
-    heard,
-    hold,
-    execute,
-    commit,
-    first,
-    aborted,
-    cleaning,
-    late,
-    after_batch,
-    timed
-});
+use super::codes::{SlotFacts, WaveFacts};
 
 /// Ordered handoff, dispatch and interruption instructions.
 pub struct Wave {
@@ -33,9 +21,23 @@ pub struct Wave {
     pub timed: bool,
 }
 
+impl Wave {
+    /// Encode the granted work using the shared binding layout.
+    pub fn bits(&self) -> u32 {
+        use super::codes::WaveGrant;
+        (u32::from(self.listen) * WaveGrant::LISTEN)
+            | (u32::from(self.hold) * WaveGrant::HOLD)
+            | (u32::from(self.commit) * WaveGrant::COMMIT)
+            | (u32::from(self.cleanup) * WaveGrant::CLEANUP)
+            | (u32::from(self.linger) * WaveGrant::LINGER)
+            | (u32::from(self.late) * WaveGrant::LATE)
+            | (u32::from(self.timed) * WaveGrant::TIMED)
+    }
+}
+
 impl From<u32> for Wave {
     fn from(bits: u32) -> Self {
-        let f = Delivery::from(bits);
+        let f = WaveFacts::from_bits(bits);
         let listen = f.listener && f.heard;
         let late = f.late || (f.aborted && f.heard && f.after_batch);
         Self {
@@ -49,18 +51,6 @@ impl From<u32> for Wave {
         }
     }
 }
-
-layout!(Slot {
-    pending,
-    scoped,
-    aborted,
-    cleanup,
-    cut,
-    first,
-    ending,
-    promise,
-    fatal
-});
 
 /// The host can publish a synchronous prefix or stop at the next incomplete
 /// result. A fatal result waits for earlier receipts to reach the engine.
@@ -83,9 +73,23 @@ pub struct SlotGrant {
     pub close: bool,
 }
 
+impl SlotGrant {
+    /// Encode the granted work using the shared binding layout.
+    pub fn bits(&self) -> u32 {
+        (u32::from(self.wait) * super::codes::SlotGrant::WAIT)
+            | (u32::from(self.probe) * super::codes::SlotGrant::PROBE)
+            | (u32::from(self.defer) * super::codes::SlotGrant::DEFER)
+            | (u32::from(self.deadline) * super::codes::SlotGrant::DEADLINE)
+            | (u32::from(self.ending) * super::codes::SlotGrant::ENDING)
+            | (u32::from(self.cancel) * super::codes::SlotGrant::CANCEL)
+            | (u32::from(self.drain) * super::codes::SlotGrant::DRAIN)
+            | (u32::from(self.close) * super::codes::SlotGrant::CLOSE)
+    }
+}
+
 impl From<u32> for SlotGrant {
     fn from(bits: u32) -> Self {
-        let s = Slot::from(bits);
+        let s = SlotFacts::from_bits(bits);
         let required = s.first || s.ending;
         let action = if s.cleanup {
             cleanup([s.pending, s.scoped, s.aborted])

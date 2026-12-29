@@ -7,21 +7,22 @@ pub(super) fn decide<J: Js>(js: J, [key, mask, _]: [J::Value; 3]) -> JsResult<J>
         .text(&key)
         .and_then(|name| Plan::deserialize(value::StrDeserializer::<value::Error>::new(&name)).ok());
     let bits = crate::js_glue::descriptor_graph::word(js.numeric(&mask));
-    let test = |mask: u32| bits & mask != 0;
+    use crate::run_engine::host_plan::codes::{ModelRouteCode, ModelSourceFacts};
+    let f = ModelSourceFacts::from_bits(bits);
     let sources = Sources {
-        named: test(1),
-        direct: test(2),
-        adapter: test(4).then_some(test(8)),
-        observed: test(16).then_some(test(32)),
-        transport: test(64).then_some(test(128)),
+        named: f.named,
+        direct: f.direct,
+        adapter: f.checked_adapter.then_some(f.adapter),
+        observed: f.checked_context.then_some(f.observed),
+        transport: f.checked_transport.then_some(f.transport),
     };
     Ok(js.number(match sources.next(plan) {
-        Source::LookupAdapter => 1.0,
-        Source::ReadContext => 2.0,
-        Source::LookupTransport => 3.0,
-        Source::Launch(ModelRoute::Registry) => 4.0,
-        Source::Launch(ModelRoute::Adapter) => 5.0,
-        Source::Launch(ModelRoute::Transport) => 6.0,
+        Source::LookupAdapter => ModelRouteCode::LOOKUP_ADAPTER,
+        Source::ReadContext => ModelRouteCode::READ_CONTEXT,
+        Source::LookupTransport => ModelRouteCode::LOOKUP_TRANSPORT,
+        Source::Launch(ModelRoute::Registry) => ModelRouteCode::REGISTRY,
+        Source::Launch(ModelRoute::Adapter) => ModelRouteCode::ADAPTER,
+        Source::Launch(ModelRoute::Transport) => ModelRouteCode::TRANSPORT,
     }))
 }
 
@@ -34,8 +35,8 @@ pub(in crate::js_glue::run_effects) fn accounting<J: Js>(js: J, args: &J::Value)
 pub(in crate::js_glue::run_effects) fn ending<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     use crate::run_engine::host_plan::read::End;
     let bits = crate::js_glue::descriptor_graph::word(js.numeric(&js.get_static(args, "1")?));
-    let [active, current, registry, failed] = [1_u32, 2, 4, 8].map(|value| bits & value != 0);
-    Ok(js.string(match End::decide(active, current, registry, failed) {
+    let f = crate::run_engine::host_plan::codes::ReadFacts::from_bits(bits);
+    Ok(js.string(match End::decide(f.active, f.current, f.registry, f.failed) {
         End::Missing => "missing",
         End::Detached => "detached",
         End::Retain => "retain",

@@ -74,6 +74,7 @@ export interface RunBinding {
 
 interface SystemSpec { external: boolean; source: string; forced: boolean; placeholder: string }
 export interface Profile {
+  mode: string
   interactive: boolean
   instructionId?: string
   worker?: { agentId: string; agentType: string }

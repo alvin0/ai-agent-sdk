@@ -7,8 +7,9 @@ import { createApprovalRequest } from "../../agent/tool/approval.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
 import { bindWave } from "./run-wave-delivery.ts"
 import { bindBatch } from "./run-wave-tools.ts"
-import { releaseRun } from "./run-effect-lifetime.ts"
-import { settlesNow, settlesWithin } from "./run-host-wait.ts"
+import { bindRelease } from "./run-effect-lifetime.ts"
+import { bindLinger } from "./run-linger.ts"
+import { settlesWithin } from "./run-host-wait.ts"
 import { stageTeardown } from "./run-settlement.ts"
 import { runAround } from "./run-tool-around.ts"
 import { resultPort, performLifecycleWave } from "./run-lifecycle-wave.ts"
@@ -79,6 +80,8 @@ function openTools(run: OpenRun, programs: boolean, issue: Parameters<Capabiliti
   run.forget = leases.forget
   run.loggerContext = () => run.logContext?.logger === undefined ? {} : { logger: run.logContext.logger }
   run.capabilities = effectCapabilities(run, issue)
+  bindRelease(run)
+  bindLinger(run)
   bindBatch(run)
   bindWave(run)
   bindTiming(run)
@@ -107,8 +110,8 @@ function issueTool(run: OpenRun, effect: Effect, context?: Context): Reply {
 }
 
 export function effectPorts() {
-  return { ...modelPorts(), openTools, settlesNow,
-    settlesWithin, stageTeardown, createApprovalRequest, releaseRun, runAbortScope,
+  return { ...modelPorts(), openTools,
+    settlesWithin, stageTeardown, createApprovalRequest, runAbortScope,
     runAround, performLifecycleWave, runObservationEffects, runWorkClock, toolPolicyPort }
 }
 

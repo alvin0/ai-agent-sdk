@@ -2,12 +2,27 @@
 //! and the cause. JavaScript supplies the public classes.
 use super::{Js, JsResult};
 use crate::js_glue::session::freeze;
+use crate::run_engine::settlement::publication::{Disposition, Interruption};
 use crate::{
     agent_loop::run_errors::{Cause, Diagnosis},
     js_glue::diagnostic_error::{code, message},
 };
 
 const RUN_FAILED: &str = "AGENT_RUN_FAILED";
+
+pub(super) fn terminal<J: Js>(js: J, mask: J::Value) -> JsResult<J> {
+    let bits = crate::js_glue::descriptor_graph::word(js.numeric(&mask));
+    let f = crate::run_engine::host_plan::codes::TerminalFacts::from_bits(bits);
+    let plan = Disposition::from_receipts(f.failed, f.release, f.close, f.hook_aborted);
+    let data = serde_json::to_string(&plan).map_err(|_| js.error("Error", "Invalid terminal disposition"))?;
+    Ok(js.string(&data))
+}
+
+pub(super) fn interrupted<J: Js>(js: J, host: &J::Value, [hook, signal, report]: [J::Value; 3]) -> JsResult<J> {
+    let result = js.record_static(&[("hookAborted", hook)])?;
+    let cause = aborted(js, host, [&result, &signal])?;
+    js.record_static(&[("cause", cause), ("report", cut_off(js, report)?)])
+}
 
 /// The failure of a publication, if it carries one.
 pub(super) fn found<J: Js>(js: J, result: &J::Value) -> JsResult<J, Option<J::Value>> {
@@ -60,22 +75,22 @@ pub(super) fn aborted<J: Js>(js: J, host: &J::Value, [result, signal]: [&J::Valu
 /// The report of a run that ended before its signal cut it off.
 pub(super) fn cut_off<J: Js>(js: J, report: J::Value) -> JsResult<J> {
     let status = js.text(&js.get_static(&report, "status")?);
-    if !matches!(status.as_deref(), Some("success" | "error")) {
+    let Some(change) = Interruption::after(status.as_deref()) else {
         return Ok(report);
-    }
+    };
     let coverage = js.get_static(&js.get_static(&report, "usage")?, "coverage")?;
     let unbilled = js.get_static(&coverage, "possiblyBilledAttemptsWithoutUsage")?;
     let row = js.record_static(&[
-        ("code", js.string("OPERATION_FAILED")),
-        ("stage", js.string("agent-run")),
-        ("message", js.string("Agent operation failed")),
+        ("code", js.string(change.code)),
+        ("stage", js.string(change.stage)),
+        ("message", js.string(change.message)),
         ("usageCoverage", coverage),
         ("possiblyBilledAttemptsWithoutUsage", unbilled),
     ])?;
     let errors = js.call_static(&js.get_static(&report, "errors")?, "concat", &[freeze(js, row)?])?;
     let amended = js.record_static(&[])?;
     js.spread(&amended, report)?;
-    js.set_static(&amended, "status", &js.string("aborted"))?;
+    js.set_static(&amended, "status", &js.string(change.status))?;
     js.set_static(&amended, "errors", &freeze(js, errors)?)?;
     freeze(js, amended)
 }

@@ -1,10 +1,8 @@
 import { expect, it, vi } from "vitest"
 import { memberIdentity } from "../../../packages/core/src/internal/rust-host/run-entropy.ts"
 import { executeSteps } from "../../../packages/core/src/internal/rust-host/run-host-executor.ts"
-import { flow } from "../../../packages/core/src/internal/rust-host/run-engine-session.ts"
+import { finishDrive } from "../../../packages/core/src/internal/rust-host/drive-frame.ts"
 import type { SessionState } from "../../../packages/core/src/internal/rust-host/run-leases.ts"
-const finishDrive = (owner: object, state: SessionState, effects: object, signal: AbortSignal, success: object, run: () => Promise<unknown>) =>
-  flow<Promise<unknown>>("finishDrive", owner, state, effects, signal, success, run)
 import { effectCapabilities } from "../../../packages/core/src/internal/rust-host/run-effect-capabilities.ts"
 
 it.each([false, true])("releases activity and preserves the last failure (teardown failure %s)", async teardown => {
@@ -28,8 +26,10 @@ it.each([false, true])("releases activity and preserves the last failure (teardo
 
 it("reports a failed save to Rust without a fabricated record", async () => {
   const save = vi.fn(() => Promise.reject(undefined))
-  const host = effectCapabilities({ direct: { spillStore: { save } } } as unknown as Parameters<typeof effectCapabilities>[0])
-  const receipt = await host.perform({kind: "spillToolOutput", id: 3, request: { text: "body", callId: "id", toolName: "read" }})
+  const direct = { spillStore: { save } }
+  const host = effectCapabilities({ direct } as unknown as Parameters<typeof effectCapabilities>[0])
+  const receipt = await host.perform({kind: "spillToolOutput", id: 3,
+    request: { text: "body", callId: "id", toolName: "read" }})
   expect(save).toHaveBeenCalledExactlyOnceWith("body", { callId: "id", toolName: "read" })
   expect(receipt).toEqual({ kind: "toolOutputSpilled", id: 3, record: undefined })
 })
@@ -53,7 +53,8 @@ it("rejects each zero member and model identifier independently", () => {
     const ids = memberIdentity()
     expect(attempt).toBe(7)
     const hex = Array.from({ length: 80 }, (_, i) => (i + 1).toString(16).padStart(2, "0")).join("")
-    expect([ids.runId, ids.traceId, ids.reportTraceId, ids.firstModel?.modelCallId, ids.parentSpanId, ids.firstModel?.spanId].join("")).toBe(hex)
+    expect([ids.runId, ids.traceId, ids.reportTraceId, ids.firstModel?.modelCallId,
+      ids.parentSpanId, ids.firstModel?.spanId].join("")).toBe(hex)
   } finally { fill.mockRestore() }
 })
 

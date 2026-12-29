@@ -13,7 +13,7 @@ function session(host: object) {
 it('defaults only an undefined includeSkills and uses JS truthiness otherwise', () => {
   const call = session({
     sessionProfile: () => ({ system: { source: 'owner' }, restrictedSource: 'restricted', mode: 'basic' }),
-    sessionSystemInstructions: () => 'restricted',
+    renderSession: (_owner: object, _profile: object, _extra: unknown, source: string) => source,
   })
   const owner = { definition: {}, systemInstructions: () => 'owner' }
   expect(call('system', owner)).toBe('owner')

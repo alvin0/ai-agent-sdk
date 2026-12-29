@@ -83,7 +83,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
     match key {
         Some(
-            "cursor" | "releaseEffects" | "issue" | "pinTurn" | "bindEffects" | "waveGrant" | "slotGrant"
+            "cursor" | "outstanding" | "drainResult" | "issue" | "pinTurn" | "bindEffects" | "waveGrant" | "slotGrant"
             | "requestStages" | "leadSchemas" | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory"
             | "sessionImages" | "endLifecycle" | "publication",
         ) => engine::start(js, args, key),

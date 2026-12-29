@@ -11,7 +11,8 @@ import { streamDelivery } from "./run-engine-stream.ts"
 import { enterSession } from "./session-admission.ts"
 import { hostError, sessionBinding, sessionProfile, type Diagnostic } from "./session-bindings.ts"
 import { expireReleaseActive, type SessionState } from "./run-leases.ts"
-import { closed, flow } from "./run-engine-session.ts"
+import { finishDrive } from "./drive-frame.ts"
+import { closed } from "./run-engine-session.ts"
 import { capturedInputs, type Grant } from "./run-engine.ts"
 
 type Ready = Parameters<SessionState["drive"]>
@@ -28,6 +29,7 @@ export interface SessionDrive {
   readonly invocation: AgentInvocationOptions
   readonly configuration: Configuration | undefined
   readonly instructions: string | undefined
+  effects?: import("./run-commands.ts").RunEffects
   runId?: string
   scope?: ReturnType<typeof runAbortScope>
   stream?: ReturnType<typeof streamSlots>
@@ -60,7 +62,8 @@ function track(drive: SessionDrive, controller: AbortController, running: Promis
 }
 
 function finish(drive: SessionDrive, run: () => ReturnType<SessionState["drive"]>) {
-  return flow<Promise<AgentResponse>>("finishPrepared", drive, drive.grant.run.success, drive.scope!.signal, run)
+  return finishDrive(drive.owner, drive.state, drive.effects!, drive.scope!.signal, drive.grant.run.success, run,
+    drive.stream?.settled)
 }
 
 // Keep the adoption step. The plain path prepares on the first reaction, then adopts the terminal promise.

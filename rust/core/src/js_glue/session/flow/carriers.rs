@@ -1,6 +1,5 @@
 //! Remaining run preparation calls for members and callbacks. The binding owns projection.
 use super::{Flow, Js, JsResult};
-use crate::js_glue::session::type_error;
 
 impl<J: Js> Flow<J> {
     pub(super) fn select(&self, slots: J::Value, tools: &J::Value) -> JsResult<J> {
@@ -21,27 +20,5 @@ impl<J: Js> Flow<J> {
         let receipt = self.h("projectSurface", &[layout, interactive, tools.clone(), native])?;
         self.js
             .read_slots(&receipt, ["schemas", "staticSchemaCount", "modelTools"])
-    }
-    pub(super) fn make_transport(&self, binding: J::Value, config: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let memory = js.get_static(&binding, "memory")?;
-        let owner = js.opt_get_static(&memory, "callerMemory")?;
-        if js.truthy(&owner) {
-            js.set_static(&config, "callerMemory", &js.number(1.0))?;
-        }
-        let engine = js
-            .construct(&js.get_static(&binding, "engine")?, &[js.stringify(config)?])
-            .map_err(|error| type_error(js, error))?;
-        let history = js.get_static(&binding, "history")?;
-        if js.truthy(&memory) && !js.truthy(&owner) {
-            js.call_static(&engine, "attachMemory", &[memory])?;
-        }
-        if js.truthy(&history) || js.truthy(&owner) {
-            crate::js_glue::caller_store::session(js, &engine, &history, owner)?;
-        }
-        if js.truthy(&history) {
-            js.call_static(&engine, "attachHistory", &[history])?;
-        }
-        self.h("transport", &[engine])
     }
 }

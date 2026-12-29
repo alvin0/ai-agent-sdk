@@ -1,4 +1,6 @@
+import { PreparationGrant } from "./run-guard-limits.ts"
 import { resolveCompactionConfig } from "../../agent/memory/compaction-config.ts"
+import { renderSession } from "./agent-session-system-instructions.ts"
 import { capturedInputs } from "./run-engine.ts"
 import { driveIdentity, flow, runSlots } from "./run-engine-session.ts"
 import { runEffects } from "./run-engine-effects.ts"
@@ -56,7 +58,7 @@ function request(drive: Setup) {
   const prompt = caller?.prompt
   const overlay = instructions(drive, prompt)
   const refresh = prompt !== undefined || run.refresh
-  const system = refresh ? flow<string>("render", owner, profile, overlay, profile.system.source) : state.system
+  const system = refresh ? renderSession(owner, profile, overlay, profile.system.source) : state.system
   const forced = refresh && profile.refresh === "forced" ? flow<string>("forced", system) : state.forcedSystem
   const format = (run.format === "invocation" ? invocation : definition).outputFormat
   const request = sessionRequest(definition, invocation, owner.callConfig(invocation), system || undefined,
@@ -123,7 +125,7 @@ export function prepare(value: SessionDrive): Ready {
   const slots = runSlots(drive, ids.reportTraceId, ids.parentSpanId, memory, drive.observation,
     ownedSessionBroker(owner), kinds => {
       const flags = preparation(drive, kinds)
-      drive.pressure = (flags & 16) !== 0
+      drive.pressure = (flags & PreparationGrant.pressure) !== 0
       return flags
     })
   callbacks(drive, slots)

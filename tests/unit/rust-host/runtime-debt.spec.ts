@@ -2,9 +2,7 @@ import { expect, it } from 'vitest'
 import { retainedSnapshot } from '../../../packages/core/src/internal/rust-host/session-checkpoint.ts'
 import { defineAgent } from '../../../packages/core/src/agent/index.ts'
 import { requireRustRuntime } from '../../../packages/core/src/internal/rust-runtime/index.ts'
-import { flow } from "../../../packages/core/src/internal/rust-host/run-engine-session.ts"
-type Drive = [object, object, object, AbortSignal, object, () => Promise<unknown>]
-const finishDrive = (...args: Drive) => flow<Promise<unknown>>("finishDrive", ...args)
+import { finishDrive } from "../../../packages/core/src/internal/rust-host/drive-frame.ts"
 import { fixture } from '../helpers/team-batch-fixture.ts'
 
 it('retains factory order and getter failures without adopting the synchronous definition or serializing the overlay',

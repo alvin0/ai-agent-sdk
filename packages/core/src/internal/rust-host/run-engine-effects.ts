@@ -144,9 +144,15 @@ function reads(batch: { size: number; ahead: string; index: number }, boundary?:
   }
 }
 
+function packetListener(run: BoundRun) {
+  const listen = run.direct?.listen
+  if (run.pullProgress && listen?.handoff) return { listen, signal: run.runSignal }
+  return undefined
+}
+
 /** Rust decides how much one pull takes and if the run owns the context of its model calls. The context of its logs
  * follows. */
-function openRun(run: OpenRun & ReadPort, own: boolean,
+function openRun(run: BoundRun, own: boolean,
   batch: number | { size: number; ahead: string; index: number }, progress: number | false) {
   const { context, direct } = run
   const boundary = (direct as { firstBoundary?: string | ReadBoundary } | undefined)?.firstBoundary
@@ -154,7 +160,7 @@ function openRun(run: OpenRun & ReadPort, own: boolean,
   if (typeof batch !== "number") run.pullWindow = reads(batch, boundary)
   run.pullProgress = progress
   bindModelReceipts(run)
-  bindRead(run)
+  bindRead(run, packetListener(run))
   if (!direct) return
   if (direct.listen?.handoff && run.signal) direct.listen.handoff.signal = run.signal
   if (own) {

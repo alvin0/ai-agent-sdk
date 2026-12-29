@@ -4,6 +4,7 @@ use super::{Module, Registry, quote};
 mod capabilities;
 mod catalog;
 mod child;
+mod codes;
 mod commands;
 mod failures;
 mod history_window;

@@ -24,8 +24,7 @@ mod effects;
 mod followup;
 mod input;
 mod issue;
-mod lifetime;
-mod linger;
+mod lingering;
 mod logger;
 mod permits;
 pub(super) mod routing;
@@ -200,7 +199,8 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResul
         Some("endLifecycle") => run.end_lifecycle(),
         Some("publication") => run.next_publication(),
         Some("issue") => run.issue_capability(),
-        Some("releaseEffects") => run.release_effects(),
+        Some("outstanding") => lingering::outstanding(js, &run.state, &js.get_static(args, "2")?),
+        Some("drainResult") => lingering::drain(js, &run.state),
         Some("pinTurn") => run.pin_turn(),
         Some("waveGrant" | "slotGrant") => permits::plan(js, &run.state, key == Some("slotGrant")),
         Some("requestStages") => {

@@ -29,23 +29,16 @@ fn short<J: Js>(j: J) -> JsResult<J> {
             "teardown",
             j.entry("run.teardown", |js, [state, ..]| Run::new(js, state).teardown())?,
         ),
-        ("entered", carrier!(j, entered)),
         ("failed", carrier!(j, failed)),
-        ("remember", carrier!(j, checkpoint)),
         ("issueOther", carrier!(j, perform)),
         ("mode", carrier!(j, mode)),
         ("executed", carrier!(j, executed)),
         ("control", carrier!(j, control_tool)),
         ("joinProgram", carrier!(j, join_program)),
-        ("linger", carrier!(j, linger)),
-        ("lingerExecution", carrier!(j, linger_execution)),
         ("estimateUsage", carrier!(j, estimate)),
         ("projectProgramTools", carrier!(j, project)),
-        ("retireToolTimers", carrier!(j, retire)),
         ("markModelDispatchAbort", carrier!(j, mark_abort)),
         ("interruptedModel", carrier!(j, interrupt_model)),
-        ("closeRun", carrier!(j, close_ports)),
-        ("closeReason", carrier!(j, close_reason)),
     ])
 }
 

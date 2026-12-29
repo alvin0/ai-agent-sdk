@@ -12,7 +12,7 @@ import type { SessionState } from "./run-leases.ts"
 import { hostError, profileFacts, sessionDiagnostics, sessionProfile } from "./session-bindings.ts"
 
 type Runtime = ReturnType<typeof requireRustRuntime> & {
-  AgentSessionEngine: unknown
+  AgentSessionEngine: import("./session-transport.ts").EngineBinding["engine"]
   RunHistoryHandle: Parameters<typeof sharedRunHistory>[1]
   RunMemoryHandle: Parameters<typeof sharedMemory>[1]
 }
@@ -32,15 +32,21 @@ interface Permit {
   history: History
   method: string
   grant: Grant
-  lease: number
+  lease: ReturnType<typeof leaseKey>
 }
 const permits = new WeakMap<SessionState, Permit>()
 
 function leaseKey(state: SessionState) {
   const { team, bound, tracking, externalTeamInstructions, lifecycle, hasSkills, pendingSkills } = state
-  return Number(!!team) | Number(!!bound) << 1 | Number(tracking !== undefined) << 2
-    | Number(!!externalTeamInstructions) << 3 | Number(!!lifecycle) << 4 | Number(hasSkills) << 5
-    | Number(pendingSkills !== undefined) << 6
+  return { team: !!team, bound: !!bound, tracking: tracking !== undefined, external: !!externalTeamInstructions,
+    lifecycle: !!lifecycle, hasSkills, pending: pendingSkills !== undefined }
+}
+
+function matchesLease(prior: Permit["lease"], state: SessionState) {
+  const key = leaseKey(state)
+  return prior.team === key.team && prior.bound === key.bound && prior.tracking === key.tracking
+    && prior.external === key.external && prior.lifecycle === key.lifecycle
+    && prior.hasSkills === key.hasSkills && prior.pending === key.pending
 }
 
 export function opening(owner: AgentSession, sharedHistory: boolean, memoryIdentity: boolean,
@@ -59,8 +65,8 @@ function permit({ owner, state, config, instructions, options, method }: Operati
   if (config !== undefined || instructions !== undefined || !state) return
   const prior = permits.get(state)
   if (prior?.options !== options || prior.method !== method) return
-  if (prior.lease !== leaseKey(state)) return
-  if (standing(owner, state) === 0 && prior.history === owner.currentHistory) return prior.grant
+  if (!matchesLease(prior.lease, state)) return
+  if (!standing(owner, state) && prior.history === owner.currentHistory) return prior.grant
   return undefined
 }
 

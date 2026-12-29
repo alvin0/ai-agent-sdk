@@ -99,6 +99,12 @@ function modelReader(iterator: AsyncIterator<StreamChunk>) {
   }
   async function read(): Promise<Read> {
     const pending = packets!
+    // The adapter normally yields to the consumer between iterator results.
+    // A buffered HTTP row can otherwise commit straight into the engine in this stack.
+    if (reader.handoff) {
+      await reader.handoff.listen()
+      if (reader.handoff.signal.aborted || packets !== pending) return { done: true, value: undefined }
+    }
     const packet = await pending.read(grant)
     if (packets !== pending) return { done: true, value: undefined }
     if (packet !== undefined) return packet
@@ -106,11 +112,13 @@ function modelReader(iterator: AsyncIterator<StreamChunk>) {
     direct = packets = undefined
     return iterator.next()
   }
-  return {
+  const reader = {
+    handoff: undefined as { listen: () => Promise<void>; signal: AbortSignal } | undefined,
     next(value?: BodyRead) { grant = value; return direct ? direct() : next() },
     readingBody: () => packets !== undefined,
     close() { packets?.close(); packets = undefined },
   }
+  return reader
 }
 
 function openCursor(iterator: AsyncIterator<StreamChunk>, send: Drive, timing?: Timing) {
@@ -297,5 +305,5 @@ export function runModelCursor(iterator: AsyncIterator<StreamChunk>, observe?: O
     opening = task
     return new Promise<Pull>(start)
   }
-  return { pull, host, close(reason: unknown) { reader?.close(); drive("close", { reason }) } }
+  return { pull, host, reader, close(reason: unknown) { reader?.close(); drive("close", { reason }) } }
 }

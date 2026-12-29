@@ -1,3 +1,4 @@
+import { ReadFacts as Fact } from "./run-guard-limits.ts"
 import type { GenerateOptions } from "../../contract/index.ts"
 import type { ModelCallReport, ModelInvocationContext } from "../../observation/report.ts"
 import { observationScope, type ProviderScope } from "./run-observation-effects.ts"
@@ -75,8 +76,8 @@ function bindAccount(run: Run) {
 
 const endings = new Map<number, string>()
 function ending(run: Run, { active, reply }: Task) {
-  const bits = Number(active !== undefined) | Number(active === run.stream) << 1
-    | Number(active?.publication.kind === "registry") << 2 | Number(reply?.error !== undefined) << 3
+  const bits = (active !== undefined ? Fact.active : 0) | (active === run.stream ? Fact.current : 0)
+    | (active?.publication.kind === "registry" ? Fact.registry : 0) | (reply?.error !== undefined ? Fact.failed : 0)
   let plan = endings.get(bits)
   if (!plan) {
     plan = effectReceipt<string>("modelEnd", bits)

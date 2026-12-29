@@ -72,7 +72,7 @@ mod body;
 mod policy;
 mod prepare;
 mod reply;
-pub(super) use reply::{diagnostic, ending, fatal, refused};
+pub(super) use reply::{diagnostic, ending, fatal};
 mod server;
 mod single;
 pub(super) mod spill;

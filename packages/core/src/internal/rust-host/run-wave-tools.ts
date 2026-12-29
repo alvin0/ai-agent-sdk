@@ -1,3 +1,4 @@
+import { SlotGrant as slotCode, SlotFacts as Fact } from "./run-guard-limits.ts"
 import type { OpenRun } from "./run-effect-ports.ts"
 import type { Completion, ToolSettlement } from "./run-protocol.ts"
 import type { Outcome } from "./run-tool-handles.ts"
@@ -15,23 +16,24 @@ const fatal = (outcome: Outcome) => outcome.kind === "fault" && outcome.disposit
 
 function scoped(run: OpenRun, command: number, reason: () => unknown) {
   const { scopeHandle: scope, inFlightTools: work, signal } = run.leases
-  const flags = (work.size ? 1 : 0) | (scope ? 2 : 0) | (scope?.signal.aborted ? 4 : 0)
+  const flags = (work.size ? Fact.pending : 0) | (scope ? Fact.scoped : 0)
+    | (scope?.signal.aborted ? Fact.aborted : 0)
   const grant = slotGrant(flags | command)
-  if (grant & 32) scope!.controller.abort(reason())
-  return grant & 64 ? settleTools(work, scope?.signal ?? signal, run.batchTeardown!) : undefined
+  if (grant & slotCode.cancel) scope!.controller.abort(reason())
+  return grant & slotCode.drain ? settleTools(work, scope?.signal ?? signal, run.batchTeardown!) : undefined
 }
 
 function cleanup(run: OpenRun) {
   run.batchTeardown ??= run.teardown()
-  return scoped(run, 8, () => run.errors.at(-1))
+  return scoped(run, Fact.cleanup, () => run.errors.at(-1))
 }
 
 function dispose(run: OpenRun) {
   run.batchTeardown ??= run.teardown()
   const scope = run.leases.scope()
   if (!scope) return
-  const grant = slotGrant(8 | 2 | (scope.signal.aborted ? 4 : 0))
-  if (grant & 128) scope.controller.abort(new Error(labels().consumerStopped))
+  const grant = slotGrant(Fact.cleanup | Fact.scoped | (scope.signal.aborted ? Fact.aborted : 0))
+  if (grant & slotCode.close) scope.controller.abort(new Error(labels().consumerStopped))
   scope.dispose()
 }
 
@@ -70,7 +72,7 @@ class Batch {
     const { run } = this
     run.batchTeardown ??= run.teardown()
     if (!this.ending) return this.join()
-    scoped(run, 16, () => run.errors.at(-1))
+    scoped(run, Fact.cut, () => run.errors.at(-1))
     return resumeHost(cleanup(run), () => this.join())
   }
 
@@ -79,7 +81,7 @@ class Batch {
   }
 
   private grant(facts: number) {
-    return slotGrant(facts | (!this.at ? 32 : 0) | (this.ending ? 64 : 0))
+    return slotGrant(facts | (!this.at ? Fact.first : 0) | (this.ending ? Fact.ending : 0))
   }
 
   private join(): Reply {
@@ -90,8 +92,8 @@ class Batch {
       const task = started.get(slot)
       if (task === undefined) throw new Error(labels().invalidSlot)
       if (task instanceof Promise) return this.later(task)
-      const grant = this.grant(fatal(task) ? 256 : 0)
-      if (grant & 4) return this.finish()
+      const grant = this.grant(fatal(task) ? Fact.fatal : 0)
+      if (grant & slotCode.defer) return this.finish()
       const done = this.keep(slot, task, grant)
       if (done instanceof Promise) return done.then(() => this.join())
     }
@@ -100,30 +102,30 @@ class Batch {
   private later(task: Promise<Outcome>): Promise<Completion> {
     const took = (outcome: Outcome) => {
       const slot = this.slots[this.at]!
-      const grant = this.grant(fatal(outcome) ? 256 : 0)
-      if (grant & 4) {
+      const grant = this.grant(fatal(outcome) ? Fact.fatal : 0)
+      if (grant & slotCode.defer) {
         this.run.leases.started.set(slot, outcome)
         return this.finish()
       }
       return resumeHost(this.keep(slot, outcome, grant), () => this.join())
     }
-    if (this.grant(128) & 1) return task.then(took)
+    if (this.grant(Fact.promise) & slotCode.wait) return task.then(took)
     return settlesNow(task).then(ready => ready ? task.then(took) : this.finish())
   }
 
   private keep(slot: number, outcome: Outcome, grant: number) {
     const { run } = this
-    if (grant & 8 && run.timers.get(slot)?.expired()) {
+    if (grant & slotCode.deadline && run.timers.get(slot)?.expired()) {
       run.leases.retireTimer(slot)
       outcome = { kind: "pipelineTimedOut" }
     }
     run.leases.started.delete(slot)
     this.at++
-    this.ending = Boolean(grant & 16)
+    this.ending = Boolean(grant & slotCode.ending)
     remember(run, slot, outcome)
     this.results.push({ slot, outcome } as ToolSettlement)
     const fault = outcome.kind === "fault" ? outcome : undefined
-    return scoped(run, fatal(outcome) ? 256 : 0, () => run.errors[fault!.error])
+    return scoped(run, fatal(outcome) ? Fact.fatal : 0, () => run.errors[fault!.error])
   }
 }
 

@@ -35,23 +35,6 @@ impl<J: Js> Run<J> {
         self.put("abortedBeforeModelDispatch", &j.boolean(flag))?;
         Ok(j.boolean(flag))
     }
-    pub(super) fn retire(&self, [slots, ..]: Args<J>) -> JsResult<J> {
-        let j = self.js;
-        if !j.is_undefined(&slots) {
-            for slot in j.elements(&slots)? {
-                self.expire(slot)?;
-            }
-        }
-        Ok(j.undefined())
-    }
-    pub(super) fn expire(&self, slot: J::Value) -> JsResult<J, ()> {
-        self.lease("retireTimer", std::slice::from_ref(&slot))?;
-        self.lease("forget", &[slot])?;
-        Ok(())
-    }
-    pub(super) fn linger_execution(&self, [effect, ..]: Args<J>) -> JsResult<J> {
-        self.linger_for(super::linger::EXECUTION, effect, &self.js.array(&[])?)
-    }
     pub(super) fn perform(&self, [effect, context, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
         let effect = &effect;

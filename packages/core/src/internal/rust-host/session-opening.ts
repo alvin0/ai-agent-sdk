@@ -9,6 +9,8 @@ import { callerMemory } from "./run-engine-memory.ts"
 import { captureWorkerSession } from "./session-catalog.ts"
 import { hostError, installProfile, replaceProfile, sessionBinding, sessionDiagnostics } from "./session-bindings.ts"
 import type { SessionState, SessionTransport } from "./run-leases.ts"
+import { bindEngine, type EngineBinding } from "./session-transport.ts"
+import { renderSession } from "./agent-session-system-instructions.ts"
 import { closed, states, flow } from "./run-engine-session.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 import { admitInvocation } from "./run-engine.ts"
@@ -47,7 +49,7 @@ function install(owner: AgentSession, opened: Open, transport: SessionTransport,
   const { profile, team } = opened
   const spec = transport.instructions === undefined ? profile.system : profile.supplied
   const system = spec.external ? spec.placeholder
-    : flow<string>("render", owner, profile, transport.instructions, spec.source)
+    : renderSession(owner, profile, transport.instructions, spec.source)
   const state: SessionState = {
     engine: transport.engine, drive: transport.drive,
     ...transport.openObserved ? { openObserved: transport.openObserved } : {},
@@ -67,7 +69,7 @@ function initialMemory(exposed: AgentSession["memory"] | undefined, attachment: 
   return attachment.memorySource === "owner" ? exposed!.snapshot() : resumed?.memory
 }
 
-export function beginSession(owner: AgentSession, opened: Open, binding: object | Admit,
+export function beginSession(owner: AgentSession, opened: Open, binding: EngineBinding | Admit,
   resumed?: AgentSessionSnapshot) {
   installProfile(owner, opened)
   const { team, attachment } = opened
@@ -80,7 +82,7 @@ export function beginSession(owner: AgentSession, opened: Open, binding: object 
     resumed: resumed === undefined ? undefined : true, history: saved, memory,
   })
   const transport = typeof binding === "function" ? (binding as Admit)(captured.configuration)
-    : flow<SessionTransport>("transport", binding, captured.configuration)
+    : bindEngine(binding, captured.configuration)
   const state = install(owner, opened, transport, captured)
   attachHistory(owner, state, attachment.history, history)
   attachMemory(owner, state, attachment.memory, exposed)
@@ -136,7 +138,9 @@ export function restoreSession(definition: AgentDefinition, options: AgentResume
   const { skills } = snapshot
   const pending = skills != null && skills.activated.length
     ? captureResumedSkillActivations(snapshot.skills, owner.skills) : undefined
-  const { AgentSessionEngine } = requireRustRuntime() as unknown as { AgentSessionEngine: unknown }
+  const { AgentSessionEngine } = requireRustRuntime() as unknown as {
+    AgentSessionEngine: EngineBinding["engine"]
+  }
   const open = sessionBinding<Open>({ open: opening(owner, false, false, true) })
   const state = beginSession(owner, open, { engine: AgentSessionEngine }, snapshot)
   if (pending !== undefined) state.pendingSkills = pending

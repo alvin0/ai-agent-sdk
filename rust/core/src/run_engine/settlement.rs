@@ -1,7 +1,13 @@
 //! Terminal publication, cleanup precedence and outstanding host work.
 
+/// Waiting for outstanding host work.
+pub mod drain;
+/// Final publication and interruption.
+pub mod publication;
+
 /// Keep a failed run's cause unless a later teardown itself failed.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Decision {
     /// Deliver the answer.
     Answer,

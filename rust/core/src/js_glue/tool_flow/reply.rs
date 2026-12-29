@@ -269,9 +269,6 @@ pub(super) fn relabel<J: Js>(js: J, fault: &J::Value, kind: &str) -> JsResult<J>
 }
 
 /// Did the callback of this review throw?
-pub(in crate::js_glue) fn refused<J: Js>(js: J, review: &J::Value) -> JsResult<J, bool> {
-    matches(js, review, "kind", "throw")
-}
 
 /// Does this fault end the run?
 pub(in crate::js_glue) fn fatal<J: Js>(js: J, fault: &J::Value) -> JsResult<J, bool> {

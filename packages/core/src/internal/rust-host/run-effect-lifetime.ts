@@ -1,4 +1,3 @@
-import { effectReceipt } from "./run-effect-binding.ts"
 import type { ModelPort as Model } from "./run-engine-model.ts"
 import type { toolHandles } from "./run-tool-handles.ts"
 import { settlesWithin, waitForHost } from "./run-host-wait.ts"
@@ -11,8 +10,7 @@ export async function releaseEffects(
 ) {
   let first: { error: unknown } | undefined
   const capture = (error: unknown) => { first ??= { error } }
-  const inFlightTools = effectReceipt<ReadonlySet<unknown>>("releaseEffects",
-    { host, leases, policy, closeReason, capture })
+  const inFlightTools = releaseHandles(host, leases, policy, closeReason, capture)
   try { await model.close() } catch (error) { capture(error) }
   try { if (inFlightTools.size) await drain() } catch (error) { capture(error) }
   try { if (leases.scope()) dispose() } catch (error) { capture(error) }
@@ -22,7 +20,7 @@ export async function releaseEffects(
 type Release = Parameters<typeof releaseEffects>
 
 /** Release all that the run holds. */
-export function releaseRun(run: {
+function releaseRun(run: {
   capabilities: Release[0]; leases: Release[1]; model: Release[2]; drainTools: Release[3]; disposeTools: Release[4]
   policy: { port: Release[5] } | undefined; closeReason: Release[6]
 }) {
@@ -40,5 +38,53 @@ export async function settleTools(
   if (interrupted) {
     const settled = await settlesWithin(done, timeoutMs)
     if (!settled) throw pipelineTeardown(timeoutMs, signal.reason)
+  }
+}
+
+function releaseHandles(host: Release[0], leases: Release[1], policy: Release[5], closeReason: Release[6],
+  capture: (error: unknown) => void) {
+  const { timers, retireTimer, programs, inFlightTools } = leases
+  function attempt(action: () => unknown) {
+    try { return action() }
+    catch (error) { capture(error); return undefined }
+  }
+  attempt(() => host.release())
+  if (timers.size) for (const slot of timers.keys()) attempt(() => retireTimer(slot))
+  const reason = attempt(closeReason)
+  if (policy) attempt(() => policy.close(reason))
+  if (programs) {
+    for (const close of programs.closes.values()) attempt(() => close(reason))
+    programs.closes.clear()
+    programs.retained.clear()
+  }
+  attempt(() => leases.release())
+  return inFlightTools
+}
+
+type Owner = Parameters<typeof releaseRun>[0] & {
+  entered(): void
+  remember(id: number, snapshot: unknown): void
+  hasEntered: boolean
+  closeRun(): Promise<void>
+  signal: AbortSignal
+  errors: unknown[]
+  retireToolTimers(slots?: readonly number[]): void
+}
+
+export function bindRelease(value: object) {
+  const run = value as Owner
+  const { leases } = run
+  run.entered = () => { run.hasEntered = true }
+  run.remember = (id, snapshot) => {
+    if (leases.programs) leases.capability(id).checkpoint = snapshot
+  }
+  run.closeReason = () => run.signal.reason ?? run.errors.at(-1)
+  run.closeRun = () => releaseRun(run)
+  run.retireToolTimers = slots => {
+    if (slots === undefined) return
+    for (const slot of slots) {
+      leases.retireTimer(slot)
+      leases.forget(slot)
+    }
   }
 }

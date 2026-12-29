@@ -1,16 +1,9 @@
+import { CursorGrant as grant, CursorReceipt as receipt } from "./run-guard-limits.ts"
 import type { StreamChunk } from "../../stream/index.ts"
 import type { PullTask } from "./run-model-cursor.ts"
 import type { Timing } from "./run-model-io.ts"
 
 export type Drive = (event: number, current: boolean, type?: string) => number
-
-const grant = {
-  ignore: 0, read: 1, wait: 2, consume: 3, consumeFailure: 4, closed: 5, buffer: 6, late: 7, lateFailure: 8,
-  accept: 9, fail: 10, close: 11, closeBuffered: 12, closeFailed: 13, flush: 14, wake: 15, end: 16, delegate: 17,
-  refuse: 18, stamp: 19, deliver: 20, timed: 21,
-}
-const receipt = { pull: 1, value: 2, error: 3, close: 4, progress: 5, timeout: 6, end: 7, full: 8, refused: 9,
-  chunk: 10, timed: 11, filled: 12 }
 
 type ErrorSlot = { reason: unknown }
 type Item = IteratorResult<StreamChunk>

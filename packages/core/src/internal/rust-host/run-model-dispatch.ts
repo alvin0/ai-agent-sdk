@@ -1,3 +1,4 @@
+import { ModelRouteCode as routeCode, ModelSourceFacts as Fact } from "./run-guard-limits.ts"
 import type { GenerateOptions } from "../../contract/index.ts"
 import type { ModelInvocationContext } from "../../observation/report.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
@@ -31,25 +32,25 @@ type Opening = {
 }
 
 function source(run: Run, input: GenerateOptions, key: string | undefined, choose: Choose) {
-  let bits = Number(Boolean(input.model)) + (Number(run.direct !== undefined) << 1)
+  let bits = Number(Boolean(input.model)) * Fact.named | Number(run.direct !== undefined) * Fact.direct
   let action = choose(key, bits)
   let adapter
-  if (action === 1) {
+  if (action === routeCode.lookupAdapter) {
     adapter = runEngineAdapter(run.registry, input.provider)
-    bits |= adapter ? 12 : 4
+    bits |= Fact.checkedAdapter | (adapter ? Fact.adapter : 0)
     action = choose(key, bits)
   }
-  if (action === 2) {
+  if (action === routeCode.readContext) {
     const observed = run.context?.observation || run.context?.scope
-    bits |= observed ? 48 : 16
+    bits |= Fact.checkedContext | (observed ? Fact.observed : 0)
     action = choose(key, bits)
   }
   const first = run.first
   run.first = undefined
   let transport
-  if (action === 3) {
+  if (action === routeCode.lookupTransport) {
     transport = transportRegistration(run.registry, input.provider)
-    action = choose(key, bits | (transport ? 192 : 64))
+    action = choose(key, bits | Fact.checkedTransport | (transport ? Fact.transport : 0))
   }
   return { action, adapter, transport, first }
 }
@@ -74,7 +75,7 @@ function transportContext(run: Run, timing: Timing) {
 
 function startDirect(run: Run, { controller, scope, call, cursor }: Opening,
   { adapter, transport, action }: ReturnType<typeof source>, timing: Timing) {
-  const stream = action === 5
+  const stream = action === routeCode.adapter
     ? adapter!.stream(call, adapterContext(run.context, run.direct?.parentSpanId, timing))
     : streamTransport(transport!, call, transportContext(run, timing), timing)
   run.stream = attachModel(stream, controller, scope.dispose, cursor(), { kind: "direct", timing })
@@ -90,7 +91,7 @@ export function bindDispatch(state: object, choose: Choose, cursor: Attach) {
     if (run.direct?.usagePolicy !== undefined) run.lastRequest = call
     const route = source(run, input, plan, choose)
     const opening = { first: route.first, controller, scope, input, call, cursor }
-    if (route.action === 4) {
+    if (route.action === routeCode.registry) {
       try { startRegistry(run, opening) }
       catch (error) { scope.dispose(); throw error }
     } else {

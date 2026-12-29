@@ -86,18 +86,20 @@ function completion(id: number, active: OpenStream, reply: NonNullable<ReadTask[
   return result
 }
 
-function bodyGrant(port: ReadPort, active: OpenStream | undefined, id: number) {
+type PacketListener = { listen: () => Promise<void>; signal: AbortSignal }
+function bodyGrant(port: ReadPort, active: OpenStream | undefined, id: number, handoff?: PacketListener) {
+  if (active?.cursor.reader) active.cursor.reader.handoff = handoff
   if (active && port.body) return { consume: port.body, id, start: active.publication.timing.started.monotonicMs }
   return undefined
 }
 
 // Rust grants each read. Only the iterator promise and its ordinary data receipt
 // need to cross an await here. Return ownership on close, failure or cancellation.
-export function bindRead(port: ReadPort) {
+export function bindRead(port: ReadPort, handoff?: PacketListener) {
   port.pull = async (id, waitMs) => {
     const active = port.stream
     const window = port.pullWindow ?? port.pullBatch!
-    const grant = bodyGrant(port, active, id)
+    const grant = bodyGrant(port, active, id, handoff)
     const reply = active && await active.cursor.pull(window, port.pullProgress!, undefined, waitMs, grant)
     if (grant) id = grant.id
     if (active && reply && !reply.eof && !reply.error && port.stream === active) {
