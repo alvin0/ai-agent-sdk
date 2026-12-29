@@ -29,6 +29,10 @@ enum Purpose {
     ManagedOpen(Value),
     Options,
     Worker(Box<super::host_access::config::Profile>),
+    Create {
+        options: Box<super::agent::options::SessionOptions>,
+        worker: Option<Box<super::host_access::config::Profile>>,
+    },
     Support,
     Member(Invocation),
     Invocation(Invocation),
@@ -255,7 +259,14 @@ fn admit(input: &Input) -> Result<String, Fault> {
     if matches!(input.purpose, Purpose::ManagedTeam) {
         return super::team_sessions::admit_team(input, root).map(|receipt| receipt.to_string());
     }
-    if matches!(input.purpose, Purpose::Options | Purpose::Worker(_)) {
+    let construction = match &input.purpose {
+        Purpose::Create { options, .. } => {
+            options.validate_broker()?;
+            Some(options.construction(root.get("conversationId")))
+        }
+        _ => None,
+    };
+    if construction.is_some() || matches!(input.purpose, Purpose::Options | Purpose::Worker(_)) {
         if root.get("history").is_some()
             && let Some(n) = input.resolve(root.get("historyLimits"))
         {
@@ -265,16 +276,25 @@ fn admit(input: &Input) -> Result<String, Fault> {
             admit_limits(limits)?;
         }
     }
-    option_receipt(input, root)
+    option_receipt(input, root, construction)
 }
 
-fn option_receipt(input: &Input, root: &Node) -> Result<String, Fault> {
+fn option_receipt(input: &Input, root: &Node, construction: Option<impl Serialize>) -> Result<String, Fault> {
     let supported = supports(input, root).map_or_else(|fault| json!(fault), Value::Bool);
     let mut result = json!({"supported":supported,
         "emptyLimits":root.get("runtimeLimits").is_none_or(Value::is_null).then(||json!({})),
         "normalize":root.get("imageRetention").is_some() || root.get("toolErrorRendering").is_some(),
         "image":root.get("imageRetention").is_some(),"rendering":root.get("toolErrorRendering").is_some()});
-    if let Purpose::Worker(profile) = &input.purpose {
+    if let Some(plan) = construction
+        && let Some(fields) = result.as_object_mut()
+    {
+        fields.insert("construction".into(), json!(plan));
+    }
+    if let Purpose::Worker(profile)
+    | Purpose::Create {
+        worker: Some(profile), ..
+    } = &input.purpose
+    {
         let profile =
             serde_json::to_value(profile.resolve()).map_err(|_| Fault::new("TypeError", "Invalid session entry"))?;
         if let Some(fields) = result.as_object_mut() {

@@ -127,12 +127,6 @@ pub(super) fn rust_host_agent_session_common(module: &mut Module) {
     let maybe = |name| Type::Union(vec![named(name), named("undefined")]);
     session(
         module,
-        ("conversationId", FunctionKind::Sync),
-        Signature::new(vec![Parameter::required("value", maybe("string"))], named("string")),
-        &[Packet::Operation("conversationId"), Packet::Argument("value")],
-    );
-    session(
-        module,
         ("newConversationId", FunctionKind::Sync),
         Signature::new(vec![], named("string")),
         &[Packet::Operation("newConversationId")],

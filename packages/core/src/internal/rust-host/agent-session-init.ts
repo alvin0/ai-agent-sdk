@@ -8,25 +8,14 @@ import { captureSessionCodeMode, resolveCodeMode } from '../../agent/tool/code-m
 import { captureGrantList } from '../../agent/tool/nested.ts'
 import { captureContextSections } from '../../agent/context/section.ts'
 import type { ContextSection } from '../../agent/context/types.ts'
-import { SkillCatalog } from '../../agent/skill/index.ts'
 import type { AgentDefinition } from '../../agent/define/definition.ts'
 import type { AgentSessionOptions } from '../../agent/define/session-contract.ts'
 import { ToolRegistry } from '../../agent/tool/registry.ts'
-import type { ToolDefinition } from '../../agent/tool/definition.ts'
 import { toolCatalog } from './agent-session-common.ts'
 import { requireRustRuntime } from '../rust-runtime/index.ts'
 const codeMode = () => ({ captureSessionCodeMode, resolveCodeMode, validateNativeAllow, captureGrantList, ToolRegistry, isTopLevelControl, isGeneratedControl, codeModeSourceIds, codeModeRoleTools, defaultSource, toolCatalog })
 export function sessionContextSections(definition: AgentDefinition, options: AgentSessionOptions): readonly ContextSection[] | undefined {
   return requireRustRuntime().coreJsGlue('sessionSetup', ['sections', definition, options, captureContextSections]) as readonly ContextSection[] | undefined
-}
-export function sessionSkillSources(definition: AgentDefinition, options: AgentSessionOptions): AgentDefinition['skills'][number][] {
-  return requireRustRuntime().coreJsGlue('sessionSetup', ['sources', definition, options]) as AgentDefinition['skills'][number][]
-}
-export function createSessionSkillCatalog(sources: ReturnType<typeof sessionSkillSources>, definition: AgentDefinition, options: AgentSessionOptions, keys: readonly [string, string][]): SkillCatalog {
-  return requireRustRuntime().coreJsGlue('sessionSetup', ['skillCatalog', sources, definition, options, keys, SkillCatalog]) as SkillCatalog
-}
-export function createSessionToolCatalog(defined: Parameters<typeof toolCatalog>[0], additional: Parameters<typeof toolCatalog>[1], skillTools: readonly ToolDefinition[], teamTools: readonly ToolDefinition[]): ToolRegistry | undefined {
-  return requireRustRuntime().coreJsGlue('sessionSetup', ['toolCatalog', defined, additional, skillTools, teamTools, toolCatalog]) as ToolRegistry | undefined
 }
 export function teamAttachmentOptions(options: AgentSessionOptions): Record<string, unknown> {
   return requireRustRuntime().coreJsGlue('sessionSetup', ['team', options]) as Record<string, unknown>

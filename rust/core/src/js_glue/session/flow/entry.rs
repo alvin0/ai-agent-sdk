@@ -18,22 +18,12 @@ impl<J: Js> Flow<J> {
     pub(super) fn entry(&self, op: &str, input: J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         match op {
-            "inputs" => self.save_view(input, js.undefined()),
+            "inputs" => self.h("sessionInputs", &[input]),
             "memberSnapshot" => {
                 let purpose = self.bind(&js.undefined(), Self::member_purpose)?;
                 let packet = self.capture_entry(input, purpose, js.undefined())?;
                 js.parse(js.get_static(&packet, "packet")?)
             }
-            "limits" => {
-                let packet = self.snapshot(input, "options")?;
-                let empty = js.get_static(&self.admission(&packet)?, "emptyLimits")?;
-                if js.truthy(&empty) {
-                    js.freeze_object(empty)
-                } else {
-                    js.get_static(&js.get_static(&packet, "value")?, "runtimeLimits")
-                }
-            }
-            "options" => self.options_entry(input),
             "retain" => self.retain_entry(input, args),
             _ => self.invocation_entry(input, args),
         }
@@ -41,36 +31,10 @@ impl<J: Js> Flow<J> {
     pub(super) fn session_inputs(&self, options: &J::Value) -> JsResult<J> {
         let view = self.map("admitted", "get", from_ref(options))?;
         if self.js.nullish(&view) {
-            self.save_view(options.clone(), self.js.undefined())
+            self.h("sessionInputs", from_ref(options))
         } else {
             Ok(view)
         }
-    }
-    fn save_view(&self, options: J::Value, supported: J::Value) -> JsResult<J> {
-        let js = self.js;
-        // Keep the captured identities with the options, also for data that is
-        // read after a promise turn. Replacing the options changes the key.
-        let [registry, trace, hooks, team, limits] = js.read_slots(
-            &options,
-            ["registry", "trace", "lifecycleHooks", "team", "runtimeLimits"],
-        )?;
-        // A trace without an id of its own gets a new one.
-        let trace = js.opt_get_static(&trace, "traceId")?;
-        let trace = if js.nullish(&trace) { js.undefined() } else { trace };
-        let view = js.record_static(&[
-            ("supported", supported),
-            ("registry", registry),
-            ("traceId", trace),
-            ("lifecycleHooks", hooks),
-            ("team", team),
-            (
-                "maxModelRequestBytes",
-                js.opt_get_static(&limits, "maxModelRequestBytes")?,
-            ),
-            ("userInputTimeoutMs", js.opt_get_static(&limits, "userInputTimeoutMs")?),
-        ])?;
-        self.map("admitted", "set", &[options, view.clone()])?;
-        Ok(view)
     }
     fn snapshot(&self, input: J::Value, purpose: &str) -> JsResult<J> {
         self.capture_entry(input, self.js.string(purpose), self.js.undefined())
@@ -80,11 +44,6 @@ impl<J: Js> Flow<J> {
     fn capture_entry(&self, input: J::Value, purpose: J::Value, keys: J::Value) -> JsResult<J> {
         let layout = self.js.get_static(&self.host, "entryLayout")?;
         self.h("entrySnapshot", &[input, purpose, layout, keys])
-    }
-    fn worker_purpose(&self, worker: &J::Value, args: &[J::Value]) -> JsResult<J> {
-        let options = args.first().cloned().unwrap_or_else(|| self.js.undefined());
-        self.js
-            .record_static(&[("worker", self.profile_facts(worker, &options)?)])
     }
     fn member_purpose(&self, _: &J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
@@ -129,31 +88,6 @@ impl<J: Js> Flow<J> {
             return Err(js.throw(js.named_error(&ctor, js.get_static(&fault, "message")?)?));
         }
         Ok(plan)
-    }
-    fn options_entry(&self, input: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let worker = self.map("constructingWorkers", "get", from_ref(&input))?;
-        let packet = if js.truthy(&worker) {
-            let purpose = self.bind(&worker, Self::worker_purpose)?;
-            self.capture_entry(input, purpose, js.undefined())?
-        } else {
-            self.snapshot(input, "options")?
-        };
-        let plan = self.admission(&packet)?;
-        let mut options = js.get_static(&packet, "value")?;
-        if self.flag(&plan, "normalize")? {
-            let patch = self.option_patch(&plan, &options)?;
-            let normalized = js.object()?;
-            js.spread(&normalized, options)?;
-            js.spread(&normalized, patch)?;
-            options = js.freeze_object(normalized)?;
-        }
-        self.save_view(options.clone(), js.get_static(&plan, "supported")?)?;
-        let profile = js.get_static(&plan, "profile")?;
-        if js.truthy(&profile) {
-            self.map("workerProfiles", "set", &[options.clone(), profile])?;
-        }
-        Ok(options)
     }
     pub(super) fn retain_entry(&self, session: J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
@@ -233,21 +167,5 @@ impl<J: Js> Flow<J> {
             return Ok(js.undefined());
         }
         js.record_static(&[("grant", grant), ("invocation", js.get_static(&packet, "value")?)])
-    }
-}
-
-impl<J: Js> Flow<J> {
-    fn option_patch(&self, plan: &J::Value, options: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let patch = js.object()?;
-        for (flag, key, resolve) in [
-            ("image", "imageRetention", "resolveImageRetention"),
-            ("rendering", "toolErrorRendering", "resolveToolErrorRendering"),
-        ] {
-            if self.flag(plan, flag)? {
-                js.set(&patch, key, &self.h(resolve, &[js.get(options, key)?])?)?;
-            }
-        }
-        Ok(patch)
     }
 }

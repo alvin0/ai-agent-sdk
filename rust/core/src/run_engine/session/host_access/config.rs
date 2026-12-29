@@ -190,15 +190,11 @@ impl Profile {
     }
 
     fn compaction(&self) -> &'static str {
-        if !self.override_policy && self.default_disabled {
-            "disabled"
-        } else if !self.override_policy {
-            "definition"
-        } else if self.disabled {
-            "disabled"
-        } else {
-            "session"
+        crate::run_engine::agent::options::Compaction {
+            default_enabled: !self.default_disabled,
+            enabled: self.override_policy.then_some(!self.disabled),
         }
+        .source()
     }
 
     pub(in crate::run_engine::session) fn resolve(&self) -> Resolved<'_> {

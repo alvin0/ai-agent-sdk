@@ -1,6 +1,5 @@
 pub(super) mod binding;
 pub(super) mod call;
-mod compactor;
 mod construction;
 pub(super) mod flow;
 mod lifecycle;
@@ -48,7 +47,6 @@ pub(super) fn factory<J: Js>(js: J, hooks: J::Value) -> JsResult<J> {
 }
 
 const SESSION: &[&str] = &[
-    "initialize",
     "restore",
     "snapshot",
     "inject",
@@ -65,13 +63,8 @@ const SESSION: &[&str] = &[
     "systemInstructions",
     "drainInjections",
     "skillLookup",
-    "activeConfig",
     "compactionHistory",
-    "compactionSystem",
-    "compactionMemory",
     "compactionTools",
-    "compactionLifecycle",
-    "configureCompactor",
     "createLedger",
     "openPending",
     "runtime",
@@ -95,9 +88,7 @@ fn methods<J: Js>(js: J, proto: &J::Value, hooks: &J::Value) -> JsResult<J, ()> 
             state,
             hooks: hooks.clone(),
         };
-        if *name == "initialize" {
-            construction::initialize(host, js.get_static(&args, "0")?, js.get_static(&args, "1")?)
-        } else if index < SESSION.len() {
+        if index < SESSION.len() {
             host.dispatch(name, &args)
         } else {
             host.lifecycle_method(name, &args)

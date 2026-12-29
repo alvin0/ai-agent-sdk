@@ -168,10 +168,31 @@ impl Profile {
 impl Definition {
     /// Resolve the session's limits and memory setting before opening any host resource.
     pub fn resolve(&self, limits: Limits, memory: Option<bool>) -> Result<Self, Error> {
-        limits.check()?;
+        let mut options = self.session_options();
+        options.limits = limits;
+        options.memory = memory;
+        self.resolve_options(options)
+    }
+
+    /// Begin a session with the resources declared by this definition.
+    pub fn session_options(&self) -> super::SessionOptions {
+        super::SessionOptions {
+            id: self.id.clone(),
+            mode: "basic".to_owned(),
+            tools: !self.tools.is_empty(),
+            ..Default::default()
+        }
+    }
+
+    /// Validate the chosen resources and merge overrides before opening the provider.
+    pub fn resolve_options(&self, options: super::SessionOptions) -> Result<Self, Error> {
+        options
+            .validate_broker()
+            .map_err(|fault| Error::config(fault.message))?;
+        options.limits.check()?;
         Ok(Self {
-            memory: super::options::MemorySelection::select(memory).enabled(self.memory),
-            limits: limits.resolve(self.limits),
+            memory: options.selected_memory().enabled(self.memory),
+            limits: options.limits.resolve(self.limits),
             ..self.clone()
         })
     }

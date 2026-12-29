@@ -1,4 +1,5 @@
 use crate::io::bridge::policy::{Effect, Fault};
+use crate::run_engine::agent::options::creation::{skill_fields, team_access};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -46,29 +47,17 @@ fn context_sections(host: &mut Effect<'_>) -> Result<Value, Fault> {
 fn skills(host: &mut Effect<'_>) -> Result<Value, Fault> {
     let count = host("sourceCount", Value::Null)?.as_u64().unwrap_or_default();
     let ids = host("allowedCount", Value::Null)?.as_u64();
-    if ids == Some(0) || (count == 0 && ids.is_none()) {
-        return Ok(Value::Null);
+    match skill_fields(count, ids) {
+        Some(fields) => host("build", json!(fields)),
+        None => Ok(Value::Null),
     }
-    host(
-        "build",
-        json!([
-            ["allowedSkillIds", "skillIds"],
-            ["maxSkills", "maxSkills"],
-            ["maxCatalogBytes", "maxDiscoveryBytes"],
-            ["strictCandidates", "strictSkillCandidates"],
-            ["onDiagnostic", "onSkillDiagnostic"],
-        ]),
-    )
 }
 
 fn catalog(host: &mut Effect<'_>) -> Result<Value, Fault> {
     host("skillTools", Value::Null)?;
-    let access = if host("teamAccess", Value::Null)?.as_str() == Some("reporting") {
-        "reporting"
-    } else {
-        "full"
-    };
-    if host("teamEnabled", Value::Null)? != Value::Bool(false) {
+    let access = host("teamAccess", Value::Null)?;
+    let enabled = host("teamEnabled", Value::Null)? != Value::Bool(false);
+    if let Some(access) = team_access(enabled, access.as_str()) {
         host("teamTools", json!(access))?;
     }
     host("catalog", Value::Null)

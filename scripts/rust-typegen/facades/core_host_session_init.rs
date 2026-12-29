@@ -59,12 +59,6 @@ pub(super) fn rust_host_agent_session_init(module: &mut Module) {
     link(
         module,
         false,
-        &[Binding::Value("SkillCatalog")],
-        "../../agent/skill/index.ts",
-    );
-    link(
-        module,
-        false,
         &[Binding::Type("AgentDefinition")],
         "../../agent/define/definition.ts",
     );
@@ -79,12 +73,6 @@ pub(super) fn rust_host_agent_session_init(module: &mut Module) {
         false,
         &[Binding::Value("ToolRegistry")],
         "../../agent/tool/registry.ts",
-    );
-    link(
-        module,
-        false,
-        &[Binding::Type("ToolDefinition")],
-        "../../agent/tool/definition.ts",
     );
     link(
         module,
@@ -138,109 +126,6 @@ pub(super) fn rust_host_agent_session_init(module: &mut Module) {
             Packet::Argument("definition"),
             Packet::Argument("options"),
             Packet::Argument("captureContextSections"),
-        ],
-    );
-    forward(
-        module,
-        "sessionSkillSources",
-        FunctionKind::Sync,
-        Signature::new(
-            vec![
-                Parameter::required("definition", named("AgentDefinition")),
-                Parameter::required("options", named("AgentSessionOptions")),
-            ],
-            Type::Array(
-                Box::new(Type::Indexed(
-                    Box::new(Type::Indexed(
-                        Box::new(named("AgentDefinition")),
-                        Box::new(literal("skills")),
-                    )),
-                    Box::new(named("number")),
-                )),
-                false,
-            ),
-        ),
-        vec![],
-        &[],
-        Invoke::Glue("requireRustRuntime", "sessionSetup"),
-        &[
-            Packet::Operation("sources"),
-            Packet::Argument("definition"),
-            Packet::Argument("options"),
-        ],
-    );
-    forward(
-        module,
-        "createSessionSkillCatalog",
-        FunctionKind::Sync,
-        Signature::new(
-            vec![
-                Parameter::required(
-                    "sources",
-                    Type::Apply("ReturnType", vec![Type::Query("sessionSkillSources")]),
-                ),
-                Parameter::required("definition", named("AgentDefinition")),
-                Parameter::required("options", named("AgentSessionOptions")),
-                Parameter::required(
-                    "keys",
-                    Type::Array(
-                        Box::new(Type::Syntax(Syntax::Tuple(
-                            vec![named("string"), named("string")],
-                            false,
-                        ))),
-                        true,
-                    ),
-                ),
-            ],
-            named("SkillCatalog"),
-        ),
-        vec![],
-        &[],
-        Invoke::Glue("requireRustRuntime", "sessionSetup"),
-        &[
-            Packet::Operation("skillCatalog"),
-            Packet::Argument("sources"),
-            Packet::Argument("definition"),
-            Packet::Argument("options"),
-            Packet::Argument("keys"),
-            Packet::Argument("SkillCatalog"),
-        ],
-    );
-    forward(
-        module,
-        "createSessionToolCatalog",
-        FunctionKind::Sync,
-        Signature::new(
-            vec![
-                Parameter::required(
-                    "defined",
-                    Type::Indexed(
-                        Box::new(Type::Apply("Parameters", vec![Type::Query("toolCatalog")])),
-                        Box::new(Type::Literal("0".to_owned())),
-                    ),
-                ),
-                Parameter::required(
-                    "additional",
-                    Type::Indexed(
-                        Box::new(Type::Apply("Parameters", vec![Type::Query("toolCatalog")])),
-                        Box::new(Type::Literal("1".to_owned())),
-                    ),
-                ),
-                Parameter::required("skillTools", Type::Array(Box::new(named("ToolDefinition")), true)),
-                Parameter::required("teamTools", Type::Array(Box::new(named("ToolDefinition")), true)),
-            ],
-            Type::Union(vec![named("ToolRegistry"), named("undefined")]),
-        ),
-        vec![],
-        &[],
-        Invoke::Glue("requireRustRuntime", "sessionSetup"),
-        &[
-            Packet::Operation("toolCatalog"),
-            Packet::Argument("defined"),
-            Packet::Argument("additional"),
-            Packet::Argument("skillTools"),
-            Packet::Argument("teamTools"),
-            Packet::Argument("toolCatalog"),
         ],
     );
     forward(

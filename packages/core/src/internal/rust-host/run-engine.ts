@@ -1,4 +1,6 @@
-import { constructingWorkers, profileStore } from "./session-bindings.ts"
+import { requireRustRuntime } from "../rust-runtime/index.ts"
+import { teamError, type TeamFault } from "./run-team-error.ts"
+import { constructingWorkers, profileStore, workerProfiles } from "./session-bindings.ts"
 import { sessionFlow } from "./session-flow.ts"
 import { methodView, entrySnapshot, optionKeys } from "./entry-snapshot.ts"
 import { admissionEvents } from "./run-option-keys.ts"
@@ -44,15 +46,72 @@ const permits = new WeakMap<object, { options: AgentSessionOptions; method: stri
 export function admissionHost(): object {
   return {
     ...profileStore(), admitted, permits, constructingWorkers, entryLayout, entrySnapshot, invocationKeys,
-    resolveImageRetention, resolveToolErrorRendering,
+    sessionInputs,
   }
 }
+
+interface OptionPlan<T> {
+  supported: unknown
+  error?: TeamFault
+  emptyLimits?: AgentRuntimeLimits
+  image: boolean
+  rendering: boolean
+  normalize: boolean
+  profile?: Parameters<typeof workerProfiles.set>[1]
+  construction: T
+}
+
+function admission<T>(packet: string): OptionPlan<T> {
+  const result = JSON.parse(requireRustRuntime().admitSessionEntry(packet)) as OptionPlan<T>
+  if (result.error) throw teamError(result.error)
+  return result
+}
+
+// Retain the original references also for reads that follow a promise turn. A replacement changes the key.
+function sessionInputs(options: AgentSessionOptions, supported?: unknown) {
+  const { registry, trace, lifecycleHooks, team, runtimeLimits } = options
+  const view = {
+    supported, registry, traceId: trace?.traceId ?? undefined, lifecycleHooks, team,
+    maxModelRequestBytes: runtimeLimits?.maxModelRequestBytes, userInputTimeoutMs: runtimeLimits?.userInputTimeoutMs,
+  }
+  admitted.set(options, view)
+  return view
+}
+
 export function captureRuntimeLimits(runtimeLimits?: AgentRuntimeLimits): Readonly<AgentRuntimeLimits> {
-  return sessionFlow(admissionHost, "limits", { runtimeLimits })
+  const { packet, value } = entrySnapshot({ runtimeLimits }, "options", entryLayout)
+  const { emptyLimits } = admission(packet)
+  return emptyLimits ? Object.freeze(emptyLimits) : value.runtimeLimits!
 }
+
+function normalized(options: AgentSessionOptions, plan: OptionPlan<unknown>): AgentSessionOptions {
+  if (!plan.normalize) return options
+  const patch = {}
+  if (plan.image) Object.assign(patch, { imageRetention: resolveImageRetention(options.imageRetention) })
+  if (plan.rendering) {
+    Object.assign(patch, { toolErrorRendering: resolveToolErrorRendering(options.toolErrorRendering) })
+  }
+  return Object.freeze({ ...options, ...patch })
+}
+
+export function captureSessionEntry<T>(input: AgentSessionOptions, create?: (view: AgentSessionOptions) => object) {
+  const definition = constructingWorkers.get(input)
+  const { packet, value } = entrySnapshot(input, (view: AgentSessionOptions) => {
+    const worker = definition && sessionFlow(profileStore, "profileFacts", definition, view)
+    if (create) return { create: { options: create(view), worker } }
+    return worker ? { worker } : "options"
+  }, entryLayout)
+  const plan = admission<T>(packet)
+  const options = normalized(value, plan)
+  sessionInputs(options, plan.supported)
+  if (plan.profile) workerProfiles.set(options, plan.profile)
+  return { options, plan: plan.construction }
+}
+
 export function captureSessionOptions(input: AgentSessionOptions): AgentSessionOptions {
-  return sessionFlow(admissionHost, "options", input)
+  return captureSessionEntry(input).options
 }
+
 // Managed open bundles both member snapshots into its existing receipt.
 export function memberSessionSnapshot(input: AgentSessionOptions): unknown {
   return sessionFlow(admissionHost, "memberSnapshot", input)

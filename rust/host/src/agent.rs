@@ -47,8 +47,7 @@ impl Agent {
             providers: HashMap::new(),
             owner: None,
             on_error: None,
-            limits: Limits::default(),
-            memory: None,
+            options: self.definition.session_options(),
             clock: Arc::new(clock::System::default()),
             random: Arc::new(clock::Entropy),
         }
@@ -118,8 +117,7 @@ pub struct SessionBuilder {
     agent: Agent,
     providers: HashMap<String, Arc<dyn Model>>,
     on_error: Option<retry::Handler>,
-    limits: Limits,
-    memory: Option<bool>,
+    options: agent::SessionOptions,
     clock: Arc<dyn Clock>,
     random: Arc<dyn Random>,
 }
@@ -142,13 +140,13 @@ impl SessionBuilder {
 
     /// Override individual limits for this session.
     pub fn limits(mut self, limits: Limits) -> Self {
-        self.limits = limits;
+        self.options.limits = limits;
         self
     }
 
     /// Override task memory for this session.
     pub fn memory(mut self, enabled: bool) -> Self {
-        self.memory = Some(enabled);
+        self.options.memory = Some(enabled);
         self
     }
 
@@ -169,7 +167,7 @@ impl SessionBuilder {
         if let Some(owner) = &self.owner {
             owner.check()?;
         }
-        let mut settings = self.agent.definition.resolve(self.limits, self.memory)?;
+        let mut settings = self.agent.definition.resolve_options(self.options)?;
         settings.on_request_error = self.on_error.is_some();
         let definition = Arc::new(settings);
         let model = definition.require_provider(self.providers.remove(&definition.provider))?;

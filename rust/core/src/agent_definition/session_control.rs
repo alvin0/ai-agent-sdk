@@ -3,6 +3,7 @@ use crate::io::{
     AbortSignal, Host,
     bridge::policy::{Effect, Fault},
 };
+use crate::run_engine::agent::options::creation::{MemorySource, missing_broker, require_broker};
 use serde_json::{Value, json};
 
 pub fn policy(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
@@ -29,15 +30,10 @@ fn sequence(host: &mut Effect<'_>, effects: &[&str]) -> Result<Value, Fault> {
 }
 
 fn construct(host: &mut Effect<'_>) -> Result<Value, Fault> {
-    if host("mode", Value::Null)?.as_str() == Some("deep-human-in-loop") && !sync_flag(host, "hasBroker")? {
+    let mode = host("mode", Value::Null)?;
+    if require_broker(mode.as_str().unwrap_or_default()) && !sync_flag(host, "hasBroker")? {
         let id = host("agentId", Value::Null)?;
-        return Err(Fault::new(
-            "TypeError",
-            format!(
-                "agent '{}' requires a userInput broker in deep-human-in-loop mode",
-                id.as_str().unwrap_or_default()
-            ),
-        ));
+        return Err(missing_broker(id.as_str().unwrap_or_default()));
     }
     sequence(host, &["definition", "normalize", "limits", "sections", "conversation"])?;
     let history = if sync_flag(host, "existingHistory")? {
@@ -53,10 +49,11 @@ fn construct(host: &mut Effect<'_>) -> Result<Value, Fault> {
     if sync_flag(host, "namedToolChoice")? {
         host("validateChoice", Value::Null)?;
     }
-    let memory = match host("memoryKind", Value::Null)?.as_str() {
-        Some("instance") => "useMemory",
-        Some("snapshot") => "resumeMemory",
-        _ => "newMemory",
+    let kind = host("memoryKind", Value::Null)?;
+    let memory = match MemorySource::select(kind == "instance", kind == "snapshot") {
+        MemorySource::Instance => "useMemory",
+        MemorySource::Snapshot => "resumeMemory",
+        MemorySource::New => "newMemory",
     };
     host(memory, Value::Null)?;
     sequence(host, &["captureObjective", "compactor", "bind"])?;

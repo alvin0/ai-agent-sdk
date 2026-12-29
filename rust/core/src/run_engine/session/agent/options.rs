@@ -1,5 +1,63 @@
 //! Session options are resolved before opening resources. Missing options inherit.
+pub(crate) mod creation;
 use super::Limits;
+use serde::Deserialize;
+
+/// Inputs needed to select a session's resources, independent of their host representation.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SessionOptions {
+    /// Work and time limits supplied by the host.
+    #[serde(skip)]
+    pub limits: Limits,
+    /// Whether to enable task memory, inheriting the definition when absent.
+    pub memory: Option<bool>,
+    pub(super) snapshot: bool,
+    pub(super) mode: String,
+    pub(super) id: String,
+    pub(super) broker: bool,
+    pub(super) history: bool,
+    pub(super) images: bool,
+    pub(super) sections: bool,
+    pub(super) extra_sections: bool,
+    pub(super) skills: u32,
+    pub(super) extra_skills: u32,
+    pub(super) allowed: Option<u32>,
+    pub(super) tools: bool,
+    pub(super) extra_tools: bool,
+    pub(super) team: bool,
+    pub(super) team_enabled: bool,
+    pub(super) access: Option<String>,
+    pub(super) code_mode: Option<bool>,
+    pub(super) default_code_mode: bool,
+    pub(super) programs: bool,
+    pub(super) named_choice: bool,
+    pub(super) compaction: Compaction,
+}
+
+impl SessionOptions {
+    pub(super) fn selected_memory(&self) -> MemorySelection {
+        MemorySelection::select(self.memory)
+    }
+}
+
+/// Session policy overrides the definition, including an explicit opt-out.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::run_engine) struct Compaction {
+    pub(in crate::run_engine) default_enabled: bool,
+    pub(in crate::run_engine) enabled: Option<bool>,
+}
+
+impl Compaction {
+    pub(in crate::run_engine) fn source(self) -> &'static str {
+        match self.enabled {
+            Some(true) => "session",
+            None if self.default_enabled => "definition",
+            _ => "disabled",
+        }
+    }
+}
 
 /// Choice of task memory for the new session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

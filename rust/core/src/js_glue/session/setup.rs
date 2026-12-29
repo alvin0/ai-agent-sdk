@@ -17,13 +17,6 @@ pub(in crate::js_glue) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J>
     let fourth = js.get_static(args, "4")?;
     match method.as_str() {
         "sections" => sections(js, [first, second, third]),
-        "sources" => sources(js, &first, &second),
-        "skillCatalog" => skill_catalog(js, [first, second, third, fourth], js.get_static(args, "5")?),
-        "toolCatalog" => js.invoke(
-            &js.get_static(args, "5")?,
-            &js.undefined(),
-            &[first, second, join(js, third, fourth)?],
-        ),
         "team" => team(js, &first),
         "peers" => super::managed::peers::open(js, [first, second, third, fourth]),
         "captureWorker" => super::managed::setup::capture::capture(js, [first, second, third, fourth]),
@@ -84,16 +77,6 @@ fn section_fact<J: Js>(js: J, captured: &J::Value, index: u32, handles: &mut Han
     Ok(json!({"id": text(js, js.get_static(&section, "id")?)?, "handle": handles.put(section)?}))
 }
 
-fn sources<J: Js>(js: J, definition: &J::Value, options: &J::Value) -> JsResult<J> {
-    let mut result = Vec::new();
-    extend(js, &mut result, &js.get_static(definition, "skills")?)?;
-    let more = js.get_static(options, "skills")?;
-    if !js.nullish(&more) {
-        extend(js, &mut result, &more)?;
-    }
-    js.array(&result)
-}
-
 fn extend<J: Js>(js: J, result: &mut Vec<J::Value>, source: &J::Value) -> JsResult<J, ()> {
     iterable::for_each(js, source, |value| {
         result.push(value);
@@ -108,29 +91,6 @@ pub(super) fn join<J: Js>(js: J, first: J::Value, second: J::Value) -> JsResult<
         extend(js, &mut result, &second)?;
     }
     js.array(&result)
-}
-
-#[cfg_attr(target_arch = "wasm32", inline(never))]
-fn skill_catalog<J: Js>(
-    js: J,
-    [sources, definition, options, keys]: [J::Value; 4],
-    constructor: J::Value,
-) -> JsResult<J> {
-    let mut entries = Vec::new();
-    for pair in js.elements(&keys)? {
-        let field = js.get_static(&pair, "1")?;
-        let name = js.text(&field).unwrap_or_default();
-        let value = match name.as_str() {
-            "skillIds" => js.get(&definition, &name)?,
-            "maxSkills" | "maxDiscoveryBytes" => js.get(&js.get_static(&definition, "skillOptions")?, &name)?,
-            _ => js.call_static(&js.global_value("Reflect")?, "get", &[options.clone(), field])?,
-        };
-        if !js.is_undefined(&value) {
-            entries.push(js.array(&[js.get_static(&pair, "0")?, value])?);
-        }
-    }
-    let config = js.call_static(&js.global_value("Object")?, "fromEntries", &[js.array(&entries)?])?;
-    js.construct(&constructor, &[sources, config])
 }
 
 #[cfg_attr(target_arch = "wasm32", inline(never))]

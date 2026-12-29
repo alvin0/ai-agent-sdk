@@ -25,6 +25,7 @@ pub use chunk::{Chunk, Finish, ModelPoll};
 pub(in crate::run_engine) use definition::DEFAULT_PARALLEL;
 pub use definition::{Definition, Limits, ToolSchema};
 pub use error::Error;
+pub use options::SessionOptions;
 pub use output::{End, EndReason, Event, Report, Response, Usage};
 pub use ports::{
     Cancel, Clock, Model, ModelRequest, ModelStream, OutputFormat, Random, RequestTemplate, ToolChoice, model_stream,

@@ -37,27 +37,15 @@ pub(super) fn agent_session(module: &mut Module) {
     link(
         module,
         false,
-        &[Value("SessionLifecycle")],
-        "../../agent/hooks/session.ts",
-    );
-    link(
-        module,
-        false,
-        &[Value("modelToolCatalog"), Value("validateNativeGrants")],
+        &[Value("modelToolCatalog")],
         "../../agent/tool/program-exposure.ts",
     );
     link(module, false, &[Value("agentPolicy")], "./agent-policy.ts");
     link(
         module,
         false,
-        &[Value("ContextCompactor")],
+        &[Type("ContextCompactor")],
         "../../agent/memory/compaction.ts",
-    );
-    link(
-        module,
-        false,
-        &[Value("resolveCompactionConfig")],
-        "../../agent/memory/compaction-config.ts",
     );
     link(
         module,
@@ -116,32 +104,13 @@ pub(super) fn agent_session(module: &mut Module) {
     link(
         module,
         false,
-        &[
-            Value("sessionContextSections"),
-            Value("sessionSkillSources"),
-            Value("createSessionSkillCatalog"),
-            Value("createSessionToolCatalog"),
-            Value("sessionCodeMode"),
-            Value("teamAttachmentOptions"),
-        ],
-        "../../agent/define/session-init.ts",
-    );
-    link(
-        module,
-        false,
         &[Value("validateSessionSnapshot")],
         "../../agent/define/session/validation.ts",
     );
     link(
         module,
         false,
-        &[Value("normalizeSessionOptions")],
-        "../../agent/define/session/config.ts",
-    );
-    link(
-        module,
-        false,
-        &[Value("conversationId"), Value("newConversationId")],
+        &[Value("newConversationId")],
         "./agent-session-common.ts",
     );
     link(
@@ -153,20 +122,8 @@ pub(super) fn agent_session(module: &mut Module) {
     link(
         module,
         false,
-        &[Value("captureResumedObjective"), Value("renderRuntimeMemory")],
-        "../../agent/define/session/runtime-memory.ts",
-    );
-    link(
-        module,
-        false,
-        &[Value("attachRuntimeSession"), Value("runtimeSessionConfiguration")],
+        &[Value("runtimeSessionConfiguration")],
         "./agent-session-runtime-binding.ts",
-    );
-    link(
-        module,
-        false,
-        &[Value("createSkillTools")],
-        "../../agent/skill/index.ts",
     );
     link(
         module,
@@ -216,13 +173,8 @@ type Factory = { prototype: AgentSessionHost; resume(args: [(options: AgentSessi
             "sessionPrototype",
             "installHandleMethods",
             "agentDefinitionTask",
-            "SessionLifecycle",
             "modelToolCatalog",
-            "validateNativeGrants",
             "agentPolicy",
-            "ContextCompactor",
-            "resolveCompactionConfig",
-            "renderRuntimeMemory",
             "sessionSystemInstructions",
             "SessionIdleState",
             "SessionInputState",
@@ -236,21 +188,10 @@ type Factory = { prototype: AgentSessionHost; resume(args: [(options: AgentSessi
             "combinedSessionHooks",
             "sessionSkillLookup",
             "sessionActivationSnapshot",
-            "sessionContextSections",
-            "sessionSkillSources",
-            "createSessionSkillCatalog",
-            "createSessionToolCatalog",
-            "createSkillTools",
-            "sessionCodeMode",
-            "teamAttachmentOptions",
             "validateSessionSnapshot",
-            "normalizeSessionOptions",
-            "conversationId",
             "newConversationId",
             "captureResumedSkillActivations",
             "prepareSkills",
-            "captureResumedObjective",
-            "attachRuntimeSession",
             "runtimeSessionConfiguration",
             "bindSkillProviderLogger",
             "createSessionLedger",

@@ -1,30 +1,12 @@
-//! Conversation ids, user messages, deferreds and session tool catalogs.
+//! User messages, deferreds and session tool catalogs.
 
 use super::{Js, JsResult};
 use crate::js_glue::{
     Type,
-    agent::{
-        each, is_catalog,
-        turn_support::{argument, blank},
-    },
+    agent::{each, is_catalog, turn_support::argument},
     callback::callback_with,
     promise::Deferred,
 };
-
-/// A supplied id when it is valid, otherwise a fresh random one.
-pub(super) fn conversation_id<J: Js>(js: J, value: J::Value, hooks: &J::Value) -> JsResult<J> {
-    if js.is_undefined(&value) {
-        return js.call(hooks, "systemRandomId", &[]);
-    }
-    let text = js.text(&value).unwrap_or_default();
-    if blank(&text) || text.encode_utf16().count() > 256 {
-        return Err(js.error(
-            "TypeError",
-            crate::agent_definition::session_options::INVALID_CONVERSATION,
-        ));
-    }
-    Ok(value)
-}
 
 /// A string becomes a text message; a user message is frozen as given.
 pub(super) fn user_message<J: Js>(js: J, input: J::Value, hooks: &J::Value) -> JsResult<J> {

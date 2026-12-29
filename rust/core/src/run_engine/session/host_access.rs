@@ -34,6 +34,7 @@ use config::{Attachment, Profile};
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Request {
     Profile(Box<Profile>),
+    Compaction(super::agent::options::Compaction),
     Pull(pull::Pull),
     Stop(pull::Stop),
     Open(Box<Opening>),
@@ -123,6 +124,7 @@ impl Request {
         let reply = match self {
             Self::Pull(input) => input.plan(),
             Self::Stop(input) => input.plan(),
+            Self::Compaction(policy) => json!(policy.source()),
             Self::Profile(p) => return encode(&p.resolve()),
             Self::Open(open) => return encode(&open.resolve()),
             Self::HistoryFailure { serialized } => {

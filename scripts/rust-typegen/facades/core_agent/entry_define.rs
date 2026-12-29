@@ -21,8 +21,8 @@ pub(super) fn define_output_format(module: &mut Module) {
 
 pub(super) fn define_session_init(module: &mut Module) {
     ts_link!(module, mixed_export [
-        [createSessionSkillCatalog], [createSessionToolCatalog], [sessionCodeMode], [sessionContextSections],
-       [sessionSkillSources], [teamAttachmentOptions]
+        [sessionCodeMode], [sessionContextSections],
+        [teamAttachmentOptions]
     ] from "../../internal/rust-host/agent-session-init.ts");
 }
 

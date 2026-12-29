@@ -67,9 +67,7 @@ fn invoke<J: Js>(flow: Flow<J>, method: String, owner: J::Value, args: &[J::Valu
     let b = arg(1);
     match method.as_str() {
         "finishDrive" => flow.finish_drive(owner, args),
-        "options" | "inputs" | "memberSnapshot" | "limits" | "retain" | "invocation" => {
-            flow.entry(&method, owner, args)
-        }
+        "inputs" | "memberSnapshot" | "retain" | "invocation" => flow.entry(&method, owner, args),
         "observe" | "idle" | "running" | "retained" | "detached" | "checkpoint" | "cancel" | "close" => {
             flow.lease(&method, owner, (a, b))
         }

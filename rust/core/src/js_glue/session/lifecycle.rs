@@ -267,17 +267,8 @@ impl<J: Js> Session<J> {
     pub(super) fn dispatch_compaction(&self, name: &str) -> JsResult<J> {
         let js = self.js;
         match name {
-            "activeConfig" => js.call_static(&self.state, "callConfig", &[self.get("activeInvocation")?]),
             "compactionHistory" => self.get("currentHistory"),
-            "compactionSystem" => js.call_static(
-                &self.state,
-                "systemInstructions",
-                &[self.get("activeAdditionalInstructions")?],
-            ),
-            "compactionMemory" => self.get("currentMemory"),
-            "compactionLifecycle" => js.get_static(&self.get("lifecycle")?, "scope"),
             "compactionTools" => self.compaction_tools(),
-            "configureCompactor" => self.configure_compactor(),
             "createLedger" => self.ledger(),
             _ => Err(js.error("Error", "Unknown JavaScript session method")),
         }
@@ -296,36 +287,6 @@ impl<J: Js> Session<J> {
             js.extend(&config, &[("runtime", runtime.clone())])?;
         }
         self.hook("createSessionLedger", &[config])
-    }
-
-    pub(super) fn configure_compactor(&self) -> JsResult<J> {
-        let js = self.js;
-        let configured = super::compactor::resolve(self)?;
-        if js.equal(&configured, &js.boolean(false)) {
-            self.set("compactor", &js.undefined())?;
-            return Ok(js.undefined());
-        }
-        self.install_compactor(configured)
-    }
-
-    #[cfg_attr(target_arch = "wasm32", inline(never))]
-    fn install_compactor(&self, configured: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let config = js.record_static(&[
-            ("options", self.get("options")?),
-            ("definition", self.get("definition")?),
-            ("lifecycle", self.bind("compactionLifecycle", &[])?),
-            ("config", self.bind("activeConfig", &[])?),
-            ("history", self.bind("compactionHistory", &[])?),
-            ("system", self.bind("compactionSystem", &[])?),
-            ("memory", self.bind("compactionMemory", &[])?),
-            ("tools", self.bind("compactionTools", &[])?),
-        ])?;
-        self.set(
-            "compactor",
-            &super::compactor::create(js, &self.hooks, config, configured)?,
-        )?;
-        Ok(js.undefined())
     }
 
     fn compaction_tools(&self) -> JsResult<J> {
