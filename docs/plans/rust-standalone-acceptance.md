@@ -51,11 +51,11 @@ The consumer has a benchmark for the workloads of the plan (simple request, one 
 | 4 | One tool | `agent.rs` | passes |
 | 5 | Several tools at the same time | `scenarios.rs` | passes |
 | 6 | An agent with several steps | `scenarios.rs` | passes |
-| 7 | History and memory | – | open. A session shows its history. Restore, compaction and a store have no typed API yet |
+| 7 | History and memory | `snapshot.rs` | in part. A session is saved and restored with its history and task memory. Compaction and a store of the application have no typed API yet |
 | 8 | Cancellation and time limits | `scenarios.rs`, `resume.rs`, `deadlines.rs` | passes |
-| 9 | Retry and recovery | `retry.rs` | in part. The application decides about a failed request. Retry inside a provider and failover are missing |
+| 9 | Retry and recovery | `retry.rs`, `rust/host/tests/runtime_http.rs` | in part. The application decides about a failed request, and the HTTP provider repeats after a 429. Failover between models is missing |
 | 10 | Several agents | – | open |
-| 11 | Observation and token accounting | – | in part. The report of a run has the usage. There are no observers |
+| 11 | Observation and token accounting | `rust/host/tests/runtime.rs` | in part. The report of a run and the runtime have the usage, and an observer of the runtime gets events in order. Spans of single model and tool calls are missing |
 
 The files are in `rust/consumer/tests`. The same cases run on TypeScript in `tests/unit/rust-host/rust-standalone.spec.ts`, and both compare with the observations of 0.1.19 in `parity.json`. `scripts/check-rust-standalone.sh` builds and tests the consumer with a restricted `PATH` and checks the dependency graph. Embeddings are a module of their own: their scenarios are in `rust/host/tests/embedding.rs` and use public items only.
 
