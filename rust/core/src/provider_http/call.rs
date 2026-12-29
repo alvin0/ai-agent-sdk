@@ -5,10 +5,20 @@ mod exchange;
 pub use date::http_date_ms;
 #[cfg(feature = "js-glue")]
 pub(crate) use exchange::binding::{Completion, GenerationPlan};
-#[cfg(feature = "wire-responses")]
+#[cfg(any(
+    feature = "wire-responses",
+    feature = "wire-openai-chat-completions",
+    feature = "wire-anthropic-messages",
+    feature = "wire-gemini-interactions"
+))]
 mod model;
-#[cfg(feature = "wire-responses")]
-pub use model::model_stream;
+#[cfg(any(
+    feature = "wire-responses",
+    feature = "wire-openai-chat-completions",
+    feature = "wire-anthropic-messages",
+    feature = "wire-gemini-interactions"
+))]
+pub use model::{ModelProtocol, model_stream};
 mod retry;
 #[cfg(all(test, feature = "wire-responses"))]
 mod tests;

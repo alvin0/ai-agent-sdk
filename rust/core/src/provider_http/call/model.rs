@@ -1,4 +1,4 @@
-//! Adapt typed model input and wire output to a Responses exchange.
+//! Adapt typed model input and wire output to a provider exchange.
 use super::{Credential, Generation, ProviderCall, Target};
 use crate::{
     model::{
@@ -6,38 +6,128 @@ use crate::{
         ToolChoice, ToolDefinition,
     },
     run_engine::agent::{Chunk, Error, Finish, ModelRequest, ModelStream, ToolSchema},
-    wire::responses,
 };
 use serde_json::{Value, json};
 use std::task::{Context, Poll};
 
-impl ProviderCall {
-    /// Encode a prepared Responses request once. The application supplies the bearer token at send time.
-    pub fn responses(request: ModelRequest, url: String, origin: String) -> Result<Self, Error> {
-        let dialect = responses::default_dialect();
-        let input = protocol_request(&request);
-        let body = responses::serialize(&input, &dialect)
-            .map_err(|error| Error::model("INVALID_REQUEST", error.to_string()))?;
-        let generation = Generation {
-            provider: request.provider,
-            display_name: "OpenAI".into(),
-            model: request.model,
-            protocol: crate::protocol_ids::OPENAI_RESPONSES.into(),
-            options: json!({"tools": input.options.tools, "outputFormat":input.options.output_format}),
-        };
-        let target = Target {
-            url,
-            origin,
-            headers: vec![
-                ("content-type".into(), "application/json".into()),
-                ("accept".into(), "text/event-stream".into()),
-            ],
-            credential: Some(Credential::Bearer),
-        };
-        Ok(Self::new(generation, target, responses::stringify(&body)))
+/// Selects the serializer, stream decoder and credential scheme for an HTTP model.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum ModelProtocol {
+    /// OpenAI Responses with bearer authentication.
+    #[cfg(feature = "wire-responses")]
+    Responses,
+    /// OpenAI Chat Completions with bearer authentication.
+    #[cfg(feature = "wire-openai-chat-completions")]
+    ChatCompletions,
+    /// Anthropic Messages with an API key.
+    #[cfg(feature = "wire-anthropic-messages")]
+    AnthropicMessages,
+    /// Gemini Interactions with an API key.
+    #[cfg(feature = "wire-gemini-interactions")]
+    GeminiInteractions,
+}
+
+struct Encoding {
+    id: &'static str,
+    display_name: &'static str,
+    credential: Credential,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+impl ModelProtocol {
+    fn encode(self, input: &ProtocolRequest) -> Result<Encoding, Error> {
+        use crate::protocol_ids;
+        fn invalid(error: crate::model::WireError) -> Error {
+            Error::model("INVALID_REQUEST", error.to_string())
+        }
+        match self {
+            #[cfg(feature = "wire-responses")]
+            Self::Responses => {
+                use crate::wire::responses;
+                let body = responses::serialize(input, &responses::default_dialect()).map_err(invalid)?;
+                Ok(Encoding {
+                    id: protocol_ids::OPENAI_RESPONSES,
+                    display_name: "OpenAI",
+                    credential: Credential::Bearer,
+                    headers: Vec::new(),
+                    body: responses::stringify(&body),
+                })
+            }
+            #[cfg(feature = "wire-openai-chat-completions")]
+            Self::ChatCompletions => {
+                use crate::wire::chat;
+                let body = chat::serialize(input, &chat::default_dialect()).map_err(invalid)?;
+                Ok(Encoding {
+                    id: protocol_ids::OPENAI_CHAT_COMPLETIONS,
+                    display_name: "OpenAI",
+                    credential: Credential::Bearer,
+                    headers: Vec::new(),
+                    body: chat::stringify(&body),
+                })
+            }
+            #[cfg(feature = "wire-anthropic-messages")]
+            Self::AnthropicMessages => {
+                use crate::wire::anthropic;
+                let dialect = anthropic::default_dialect();
+                let body = anthropic::serialize(input, &dialect).map_err(invalid)?;
+                Ok(Encoding {
+                    id: protocol_ids::ANTHROPIC_MESSAGES,
+                    display_name: "Anthropic",
+                    credential: Credential::Header("x-api-key".into()),
+                    headers: vec![("anthropic-version".into(), anthropic::VERSION.into())],
+                    body: anthropic::stringify(&body),
+                })
+            }
+            #[cfg(feature = "wire-gemini-interactions")]
+            Self::GeminiInteractions => {
+                use crate::wire::gemini;
+                let body = gemini::serialize(input, &gemini::default_dialect()).map_err(invalid)?;
+                Ok(Encoding {
+                    id: protocol_ids::GEMINI_INTERACTIONS,
+                    display_name: "Gemini",
+                    credential: Credential::Header("x-goog-api-key".into()),
+                    headers: Vec::new(),
+                    body: gemini::stringify(&body),
+                })
+            }
+        }
     }
 }
 
+impl ProviderCall {
+    /// Encode a prepared Responses request once. The application supplies the bearer token at send time.
+    #[cfg(feature = "wire-responses")]
+    pub fn responses(request: ModelRequest, url: String, origin: String) -> Result<Self, Error> {
+        Self::model(ModelProtocol::Responses, request, url, origin)
+    }
+
+    /// Encode the model request once and use the corresponding decoder for every attempt.
+    pub fn model(protocol: ModelProtocol, request: ModelRequest, url: String, origin: String) -> Result<Self, Error> {
+        let input = protocol_request(&request);
+        let wire = protocol.encode(&input)?;
+        let generation = Generation {
+            provider: request.provider,
+            display_name: wire.display_name.into(),
+            model: request.model,
+            protocol: wire.id.into(),
+            options: json!({"tools": input.options.tools, "outputFormat":input.options.output_format}),
+        };
+        let mut headers = vec![
+            ("content-type".into(), "application/json".into()),
+            ("accept".into(), "text/event-stream".into()),
+        ];
+        headers.extend(wire.headers);
+        let target = Target {
+            url,
+            origin,
+            headers,
+            credential: Some(wire.credential),
+        };
+        Ok(Self::new(generation, target, wire.body))
+    }
+}
 fn protocol_request(input: &ModelRequest) -> ProtocolRequest {
     let options = GenerateOptions {
         model: input.model.clone(),

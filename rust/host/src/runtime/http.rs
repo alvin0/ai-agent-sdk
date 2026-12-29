@@ -1,4 +1,4 @@
-//! A reusable Responses model backed by the SDK's Tokio HTTP client.
+//! A reusable streaming model backed by the SDK's Tokio HTTP client.
 //! Local exchanges share one I/O thread per provider. A bounded channel
 //! carries typed output to sessions on any executor.
 mod effects;
@@ -17,6 +17,8 @@ use tokio::{runtime::Builder, sync::mpsc, task::LocalSet};
 
 /// Byte, event, chunk and idle limits for one streaming response.
 pub use crate::core::http::SseLimits;
+/// Wire format, credential scheme and decoder selected for an HTTP model.
+pub use crate::core::provider_http::call::ModelProtocol;
 /// Limits for retrying a provider request before it commits output.
 pub use crate::core::provider_http::call::Retry;
 
@@ -39,13 +41,14 @@ struct Job {
 }
 
 struct Provider {
+    protocol: ModelProtocol,
     url: String,
     origin: String,
     credential: Arc<Resolve>,
     host: Rc<TokioHost>,
 }
 
-/// A streaming OpenAI Responses provider with an asynchronous bearer credential.
+/// A streaming HTTP provider with an asynchronous credential.
 /// Give the complete endpoint URL, including its path. Redirects are disabled.
 /// By default there is no SDK deadline for connection, response headers, or a
 /// whole attempt. The system TCP timeout still applies. The first SSE bytes
@@ -57,21 +60,31 @@ struct Provider {
 /// It omits reasoning, image and other extension blocks, partial tool arguments,
 /// raw protocol events and intermediate usage updates.
 #[derive(Clone)]
-pub struct ResponsesModel {
+pub struct HttpModel {
     jobs: mpsc::UnboundedSender<Job>,
     retry: Retry,
     limits: Limits,
 }
 
-impl ResponsesModel {
-    /// Create a provider for an HTTPS endpoint or a local loopback test server.
-    /// The credential is resolved once per call, including all its retries.
+impl HttpModel {
+    /// Create an OpenAI Responses provider using the complete endpoint URL.
+    #[cfg(feature = "wire-responses")]
     pub fn new<F, Fut>(endpoint: &str, credential: F) -> Result<Self, Error>
     where
         F: Fn() -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<String, Error>> + Send + 'static,
     {
-        let target = validate(endpoint)?;
+        Self::for_protocol(ModelProtocol::Responses, endpoint, credential)
+    }
+
+    /// Create a provider for an HTTPS endpoint or a local loopback test server.
+    /// The credential is resolved once per call, including all its retries.
+    pub fn for_protocol<F, Fut>(protocol: ModelProtocol, endpoint: &str, credential: F) -> Result<Self, Error>
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<String, Error>> + Send + 'static,
+    {
+        let target = validate(protocol, endpoint)?;
         let client = Client::builder()
             .redirect(Policy::none())
             .build()
@@ -82,9 +95,10 @@ impl ResponsesModel {
             .map_err(|error| Error::host(error.to_string()))?;
         let (jobs, receiver) = mpsc::unbounded_channel();
         std::thread::Builder::new()
-            .name("sdk-responses".into())
+            .name("sdk-http-model".into())
             .spawn(move || {
                 let provider = Rc::new(Provider {
+                    protocol,
                     origin: target.origin().ascii_serialization(),
                     url: target.into(),
                     credential: Arc::new(move || Box::pin(credential())),
@@ -133,8 +147,19 @@ impl ResponsesModel {
     }
 }
 
-fn validate(endpoint: &str) -> Result<Url, Error> {
-    let invalid = || Error::config("Responses requires an HTTPS endpoint or loopback HTTP");
+fn validate(protocol: ModelProtocol, endpoint: &str) -> Result<Url, Error> {
+    let label = match protocol {
+        #[cfg(feature = "wire-responses")]
+        ModelProtocol::Responses => "Responses",
+        #[cfg(feature = "wire-openai-chat-completions")]
+        ModelProtocol::ChatCompletions => "Chat Completions",
+        #[cfg(feature = "wire-anthropic-messages")]
+        ModelProtocol::AnthropicMessages => "Anthropic Messages",
+        #[cfg(feature = "wire-gemini-interactions")]
+        ModelProtocol::GeminiInteractions => "Gemini Interactions",
+        _ => "HTTP model",
+    };
+    let invalid = || Error::config(format!("{label} requires an HTTPS endpoint or loopback HTTP"));
     let target = Url::parse(endpoint).map_err(|_| invalid())?;
     let local = matches!(target.host_str(), Some("127.0.0.1" | "[::1]"));
     if !target.username().is_empty() || target.password().is_some() || target.fragment().is_some() {
@@ -147,7 +172,7 @@ fn validate(endpoint: &str) -> Result<Url, Error> {
     }
 }
 
-impl Model for ResponsesModel {
+impl Model for HttpModel {
     fn stream(&self, request: ModelRequest) -> ModelStream {
         let (output, mut input) = mpsc::channel(1);
         let jobs = self.jobs.clone();
@@ -195,7 +220,7 @@ impl Provider {
             retry,
             limits,
         } = job;
-        let mut call = ProviderCall::responses(request, self.url.clone(), self.origin.clone())?
+        let mut call = ProviderCall::model(self.protocol, request, self.url.clone(), self.origin.clone())?
             .retry(retry)
             .limits(limits.stream, limits.attempt_ms);
         if let Some((request, error)) = limits.body {

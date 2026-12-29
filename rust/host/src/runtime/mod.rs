@@ -1,9 +1,21 @@
 //! Runtime-wide admission, provider ownership and best-effort observation.
 mod gate;
+#[cfg(any(
+    feature = "wire-responses",
+    feature = "wire-openai-chat-completions",
+    feature = "wire-anthropic-messages",
+    feature = "wire-gemini-interactions"
+))]
+pub mod http;
 mod observer;
 mod provider;
+/// OpenAI Responses model and its transport settings.
 #[cfg(feature = "wire-responses")]
-pub mod responses;
+pub mod responses {
+    pub use super::http::{Retry, SseLimits};
+    /// Streaming OpenAI Responses provider with a bearer credential.
+    pub type ResponsesModel = super::http::HttpModel;
+}
 
 use crate::{Agent, EmbeddingProvider, Error, Model, SessionBuilder};
 pub(crate) use gate::{Gate, Permit};

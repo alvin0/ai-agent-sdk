@@ -11,11 +11,14 @@ rust-version.workspace = true
 companion-a2a = ["ai-agent-sdk-core/companion-a2a"]
 default = []
 wire-responses = ["ai-agent-sdk-core/wire-responses"]
+wire-openai-chat-completions = ["ai-agent-sdk-core/wire-openai-chat-completions"]
+wire-anthropic-messages = ["ai-agent-sdk-core/wire-anthropic-messages"]
+wire-gemini-interactions = ["ai-agent-sdk-core/wire-gemini-interactions"]
 provider-http-codecs = [
   "wire-responses",
-  "ai-agent-sdk-core/wire-openai-chat-completions",
-  "ai-agent-sdk-core/wire-anthropic-messages",
-  "ai-agent-sdk-core/wire-gemini-interactions",
+  "wire-openai-chat-completions",
+  "wire-anthropic-messages",
+  "wire-gemini-interactions",
 ]
 
 companion-mcp = ["ai-agent-sdk-core/companion-mcp"]

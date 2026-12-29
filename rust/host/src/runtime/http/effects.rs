@@ -32,7 +32,7 @@ pub(super) struct Effects {
     tasks: JoinSet<Reply>,
     handles: BTreeMap<Ticket, AbortHandle>,
     body: Option<TokioBody>,
-    bearer: Option<String>,
+    credential: Option<(Credential, String)>,
     head: Option<Duration>,
 }
 
@@ -44,7 +44,7 @@ impl Effects {
             tasks: JoinSet::new(),
             handles: BTreeMap::new(),
             body: None,
-            bearer: None,
+            credential: None,
             head,
         }
     }
@@ -52,21 +52,17 @@ impl Effects {
     /// Run I/O concurrently with any deadline that was issued in the same turn.
     pub(super) async fn issue(&mut self, action: Action, provider: &Provider, output: &Output) -> Result<(), Error> {
         match action {
-            Action::Credential(ticket, Credential::Bearer) => {
+            Action::Credential(ticket, scheme) => {
                 let token = (provider.credential)().await?;
-                let token = token.trim();
-                let codes = token.bytes();
-                let bounds = codes.clone().min().zip(codes.max());
-                if !crate::core::provider_http::policy::credential_allowed(bounds) {
-                    return Err(Error::model("INVALID_CREDENTIAL", "Invalid bearer token"));
-                }
-                self.bearer = Some(format!("Bearer {token}"));
+                self.credential = Some((scheme.clone(), validate(&scheme, &token)?));
                 self.complete(ticket, Receipt::Ready);
             }
-            Action::Credential(_, _) => return Err(Error::config("Expected a bearer credential")),
             Action::Send(ticket, mut request) => {
-                if let Some(value) = &self.bearer {
-                    request.headers.push(("authorization".into(), value.clone()));
+                if let Some((scheme, token)) = &self.credential {
+                    request.headers.push(match scheme {
+                        Credential::Bearer => ("authorization".into(), format!("Bearer {token}")),
+                        Credential::Header(name) => (name.clone(), token.clone()),
+                    });
                 }
                 self.start(ticket, send(self.host.clone(), ticket, request, self.head));
             }
@@ -103,7 +99,7 @@ impl Effects {
 
     /// Remove a token echoed by a provider before exposing its diagnostic.
     pub(super) fn failure(&self, mut failure: CallFailure) -> Error {
-        if let Some(token) = self.bearer.as_deref().and_then(|value| value.strip_prefix("Bearer ")) {
+        if let Some((_, token)) = &self.credential {
             failure.message = failure.message.replace(token, "[redacted]");
         }
         failure.into()
@@ -163,4 +159,17 @@ async fn send(host: Rc<TokioHost>, ticket: Ticket, request: HttpRequest, timeout
         body: body.is_some(),
     });
     Reply { ticket, receipt, body }
+}
+
+fn validate(scheme: &Credential, token: &str) -> Result<String, Error> {
+    let token = token.trim();
+    let codes = token.bytes();
+    if crate::core::provider_http::policy::credential_allowed(codes.clone().min().zip(codes.max())) {
+        return Ok(token.to_owned());
+    }
+    let message = match scheme {
+        Credential::Bearer => "Invalid bearer token",
+        Credential::Header(_) => "Invalid API key",
+    };
+    Err(Error::model("INVALID_CREDENTIAL", message))
 }
