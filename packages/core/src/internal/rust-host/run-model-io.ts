@@ -66,12 +66,12 @@ type ReadTask = {
   reply: Awaited<ReturnType<OpenStream["cursor"]["pull"]>> | undefined
   completion?: ModelCompletion
   pending?: unknown
-  next?: string
+  next?: string | undefined
 }
 
 export interface ReadPort {
   body?: import("./http-effects.ts").ConsumeBody
-  stream?: OpenStream
+  stream?: OpenStream | undefined
   pullBatch?: number
   pullWindow?: Parameters<OpenStream["cursor"]["pull"]>[0]
   pullProgress?: number | false

@@ -104,6 +104,6 @@ impl<J: Js> Run<J> {
         };
         let task = self.joined(&slot, task)?;
         j.call_static(&self.field("leases", "started")?, "set", &[slot.clone(), task])?;
-        self.settle(effect, j.array(&[slot])?)
+        self.call("settle", &[effect.clone(), j.array(&[slot])?])
     }
 }

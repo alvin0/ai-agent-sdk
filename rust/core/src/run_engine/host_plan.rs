@@ -9,6 +9,8 @@ pub mod steps;
 
 /// Pull grants for timed or interrupted model iterators.
 pub mod cursor;
+/// Ownership and accounting at the end of a read.
+pub mod read;
 
 macro_rules! layout {
     ($name:ident { $($field:ident),+ $(,)? }) => {
@@ -26,6 +28,8 @@ macro_rules! layout {
     };
 }
 include!("host_facts.rs");
+/// Delivery and slot grants.
+pub mod wave;
 
 /// What the engine learns about the host of the model calls. `limited` says
 /// that the request sets a limit or an input policy.

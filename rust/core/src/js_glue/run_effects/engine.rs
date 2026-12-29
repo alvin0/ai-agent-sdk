@@ -18,18 +18,17 @@ macro_rules! bind_pair {
     }};
 }
 
-mod batch;
 mod catalog;
 mod cursor;
 mod effects;
 mod followup;
 mod input;
 mod issue;
-mod launch;
 mod lifetime;
 mod linger;
 mod logger;
-mod routing;
+mod permits;
+pub(super) mod routing;
 pub(in crate::js_glue) use logger::root_correlation;
 mod memory;
 mod methods;
@@ -203,6 +202,7 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResul
         Some("issue") => run.issue_capability(),
         Some("releaseEffects") => run.release_effects(),
         Some("pinTurn") => run.pin_turn(),
+        Some("waveGrant" | "slotGrant") => permits::plan(js, &run.state, key == Some("slotGrant")),
         Some("requestStages") => {
             let plans = crate::run_engine::stage_request::templates();
             let data = serde_json::to_string(&plans).map_err(|_| js.error("Error", "Invalid stage plan"))?;

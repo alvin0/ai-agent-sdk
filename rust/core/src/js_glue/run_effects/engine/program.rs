@@ -1,8 +1,22 @@
 //! Program attachments borrow the current tool slot and its checkpoint.
 //! The parent deadline pauses and resumes with human-input waits.
 use super::{Args, Js, JsResult, Run};
-use crate::js_glue::{promise::promise, tool_flow::batch};
+use crate::js_glue::promise::promise;
 impl<J: Js> Run<J> {
+    pub(super) fn join_program(&self, [slot, task, ..]: Args<J>) -> JsResult<J> {
+        self.joined(&slot, task)
+    }
+    pub(super) fn attach_program(&self, [effect, program, entry, context]: Args<J>) -> JsResult<J> {
+        let j = self.js;
+        let [tool, checkpoint] = j.read_slots(&entry, ["tool", "checkpoint"])?;
+        let snapshot = if j.nullish(&checkpoint) {
+            j.opt_get_static(&context, "snapshot")?
+        } else {
+            checkpoint
+        };
+        self.connect(&effect, program, (&tool, snapshot))?;
+        Ok(j.undefined())
+    }
     pub(super) fn connect(
         &self,
         effect: &J::Value,
@@ -67,7 +81,7 @@ impl<J: Js> Run<J> {
         if crate::js_glue::tool_flow::fatal(j, &outcome)? {
             return Ok(outcome);
         }
-        let calling = batch::close_program(j, &self.get("leases")?, &self.get("slot")?)?;
+        let calling = self.call("closeProgram", &[self.get("slot")?])?;
         if j.is_undefined(&calling) {
             return Ok(outcome);
         }
@@ -109,7 +123,7 @@ impl<J: Js> Run<J> {
         if !j.truthy(&j.call_static(&self.field("programs", "closes")?, "has", std::slice::from_ref(&slot))?) {
             return Ok(j.undefined());
         }
-        let timer = self.timer(&slot)?;
+        let timer = j.call_static(&self.get("timers")?, "get", std::slice::from_ref(&slot))?;
         if !j.nullish(&timer) {
             j.call_static(&timer, "wait", std::slice::from_ref(&waiting))?;
         }

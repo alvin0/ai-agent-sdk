@@ -49,65 +49,8 @@ impl<J: Js> Run<J> {
         self.lease("forget", &[slot])?;
         Ok(())
     }
-    /// The consumer gets the events of a step before work that it may want to stop.
-    pub(super) fn resume_effects(&self, [effects, apply, context, rest]: Args<J>) -> JsResult<J> {
-        let j = self.js;
-        let [listen, late] = [self.direct("listen")?, j.opt_get_static(&context, "heard")?];
-        if j.is_undefined(&listen) || j.is_undefined(&late) {
-            return self.deliver_effects([effects, apply, context, rest]);
-        }
-        let heard = j.invoke(&listen, &j.undefined(), &[late])?;
-        self.child(&[("effects", effects), ("apply", apply), ("context", context)])?
-            .resume(heard, |run, _| {
-                let [effects, apply, context] = run.js.read_slots(&run.state, ["effects", "apply", "context"])?;
-                let apply = run.after_announcement(&effects, &context, apply)?;
-                run.deliver_effects([effects, apply, context, run.js.undefined()])
-            })
-    }
-    fn deliver_effects(&self, [effects, apply, context, _]: Args<J>) -> JsResult<J> {
-        let j = self.js;
-        let first = j.get_static(&effects, "0")?;
-        let plan = j.opt_get_static(&j.opt_get_static(&context, "step")?, "plan")?;
-        if j.equal(&plan, &j.string("commit")) && !j.is_undefined(&first) {
-            let reply = self.call("perform", &[first, context])?;
-            return self.child(&[("apply", apply)])?.resume(reply, Self::commit);
-        }
-        let mut signal = self.get("runSignal")?;
-        let aborted = j.truthy(&j.get_static(&signal, "aborted")?);
-        if aborted && j.equal(&plan, &j.string("cleanup")) {
-            signal = j.get_static(&j.new_instance("AbortController", &[])?, "signal")?;
-        }
-        // The hook after a tool batch hears about the abort that cut off the batch.
-        let late = j.equal(&plan, &j.string("late"))
-            || (aborted
-                && !j.is_undefined(&j.opt_get_static(&context, "heard")?)
-                && j.equal(&j.opt_get_static(&first, "kind")?, &j.string("afterToolBatch")));
-        let marks = self.get("marks")?;
-        for mark in ["threw", "reached"] {
-            j.write_slot(&marks, mark, &j.boolean(false))?;
-        }
-        if late && !j.equal(&j.get_static(&first, "kind")?, &j.string("afterToolBatch")) {
-            return self.deliver_late(first, apply, context);
-        }
-        let timed = !j.is_undefined(&j.opt_get_static(&context, "hookTiming")?);
-        if timed || late {
-            return self.call("resumeHook", &[effects, apply, context, signal, j.boolean(late)]);
-        }
-        self.host("applyEffects", &[signal, effects, self.get("perform")?, apply, context])
-    }
-    /// A callback hears of a call that the abort cut off, once the body of that call has ended.
-    /// Its reply goes back like any other.
-    fn deliver_late(&self, effect: J::Value, apply: J::Value, context: J::Value) -> JsResult<J> {
-        let ended = self.linger_for(super::linger::EXECUTION, effect.clone(), &self.js.array(&[])?)?;
-        self.child(&[("effect", effect), ("apply", apply), ("context", context)])?
-            .resume(ended, |run, _| {
-                let [effect, context] = run.js.read_slots(&run.state, ["effect", "context"])?;
-                let reply = run.call("perform", &[effect, context])?;
-                run.resume(reply, Self::commit)
-            })
-    }
-    fn commit(&self, [reply, ..]: Args<J>) -> JsResult<J> {
-        self.call("apply", &[self.js.array(&[reply])?])
+    pub(super) fn linger_execution(&self, [effect, ..]: Args<J>) -> JsResult<J> {
+        self.linger_for(super::linger::EXECUTION, effect, &self.js.array(&[])?)
     }
     pub(super) fn perform(&self, [effect, context, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
@@ -217,7 +160,6 @@ impl<J: Js> Run<J> {
             }
             Some("captureModelCatalog") => self.catalog(effect),
             Some("prepareToolSources") => self.prepare_sources(effect),
-            Some("settleTools") => self.settle(effect, j.get_static(effect, "slots")?),
             _ => j.call_static(&self.get("capabilities")?, "perform", &[effect.clone(), context]),
         }
     }

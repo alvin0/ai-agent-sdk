@@ -1,3 +1,4 @@
+import { bindModelReceipts } from "./run-model-receipts.ts"
 import { performWire } from "./host-executor.ts"
 import { runUserInputEffect } from "./run-user-input-effect.ts"
 import type { RunCapabilities } from "./run-capabilities.ts"
@@ -8,7 +9,7 @@ import { effectReceipt, methodBinder } from "./run-effect-binding.ts"
 import { resolveProgramContexts } from "./run-program-contexts.ts"
 import { completeBatch, ReadStamp } from "./run-session-receipts.ts"
 import type { Publication, SessionReceipt } from "./run-commands.ts"
-import { applyEffects, Reactions } from "./run-effect-driver.ts"
+import { Reactions } from "./run-effect-driver.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { messageOf } from "../../errors/thrown-value.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
@@ -152,7 +153,8 @@ function openRun(run: OpenRun & ReadPort, own: boolean,
   run.pullBatch = typeof batch === "number" ? batch : batch.size
   if (typeof batch !== "number") run.pullWindow = reads(batch, boundary)
   run.pullProgress = progress
-  if ("acceptRead" in run) bindRead(run)
+  bindModelReceipts(run)
+  bindRead(run)
   if (!direct) return
   if (direct.listen?.handoff && run.signal) direct.listen.handoff.signal = run.signal
   if (own) {
@@ -169,7 +171,7 @@ const openPorts = () => ({
   toolContext: (run: object, call: object) => ({ ...run, ...call }),
   deleteTools(target: { tools?: unknown }) { delete target.tools },
   appendTool: (captured: { tools: Iterable<ToolDefinition> }, tool: ToolDefinition) => [...captured.tools, tool],
-  toolRegistrations, performMemoryStore, resolveProgramContexts, applyEffects,
+  toolRegistrations, performMemoryStore, resolveProgramContexts,
   deepFreeze, messageOf, ToolError, runUserInputEffect, reviewEffects, estimatorPorts, programState, immutableTools,
   programToolFacts, runPipelineTimer, invokeTimedHook,
 })
@@ -238,7 +240,7 @@ export function runEffects(
   initialTools: readonly ToolDefinition[], ...[context, record, direct, first]: EffectOptions
 ) {
   const { signal } = request
-  // Rust keeps the run in this record. One literal gives each slot its place, so that the record stays fast.
+  // JS owns the live ports for one run. Keep the shape stable across releases.
   const run = {
     registry, request, initialTools, host: ports ??= openPorts(), context, record, direct, first,
     signal, runSignal: signal, tools: initialTools, errors: [], reports: [],

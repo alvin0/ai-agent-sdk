@@ -3,7 +3,6 @@ import type { ModelPort as Model } from "./run-engine-model.ts"
 import type { toolHandles } from "./run-tool-handles.ts"
 import { settlesWithin, waitForHost } from "./run-host-wait.ts"
 import { pipelineTeardown } from "./run-settlement.ts"
-import type { StartedReceipt } from "./run-protocol.ts"
 
 export async function releaseEffects(
   host: { release(): void }, leases: ReturnType<typeof toolHandles>, model: Model,
@@ -32,7 +31,7 @@ export function releaseRun(run: {
 }
 
 export async function settleTools(
-  tools: ReadonlySet<Promise<StartedReceipt>>, signal: AbortSignal, timeoutMs: number,
+  tools: ReadonlySet<Promise<unknown>>, signal: AbortSignal, timeoutMs: number,
 ): Promise<void> {
   const done = Promise.allSettled(tools)
   let interrupted = false

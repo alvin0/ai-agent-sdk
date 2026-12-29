@@ -1,6 +1,6 @@
 import { counters } from "./run-model-input.ts"
 import { openContainedSpan, applyReceipt, deliverySummary, bindPhysicalAttempts,
-  observationScope, type ProviderScope } from "./run-observation-effects.ts"
+  type ProviderScope } from "./run-observation-effects.ts"
 import type { DeliveryTracker } from "../../agent/accounting/ledger-support.ts"
 import { isTraceId, isSpanId, createObservationRunScope, type ObservationRunScope,
   createOperationId, type CorrelationContext } from "../../observation/context.ts"
@@ -32,7 +32,7 @@ import type { Timing } from "./run-model-io.ts"
 import { deepFreeze } from "../../primitives/freeze.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 import {
-  disposeModel, returnStream, runStamp, type ModelClosed, type ModelCompletion, type ModelTiming,
+  returnStream, runStamp, type ModelClosed, type ModelCompletion, type ModelTiming,
   type OpenStream,
 } from "./run-model-io.ts"
 export { runStamp, type ModelCompletion, type ModelClosed } from "./run-model-io.ts"
@@ -89,8 +89,6 @@ export function modelPorts() {
   return { directTiming, copy: (source: object) => ({ ...source }), ModelError, snapshotUnsettledModelCall,
     errorCodeOf, messageOf, normalizeModelFailure, safeErrorRecord,
     performWire, waitForHost, streamTeardown, runStamp, deepFreeze,
-    disposeModel, observationScope,
-    completion: (kind: string, id: number, chunks: unknown[], eof: boolean) => ({ kind, id, chunks, eof }),
     returnStream,
     deferReturn: (active: OpenStream) => Promise.resolve().then(() => returnStream(active)),
   }

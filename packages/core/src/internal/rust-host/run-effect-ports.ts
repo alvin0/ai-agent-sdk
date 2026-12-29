@@ -5,7 +5,9 @@ import type { EffectLease } from "./run-leases.ts"
 import type { RunCapabilities } from "./run-capabilities.ts"
 import { createApprovalRequest } from "../../agent/tool/approval.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
-import { releaseRun, settleTools } from "./run-effect-lifetime.ts"
+import { bindWave } from "./run-wave-delivery.ts"
+import { bindBatch } from "./run-wave-tools.ts"
+import { releaseRun } from "./run-effect-lifetime.ts"
 import { settlesNow, settlesWithin } from "./run-host-wait.ts"
 import { stageTeardown } from "./run-settlement.ts"
 import { runAround } from "./run-tool-around.ts"
@@ -40,6 +42,11 @@ export interface OpenRun extends EffectLease,
   marks: { reached: boolean; threw: boolean }
   resume: Resume
   resumeHook: Resume
+  batchTeardown?: number
+  drainTools(): Promise<void> | undefined
+  disposeTools(): void
+  closeProgram(slot: number): unknown
+  lingerExecution(effect: Effect): Promise<unknown> | undefined
   errors: unknown[]
   leases: Leases
   tools: readonly ToolDefinition[]
@@ -58,7 +65,8 @@ export interface OpenRun extends EffectLease,
   settle(effect: Effect, slots: number[]): Reply
   joinProgram(slot: number, task: Pending<Outcome>): Pending<Outcome>
   attach(effect: Start, program: unknown, entry: Argument, context?: HookContext): void
-  timedLaunch(slot: number, timer: object, launch: (signal: AbortSignal) => Pending<Outcome>,
+  timedLaunch(slot: number, timer: ReturnType<typeof import("./run-pipeline-timer.ts").runPipelineTimer>,
+    launch: (signal: AbortSignal) => Pending<Outcome>,
     track: Leases["track"]): Pending<Outcome>
 }
 
@@ -71,6 +79,8 @@ function openTools(run: OpenRun, programs: boolean, issue: Parameters<Capabiliti
   run.forget = leases.forget
   run.loggerContext = () => run.logContext?.logger === undefined ? {} : { logger: run.logContext.logger }
   run.capabilities = effectCapabilities(run, issue)
+  bindBatch(run)
+  bindWave(run)
   bindTiming(run)
   run.issueCapability = run.capabilities.perform
   run.perform = (effect, context) => {
@@ -89,6 +99,7 @@ function issueTool(run: OpenRun, effect: Effect, context?: Context): Reply {
     case "executeTool": return execute(run, effect)
     case "prepareTool": return prepare(run, effect)
     case "toolPolicy": return policy(run, effect)
+    case "settleTools": return run.settle(effect, effect.slots)
     case "startTool": return start(run, effect, context)
     case "toolAfter": return review(run, effect)
     default: return continuation(run, effect, context)
@@ -97,12 +108,16 @@ function issueTool(run: OpenRun, effect: Effect, context?: Context): Reply {
 
 export function effectPorts() {
   return { ...modelPorts(), openTools, settlesNow,
-    settlesWithin, stageTeardown, createApprovalRequest, releaseRun, runAbortScope, settleTools,
+    settlesWithin, stageTeardown, createApprovalRequest, releaseRun, runAbortScope,
     runAround, performLifecycleWave, runObservationEffects, runWorkClock, toolPolicyPort }
 }
 
 function continuation(run: OpenRun, effect: Effect, context?: HookContext) {
   switch (effect.kind) {
+    case "model":
+    case "dispatchModel":
+    case "pull":
+    case "listen":
     case "beforeStep":
     case "afterToolBatch":
     case "requestError":

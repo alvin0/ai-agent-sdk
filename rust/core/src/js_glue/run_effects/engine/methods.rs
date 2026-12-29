@@ -24,15 +24,7 @@ impl<J: Js> Run<J> {
 /// Methods with up to two arguments.
 fn short<J: Js>(j: J) -> JsResult<J> {
     j.record_static(&[
-        ("acceptRead", carrier!(j, accept_read)),
-        (
-            "invocationContextForProvider",
-            j.entry("run.context", |js, [state, ..]| Run::new(js, state).provider_context())?,
-        ),
-        ("beginObservationScope", carrier!(j, begin)),
-        ("takeObservationReceipt", carrier!(j, end)),
         ("interrupted", carrier!(j, interrupt)),
-        ("close", carrier!(j, close_model)),
         (
             "teardown",
             j.entry("run.teardown", |js, [state, ..]| Run::new(js, state).teardown())?,
@@ -44,17 +36,15 @@ fn short<J: Js>(j: J) -> JsResult<J> {
         ("mode", carrier!(j, mode)),
         ("executed", carrier!(j, executed)),
         ("control", carrier!(j, control_tool)),
-        ("settle", carrier!(j, settle_group)),
         ("joinProgram", carrier!(j, join_program)),
         ("linger", carrier!(j, linger)),
+        ("lingerExecution", carrier!(j, linger_execution)),
         ("estimateUsage", carrier!(j, estimate)),
         ("projectProgramTools", carrier!(j, project)),
         ("retireToolTimers", carrier!(j, retire)),
         ("markModelDispatchAbort", carrier!(j, mark_abort)),
         ("interruptedModel", carrier!(j, interrupt_model)),
         ("closeRun", carrier!(j, close_ports)),
-        ("drainTools", carrier!(j, drain_tools)),
-        ("disposeTools", carrier!(j, dispose_tools)),
         ("closeReason", carrier!(j, close_reason)),
     ])
 }
@@ -66,14 +56,8 @@ fn long<J: Js>(j: J) -> JsResult<J> {
         j.shared(("run.method", method as usize), build)
     };
     j.record_static(&[
-        (
-            "dispatchFailure",
-            carrier(|s, [id, timing, error, _]| s.failure(id, timing, (error, s.js.array(&[])?)))?,
-        ),
         ("exclusive", carrier(Run::exclusive)?),
         ("attach", carrier(Run::attach_program)?),
-        ("timedLaunch", carrier(Run::timed_launch)?),
         ("closeForFailure", carrier(Run::close_failure)?),
-        ("resume", carrier(Run::resume_effects)?),
     ])
 }

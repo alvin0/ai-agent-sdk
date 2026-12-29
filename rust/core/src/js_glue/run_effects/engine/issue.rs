@@ -24,27 +24,9 @@ impl<J: Js> Run<J> {
         let j = self.js;
         let kind = j.text(&self.argument("kind")?).unwrap_or_default();
         match kind.as_str() {
-            "listen" => {
-                self.put("complete", &bind_pair!(self, heard)?)?;
-                // The consumer of a direct turn took the events before this work started.
-                j.opt_call(&self.port("direct")?, "listen", &[])
-            }
             "checkpointModel" | "checkpointTool" => self.checkpoint_issue(kind == "checkpointModel"),
             "maintain" => self.maintain_issue(),
             "spillToolOutput" => self.spill_issue(),
-            "resolveModelInput" => {
-                self.put("complete", &bind_pair!(self, resolved_input)?)?;
-                let registry = self.port("registry")?;
-                let method = j.get_static(&registry, "resolveModelInfo")?;
-                let [provider, model] = j.read_slots(&self.port("request")?, ["provider", "model"])?;
-                j.invoke(&method, &registry, &[provider, model, self.port("signal")?])
-                    .or_else(|err| j.member_failure(&method, "registry.resolveModelInfo", err))
-            }
-            "rejectModelInput" => Err(j.throw(j.construct(
-                &self.field("host", "ModelError")?,
-                &[self.argument("message")?, self.argument("code")?],
-            )?)),
-            "model" | "dispatchModel" => self.dispatch_issue(kind == "dispatchModel"),
             "userInput" => {
                 self.put("immediate", &j.boolean(true))?;
                 j.set_static(&self.parent("port")?, "asked", &self.user_issue()?)?;
@@ -68,9 +50,6 @@ impl<J: Js> Run<J> {
             }
         }
     }
-    fn heard(&self, _: Args<J>) -> JsResult<J> {
-        self.receipt("listened", &[])
-    }
     fn model_issue(&self) -> JsResult<J> {
         let j = self.js;
         let model = self.port("model")?;
@@ -92,41 +71,6 @@ impl<J: Js> Run<J> {
                 self.source("trailingSchemas")?,
             ],
         )
-    }
-    fn dispatch_issue(&self, prepared: bool) -> JsResult<J> {
-        let j = self.js;
-        let saved = if prepared {
-            let value = capabilities::model(
-                j,
-                &j.array(&[j.undefined(), self.port("checkpoint")?, self.argument("request")?])?,
-            )?;
-            j.set_static(&self.parent("port")?, "checkpoint", &j.undefined())?;
-            Some(value)
-        } else {
-            None
-        };
-        let model = self.port("model")?;
-        let dispatch = j.get_static(&model, "dispatch")?;
-        let input = match saved {
-            Some(v) => v,
-            None => self.request_input()?,
-        };
-        j.invoke(
-            &dispatch,
-            &model,
-            &[
-                self.get("id")?,
-                input,
-                self.opt("context", "modelWaitMs")?,
-                j.opt_get_static(&self.opt("context", "step")?, "plan")?,
-            ],
-        )
-        .or_else(|e| j.member_failure(&dispatch, "model.dispatch", e))
-    }
-    fn resolved_input(&self, [info, ..]: Args<J>) -> JsResult<J> {
-        let id = self.js.get_static(&info, "id")?;
-        let modalities = self.js.get_static(&info, "inputModalities")?;
-        self.receipt("modelInputResolved", &[("model", id), ("modalities", modalities)])
     }
     fn user_issue(&self) -> JsResult<J> {
         let j = self.js;
