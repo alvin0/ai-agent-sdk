@@ -106,6 +106,12 @@ pub fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -
         }
         "credentialSourceDefinition" | "credentialStoreDefinition" => credential_definition::capture(operation, effect),
         "terminalDelivery" => observation::terminal_delivery(input),
+        "observationCheckpoint" => observation_port::plan(input),
+        "observationDelivered" => observation_port::complete(input),
+        "observationProcess" => {
+            let count = input.as_u64().and_then(|n| usize::try_from(n).ok()).unwrap_or_default();
+            observation_port::process_event(count, effect)
+        }
         "observationMode" => observation::mode(input),
         "observationHealth" => Ok(observation::health(input)),
         "observationSnapshot" => Ok(observation::snapshot(input)),

@@ -78,13 +78,14 @@ export function retainLocalQueue(store: Store, queue: LocalQueue, entries: Handl
 }
 
 const receivers = new WeakMap<LocalQueue, (entry: Accepted) => CaptureReceipt>()
-type Accepted = CaptureReceipt | { receipt: CaptureReceipt; evicted: number[] }
+type Retained = { receipt: CaptureReceipt; evicted: number[]; eventId: string; admission: QueueAdmission }
+type Accepted = CaptureReceipt | Retained
 export function connectLocalQueue(port: ObservationPort, scheduler: DeliveryQueueScheduler, store: Store,
-  checkpoint: (entry: Accepted, signal?: AbortSignal) => Promise<CaptureReceipt>) {
+  checkpoint: (entry: Retained, signal?: AbortSignal) => Promise<CaptureReceipt>) {
   const queue = ports.get(port)
   if (!queue) return
-  function release(row: Accepted) {
-    if ('evicted' in row) row.evicted.forEach(id => stores.get(store)?.evict?.(id))
+  function release(row: Retained) {
+    row.evicted.forEach(id => stores.get(store)?.evict?.(id))
     return row
   }
   function accept(row: Accepted) {

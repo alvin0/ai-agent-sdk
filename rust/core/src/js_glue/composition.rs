@@ -4,14 +4,12 @@ mod catalog;
 mod credential_definition;
 mod delivery;
 mod embedding_observation;
-mod exporter_lifecycle;
 mod failover;
 mod logger;
 mod memory_identity;
 mod memory_run;
 mod native_tools;
 mod observation_extensions;
-mod observation_port;
 mod options;
 mod owner;
 mod preflight;
@@ -35,7 +33,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionDelivery" => delivery::dispatch(js, args),
         "compositionRegistryStream" => registry_stream::create(js, args),
         "compositionOptions" => options::capture(js, args),
-        "compositionObservationPort" => observation_port::create(js, args),
         "compositionObservationExtensions" | "compositionIntegrationCompleteness" => {
             observation_extensions::dispatch(js, method, args)
         }
@@ -52,7 +49,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionFailoverProvider" => failover::create(js, args),
         "compositionProviderDefinition" => provider_definition::capture(js, args),
         "compositionCredentialDefinition" => credential_definition::capture(js, args),
-        "compositionExporterLifecycle" => exporter_lifecycle::create(js, args),
         "compositionEmbeddingObservation" => embedding_observation::create(js, args),
         "compositionExporterPreflight" => preflight::exporters(js, args),
         "compositionProviderPreflight" => provider_preflight::dispatch(js, args),

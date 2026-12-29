@@ -165,3 +165,35 @@ async fn unpolled_stream_holds_no_permit_and_cannot_start_after_close() -> Test 
     assert_eq!(runtime.usage().runs, 0);
     Ok(())
 }
+
+#[tokio::test]
+async fn caller_cancellation_only_interrupts_its_own_turn() -> Test {
+    let caller = Cancel::new();
+    let stop = caller.clone();
+    let plugin = tool("wait", "test", json!({"type":"object"}), move |_: Value, _| {
+        stop.cancel("caller stopped this turn");
+        std::future::pending::<Result<Value, Error>>()
+    });
+    let agent = Agent::builder("test").model("local", "m").tool(plugin).build()?;
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let runtime = Runtime::builder()
+        .model_provider("local", move |_: ModelRequest| {
+            if first.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                model_stream([
+                    Chunk::tool_call(0, "id", "wait", json!({})),
+                    Chunk::Finish(Finish::ToolCalls),
+                ])
+            } else {
+                model_stream([Chunk::text_end(0, "again"), Chunk::Finish(Finish::Stop)])
+            }
+        })
+        .build()?;
+    let mut session = runtime.session(&agent).open()?;
+    let turn = session.stream("first").with_cancel(caller);
+    let result = tokio::time::timeout(Duration::from_secs(2), turn.finish()).await?;
+    assert!(matches!(result, Err(Error::Cancelled { reason }) if reason == "caller stopped this turn"));
+    assert_eq!(session.run("second").await?.text, "again");
+    assert_eq!(runtime.usage().runs, 2);
+    assert_eq!(runtime.close(Duration::ZERO).await.active_at_close, 0);
+    Ok(())
+}

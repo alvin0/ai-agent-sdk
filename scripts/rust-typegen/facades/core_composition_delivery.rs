@@ -396,12 +396,32 @@ pub(in crate::facades) fn emit_composition_diagnostics_config(module: &mut Modul
 }
 
 pub(in crate::facades) fn emit_composition_diagnostics_ring(module: &mut Module) {
-    link(module,false,&[Val("bindDiagnostics")],"../../internal/rust-host/composition.ts");
-    link(module,false,&[Ty("ObservationEvent")],"../../observation/index.ts");
-    link(module,false,&[Val("serializedEventBytes")],"../../observation/privacy.ts");
-    link(module,false,&[Val("isPreparedEvent"),Val("reusablePreparedEventBytes")],"../delivery/event.ts");
-    link(module,false,&[Val("count"),Val("DeliveryDataError")],"../delivery/data.ts");
-    link(module,false,&[Val("DIAGNOSTIC_LIMITS")],"./config.ts");
+    link(
+        module,
+        false,
+        &[Val("bindDiagnostics")],
+        "../../internal/rust-host/composition.ts",
+    );
+    link(module, false, &[Ty("ObservationEvent")], "../../observation/index.ts");
+    link(
+        module,
+        false,
+        &[Val("serializedEventBytes")],
+        "../../observation/privacy.ts",
+    );
+    link(
+        module,
+        false,
+        &[Val("isPreparedEvent"), Val("reusablePreparedEventBytes")],
+        "../delivery/event.ts",
+    );
+    link(
+        module,
+        false,
+        &[Val("count"), Val("DeliveryDataError")],
+        "../delivery/data.ts",
+    );
+    link(module, false, &[Val("DIAGNOSTIC_LIMITS")], "./config.ts");
     declare_interface(
         module,
         true,
@@ -515,164 +535,7 @@ pub(in crate::facades) fn emit_composition_exporter_delivery_types(module: &mut 
 }
 
 pub(in crate::facades) fn emit_composition_exporter_lifecycle(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Val("compositionTask"), Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
-    link(module, false, &[Ty("RuntimeResources")], "../../platform/resources.ts");
-    link(
-        module,
-        false,
-        &[Val("AgentRuntimeConstructionError"), Ty("RuntimeComponentCloseReport")],
-        "../common/errors.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("atDeadline"), Val("BoundaryFailure")],
-        "../lifecycle/bounded.ts",
-    );
-    link(
-        module,
-        false,
-        &[Ty("RuntimeObservationExporterRegistration")],
-        "./types.ts",
-    );
-    declare_interface(
-        module,
-        false,
-        "ExportersHost",
-        &[],
-        vec![],
-        vec![],
-        vec![
-            crate::render::Member {
-                name: "ready",
-                ty: Type::Callback(
-                    vec![
-                        crate::render::Argument {
-                            name: "deadlineAt",
-                            ty: named("number"),
-                            rest: false,
-                            optional: false,
-                        },
-                        crate::render::Argument {
-                            name: "caller",
-                            ty: named("AbortSignal"),
-                            rest: false,
-                            optional: true,
-                        },
-                    ],
-                    Box::new(applied("Promise", vec![named("void")])),
-                ),
-                format: crate::render::MemberFormat::Method,
-                optional: false,
-                docs: &[],
-            },
-            crate::render::Member {
-                name: "close",
-                ty: Type::Callback(
-                    vec![crate::render::Argument {
-                        name: "deadlineAt",
-                        ty: named("number"),
-                        rest: false,
-                        optional: false,
-                    }],
-                    Box::new(applied(
-                        "Promise",
-                        vec![Type::Array(Box::new(named("RuntimeComponentCloseReport")), true)],
-                    )),
-                ),
-                format: crate::render::MemberFormat::Method,
-                optional: false,
-                docs: &[],
-            },
-        ],
-    );
-    hooks(
-        module,
-        "hooks",
-        &[
-            "compositionTask",
-            "AgentRuntimeConstructionError",
-            "atDeadline",
-            "BoundaryFailure",
-        ],
-    );
-    {
-        use core_composition_shapes::{Class, Initializer, Method, MethodCall};
-        Class {
-            name: "RuntimeExporters",
-            exported: true,
-            parent: None,
-            contract: None,
-            comments: &[],
-            fields: vec![],
-            signature: Signature::new(
-                vec![
-                    Parameter::required(
-                        "registrations",
-                        Type::Array(Box::new(named("RuntimeObservationExporterRegistration")), true),
-                    ),
-                    Parameter::required("resources", named("RuntimeResources")),
-                ],
-                named("void"),
-            ),
-            parameter_properties: &["registrations"],
-            load: None,
-            initializer: Initializer::Bind {
-                field: "host",
-                ty: named("ExportersHost"),
-                call: Call::Glue {
-                    loader: "requireCompositionRuntime",
-                    loaded: false,
-                    family: "compositionExporterLifecycle",
-                    operation: None,
-                    nested: false,
-                    hooks: Some(core_composition_shapes::Hooks::Reference("hooks")),
-                },
-            },
-            methods: vec![
-                Method {
-                    name: "ready",
-                    signature: Signature::new(
-                        vec![
-                            Parameter::required("deadlineAt", named("number")),
-                            Parameter::optional("caller", named("AbortSignal")),
-                        ],
-                        applied("Promise", vec![named("void")]),
-                    ),
-                    call: MethodCall::Forward {
-                        field: "host",
-                        method: "ready",
-                    },
-                    comments: &[],
-                    getter: false,
-                    returns: true,
-                },
-                Method {
-                    name: "close",
-                    signature: Signature::new(
-                        vec![Parameter::required("deadlineAt", named("number"))],
-                        applied(
-                            "Promise",
-                            vec![Type::Array(Box::new(named("RuntimeComponentCloseReport")), true)],
-                        ),
-                    ),
-                    call: MethodCall::Forward {
-                        field: "host",
-                        method: "close",
-                    },
-                    comments: &[],
-                    getter: false,
-                    returns: true,
-                },
-            ],
-        }
-        .emit(module);
-    }
+    link(module, true, &[Val("RuntimeExporters")], "./lifecycle-host.ts");
 }
 
 pub(in crate::facades) fn emit_composition_exporter_preflight(module: &mut Module) {
@@ -1034,20 +897,11 @@ pub(in crate::facades) fn emit_composition_observation_health(module: &mut Modul
 }
 
 pub(in crate::facades) fn emit_composition_observation_port(module: &mut Module) {
-    link(module, false, &[Val("bindLocalDiagnostics"), Val("connectLocalQueue")], "../../internal/rust-host/local-observation.ts");
-    link(module, false, &[Val("inactiveObservationPorts")], "../../internal/rust-host/inactive-observation.ts");
-    link(
-        module,
-        false,
-        &[Val("requireAgentRuntime")],
-        "../../internal/rust-host/agent-policy.ts",
-    );
+    link(module, false, &[Val("bindObservationPort")], "./port-host.ts");
     link(
         module,
         false,
         &[
-            Val("createCoreSpan"),
-            Val("snapshotObservationSpan"),
             Ty("CaptureReceipt"),
             Ty("DeliveryMode"),
             Ty("ObservationBoundary"),
@@ -1059,15 +913,10 @@ pub(in crate::facades) fn emit_composition_observation_port(module: &mut Module)
         ],
         "../../observation/index.ts",
     );
-    link(module, false, &[Val("timeoutValue")], "../../platform/config.ts");
     link(
         module,
         false,
-        &[
-            Val("DiagnosticRing"),
-            Ty("DiagnosticRingOptions"),
-            Ty("DiagnosticRingSnapshot"),
-        ],
+        &[Ty("DiagnosticRingOptions"), Ty("DiagnosticRingSnapshot")],
         "../diagnostics/ring.ts",
     );
     link(
@@ -1082,48 +931,16 @@ pub(in crate::facades) fn emit_composition_observation_port(module: &mut Module)
         &[Ty("RuntimeObservationExporterRegistration")],
         "../exporter/types.ts",
     );
-    link(
-        module,
-        false,
-        &[Val("DeliveryStaging"), Ty("StagingFailure")],
-        "../delivery/staging.ts",
-    );
+    link(module, false, &[Ty("StagingFailure")], "../delivery/staging.ts");
     link(
         module,
         false,
         &[Ty("RuntimeObservationResource")],
         "../delivery/resource.ts",
     );
-    link(
-        module,
-        false,
-        &[Val("DeliveryQueueScheduler"), Ty("QueueFlushReport")],
-        "../queue/scheduler.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("DeliveryQueueStore"), Ty("DeliveryQueueOptions")],
-        "../queue/store.ts",
-    );
-    link(
-        module,
-        false,
-        &[
-            Val("CLOSED_RUNTIME_LOGGER"),
-            Val("createCorrelatedRuntimeLogger"),
-            Val("createRuntimeLogger"),
-            Ty("RuntimeLoggerContext"),
-        ],
-        "../logging/logger.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("eventHasIntegrationEvidence")],
-        "../logging/integration.ts",
-    );
-    link(module, false, &[Val("LOG_LEVEL_RANK")], "../logging/config.ts");
+    link(module, false, &[Ty("QueueFlushReport")], "../queue/scheduler.ts");
+    link(module, false, &[Ty("DeliveryQueueOptions")], "../queue/store.ts");
+    link(module, false, &[Ty("RuntimeLoggerContext")], "../logging/logger.ts");
     link(
         module,
         false,
@@ -1136,13 +953,6 @@ pub(in crate::facades) fn emit_composition_observation_port(module: &mut Module)
         &[Ty("ContentRedactor"), Ty("ObservationProcessor")],
         "../../observation/telemetry-types.ts",
     );
-    link(
-        module,
-        false,
-        &[Val("sanitizeForDelivery"), Val("sanitizeObservationEvent")],
-        "../../observation/privacy.ts",
-    );
-    link(module, false, &[Val("RUNTIME_OBSERVATION_DEFAULTS")], "./config.ts");
     link(module, false, &[Ty("RuntimeObservationHealthSnapshot")], "./health.ts");
     declare_interface(
         module,
@@ -1518,33 +1328,7 @@ pub(in crate::facades) fn emit_composition_observation_port(module: &mut Module)
             ),
             parameter_properties: &[],
             load: None,
-            initializer: Initializer::Receiver(Call::Glue {
-                loader: "requireAgentRuntime",
-                loaded: false,
-                family: "compositionObservationPort",
-                operation: None,
-                nested: false,
-                hooks: Some(core_composition_shapes::Hooks::Inline(&[
-                    core_composition_shapes::HostHook::Link(Hook::Value("bindLocalDiagnostics")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("connectLocalQueue")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("inactiveObservationPorts")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("createCoreSpan")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("snapshotObservationSpan")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("timeoutValue")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("DiagnosticRing")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("DeliveryStaging")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("DeliveryQueueScheduler")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("DeliveryQueueStore")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("CLOSED_RUNTIME_LOGGER")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("createCorrelatedRuntimeLogger")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("createRuntimeLogger")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("eventHasIntegrationEvidence")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("LOG_LEVEL_RANK")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("sanitizeForDelivery")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("sanitizeObservationEvent")),
-                    core_composition_shapes::HostHook::Link(Hook::Value("RUNTIME_OBSERVATION_DEFAULTS")),
-                ])),
-            }),
+            initializer: Initializer::Receiver(Call::Forward("bindObservationPort")),
             methods: vec![],
         }
         .emit(module);
@@ -1845,13 +1629,42 @@ pub(in crate::facades) fn emit_composition_queue_store(module: &mut Module) {
     };
     use crate::render::RecordShape;
     use core_composition_shapes::{Class, Initializer, Method, MethodCall};
-    link(module,false,&[Val("bindStore")],"../../internal/rust-host/local-observation.ts");
+    link(
+        module,
+        false,
+        &[Val("bindStore")],
+        "../../internal/rust-host/local-observation.ts",
+    );
     link(module, false, &[Ty("ObservationEvent")], "../../observation/index.ts");
-    link(module, false, &[Ty("RuntimeObservationResource")], "../delivery/resource.ts");
-    link(module, false, &[Ty("RunTerminalRecord")], "../exporter/delivery-types.ts");
+    link(
+        module,
+        false,
+        &[Ty("RuntimeObservationResource")],
+        "../delivery/resource.ts",
+    );
+    link(
+        module,
+        false,
+        &[Ty("RunTerminalRecord")],
+        "../exporter/delivery-types.ts",
+    );
     link(module, false, &[Ty("DeliveryStaging")], "../delivery/staging.ts");
-    link(module,false,&[Ty("DeliveryQueueEntry"),Ty("DeliveryQueueSnapshot"),Ty("QueueAdmission")],"./types.ts");
-    link(module,false,&[Val("preparedTerminalBytes")],"../delivery/terminal.ts");
+    link(
+        module,
+        false,
+        &[
+            Ty("DeliveryQueueEntry"),
+            Ty("DeliveryQueueSnapshot"),
+            Ty("QueueAdmission"),
+        ],
+        "./types.ts",
+    );
+    link(
+        module,
+        false,
+        &[Val("preparedTerminalBytes")],
+        "../delivery/terminal.ts",
+    );
     module.item::<DeliveryQueueOptions>();
     module.item::<DeliveryQueueStoreHooks>();
     module.item::<DeliveryQueueStore>();
@@ -1873,7 +1686,7 @@ pub(in crate::facades) fn emit_composition_queue_store(module: &mut Module) {
             named("void"),
         ),
         load: None,
-        initializer: Initializer::Receiver(Call::Configure("bindStore","preparedTerminalBytes")),
+        initializer: Initializer::Receiver(Call::Configure("bindStore", "preparedTerminalBytes")),
         methods: vec![Method {
             name: "admitRunRecord",
             signature: Signature::new(
