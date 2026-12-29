@@ -1,0 +1,155 @@
+//! Store the current batch, started work and partial receipts across polls of the reader.
+use super::{Resources, cancellation::Signals, tools::Group};
+use crate::{
+    Cancel, Error, ModelStream, PreparedTool,
+    core::run_engine::{
+        Completion, Effect, EffectId, SlotId,
+        agent::{CallTiming, ModelPoll, Receipts},
+    },
+};
+use std::{collections::VecDeque, time::Duration};
+use tokio::time::Instant;
+
+#[derive(Default)]
+pub(super) struct Work {
+    effects: VecDeque<Effect>,
+    replies: Vec<Completion>,
+    waiting: Option<Pending>,
+    model: Option<ModelStream>,
+    timing: Option<CallTiming>,
+    tools: Group,
+    wait_ms: Option<f64>,
+    performed: bool,
+}
+
+pub(super) enum Pending {
+    Read(EffectId, f64, Option<Instant>),
+    Execute(EffectId, PreparedTool),
+    Started(EffectId),
+    Settle(EffectId, Vec<SlotId>),
+}
+
+impl Work {
+    pub(super) fn accept(&mut self, effects: Vec<Effect>, wait_ms: Option<f64>) {
+        self.performed = false;
+        self.wait_ms = wait_ms;
+        self.effects = effects.into();
+    }
+
+    pub(super) fn stopped(&mut self) -> (Option<CallTiming>, bool) {
+        (self.timing.take(), self.performed)
+    }
+
+    pub(super) async fn perform(&mut self, host: &Resources, signals: &Signals) -> Result<Receipts, Error> {
+        loop {
+            signals.check()?;
+            if self.waiting.is_some() {
+                let receipt = self.complete(host).await?;
+                self.replies.push(receipt);
+                self.waiting = None;
+            } else if let Some(effect) = self.effects.pop_front() {
+                self.performed = true;
+                self.dispatch(effect, host, signals.local.clone())?;
+            } else {
+                return self.receipts(host);
+            }
+        }
+    }
+
+    async fn complete(&mut self, host: &Resources) -> Result<Completion, Error> {
+        Ok(
+            match self
+                .waiting
+                .as_mut()
+                .ok_or_else(|| Error::host("no pending operation"))?
+            {
+                Pending::Read(id, opened, deadline) => {
+                    let read = (*id, *opened, *deadline);
+                    self.read(read, host).await?
+                }
+                Pending::Execute(id, tool) => Completion::executed(*id, tool.body.as_mut().await),
+                Pending::Started(id) => self.tools.started(*id).await,
+                Pending::Settle(id, slots) => self.tools.settle(*id, slots).await?,
+            },
+        )
+    }
+
+    fn receipts(&mut self, host: &Resources) -> Result<Receipts, Error> {
+        if self.replies.is_empty() {
+            return Err(Error::host("engine requested no work before completion"));
+        }
+        let model = if self.model.is_none() { self.timing.take() } else { None };
+        Ok(Receipts {
+            replies: std::mem::take(&mut self.replies),
+            model,
+            at: host.clock.now(),
+        })
+    }
+
+    fn dispatch(&mut self, effect: Effect, host: &Resources, cancel: Cancel) -> Result<(), Error> {
+        match effect {
+            Effect::Model { id, stage, messages } => {
+                let request = host.requests.request(stage, messages, cancel);
+                self.timing = Some(CallTiming {
+                    id: host.identity::<16>()?,
+                    span_id: host.identity::<8>()?,
+                    started: host.clock.now(),
+                    first_output_ms: None,
+                });
+                self.start_read(id, host)?;
+                self.model = Some(host.model.stream(request));
+            }
+            Effect::Pull { id } => self.start_read(id, host)?,
+            Effect::CloseModel { id, .. } => {
+                self.model = None;
+                self.replies.push(Completion::closed(id));
+            }
+            effect => self.waiting = self.tools.dispatch(host, effect, (cancel, &mut self.replies))?,
+        }
+        Ok(())
+    }
+
+    fn start_read(&mut self, id: EffectId, host: &Resources) -> Result<(), Error> {
+        let deadline = self
+            .wait_ms
+            .map(|ms| {
+                Duration::try_from_secs_f64(ms / 1000.0)
+                    .map(|delay| Instant::now() + delay)
+                    .map_err(|_| Error::host("invalid model wait"))
+            })
+            .transpose()?;
+        self.waiting = Some(Pending::Read(id, host.clock.now().elapsed_ms, deadline));
+        Ok(())
+    }
+
+    async fn read(
+        &mut self,
+        (id, opened, deadline): (EffectId, f64, Option<Instant>),
+        host: &Resources,
+    ) -> Result<Completion, Error> {
+        let model = self.model.as_mut().ok_or_else(|| Error::host("missing model stream"))?;
+        let timing = self
+            .timing
+            .as_mut()
+            .ok_or_else(|| Error::host("missing model timing"))?;
+        let poll = match deadline {
+            Some(at) if at <= Instant::now() => ModelPoll::Timer,
+            Some(at) => match tokio::time::timeout_at(at, model.next()).await {
+                Ok(item) => ModelPoll::Item(item),
+                Err(_) => ModelPoll::Timer,
+            },
+            None => ModelPoll::Item(model.next().await),
+        };
+        let now = host.clock.now().elapsed_ms;
+        match &poll {
+            ModelPoll::Item(Some(Ok(chunk))) => timing.observe(chunk, now),
+            ModelPoll::Item(_) => self.model = None,
+            ModelPoll::Timer => (),
+        }
+        let elapsed = (opened, now);
+        match poll {
+            ModelPoll::Item(item) if deadline.is_none() => Completion::model_read(id, item),
+            other => Completion::timed_read(id, other, timing.started.elapsed_ms, elapsed),
+        }
+    }
+}

@@ -104,7 +104,6 @@ struct Active {
     observation: Option<Box<observe::Run>>,
     pending_usage: Option<Box<usage_policy::Pending>>,
     usage_errors: Vec<serde_json::Value>,
-    token_budget: Option<super::token_budget::TokenBudget>,
     runtime_memory: runtime_memory_port::Run,
 }
 
@@ -274,6 +273,10 @@ impl JsonSession {
         }
         run.history
             .begin_projection(input.retain_messages && !input.encoded_history);
+        run.budget.tokens = self.config.max_total_tokens.map(|maximum| {
+            super::token_budget::TokenBudget::new(maximum, surface.missing_usage())
+                .with_reserve(self.config.final_report_reserve_tokens)
+        });
         let committed_messages = run.history.len();
         self.active = Some(Box::new(Active {
             run,
@@ -302,10 +305,6 @@ impl JsonSession {
             pending_usage: None,
             runtime_memory,
             usage_errors: Vec::new(),
-            token_budget: self.config.max_total_tokens.map(|maximum| {
-                super::token_budget::TokenBudget::new(maximum, surface.missing_usage())
-                    .with_reserve(self.config.final_report_reserve_tokens)
-            }),
         }));
         Ok((step, input.stamp))
     }

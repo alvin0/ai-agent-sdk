@@ -1,21 +1,15 @@
 //! A consumer of the public crate, independent of SDK implementation and bindings.
-use ai_agent_sdk::{Agent, AgentBuilder, Chunk, Error, Event, Finish, FunctionTool, ModelRequest, Role, tool};
+mod common;
+use ai_agent_sdk::{Agent, Chunk, Error, Event, Finish, FunctionTool, ModelRequest, Role, tool};
+use common::{QUESTION, Test, answer, helper, request_view};
 use futures_util::{StreamExt, stream};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    error,
     sync::Arc,
     sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
 };
-
-type Test = Result<(), Box<dyn error::Error>>;
-const QUESTION: &str = "Weather in Hue?";
-
-fn helper() -> AgentBuilder {
-    Agent::builder("helper").model("mock", "m-1").instructions("Be short.")
-}
 
 #[test]
 fn create_and_validate() -> Test {
@@ -25,16 +19,6 @@ fn create_and_validate() -> Test {
     assert!(matches!(agent.session().open(), Err(Error::Config { .. })));
     let _session = agent.session().model_provider("mock", |_| stream::empty()).open()?;
     Ok(())
-}
-
-fn answer() -> Vec<Chunk> {
-    vec![
-        Chunk::text_start(0),
-        Chunk::delta(0, "21 C"),
-        Chunk::text_end(0, "21 C"),
-        Chunk::usage(5, 2),
-        Chunk::Finish(Finish::Stop),
-    ]
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -99,14 +83,6 @@ fn weather(executions: Arc<AtomicUsize>) -> FunctionTool {
             }
             Ok(json!({"city":args.city, "degrees":21}))
         }
-    })
-}
-
-fn request_view(request: ModelRequest) -> Value {
-    let messages: Vec<_> = request.messages.iter().map(|m| json!([m.role, m.content])).collect();
-    json!({
-        "provider":request.provider, "model":request.model, "system":request.system,
-        "messages":messages, "tools":request.tools, "choice":request.tool_choice
     })
 }
 

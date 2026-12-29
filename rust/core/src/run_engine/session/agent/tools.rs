@@ -10,6 +10,7 @@ use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 
 /// Identity and cancellation supplied to a tool invocation.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ToolContext {
     /// Model-supplied call ID.
     pub call_id: String,
@@ -40,6 +41,8 @@ impl PreparedTool {
 }
 
 /// An application tool. The schema is captured when building the agent.
+/// Bodies are polled on the task driving the run. Use Tokio's spawn_blocking for blocking work.
+/// Work spawned by the tool can outlive cancellation and needs its own shutdown mechanism.
 pub trait Tool: Send + Sync {
     /// Return a stable description for the model.
     fn schema(&self) -> ToolSchema;
@@ -55,7 +58,7 @@ pub struct FunctionTool {
 }
 
 /// Adapt a typed function to the tool port. Serde checks its arguments before execution.
-pub fn tool<A, F, Fut>(
+pub fn tool<A, F, Fut, R>(
     name: impl Into<String>,
     description: impl Into<String>,
     parameters: Value,
@@ -64,7 +67,8 @@ pub fn tool<A, F, Fut>(
 where
     A: DeserializeOwned + Send + 'static,
     F: Fn(A, ToolContext) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = Result<Value, Error>> + Send + 'static,
+    Fut: Future<Output = Result<R, Error>> + Send + 'static,
+    R: serde::Serialize,
 {
     let call = Arc::new(call);
     FunctionTool {
@@ -81,7 +85,10 @@ where
                 message: format!("invalid arguments: {e}"),
             })?;
             let callback = call.clone();
-            Ok(PreparedTool::new(mode, async move { callback(args, context).await }))
+            Ok(PreparedTool::new(mode, async move {
+                let result = callback(args, context).await?;
+                serde_json::to_value(result).map_err(|error| Error::tool(error.to_string()))
+            }))
         }),
     }
 }

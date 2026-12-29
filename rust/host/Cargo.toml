@@ -35,5 +35,9 @@ libc = { version = "=0.2.191", default-features = false }
 serde = { version = "=1.0.230", default-features = false, features = ["derive"] }
 tokio = { version = "=1.54.1", default-features = false, features = ["io-util", "macros", "net", "sync"] }
 
+[[test]]
+name = "sandbox_node_doctor_parity"
+required-features = ["companion-sandbox"]
+
 [lints]
 workspace = true

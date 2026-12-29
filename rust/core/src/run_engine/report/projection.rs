@@ -17,8 +17,10 @@ pub(super) fn budget(calls: &[ModelRecord]) -> Option<f64> {
 }
 
 pub(in crate::run_engine) fn call_budget(call: &ModelRecord) -> Option<f64> {
-    let reported = &call.reported;
-    let estimated = call.estimated.as_ref().filter(|_| !call.authoritative);
+    usage_budget(&call.reported, call.estimated.as_ref().filter(|_| !call.authoritative))
+}
+
+pub(in crate::run_engine) fn usage_budget(reported: &UsageCounters, estimated: Option<&UsageCounters>) -> Option<f64> {
     let parts = [
         (
             &reported.input_tokens,

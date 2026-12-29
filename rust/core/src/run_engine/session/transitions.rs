@@ -139,7 +139,7 @@ impl JsonSession {
             return Ok((finished(active, crate::run_engine::Reason::EventBufferOverflow), stamp));
         }
         if provider_sequence.is_some()
-            || active.token_budget.is_some()
+            || active.run.budget.tokens.is_some()
             || active.run.work_clock.is_some()
             || model_report.is_some()
         {

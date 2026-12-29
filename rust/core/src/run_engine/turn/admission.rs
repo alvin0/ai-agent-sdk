@@ -17,6 +17,17 @@ pub(in crate::run_engine) struct Limits {
 }
 
 impl Limits {
+    pub(in crate::run_engine) fn timed(
+        total: Option<std::time::Duration>,
+        idle: Option<std::time::Duration>,
+    ) -> Option<Self> {
+        let deadlines = super::model_timers::Limits::from_durations(total, idle)?;
+        Some(Self {
+            deadlines: Some(deadlines),
+            ..Self::default()
+        })
+    }
+
     pub(in crate::run_engine) fn valid(self) -> bool {
         self.deadlines.is_none_or(super::model_timers::Limits::valid)
             && [self.max_model_response_bytes, self.max_model_stream_events]

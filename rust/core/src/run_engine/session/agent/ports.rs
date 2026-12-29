@@ -100,6 +100,7 @@ pub enum OutputFormat {
 }
 
 /// Complete model input. The engine shares immutable messages and tool schemas.
+#[non_exhaustive]
 pub struct ModelRequest {
     /// Provider route.
     pub provider: String,
@@ -135,6 +136,11 @@ impl RequestTemplate {
             definition,
             system: system.into(),
         })
+    }
+
+    /// Hard deadline requested by the application for the entire invocation.
+    pub fn timeout(&self) -> Option<std::time::Duration> {
+        self.definition.limits.timeout
     }
 
     /// Project a model effect to the current stage.

@@ -2,7 +2,7 @@
 # Compile a separate Cargo workspace without a JavaScript toolchain on PATH.
 set -euo pipefail
 cd "$(dirname "$0")/../rust/consumer"
-export CARGO_BUILD_JOBS=4 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} CARGO_PROFILE_DEV_DEBUG=0
 bin=$(mktemp -d)
 trap 'rm -f "$bin"/{cargo,rustc,rustdoc,cc,ar,as,ld,ranlib}; rmdir "$bin"' EXIT
 for tool in cargo rustc rustdoc; do

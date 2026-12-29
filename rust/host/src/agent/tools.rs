@@ -1,5 +1,5 @@
 //! Poll only the bodies the scheduler has launched. Dropping the group drops every body.
-use super::Resources;
+use super::{Resources, work::Pending};
 use crate::{
     Cancel, Error, PreparedTool,
     core::run_engine::{Completion, Effect, EffectId, SlotId, ToolCall, ToolSettlement},
@@ -14,23 +14,25 @@ pub(super) struct Group {
 }
 
 struct Body {
-    work: PreparedTool,
+    work: Option<PreparedTool>,
     timer: Option<std::pin::Pin<Box<Sleep>>>,
     ready: Option<ToolSettlement>,
 }
 
 impl Body {
     fn poll(&mut self, slot: SlotId, cx: &mut std::task::Context<'_>) {
-        if self.ready.is_some() {
+        let Some(work) = self.work.as_mut() else {
             return;
-        }
+        };
         let result = if self.timer.as_mut().is_some_and(|t| t.as_mut().poll(cx).is_ready()) {
             None
-        } else if let Poll::Ready(value) = self.work.body.as_mut().poll(cx) {
+        } else if let Poll::Ready(value) = work.body.as_mut().poll(cx) {
             Some(value)
         } else {
             return;
         };
+        self.work = None;
+        self.timer = None;
         self.ready = Some(ToolSettlement::settled(slot, result));
     }
 }
@@ -46,21 +48,21 @@ impl Resources {
 }
 
 impl Group {
-    pub(super) async fn perform(
+    pub(super) fn dispatch(
         &mut self,
         host: &Resources,
         effect: Effect,
-        cancel: Cancel,
-    ) -> Result<Completion, Error> {
+        (cancel, replies): (Cancel, &mut Vec<Completion>),
+    ) -> Result<Option<Pending>, Error> {
         match effect {
             Effect::ExecuteTool {
                 id, call, step, turn, ..
             } => {
-                let result = match host.prepare(call, (turn, step), cancel) {
-                    Ok(tool) => tool.body.await,
-                    Err(error) => Err(error),
-                };
-                Ok(Completion::executed(id, result))
+                match host.prepare(call, (turn, step), cancel) {
+                    Ok(tool) => return Ok(Some(Pending::Execute(id, tool))),
+                    Err(error) => replies.push(Completion::executed(id, Err(error))),
+                }
+                Ok(None)
             }
             Effect::PrepareTool {
                 id,
@@ -75,7 +77,8 @@ impl Group {
                     self.prepared.insert(slot, tool);
                     mode
                 });
-                Ok(Completion::prepared(id, slot, mode))
+                replies.push(Completion::prepared(id, slot, mode));
+                Ok(None)
             }
             Effect::StartTool {
                 id,
@@ -85,12 +88,12 @@ impl Group {
                 ..
             } => {
                 self.launch(slot, deadline.map(|time| time.duration()))?;
-                match settle {
-                    Some(slots) => self.settle(id, slots).await,
-                    None => Ok(Completion::ToolStarted { id }),
-                }
+                Ok(Some(match settle {
+                    Some(slots) => Pending::Settle(id, slots),
+                    None => Pending::Started(id),
+                }))
             }
-            Effect::SettleTools { id, slots, .. } => self.settle(id, slots).await,
+            Effect::SettleTools { id, slots, .. } => Ok(Some(Pending::Settle(id, slots))),
             _ => Err(Error::host("unsupported session effect")),
         }
     }
@@ -104,7 +107,7 @@ impl Group {
         self.running.insert(
             slot,
             Body {
-                work,
+                work: Some(work),
                 timer,
                 ready: None,
             },
@@ -112,7 +115,17 @@ impl Group {
         Ok(())
     }
 
-    async fn settle(&mut self, id: EffectId, slots: Vec<SlotId>) -> Result<Completion, Error> {
+    pub(super) async fn started(&mut self, id: EffectId) -> Completion {
+        poll_fn(|cx| {
+            for (&slot, body) in &mut self.running {
+                body.poll(slot, cx);
+            }
+            Poll::Ready(Completion::ToolStarted { id })
+        })
+        .await
+    }
+
+    pub(super) async fn settle(&mut self, id: EffectId, slots: &[SlotId]) -> Result<Completion, Error> {
         if slots.iter().any(|slot| !self.running.contains_key(slot)) {
             return Err(Error::host("unknown settlement slot"));
         }
@@ -131,8 +144,8 @@ impl Group {
         })
         .await;
         let results = slots
-            .into_iter()
-            .filter_map(|slot| self.running.remove(&slot)?.ready)
+            .iter()
+            .filter_map(|slot| self.running.remove(slot)?.ready)
             .collect();
         Ok(Completion::ToolsSettled { id, results })
     }

@@ -61,7 +61,12 @@ impl Limits {
         if counts.contains(&Some(0)) || times.into_iter().flatten().any(|d| d.is_zero()) {
             return Err(Error::config("limits must be positive"));
         }
-        Ok(())
+        self.model_limits().map(drop)
+    }
+
+    fn model_limits(self) -> Result<crate::run_engine::turn::ModelLimits, Error> {
+        crate::run_engine::turn::ModelLimits::timed(self.model_timeout, self.model_idle)
+            .ok_or_else(|| Error::config("model deadline outside the supported range"))
     }
 }
 
@@ -113,6 +118,7 @@ impl Definition {
         let config = SessionConfig {
             provider: self.provider.clone(),
             model: self.model.clone(),
+            model_limits: self.limits.model_limits()?,
             max_parallel: self.limits.parallel.map_or(DEFAULT_PARALLEL, u64::from),
             max_turns: self.limits.steps.map(u64::from),
             max_tool_calls: self.limits.tool_calls.map(f64::from),

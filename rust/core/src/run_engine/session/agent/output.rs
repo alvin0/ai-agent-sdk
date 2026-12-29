@@ -11,6 +11,7 @@ use std::sync::Arc;
 /// Token counts reported by the provider. See Report::authoritative for coverage.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Usage {
     /// Prompt tokens.
     pub input_tokens: u64,
@@ -18,6 +19,17 @@ pub struct Usage {
     pub output_tokens: u64,
     /// Total tokens charged.
     pub total_tokens: u64,
+}
+
+impl Usage {
+    /// Count a provider's prompt and completion tokens.
+    pub const fn new(input_tokens: u64, output_tokens: u64) -> Self {
+        Self {
+            input_tokens,
+            output_tokens,
+            total_tokens: input_tokens.saturating_add(output_tokens),
+        }
+    }
 }
 
 impl From<&UsageCounters> for Usage {
@@ -99,6 +111,7 @@ impl EndReason {
 
 /// The engine's terminal accounting summary.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Report {
     /// Unique ID of this run.
     pub run_id: String,
@@ -120,6 +133,7 @@ pub struct Report {
 
 /// Answer and the committed messages of this invocation.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Response {
     /// Text projected by the engine.
     pub text: String,

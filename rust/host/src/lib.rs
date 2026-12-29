@@ -1,5 +1,4 @@
 //! Native Tokio host for the portable agent SDK.
-
 //!
 //! ```
 //! use ai_agent_sdk::{Agent, Chunk, Error, Finish, ModelRequest, model_stream};

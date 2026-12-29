@@ -59,6 +59,11 @@ impl Error {
         }
     }
 
+    /// The caller's wall-clock deadline elapsed while a run was active.
+    pub fn deadline() -> Self {
+        Self::limit("RUN_TIMEOUT", "the run exceeded its deadline")
+    }
+
     /// An exceeded hard limit.
     pub fn limit(code: impl Into<String>, message: impl Into<String>) -> Self {
         Self::Limit {

@@ -1,7 +1,9 @@
 //! Builders capture resources. The core validates definitions and selects all work.
+mod cancellation;
 mod clock;
 mod run;
 mod tools;
+mod work;
 
 use crate::core::run_engine::agent::{self, Definition, RequestTemplate};
 use crate::{Clock, Error, Limits, Message, Model, Random, Report, Tool};

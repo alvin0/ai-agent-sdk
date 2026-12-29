@@ -1,9 +1,9 @@
 // The independent Rust consumer checks the same stable observations against this file.
 import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
-import { defineAgent, ModelRegistry, type GenerateOptions } from "@alvin0/ai-agent-sdk-core"
+import { defineAgent, ModelRegistry, type GenerateOptions, type StreamChunk } from "@alvin0/ai-agent-sdk-core"
 import { defineTool } from "@alvin0/ai-agent-sdk-core/agent"
-import { Script, answer, batch, call, sleep } from "./upgrade-fixture"
+import { Script, answer, batch, call, fail, sleep } from "./upgrade-fixture"
 
 const fixturePath = process.env.RUST_AGENT_FIXTURE ?? "rust/consumer/tests/parity.json"
 const expected: Record<string, unknown> = JSON.parse(readFileSync(fixturePath, "utf8"))
@@ -66,6 +66,93 @@ it.each([
       events, requests: model.requests.map(requestView), executions, text, reason: outcome.reason.kind,
       steps: outcome.steps, toolCalls: outcome.toolCalls, usage: outcome.usage, modelCalls: report.modelCalls.length,
     }).toEqual(expected[name])
+  } finally {
+    await session.close()
+  }
+})
+
+const batches: Record<string, string[]> = {
+  parallel: ["abcXd"], many: ["ab", "cd"], step: ["a"], calls: ["ab"], tokens: ["a"],
+  tool: ["a"], timeout: ["a"],
+}
+const scenarios = [...Object.keys(batches), "before", "text", "failed", "model-time"]
+
+function plannedModel(name: string) {
+  const first = (batches[name] ?? []).map(ids => batch(...[...ids].map(id => call(id, id === "X" ? "x" : "t"))))
+  if (name === "failed") first.push(fail())
+  return new class extends Script {
+    override async *stream(request: GenerateOptions): AsyncGenerator<StreamChunk> {
+      const initial = !this.requests.length
+      for await (const chunk of super.stream(request)) {
+        if (name === "model-time" && initial) await sleep(60)
+        yield chunk
+        if (name === "text" && initial && chunk.type === "text-delta") await sleep(40)
+      }
+    }
+  }([...first, answer("21 C"), answer("21 C")])
+}
+
+function plannedTools(name: string, executions: string[], controller: AbortController) {
+  const make = (t: string) => defineTool({
+    name: t, description: t, parameters: { type: "object" },
+    isConcurrencySafe: () => t === "t",
+    ...name === "timeout" ? { timeoutMs: 15 } : {},
+    async execute(_, ctx) {
+      executions.push(ctx.callId)
+      if (name === "tool") controller.abort("stop")
+      if (name === "timeout" || name === "tool") await sleep(55)
+      if (name === "parallel") await sleep(ctx.callId === "a" ? 20 : 3)
+      return ctx.callId
+    },
+  })
+  return batches[name] ? [make("t"), ...name === "parallel" ? [make("x")] : []] : []
+}
+
+it.each(scenarios)("shares requests, events, outcome, history and accounting for %s", async name => {
+  const events: string[] = []
+  const executions: string[] = []
+  const controller = new AbortController()
+  const model = plannedModel(name)
+  const agent = defineAgent({
+    ...definition, tools: plannedTools(name, executions, controller),
+    ...name === "step" ? { maxTurns: 1 } : {}, ...name === "calls" ? { maxToolCalls: 1 } : {},
+  })
+  const session = agent.createSession({
+    registry: registryFor(model),
+    runtimeLimits: {
+      maxParallelToolCalls: 2,
+      ...name === "tokens" ? { maxTotalTokens: 7 } : {},
+      ...name === "model-time" ? { modelTimeoutMs: 15 } : {},
+    },
+  })
+  if (name === "before") controller.abort("stop")
+  const invoke = async () => {
+    try {
+      const { text, outcome, report } = await session.run(question, {
+        signal: controller.signal,
+        onEvent(e) {
+          events.push(e.type)
+          if (name === "text" && e.type === "text-delta") controller.abort("stop")
+        },
+      })
+      const modelCalls = report.modelCalls.length
+      if (outcome.reason.kind === "error") {
+        const { code: error, message } = outcome.reason.failure
+        return { error, message, modelCalls, total: report.usage.reported.totalTokens ?? 0 }
+      }
+      return { text, reason: outcome.reason, steps: outcome.steps, toolCalls: outcome.toolCalls,
+        usage: outcome.usage, modelCalls }
+    } catch (cause) {
+      if (!controller.signal.aborted) throw cause
+      const { code: error, report } = cause as Error & { code: string, report: Awaited<ReturnType<typeof session.run>>["report"] }
+      expect(error).toBe("AGENT_RUN_FAILED")
+      return { error: "cancelled", modelCalls: report.modelCalls.length, total: report.usage.reported.totalTokens ?? 0 }
+    }
+  }
+  try {
+    const result = await invoke()
+    if ("error" in result || name === "step") await session.run("Again")
+    expect({ events, requests: model.requests.map(requestView), executions, ...result }).toEqual(expected[name])
   } finally {
     await session.close()
   }

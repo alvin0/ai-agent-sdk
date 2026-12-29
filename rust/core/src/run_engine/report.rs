@@ -7,8 +7,8 @@ pub(super) mod transport;
 pub(super) use delivery::{Delivery, DeliveryBoundary, DeliveryMode};
 pub(super) use ledger::{Caps, Failure, Ledger, ToolCap};
 pub(super) use operations::{Opened, OperationCounts, OperationTally, Tallies};
-pub(in crate::run_engine) use projection::call_budget;
 use projection::{budget, estimated_totals};
+pub(in crate::run_engine) use projection::{call_budget, usage_budget};
 
 use super::usage::UsageEvidence;
 use crate::model::UsageCounters;

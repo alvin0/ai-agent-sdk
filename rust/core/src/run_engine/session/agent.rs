@@ -19,7 +19,7 @@ use crate::{
 use std::sync::Arc;
 
 pub use crate::run_engine::step_budget::Budget;
-pub use chunk::{Chunk, Finish};
+pub use chunk::{Chunk, Finish, ModelPoll};
 pub(in crate::run_engine) use definition::DEFAULT_PARALLEL;
 pub use definition::{Definition, Limits, ToolSchema};
 pub use error::Error;
@@ -88,11 +88,10 @@ pub struct Receipts {
 }
 
 impl CallTiming {
-    /// Capture the first provider output using the supplied host clock.
-    pub fn observe(&mut self, chunk: &Chunk, clock: &dyn Clock) {
+    /// Capture the first provider output at the supplied monotonic time.
+    pub fn observe(&mut self, chunk: &Chunk, now: f64) {
         if self.first_output_ms.is_none() && crate::runtime::policy::call_output(chunk.kind()) {
             let start = self.started.elapsed_ms;
-            let now = clock.now().elapsed_ms;
             self.first_output_ms = Some(crate::runtime::policy::call_first_output_ms(start, now, now - start));
         }
     }
@@ -133,6 +132,18 @@ pub struct Packet {
     pub end: Option<End>,
 }
 
+impl Packet {
+    fn cancelled(&mut self, reason: String) {
+        if let Some(End {
+            result: Err(Error::Cancelled { reason: cause }),
+            ..
+        }) = &mut self.end
+        {
+            *cause = reason;
+        }
+    }
+}
+
 /// A single-owner state machine. History survives runs and interruptions.
 pub struct Session {
     state: JsonSession,
@@ -160,6 +171,11 @@ impl Session {
 
     /// Begin a run after the preceding one has settled.
     pub fn start(&mut self, input: RunInput) -> Result<Packet, Error> {
+        self.start_with_signal(input, None)
+    }
+
+    /// Preserve a cancellation that happened before dispatch.
+    pub fn start_with_signal(&mut self, input: RunInput, reason: Option<&str>) -> Result<Packet, Error> {
         self.state.check_admission()?;
         self.boundary = self.state.history.len();
         let queue = input.stream.then(RunEvents::typed);
@@ -170,14 +186,27 @@ impl Session {
             stamp: input.started.into(),
             input: Some(Input::Text(input.text)),
             trace_details: TraceDetails::typed(),
+            aborted: reason.map(|_| super::commands::CutOff { code: None }),
             ..Start::default()
         };
-        let packet = self.state.start_run(command, queue, publication::owned)?;
+        let mut packet = self.state.start_run(command, queue, publication::owned)?;
+        if let Some(reason) = reason {
+            packet.cancelled(reason.to_owned());
+        }
         Ok(self.attach_history(packet))
     }
 
     /// Advance with exactly the receipts requested by the previous packet.
     pub fn resume(&mut self, receipts: Receipts) -> Result<Packet, Error> {
+        if let Some(call) = &receipts.model
+            && let Some(budget) = self
+                .state
+                .active
+                .as_mut()
+                .and_then(|active| active.run.budget.tokens.as_mut())
+        {
+            budget.begin_charge(&call.id);
+        }
         let packet = self
             .state
             .advance(receipts.into(), false, |packet, _| publication::owned(packet))?;
@@ -191,22 +220,26 @@ impl Session {
 
     /// Include timing when the host has already dispatched a model call.
     pub fn interrupt(&mut self, now: Moment, reason: String, model: Option<CallTiming>) -> Result<Packet, Error> {
+        self.stop(now, reason, (model, true))
+    }
+
+    /// Interrupt with the dispatch state of the outstanding host work.
+    pub fn stop(
+        &mut self,
+        now: Moment,
+        reason: String,
+        (model, performed): (Option<CallTiming>, bool),
+    ) -> Result<Packet, Error> {
         let stamp: Stamp = now.into();
         let input = AbortStep {
             model_timing: model.map(|call| call.end(stamp.clone())),
             stamp,
             message: Some(reason.clone()),
-            performed: true,
+            performed,
             ..AbortStep::default()
         };
         let mut packet = self.state.interrupt(input, publication::owned)?;
-        if let Some(End {
-            result: Err(Error::Cancelled { reason: cause }),
-            ..
-        }) = &mut packet.end
-        {
-            *cause = reason;
-        }
+        packet.cancelled(reason);
         Ok(self.attach_history(packet))
     }
 

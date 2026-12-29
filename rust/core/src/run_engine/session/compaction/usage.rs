@@ -111,7 +111,7 @@ impl JsonSession {
         if let Some(active) = &mut self.active
             && let Some(report) = &report
             && !matches!(report.coverage, Coverage::Complete | Coverage::NotApplicable)
-            && let Some(budget) = &mut active.token_budget
+            && let Some(budget) = &mut active.run.budget.tokens
         {
             active.run.token_stop = budget.record_summary(report);
         }

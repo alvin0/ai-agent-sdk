@@ -117,6 +117,7 @@ impl AgentRun {
 
     fn assemble_model(&mut self, step: &mut Step, mut round: Round) -> Result<(), Fault> {
         let evidence = round.record_usage_evidence(&mut self.usage);
+        self.charge_stream(&evidence);
         let complete = round.admission.failure().is_none()
             && round
                 .finish

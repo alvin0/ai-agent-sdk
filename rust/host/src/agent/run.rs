@@ -1,11 +1,8 @@
 //! Pull-based execution. All in-flight futures belong to the invocation.
-use super::{Resources, agent, tools::Group};
+use super::{Resources, agent, cancellation::Signals, work::Work};
 use crate::{
-    Cancel, Error, Event, ModelStream, Response,
-    core::run_engine::{
-        Completion, Effect, EffectId,
-        agent::{CallTiming, Packet, Receipts, RunInput},
-    },
+    Cancel, Error, Event, Response,
+    core::run_engine::agent::{Packet, RunInput},
 };
 use std::collections::VecDeque;
 
@@ -21,6 +18,11 @@ impl Session {
         Run::new(self, input.into(), false).finish().await
     }
 
+    /// Run to completion or until the supplied signal is cancelled.
+    pub async fn run_with_cancel(&mut self, input: impl Into<String>, cancel: Cancel) -> Result<Response, Error> {
+        Run::new(self, input.into(), false).with_cancel(cancel).finish().await
+    }
+
     /// Start a lazy event reader. Dropping it interrupts the run.
     pub fn stream(&mut self, input: impl Into<String>) -> Run<'_> {
         Run::new(self, input.into(), true)
@@ -33,19 +35,11 @@ pub struct Run<'s> {
     input: Option<String>,
     streaming: bool,
     active: bool,
-    cancel: Cancel,
-    effects: Vec<Effect>,
+    signals: Signals,
     events: VecDeque<Event>,
     result: Option<Result<Response, Error>>,
     delivered: bool,
     work: Work,
-}
-
-#[derive(Default)]
-struct Work {
-    model: Option<ModelStream>,
-    timing: Option<CallTiming>,
-    tools: Group,
 }
 
 impl<'s> Run<'s> {
@@ -55,8 +49,7 @@ impl<'s> Run<'s> {
             input: Some(input),
             streaming,
             active: false,
-            cancel: Cancel::new(),
-            effects: Vec::new(),
+            signals: Signals::default(),
             events: VecDeque::new(),
             result: None,
             delivered: false,
@@ -66,11 +59,12 @@ impl<'s> Run<'s> {
 
     /// Attach a cancellation signal before polling the invocation.
     pub fn with_cancel(mut self, cancel: Cancel) -> Self {
-        self.cancel = cancel;
+        self.signals.parent = Some(cancel);
         self
     }
 
     /// Return one public event. An error is delivered once and retained for finish.
+    /// This operation is cancel-safe in tokio::select!. A later call resumes pending work.
     pub async fn next(&mut self) -> Option<Result<Event, Error>> {
         loop {
             if let Some(event) = self.events.pop_front() {
@@ -85,7 +79,7 @@ impl<'s> Run<'s> {
             }
             match self.advance().await {
                 Ok(packet) => {
-                    self.effects = packet.effects;
+                    self.work.accept(packet.effects, packet.model_wait_ms);
                     self.events = packet.events.into();
                     self.result = packet.end.map(|end| end.result);
                     self.active = self.result.is_none();
@@ -117,13 +111,13 @@ impl<'s> Run<'s> {
                 started: host.clock.now(),
                 stream: self.streaming,
             };
-            return self.session.state.start(input);
+            self.signals.start(host.requests.timeout())?;
+            return self.session.state.start_with_signal(input, self.signals.reason());
         }
-        let effects = std::mem::take(&mut self.effects);
         let receipts = tokio::select! {
             biased;
-            reason = self.cancel.cancelled() => return Err(Error::Cancelled { reason: reason.into() }),
-            batch = self.work.perform(effects, host, self.cancel.clone()) => batch?,
+            error = self.signals.interrupted() => return Err(error),
+            batch = self.work.perform(host, &self.signals) => batch?,
         };
         self.session.state.resume(receipts)
     }
@@ -132,9 +126,9 @@ impl<'s> Run<'s> {
         if !std::mem::take(&mut self.active) {
             return;
         }
-        self.cancel.cancel(reason.clone());
+        self.signals.local.cancel(reason.clone());
         let now = self.session.resources.clock.now();
-        if let Ok(packet) = self.session.state.interrupt(now, reason, self.work.timing.take()) {
+        if let Ok(packet) = self.session.state.stop(now, reason, self.work.stopped()) {
             self.events.extend(packet.events);
         }
         self.work = Work::default();
@@ -146,56 +140,5 @@ impl Drop for Run<'_> {
         if self.active {
             self.interrupt("run dropped".into());
         }
-    }
-}
-
-impl Work {
-    async fn perform(&mut self, effects: Vec<Effect>, host: &Resources, cancel: Cancel) -> Result<Receipts, Error> {
-        if effects.is_empty() {
-            return Err(Error::host("engine requested no work before completion"));
-        }
-        let mut replies = Vec::with_capacity(effects.len());
-        for effect in effects {
-            replies.push(self.effect(effect, host, cancel.clone()).await?);
-        }
-        let model = if self.model.is_none() { self.timing.take() } else { None };
-        Ok(Receipts {
-            replies,
-            model,
-            at: host.clock.now(),
-        })
-    }
-
-    async fn effect(&mut self, effect: Effect, host: &Resources, cancel: Cancel) -> Result<Completion, Error> {
-        match effect {
-            Effect::Model { id, stage, messages } => {
-                let request = host.requests.request(stage, messages, cancel);
-                self.timing = Some(CallTiming {
-                    id: host.identity::<16>()?,
-                    span_id: host.identity::<8>()?,
-                    started: host.clock.now(),
-                    first_output_ms: None,
-                });
-                self.model = Some(host.model.stream(request));
-                self.read(id, host).await
-            }
-            Effect::Pull { id } => self.read(id, host).await,
-            Effect::CloseModel { id, .. } => {
-                self.model = None;
-                Ok(Completion::closed(id))
-            }
-            effect => self.tools.perform(host, effect, cancel).await,
-        }
-    }
-
-    async fn read(&mut self, id: EffectId, host: &Resources) -> Result<Completion, Error> {
-        let model = self.model.as_mut().ok_or_else(|| Error::host("missing model stream"))?;
-        let next = model.next().await;
-        if next.as_ref().is_none_or(Result::is_err) {
-            self.model = None;
-        } else if let (Some(timing), Some(Ok(chunk))) = (&mut self.timing, &next) {
-            timing.observe(chunk, host.clock.as_ref());
-        }
-        Completion::model_read(id, next)
     }
 }

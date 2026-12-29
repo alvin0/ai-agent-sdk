@@ -45,6 +45,7 @@ impl Budget {
 
 #[derive(Default)]
 pub(super) struct State {
+    pub(super) tokens: Option<super::token_budget::TokenBudget>,
     pub(super) forcing: Option<Budget>,
     pub(super) trigger: Option<super::protocol::BudgetTrigger>,
     guard: Option<Budget>,

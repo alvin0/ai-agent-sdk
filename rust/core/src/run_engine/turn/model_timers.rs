@@ -13,6 +13,24 @@ pub(in crate::run_engine) struct Limits {
 }
 
 impl Limits {
+    pub(super) fn from_durations(
+        total: Option<std::time::Duration>,
+        idle: Option<std::time::Duration>,
+    ) -> Option<Self> {
+        let millis = |d: std::time::Duration| u32::try_from(d.as_nanos().div_ceil(1_000_000)).ok();
+        let limits = Self {
+            total_ms: match total {
+                Some(value) => Some(millis(value)?),
+                None => None,
+            },
+            idle_ms: match idle {
+                Some(value) => millis(value)?,
+                None => DEFAULT_IDLE,
+            },
+        };
+        limits.valid().then_some(limits)
+    }
+
     pub(super) fn valid(self) -> bool {
         self.total_ms.is_none_or(|value| (1..=MAX_DELAY).contains(&value)) && (1..=MAX_DELAY).contains(&self.idle_ms)
     }

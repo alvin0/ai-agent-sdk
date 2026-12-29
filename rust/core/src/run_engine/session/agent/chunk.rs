@@ -1,5 +1,5 @@
 //! Typed model outputs converted directly to the engine's existing stream contract.
-use super::Error;
+use super::{Error, Usage};
 use crate::model::{ContentBlock, ExtraFields, FinishReason, KnownStreamChunk, StreamChunk, UsageCounters};
 use serde_json::{Value, json};
 
@@ -47,7 +47,7 @@ pub enum Chunk {
         arguments: Value,
     },
     /// The provider's token counts for this call.
-    Usage { input: u64, output: u64 },
+    Usage(Usage),
     /// The provider stopped generating.
     Finish(Finish),
 }
@@ -86,7 +86,7 @@ impl Chunk {
 
     /// Report tokens used.
     pub const fn usage(input: u64, output: u64) -> Self {
-        Self::Usage { input, output }
+        Self::Usage(Usage::new(input, output))
     }
 
     /// Stable chunk type.
@@ -95,7 +95,7 @@ impl Chunk {
             Self::TextStart(_) => "block-start",
             Self::Delta { .. } => "text-delta",
             Self::TextEnd { .. } | Self::ToolCall { .. } => "block-end",
-            Self::Usage { .. } => "usage",
+            Self::Usage(_) => "usage",
             Self::Finish(_) => "finish",
         }
     }
@@ -134,10 +134,10 @@ impl Chunk {
                     ]),
                 },
             },
-            Self::Usage { input, output } => KnownStreamChunk::Usage {
+            Self::Usage(usage) => KnownStreamChunk::Usage {
                 usage: Box::new(UsageCounters {
-                    input_tokens: Some(input.into()),
-                    output_tokens: Some(output.into()),
+                    input_tokens: Some(usage.input_tokens.into()),
+                    output_tokens: Some(usage.output_tokens.into()),
                     ..UsageCounters::default()
                 }),
                 extra,
@@ -189,6 +189,14 @@ pub(super) fn read(item: Result<Chunk, Error>) -> StreamChunk {
     })
 }
 
+/// What woke the provider read.
+pub enum ModelPoll {
+    /// An item, failure, or end of stream.
+    Item(Option<Result<Chunk, Error>>),
+    /// The requested timer elapsed.
+    Timer,
+}
+
 impl crate::run_engine::Completion {
     /// A provider read, with absence denoting EOF. A failed read ends the stream.
     pub fn model_read(id: crate::run_engine::EffectId, item: Option<Result<Chunk, Error>>) -> Result<Self, Error> {
@@ -205,6 +213,36 @@ impl crate::run_engine::Completion {
             wait: None,
             sizes,
         })
+    }
+
+    /// The host observed a model read or a timer wakeup at the given instants.
+    pub fn timed_read(
+        id: crate::run_engine::EffectId,
+        poll: ModelPoll,
+        started: f64,
+        (opened, now): (f64, f64),
+    ) -> Result<Self, Error> {
+        use crate::run_engine::turn::ReadReceipt;
+        let (mut completion, receipt) = match poll {
+            ModelPoll::Item(item) => (
+                Self::model_read(id, item)?,
+                ReadReceipt::completed(started, opened, now),
+            ),
+            ModelPoll::Timer => (
+                Self::Model {
+                    id,
+                    chunks: vec![],
+                    sizes: vec![],
+                    eof: false,
+                    wait: None,
+                },
+                ReadReceipt::wake(started, opened, now),
+            ),
+        };
+        if let Self::Model { wait, eof: false, .. } = &mut completion {
+            *wait = Some(receipt);
+        }
+        Ok(completion)
     }
 
     /// The rejected stream has been dropped by its owner.

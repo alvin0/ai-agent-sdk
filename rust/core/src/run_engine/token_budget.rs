@@ -74,6 +74,7 @@ pub(super) struct TokenBudget {
     reminded: f64,
     reserve: Option<Reserve>,
     costliest: f64,
+    stream: Option<String>,
 }
 
 impl TokenBudget {
@@ -86,6 +87,7 @@ impl TokenBudget {
             reminded: 0.0,
             reserve: None,
             costliest: 0.0,
+            stream: None,
         }
     }
 
@@ -109,6 +111,11 @@ impl TokenBudget {
                     .max((2.0 * self.costliest).min((self.maximum.0 / 2.0).floor()));
                 self.total >= self.maximum.0 - reserve
             })
+    }
+
+    /// A direct stream has no separate provider report. Charge its validated evidence once at EOF.
+    pub(super) fn begin_charge(&mut self, call: &str) {
+        self.stream = Some(call.to_owned());
     }
 
     pub(super) fn record(&mut self, report: &ModelRecord) -> Option<Stop> {
@@ -170,6 +177,30 @@ fn unavailable(report: &ModelRecord) -> Option<&str> {
     (matches!(report.coverage, Coverage::Missing | Coverage::Partial)
         && report.possibly_billed_attempts_without_usage > 0)
         .then_some(report.model_call_id.as_str())
+}
+
+impl super::AgentRun {
+    pub(super) fn charge_budget(&mut self, charge: impl FnOnce(&mut TokenBudget) -> Option<Stop>) {
+        if let Some(budget) = &mut self.budget.tokens {
+            self.token_stop = charge(budget);
+            self.shortage = budget.shortage();
+            if let Some(reminder) = budget.reminder() {
+                self.pending_token_reminder = Some(reminder);
+            }
+        }
+    }
+
+    pub(super) fn charge_stream(&mut self, evidence: &super::usage::UsageEvidence) {
+        let Some(id) = self.budget.tokens.as_mut().and_then(|budget| budget.stream.take()) else {
+            return;
+        };
+        self.charge_budget(|budget| {
+            let missing = budget.policy == MissingUsage::Stop && !evidence.authoritative;
+            let tokens = super::report::usage_budget(&evidence.reported, None);
+            budget.add(tokens, missing.then_some(&id));
+            budget.stopped.clone()
+        });
+    }
 }
 
 #[cfg(test)]

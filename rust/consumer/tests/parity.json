@@ -522,5 +522,1706 @@
       "totalTokens": 14
     },
     "modelCalls": 2
+  },
+  "parallel": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "assistant-message",
+      "span-start",
+      "tool-call",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "tool-result",
+      "span-end",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "step-end",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "x",
+            "description": "x",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "a",
+                "name": "t",
+                "arguments": "{}"
+              },
+              {
+                "type": "tool-call",
+                "id": "b",
+                "name": "t",
+                "arguments": "{}"
+              },
+              {
+                "type": "tool-call",
+                "id": "c",
+                "name": "t",
+                "arguments": "{}"
+              },
+              {
+                "type": "tool-call",
+                "id": "X",
+                "name": "x",
+                "arguments": "{}"
+              },
+              {
+                "type": "tool-call",
+                "id": "d",
+                "name": "t",
+                "arguments": "{}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "a",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "b",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "c",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "c"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "X",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "X"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "d",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "d"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "You have called t with the same arguments 3 consecutive times. Reassess before repeating it."
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "x",
+            "description": "x",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      }
+    ],
+    "executions": [
+      "a",
+      "b",
+      "c",
+      "X",
+      "d"
+    ],
+    "text": "21 C",
+    "reason": {
+      "kind": "completed"
+    },
+    "steps": 2,
+    "toolCalls": 5,
+    "usage": {
+      "inputTokens": 10,
+      "outputTokens": 4,
+      "totalTokens": 14
+    },
+    "modelCalls": 2
+  },
+  "many": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "assistant-message",
+      "span-start",
+      "tool-call",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "tool-result",
+      "span-end",
+      "step-end",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "assistant-message",
+      "span-start",
+      "tool-call",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "tool-result",
+      "span-end",
+      "step-end",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "a",
+                "name": "t",
+                "arguments": "{}"
+              },
+              {
+                "type": "tool-call",
+                "id": "b",
+                "name": "t",
+                "arguments": "{}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "a",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "b",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "a",
+                "name": "t",
+                "arguments": "{}"
+              },
+              {
+                "type": "tool-call",
+                "id": "b",
+                "name": "t",
+                "arguments": "{}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "a",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "b",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "c",
+                "name": "t",
+                "arguments": "{}"
+              },
+              {
+                "type": "tool-call",
+                "id": "d",
+                "name": "t",
+                "arguments": "{}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "c",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "c"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "d",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "d"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "You have called t with the same arguments 3 consecutive times. Reassess before repeating it."
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Tool-use pattern repeated 2 times across 1 step(s). Reassess the approach and identify concrete new evidence before continuing."
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      }
+    ],
+    "executions": [
+      "a",
+      "b",
+      "c",
+      "d"
+    ],
+    "text": "21 C",
+    "reason": {
+      "kind": "completed"
+    },
+    "steps": 3,
+    "toolCalls": 4,
+    "usage": {
+      "inputTokens": 15,
+      "outputTokens": 6,
+      "totalTokens": 21
+    },
+    "modelCalls": 3
+  },
+  "step": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "assistant-message",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "step-end",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.\n\nTool use is now disabled. Write the final report from the information already gathered: findings or changes, supporting evidence and verification, and what remains unknown or unfinished. Reconcile any task list in the report without claiming unfinished items are done. Do not call a submission or planning tool; this report is the final response.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "a",
+                "name": "t",
+                "arguments": "{}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "a",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": "none"
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "a",
+                "name": "t",
+                "arguments": "{}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "a",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "text",
+                "text": "21 C",
+                "phase": "final-answer"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Again"
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      }
+    ],
+    "executions": [
+      "a"
+    ],
+    "text": "21 C",
+    "reason": {
+      "kind": "budget-exhausted",
+      "budget": "steps",
+      "forcedFinalAnswer": true
+    },
+    "steps": 2,
+    "toolCalls": 1,
+    "usage": {
+      "inputTokens": 10,
+      "outputTokens": 4,
+      "totalTokens": 14
+    },
+    "modelCalls": 2
+  },
+  "calls": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "assistant-message",
+      "span-start",
+      "tool-call",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "tool-result",
+      "span-end",
+      "step-end",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.\n\nTool use is now disabled. Write the final report from the information already gathered: findings or changes, supporting evidence and verification, and what remains unknown or unfinished. Reconcile any task list in the report without claiming unfinished items are done. Do not call a submission or planning tool; this report is the final response.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "a",
+                "name": "t",
+                "arguments": "{}"
+              },
+              {
+                "type": "tool-call",
+                "id": "b",
+                "name": "t",
+                "arguments": "{}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "a",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "b",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "This call was not run: the turn has spent its tool-call budget. Further work calls will not run either, so do not retry it. Answer now from what you already have, and say plainly what is unverified or unfinished."
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": "none"
+      }
+    ],
+    "executions": [
+      "a"
+    ],
+    "text": "21 C",
+    "reason": {
+      "kind": "budget-exhausted",
+      "budget": "tool-calls",
+      "forcedFinalAnswer": true
+    },
+    "steps": 2,
+    "toolCalls": 1,
+    "usage": {
+      "inputTokens": 10,
+      "outputTokens": 4,
+      "totalTokens": 14
+    },
+    "modelCalls": 2
+  },
+  "tokens": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "assistant-message",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "step-end",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      }
+    ],
+    "executions": [],
+    "text": "",
+    "reason": {
+      "kind": "budget-exhausted",
+      "budget": "tokens",
+      "forcedFinalAnswer": false
+    },
+    "steps": 1,
+    "toolCalls": 0,
+    "usage": {
+      "inputTokens": 5,
+      "outputTokens": 2,
+      "totalTokens": 7
+    },
+    "modelCalls": 1
+  },
+  "before": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "The previous request was interrupted before it finished. Use the next message to determine what to do next."
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Again"
+              }
+            ]
+          ]
+        ],
+        "tools": [],
+        "choice": null
+      }
+    ],
+    "executions": [],
+    "error": "cancelled",
+    "modelCalls": 0,
+    "total": 0
+  },
+  "text": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [],
+        "choice": null
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "text",
+                "text": "21 C",
+                "phase": "final-answer"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "The previous request was interrupted before it finished. Use the next message to determine what to do next."
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Again"
+              }
+            ]
+          ]
+        ],
+        "tools": [],
+        "choice": null
+      }
+    ],
+    "executions": [],
+    "error": "cancelled",
+    "modelCalls": 1,
+    "total": 0
+  },
+  "tool": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "assistant-message",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "step-end",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "a",
+                "name": "t",
+                "arguments": "{}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "a",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "[TOOL_ABORTED] the call was cancelled"
+                  }
+                ],
+                "isError": true
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "The previous request was interrupted before it finished. Use the next message to determine what to do next."
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Again"
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      }
+    ],
+    "executions": [
+      "a"
+    ],
+    "error": "cancelled",
+    "modelCalls": 1,
+    "total": 7
+  },
+  "timeout": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "assistant-message",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "step-end",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "a",
+                "name": "t",
+                "arguments": "{}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "a",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "[TOOL_TIMEOUT] the tool exceeded its 15ms time limit"
+                  }
+                ],
+                "isError": true
+              }
+            ]
+          ]
+        ],
+        "tools": [
+          {
+            "name": "t",
+            "description": "t",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ],
+        "choice": null
+      }
+    ],
+    "executions": [
+      "a"
+    ],
+    "text": "21 C",
+    "reason": {
+      "kind": "completed"
+    },
+    "steps": 2,
+    "toolCalls": 1,
+    "usage": {
+      "inputTokens": 10,
+      "outputTokens": 4,
+      "totalTokens": 14
+    },
+    "modelCalls": 2
+  },
+  "failed": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "span-end",
+      "step-end",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [],
+        "choice": null
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Again"
+              }
+            ]
+          ]
+        ],
+        "tools": [],
+        "choice": null
+      }
+    ],
+    "executions": [],
+    "error": "SERVER",
+    "message": "bad",
+    "modelCalls": 1,
+    "total": 0
+  },
+  "model-time": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "span-end",
+      "step-end",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ]
+        ],
+        "tools": [],
+        "choice": null
+      },
+      {
+        "provider": "mock",
+        "model": "m-1",
+        "system": "Be short.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"Weather in Hue?\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Weather in Hue?"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "Again"
+              }
+            ]
+          ]
+        ],
+        "tools": [],
+        "choice": null
+      }
+    ],
+    "executions": [],
+    "error": "MODEL_TIMEOUT",
+    "message": "model stream exceeded 15ms",
+    "modelCalls": 1,
+    "total": 0
   }
 }
