@@ -216,6 +216,38 @@ mod tests {
     }
 
     #[test]
+    fn log_and_usage_projection_matches_privacy_including_sensitive_children() -> Result<(), &'static str> {
+        let resource = json!({"sdkName":"ai-agent-sdk","sdkVersion":"1.0","runtime":"node","runtimeId":"rt"});
+        let mut event = json!({"schemaVersion":1,"eventId":"b123456789abcdef0123456789abcdef",
+            "name":"sdk.log","priority":"normal","phase":"point","sequence":3,
+            "occurredAt":"2026-05-01T11:00:00.000Z","monotonicMs":1.5,"resource":resource,
+            "correlation":{"traceId":"b123456789abcdef0123456789abcdef","spanId":"0123456789abcdef",
+                "parentSpanId":null,"runId":"run-b"},"data":{}});
+        for (data, eligible) in [
+            (
+                json!({"level":"info","fields":{"providerIndex":1,"scope":"capture"}}),
+                true,
+            ),
+            (json!({"reported":{"inputTokens":3,"totalTokens":6}}), true),
+            (json!({"fields":{"api-key":"private"}}), false),
+            (json!({"reported":{"output":"private"}}), false),
+            (json!({"fields":{"headers":{"cookie":"private"}}}), false),
+            (json!({"fields":{"key":"Bearer private"}}), false),
+        ] {
+            *event.get_mut("data").ok_or("missing data")? = data;
+            let fast = super::super::privacy::projection::prepare(&event, &resource);
+            assert_eq!(fast.is_some(), eligible);
+            for content in ["none", "metadata"] {
+                let slow = general(&event, content, &resource).ok_or("general")?;
+                let result = prepare(&event, content, &resource).ok_or("projected")?;
+                assert_eq!(result.0.to_string(), slow.0.to_string());
+                assert_eq!(result.1, slow.1);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn flat_envelopes_match_sanitization_including_resource_order() -> Result<(), &'static str> {
         let resource = json!({"runtimeId":"rt","sdkName":"ai-agent-sdk","runtime":"node","sdkVersion":"1",
             "serviceVersion":"v","serviceName":"service"});

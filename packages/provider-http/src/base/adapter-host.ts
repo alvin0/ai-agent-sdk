@@ -4,7 +4,7 @@ import {
 import type {
   HttpConnection, ProviderRequest, ProviderRequestLogRecord, ProviderResponseLogRecord,
 } from './http-types.ts'
-import { resolveTransportLimits } from '../transport/limits.ts'
+import { exchangeLimits } from '../transport/bounds.ts'
 import { endpointUrl, redactQueryUrl, redactHeaders } from '../transport/http.ts'
 import { adapterCodec, adapterErrorCode, configuredMethods } from '../transport/codec-marker.ts'
 import { bridgeHooks, logRecord, type Callback, type LogPayload } from '../transport/bridge.ts'
@@ -166,7 +166,7 @@ class GenerationStream {
     const pipeline = { limits, codec, logResponse }
     const route = generationRoute(adapter, translator)
     if (route === 'exchange') {
-      const transportLimits = resolveTransportLimits(request.connection)
+      const transportLimits = exchangeLimits(request.connection)
       const logs = logHooks(adapter, options, data, { logging, logResponse })
       Object.assign(config, { adapter, endpoint: endpointUrl, transportLimits, ...logs })
       return api.exchange(bridgeHooks, config, pipeline)

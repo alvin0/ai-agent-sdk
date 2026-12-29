@@ -4,7 +4,7 @@ mod date;
 mod exchange;
 pub use date::http_date_ms;
 #[cfg(feature = "js-glue")]
-pub(crate) use exchange::binding::{Completion, GenerationPlan};
+pub(crate) use exchange::binding::{Completion, Dispatch, GenerationExchange, GenerationPlan};
 #[cfg(any(
     feature = "wire-responses",
     feature = "wire-openai-chat-completions",
@@ -69,12 +69,21 @@ pub struct Generation {
     pub options: Value,
 }
 
+#[derive(serde::Serialize)]
+struct Delivery {
+    rows: Vec<Value>,
+    since: Option<f64>,
+}
+
+type ReadSlot = Rc<Cell<Option<Delivery>>>;
+
 /// One prepared operation. No network resources are allocated until its first poll.
 pub struct ProviderCall {
     request: Rc<Request>,
     body: Option<PreparedBody>,
     target: Option<Target>,
     retry: Retry,
+    before_read: Option<ReadSlot>,
 }
 
 impl ProviderCall {
@@ -143,6 +152,7 @@ impl ProviderCall {
             body,
             target: None,
             retry: Retry::default(),
+            before_read: None,
         }
     }
 
@@ -162,19 +172,17 @@ impl ProviderCall {
         let mut retries = 0;
         loop {
             let exposed = Cell::new(false);
-            let attempt = Session::new(host, self.request.clone(), self.body.clone()).target(self.target.as_ref());
+            let mut attempt = Session::new(host, self.request.clone(), self.body.clone()).target(self.target.as_ref());
+            attempt.schedule_reads = self.before_read.is_some();
             let response = attempt
                 .run(signal, async |emission, signal| {
                     let committed = |value: &Value| value.get("type").and_then(Value::as_str) != Some("usage-progress");
                     let visible = match &emission {
                         Emission::Chunk(value) => committed(value),
-                        Emission::Batch(values) => values.iter().any(committed),
+                        Emission::Batch(values) | Emission::BeforeRead(values, _) => values.iter().any(committed),
                     };
                     exposed.set(exposed.get() || visible);
-                    match emission {
-                        Emission::Chunk(value) => host.emit(value, signal).await,
-                        Emission::Batch(values) => host.emit_batch(values, signal).await,
-                    }
+                    emission.forward(host, signal, &self.before_read).await
                 })
                 .await;
             let Err(error) = &response else { return response };
@@ -189,6 +197,30 @@ impl ProviderCall {
                 .race(host.sleep(delay, signal))
                 .await
                 .map_err(|error| failure::host_failure(error, "Retry interrupted".into()))?;
+        }
+    }
+}
+
+impl Emission {
+    async fn forward(
+        self,
+        host: &BridgeHost,
+        signal: &AbortSignal,
+        outbox: &Option<ReadSlot>,
+    ) -> Result<(), crate::io::HostError> {
+        match self {
+            Emission::Chunk(value) => host.emit(value, signal).await,
+            Emission::BeforeRead(values, schedule) => match outbox {
+                Some(rows) => {
+                    rows.set(Some(Delivery {
+                        rows: values,
+                        since: schedule.since,
+                    }));
+                    Ok(())
+                }
+                None => host.emit_batch(values, signal).await,
+            },
+            Emission::Batch(values) => host.emit_batch(values, signal).await,
         }
     }
 }

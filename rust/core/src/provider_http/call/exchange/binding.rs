@@ -8,6 +8,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::{cell::Cell, rc::Rc};
 
 #[derive(Serialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
@@ -72,6 +73,8 @@ fn callback_work(name: &str, value: Value) -> Result<Work, InvalidReceipt> {
 struct Batch {
     commands: Vec<Command>,
     result: Option<Result<Value, Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delivery: Option<super::super::Delivery>,
 }
 
 /// A receipt is scoped to the closure for this attempt. Byte arrays are never JSON encoded.
@@ -88,12 +91,8 @@ pub(crate) enum Completion {
         headers: Vec<(String, String)>,
         body: bool,
     },
-    Read {
-        id: u32,
-    },
-    Eof {
-        id: u32,
-    },
+    #[serde(skip)]
+    Read(u32),
     Answer {
         id: u32,
         #[serde(default)]
@@ -125,35 +124,87 @@ impl GenerationPlan {
     }
 
     /// Create an independent decoder and request deadline for this physical attempt.
-    pub(crate) fn start(&self, sync: SyncEffects) -> Exchange {
-        ProviderCall::bound(self.0.clone(), None).start(sync)
+    pub(crate) fn start(&self, sync: SyncEffects) -> GenerationExchange {
+        let rows = Rc::new(Cell::default());
+        let mut call = ProviderCall::bound(self.0.clone(), None);
+        call.before_read = Some(rows.clone());
+        GenerationExchange {
+            exchange: call.start(sync),
+            rows,
+            read: None,
+        }
     }
 }
 
-impl Exchange {
+/// One isolated reader. A byte receipt names the only outstanding read.
+pub(crate) struct GenerationExchange {
+    exchange: Exchange,
+    rows: super::super::ReadSlot,
+    read: Option<u32>,
+}
+
+/// A bare read ticket needs no JSON round trip.
+pub(crate) enum Dispatch {
+    Read(u32),
+    Packet(String),
+}
+
+impl GenerationExchange {
     /// Settle one action, then publish all work made ready by the same poll.
     pub(crate) fn advance(
         &mut self,
         receipt: Completion,
         encoded: Option<f64>,
         chunk: Option<Vec<u8>>,
-    ) -> Result<String, InvalidReceipt> {
-        if self.done {
+    ) -> Result<Dispatch, InvalidReceipt> {
+        if self.exchange.done {
             return Err(InvalidReceipt);
         }
         self.apply(receipt, encoded, chunk)?;
-        let step = self.task.poll();
-        let commands = step.ops.into_iter().map(Command::try_from).collect::<Result<_, _>>()?;
-        self.done = step.done.is_some();
-        let batch = Batch {
+        let step = self.exchange.task.poll();
+        self.exchange.done = step.done.is_some();
+        let rows = self.rows.take();
+        if let [
+            Op {
+                id,
+                effect: Effect::Read { .. },
+            },
+        ] = step.ops.as_slice()
+            && step.done.is_none()
+            && rows.is_none()
+        {
+            self.read = Some(*id);
+            return Ok(Dispatch::Read(*id));
+        }
+        let commands = step
+            .ops
+            .into_iter()
+            .map(Command::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
+        for command in &commands {
+            if matches!(command.work, Work::Read) {
+                self.read = Some(command.id);
+            }
+        }
+        Self::packet(&Batch {
             commands,
             result: step.done,
-        };
-        let json = serde_json::to_string(&batch).map_err(|_| InvalidReceipt)?;
-        Ok(crate::js_json_utf16::decode_with(json, true))
+            delivery: rows,
+        })
     }
 
-    fn apply(&self, receipt: Completion, encoded: Option<f64>, chunk: Option<Vec<u8>>) -> Result<(), InvalidReceipt> {
+    fn packet(batch: &impl Serialize) -> Result<Dispatch, InvalidReceipt> {
+        let json = serde_json::to_string(batch).map_err(|_| InvalidReceipt)?;
+        Ok(Dispatch::Packet(crate::js_json_utf16::decode_with(json, true)))
+    }
+
+    fn apply(
+        &mut self,
+        receipt: Completion,
+        encoded: Option<f64>,
+        chunk: Option<Vec<u8>>,
+    ) -> Result<(), InvalidReceipt> {
+        let task = &self.exchange.task;
         match receipt {
             Completion::Begin => {}
             Completion::Body { id } => {
@@ -162,7 +213,7 @@ impl Exchange {
                     .to_string()
                     .parse::<usize>()
                     .map_err(|_| InvalidReceipt)?;
-                self.task.complete_json(id, json!({"retainedBytes": size}));
+                task.complete_json(id, json!({"retainedBytes": size}));
             }
             Completion::Head {
                 id,
@@ -170,14 +221,16 @@ impl Exchange {
                 headers,
                 body,
             } => {
-                self.task
-                    .complete_json(id, json!({ "status": status, "headers": headers, "body": body }));
+                task.complete_json(id, json!({ "status": status, "headers": headers, "body": body }));
             }
-            Completion::Read { id } => self.task.complete_bytes(id, Some(chunk.ok_or(InvalidReceipt)?)),
-            Completion::Eof { id } => self.task.complete_bytes(id, None),
-            Completion::Answer { id, value } => self.task.complete_json(id, value),
-            Completion::Failed { id, error } => self.task.fail(id, error),
-            Completion::Abort { reason } => self.task.abort(reason),
+            Completion::Read(ticket) => {
+                let id = self.read.filter(|id| *id == ticket).ok_or(InvalidReceipt)?;
+                self.read = None;
+                task.complete_bytes(id, chunk);
+            }
+            Completion::Answer { id, value } => task.complete_json(id, value),
+            Completion::Failed { id, error } => task.fail(id, error),
+            Completion::Abort { reason } => task.abort(reason),
         }
         Ok(())
     }

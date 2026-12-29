@@ -76,6 +76,8 @@ pub struct Request {
 enum Emission {
     Chunk(Value),
     Batch(Vec<Value>),
+    // Plain output at a read boundary. The host must withhold the read until consumption.
+    BeforeRead(Vec<Value>, crate::http::ReadSchedule),
 }
 
 /// Exact encoded body shared by the attempts of one prepared call.
@@ -105,7 +107,7 @@ pub async fn run_prepared(
         .run(signal, async |emission, signal| {
             match emission {
                 Emission::Chunk(value) => emit(value, signal).await?,
-                Emission::Batch(values) => {
+                Emission::Batch(values) | Emission::BeforeRead(values, _) => {
                     for value in values {
                         emit(value, signal).await?;
                     }

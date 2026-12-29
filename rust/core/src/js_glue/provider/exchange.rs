@@ -1,7 +1,7 @@
 //! Keep each attempt in a single closure. The host owns fetch, promises and byte buffers.
 
 use super::{Js, JsResult, errors, open};
-use crate::provider_http::call::{Completion, Exchange, GenerationPlan};
+use crate::provider_http::call::{Completion, Dispatch, GenerationExchange, GenerationPlan};
 use std::cell::RefCell;
 
 pub(super) fn bind<J: Js>(js: J, input: J::Value) -> JsResult<J> {
@@ -13,16 +13,18 @@ pub(super) fn bind<J: Js>(js: J, input: J::Value) -> JsResult<J> {
     js.record_static(&[("reusable", reusable), ("selected", selected), ("start", start)])
 }
 
-fn attempt<J: Js>(js: J, exchange: Exchange) -> JsResult<J> {
+fn attempt<J: Js>(js: J, exchange: GenerationExchange) -> JsResult<J> {
     let exchange = RefCell::new(exchange);
     js.function(move |[receipt, data, _]| {
-        let input = js.text(&receipt).unwrap_or_default();
-        let receipt = crate::js_json_utf16::from_host::<Completion>(&input)
-            .map_err(|error| js.error("Error", &error.to_string()))?;
+        let receipt = match js.text(&receipt) {
+            Some(json) => crate::js_json_utf16::from_host::<Completion>(&json)
+                .map_err(|error| js.error("Error", &error.to_string()))?,
+            None => Completion::Read(crate::js_glue::executor_codec::effect_id(js, &receipt)?),
+        };
         let length = matches!(receipt, Completion::Body { .. })
             .then(|| js.utf8_bytes(&data))
             .flatten();
-        let bytes = matches!(receipt, Completion::Read { .. })
+        let bytes = (matches!(receipt, Completion::Read(_)) && !js.is_undefined(&data))
             .then(|| js.copy_effect_bytes(&data))
             .transpose()?;
         let mut exchange = exchange
@@ -31,7 +33,10 @@ fn attempt<J: Js>(js: J, exchange: Exchange) -> JsResult<J> {
         let result = exchange
             .advance(receipt, length, bytes)
             .map_err(|error| js.error("Error", &error.to_string()))?;
-        Ok(js.string(&result))
+        Ok(match result {
+            Dispatch::Read(id) => js.number(f64::from(id)),
+            Dispatch::Packet(json) => js.string(&json),
+        })
     })
 }
 

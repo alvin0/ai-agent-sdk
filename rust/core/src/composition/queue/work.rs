@@ -88,6 +88,18 @@ impl Worker {
         }
     }
 
+    fn enabled(&self, closed: bool, resources_closed: bool) -> bool {
+        !closed && !self.sealed && !resources_closed && !self.exporters.is_empty()
+    }
+
+    // No paused exporter means neither eligibility nor wakeup depends on the sampled clock.
+    pub(super) fn immediate_backlog(&self, budget: &DeliveryQueueBudget, closed: bool) -> Option<bool> {
+        if !self.enabled(closed, false) || !self.paused.is_empty() {
+            return None;
+        }
+        Some(self.backlog(budget, (0.0, false), false))
+    }
+
     pub(super) fn command(&mut self, op: &str, input: &Value, view: View<'_>) -> ResultOf {
         let (entries, budget, closed) = view;
         let pressure = budget.under_pressure(DRAIN_SHED_PRESSURE);
@@ -99,9 +111,7 @@ impl Worker {
             }
             "health" => self.health.snapshot(),
             "seal" => Ok(json!(!std::mem::replace(&mut self.sealed, true))),
-            "canDrain" => Ok(json!(
-                !closed && !self.sealed && !flag(input, "closed") && !self.exporters.is_empty()
-            )),
+            "canDrain" => Ok(json!(self.enabled(closed, flag(input, "closed")))),
             "backlog" => Ok(json!(self.backlog(budget, (now, pressure), flag(input, "force")))),
             "wake" => Ok(self.wake(budget, now)),
             "step" => self.step(entries, now, pressure),

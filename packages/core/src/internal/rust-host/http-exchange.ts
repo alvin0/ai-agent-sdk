@@ -44,8 +44,11 @@ type Work = { action: 'send'; method: string; url: string } | { action: 'read' }
 type Action = (Control | Work) & { id: number }
 type ErrorInfo = { handle?: number; cause?: ErrorInfo; providerHttpError?: boolean }
 type Result = { Ok: null } | { Err: ErrorInfo }
-type Batch = { commands: Action[]; result: Result | null }
-type Advance = (receipt: string, data?: Uint8Array | string) => string
+type Delivery = { rows: unknown[]; since: number | null }
+type Batch = { commands: Action[]; result: Result | null; delivery?: Delivery }
+type Advance = (receipt: string | number, data?: Uint8Array | string) => string | number
+type Demand = { resume(): void } | { answer: number }
+type Submit = (receipt: object | number, data?: Uint8Array | string) => void
 type Done = (receipt: object, data?: Uint8Array | string) => void
 const { parse, stringify } = JSON
 
@@ -112,11 +115,42 @@ function endpoint(config: Config) {
   return { ...result, logUrl: config.redactQueryUrl(result.url, connection.sensitiveQueryParamNames) }
 }
 
+function responseBody(teardown: AbortController, readAhead: boolean) {
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  // 0.1.19's bounded TransformStream holds one read ahead. Keep that pull visible
+  // to the underlying source, but don't decode bytes or surface failure until demand.
+  let buffered: ReturnType<ReadableStreamDefaultReader<Uint8Array>['read']> | undefined
+  function prefetch() {
+    if (!reader || !readAhead) return
+    buffered = reader.read()
+    void buffered.catch(() => undefined)
+  }
+  function read() {
+    const result = buffered ?? reader!.read()
+    buffered = undefined
+    return result
+  }
+  function release(eof = false) {
+    const active = reader
+    reader = undefined
+    buffered = undefined
+    if (!active) return
+    if (eof) return active.releaseLock()
+    // A signal interrupts fetch immediately. The read race settles before
+    // cancellation reaches the stream, after the caller's first reaction.
+    if (!teardown.signal.aborted) return cancelReader(active)
+    void Promise.resolve().then(() => active).then(cancelReader).catch(() => undefined)
+  }
+  function open(stream: ReadableStream<Uint8Array>) { reader = stream.getReader() }
+  return { open, read, release, prefetch, active: () => reader !== undefined }
+}
+
 function http(bridge: Bridge, config: Config, teardown: AbortController, names: readonly string[]) {
   const connection = config.connection
   const { start, end } = attempts(config)
+  // With a caller signal the consumer can abort between two rows of the same frame.
+  const body = responseBody(teardown, config.signal === undefined && connection.signal === undefined)
   let encoded: string | undefined
-  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   const fuse = (signal: AbortSignal) => AbortSignal.any([signal, teardown.signal])
   async function send(work: Extract<Work, { action: 'send' }>, signal: AbortSignal) {
     const fetch = connection.fetch ?? globalThis.fetch
@@ -128,18 +162,8 @@ function http(bridge: Bridge, config: Config, teardown: AbortController, names: 
     const status = response.status
     const headers = captureHttpHeaders(response.headers, names)
     const stream = response.body
-    if (stream !== null) reader = stream.getReader()
+    if (stream !== null) body.open(stream)
     return { kind: 'head', status, headers, body: stream !== null }
-  }
-  function release(eof = false) {
-    const active = reader
-    reader = undefined
-    if (!active) return
-    if (eof) return active.releaseLock()
-    // A signal interrupts fetch immediately. The read race settles before
-    // cancellation reaches the stream, after the caller's first reaction.
-    if (!teardown.signal.aborted) return cancelReader(active)
-    void Promise.resolve().then(() => active).then(cancelReader).catch(() => undefined)
   }
   function effect(work: Work, signal: AbortSignal) {
     switch (work.action) {
@@ -157,12 +181,7 @@ function http(bridge: Bridge, config: Config, teardown: AbortController, names: 
     }
     return undefined
   }
-  async function execute(work: Work, signal: AbortSignal, done: Done) {
-    if (work.action === 'read') {
-      const row = await reader!.read()
-      if (row.done) release(true)
-      return done({ kind: row.done ? 'eof' : 'read' }, row.value)
-    }
+  async function execute(work: Exclude<Work, { action: 'read' }>, signal: AbortSignal, done: Done) {
     if (work.action === 'send') return done(await send(work, signal))
     if (work.action === 'body') {
       const value = await config.body(fuse(signal))
@@ -172,7 +191,7 @@ function http(bridge: Bridge, config: Config, teardown: AbortController, names: 
     const value = await effect(work, signal)
     done({ kind: 'answer', value })
   }
-  return { execute, release }
+  return { execute, ...body }
 }
 
 function cancelReader(reader: ReadableStreamDefaultReader<Uint8Array>) {
@@ -185,13 +204,35 @@ type Driver = {
   teardown: AbortController; label: string; signal: AbortSignal
 }
 
-function dispatcher({ network, faults }: Driver, submit: Done, publish: (id: number, rows: unknown[]) => void) {
+function dispatcher({ network, faults }: Driver, submit: Submit, publish: (id: number, rows: unknown[]) => void) {
   const controllers = new Map<number, AbortController>()
+  // Reader cancellation goes through release(). A read has no AbortSignal of its own.
+  let reading: number | undefined
+  async function read(id: number) {
+    reading = id
+    try {
+      const row = await network.read()
+      if (row.done) network.release(true)
+      if (reading !== id) return
+      reading = undefined
+      submit(id, row.done ? undefined : row.value)
+    } catch (error) {
+      if (reading !== id) return
+      reading = undefined
+      submit({ id, kind: 'failed', error: failure(error) })
+    }
+  }
+  function failure(error: unknown) {
+    return RedirectError.is(error) ? { kind: 'redirect', status: error.status } : faults.capture(error)
+  }
   function perform(work: Action) {
     const id = work.id
     switch (work.action) {
       case 'release': return network.release()
-      case 'cancel': return cancel(controllers, id, faults.restore(work.reason as ErrorInfo))
+      case 'read': return void read(id)
+      case 'cancel':
+        if (reading === id) reading = undefined
+        return cancel(controllers, id, faults.restore(work.reason as ErrorInfo))
       case 'deliver':
         return publish(id, work.rows)
     }
@@ -202,37 +243,79 @@ function dispatcher({ network, faults }: Driver, submit: Done, publish: (id: num
     }
     void network.execute(work, controller.signal, complete).catch(error => {
       if (!controllers.has(id)) return
-      const cause = RedirectError.is(error) ? { kind: 'redirect', status: error.status } : faults.capture(error)
-      complete({ kind: 'failed', error: cause })
+      complete({ kind: 'failed', error: failure(error) })
     })
   }
-  function close() { for (const id of controllers.keys()) cancel(controllers, id) }
-  return { perform, close }
+  function close() {
+    reading = undefined
+    for (const id of controllers.keys()) cancel(controllers, id)
+  }
+  return { perform, close, read }
+}
+
+function defer(network: Driver['network'], submit: Submit, perform: (action: Action) => void) {
+  return function delay(commands: Action[], delivery: Delivery) {
+    const waiting: Action[] = []
+    for (const work of commands) {
+      if (work.action === 'read' || work.action === 'wait') waiting.push(work)
+      else perform(work)
+    }
+    network.prefetch()
+    function resume() {
+      for (const work of waiting) {
+        if (work.action === 'wait' && delivery.since !== null) {
+          const ms = timerDelay(work.ms, delivery.since)
+          if (ms <= 0) return submit({ kind: 'answer', id: work.id })
+          perform({ ...work, ms })
+        } else perform(work)
+      }
+    }
+    return { resume }
+  }
+}
+
+// Schedule relative to the last received bytes. Demand can have been withheld
+// for an arbitrary amount of time before the iterator asks for another batch.
+function timerDelay(ms: number, since: number) {
+  let now: number
+  try { now = performance.now() } catch { return 0 }
+  if (typeof now !== 'number') return 0
+  return Math.ceil(ms - Math.max(0, now - since))
+}
+
+function dispatchResult(result: string | number, actions: ReturnType<typeof dispatcher>,
+  delay: ReturnType<typeof defer>, publish: (demand: Demand, rows: unknown[]) => void) {
+  if (typeof result === 'number') return void actions.read(result)
+  const packet = parse(result) as Batch
+  if (packet.delivery) return publish(delay(packet.commands, packet.delivery), packet.delivery.rows)
+  for (const command of packet.commands) actions.perform(command)
+  return packet.result
 }
 
 function stream(driver: Driver) {
   const { advance, faults, teardown, label, signal } = driver
-  const { perform, close } = dispatcher(driver, submit, (id, rows) => {
-    acknowledgment = id
+  const actions = dispatcher(driver, submit, (id, rows) => publish({ answer: id }, rows))
+  const delay = defer(driver.network, submit, actions.perform)
+  function publish(demand: Demand, rows: unknown[]) {
+    acknowledgment = demand
     output.resolve({ done: false, value: rows })
-  })
+  }
   const finished = deferred<void>()
   let output = deferred<IteratorResult<unknown[]>>()
-  let acknowledgment: number | undefined
-  let closed = false
-  let cancelled = false
-  function submit(receipt: object, data?: Uint8Array | string) {
+  let acknowledgment: Demand | undefined
+  let closed = false, cancelled = false
+  function submit(receipt: object | number, data?: Uint8Array | string) {
     if (closed) return
     try {
-      const packet = parse(advance(stringify(receipt), data)) as Batch
-      for (const command of packet.commands) perform(command)
-      if (packet.result) finish(packet.result)
+      const result = advance(typeof receipt === 'number' ? receipt : stringify(receipt), data)
+      const end = dispatchResult(result, actions, delay, publish)
+      if (end) finish(end)
     } catch (error) { finish({ Err: faults.capture(error) }) }
   }
   function finish(result: Result) {
     closed = true
     signal.removeEventListener('abort', onAbort)
-    close()
+    actions.close()
     finished.resolve()
     if (acknowledgment !== undefined) output = deferred<IteratorResult<unknown[]>>()
     if ('Err' in result) {
@@ -254,10 +337,11 @@ function stream(driver: Driver) {
     [Symbol.asyncIterator]() { return this },
     next() {
       if (!closed && acknowledgment !== undefined) {
-        const id = acknowledgment
+        const demand = acknowledgment
         acknowledgment = undefined
         output = deferred<IteratorResult<unknown[]>>()
-        submit({ kind: 'answer', id })
+        if ('answer' in demand) submit({ kind: 'answer', id: demand.answer })
+        else if (!cancelled && driver.network.active()) demand.resume()
       }
       return output.promise
     },

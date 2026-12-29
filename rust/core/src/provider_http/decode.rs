@@ -167,8 +167,8 @@ pub(super) async fn stream<H: Host>(
     if let Some(codec) = &session.request.codec {
         let mut translator = codec.translator(&session.request)?;
         while let Some(frame) = next_event(&mut events, &mut session.response_log, &failed).await? {
-            let translated = translate_packet(session, &mut translator, &mut events, frame);
-            output.push_many(session, translated.chunks).await?;
+            let mut translated = translate_packet(session, &mut translator, &mut events, frame);
+            output.packet(session, &mut events, &mut translated).await?;
             if let Some(error) = translated.error {
                 return Err(error);
             }
@@ -262,6 +262,13 @@ fn sse_failure(failure: crate::http::SseError, failed: &str) -> Value {
     error(&failure.code, failure.message.into_string())
 }
 
+fn plain_output(chunk: &Value) -> bool {
+    !matches!(
+        chunk.get("type").and_then(Value::as_str),
+        Some("usage" | "usage-progress" | "finish")
+    )
+}
+
 struct Output<'a, Emit> {
     signal: &'a AbortSignal,
     emit: Emit,
@@ -282,6 +289,28 @@ where
         }
     }
 
+    async fn packet<H: Host>(
+        &mut self,
+        session: &mut Session<'_, H>,
+        events: &mut SseStream<'_, H>,
+        packet: &mut codec::Translation,
+    ) -> Result<(), Value> {
+        let chunks = std::mem::take(&mut packet.chunks);
+        if session.schedule_reads
+            && session.request.batch_emits
+            && session.response_log.is_none()
+            && self.finish.is_none()
+            && !packet.terminal
+            && packet.error.is_none()
+            && !chunks.is_empty()
+            && chunks.iter().all(plain_output)
+            && let Some(schedule) = events.schedule_read()
+        {
+            return self.emit_chunks(Emission::BeforeRead(chunks, schedule)).await;
+        }
+        self.push_many(session, chunks).await
+    }
+
     async fn push_many(&mut self, session: &mut Session<'_, impl Host>, chunks: Vec<Value>) -> Result<(), Value> {
         if !session.request.batch_emits || chunks.len() < 2 {
             for chunk in chunks {
@@ -294,12 +323,7 @@ where
         for chunk in chunks {
             // Usage and finish only take effect after the previous public
             // chunks have been acknowledged, including on consumer return.
-            if self.finish.is_some()
-                || matches!(
-                    chunk.get("type").and_then(Value::as_str),
-                    Some("usage" | "usage-progress" | "finish")
-                )
-            {
+            if self.finish.is_some() || !plain_output(&chunk) {
                 self.flush_batch(&mut pending).await?;
                 self.push(session, chunk).await?;
             } else {

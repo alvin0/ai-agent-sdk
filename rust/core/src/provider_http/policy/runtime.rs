@@ -1,6 +1,7 @@
 use super::{Fault, Host, string};
 use serde_json::{Map, Value, json};
 
+#[cfg(feature = "js-glue")]
 const METHODS: &[&str] = &[
     "discoverModels",
     "fetch",
@@ -11,6 +12,7 @@ const METHODS: &[&str] = &[
     "transformRequest",
 ];
 
+#[cfg(feature = "js-glue")]
 pub(crate) const OPTIONS: &[(&str, &str)] = &[
     ("allowInsecureHttp", "raw"),
     ("path", "captured"),
@@ -48,7 +50,6 @@ pub(crate) const OPTIONS: &[(&str, &str)] = &[
 
 pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
     match operation {
-        "runtimeProvider" => capture_provider(host),
         "runtimeAuth" => capture_auth(input, host),
         "runtimeQuery" => validate_query(input),
         "runtimeProtocol" => protocol(host),
@@ -77,6 +78,7 @@ fn capture_fields<'a>(
         .collect())
 }
 
+#[cfg(feature = "js-glue")]
 pub(crate) const REQUIRED: [(&str, &str); 4] = [
     ("displayName", "identifier"),
     ("baseUrl", "url"),
@@ -84,6 +86,7 @@ pub(crate) const REQUIRED: [(&str, &str); 4] = [
     ("auth", "auth"),
 ];
 
+#[cfg(feature = "js-glue")]
 pub(crate) fn methods() -> impl Iterator<Item = (&'static str, &'static str)> {
     METHODS
         .iter()
@@ -91,21 +94,49 @@ pub(crate) fn methods() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain([("headers", "endpoint"), ("query", "query"), ("path", "path")])
 }
 
+#[cfg(feature = "js-glue")]
 pub(crate) fn data_fields() -> impl Iterator<Item = (&'static str, &'static str)> {
     OPTIONS.iter().copied().filter(|(_, mode)| *mode != "captured")
 }
 
-fn capture_provider(host: &mut Host<'_>) -> Result<Value, Fault> {
-    let mut fields = capture_fields(host, REQUIRED)?;
-    let mut captured = capture_fields(host, methods())?;
-    captured.extend(capture_fields(host, data_fields())?);
-    for (key, _) in OPTIONS {
-        let value = captured.remove(*key).unwrap_or_default();
-        if !value.is_null() {
-            fields.insert((*key).into(), value);
-        }
+/// Ordered capture and publication of a detached HTTP adapter.
+#[cfg(feature = "js-glue")]
+#[derive(serde::Serialize)]
+pub(crate) struct Installation {
+    required: Vec<&'static str>,
+    callbacks: &'static [&'static str],
+    data: Vec<&'static str>,
+    plain: Vec<&'static str>,
+    publish: Vec<&'static str>,
+}
+
+/// Callbacks are captured in declaration order, independently of output order.
+#[cfg(feature = "js-glue")]
+pub(crate) fn installation() -> Installation {
+    Installation {
+        required: REQUIRED.iter().map(|(key, _)| *key).collect(),
+        callbacks: METHODS,
+        data: methods()
+            .filter(|(_, mode)| *mode != "method")
+            .chain(data_fields())
+            .map(|(key, _)| key)
+            .collect(),
+        plain: data_fields()
+            .filter(|(_, mode)| *mode == "raw")
+            .map(|(key, _)| key)
+            .collect(),
+        publish: OPTIONS.iter().map(|(key, _)| *key).collect(),
     }
-    Ok(Value::Object(fields))
+}
+
+/// Validation needed after a data descriptor has been captured.
+#[cfg(feature = "js-glue")]
+pub(crate) fn validation(name: &str) -> Option<(&'static str, &'static str)> {
+    REQUIRED
+        .into_iter()
+        .chain(methods())
+        .chain(data_fields())
+        .find(|(key, _)| *key == name)
 }
 
 fn capture_auth(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {

@@ -24,29 +24,33 @@ pub(in crate::js_glue::provider) fn create<J: Js>(
     if let Some(install) = super::super::copilot_install::take(js, &options) {
         return super::super::copilot_install::create(js, hooks, Runtime { js, hooks }.copilot(install.fields)?);
     }
-    let config = validate_provider(js, options, hooks)?;
-    js.call_static(hooks, "createHttpProvider", &[config])
+    plain(js, &options, "runtime HTTP provider options")?;
+    let install = super::super::cached_default(js, hooks, "runtimeInstaller", || installer(js, hooks))?;
+    js.invoke(&install, &js.undefined(), &[options])
 }
 
-pub(in crate::js_glue::provider) fn validate_provider<J: Js>(
-    js: J,
-    options: J::Value,
-    hooks: &J::Value,
-) -> JsResult<J> {
-    plain(js, &options, "runtime HTTP provider options")?;
-    let capture = Runtime { js, hooks };
-    let mut values = Handles::new(js)?;
-    let mut base = js.undefined();
-    let output = policy((js, hooks), "runtimeProvider", &Value::Null, |_, spec| {
-        let mut result = Vec::new();
-        for row in spec.as_array().into_iter().flatten() {
-            let (key, mode) = field(row);
-            let value = capture.option(&options, &mut base, (key, mode))?;
-            result.push(values.optional(value)?);
+fn installer<J: Js>(js: J, hooks: &J::Value) -> JsResult<J> {
+    let layout = serde_json::to_string(&crate::provider_http::policy::runtime::installation())
+        .map_err(|e| js.error("Error", &e.to_string()))?;
+    let check = crate::js_glue::callback::callback_with(js, hooks, |js, hooks, args| {
+        let name = args.first().and_then(|key| js.text(key)).unwrap_or_default();
+        let (key, mode) = crate::provider_http::policy::runtime::validation(&name)
+            .ok_or_else(|| js.error("TypeError", "Unknown HTTP option"))?;
+        let value = args.get(1).cloned().unwrap_or_else(|| js.undefined());
+        let mut owner = args.get(2).cloned().unwrap_or_else(|| js.undefined());
+        let capture = Runtime { js, hooks: &hooks };
+        match mode {
+            "url" => capture_url(js, value),
+            "endpoint" | "query" => capture.capture_layer(&owner, value, mode),
+            "method" if key == "discoverModels" => capture.discovery(value),
+            _ => capture.validate(&mut owner, (key, mode), value),
         }
-        Ok(Value::Array(result))
     })?;
-    fields(js, &output, &values)
+    js.call_static(
+        hooks,
+        "installDescriptor",
+        &[js.parse(js.string(&layout))?, check, hooks.clone()],
+    )
 }
 
 struct Runtime<'a, J: Js> {
@@ -55,27 +59,6 @@ struct Runtime<'a, J: Js> {
 }
 
 impl<J: Js> Runtime<'_, J> {
-    fn option(&self, source: &J::Value, base: &mut J::Value, (key, mode): (&str, &str)) -> JsResult<J> {
-        let js = self.js;
-        let required = matches!(mode, "identifier" | "url" | "protocol" | "auth");
-        if mode == "method" {
-            let method = capture(js, source, js.string(key), false)?;
-            return if key == "discoverModels" && !js.is_undefined(&method) {
-                self.discovery(method)
-            } else {
-                Ok(method)
-            };
-        }
-        let value = own_data(js, source, js.string(key), required)?;
-        if !required && js.is_undefined(&value) {
-            return Ok(value);
-        }
-        if matches!(mode, "endpoint" | "query") {
-            return self.capture_layer(source, value, mode);
-        }
-        self.validate(base, (key, mode), value)
-    }
-
     fn validate(&self, base: &mut J::Value, (key, mode): (&str, &str), value: J::Value) -> JsResult<J> {
         let js = self.js;
         match mode {

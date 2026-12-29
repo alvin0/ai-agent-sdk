@@ -111,6 +111,10 @@ impl Host<'_> {
     }
 }
 
+fn normalized_base(value: Option<&Value>) -> &str {
+    string(value).trim_end_matches('/')
+}
+
 pub fn dispatch(
     operation: &str,
     input: &Value,
@@ -122,9 +126,7 @@ pub fn dispatch(
     }
     match operation {
         "requestBody" | "requestPath" | "dialect" | "adapterRequest" => request::dispatch(operation, input, host),
-        "runtimeProvider" | "runtimeAuth" | "runtimeQuery" | "runtimeProtocol" => {
-            runtime::dispatch(operation, input, host)
-        }
+        "runtimeAuth" | "runtimeQuery" | "runtimeProtocol" => runtime::dispatch(operation, input, host),
         "adapterBaseHeaders" => Ok(json!({
             "content-type": "application/json",
             "accept": "text/event-stream",
@@ -132,7 +134,8 @@ pub fn dispatch(
         "configuredHeaders" => headers::configured(host),
         "catalogAdmit" => super::configured::admit_catalog(input, host),
         "catalogFinish" => super::configured::finish_catalog(input, host),
-        "normalizeBase" => Ok(json!(string(input.get(0)).trim_end_matches('/'))),
+        "normalizeBase" => Ok(json!(normalized_base(input.get(0)))),
+        "connectionPlan" => configuration::plan(input, host),
         "staticCatalog" => Ok(json!(
             input.get(0) == Some(&Value::Bool(true)) || input.get(1) != Some(&Value::Bool(true))
         )),

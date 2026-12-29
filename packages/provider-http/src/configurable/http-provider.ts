@@ -6,11 +6,10 @@ import { adapterCodec, adapterErrorCode, configuredMethods, marker } from '../tr
 import { markRequestLogUnread } from '../base/request-log.ts'
 import { markResponseLogUnread } from '../base/response-log.ts'
 import { catalogModelInfo, resolvedCatalogModelInfo } from '../base/transport.ts'
-import { appendQuery } from '../common/request-path.ts'
 import { mergeRequestBody } from '../common/body-merge.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
-import { configuredConnection } from './installed.ts'
-import { configuredCodec, configuredClassifier } from './codec-host.ts'
+import { connectAdapter } from './installed.ts'
+import { configuredCodec, configuredClassifier, decorateAdapter, configuredPath } from './codec-host.ts'
 import { HttpCatalog, catalogHooks } from './catalog.ts'
 import { snapshotConfiguration } from './installed.ts'
 import type { HttpProviderOptions } from './http-options.ts'
@@ -35,10 +34,10 @@ class ConfiguredHttpAdapter<Dialect extends object> extends HttpModelAdapter {
     return configured('configuredCatalog', this, [provider, options])
   }
   protected override decorateModel(info: ResolvedModelInfo): ResolvedModelInfo {
-    return configured('configuredDecorate', this, [info])
+    return decorateAdapter(hooks, this, info)
   }
   protected override connect(provider: string, signal?: AbortSignal, context?: ModelInvocationContext, model?: string): Promise<HttpConnection> {
-    return configured('configuredConnect', this, [provider, signal, context, model])
+    return connectAdapter(hooks, this, provider, signal, context, model)
   }
   protected override baseHeaders(): Record<string, string> {
     return configured('configuredHeaders', this, [])
@@ -53,7 +52,7 @@ class ConfiguredHttpAdapter<Dialect extends object> extends HttpModelAdapter {
     return configured('configuredErrorCode', this, [status, detail])
   }
   protected override endpointPath(request: ProviderRequest): string {
-    return configured('configuredPath', this, [request])
+    return configuredPath(hooks, this, request)
   }
   protected override buildBody(request: ProviderRequest): unknown {
     return configured('configuredBody', this, [request])
@@ -77,8 +76,8 @@ Object.defineProperty(
 )
 Object.defineProperty(ConfiguredHttpAdapter.prototype, Symbol.for('@alvin0/ai-agent-sdk/provider-http-history-packet'), { value: true })
 const hooks = { allocate: () => Reflect.construct(HttpModelAdapter, [], ConfiguredHttpAdapter), httpPrototype: HttpModelAdapter.prototype, configuredPrototype: ConfiguredHttpAdapter.prototype,
-  snapshotConfiguration, resolveRetryPolicy, HttpCatalog, catalogHooks, markRequestLogUnread, markResponseLogUnread, configuredConnection,
-  catalogModelInfo, resolvedCatalogModelInfo, marker, appendQuery, mergeRequestBody }
+  snapshotConfiguration, resolveRetryPolicy, HttpCatalog, catalogHooks, markRequestLogUnread, markResponseLogUnread,
+  catalogModelInfo, resolvedCatalogModelInfo, marker, mergeRequestBody }
 Object.freeze(Object.assign(configuredMethods, { hooks,
   configuredCodec: Object.getOwnPropertyDescriptor(ConfiguredHttpAdapter.prototype, adapterCodec)!.value,
   configuredClassifier: Object.getOwnPropertyDescriptor(ConfiguredHttpAdapter.prototype, adapterErrorCode)!.value,

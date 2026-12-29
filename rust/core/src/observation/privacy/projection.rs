@@ -1,4 +1,4 @@
-//! Flat, closed event facts may be retained without a second projection
+//! Bounded event facts may be retained without a second projection
 //! only when the full sanitizer would preserve every field.
 use super::{CONTENT, MAX_BYTES, MAX_FIELDS, MAX_KEY, MAX_STRING, SECRET, envelope::delivery_correlation};
 use crate::{
@@ -26,6 +26,10 @@ const ENVELOPE: [&str; 11] = [
 ];
 
 fn unchanged(record: &Value) -> bool {
+    stable_fields(record, true)
+}
+
+fn stable_fields(record: &Value, nested: bool) -> bool {
     record.as_object().is_some_and(|fields| {
         fields.len() <= MAX_FIELDS
             && fields.iter().all(|(key, v)| {
@@ -41,6 +45,9 @@ fn unchanged(record: &Value) -> bool {
                     }
                     Value::Number(n) => n.as_f64().is_some_and(f64::is_finite),
                     Value::Bool(_) | Value::Null => true,
+                    Value::Object(_) if nested && matches!(key.as_str(), "reported" | "fields") => {
+                        stable_fields(v, false)
+                    }
                     _ => false,
                 }
             })
@@ -58,7 +65,7 @@ fn check_resource(event: &Value, resource: &Value) -> Option<()> {
         || !resource.as_object()?.iter().all(|(key, v)| {
             matches!(
                 key.as_str(),
-                "sdkName" | "runtime" | "sdkVersion" | "serviceName" | "serviceVersion"
+                "sdkName" | "runtime" | "runtimeId" | "sdkVersion" | "serviceName" | "serviceVersion"
             ) && v.as_str().is_some_and(|s| s.len() <= MAX_STRING)
         })
     {
@@ -132,11 +139,19 @@ fn flat(event: &Value, resource: Value) -> Option<(Value, usize)> {
 // punctuation, numeric values and fixed field names. Deferral never changes the
 // result of an event size check. Large or non-flat events use the full sanitizer.
 fn reserve(record: &Value, remaining: &mut usize) -> Option<()> {
+    reserve_fields(record, remaining, true)
+}
+
+fn reserve_fields(record: &Value, remaining: &mut usize, nested: bool) -> Option<()> {
     let fields = record.as_object()?;
     for (key, value) in fields {
         let size = match value {
             Value::String(text) => text.len().saturating_mul(6),
             Value::Number(_) | Value::Bool(_) | Value::Null => 32,
+            Value::Object(_) if nested => {
+                reserve_fields(value, remaining, false)?;
+                2
+            }
             _ => return None,
         };
         let field = key.len().saturating_mul(6).saturating_add(size).saturating_add(8);

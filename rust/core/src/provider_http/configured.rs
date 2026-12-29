@@ -40,8 +40,13 @@ pub(super) async fn catalog(host: &impl Host, signal: &AbortSignal) -> Result<Va
     }
 }
 
+/// Without discovery a missing fixed catalog yields a fresh empty result.
+pub(super) fn empty_catalog(discovery: bool) -> bool {
+    !discovery
+}
+
 pub(super) fn admit_catalog(state: &Value, host: &mut PolicyHost<'_>) -> Result<Value, Fault> {
-    if state.get("enabled") == Some(&Value::Bool(false)) {
+    if empty_catalog(state.get("enabled") != Some(&Value::Bool(false))) {
         host.call("empty", Value::Null)?;
         return Ok(json!("ready"));
     }

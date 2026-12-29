@@ -189,7 +189,11 @@ impl Queue {
         }
         let out = receipt(&id, status, admission.get("entry").is_some())?;
         if self.retain {
-            return Ok(json!({"receipt":out, "evicted":evicted, "eventId":id, "admission":admission}));
+            let backlog = self.work.immediate_backlog(&self.budget, self.closed);
+            return Ok(
+                json!({"receipt":out, "evicted":evicted, "eventId":id, "admission":admission,
+                "backlog":backlog}),
+            );
         }
         Ok(out)
     }

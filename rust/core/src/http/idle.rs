@@ -25,6 +25,10 @@ impl IdleDeadline {
         self.activity_ms = Some(host.monotonic_ms());
     }
 
+    pub(super) fn last_activity(&self) -> Option<f64> {
+        self.activity_ms.filter(|time| time.is_finite())
+    }
+
     pub(super) fn remaining(&mut self, host: &impl Host) -> Result<u64, SseError> {
         let now = host.monotonic_ms();
         let last = *self.activity_ms.get_or_insert(now);

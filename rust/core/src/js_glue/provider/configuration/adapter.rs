@@ -25,15 +25,12 @@ fn run<J: Js>(js: J, action: &str, (receiver, args): (J::Value, &[J::Value]), ho
         receiver,
         options: js.get_object_static(&state, "options")?,
         dialect: js.get_object_static(&state, "dialect")?,
-        retry: if matches!(action, "configuredRetry" | "configuredConnect") {
+        retry: if action == "configuredRetry" {
             js.get_object_static(&state, "retry")?
         } else {
             js.undefined()
         },
-        catalog: if matches!(
-            action,
-            "configuredConnect" | "configuredList" | "configuredModel" | "configuredCatalog"
-        ) {
+        catalog: if matches!(action, "configuredList" | "configuredModel" | "configuredCatalog") {
             js.get_object_static(&state, "catalog")?
         } else {
             js.undefined()
@@ -73,8 +70,6 @@ impl<J: Js> Adapter<'_, J> {
         match action {
             "configuredRetry" => Ok(self.retry.clone()),
             "configuredList" | "configuredModel" | "configuredCatalog" => self.models(action, args, first),
-            "configuredDecorate" => self.decorate(first),
-            "configuredConnect" => self.connect(args, first),
             "configuredHeaders" => js.object(),
             "configuredRequestLog" => js.opt_call(&self.options, "requestLogger", &[first]),
             "configuredResponseLog" => js.opt_call(&self.options, "responseLogger", &[first]),
@@ -86,7 +81,6 @@ impl<J: Js> Adapter<'_, J> {
                     Ok(code)
                 }
             }
-            "configuredPath" => self.path(&first),
             "configuredBody" => self.body(&first),
             "configuredEncodedBody" => self.encoded_body(&first),
             "configuredTranslate" => js.call(
@@ -218,33 +212,6 @@ impl<J: Js> Adapter<'_, J> {
             )
         })?;
         freeze(js, js.call_static(&self.model_entries()?, "map", &[convert])?)
-    }
-
-    fn decorate(&self, info: J::Value) -> JsResult<J> {
-        let value = self
-            .js
-            .opt_call(&self.options, "describeModel", &[info.clone(), self.dialect.clone()])?;
-        Ok(if self.js.nullish(&value) { info } else { value })
-    }
-
-    fn connect(&self, args: &[J::Value], provider: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let host = js.record_static(&[
-            ("options", self.options.clone()),
-            ("dialect", self.dialect.clone()),
-            ("retry", self.retry.clone()),
-            ("catalogCache", self.catalog.clone()),
-            ("displayName", js.get_static(&self.receiver, "displayName")?),
-        ])?;
-        let input = js.record_static(&[
-            ("signal", arg(js, args, 1)),
-            ("context", arg(js, args, 2)),
-            ("model", arg(js, args, 3)),
-        ])?;
-        if js.is_undefined(&js.get_static(&self.options, "models")?) {
-            js.define(&host, "catalogHooks", &js.get_static(self.hooks, "catalogHooks")?)?;
-        }
-        js.call_static(self.hooks, "configuredConnection", &[host, provider, input])
     }
 }
 

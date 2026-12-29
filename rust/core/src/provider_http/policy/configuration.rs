@@ -187,6 +187,24 @@ fn length_number(length: usize) -> f64 {
     u32::try_from(length).map_or(f64::INFINITY, f64::from)
 }
 
+// Preflight only immutable captured data. A rejected preflight is deferred to
+// the operation where validation, error classes and callbacks are observable.
+pub(super) fn plan(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
+    let source = input.get("fields").unwrap_or(&Value::Null);
+    let fields = connection_options(source, false, host)?;
+    let Ok(transport) = bounds(&fields, false, TRANSPORT, host) else {
+        return Ok(Value::Null);
+    };
+    let discovery = input.get("discovery") == Some(&Value::Bool(true));
+    Ok(json!({
+        "baseUrl": super::normalized_base(source.get("baseUrl")),
+        "emptyCatalog": super::super::configured::empty_catalog(discovery),
+        "timeout": source.get("requestTimeoutMs").or_else(|| input.get("timeout")),
+        "fields": fields,
+        "transport": transport,
+    }))
+}
+
 fn connection_options(source: &Value, opaque: bool, host: &mut Host<'_>) -> Result<Value, Fault> {
     let mut output = Map::new();
     for (field, default) in CONNECTION_FIELDS {

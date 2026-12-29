@@ -98,6 +98,10 @@ impl Error for SseError {
     }
 }
 
+pub(crate) struct ReadSchedule {
+    pub(crate) since: Option<f64>,
+}
+
 pub struct SseStream<'a, H: Host> {
     host: &'a H,
     signal: AbortSignal,
@@ -107,6 +111,7 @@ pub struct SseStream<'a, H: Host> {
     limits: SseLimits,
     idle: idle::IdleDeadline,
     session_reads: bool,
+    scheduled: bool,
     bytes: usize,
     chunks: usize,
 }
@@ -139,6 +144,7 @@ pub(crate) fn sse_response<'a, H: Host>(
         parser: parser::Parser::new(&limits),
         pending: VecDeque::new(),
         session_reads: false,
+        scheduled: false,
         idle: idle::IdleDeadline::new(limits.idle_timeout_ms, limits.display_name.clone()),
         limits,
         bytes: 0,
@@ -150,6 +156,20 @@ impl<H: Host> SseStream<'_, H> {
     /// Provider translators guard their own pulls. Pending body reads use the session deadline.
     pub(crate) fn use_session_deadline(&mut self) {
         self.session_reads = true;
+    }
+
+    /// Hand off the next read and optional idle timer together. The host samples the
+    /// clock only on renewed demand, relative to the last activity in this stream.
+    pub(crate) fn schedule_read(&mut self) -> Option<ReadSchedule> {
+        if self.body.is_none() || !self.pending.is_empty() {
+            return None;
+        }
+        if self.session_reads {
+            return Some(ReadSchedule { since: None });
+        }
+        let since = self.idle.last_activity()?;
+        self.scheduled = true;
+        Some(ReadSchedule { since: Some(since) })
     }
 
     /// Take an already decoded frame without touching the reader, clocks or timers.
@@ -175,6 +195,8 @@ impl<H: Host> SseStream<'_, H> {
             }
             let remaining = if self.session_reads {
                 None
+            } else if std::mem::take(&mut self.scheduled) {
+                Some(self.limits.idle_timeout_ms)
             } else {
                 Some(self.idle.remaining(self.host)?)
             };

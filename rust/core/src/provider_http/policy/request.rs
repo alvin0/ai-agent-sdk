@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
     match operation {
         "requestBody" => request_body(host),
-        "requestPath" => request_path(host),
+        "requestPath" => Ok(json!([QueryLayer::Route, QueryLayer::Auth])),
         "adapterRequest" => generation_request(input, host),
         "dialect" => dialect(host),
         _ => Err(Fault::type_error("Unknown HTTP request policy operation")),
@@ -77,15 +77,11 @@ fn request_body(host: &mut Host<'_>) -> Result<Value, Fault> {
     host.call("transform", body)
 }
 
-fn request_path(host: &mut Host<'_>) -> Result<Value, Fault> {
-    let mut path = host.call("base", Value::Null)?;
-    for layer in ["route", "auth"] {
-        let query = host.call("query", json!(layer))?;
-        if !query.is_null() {
-            path = host.call("append", json!([path, query]))?;
-        }
-    }
-    Ok(path)
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+enum QueryLayer {
+    Route,
+    Auth,
 }
 
 fn dialect(host: &mut Host<'_>) -> Result<Value, Fault> {

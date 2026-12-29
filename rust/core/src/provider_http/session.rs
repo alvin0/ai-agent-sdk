@@ -93,6 +93,7 @@ pub(super) struct Session<'a, H> {
     admitted: bool,
     endpoint: Option<Endpoint>,
     pub(super) portable: bool,
+    pub(super) schedule_reads: bool,
 }
 
 impl<'a, H: Host> Session<'a, H> {
@@ -116,6 +117,7 @@ impl<'a, H: Host> Session<'a, H> {
             admitted: false,
             endpoint: None,
             portable: false,
+            schedule_reads: false,
         }
     }
 

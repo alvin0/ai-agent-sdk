@@ -85,6 +85,7 @@ pub(super) fn configurable_runtime_provider(module: &mut Module) {
     );
     link(module, false, &[Value("snapshotWireBody")], "../common/wire-body.ts");
     link(module, false, &[Value("createHttpProvider")], "./http-provider.ts");
+    link(module, false, &[Value("installDescriptor")], "./descriptor.ts");
     link(
         module,
         false,
@@ -116,6 +117,7 @@ pub(super) fn configurable_runtime_provider(module: &mut Module) {
             Hook::Value("AgentSdkError"),
             Hook::Alias("credentialVersion", "CREDENTIAL_CAPABILITY_API_VERSION"),
             Hook::Value("configuredMethods"),
+            Hook::Value("installDescriptor"),
             Hook::Value("requireProviderHttpRuntime"),
             Hook::Alias(
                 "installedSnapshot",

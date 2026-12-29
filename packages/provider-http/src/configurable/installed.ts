@@ -1,4 +1,4 @@
-import { AgentSdkError, attributionHeaders } from '@alvin0/ai-agent-sdk-core'
+import { AgentSdkError, attributionHeaders, type ModelInvocationContext } from '@alvin0/ai-agent-sdk-core'
 import { captureHeaderLayer, DEFAULT_TRANSPORT_HEADERS } from '../transport/header-layers.ts'
 import { observeCredentialOperation } from '../observation/operations.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
@@ -6,6 +6,7 @@ import { markCapturedConnection } from '../transport/connection.ts'
 import { DEFAULT_REQUEST_TIMEOUT_MS, positiveFinite } from '../transport/limits.ts'
 import { raceWithSignal } from '../transport/http-race.ts'
 import type { HttpConnection } from '../base/http-types.ts'
+import { planConnection } from './connection-host.ts'
 import { configuredConnection as connect } from './connection.ts'
 import { snapshotConfiguration as snapshot } from './configuration-snapshot.ts'
 import type { HttpProviderOptions } from './http-options.ts'
@@ -60,7 +61,11 @@ function projected(options: Options) {
 export function snapshotConfiguration(options: Options): Options {
   const source = projections.has(options) ? projected(options) : undefined
   const fields = source && plainFields(options, source.baseUrl)
-  if (!fields) return snapshot(options)
+  if (!fields) {
+    const captured = snapshot(options)
+    if (projections.has(options) && !customJson()) prepareCaptured(captured)
+    return captured
+  }
   const { scheme, models, baseHeaders } = source
   const packet = JSON.stringify({ fields, length: models.length, bytes: encoder.encode(JSON.stringify(models)).length,
     transport: Object.keys(baseHeaders) })
@@ -79,7 +84,27 @@ function checked(reply: string) {
   throw new AgentSdkError(message, code)
 }
 
+function prepareCaptured(options: Options) {
+  const base = options.baseUrl
+  if (typeof base !== 'string' || 'discoverModels' in Object.prototype) return
+  const fields = plainFields(options, base)
+  if (fields && !Object.keys(fields).some(key => key in Object.prototype)) planConnection(options, fields)
+}
+
 type Connect = Parameters<typeof connect>
+type State = Pick<Connect[0], 'options' | 'dialect' | 'retry'> & { catalog: Connect[0]['catalogCache'] }
+type Binding = { states?: WeakMap<object, State>; catalogHooks: object }
+
+type Inputs = [provider: string, signal?: AbortSignal | undefined,
+  context?: ModelInvocationContext | undefined, model?: string | undefined]
+
+export function connectAdapter(binding: Binding, adapter: object, ...[provider, signal, context, model]: Inputs) {
+  const { options, dialect, retry, catalog } = binding.states!.get(adapter)!
+  const displayName = (adapter as { displayName: string }).displayName
+  const host = { options, dialect, retry, catalogCache: catalog, displayName,
+    ...(options.models === undefined && { catalogHooks: binding.catalogHooks }) }
+  return configuredConnection(host, provider, { signal, context, model })
+}
 
 /** Collect the public header layers in order. Only their names go to Rust. */
 function publicLayers(host: Connect[0], options: Options, { context, model }: Pick<Connect[2], 'context' | 'model'>,
@@ -111,7 +136,7 @@ function credentialRows(auth: Layer, values: string[]) {
 
 // The two admissions bracket the credential effect. The public reply stays
 // local to this invocation. No header value is serialized or retained in Rust.
-export async function configuredConnection(...args: Connect): Promise<HttpConnection> {
+async function configuredConnection(...args: Connect): Promise<HttpConnection> {
   const [host, provider, { context, signal, model }] = args
   const options = host.options
   const plan = plans.get(options)

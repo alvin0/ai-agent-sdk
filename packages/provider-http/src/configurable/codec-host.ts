@@ -1,3 +1,6 @@
+import type { ResolvedModelInfo } from '@alvin0/ai-agent-sdk-core'
+import { appendQuery } from '../common/request-path.ts'
+import { policy } from '../transport/policy.ts'
 import type { ProviderRequest } from '../base/http-types.ts'
 import type { HttpProviderOptions } from './http-options.ts'
 
@@ -28,4 +31,23 @@ export function configuredClassifier(binding: Binding, adapter: object): Options
   const classify = options.errorCode
   if (classify === undefined) return undefined
   return (status, detail) => Reflect.apply(classify, options, [status, detail])
+}
+
+export function decorateAdapter(binding: Binding, adapter: object, info: ResolvedModelInfo) {
+  const { options, dialect } = binding.states!.get(adapter)!
+  return options.describeModel?.(info, dialect) ?? info
+}
+
+type Layer = 'route' | 'auth'
+let order: readonly Layer[] | undefined
+
+export function configuredPath(binding: Binding, adapter: object, request: ProviderRequest) {
+  const { options, dialect } = binding.states!.get(adapter)!
+  let path = options.path ?? options.protocol.endpointPath(request, dialect)
+  order ??= policy<Layer[]>('requestPath', null)
+  for (const layer of order) {
+    const query = layer === 'route' ? options.query : request.connection.queryOverrides
+    if (query !== undefined) path = appendQuery(path, query)
+  }
+  return path
 }

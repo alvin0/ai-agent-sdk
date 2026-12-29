@@ -4,8 +4,9 @@ import { markCapturedConnection } from '../transport/connection.ts'
 import { requireProviderHttpRuntime } from '../transport/bridge.ts'
 import { configuredHeaderLayers, DEFAULT_TRANSPORT_HEADERS, mergeHeaderLayers,
   type HeaderLayerInput } from '../transport/header-layers.ts'
-import { DEFAULT_REQUEST_TIMEOUT_MS, positiveFinite } from '../transport/limits.ts'
+import { DEFAULT_REQUEST_TIMEOUT_MS, positiveFinite, type ResolvedTransportLimits } from '../transport/limits.ts'
 import { operation as run } from '../transport/operation.ts'
+import { keepLimits, type Plan } from '../transport/bounds.ts'
 import { policy } from '../transport/policy.ts'
 import { raceWithSignal } from '../transport/http-race.ts'
 import { authEffects, authSchemeResolved } from './auth.ts'
@@ -27,8 +28,21 @@ interface ConnectionOperation {
 type Options = HttpProviderOptions<object>
 type Invocation = ConnectionOperation & { signal: AbortSignal }
 type Fields = Partial<HttpConnection> & Pick<HttpConnection, 'streamIdleTimeoutMs' | 'maxErrorBodyBytes'>
-type Prepared = { baseUrl: string; timeout: number; fields?: Fields }
+type Prepared = {
+  baseUrl: string; timeout: number; fields?: Fields; emptyCatalog?: boolean; limits?: Plan
+}
 const prepared = new WeakMap<object, Prepared>()
+
+/** Install only the projection of an immutable SDK snapshot, without credentials or callbacks. */
+export function planConnection(options: Options, fields: object) {
+  const plan = policy<(Prepared & { fields: Fields; transport: ResolvedTransportLimits }) | null>('connectionPlan', {
+    fields, discovery: options.discoverModels !== undefined, timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+  })
+  if (plan) {
+    const { fields, transport, ...state } = plan
+    prepared.set(options, { ...state, fields, limits: { fields, transport, keys: Object.keys(transport) } })
+  }
+}
 
 function prepare(options: Options) {
   const previous = prepared.get(options)
@@ -119,7 +133,8 @@ export async function configuredConnection<Dialect extends object>(
     return output.models != null
   }
   const models = async () => {
-    output.models = await discover(host, provider, invocation, output)
+    output.models = await (state.emptyCatalog && host.options.discoverModels === undefined
+      ? [] : discover(host, provider, invocation, output))
   }
   const schemes = host.options.auth
   if (Array.isArray(schemes) && schemes.length !== 1) {
@@ -134,5 +149,7 @@ export async function configuredConnection<Dialect extends object>(
     const auth = await raceWithSignal(pending, bounded)
     if (!collect({ headers: ownData(auth.headers), query: ownData(auth.query) })) await models()
   }
-  return markCapturedConnection(output! as HttpConnection)
+  const connection = markCapturedConnection(output! as HttpConnection)
+  if (state.limits) keepLimits(connection, state.limits)
+  return connection
 }

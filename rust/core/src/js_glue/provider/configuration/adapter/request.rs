@@ -3,42 +3,6 @@ use super::{Adapter, Js, JsResult, Type};
 use serde_json::Value;
 
 impl<J: Js> Adapter<'_, J> {
-    pub(super) fn path(&self, request: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let mut handles = Slots::new(js);
-        let result = policy(
-            (js, self.hooks),
-            "requestPath",
-            &Value::Null,
-            |kind, payload| match kind {
-                "base" => {
-                    let path = js.get(&self.options, "path")?;
-                    let path = if js.nullish(&path) {
-                        self.protocol("endpointPath", request)?
-                    } else {
-                        path
-                    };
-                    Ok(handles.put(path))
-                }
-                "query" => {
-                    let query = if payload == "route" {
-                        js.get(&self.options, "query")?
-                    } else {
-                        js.get(&js.get(request, "connection")?, "queryOverrides")?
-                    };
-                    Ok(handles.optional(query))
-                }
-                "append" => {
-                    let [path, query] = pair(&payload);
-                    let value = js.call(self.hooks, "appendQuery", &[handles.get(path), handles.get(query)])?;
-                    Ok(handles.put(value))
-                }
-                _ => Err(js.error("TypeError", "Unknown request path effect")),
-            },
-        )?;
-        Ok(handles.get(&result))
-    }
-
     pub(super) fn encoded_body(&self, request: &J::Value) -> JsResult<J> {
         let js = self.js;
         let protocol = js.get(&self.options, "protocol")?;

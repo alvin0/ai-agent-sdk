@@ -34,6 +34,8 @@ const published = new WeakMap<LocalQueue, Map<number, ObservationEvent>>()
 const stores = new WeakMap<Store, Handles>()
 const ports = new WeakMap<object, LocalQueue>()
 const { stringify, parse } = JSON
+// Reentry invalidates the immediate scheduling decision from a single admission.
+const backlog = new WeakMap<LocalQueue, boolean>()
 const guarded = new WeakSet<LocalQueue>()
 const pending = new WeakMap<LocalQueue, () => void>()
 
@@ -44,9 +46,9 @@ function standard() {
 
 // A diagnostic read or a different producer must see pending embedding records first.
 function flush(queue: LocalQueue) {
+  backlog.delete(queue)
   const send = pending.get(queue)
-  pending.delete(queue)
-  send?.()
+  if (pending.delete(queue)) send?.()
 }
 
 function installGuard(queue: LocalQueue) {
@@ -78,21 +80,25 @@ export function retainLocalQueue(store: Store, queue: LocalQueue, entries: Handl
 }
 
 const receivers = new WeakMap<LocalQueue, (entry: Accepted) => CaptureReceipt>()
-type Retained = { receipt: CaptureReceipt; evicted: number[]; eventId: string; admission: QueueAdmission }
+type Retained = { backlog: boolean | null; receipt: CaptureReceipt
+  evicted: number[]; eventId: string; admission: QueueAdmission }
 type Accepted = CaptureReceipt | Retained
 export function connectLocalQueue(port: ObservationPort, scheduler: DeliveryQueueScheduler, store: Store,
   checkpoint: (entry: Retained, signal?: AbortSignal) => Promise<CaptureReceipt>) {
   const queue = ports.get(port)
   if (!queue) return
-  function release(row: Retained) {
+  const release = (row: Retained) => {
     row.evicted.forEach(id => stores.get(store)?.evict?.(id))
     return row
   }
-  function accept(row: Accepted) {
+  function accept(row: Accepted, single = true) {
     if (!('receipt' in row)) return row
-    release(row)
-    scheduler.requestDrain()
-    return row.receipt
+    if (single && row.backlog != null && guarded.has(queue!)) backlog.set(queue!, row.backlog)
+    try {
+      release(row)
+      scheduler.requestDrain()
+      return row.receipt
+    } finally { backlog.delete(queue!) }
   }
   function submit(raw: string | false | undefined) {
     if (!raw) return
@@ -101,7 +107,8 @@ export function connectLocalQueue(port: ObservationPort, scheduler: DeliveryQueu
     return packet ? (parse(packet) as Accepted[])[0] : undefined
   }
   const send = (fields: ObservationFields) => submit(standard() && stringify([fields]))
-  receivers.set(queue, accept)
+  if (!guarded.has(queue) && installGuard(queue)) guarded.add(queue)
+  receivers.set(queue, row => accept(row, false))
   const capture = port.capture
   port.capture = event => {
     const row = submit(standard() && observationPacket([event]))
@@ -246,7 +253,7 @@ function checkpoints(store: DeliveryQueueStore, resource: RuntimeObservationReso
   function clock({ key, deadline, signal }: Round) {
     return { key, deadline, closed: resources.isClosed, aborted: signal?.aborted, now: now() }
   }
-  return { tasks, entries, now, apply, create, clock, resources, store,
+  return { tasks, entries, now, apply, create, clock, resources, store, queue,
     stamp() { apply('stamp', new Date(platform.wallNow()).toISOString()) } }
 }
 
@@ -284,7 +291,7 @@ async function flushQueue(host: Worker, round: Round) {
 }
 
 function schedules(host: Worker, hooks: QueueHooks, timeout: number) {
-  const { resources, tasks, apply, store, now } = host
+  const { resources, tasks, apply, store, now, queue } = host
   let waiting = 0
   let tail = Promise.resolve()
   const ignore = () => undefined
@@ -294,10 +301,20 @@ function schedules(host: Worker, hooks: QueueHooks, timeout: number) {
     return run
   }
   const drain = new hooks.BackgroundDrain<number>({
-    canDrain: () => apply('canDrain', { closed: resources.isClosed }),
-    hasBacklog: force => apply('backlog', { force, now: now() }),
+    canDrain() {
+      const closed = resources.isClosed
+      return !closed && backlog.has(queue) || apply<boolean>('canDrain', { closed })
+    },
+    hasBacklog(force) {
+      const sample = now()
+      const prior = force ? undefined : backlog.get(queue)
+      return prior ?? apply<boolean>('backlog', { force, now: sample })
+    },
     stepTargets: () => apply<number | null>('step', { now: now() }) ?? undefined,
-    resumeAt: () => apply<number | null>('wake', { now: now() }) ?? undefined,
+    resumeAt() {
+      const sample = now()
+      return backlog.has(queue) ? undefined : apply<number | null>('wake', { now: sample }) ?? undefined
+    },
     foregroundWaiting: () => waiting > 0,
     enqueue,
     async flush(key, yieldBefore) {

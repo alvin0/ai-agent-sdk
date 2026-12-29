@@ -709,8 +709,11 @@ pub(super) fn codec_marker(module: &mut Module) {
 
 const CONFIGURED_HOOKS: [&str; 3] = [
     "const hooks = { allocate: () => Reflect.construct(HttpModelAdapter, [], ConfiguredHttpAdapter), httpPrototype: HttpModelAdapter.prototype, configuredPrototype: ConfiguredHttpAdapter.prototype,",
-    "  snapshotConfiguration, resolveRetryPolicy, HttpCatalog, catalogHooks, markRequestLogUnread, markResponseLogUnread, configuredConnection,",
-    "  catalogModelInfo, resolvedCatalogModelInfo, marker, appendQuery, mergeRequestBody }",
+    concat!(
+        "  snapshotConfiguration, resolveRetryPolicy, HttpCatalog, catalogHooks, ",
+        "markRequestLogUnread, markResponseLogUnread,"
+    ),
+    "  catalogModelInfo, resolvedCatalogModelInfo, marker, mergeRequestBody }",
 ];
 
 pub(super) fn http_provider(module: &mut Module) {
@@ -761,7 +764,6 @@ pub(super) fn http_provider(module: &mut Module) {
         &[Value("catalogModelInfo"), Value("resolvedCatalogModelInfo")],
         "../base/transport.ts",
     );
-    link(module, false, &[Value("appendQuery")], "../common/request-path.ts");
     link(module, false, &[Value("mergeRequestBody")], "../common/body-merge.ts");
     link(
         module,
@@ -769,11 +771,16 @@ pub(super) fn http_provider(module: &mut Module) {
         &[Value("requireProviderHttpRuntime")],
         "../transport/bridge.ts",
     );
-    link(module, false, &[Value("configuredConnection")], "./installed.ts");
+    link(module, false, &[Value("connectAdapter")], "./installed.ts");
     link(
         module,
         false,
-        &[Value("configuredCodec"), Value("configuredClassifier")],
+        &[
+            Value("configuredCodec"),
+            Value("configuredClassifier"),
+            Value("decorateAdapter"),
+            Value("configuredPath"),
+        ],
         "./codec-host.ts",
     );
     link(
@@ -862,7 +869,7 @@ pub(super) fn http_provider(module: &mut Module) {
                     vec![Parameter::required("info", named("ResolvedModelInfo"))],
                     named("ResolvedModelInfo"),
                 ),
-                "return configured('configuredDecorate', this, [{args}])",
+                "return decorateAdapter(hooks, this, {args})",
             ),
             method(
                 "protected override ",
@@ -876,7 +883,7 @@ pub(super) fn http_provider(module: &mut Module) {
                     ],
                     named("Promise<HttpConnection>"),
                 ),
-                "return configured('configuredConnect', this, [{args}])",
+                "return connectAdapter(hooks, this, {args})",
             ),
             method(
                 "protected override ",
@@ -921,7 +928,7 @@ pub(super) fn http_provider(module: &mut Module) {
                     vec![Parameter::required("request", named("ProviderRequest"))],
                     named("string"),
                 ),
-                "return configured('configuredPath', this, [{args}])",
+                "return configuredPath(hooks, this, {args})",
             ),
             method(
                 "protected override ",

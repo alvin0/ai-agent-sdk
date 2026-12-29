@@ -6,6 +6,7 @@ import { defineWireProtocol, isDefinedProtocol } from '../protocol/definition.ts
 import { DEFAULT_MAX_REQUEST_BYTES, type HttpModelAdapter } from '../base/http-adapter.ts'
 import { snapshotWireBody } from '../common/wire-body.ts'
 import { createHttpProvider } from './http-provider.ts'
+import { installDescriptor } from './descriptor.ts'
 import { installRuntime, snapshotConfiguration } from './installed.ts'
 import { configuredMethods } from '../transport/codec-marker.ts'
 import type { RuntimeHttpProviderOptions } from './runtime-types.ts'
@@ -14,6 +15,7 @@ const hooks = {
   AgentSdkError,
   credentialVersion: CREDENTIAL_CAPABILITY_API_VERSION,
   configuredMethods,
+  installDescriptor,
   requireProviderHttpRuntime,
   installedSnapshot: (options: Parameters<typeof installRuntime>[0]) => installRuntime(options, snapshotConfiguration),
   createHttpProvider: (options: Parameters<typeof installRuntime>[0]) => installRuntime(options, createHttpProvider),
