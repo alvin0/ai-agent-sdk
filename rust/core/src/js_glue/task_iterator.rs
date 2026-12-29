@@ -263,6 +263,9 @@ impl<J: Js> IteratorState<J> {
         Ok(self.js.undefined())
     }
 
+    pub(super) fn private_http(&self) -> bool {
+        matches!(self.cancellation, Cancellation::Private(_))
+    }
     pub(super) fn emit(&self, rows: Vec<J::Value>, id: u32) {
         let count = rows.len();
         let js = self.js;
@@ -282,7 +285,6 @@ impl<J: Js> IteratorState<J> {
         drop(queue);
         self.changed.notify();
     }
-
     fn acknowledge(&self, emission: Emission<J::Value>) -> JsResult<J, ()> {
         let js = self.js;
         if !js.nullish(&emission.callback) {

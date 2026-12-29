@@ -20,6 +20,16 @@ pub(super) struct WireBody {
     retained_bytes: Option<usize>,
 }
 
+impl PreparedBody {
+    /// Reuse the same encoded wire on every physical send.
+    pub(super) fn encoded(encoded: String) -> Self {
+        Self(std::rc::Rc::new(std::cell::RefCell::new(Some(WireBody {
+            encoded: Some(encoded),
+            retained_bytes: None,
+        }))))
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Evidence {
@@ -81,6 +91,7 @@ pub(super) struct Session<'a, H> {
     pub(super) response_log: Option<logs::ResponseLog>,
     body: Option<PreparedBody>,
     admitted: bool,
+    endpoint: Option<Endpoint>,
 }
 
 impl<'a, H: Host> Session<'a, H> {
@@ -102,7 +113,18 @@ impl<'a, H: Host> Session<'a, H> {
             response_log: None,
             body,
             admitted: false,
+            endpoint: None,
         }
+    }
+
+    /// Use the URL and origin of the prepared target when no endpoint callback is needed.
+    pub(super) fn target(mut self, target: Option<&super::call::Target>) -> Self {
+        self.endpoint = target.map(|target| Endpoint {
+            url: target.url.clone(),
+            origin: target.origin.clone(),
+            log_url: None,
+        });
+        self
     }
 
     pub(super) async fn run(
@@ -210,12 +232,16 @@ impl<'a, H: Host> Session<'a, H> {
                 format!("{name} request exceeds the {max}-byte limit"),
             ));
         }
-        let endpoint = signal
-            .race(self.host.call("endpoint", Value::Null, signal))
-            .await
-            .map_err(|error| failure::host_failure(error, fallback()))?;
-        let endpoint = serde_json::from_value::<Endpoint>(endpoint)
-            .map_err(|error| failure::error("INVALID_REQUEST", error.to_string()))?;
+        let endpoint = if let Some(endpoint) = self.endpoint.take() {
+            endpoint
+        } else {
+            let endpoint = signal
+                .race(self.host.call("endpoint", Value::Null, signal))
+                .await
+                .map_err(|error| failure::host_failure(error, fallback()))?;
+            serde_json::from_value::<Endpoint>(endpoint)
+                .map_err(|error| failure::error("INVALID_REQUEST", error.to_string()))?
+        };
         self.log_id = logs::request_id(self.host);
         if let Some(ms) = self
             .request

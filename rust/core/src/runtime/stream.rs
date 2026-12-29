@@ -321,6 +321,7 @@ fn generated(reason: &str, code: &str, message: &str) -> Value {
     clippy::cast_sign_loss,
     reason = "web timer delays are truncated after bounding to the signed 32 bit range"
 )]
-fn timer_delay(delay: f64) -> u64 {
+/// Clamp and truncate the timer for a provider retry.
+pub(crate) fn timer_delay(delay: f64) -> u64 {
     delay.clamp(1.0, 2_147_483_647.0) as u64
 }

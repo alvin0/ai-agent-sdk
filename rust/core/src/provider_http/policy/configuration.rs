@@ -1,19 +1,19 @@
 use super::{Fault, Host, js_trim, string};
 use serde_json::{Map, Value, json};
 
-const TRANSPORT: &[(&str, Option<u64>, Bound)] = &[
+const TRANSPORT: &[(&str, Option<u32>, Bound)] = &[
     ("requestTimeoutMs", None, Bound::Positive),
-    ("maxRequestBytes", Some(33_554_432), Bound::Integer),
+    ("maxRequestBytes", Some(super::MAX_REQUEST_BYTES), Bound::Integer),
     ("maxResponseBytes", Some(33_554_432), Bound::Integer),
     ("maxResponseChunks", Some(100_000), Bound::Integer),
-    ("maxErrorBodyBytes", Some(1_048_576), Bound::Integer),
+    ("maxErrorBodyBytes", Some(super::MAX_ERROR_BYTES), Bound::Integer),
     ("requestLoggerTimeoutMs", Some(5_000), Bound::Positive),
 ];
-const CATALOG_SIZE: &[(&str, Option<u64>, Bound)] = &[
+const CATALOG_SIZE: &[(&str, Option<u32>, Bound)] = &[
     ("maxCatalogModels", Some(2_048), Bound::Integer),
     ("maxCatalogBytes", Some(4_194_304), Bound::Integer),
 ];
-const CATALOG_TIME: &[(&str, Option<u64>, Bound)] = &[
+const CATALOG_TIME: &[(&str, Option<u32>, Bound)] = &[
     ("catalogTtlMs", Some(300_000), Bound::Positive),
     ("catalogStaleTtlMs", Some(0), Bound::NonNegative),
     ("catalogFailureBackoffMs", Some(5_000), Bound::NonNegative),
@@ -24,7 +24,7 @@ pub(crate) fn catalog_defaults() -> impl Iterator<Item = (&'static str, u64)> {
     CATALOG_TIME
         .iter()
         .chain(CATALOG_SIZE)
-        .filter_map(|&(name, value, _)| value.map(|n| (name, n)))
+        .filter_map(|&(name, value, _)| value.map(|n| (name, u64::from(n))))
 }
 
 #[derive(Clone, Copy)]
@@ -89,7 +89,7 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
 fn bounds(
     source: &Value,
     opaque: bool,
-    fields: &[(&str, Option<u64>, Bound)],
+    fields: &[(&str, Option<u32>, Bound)],
     host: &mut Host<'_>,
 ) -> Result<Map<String, Value>, Fault> {
     let mut output = Map::new();
@@ -228,12 +228,12 @@ pub(super) fn stream_limits(image: bool, input: Option<&Value>, host: &mut Host<
 pub(crate) const CONNECTION_FIELDS: [(&str, Option<u32>); 12] = [
     ("streamIdleTimeoutMs", Some(300_000)),
     ("requestTimeoutMs", None),
-    ("maxRequestBytes", Some(33_554_432)),
+    ("maxRequestBytes", Some(super::MAX_REQUEST_BYTES)),
     ("maxResponseBytes", Some(33_554_432)),
     ("maxResponseChunks", Some(100_000)),
     ("maxSseEvents", None),
     ("maxSseEventChars", None),
-    ("maxErrorBodyBytes", Some(1_048_576)),
+    ("maxErrorBodyBytes", Some(super::MAX_ERROR_BYTES)),
     ("allowInsecureHttp", None),
     ("requestLoggerTimeoutMs", None),
     ("defaultMaxTokens", None),

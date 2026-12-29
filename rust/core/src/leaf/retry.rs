@@ -6,6 +6,22 @@ use serde_json::{Value, json};
 
 pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     match operation {
+        "retryPrefix" => {
+            let (chunk, held, cap): (crate::retry_stream::PrefixChunk, f64, f64) =
+                serde_json::from_value(input.clone()).map_err(|_| Fault::new("TypeError", "invalid retry prefix"))?;
+            Ok(json!(chunk.hold(held, cap)))
+        }
+        "retryBuffer" if input == true => Ok(json!(4096)),
+        "retryBuffer" if input.is_null() => Err(Fault::new(
+            "RangeError",
+            "bufferReasoningPrefix.maxChunks must be a positive safe integer",
+        )),
+        "retryBuffer" => Ok(input.clone()),
+        "retrySignal" if input == true => Ok(Value::Null),
+        "retrySignal" => Ok(json!({
+            "code":"INVALID_REQUEST", "message":"an always retry policy requires an AbortSignal or deadline"
+        })),
+        "retryEmpty" => Ok(json!({"code":"UNKNOWN","message":"the adapter produced no chunks"})),
         "retryBackoff" => backoff(read_number(input), host).map(number_fact),
         "retryRequestedDelay" => {
             let requested = read_number(input);

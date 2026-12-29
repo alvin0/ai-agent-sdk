@@ -1,5 +1,10 @@
 //! Synchronous provider policy and the adapter for opaque host values.
 
+/// Default encoded request byte limit.
+pub(super) const MAX_REQUEST_BYTES: u32 = 33_554_432;
+/// Default response error body byte limit.
+pub(super) const MAX_ERROR_BYTES: u32 = 1_048_576;
+
 mod auth;
 mod catalog;
 mod configuration;

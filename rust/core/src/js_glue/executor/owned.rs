@@ -99,7 +99,9 @@ impl<J: Js> Operation<J> {
     }
 
     pub(super) fn deliver(&self, js: J, state: &crate::js_glue::task_iterator::IteratorState<J>) -> JsResult<J, ()> {
-        if let EffectPayload::Owned(Effect::EmitBatch(values), join) = &self.payload {
+        if let EffectPayload::Owned(Effect::EmitBatch(values), join) = &self.payload
+            && !state.private_http()
+        {
             let rows = values
                 .iter()
                 .map(|v| host_value(js, v, *join))

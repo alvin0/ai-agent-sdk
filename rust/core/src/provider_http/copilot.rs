@@ -3,7 +3,7 @@
 //! Each prepared operation owns its immutable admission and encoded body.
 //! Dispatches lease that admission with a fresh cancellation and evidence
 //! scope. Two concurrent dispatches must never share a reader or receipt.
-use super::{BridgeTask, PreparedBody, Request, SyncEffects, plan, run_bridge};
+use super::{BridgeTask, PreparedBody, ProviderCall, Request, SyncEffects, plan};
 use serde_json::{Value, json};
 
 use std::{cell::RefCell, rc::Rc};
@@ -83,9 +83,7 @@ impl Operation {
 
     pub(crate) fn start(self: Rc<Self>, sync: SyncEffects, body: PreparedBody) -> (BridgeTask, Route) {
         let request = Rc::clone(&self.request);
-        let task = BridgeTask::new(sync, |host, signal| async move {
-            run_bridge(&host, request, &signal, Some(body)).await
-        });
+        let task = ProviderCall::bound(request, Some(body)).task(sync);
         (task, Route(self.base.clone()))
     }
 }

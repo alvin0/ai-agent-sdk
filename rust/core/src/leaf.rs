@@ -60,7 +60,13 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
         | "embeddingUsageStatus"
         | "embeddingEstimateText"
         | "embeddingEstimateBytes" => embedding_profile::dispatch(operation, input, host),
-        "retryBackoff" | "retryRequestedDelay" | "retryAllowed" => retry::dispatch(operation, input, host),
+        "retryPrefix"
+        | "retryBuffer"
+        | "retrySignal"
+        | "retryEmpty"
+        | "retryBackoff"
+        | "retryRequestedDelay"
+        | "retryAllowed" => retry::dispatch(operation, input, host),
         "idleTimer" | "idleEnabled" | "idleTeardown" | "drainBackoff" | "drainRequest" | "drainStart" | "drainDone"
         | "drainWake" | "drainEarliest" | "drainTentative" | "drainDown" => timing::dispatch(operation, input, host),
         "capabilityInvoke" => host("invoke", Value::Null),

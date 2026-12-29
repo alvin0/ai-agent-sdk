@@ -50,6 +50,27 @@ pub enum Fact {
     BlockId = 4,
 }
 
+/// Facts captured together when a binding owns the live iterator.
+#[derive(serde::Deserialize)]
+pub(crate) enum PrefixChunk {
+    Delta,
+    Start,
+    End { reasoning: bool, tracked: bool },
+    Other,
+}
+
+impl PrefixChunk {
+    /// Keep a reasoning-only chunk while the caller has room before commit.
+    pub(crate) fn hold(self, held: f64, cap: f64) -> bool {
+        let eligible = match self {
+            Self::Delta | Self::Start => true,
+            Self::End { reasoning, tracked } => reasoning || tracked,
+            Self::Other => false,
+        };
+        eligible && held < cap
+    }
+}
+
 /// Classify and account for an opt-in reasoning-only prefix. The host owns all
 /// chunk objects and interns its block identifiers into comparable IDs.
 pub struct ReasoningPrefix {
@@ -69,27 +90,36 @@ impl ReasoningPrefix {
 
     pub fn hold<E>(&mut self, mut read: impl FnMut(Fact) -> Result<u32, E>) -> Result<bool, E> {
         // Classification happens even at the cap, before committing the prefix.
-        Ok(self.reasoning(&mut read)? && self.hold_reasoning())
+        let chunk = self.reasoning(&mut read)?;
+        Ok(self.push(chunk))
     }
 
     pub fn hold_reasoning(&mut self) -> bool {
-        let hold = self.held < self.cap;
+        self.push(PrefixChunk::Delta)
+    }
+
+    fn push(&mut self, chunk: PrefixChunk) -> bool {
+        let hold = chunk.hold(self.held, self.cap);
         if hold {
             self.held += 1.0;
         }
         hold
     }
 
-    fn reasoning<E>(&mut self, read: &mut impl FnMut(Fact) -> Result<u32, E>) -> Result<bool, E> {
+    fn reasoning<E>(&mut self, read: &mut impl FnMut(Fact) -> Result<u32, E>) -> Result<PrefixChunk, E> {
         if read(Fact::ReasoningDelta)? != 0 {
-            return Ok(true);
+            return Ok(PrefixChunk::Delta);
         }
         if read(Fact::ReasoningStart)? != 0 {
             self.reasoning_blocks.insert(read(Fact::BlockId)?);
-            return Ok(true);
+            return Ok(PrefixChunk::Start);
         }
-        Ok(read(Fact::BlockEnd)? != 0
-            && (read(Fact::EndsReasoning)? != 0 || self.reasoning_blocks.contains(&read(Fact::BlockId)?)))
+        if read(Fact::BlockEnd)? == 0 {
+            return Ok(PrefixChunk::Other);
+        }
+        let reasoning = read(Fact::EndsReasoning)? != 0;
+        let tracked = !reasoning && self.reasoning_blocks.contains(&read(Fact::BlockId)?);
+        Ok(PrefixChunk::End { reasoning, tracked })
     }
 }
 

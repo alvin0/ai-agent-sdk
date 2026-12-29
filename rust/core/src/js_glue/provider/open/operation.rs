@@ -40,7 +40,7 @@ pub(super) fn bind<J: Js>(
             capture,
             channel: crate::js_glue::promise::Channel::new(js, js.get_static(api, "awaitProviderEffect")?)?,
         };
-        task_iterator::provider(js, [caller, state.display_name.clone(), redirect], task, port)
+        task_iterator::provider(js, [caller.clone(), state.display_name.clone(), redirect], task, port)
     };
     let source = match start() {
         Ok(source) => source,
@@ -51,6 +51,7 @@ pub(super) fn bind<J: Js>(
     };
     js.record_static(&[
         ("source", source),
+        ("signal", caller),
         ("teardown", state.teardown.clone()),
         ("label", state.display_name.clone()),
     ])

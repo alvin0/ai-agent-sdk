@@ -11,47 +11,19 @@ use std::{
 pub(super) fn open<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let options = js.get_static(args, "0")?;
     let plan = js.get_static(args, "1")?;
-    // Private capability request from the retry decorator. Failover always
-    // supplies a plan and owns its own iterator.
-    if js.is_undefined(&plan) {
-        return js.get_static(args, "3");
-    }
     let adapter = js.object()?;
     js.spread(&adapter, js.get_static(args, "2")?)?;
     js.set(&adapter, "signal", &js.get_static(&options, "signal")?)?;
     let hooks = js.get_static(args, "3")?;
     delegate::observed_producer(js, &hooks.clone(), move |_| {
         Box::pin(async move {
-            let state = State::new(js, adapter, hooks, None)?;
+            let state = State::new(js, adapter, hooks)?;
             Run::open(state, plan).map(delegate::Opened::Producer)
         })
     })
 }
 
-pub(super) struct RetryDispatch<J: Js> {
-    pub owner: Rc<super::retry_adapter::Retry<J>>,
-    pub target: J::Value,
-    pub request: J::Value,
-    pub context: J::Value,
-    pub policy: J::Value,
-    pub random: J::Value,
-}
-
-pub(super) fn retry<J: Js>(
-    js: J,
-    hooks: J::Value,
-    [plan, teardown]: [J::Value; 2],
-    retry: RetryDispatch<J>,
-) -> JsResult<J, Rc<dyn delegate::Producer<J>>> {
-    let adapter = js.record_static(&[
-        ("teardownTimeoutMs", teardown),
-        ("signal", js.get_static(&retry.request, "signal")?),
-    ])?;
-    Run::open(State::new(js, adapter, hooks, Some(retry))?, plan)
-}
-
 struct State<J: Js> {
-    retry: Option<RetryDispatch<J>>,
     js: J,
     adapter: J::Value,
     hooks: J::Value,
@@ -64,12 +36,11 @@ struct State<J: Js> {
 }
 
 impl<J: Js> State<J> {
-    fn new(js: J, adapter: J::Value, hooks: J::Value, retry: Option<RetryDispatch<J>>) -> JsResult<J, Rc<Self>> {
+    fn new(js: J, adapter: J::Value, hooks: J::Value) -> JsResult<J, Rc<Self>> {
         let state = Rc::new(State {
             js,
             adapter,
             hooks,
-            retry,
             next_id: Cell::default(),
             source: RefCell::default(),
             chunks: RefCell::default(),
@@ -214,11 +185,7 @@ impl<J: Js> Run<J> {
 
     fn forwarding(&self, event: &serde_json::Value) -> JsResult<J, Forward<J>> {
         let js = self.state.js;
-        let transform = if self.state.retry.is_some() {
-            js.undefined()
-        } else {
-            js.get_static(&self.state.adapter, "transform")?
-        };
+        let transform = js.get_static(&self.state.adapter, "transform")?;
         let ids = event
             .get("ids")
             .and_then(serde_json::Value::as_array)

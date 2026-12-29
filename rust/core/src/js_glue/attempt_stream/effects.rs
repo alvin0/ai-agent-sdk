@@ -10,7 +10,7 @@ use std::{
     collections::HashMap,
 };
 
-/// The retry/failover task issues one operation at a time. Keep its queue,
+/// The failover task issues one operation at a time. Keep its queue,
 /// completions and demand acknowledgement in this frame. No JS task wrapper,
 /// host callback map or intermediate promise is needed to resume it.
 pub(super) struct Stream<J: Js> {
@@ -105,24 +105,6 @@ impl<J: Js> Stream<J> {
         (name, value): (&str, Value),
     ) -> JsResult<J, Value> {
         let js = state.js;
-        if let Some(retry) = &state.retry {
-            match name {
-                "random" => {
-                    let sample = js.invoke(&retry.random, &js.undefined(), &[])?;
-                    return encode(js, js.number(crate::js_glue::model_metadata::number(js, sample)?));
-                }
-                "retry" => {
-                    let payload = decode(js, &value)?;
-                    let failure = state.get_failure(&js.get_static(&payload, "id")?, true)?;
-                    js.set_static(&payload, "failure", &failure)?;
-                    retry
-                        .owner
-                        .observe((&retry.request, &retry.context), &retry.policy, &payload)?;
-                    return Ok(Value::Null);
-                }
-                _ => {}
-            }
-        }
         if let Some(method) = self.methods.get(name) {
             let signal = js.get_static(&js.new_instance("AbortController", &[])?, "signal")?;
             let result = state.effect(&js.string(name), method, [decode(js, &value)?, signal])?;
@@ -156,7 +138,7 @@ impl<J: Js> State<J> {
         );
         let task = crate::runtime::task(&config, sync).map_err(|error| js.error("Error", &error.to_string()))?;
         let mut methods = HashMap::new();
-        if self.retry.is_none() {
+        {
             let effects = js.get_static(&self.adapter, "effects")?;
             let entries = js.call_static(&js.global_value("Object")?, "entries", &[effects])?;
             for item in js.elements(&entries)? {

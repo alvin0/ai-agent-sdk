@@ -12,6 +12,7 @@ pub mod policy;
 mod raw;
 pub mod registry;
 mod stream;
+pub(crate) use stream::timer_delay;
 
 pub use call::run_call;
 pub use discover::{Discovery, cooldown, discover};

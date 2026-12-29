@@ -4,7 +4,7 @@ use super::{
     context_optimizer, core_leaf, definition_host, event_buffer, failover, history_host, history_journal,
     history_metadata, history_validation, hook_adapters, host_effects, identity, image_host, internal, ledger,
     ledger_support, ledger_usage, memory_host, memory_render, model_metadata, model_registry, registry_plugin,
-    registry_prepared, registry_routes, retry_adapter, runtime_selection, session, session_seal, skill_catalog,
+    registry_prepared, registry_routes, runtime_selection, session, session_seal, skill_catalog,
     skill_catalog_discovery, skill_catalog_entries, skill_definition, skill_provider_definition,
     skill_provider_snapshot, skill_revision, skill_tools, surface_compaction, terminal, tool_pairing,
 };
@@ -147,7 +147,6 @@ fn runtime_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         "newBlockAssembler" => assembler::create,
         "installRegistryPlugin" => registry_plugin::install,
         "failover" => failover::dispatch,
-        "retryAdapter" => retry_adapter::create,
         "modelAttemptStream" => attempt_stream::open,
         "modelRegistry" => model_registry::dispatch,
         "registryRoutes" => registry_routes::invoke,

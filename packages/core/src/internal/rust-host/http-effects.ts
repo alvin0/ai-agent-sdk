@@ -2,7 +2,8 @@ import { bodyResponse } from "./freeze-packet.ts"
 
 // Delegate demand, IteratorClose and concurrent next()/return() ordering to
 // the host's async generator. The provider operation owns all stream policy.
-type Dispatch = { close(): unknown } | { source: AsyncIterable<unknown>; teardown: AbortController; label: string }
+type Direct = { source: AsyncIterable<unknown>; teardown: AbortController; label: string; signal?: AbortSignal }
+type Dispatch = { close(): unknown } | Direct
 export function forwardHttpStream(
   open: (options: unknown, context?: unknown) => Dispatch | Promise<Dispatch>,
   iterate: (dispatch: Dispatch) => AsyncIterable<unknown>,
@@ -11,14 +12,19 @@ export function forwardHttpStream(
 ) {
   return function stream(options: unknown, context?: unknown): AsyncGenerator<unknown> {
     const iterator = forward()
-    async function* forward() {
+    async function* forward(): AsyncGenerator<unknown> {
       const dispatch = await open(options, context)
       try {
         const source = 'source' in dispatch ? dispatch.source : iterate(dispatch)
-        if ('source' in dispatch && 'advanceBody' in source) {
-          bodies.set(iterator, source as { advanceBody: Advance })
+        const port = bodyPort(dispatch)
+        for await (const value of source) {
+          if ('source' in dispatch && Array.isArray(value)) {
+            yield* packetRows(iterator, dispatch, value, port)
+          } else {
+            if (port) bodies.set(iterator, port)
+            yield value
+          }
         }
-        for await (const value of source) yield value
       } catch (error) {
         throw classify(dispatch, error)
       } finally {
@@ -27,6 +33,24 @@ export function forwardHttpStream(
       }
     }
     return iterator
+  }
+}
+
+type Port = { advanceBody: Advance }
+
+function bodyPort(dispatch: Dispatch) {
+  if ('source' in dispatch && 'advanceBody' in dispatch.source) return dispatch.source as Port
+  return undefined
+}
+
+// Only transfer demand to the session cursor at a packet boundary. Early
+// return closes the private iterator without acknowledging leftover rows.
+async function* packetRows(owner: object, dispatch: Direct, values: unknown[], port?: Port) {
+  for (let i = 0; i < values.length; i++) {
+    if (i > 0) await Promise.resolve()
+    if (dispatch.signal?.aborted) return
+    if (port && i + 1 === values.length) bodies.set(owner, port)
+    yield values[i]
   }
 }
 

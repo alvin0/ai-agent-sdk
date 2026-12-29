@@ -167,7 +167,7 @@ pub(super) async fn stream<H: Host>(
     if let Some(codec) = &session.request.codec {
         let mut translator = codec.translator(&session.request)?;
         while let Some(frame) = next_event(&mut events, &mut session.response_log, &failed).await? {
-            let translated = translator.push(session.host, frame);
+            let translated = translate_packet(session, &mut translator, &mut events, frame);
             output.push_many(session, translated.chunks).await?;
             if let Some(error) = translated.error {
                 return Err(error);
@@ -199,6 +199,31 @@ pub(super) async fn stream<H: Host>(
         }
     }
     output.end(session).await
+}
+
+// A translator with host effects or a live response log must stop at each frame.
+// Pure built-ins can consume the rest of a byte packet before yielding its chunks.
+fn translate_packet<H: Host>(
+    session: &Session<'_, H>,
+    translator: &mut codec::Translator,
+    events: &mut SseStream<'_, H>,
+    frame: SseEvent,
+) -> codec::Translation {
+    let mut packet = translator.push(session.host, frame);
+    if !session.request.batch_emits
+        || session.response_log.is_some()
+        || matches!(translator, codec::Translator::Antigravity(_))
+    {
+        return packet;
+    }
+    while !packet.terminal && packet.error.is_none() {
+        let Some(frame) = events.buffered_event() else { break };
+        let next = translator.push(session.host, frame);
+        packet.chunks.extend(next.chunks);
+        packet.terminal = next.terminal;
+        packet.error = next.error;
+    }
+    packet
 }
 
 async fn race_idle<T>(

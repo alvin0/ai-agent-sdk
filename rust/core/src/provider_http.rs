@@ -1,6 +1,8 @@
 //! Provider HTTP request lifecycle shared by the SDK bindings and Cargo hosts.
 
 mod auxiliary;
+pub mod call;
+pub use call::ProviderCall;
 #[cfg(any(test, feature = "js-glue"))]
 pub(crate) mod bounded_body;
 mod configured;
@@ -80,20 +82,6 @@ enum Emission {
 #[derive(Clone, Default)]
 pub struct PreparedBody(Rc<RefCell<Option<session::WireBody>>>);
 
-async fn run_bridge(
-    host: &BridgeHost,
-    request: impl Into<Rc<Request>>,
-    signal: &AbortSignal,
-    body: Option<PreparedBody>,
-) -> Result<Value, Value> {
-    session::Session::new(host, request, body)
-        .run(signal, async |emission, signal| match emission {
-            Emission::Chunk(value) => host.emit(value, signal).await,
-            Emission::Batch(values) => host.emit_batch(values, signal).await,
-        })
-        .await
-}
-
 /// Run one POST through the host, waiting on each chunk consumer before continuing.
 /// The host supplies `body`, `endpoint` and optional observation/admission effects.
 /// A custom streaming protocol also supplies `translate`, a pull channel.
@@ -146,13 +134,11 @@ pub fn task_with_body(input: &str, sync: SyncEffects, body: Option<PreparedBody>
                 .await
                 .map_err(setup_error)?;
             let request = plan::decode(plan).map_err(|error| failure::error("INVALID_REQUEST", error.to_string()))?;
-            run_bridge(&host, request, &signal, body).await
+            ProviderCall::bound(request, body).run(&host, &signal).await
         }));
     }
     let request = plan::decode(input)?;
-    Ok(BridgeTask::new(sync, |host, signal| async move {
-        run_bridge(&host, request, &signal, body).await
-    }))
+    Ok(ProviderCall::bound(request, body).task(sync))
 }
 
 pub(crate) fn setup_error(error: HostError) -> Value {

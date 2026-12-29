@@ -19,11 +19,9 @@
  */
 
 import { ModelAdapter } from '../contract/adapter.ts'
-import { resolveRetryPolicy, type RetryPolicyConfig } from '../contract/retry-policy.ts'
+import type { RetryPolicyConfig } from '../contract/retry-policy.ts'
 import type { ModelFailure } from '../errors/failure.ts'
-import { requireRustRuntime } from '../internal/rust-runtime/index.ts'
-import { awaitProviderEffect } from '../internal/rust-host/http-effects.ts'
-import { modelAttemptStream } from './runtime-stream-host.ts'
+import { retryAdapter } from './retry-host.ts'
 /** One retry that is about to be waited out. */
 export interface RetryAttempt {
   /** The route whose call failed. */
@@ -66,8 +64,6 @@ export interface WithRetryOptions {
     readonly maxChunks: number;
   };
 }
-abstract class RetryingAdapter extends ModelAdapter {}
-const hooks = { RetryingAdapter, resolveRetryPolicy, modelAttemptStream, awaitProviderEffect, asyncGeneratorPrototype: Object.getPrototypeOf(Object.getPrototypeOf((async function* () {})())) }
 /**
  * Wrap an adapter so eligible transient failures are retried with bounded
  * exponential backoff and jitter.
@@ -79,5 +75,5 @@ const hooks = { RetryingAdapter, resolveRetryPolicy, modelAttemptStream, awaitPr
  * @returns a new adapter with retry behaviour; the original is unmodified.
  */
 export function withRetry(adapter: ModelAdapter, options: WithRetryOptions = {}): ModelAdapter {
-  return requireRustRuntime().coreJsGlue('retryAdapter', [adapter, options, hooks]) as ModelAdapter
+  return retryAdapter(adapter, options)
 }

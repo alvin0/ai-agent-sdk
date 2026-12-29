@@ -15,11 +15,7 @@ impl<J: Js> State<J> {
         self.thrown.take();
         js.call_static(&self.block_ids, "clear", &[])?;
         let member = if js.nullish(&member) { js.undefined() } else { member };
-        let source = if let Some(retry) = &self.retry {
-            js.call_static(&retry.target, "stream", &[retry.request.clone(), retry.context.clone()])?
-        } else {
-            js.call_static(&self.adapter, "open", &[member])?
-        };
+        let source = js.call_static(&self.adapter, "open", &[member])?;
         let symbol = js.iterator_key(true)?;
         let method = js.call_static(&js.global_value("Reflect")?, "get", &[source.clone(), symbol])?;
         self.source.replace(Some(js.invoke(&method, &source, &[])?));

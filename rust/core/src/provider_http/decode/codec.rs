@@ -32,6 +32,11 @@ pub(super) struct Translation {
 }
 
 impl Codec {
+    /// Select a built-in translator for a portable call.
+    pub(in crate::provider_http) fn new(id: String, options: Value) -> Self {
+        Self { id, options }
+    }
+
     pub(super) fn translator(&self, request: &Request) -> Result<Translator, Value> {
         let _ = &self.options;
         let name = &request.display_name;

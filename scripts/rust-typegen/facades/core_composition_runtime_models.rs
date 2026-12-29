@@ -60,7 +60,12 @@ pub(in crate::facades) fn emit_runtime_model_call_handle(module: &mut Module) {
         &[Ty("ModelCallHandle"), Ty("ModelInvocationContext")],
         "../observation/report.ts",
     );
-    link(module, false, &[Val("bindModelCall")], "../internal/rust-host/run-model-io.ts");
+    link(
+        module,
+        false,
+        &[Val("bindModelCall")],
+        "../internal/rust-host/run-model-io.ts",
+    );
     module.item::<crate::contracts::runtime::model_call_handle::CreateModelCallHandleOptions>();
     Call::Forward("bindModelCall").emit(
         module,
@@ -105,7 +110,12 @@ pub(in crate::facades) fn emit_runtime_model_metadata_policy(module: &mut Module
 }
 
 pub(in crate::facades) fn emit_runtime_model_stream(module: &mut Module) {
-    link(module, false, &[Val("bindAdapterStream")], "../internal/rust-host/run-engine-registry.ts");
+    link(
+        module,
+        false,
+        &[Val("bindAdapterStream")],
+        "../internal/rust-host/run-engine-registry.ts",
+    );
     link(module, false, &[Ty("ModelAdapter")], "../contract/adapter.ts");
     link(
         module,
@@ -148,9 +158,19 @@ pub(in crate::facades) fn emit_runtime_model_stream(module: &mut Module) {
         "../internal/rust-host/index.ts",
     );
     link(module, false, &[Val("projectCallInput")], "./model-input-policy.ts");
-    link(module, false, &[Val("awaitProviderEffect")], "../internal/rust-host/http-effects.ts");
+    link(
+        module,
+        false,
+        &[Val("awaitProviderEffect")],
+        "../internal/rust-host/http-effects.ts",
+    );
     link(module, false, &[Val("readAdapterItem")], "./model-stream-host.ts");
-    link(module,false,&[Val("summaryReplayFor")],"../internal/rust-host/encoded-run-history.ts");
+    link(
+        module,
+        false,
+        &[Val("summaryReplayFor")],
+        "../internal/rust-host/encoded-run-history.ts",
+    );
     link(
         module,
         false,
@@ -427,17 +447,17 @@ pub(in crate::facades) fn emit_runtime_runtime_stream_host(module: &mut Module) 
         &[Ty("GenerateOptions")],
         "../contract/generate-options.ts",
     );
-    link(module, false, &[Val("awaitProviderEffect")], "../internal/rust-host/http-effects.ts");
+    link(
+        module,
+        false,
+        &[Val("awaitProviderEffect")],
+        "../internal/rust-host/http-effects.ts",
+    );
     link(module, false, &[Val("snapshotPlain")], "../internal/rust-host/plain.ts");
     link(module, false, &[Val("waitForTimer")], "../internal/rust-host/host.ts");
     link(module, false, &[Val("AgentSdkError")], "../errors/agent-sdk-error.ts");
     link(module, false, &[Val("ModelError")], "../errors/model-error.ts");
-    link(
-        module,
-        false,
-        &[Ty("RustCallback")],
-        "../internal/rust-host/index.ts",
-    );
+    link(module, false, &[Ty("RustCallback")], "../internal/rust-host/index.ts");
     link(module, false, &[Val("requireModelRuntime")], "./require-runtime.ts");
     link(module, false, &[Ty("StreamChunk")], "../stream/chunk.ts");
     declare_alias(
@@ -709,21 +729,9 @@ pub(in crate::facades) fn emit_runtime_with_failover(module: &mut Module) {
 pub(in crate::facades) fn emit_runtime_with_retry(module: &mut Module) {
     module.module_docs(&["Retry as an adapter DECORATOR.", "", "In deepseek-harness this was a plugin on the agent loop's failed-step hook,", "which let it restart a whole step and recover its attempt count from a durable", "session log. A standalone SDK has neither, so retry moves down to the adapter", "and holds its attempt count in the call's own closure.", "", "That relocation brings one hard constraint, and it is the thing to understand", "about this module: a retry may only happen before response content is yielded.", "Provisional usage snapshots are the only exception. Once a text delta has reached the consumer, re-running the", "request would replay those tokens and the consumer would render them twice.", "So a failure that arrives mid-stream is forwarded, not retried  Erecovering", "from it requires re-running the whole turn, which only the caller can decide.", "", "@module ai-agent-sdk/core/runtime/with-retry"]);
     link(module, false, &[Val("ModelAdapter")], "../contract/adapter.ts");
-    link(
-        module,
-        false,
-        &[Val("resolveRetryPolicy"), Ty("RetryPolicyConfig")],
-        "../contract/retry-policy.ts",
-    );
+    link(module, false, &[Ty("RetryPolicyConfig")], "../contract/retry-policy.ts");
     link(module, false, &[Ty("ModelFailure")], "../errors/failure.ts");
-    link(
-        module,
-        false,
-        &[Val("requireRustRuntime")],
-        "../internal/rust-runtime/index.ts",
-    );
-    link(module, false, &[Val("awaitProviderEffect")], "../internal/rust-host/http-effects.ts");
-    link(module, false, &[Val("modelAttemptStream")], "./runtime-stream-host.ts");
+    link(module, false, &[Val("retryAdapter")], "./retry-host.ts");
     declare_interface(
         module,
         true,
@@ -833,27 +841,7 @@ pub(in crate::facades) fn emit_runtime_with_retry(module: &mut Module) {
             ),
         ],
     );
-    core_composition_shapes::abstract_subclass(module, false, "RetryingAdapter", "ModelAdapter");
-    core_composition_shapes::host_hooks(
-        module,
-        "hooks",
-        &[
-            core_composition_shapes::HostHook::Link(Hook::Value("RetryingAdapter")),
-            core_composition_shapes::HostHook::Link(Hook::Value("resolveRetryPolicy")),
-            core_composition_shapes::HostHook::Link(Hook::Value("modelAttemptStream")),
-            core_composition_shapes::HostHook::Link(Hook::Value("awaitProviderEffect")),
-            core_composition_shapes::HostHook::AsyncGeneratorPrototype("asyncGeneratorPrototype"),
-        ],
-    );
-    Call::Glue {
-        loader: "requireRustRuntime",
-        loaded: false,
-        family: "retryAdapter",
-        operation: None,
-        nested: false,
-        hooks: Some(core_composition_shapes::Hooks::Reference("hooks")),
-    }
-    .emit(
+    Call::Forward("retryAdapter").emit(
         module,
         "withRetry",
         &[
@@ -910,9 +898,19 @@ pub(in crate::facades) fn emit_runtime_model_stream_host(module: &mut Module) {
 }
 
 pub(in crate::facades) fn emit_runtime_model_call_support(module: &mut Module) {
-    link(module, true, &[Val("scopeFor")], "../internal/rust-host/run-engine-model.ts");
+    link(
+        module,
+        true,
+        &[Val("scopeFor")],
+        "../internal/rust-host/run-engine-model.ts",
+    );
 }
 
 pub(in crate::facades) fn emit_runtime_model_call_runtime(module: &mut Module) {
-    link(module, true, &[Val("snapshotUnsettledModelCall")], "../internal/rust-host/run-model-io.ts");
+    link(
+        module,
+        true,
+        &[Val("snapshotUnsettledModelCall")],
+        "../internal/rust-host/run-model-io.ts",
+    );
 }

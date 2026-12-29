@@ -152,6 +152,11 @@ impl<H: Host> SseStream<'_, H> {
         self.session_reads = true;
     }
 
+    /// Take an already decoded frame without touching the reader, clocks or timers.
+    pub(crate) fn buffered_event(&mut self) -> Option<SseEvent> {
+        self.pending.pop_front()
+    }
+
     /// Pull the next event. EOF, failure and dropping the stream all release the body.
     pub async fn next_event(&mut self) -> Result<Option<SseEvent>, SseError> {
         let result = self.read_event().await;

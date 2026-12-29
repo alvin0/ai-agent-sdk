@@ -143,7 +143,6 @@ mod registry_routes;
 mod reply_packet;
 mod report_budget;
 mod request_facts;
-mod retry_adapter;
 mod retry_policy;
 mod run_effects;
 mod runtime_journal;
