@@ -71,15 +71,11 @@ impl Replay {
             })
             .collect();
         self.calls.push(json!({"index": index, "ids": ids}));
-        dispatch("deliveryAck", &Value::Null, &mut |effect, input| {
-            Ok(match effect {
-                "matchesId" => json!(true),
-                "allowed" if input == "acceptedEventIds" => json!(self.events),
-                "accepted" if input.get(0).is_some_and(|key| key == "acceptedEventIds") => json!(ids),
-                _ => json!([]),
-            })
-        })
-        .map_err(fault)?;
+        let groups = json!([
+            {"allowed": self.events, "accepted": ids},
+            {"allowed": [], "accepted": []},
+        ]);
+        dispatch("deliveryAck", &groups, &mut |_, _| Err(json!("unexpected effect"))).map_err(fault)?;
         let outcome = attempt.apply("settle", &json!({"outcome": "ack", "events": ids, "runs": []}));
         Ok(json!([registration, outcome]))
     }
@@ -344,4 +340,37 @@ fn resource_slot(slots: &mut Vec<Value>, value: Value) -> Value {
     let slot = slots.len();
     slots.push(value);
     json!(slot)
+}
+
+#[test]
+fn a_selected_batch_charges_commas_only_between_siblings_before_requesting_entropy() {
+    let mut calls = Vec::new();
+    let decision = |max, second: &str| {
+        json!({
+            "events": [{"id":"same","bytes":2},{"id":second,"bytes":3}],
+            "records": [{"id":"same","bytes":4}], "envelope":10, "maxBytes":max,
+        })
+    };
+    let mut select = |input| {
+        dispatch("deliveryBatch", &input, &mut |kind, arg| {
+            calls.push((kind.to_owned(), arg));
+            Ok(json!("a".repeat(32)))
+        })
+    };
+    assert!(select(decision(19, "other")).is_err());
+    assert!(select(decision(20, "same")).is_err());
+    assert_eq!(select(decision(20, "other")), Ok(json!("a".repeat(32))));
+    assert_eq!(calls, [("random".to_owned(), json!(16))]);
+}
+
+#[test]
+fn event_and_run_acknowledgments_use_separate_identity_sets() {
+    let group = |accepted| json!({"allowed":["a","b"],"accepted":accepted});
+    let accept = |events, records| {
+        let input = json!([group(events), group(records)]);
+        dispatch("deliveryAck", &input, &mut |_, _| Err(json!("unexpected effect")))
+    };
+    assert!(accept(json!(["b", "a"]), json!(["a"])).is_ok());
+    assert!(accept(json!(["b", "b"]), json!([])).is_err());
+    assert!(accept(json!(["b"]), json!(["c"])).is_err());
 }

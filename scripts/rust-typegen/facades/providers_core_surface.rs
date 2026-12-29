@@ -21,102 +21,15 @@ fn composed(name: &'static str, params: Params, result: &'static str, action: &'
 }
 
 pub(super) fn delivery_batch(module: &mut Module) {
-    link(module, false, &[Type("ObservationEvent")], "../../observation/index.ts");
-    link(module, false, &[Type("RuntimePlatform")], "../../platform/adapter.ts");
-    link(module, false, &[Value("arrayData")], "../common/data.ts");
-    link(
-        module,
-        false,
-        &[Type("ObservationDeliveryBatch"), Type("RunTerminalRecord")],
-        "../exporter/delivery-types.ts",
-    );
-    let composition = [
-        Value("compositionPolicy"),
-        Value("requireCompositionRuntime"),
-        Value("scalar"),
-    ];
-    link(module, false, &composition, "../../internal/rust-host/composition.ts");
-    link(
-        module,
-        false,
-        &[Value("DeliveryDataError"), Value("bytes")],
-        "./data.ts",
-    );
-    link(
-        module,
-        false,
-        &[Value("isRuntimeResource"), Type("RuntimeObservationResource")],
-        "./resource.ts",
-    );
-    link(module, false, &[Value("preparedTerminalBytes")], "./terminal.ts");
-    link(
-        module,
-        false,
-        &[Value("prepareDeliveryEvent"), Value("preparedEventBytes")],
-        "./event.ts",
-    );
     verbatim(
         module,
-        "const prepared = new WeakSet<ObservationDeliveryBatch>()
-/** Runtime resources are frozen, so their envelope size never changes. */
-const envelopeSizes = new WeakMap<RuntimeObservationResource, number>()
+        "export { createDeliveryBatch, isPreparedBatch, deliveryBatchEnvelopeBytes } from './batch-host.ts'
 
 export interface DeliveryBatchOptions {
   readonly content?: 'none' | 'metadata'
   readonly maxItems?: number
   readonly maxBytes?: number
 }",
-    );
-    let names = [
-        "prepared",
-        "envelopeSizes",
-        "arrayData",
-        "compositionPolicy",
-        "requireCompositionRuntime",
-        "scalar",
-        "DeliveryDataError",
-        "bytes",
-        "isRuntimeResource",
-        "preparedTerminalBytes",
-        "prepareDeliveryEvent",
-        "preparedEventBytes",
-    ];
-    hooks(module, &names);
-    let input = "{ events: readonly ObservationEvent[]; records: readonly RunTerminalRecord[] }";
-    let create = &[
-        ("resource", "RuntimeObservationResource"),
-        ("input", input),
-        ("platform", "RuntimePlatform"),
-        ("options?", "DeliveryBatchOptions"),
-    ];
-    surfaces(
-        module,
-        vec![
-            composed(
-                "isPreparedBatch",
-                &[("batch", "ObservationDeliveryBatch")],
-                "boolean",
-                "isPreparedBatch",
-            ),
-            composed(
-                "deliveryBatchEnvelopeBytes",
-                &[("resource", "RuntimeObservationResource")],
-                "number",
-                "envelopeBytes",
-            )
-            .docs(&[
-                "Wire size of a batch with no items; generated batch IDs have a fixed width. A",
-                "batch serializes as `{...,\"events\":[e1,e2],\"runRecords\":[r1]}`, so any batch's",
-                "exact size is this envelope plus each item's own serialized size plus one comma",
-                "between siblings.",
-            ]),
-            composed(
-                "createDeliveryBatch",
-                create,
-                "ObservationDeliveryBatch",
-                "deliveryBatch",
-            ),
-        ],
     );
 }
 

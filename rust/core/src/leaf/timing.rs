@@ -34,7 +34,7 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) ->
         "drainRequest" => request(input, host),
         "drainStart" => start(host),
         "drainDone" => done(input, host),
-        "drainWake" => wake(host),
+        "drainWake" => wake(input, host),
         "drainEarliest" => earliest(host),
         "drainTentative" => Ok(json!(failure_count(input) < u64::from(DRAIN_BACKGROUND_ATTEMPTS) - 1)),
         "drainDown" => Ok(json!(failure_count(input) >= u64::from(DRAIN_BACKGROUND_ATTEMPTS))),
@@ -112,23 +112,24 @@ fn backoff(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     })
 }
 
+fn resume_at(input: &Value) -> Option<f64> {
+    let state = field(input, "pause");
+    let resume = field(state, "resumeAt").as_f64().unwrap_or_default();
+    (read_number(field(state, "now")) < resume).then_some(resume)
+}
+
 fn request(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
-    let force = input == &Value::Bool(true);
-    if enabled(host, "queued")? {
-        if force {
-            call(host, "upgrade")?;
-        }
+    let force = flag(input, "force");
+    if flag(input, "queued") {
+        return Ok(json!(force.then_some("upgrade")));
+    }
+    if field(input, "pause").is_null() {
         return Ok(Value::Null);
     }
-    if enabled(host, "stopped")? || !enabled(host, "canDrain")? {
-        return Ok(Value::Null);
+    if resume_at(input).is_some() || host("hasBacklog", json!(force))? != Value::Bool(true) {
+        return Ok(json!("wake"));
     }
-    if enabled(host, "paused")? || host("hasBacklog", json!(force))? != Value::Bool(true) {
-        call(host, "wake")?;
-    } else {
-        host("enqueue", json!(force))?;
-    }
-    Ok(Value::Null)
+    Ok(json!("enqueue"))
 }
 
 fn start(host: &mut Effect<'_>) -> Result<Value, Fault> {
@@ -163,23 +164,14 @@ fn done(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     Ok(Value::Null)
 }
 
-fn wake(host: &mut Effect<'_>) -> Result<Value, Fault> {
-    if enabled(host, "pending")? || enabled(host, "stopped")? {
-        return Ok(Value::Null);
-    }
-    let own = call(host, "resumesAt")?;
-    let exporter = call(host, "exporterResumeAt")?;
-    let at = match (own.as_f64(), exporter.as_f64()) {
+fn wake(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
+    let at = match (resume_at(input), field(input, "exporter").as_f64()) {
         (Some(a), Some(b)) => a.min(b),
         (None, None) => return Ok(Value::Null),
         (Some(a), None) | (None, Some(a)) => a,
     };
     let delay = (at - read_number(&call(host, "clock")?)).ceil() + 1.0;
-    host(
-        "schedule",
-        number_fact(delay.clamp(1.0, f64::from(BACKOFF_MAX_MS) + 1.0)),
-    )?;
-    Ok(Value::Null)
+    Ok(number_fact(delay.clamp(1.0, f64::from(BACKOFF_MAX_MS) + 1.0)))
 }
 
 fn earliest(host: &mut Effect<'_>) -> Result<Value, Fault> {

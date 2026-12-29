@@ -1374,7 +1374,12 @@ pub(in crate::facades) fn emit_composition_queue_scheduler(module: &mut Module) 
         &[Val("bindQueue")],
         "../../internal/rust-host/local-observation.ts",
     );
-    link(module, false, &[Val("createDeliveryBatch")], "../delivery/batch.ts");
+    link(
+        module,
+        false,
+        &[Val("createSelectedBatch")],
+        "../delivery/batch-host.ts",
+    );
     link(
         module,
         false,
@@ -1615,7 +1620,10 @@ pub(in crate::facades) fn emit_composition_queue_scheduler(module: &mut Module) 
             load: None,
             initializer: Initializer::Receiver(Call::Configure(
                 "bindQueue",
-                "{ RuntimeResources, createDeliveryBatch, DeliveryCheckpoint, BackgroundDrain, ...DELIVERY_DRAIN_POLICY }",
+                concat!(
+                    "{ RuntimeResources, createDeliveryBatch: createSelectedBatch, DeliveryCheckpoint, ",
+                    "BackgroundDrain, ...DELIVERY_DRAIN_POLICY }"
+                ),
             )),
             methods: vec![],
         }

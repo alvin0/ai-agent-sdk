@@ -1,28 +1,126 @@
 use crate::io::bridge::{PolicyEffect, PolicyResult, policy_fault};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
-pub(super) fn batch(host: &mut PolicyEffect<'_>) -> PolicyResult {
-    let items = limit(host("option", json!("maxItems"))?, 256, 4_096)?;
-    let max_bytes = limit(host("option", json!("maxBytes"))?, 524_288, 16_777_216)?;
-    let content = host("option", json!("content"))?;
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Selection {
+    #[serde(default)]
+    max_items: Value,
+    #[serde(default)]
+    max_bytes: Value,
+    #[serde(default)]
+    content: Value,
+    envelope: u64,
+    events: Vec<Row>,
+    records: Vec<Row>,
+}
+
+#[derive(Deserialize)]
+struct Row {
+    id: String,
+    bytes: u64,
+}
+
+struct Budget {
+    used: u64,
+    max: u64,
+}
+
+impl Budget {
+    fn list(&mut self, rows: impl Iterator<Item = Result<Row, Value>>) -> Result<Vec<String>, Value> {
+        let mut ids = Vec::new();
+        for row in rows {
+            let Row { id, bytes } = row?;
+            self.used = self
+                .used
+                .saturating_add(bytes)
+                .saturating_add(u64::from(!ids.is_empty()));
+            if self.used > self.max {
+                return Err(invalid_batch());
+            }
+            ids.push(id);
+        }
+        Ok(ids)
+    }
+}
+
+pub(super) fn batch(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
+    let (events, records, max_bytes) = if input.is_null() {
+        capture(host)?
+    } else {
+        selected(Selection::deserialize(input).map_err(|_| invalid_batch())?)?
+    };
+    if !unique(&events) || !unique(&records) {
+        return Err(invalid_batch());
+    }
+    issue(host, max_bytes)
+}
+
+type Checked = (Vec<String>, Vec<String>, u64);
+
+fn selected(items: Selection) -> Result<Checked, Value> {
+    let limit = item_limit(items.max_items)?;
+    let max = byte_limit(items.max_bytes)?;
+    check_content(items.content)?;
+    check_count(
+        u64::try_from(items.events.len() + items.records.len()).map_err(|_| invalid_batch())?,
+        limit,
+    )?;
+    let mut budget = Budget {
+        used: items.envelope,
+        max,
+    };
+    let events = budget.list(items.events.into_iter().map(Ok))?;
+    let records = budget.list(items.records.into_iter().map(Ok))?;
+    Ok((events, records, max))
+}
+
+// Caller-owned lists can throw. Stop capture at the first invalid option or over-budget row.
+fn capture(host: &mut PolicyEffect<'_>) -> Result<Checked, Value> {
+    let items = item_limit(host("option", json!("maxItems"))?)?;
+    let max = byte_limit(host("option", json!("maxBytes"))?)?;
+    let content = check_content(host("option", json!("content"))?)?;
+    let counts = host("lists", json!(items))?;
+    let events = counts.get(0).and_then(Value::as_u64).ok_or_else(invalid_batch)?;
+    let records = counts.get(1).and_then(Value::as_u64).ok_or_else(invalid_batch)?;
+    check_count(events.saturating_add(records), items)?;
+    let used = host("envelope", Value::Null)?.as_u64().ok_or_else(invalid_batch)?;
+    let mut budget = Budget { used, max };
+    let mut read = |kind, index| {
+        let row = host(kind, json!([index, content]))?;
+        Row::deserialize(row).map_err(|_| invalid_batch())
+    };
+    let events = budget.list((0..events).map(|i| read("event", i)))?;
+    let records = budget.list((0..records).map(|i| read("record", i)))?;
+    Ok((events, records, max))
+}
+
+fn check_count(total: u64, items: u64) -> Result<(), Value> {
+    if total == 0 || total > items {
+        return Err(invalid_batch());
+    }
+    Ok(())
+}
+
+fn item_limit(value: Value) -> Result<u64, Value> {
+    limit(value, 256, 4_096)
+}
+
+fn byte_limit(value: Value) -> Result<u64, Value> {
+    limit(value, 524_288, 16_777_216)
+}
+
+fn check_content(content: Value) -> Result<Value, Value> {
     let content = if content.is_null() { json!("none") } else { content };
     if !matches!(content.as_str(), Some("none" | "metadata")) {
         return Err(invalid_batch());
     }
-    let counts = host("lists", json!(items))?;
-    let events = counts.get(0).and_then(Value::as_u64).ok_or_else(invalid_batch)?;
-    let records = counts.get(1).and_then(Value::as_u64).ok_or_else(invalid_batch)?;
-    let total = events.saturating_add(records);
-    if total == 0 || total > items {
-        return Err(invalid_batch());
-    }
-    let mut used = host("envelope", Value::Null)?.as_u64().ok_or_else(invalid_batch)?;
-    let events = batch_rows(host, "event", events, (&content, &mut used, max_bytes))?;
-    let records = batch_rows(host, "record", records, (&content, &mut used, max_bytes))?;
-    if !unique(&events) || !unique(&records) {
-        return Err(invalid_batch());
-    }
+    Ok(content)
+}
+
+fn issue(host: &mut PolicyEffect<'_>, max_bytes: u64) -> PolicyResult {
     let id = host("random", json!(16))?;
     let fixed = id.as_str().is_some_and(|id| {
         id.len() == 32
@@ -39,32 +137,6 @@ pub(super) fn batch(host: &mut PolicyEffect<'_>) -> PolicyResult {
     }
     Ok(id)
 }
-
-fn batch_rows(
-    host: &mut PolicyEffect<'_>,
-    kind: &str,
-    count: u64,
-    budget: (&Value, &mut u64, u64),
-) -> Result<Vec<String>, Value> {
-    let (content, used, max) = budget;
-    let mut ids = Vec::new();
-    for index in 0..count {
-        let row = host(kind, json!([index, content]))?;
-        let bytes = row.get("bytes").and_then(Value::as_u64).ok_or_else(invalid_batch)?;
-        *used = used.saturating_add(bytes).saturating_add(u64::from(index > 0));
-        if *used > max {
-            return Err(invalid_batch());
-        }
-        ids.push(
-            row.get("id")
-                .and_then(Value::as_str)
-                .ok_or_else(invalid_batch)?
-                .to_owned(),
-        );
-    }
-    Ok(ids)
-}
-
 fn unique(ids: &[String]) -> bool {
     let mut seen = HashSet::new();
     ids.iter().all(|id| seen.insert(id))

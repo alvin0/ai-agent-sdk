@@ -4,22 +4,15 @@ use serde_json::{Value, json};
 
 use crate::io::bridge::{PolicyEffect, PolicyResult, policy_fault};
 
-pub(super) fn acknowledge(host: &mut PolicyEffect<'_>) -> PolicyResult {
+pub(super) fn acknowledge(input: &Value) -> PolicyResult {
     let invalid = || policy_fault("TypeError", "Observation acknowledgment is invalid");
-    if host("matchesId", Value::Null)? != true {
-        return Err(invalid());
-    }
-    for field in ["acceptedEventIds", "acceptedRunIds"] {
-        let allowed = host("allowed", json!(field))?;
-        let allowed = allowed.as_array().ok_or_else(invalid)?;
-        let longest = allowed
-            .iter()
-            .filter_map(Value::as_str)
-            .map(|id| crate::js_json_utf16::units(id).len())
-            .max()
-            .unwrap_or_default();
-        let accepted = host("accepted", json!([field, allowed.len(), longest]))?;
-        let accepted = accepted.as_array().ok_or_else(invalid)?;
+    let groups = input
+        .as_array()
+        .filter(|items| (1..=2).contains(&items.len()))
+        .ok_or_else(invalid)?;
+    for group in groups {
+        let allowed = group.get("allowed").and_then(Value::as_array).ok_or_else(invalid)?;
+        let accepted = group.get("accepted").and_then(Value::as_array).ok_or_else(invalid)?;
         let allowed: HashSet<_> = allowed.iter().filter_map(Value::as_str).collect();
         let mut seen = HashSet::new();
         if !accepted

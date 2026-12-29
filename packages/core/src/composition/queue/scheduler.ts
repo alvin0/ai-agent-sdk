@@ -3,7 +3,7 @@
 import type { ObservationBoundary } from '../../observation/index.ts'
 import { RuntimeResources } from '../../platform/resources.ts'
 import { bindQueue } from '../../internal/rust-host/local-observation.ts'
-import { createDeliveryBatch } from '../delivery/batch.ts'
+import { createSelectedBatch } from '../delivery/batch-host.ts'
 import { DeliveryCheckpoint, type BatchCheckpointReport } from '../delivery/checkpoint.ts'
 import type { RuntimeObservationResource } from '../delivery/resource.ts'
 import type { RuntimeObservationExporterRegistration } from '../exporter/types.ts'
@@ -42,6 +42,6 @@ export interface DeliveryQueueScheduler {
 }
 export class DeliveryQueueScheduler {
   constructor(store: DeliveryQueueStore, resource: RuntimeObservationResource, registrations: readonly RuntimeObservationExporterRegistration[], runtime: RuntimeResources | DeliverySchedulerRuntime) {
-    bindQueue(this, store, resource, registrations, runtime, { RuntimeResources, createDeliveryBatch, DeliveryCheckpoint, BackgroundDrain, ...DELIVERY_DRAIN_POLICY })
+    bindQueue(this, store, resource, registrations, runtime, { RuntimeResources, createDeliveryBatch: createSelectedBatch, DeliveryCheckpoint, BackgroundDrain, ...DELIVERY_DRAIN_POLICY })
   }
 }

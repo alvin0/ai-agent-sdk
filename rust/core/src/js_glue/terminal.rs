@@ -15,9 +15,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let projection = Projection(&data);
     let operation = js.text(&operation);
     match operation.as_deref() {
-        Some("prepareEvent") => data.prepare_event(&hooks, input, [second()?, third()?]),
-        Some("eventBytes") => data.event_bytes(&hooks, input, false),
-        Some("reusableEventBytes") => data.event_bytes(&hooks, input, true),
         Some("terminal") => data.prepare(&hooks, &input, second()?),
         Some("preparedBytes") => data.prepared_bytes(&hooks, input),
         Some("isPrepared") => js.call_static(&prepared(js, &hooks)?, "has", &[input]),
@@ -52,75 +49,6 @@ struct Delivery<J: Js> {
 }
 
 impl<J: Js> Delivery<J> {
-    fn prepare_event(&self, hooks: &J::Value, input: J::Value, [resource, mut content]: [J::Value; 2]) -> JsResult<J> {
-        let js = self.js;
-        self.normalized(|| {
-            if js.is_undefined(&content) {
-                content = js.string("none");
-            }
-            if !js.truthy(&js.call_static(hooks, "isRuntimeResource", std::slice::from_ref(&resource))?)
-                || !matches!(js.text(&content).as_deref(), Some("none" | "metadata"))
-            {
-                return Err(self.invalid());
-            }
-            let registry = prepared(js, hooks)?;
-            let prior = js.call_static(&registry, "get", std::slice::from_ref(&input))?;
-            if !js.is_undefined(&prior)
-                && js.equal(&js.get_static(&prior, "resource")?, &resource)
-                && js.equal(&js.get_static(&prior, "content")?, &content)
-            {
-                return Ok(input);
-            }
-            let stable = js.call_static(hooks, "hasStableDeliveryPrivacy", &[input.clone(), content.clone()])?;
-            let safe = if js.truthy(&stable) {
-                input
-            } else {
-                let options = js.record_static(&[
-                    ("content", content.clone()),
-                    ("redactors", js.array(&[])?),
-                    ("includeErrorStacks", js.boolean(false)),
-                ])?;
-                js.call_static(hooks, "sanitizeObservationEvent", &[input, options])?
-            };
-            let event = js.object()?;
-            js.spread(&event, safe)?;
-            js.set_static(&event, "resource", &resource)?;
-            let event = js.freeze_object(event)?;
-            let default_serialization = js.call_static(hooks, "usesDefaultEventSerializer", &[])?;
-            let size = self.bytes(&event)?;
-            if size > crate::observation::constants::MAX_EVENT_BYTES as f64 {
-                return Err(self.invalid());
-            }
-            let state = js.record_static(&[
-                ("resource", resource),
-                ("content", content),
-                ("bytes", js.number(size)),
-                ("defaultSerialization", default_serialization),
-            ])?;
-            js.call_static(&registry, "set", &[event.clone(), state])?;
-            Ok(event)
-        })
-    }
-
-    fn event_bytes(&self, hooks: &J::Value, input: J::Value, reusable: bool) -> JsResult<J> {
-        let js = self.js;
-        let state = js.call_static(&prepared(js, hooks)?, "get", &[input])?;
-        if js.is_undefined(&state) {
-            return if reusable {
-                Ok(js.undefined())
-            } else {
-                Err(self.invalid())
-            };
-        }
-        if reusable
-            && (!js.truthy(&js.get_static(&state, "defaultSerialization")?)
-                || !js.truthy(&js.call_static(hooks, "usesDefaultEventSerializer", &[])?))
-        {
-            return Ok(js.undefined());
-        }
-        js.get_static(&state, "bytes")
-    }
-
     fn prepare(&self, hooks: &J::Value, input: &J::Value, mut sources: J::Value) -> JsResult<J> {
         let js = self.js;
         self.normalized(|| {

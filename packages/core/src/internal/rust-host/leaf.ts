@@ -29,6 +29,7 @@ function backoff(now: () => number) {
   let state = { failures: 0, resumeAt: 0 }
   return (action: string): unknown => {
     if (action === 'failures') return state.failures
+    if (action === 'sample') return { resumeAt: state.resumeAt, now: numberFact(now()) }
     const result = leafPolicy<typeof state>('drainBackoff', { action, state }, () => numberFact(now()))
     if (action !== 'fail' && action !== 'succeed') return result ?? undefined
     state = result
@@ -77,7 +78,21 @@ function bindDrain<T>(now: () => number, host: BackgroundDrainHost<T>) {
   let queued = false, stopped = false, force = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const pause = backoff(now)
-  function request(value: boolean) { leafPolicy('drainRequest', value, effect) }
+  function request(value: boolean) {
+    const state = { queued, force: value, pause: undefined as unknown }
+    if (!queued && !stopped && host.canDrain() === true) state.pause = pause('sample')
+    const action = leafPolicy<'upgrade' | 'enqueue' | 'wake' | null>('drainRequest', state,
+      () => host.hasBacklog(value))
+    if (action === 'upgrade') force = true
+    if (action === 'wake') resume()
+    if (action === 'enqueue') { queued = true; force = value; host.enqueue(step) }
+  }
+  function resume() {
+    if (timer !== undefined || stopped) return
+    const state = { pause: pause('sample'), exporter: host.resumeAt?.() }
+    const delay = leafPolicy<number | string | null>('drainWake', state, () => numberFact(now()))
+    if (delay !== null) schedule(Number(delay))
+  }
   function schedule(delay: number) {
     timer = setTimeout(() => { timer = undefined; request(true) }, delay)
     ;(timer as { unref?(): void }).unref?.()
@@ -96,24 +111,10 @@ function bindDrain<T>(now: () => number, host: BackgroundDrainHost<T>) {
   }
   function effect(op: string, value: unknown): unknown {
     switch (op) {
-      case 'stopped': return stopped
-      case 'queued': return queued
-      case 'upgrade': force = true; return undefined
       case 'canDrain': return host.canDrain()
-      case 'hasBacklog': return host.hasBacklog(value === true)
-      case 'enqueue': queued = true; force = value === true; return host.enqueue(step)
       case 'dequeue': { const prior = force; force = queued = false; return prior }
       case 'request': return request(value === true)
-      default: return wake(op, value)
-    }
-  }
-  function wake(op: string, value: unknown): unknown {
-    switch (op) {
-      case 'wake': return leafPolicy('drainWake', null, effect)
-      case 'pending': return timer !== undefined
-      case 'exporterResumeAt': return host.resumeAt?.()
-      case 'clock': return numberFact(now())
-      case 'schedule': return schedule(Number(value))
+      case 'wake': return resume()
       default: return pause(op)
     }
   }
