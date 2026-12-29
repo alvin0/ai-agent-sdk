@@ -12,7 +12,7 @@ export function sessionBinding<T>(snapshot: object | "errors"): T {
 }
 
 type Diagnostics = Record<"lead" | "team" | "managed" | "compact" | "reset" | "close" | "continuation" | "logger"
-  | "catalog" | "toolSlot", Diagnostic>
+  | "catalog" | "toolSlot" | "ownership", Diagnostic>
 let diagnostics: Diagnostics | undefined
 
 export function sessionDiagnostics(): Diagnostics {

@@ -44,10 +44,9 @@ export interface RuntimeCompactionOutcome {
 type RuntimeCompact = (invocation: AgentInvocationOptions) => Promise<RuntimeCompactionOutcome>
 
 type Binding = <T>(operation: string, session: AgentSession, args?: unknown) => T
-import { requireRustRuntime } from '../rust-runtime/index.ts'
-import { streamOwnedRuntimeSession, compactOwnedRuntimeSession, states } from './run-engine-session.ts'
-let binding: Binding | undefined
-const invoke: Binding = (operation, session, args) => (binding ??= requireRustRuntime().coreJsGlue('sessionRuntimeBinding', [states]) as Binding)(operation, session, args)
+import { runtimeBinding } from './session-runtime-state.ts'
+import { streamOwnedRuntimeSession, compactOwnedRuntimeSession } from './run-engine-session.ts'
+const invoke: Binding = runtimeBinding
 export function attachRuntimeSession(session: AgentSession, stream: RuntimeStream, streamPending: RuntimePendingStream, bindings: {
   compact: RuntimeCompact;
   onConfigure: () => void;

@@ -1,5 +1,6 @@
 //! Session options are resolved before opening resources. Missing options inherit.
 pub(crate) mod creation;
+mod runtime;
 use super::Limits;
 use serde::Deserialize;
 
@@ -33,6 +34,7 @@ pub struct SessionOptions {
     pub(super) programs: bool,
     pub(super) named_choice: bool,
     pub(super) compaction: Compaction,
+    pub(super) runtime: runtime::Runtime,
 }
 
 impl SessionOptions {
@@ -49,18 +51,32 @@ pub(in crate::run_engine) struct Compaction {
     pub(in crate::run_engine) enabled: Option<bool>,
 }
 
+/// The compaction policy selected when a session is initialized or reset.
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::run_engine) enum CompactionSource {
+    /// Use the session override.
+    Session,
+    /// Inherit the definition.
+    Definition,
+    /// No compactor is needed.
+    Disabled,
+}
+
 impl Compaction {
-    pub(in crate::run_engine) fn source(self) -> &'static str {
+    /// Select a compactor without inspecting any host resource.
+    pub(in crate::run_engine) fn source(self) -> CompactionSource {
         match self.enabled {
-            Some(true) => "session",
-            None if self.default_enabled => "definition",
-            _ => "disabled",
+            Some(true) => CompactionSource::Session,
+            None if self.default_enabled => CompactionSource::Definition,
+            _ => CompactionSource::Disabled,
         }
     }
 }
 
 /// Choice of task memory for the new session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) enum MemorySelection {
     Disabled,
     Definition,
@@ -86,7 +102,8 @@ impl MemorySelection {
 }
 
 /// Work limits override the definition. All other limits are applied to the new session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) enum WorkLimit {
     Steps,
     ToolCalls,

@@ -34,6 +34,7 @@ use config::{Attachment, Profile};
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Request {
     Profile(Box<Profile>),
+    Configure(Box<super::agent::SessionOptions>),
     Compaction(super::agent::options::Compaction),
     Pull(pull::Pull),
     Stop(pull::Stop),
@@ -125,6 +126,7 @@ impl Request {
             Self::Pull(input) => input.plan(),
             Self::Stop(input) => input.plan(),
             Self::Compaction(policy) => json!(policy.source()),
+            Self::Configure(options) => return encode(&options.configuration()),
             Self::Profile(p) => return encode(&p.resolve()),
             Self::Open(open) => return encode(&open.resolve()),
             Self::HistoryFailure { serialized } => {
@@ -187,6 +189,8 @@ impl Availability {
 fn errors() -> Value {
     let error = |message: &str| json!({"kind":"Error","message":message});
     json!({
+        "ownership": {"kind":"AgentSdkError","code":"TEAM_AGENT_OWNERSHIP_INVALID",
+            "message":"Runtime team members must be agents from the same runtime"},
         "catalog": error("Expected a captured tool catalog"),
         "toolSlot": error("Unknown configured tool capability"),
         "lead": error("Missing managed lead capabilities"),

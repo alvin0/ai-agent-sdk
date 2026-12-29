@@ -231,144 +231,19 @@ pub(in crate::facades) fn emit_composition_agent_native_tools(module: &mut Modul
 pub(in crate::facades) fn emit_composition_agent_session_config(module: &mut Module) {
     link(
         module,
-        false,
-        &[Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("codeModeSourceIds")],
-        "../../agent/tool/program-grant.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("managedLifecycleOptions")],
-        "../../agent/hooks/session.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("configureRuntimeSessionModel"), Ty("AgentSession")],
-        "../../agent/define/session.ts",
-    );
-    link(
-        module,
-        false,
-        &[Ty("AgentTeamMemberOptions")],
-        "../../agent/define/session-contract.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("snapshotToolSources")],
-        "../tool-source/snapshot.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("assertCapabilityIdentityNamespace")],
-        "../identity/error.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("assertAgentIdentitySnapshot")],
-        "../identity/agent.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("createRuntimeMemoryPersistence")],
-        "../memory/run.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("validateMemoryResumeBinding")],
-        "../memory/resume.ts",
-    );
-    link(module, false, &[Ty("BoundRuntimeAgentDefinition")], "./definition.ts");
-    link(module, false, &[Val("captureRuntimeSessionOptions")], "./options.ts");
-    link(
-        module,
-        false,
-        &[Ty("RuntimeAgentSessionOptions"), Ty("RuntimeAgentSessionSnapshot")],
-        "./types.ts",
-    );
-    link(module, false, &[Ty("RuntimeAgentHost")], "./session-host.ts");
-    declare_interface(
-        module,
         true,
-        "RuntimeSessionContext",
-        &[],
-        vec![],
-        vec![],
-        vec![
-            field("oneShot", named("boolean"), true, true, &[]),
-            field("snapshot", named("RuntimeAgentSessionSnapshot"), true, true, &[]),
-            field("team", named("AgentTeamMemberOptions"), true, true, &[]),
-            field("ownerSignal", named("AbortSignal"), true, true, &[]),
-            field(
-                "preparedTeamOptions",
-                named("RuntimeAgentSessionOptions"),
-                true,
-                true,
-                &[],
-            ),
-        ],
-    );
-    hooks(
-        module,
-        "hooks",
-        &[
-            "codeModeSourceIds",
-            "managedLifecycleOptions",
-            "configureRuntimeSessionModel",
-            "snapshotToolSources",
-            "assertCapabilityIdentityNamespace",
-            "assertAgentIdentitySnapshot",
-            "createRuntimeMemoryPersistence",
-            "validateMemoryResumeBinding",
-            "captureRuntimeSessionOptions",
-        ],
-    );
-    Call::Glue {
-        loader: "requireCompositionRuntime",
-        loaded: false,
-        family: "compositionConfiguredSession",
-        operation: None,
-        nested: false,
-        hooks: Some(core_composition_shapes::Hooks::Reference("hooks")),
-    }
-    .emit(
-        module,
-        "createConfiguredSession",
-        &[],
-        Signature::new(
-            vec![
-                Parameter::required("host", named("RuntimeAgentHost")),
-                Parameter::required("definition", named("BoundRuntimeAgentDefinition")),
-                Parameter::required("rawOptions", named("RuntimeAgentSessionOptions")),
-                Parameter::required("context", named("RuntimeSessionContext")),
-            ],
-            Type::Object(vec![
-                field("session", named("AgentSession"), false, false, &[]),
-                field(
-                    "observerTimeoutMs",
-                    Type::Union(vec![named("number"), named("undefined")]),
-                    false,
-                    false,
-                    &[],
-                ),
-            ]),
-        ),
+        &[Val("createConfiguredSession"), Ty("RuntimeSessionContext")],
+        "./session-configuration.ts",
     );
 }
 
 pub(in crate::facades) fn emit_composition_agent_session_events(module: &mut Module) {
-    link(module, false, &[Val("runtimeEvents")], "../../internal/rust-host/run-event-iterator.ts");
+    link(
+        module,
+        false,
+        &[Val("runtimeEvents")],
+        "../../internal/rust-host/run-event-iterator.ts",
+    );
     alias(
         module,
         "import",
@@ -843,62 +718,14 @@ pub(in crate::facades) fn emit_composition_agent_session(module: &mut Module) {
 }
 
 pub(in crate::facades) fn emit_composition_agent_options(module: &mut Module) {
-    use core_composition_shapes::Hooks;
-    for (name, path) in [
-        ("captureSessionCodeMode", "../../agent/tool/code-mode.ts"),
-        ("captureGrantList", "../../agent/tool/nested.ts"),
-        ("captureOutputFormat", "../../agent/define/output-format.ts"),
-        ("requireCompositionRuntime", "../../internal/rust-host/composition.ts"),
-        ("captureAdditionalInstructions", "./instructions.ts"),
-        ("captureToolDefinitions", "../../agent/tool/capture.ts"),
-        ("resolveAgentModel", "../provider/model-selection.ts"),
-        ("captureToolSources", "../tool-source/definition.ts"),
-        ("captureMemoryBinding", "../memory/definition.ts"),
-        ("captureRuntimeSkillSources", "../skill-provider/definition.ts"),
-        ("resolveImageRetention", "../../agent/history/image-retention.ts"),
-        ("resolveToolErrorRendering", "../../agent/tool/errors.ts"),
-    ] {
-        link(module, false, &[Val(name)], path);
-    }
-    link(module, false, &[Val("readDataFields")], "../../internal/rust-host/plain.ts");
     link(
         module,
-        false,
-        &[
-            Val("arrayData"),
-            Val("objectValue"),
-            Val("optionalAbortSignal"),
-            Val("ownData"),
-        ],
-        "../common/data.ts",
+        true,
+        &[Val("captureRuntimeSessionOptions"), Val("captureInvocationOptions")],
+        "./capture-options.ts",
     );
-    link(
-        module,
-        false,
-        &[
-            Val("captureApprovalBroker"),
-            Val("captureInterceptors"),
-            Val("captureLifecycleHookOptions"),
-            Val("captureRuntimeContextSections"),
-            Val("captureSpillStore"),
-            Val("captureTurnHooks"),
-            Val("captureUsagePolicy"),
-            Val("captureUserInputBroker"),
-        ],
-        "./policy.ts",
-    );
-    link(
-        module,
-        false,
-        &[Ty("RuntimeAgentInvocationOptions"), Ty("RuntimeAgentSessionOptions")],
-        "./types.ts",
-    );
-    link(
-        module,
-        false,
-        &[Ty("ModelTarget"), Ty("ProviderSelection")],
-        "../provider/types.ts",
-    );
+    link(module, false, &[Ty("RuntimeAgentInvocationOptions")], "./types.ts");
+    link(module, false, &[Ty("ModelTarget")], "../provider/types.ts");
     let captured_type = |key| {
         applied(
             "NonNullable",
@@ -938,59 +765,5 @@ pub(in crate::facades) fn emit_composition_agent_options(module: &mut Module) {
             field("includeTraceEvents", named("boolean"), true, true, &[]),
             field("onEvent", captured_type("onEvent"), true, true, &[]),
         ],
-    );
-    hooks(
-        module,
-        "hooks",
-        &[
-            "arrayData",
-            "objectValue",
-            "ownData",
-            "readDataFields",
-            "optionalAbortSignal",
-            "captureSessionCodeMode",
-            "captureGrantList",
-            "captureOutputFormat",
-            "captureAdditionalInstructions",
-            "captureToolDefinitions",
-            "resolveAgentModel",
-            "captureToolSources",
-            "captureMemoryBinding",
-            "captureRuntimeSkillSources",
-            "resolveImageRetention",
-            "resolveToolErrorRendering",
-            "captureApprovalBroker",
-            "captureInterceptors",
-            "captureLifecycleHookOptions",
-            "captureRuntimeContextSections",
-            "captureSpillStore",
-            "captureTurnHooks",
-            "captureUsagePolicy",
-            "captureUserInputBroker",
-        ],
-    );
-    let input = || Parameter::required("input", named("unknown"));
-    let glue = |operation| Call::Glue {
-        loader: "requireCompositionRuntime",
-        loaded: false,
-        family: "compositionAgentOptions",
-        operation: Some(operation),
-        nested: false,
-        hooks: Some(Hooks::Reference("hooks")),
-    };
-    glue("session").emit(
-        module,
-        "captureRuntimeSessionOptions",
-        &[],
-        Signature::new(vec![input()], named("RuntimeAgentSessionOptions")),
-    );
-    glue("invocation").emit(
-        module,
-        "captureInvocationOptions",
-        &[],
-        Signature::new(
-            vec![input(), Parameter::optional("selection", named("ProviderSelection"))],
-            named("CapturedInvocationOptions"),
-        ),
     );
 }

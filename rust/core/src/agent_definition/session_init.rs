@@ -1,5 +1,5 @@
 use crate::io::bridge::policy::{Effect, Fault};
-use crate::run_engine::agent::options::creation::{skill_fields, team_access};
+use crate::run_engine::agent::options::creation::{needs_skills, team_access};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -47,9 +47,10 @@ fn context_sections(host: &mut Effect<'_>) -> Result<Value, Fault> {
 fn skills(host: &mut Effect<'_>) -> Result<Value, Fault> {
     let count = host("sourceCount", Value::Null)?.as_u64().unwrap_or_default();
     let ids = host("allowedCount", Value::Null)?.as_u64();
-    match skill_fields(count, ids) {
-        Some(fields) => host("build", json!(fields)),
-        None => Ok(Value::Null),
+    if needs_skills(count, ids) {
+        host("build", Value::Null)
+    } else {
+        Ok(Value::Null)
     }
 }
 

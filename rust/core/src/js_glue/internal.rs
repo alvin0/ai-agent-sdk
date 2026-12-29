@@ -5,7 +5,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "sessionFlow" => session::flow::dispatch(js, args),
         "managedFlow" => session::managed::dispatch(js, args),
         "sessionOptions" => session::options::dispatch(js, args),
-        "sessionRuntimeBinding" => session::binding::factory(js, js.get_static(args, "0")?),
         _ => other(js, method, args),
     }
 }

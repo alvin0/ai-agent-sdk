@@ -52,17 +52,8 @@ pub(crate) fn missing_broker(id: &str) -> Fault {
 }
 
 /// A non-empty allowlist requires catalog validation even with no sources.
-pub(crate) fn skill_fields(sources: u64, allowed: Option<u64>) -> Option<[(&'static str, &'static str); 5]> {
-    if allowed == Some(0) || (sources == 0 && allowed.is_none()) {
-        return None;
-    }
-    Some([
-        ("allowedSkillIds", "skillIds"),
-        ("maxSkills", "maxSkills"),
-        ("maxCatalogBytes", "maxDiscoveryBytes"),
-        ("strictCandidates", "strictSkillCandidates"),
-        ("onDiagnostic", "onSkillDiagnostic"),
-    ])
+pub(crate) fn needs_skills(sources: u64, allowed: Option<u64>) -> bool {
+    allowed != Some(0) && (sources > 0 || allowed.is_some())
 }
 
 /// Resolve the tools visible to a team member.
@@ -83,14 +74,14 @@ pub(in crate::run_engine) struct Construction {
     conversation_error: Option<Fault>,
     history: bool,
     images: bool,
-    skills: Option<[(&'static str, &'static str); 5]>,
+    skills: bool,
     groups: Vec<Group>,
     team_tools: Option<&'static str>,
     programs: bool,
     choice: bool,
     memory: MemorySource,
     attach: bool,
-    compaction: &'static str,
+    compaction: super::CompactionSource,
 }
 
 fn valid_id(value: &Value) -> bool {
@@ -109,7 +100,7 @@ impl SessionOptions {
     }
 
     pub(in crate::run_engine) fn construction(&self, conversation: Option<&Value>) -> Construction {
-        let skills = skill_fields(
+        let skills = needs_skills(
             u64::from(self.skills) + u64::from(self.extra_skills),
             self.allowed.map(u64::from),
         );
@@ -127,7 +118,7 @@ impl SessionOptions {
             history: self.history,
             images: self.images,
             skills,
-            groups: self.groups(skills.is_some(), team_tools.is_some()),
+            groups: self.groups(skills, team_tools.is_some()),
             team_tools,
             programs: self.code_mode.unwrap_or(self.default_code_mode) || self.programs,
             choice: self.named_choice,

@@ -1,4 +1,5 @@
 use super::{Deserialize, Value, json, leases};
+use crate::run_engine::agent::options::CompactionSource;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -116,7 +117,7 @@ pub(in crate::run_engine::session) struct Resolved<'a> {
     self_check: bool,
     pub(in crate::run_engine::session) skills: bool,
     catalog: &'static str,
-    compaction: &'static str,
+    compaction: CompactionSource,
     refresh: &'static str,
     retained: bool,
     observed: bool,
@@ -189,7 +190,7 @@ impl Profile {
         })
     }
 
-    fn compaction(&self) -> &'static str {
+    fn compaction(&self) -> CompactionSource {
         crate::run_engine::agent::options::Compaction {
             default_enabled: !self.default_disabled,
             enabled: self.override_policy.then_some(!self.disabled),

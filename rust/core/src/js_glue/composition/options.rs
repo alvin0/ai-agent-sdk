@@ -20,7 +20,6 @@ pub(super) fn capture<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let mut values = Options {
         js,
         api: js.get(args, "5")?,
-        session: matches!(operation.as_str(), "invocationOptions" | "sessionOptions"),
         values: vec![js.undefined(), input],
         captures,
     };
@@ -52,7 +51,6 @@ fn rehydrate<J: Js>(js: J, fault: &Value, rebuild: &J::Value, team: bool) -> J::
 struct Options<J: Js> {
     js: J,
     api: J::Value,
-    session: bool,
     values: Vec<J::Value>,
     captures: J::Value,
 }
@@ -154,9 +152,6 @@ impl<J: Js> Options<J> {
 
     fn callback(&self, key: &str, value: J::Value, receiver: J::Value) -> JsResult<J> {
         let js = self.js;
-        if self.session {
-            return super::agent_options::field(js, &self.api, key, (&self.captures, value));
-        }
         let callback = js.get(&self.captures, key)?;
         if js.type_of(&callback) != Type::Function {
             let message = if key == "method" {

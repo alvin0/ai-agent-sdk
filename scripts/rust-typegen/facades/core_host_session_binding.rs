@@ -6,8 +6,8 @@ pub(super) fn rust_host_agent_session_runtime_binding(module: &mut Module) {
     link(
         module,
         false,
-        &[Binding::Value("requireRustRuntime")],
-        "../rust-runtime/index.ts",
+        &[Binding::Value("runtimeBinding")],
+        "./session-runtime-state.ts",
     );
     link(
         module,
@@ -15,21 +15,10 @@ pub(super) fn rust_host_agent_session_runtime_binding(module: &mut Module) {
         &[
             Binding::Value("streamOwnedRuntimeSession"),
             Binding::Value("compactOwnedRuntimeSession"),
-            Binding::Value("states"),
         ],
         "./run-engine-session.ts",
     );
-    cached_factory(
-        module,
-        "binding",
-        "invoke",
-        "Binding",
-        "requireRustRuntime",
-        "sessionRuntimeBinding",
-        &[Packet::Argument("states")],
-        &["operation", "session", "args"],
-        false,
-    );
+    module.line("const invoke: Binding = runtimeBinding");
     forward(
         module,
         "attachRuntimeSession",

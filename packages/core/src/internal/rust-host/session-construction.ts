@@ -35,7 +35,7 @@ interface Construction {
   conversationError: TeamFault | null
   history: boolean
   images: boolean
-  skills: readonly [string, string][] | null
+  skills: boolean
   groups: readonly ("defined" | "additional" | "skills" | "team")[]
   teamTools: "full" | "reporting" | null
   programs: boolean
@@ -95,10 +95,12 @@ function createSkills({ definition, options, plan }: Setup) {
   const sources = [...definition.skills, ...options.skills ?? []]
   const { skillIds, skillOptions: { maxSkills, maxDiscoveryBytes } } = definition
   const { strictSkillCandidates, onSkillDiagnostic } = options
-  const settings: Record<string, unknown> = { skillIds, maxSkills, maxDiscoveryBytes,
-    strictSkillCandidates, onSkillDiagnostic }
-  const fields = plan.skills.flatMap(([name, key]) => settings[key] === undefined ? [] : [[name, settings[key]]])
-  return new SkillCatalog(sources, Object.fromEntries(fields))
+  return new SkillCatalog(sources, {
+    ...skillIds === undefined ? {} : { allowedSkillIds: skillIds },
+    maxSkills, maxCatalogBytes: maxDiscoveryBytes,
+    ...strictSkillCandidates === undefined ? {} : { strictCandidates: strictSkillCandidates },
+    ...onSkillDiagnostic === undefined ? {} : { onDiagnostic: onSkillDiagnostic },
+  })
 }
 
 function additional(tools: NonNullable<AgentSessionOptions["tools"]>) {

@@ -81,7 +81,6 @@ fn family_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         | "sessionFlow"
         | "managedFlow"
         | "sessionOptions"
-        | "sessionRuntimeBinding"
         | "embeddingValidation"
         | "programWaits"
         | "sessionRunOptions"

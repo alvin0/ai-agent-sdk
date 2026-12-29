@@ -1,5 +1,4 @@
 mod activation;
-mod agent_options;
 pub(super) mod author;
 mod catalog;
 mod credential_definition;
@@ -20,7 +19,6 @@ mod provider_definition;
 mod provider_preflight;
 mod registry_stream;
 mod session;
-mod session_binding;
 mod session_config;
 mod session_events;
 mod session_results;
@@ -32,7 +30,6 @@ use serde_json::{Value, json};
 
 pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
     match method {
-        "compositionAgentOptions" => agent_options::capture(js, args),
         "compositionSession" => session::create(js, args, js.get(args, "4")?),
         "compositionTeam" => team::create(js, args),
         "compositionDelivery" => delivery::dispatch(js, args),
@@ -50,8 +47,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionMemoryResume" => memory_identity::resume(js, args),
         "compositionToolSourceSnapshot" => tool_snapshot::capture(js, args),
         "compositionNativeTools" => native_tools::capture(js, args),
-        "compositionConfiguredSession" => session_config::create(js, args),
-        "compositionAgentBinding" => session_binding::factory(js, js.get(args, "0")?),
         "compositionSessionEvents" => session_events::handle(js, args),
         "compositionSessionResults" => session_results::dispatch(js, args),
         "compositionFailoverProvider" => failover::create(js, args),
