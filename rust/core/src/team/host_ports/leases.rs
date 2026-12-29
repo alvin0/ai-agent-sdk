@@ -76,8 +76,8 @@ pub(super) fn collision(input: &Value) -> Result<Value, Fault> {
 
 pub(super) fn queues() -> Value {
     json!({
-        "deadline":{"message":"The operation was aborted due to timeout",
-                    "name":"TimeoutError","code":"TEAM_WORKER_TIMEOUT"},
+        "deadline":{"message":crate::run_engine::resident::WORKER_TIMEOUT_TEXT,
+                    "name":"TimeoutError","code":crate::run_engine::resident::WORKER_TIMEOUT_CODE},
         "member":{"drain":true,"channel":"member"},
         "setup":{"drain":false,"channel":"setup"},
         "active":Lease::active(),

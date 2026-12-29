@@ -25,9 +25,9 @@ pub(super) struct Waiting {
     #[serde(skip_serializing_if = "Option::is_none")]
     memory: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    cancellation: Option<super::coordinator::closing::Cancel>,
+    pub(super) cancellation: Option<super::coordinator::closing::Cancel>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    dismissal: Option<Dismissal>,
+    pub(super) dismissal: Option<Dismissal>,
 }
 
 /// Members that the host cancels together.

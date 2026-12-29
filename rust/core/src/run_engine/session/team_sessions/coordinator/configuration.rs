@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 mod defaults;
 mod guards;
+mod resident;
 use defaults::{
     default_dependency_limit, default_message_limit, default_pending_inputs, default_specialty_limit,
     default_task_limit, default_workers, enable_progress, fresh_context, spawn_default,

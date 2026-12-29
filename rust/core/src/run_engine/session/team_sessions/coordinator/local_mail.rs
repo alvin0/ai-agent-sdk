@@ -25,7 +25,7 @@ pub(super) struct Accepted {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     activations: Vec<Activation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    ready: Vec<MemberId>,
+    pub(super) ready: Vec<MemberId>,
 }
 
 impl JsonTeamSessions {

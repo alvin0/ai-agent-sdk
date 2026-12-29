@@ -139,7 +139,10 @@ fn quiet_to_remote(target: &str) -> ManagedFault {
 impl JsonTeamSessions {
     /// Read the request and find its participants.
     pub(super) fn host_request(&self, input: &str) -> Result<(Request, Address), Refusal> {
-        let raw = decode::<Raw>(input)?;
+        self.check_message(decode(input)?)
+    }
+
+    fn check_message(&self, raw: Raw) -> Result<(Request, Address), Refusal> {
         let owner = self.0.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let from = name(&raw.from)?;
         let sender = owner.host_message_sender(from)?;
@@ -171,5 +174,43 @@ impl JsonTeamSessions {
             stamp: raw.stamp,
         };
         Ok((request, address))
+    }
+}
+
+impl JsonTeamSessions {
+    pub(in crate::run_engine::session::team_sessions) fn resident_message(
+        &mut self,
+        (from, target): (&str, &str),
+        text: String,
+        (delivery, stamp): (super::super::resident::Delivery, Stamp),
+    ) -> Result<Vec<MemberId>, ManagedFault> {
+        use super::super::resident::Delivery;
+        let delivery = match delivery {
+            Delivery::Quiet => "quiet",
+            Delivery::Wake => "wakeup",
+        };
+        let raw = Raw {
+            from: from.into(),
+            target: target.into(),
+            delivery: delivery.into(),
+            message: text.into(),
+            stamp,
+        };
+        let (request, target) = self.check_message(raw).map_err(|failure| match failure {
+            Refusal::Other(fault) => fault,
+            Refusal::Type(fault) => ManagedFault::Argument {
+                code: "TEAM_INVALID_MESSAGE",
+                message: fault.message,
+            },
+        })?;
+        let Address::Local(member) = target else {
+            return Err(WireFault::Run(Fault::InvalidConfig).into());
+        };
+        let answer = self.commit_message(
+            (request.sender, member),
+            (request.message, request.delivery),
+            &request.stamp,
+        )?;
+        Ok(answer.ready)
     }
 }

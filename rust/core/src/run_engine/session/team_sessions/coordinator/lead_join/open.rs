@@ -42,7 +42,7 @@ impl JsonTeamSessions {
         Ok(encode(&self.reserve_join((false, true))?)?)
     }
 
-    fn reserve_join(&mut self, (manual, run): (bool, bool)) -> Result<InvocationId, ManagedFault> {
+    pub(super) fn reserve_join(&mut self, (manual, run): (bool, bool)) -> Result<InvocationId, ManagedFault> {
         let managed = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         if managed.closing || managed.lead_join.active.is_some() {
             return Err(WireFault::Run(Fault::AlreadyStarted).into());
@@ -125,5 +125,21 @@ impl JsonTeamSessions {
         Ok(encode(
             &json!({"kind":"start","invocation":invocation,"invalid":"Unknown lead join step"}),
         )?)
+    }
+}
+
+impl Advance {
+    pub(super) fn resident(invocation: InvocationId, wake: Option<WakeId>, stamp: Stamp) -> Self {
+        Self {
+            open: None,
+            intercept: false,
+            running: false,
+            invocation: Some(invocation),
+            wake,
+            failure: None,
+            reason: None,
+            member: None,
+            stamp,
+        }
     }
 }

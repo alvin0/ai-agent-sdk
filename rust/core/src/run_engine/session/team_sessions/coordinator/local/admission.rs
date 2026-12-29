@@ -94,3 +94,26 @@ impl TeamRun {
         }))
     }
 }
+
+pub(in crate::run_engine::session::team_sessions) struct Reservation {
+    pub(in crate::run_engine::session::team_sessions) member: MemberId,
+    pub(in crate::run_engine::session::team_sessions) name: String,
+    pub(in crate::run_engine::session::team_sessions) instructions: String,
+    pub(in crate::run_engine::session::team_sessions) ready: Vec<MemberId>,
+    pub(in crate::run_engine::session::team_sessions) removed: Vec<MemberId>,
+}
+
+impl Opening<'_> {
+    pub(in crate::run_engine::session::team_sessions) fn into_reservation(self) -> Result<Reservation, ManagedFault> {
+        match self {
+            Self::Rejected(failure) => Err(failure.into_fault()),
+            Self::Admitted(open) => Ok(Reservation {
+                member: open.member,
+                name: open.worker.registration.name().into(),
+                instructions: open.instructions,
+                ready: open.ready,
+                removed: open.removed,
+            }),
+        }
+    }
+}

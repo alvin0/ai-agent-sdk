@@ -213,6 +213,10 @@ impl UsageReport<'_> {
 }
 
 impl OwnedUsageReport {
+    pub(super) fn counters(&self) -> (super::agent::Usage, bool) {
+        ((&self.reported).into(), self.authoritative)
+    }
+
     pub(super) fn merge(&mut self, report: Self) {
         use super::usage::{projected, validate};
         let counters = [validate(&self.reported).counters, validate(&report.reported).counters];

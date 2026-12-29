@@ -11,6 +11,7 @@ mod local_loop;
 mod mailbox;
 mod ports;
 mod progress;
+pub mod resident;
 mod roles;
 pub(super) use roles::admit_team;
 mod synthesis;

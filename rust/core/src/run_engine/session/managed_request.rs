@@ -68,6 +68,19 @@ enum Fork {
     Memory,
 }
 impl SpawnRequest {
+    pub(super) fn resident(task: super::team_sessions::resident::Task) -> Self {
+        Self {
+            fork: None,
+            name: Some(task.name),
+            task: task.task,
+            context: None,
+            specialty: None,
+            role: None,
+            depends_on: Some(task.depends_on),
+            writes: Some(task.writes),
+        }
+    }
+
     pub(super) fn select_fork(&mut self, enabled: bool, allowed: bool, forced: Option<Context>) -> Result<(), String> {
         let Some(fork) = self.fork.take() else { return Ok(()) };
         if !enabled || self.context.is_some() {

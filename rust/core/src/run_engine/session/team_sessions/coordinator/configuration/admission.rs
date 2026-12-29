@@ -6,7 +6,7 @@ use super::{Config, Coordinator, Fault, JsonSession, ManagedFault, TeamRun, Wire
 #[serde(rename_all = "camelCase")]
 pub(in crate::run_engine::session::team_sessions) struct LeadSetup {
     setup: bool,
-    instructions: String,
+    pub(super) instructions: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     allowed: Option<std::collections::BTreeSet<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]

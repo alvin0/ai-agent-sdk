@@ -13,6 +13,7 @@ mod cancel;
 mod host;
 mod invocations;
 mod open;
+mod resident;
 use cancel::Cause;
 pub(super) use invocations::Invocations;
 use invocations::{Invocation, InvocationId};
@@ -85,13 +86,7 @@ impl JsonTeamSessions {
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
         match result {
             Some((false, stamp)) if active.cancelling.is_empty() => {
-                if active.run && active.returned && managed.automatic_lead {
-                    managed.lead_boundary(true, stamp);
-                }
-                managed.release_lead_end(stamp);
-                managed.lead_join.active = None;
-                managed.finish_progress(stamp, Stop::RunEnded);
-                let wake_lead = std::mem::take(&mut managed.lead_wake_pending) && has_input;
+                let wake_lead = managed.commit_lead(stamp, has_input)?;
                 managed.publish_join_end((Vec::new(), None), wake_lead)
             }
             Some((true, stamp)) if active.cancelling.is_empty() => self.0.begin_join_cancel(stamp, cause),

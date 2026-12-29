@@ -18,7 +18,7 @@ impl JsonTeamSessions {
 
     /// Apply a validated batch and commit deferred settlements only after
     /// every command in it has seen its input.
-    pub(super) fn advance_members(
+    pub(in crate::run_engine::session::team_sessions) fn advance_members(
         &mut self,
         commands: Vec<Command>,
         output: &mut impl Replies,

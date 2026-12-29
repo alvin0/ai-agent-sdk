@@ -2,6 +2,7 @@
 //! Construction and transitions use the same functions as the wire carrier.
 mod callbacks;
 mod chunk;
+mod inputs;
 pub use super::compaction::{Compacted, Summarizing};
 pub use callbacks::{
     Approval, ApprovalAnswer, BatchItem, BeforeStep, Callback, Callbacks, Interception, StepAction, ToolDecision,
@@ -19,8 +20,7 @@ mod tools;
 mod views;
 
 use super::{
-    AbortStep, Input, JsonSession, ModelTiming, Resume, RunEvents, SessionConfig, Stamp, Start, ToolRegistration,
-    TraceDetails, publication,
+    AbortStep, JsonSession, ModelTiming, Resume, RunEvents, SessionConfig, Stamp, Start, ToolRegistration, publication,
 };
 use crate::{
     model::Message,
@@ -146,7 +146,7 @@ pub struct Packet {
 }
 
 impl Packet {
-    fn cancelled(&mut self, reason: String) {
+    pub(super) fn cancelled(&mut self, reason: String) {
         if let Some(End {
             result: Err(Error::Cancelled { reason: cause }),
             ..
@@ -199,16 +199,7 @@ impl Session {
         self.state.check_admission()?;
         self.boundary = self.state.history.len();
         let queue = input.stream.then(RunEvents::typed);
-        let command = Start {
-            run_id: input.run_id,
-            trace_id: input.trace_id,
-            span_id: Some(input.span_id),
-            stamp: input.started.into(),
-            input: Some(Input::Text(input.text)),
-            trace_details: TraceDetails::typed(),
-            aborted: reason.map(|_| super::commands::CutOff { code: None }),
-            ..Start::default()
-        };
+        let command = Start::typed(input, reason);
         let mut packet = self.state.start_run(command, queue, publication::owned)?;
         if let Some(reason) = reason {
             packet.cancelled(reason.to_owned());
@@ -218,15 +209,7 @@ impl Session {
 
     /// Advance with exactly the receipts requested by the previous packet.
     pub fn resume(&mut self, receipts: Receipts) -> Result<Packet, Error> {
-        if let Some(call) = &receipts.model
-            && let Some(budget) = self
-                .state
-                .active
-                .as_mut()
-                .and_then(|active| active.run.budget.tokens.as_mut())
-        {
-            budget.begin_charge(&call.id);
-        }
+        self.state.charge_typed(&receipts);
         let packet = self
             .state
             .advance(receipts.into(), false, |packet, _| publication::owned(packet))?;
@@ -250,14 +233,7 @@ impl Session {
         reason: String,
         (model, performed): (Option<CallTiming>, bool),
     ) -> Result<Packet, Error> {
-        let stamp: Stamp = now.into();
-        let input = AbortStep {
-            model_timing: model.map(|call| call.end(stamp.clone())),
-            stamp,
-            message: Some(reason.clone()),
-            performed,
-            ..AbortStep::default()
-        };
+        let input = AbortStep::typed(now, reason.clone(), (model, performed));
         let mut packet = self.state.interrupt(input, publication::owned)?;
         packet.cancelled(reason);
         Ok(self.attach_history(packet))
@@ -272,9 +248,7 @@ impl Session {
         if let Some(end) = &packet.end {
             self.last_report = Some(end.report.clone());
         }
-        if let Some(Ok(response)) = packet.end.as_mut().map(|end| &mut end.result) {
-            response.messages = self.history().iter().skip(self.boundary).cloned().collect();
-        }
+        packet.attach_messages(self.history(), self.boundary);
         packet
     }
 }

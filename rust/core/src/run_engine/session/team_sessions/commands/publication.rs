@@ -101,7 +101,9 @@ impl JsonTeamSessions {
     }
 
     pub(super) fn worker_timeout(&self, member: MemberId, session: &JsonSession) -> Option<u32> {
-        if member == MemberId::LEAD || session.active.as_ref()?.caller_abort.as_deref() != Some("TEAM_WORKER_TIMEOUT") {
+        if member == MemberId::LEAD
+            || session.active.as_ref()?.caller_abort.as_deref() != Some(super::super::resident::WORKER_TIMEOUT_CODE)
+        {
             return None;
         }
         self.0.managed.as_ref()?.worker_timeout_ms

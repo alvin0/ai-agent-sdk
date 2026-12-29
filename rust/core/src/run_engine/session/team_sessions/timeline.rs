@@ -4,6 +4,7 @@ mod budget;
 mod ending;
 mod observe;
 mod publications;
+mod resident;
 mod spawns;
 use super::MemberId;
 use super::progress::{

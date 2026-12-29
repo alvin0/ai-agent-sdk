@@ -103,6 +103,12 @@ impl TeamRun {
     }
 
     pub(super) fn begin_join_cancel(&mut self, stamp: &Stamp, cause: Cause) -> Result<String, ManagedFault> {
+        let targets = self.reserve_join_cancel(stamp, cause)?;
+        let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        owner.publish_join_end((targets, None), false)
+    }
+
+    pub(super) fn reserve_join_cancel(&mut self, stamp: &Stamp, cause: Cause) -> Result<Vec<MemberId>, ManagedFault> {
         let targets = self.cancelled_by(cause)?;
         self.reserve_cancellations(&targets, stamp)?;
         if targets.is_empty() {
@@ -131,7 +137,7 @@ impl TeamRun {
             );
         }
         owner.nothing_wakes();
-        owner.publish_join_end((targets, None), false)
+        Ok(targets)
     }
 }
 
@@ -147,6 +153,17 @@ impl super::Coordinator {
 impl super::JsonTeamSessions {
     pub(super) fn finish_join_cancel(&mut self, stamp: Option<&Stamp>) -> Result<String, ManagedFault> {
         let stamp = stamp.ok_or(WireFault::Run(Fault::CompletionKind))?;
+        let (ready, removed) = self.finish_cancellations(stamp)?;
+        let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        let output = owner.publish_join_end((ready, Some(&removed)), false)?;
+        self.forget_members(&removed);
+        Ok(output)
+    }
+
+    pub(super) fn finish_cancellations(
+        &mut self,
+        stamp: &Stamp,
+    ) -> Result<(Vec<MemberId>, Vec<MemberId>), ManagedFault> {
         let removed = self.0.accept_cancellations(stamp)?;
         self.0.flush_lead_notices(Some(stamp))?;
         let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
@@ -165,10 +182,12 @@ impl super::JsonTeamSessions {
         self.0.wake_lead = false;
         let mut ready = std::mem::take(&mut self.0.newly_ready);
         ready.extend(owner.ready(Some(stamp))?);
-        let output = owner.publish_join_end((ready, Some(&removed)), false)?;
-        for member in removed {
+        Ok((ready, removed))
+    }
+
+    pub(super) fn forget_members(&mut self, removed: &[MemberId]) {
+        for &member in removed {
             self.0.forget_cancelled(member);
         }
-        Ok(output)
     }
 }

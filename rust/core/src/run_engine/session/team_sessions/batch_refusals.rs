@@ -136,3 +136,19 @@ pub(super) fn refusal(
         timeline,
     }
 }
+
+impl Refusal {
+    pub(super) fn into_fault(self) -> super::ManagedFault {
+        let Diagnostic {
+            code,
+            message,
+            argument,
+            ..
+        } = self.fault;
+        if argument {
+            super::ManagedFault::Argument { code, message }
+        } else {
+            super::ManagedFault::Roster { code, message }
+        }
+    }
+}

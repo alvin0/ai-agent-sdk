@@ -40,6 +40,7 @@ mod source_catalog;
 pub use shared_history::JsonHistory;
 pub(super) use source_catalog::{Reference as SourceReference, Snapshot as SourceSnapshot};
 mod team_sessions;
+pub use team_sessions::resident;
 pub(super) use team_sessions::validate_control;
 mod token_admission;
 mod transitions;

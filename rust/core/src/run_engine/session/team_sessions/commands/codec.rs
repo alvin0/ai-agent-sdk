@@ -35,7 +35,7 @@ pub(super) struct Packet<'a> {
     input: &'a RawValue,
 }
 
-pub(super) enum Command {
+pub(in crate::run_engine::session::team_sessions) enum Command {
     Start { member: MemberId, input: Start },
     Resume { member: MemberId, input: Resume },
     Abort { member: MemberId, input: AbortStep },
@@ -59,23 +59,23 @@ pub(in crate::run_engine::session::team_sessions) struct Timer {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct StartFailure {
+pub(in crate::run_engine::session::team_sessions) struct StartFailure {
     pub(super) message: String,
     pub(super) stamp: Stamp,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Closed {
-    pub(super) cancellation: super::super::coordinator::closing::CancellationId,
-    pub(super) stamp: Stamp,
+pub(in crate::run_engine::session::team_sessions) struct Closed {
+    pub(in crate::run_engine::session::team_sessions) cancellation: super::super::coordinator::closing::CancellationId,
+    pub(in crate::run_engine::session::team_sessions) stamp: Stamp,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Redirected {
-    pub(super) receipt: super::super::coordinator::redirects::Cancellation,
-    pub(super) stamp: Stamp,
+pub(in crate::run_engine::session::team_sessions) struct Redirected {
+    pub(in crate::run_engine::session::team_sessions) receipt: super::super::coordinator::redirects::Cancellation,
+    pub(in crate::run_engine::session::team_sessions) stamp: Stamp,
 }
 
 impl Command {
@@ -195,7 +195,7 @@ impl Command {
 }
 
 /// Identify a potentially stale command before interpreting its contents.
-pub(super) trait Incoming {
+pub(in crate::run_engine::session::team_sessions) trait Incoming {
     fn member(&self) -> MemberId;
     fn generation(&self) -> Option<Generation>;
     fn decode(self, session: &JsonSession) -> Result<Command, WireFault>;
@@ -214,7 +214,10 @@ impl Incoming for Packet<'_> {
 }
 
 impl JsonTeamSessions {
-    pub(super) fn decode_commands(&self, packets: Vec<impl Incoming>) -> Result<Vec<Command>, WireFault> {
+    pub(in crate::run_engine::session::team_sessions) fn decode_commands(
+        &self,
+        packets: Vec<impl Incoming>,
+    ) -> Result<Vec<Command>, WireFault> {
         let mut seen = BTreeSet::new();
         let mut commands = Vec::with_capacity(packets.len());
         for packet in packets {

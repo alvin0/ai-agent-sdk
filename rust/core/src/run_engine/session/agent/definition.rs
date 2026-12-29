@@ -117,6 +117,13 @@ impl Definition {
     }
 
     pub(super) fn create(&self, at: String, snapshot: Option<super::SessionSnapshot>) -> Result<JsonSession, Error> {
+        let mut config = self.configuration(at)?;
+        if let Some(snapshot) = snapshot {
+            snapshot.apply(&self.id, &mut config)?;
+        }
+        JsonSession::from_config(config).map_err(|fault| Error::config(fault.to_string()))
+    }
+    pub(in crate::run_engine::session) fn configuration(&self, at: String) -> Result<SessionConfig, Error> {
         self.validate()?;
         let profile = Profile::standalone();
         let mut config = SessionConfig {
@@ -147,10 +154,7 @@ impl Definition {
             ..SessionConfig::default()
         };
         self.callbacks.configure(&mut config);
-        if let Some(snapshot) = snapshot {
-            snapshot.apply(&self.id, &mut config)?;
-        }
-        JsonSession::from_config(config).map_err(|fault| Error::config(fault.to_string()))
+        Ok(config)
     }
 }
 

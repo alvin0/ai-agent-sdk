@@ -1,0 +1,240 @@
+//! Typed entrance to the coordinator's validated batch protocol.
+use super::super::{
+    Generation, JsonSession,
+    commands::codec::{Closed, Command, Incoming, Redirected, Timer},
+};
+use super::{
+    Batch, Cancellation, Error, Member, MemberId, Pause, Team,
+    batch::{Kind, Output},
+};
+use crate::run_engine::{
+    RunEvents, WireFault,
+    session::{
+        AbortStep, Start,
+        agent::{CallTiming, Definition, Moment, Receipts, RequestTemplate, RunInput, ToolSchema},
+    },
+};
+use std::sync::Arc;
+
+struct IncomingCommand(Member, Command);
+
+impl Incoming for IncomingCommand {
+    fn member(&self) -> MemberId {
+        self.0.0
+    }
+    fn generation(&self) -> Option<Generation> {
+        Some(self.0.1)
+    }
+    fn decode(self, _: &JsonSession) -> Result<Command, WireFault> {
+        Ok(self.1)
+    }
+}
+
+impl Team {
+    /// Prepare the model view with the tool surface offered on this step.
+    pub fn template(
+        &self,
+        member: Member,
+        base: &Definition,
+        tools: Vec<ToolSchema>,
+    ) -> Result<RequestTemplate, Error> {
+        self.check(member)?;
+        let entry = self
+            .entries
+            .get(&member.0)
+            .ok_or_else(|| Error::host("member no longer attached"))?;
+        let mut definition = base.clone();
+        if !entry.instructions.is_empty() {
+            if !definition.instructions.is_empty() {
+                definition.instructions.push_str("\n\n");
+            }
+            definition.instructions.push_str(&entry.instructions);
+        }
+        let session = self.state.session(member.0)?;
+        let mut catalog = definition
+            .tools
+            .iter()
+            .filter(|tool| session.tool_catalog.contains_key(tool.name.as_str()))
+            .cloned()
+            .collect::<Vec<_>>();
+        catalog.extend(tools);
+        definition.tools = catalog.into();
+        RequestTemplate::new(Arc::new(definition))
+    }
+
+    /// Time the host should allow for a worker, in addition to its session deadline.
+    pub fn worker_timeout(&self, member: Member) -> Option<std::time::Duration> {
+        if member == Member::lead() {
+            return None;
+        }
+        self.state
+            .0
+            .managed
+            .as_ref()?
+            .worker_timeout_ms
+            .map(|ms| std::time::Duration::from_millis(u64::from(ms)))
+    }
+
+    /// Start the lead with its prompt, or consume a worker's committed inbox.
+    pub fn start(&mut self, member: Member, input: RunInput) -> Result<Batch, Error> {
+        self.check(member)?;
+        let session = self.state.session(member.0)?;
+        session.check_admission()?;
+        if let Some(entry) = self.entries.get_mut(&member.0) {
+            entry.boundary = session.history.len();
+        }
+        if input.stream {
+            self.state.0.streams.insert(member.0, RunEvents::typed());
+        }
+        let mut start = Start::typed(input, None);
+        if member == Member::lead() && self.join.wake.is_none() {
+            self.state.reserve_lead()?;
+        } else {
+            start.input = None;
+        }
+        self.step(
+            member,
+            Command::Start {
+                member: member.0,
+                input: start,
+            },
+        )
+    }
+
+    /// Commit one ordered group of completed host effects.
+    pub fn resume(&mut self, member: Member, receipts: Receipts) -> Result<Batch, Error> {
+        self.check(member)?;
+        if let Some(session) = self.state.0.sessions.get_mut(&member.0) {
+            session.charge_typed(&receipts);
+        }
+        self.step(
+            member,
+            Command::Resume {
+                member: member.0,
+                input: receipts.into(),
+            },
+        )
+    }
+
+    /// A worker timer expired. Its terminal status is decided by the coordinator.
+    pub fn expire(&mut self, member: Member, now: Moment, work: (Option<CallTiming>, bool)) -> Result<Batch, Error> {
+        let mut input = AbortStep::typed(now, super::WORKER_TIMEOUT_TEXT.into(), work);
+        input.code = Some(super::WORKER_TIMEOUT_CODE.into());
+        self.step(
+            member,
+            Command::Abort {
+                member: member.0,
+                input,
+            },
+        )
+    }
+
+    /// Cancel the current run, including a pending model or wait.
+    pub fn interrupt(
+        &mut self,
+        member: Member,
+        (now, reason): (Moment, String),
+        work: (Option<CallTiming>, bool),
+    ) -> Result<Batch, Error> {
+        if member == Member::lead()
+            && let Some(mut end) = self.join.waiting.take()
+        {
+            end.packet = Err(Error::Cancelled { reason });
+            let mut batch = Batch::default();
+            self.cancel_delegation(end, &now.into(), true, &mut batch)?;
+            return Ok(batch);
+        }
+        let input = AbortStep::typed(now, reason.clone(), work);
+        let mut batch = self.step(
+            member,
+            Command::Abort {
+                member: member.0,
+                input,
+            },
+        )?;
+        for cancellation in &mut batch.cancellations {
+            if let Kind::Lead(dispatch) = &mut cancellation.kind
+                && let Ok(packet) = &mut dispatch.packet
+            {
+                packet.cancelled(reason.clone());
+            }
+        }
+        for dispatch in &mut batch.dispatches {
+            if dispatch.member == member
+                && let Ok(packet) = &mut dispatch.packet
+            {
+                packet.cancelled(reason.clone());
+            }
+        }
+        Ok(batch)
+    }
+
+    /// Advance a pending timer using the current host clock.
+    pub fn tick(&mut self, member: Member, wait: Pause, now: Moment) -> Result<Batch, Error> {
+        let input = Timer {
+            effect: wait
+                .effect
+                .ok_or(WireFault::Run(crate::run_engine::Fault::CompletionOrder))?,
+            stamp: now.into(),
+            interrupted: false,
+        };
+        self.step(
+            member,
+            Command::WaitTimer {
+                member: member.0,
+                input,
+            },
+        )
+    }
+
+    /// Notify the coordinator that a requested cancellation completed.
+    pub fn acknowledge(&mut self, cancellation: Cancellation, now: Moment) -> Result<Batch, Error> {
+        let stamp = now.into();
+        match cancellation.kind {
+            Kind::Lead(dispatch) => {
+                let ready = self.state.cancelled_lead(&stamp)?;
+                let mut batch = self.finish(Output::default(), ready)?;
+                batch.dispatches.push(*dispatch);
+                Ok(batch)
+            }
+            Kind::Close(caller, cancellation) => {
+                let input = Closed { cancellation, stamp };
+                self.step(
+                    caller,
+                    Command::CloseReceipt {
+                        member: caller.0,
+                        input,
+                    },
+                )
+            }
+            Kind::Redirect(receipt) => {
+                let member = receipt.member;
+                let input = Redirected { receipt, stamp };
+                self.step(self.current(member), Command::RedirectReceipt { member, input })
+            }
+        }
+    }
+
+    fn step(&mut self, member: Member, command: Command) -> Result<Batch, Error> {
+        let mut output = Output::default();
+        if let Command::WaitTimer { input, .. } = &command {
+            output.timer = Some(input.effect);
+        }
+        let stamp = match &command {
+            Command::Start { input, .. } => &input.stamp,
+            Command::Resume { input, .. } => &input.stamp,
+            Command::Abort { input, .. } => &input.stamp,
+            Command::WaitTimer { input, .. } => &input.stamp,
+            Command::CloseReceipt { input, .. } => &input.stamp,
+            Command::RedirectReceipt { input, .. } => &input.stamp,
+            _ => return Err(Error::host("unsupported resident command")),
+        }
+        .clone();
+        let aborted = matches!(&command, Command::Abort { .. });
+        let commands = self.state.decode_commands(vec![IncomingCommand(member, command)])?;
+        let ready = self.state.advance_members(commands, &mut output)?;
+        let mut batch = self.finish(output, ready)?;
+        self.join_lead(&mut batch, &stamp, aborted)?;
+        Ok(batch)
+    }
+}

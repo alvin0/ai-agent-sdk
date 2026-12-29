@@ -12,8 +12,8 @@ pub(crate) use tool::Tool;
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Schema {
     pub(crate) name: String,
-    description: String,
-    parameters: Value,
+    pub(crate) description: String,
+    pub(crate) parameters: Value,
 }
 
 impl Schema {
