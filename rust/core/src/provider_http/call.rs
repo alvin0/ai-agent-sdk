@@ -1,6 +1,10 @@
 //! A prepared HTTP call drives one or more attempts through the same decoder,
 //! byte limits, deadline and error mapping used by the SDK bindings.
 mod exchange;
+#[cfg(feature = "wire-responses")]
+mod model;
+#[cfg(feature = "wire-responses")]
+pub use model::model_stream;
 mod retry;
 #[cfg(all(test, feature = "wire-responses"))]
 mod tests;

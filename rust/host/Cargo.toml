@@ -9,9 +9,10 @@ rust-version.workspace = true
 
 [features]
 companion-a2a = ["ai-agent-sdk-core/companion-a2a"]
-default = ["provider-http-codecs"]
+default = []
+wire-responses = ["ai-agent-sdk-core/wire-responses"]
 provider-http-codecs = [
-  "ai-agent-sdk-core/wire-responses",
+  "wire-responses",
   "ai-agent-sdk-core/wire-openai-chat-completions",
   "ai-agent-sdk-core/wire-anthropic-messages",
   "ai-agent-sdk-core/wire-gemini-interactions",

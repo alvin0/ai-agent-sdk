@@ -17,6 +17,7 @@ mod observation;
 mod query;
 mod request;
 pub(crate) mod runtime;
+pub use auth::credential_allowed;
 pub(super) use auth::hex_digest;
 #[cfg(feature = "js-glue")]
 pub(crate) use configuration::catalog_defaults;

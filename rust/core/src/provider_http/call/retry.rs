@@ -2,7 +2,7 @@ use crate::execution::retry::{ProviderRetryDelay, RetryAdmission, RetryBackoff, 
 use serde_json::Value;
 
 /// Bounded retry settings for a portable call. Defaults to one attempt and no retries.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Retry {
     /// Maximum number of sends after the first.
     pub max_retries: u32,

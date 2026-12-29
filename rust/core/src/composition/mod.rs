@@ -115,6 +115,12 @@ pub fn dispatch(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -
         "observationMode" => observation::mode(input),
         "observationHealth" => Ok(observation::health(input)),
         "observationSnapshot" => Ok(observation::snapshot(input)),
+        _ => configuration(operation, input, effect),
+    }
+}
+
+fn configuration(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
+    match operation {
         "providerMetadata" => provider::metadata(input, effect),
         "providerPreflight" => provider::preflight(input, effect),
         "captureModelTarget" => provider::capture_target(input, effect),

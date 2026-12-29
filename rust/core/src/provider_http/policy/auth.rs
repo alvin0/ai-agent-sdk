@@ -67,6 +67,15 @@ fn credential(input: &Value) -> Result<Value, Fault> {
     Ok(json!(value))
 }
 
+fn valid_codes(low: u64, high: u64) -> bool {
+    low >= 0x21 && high <= 0x7e
+}
+
+/// Validate host-supplied character bounds without the credential itself.
+pub fn credential_allowed(bounds: Option<(u8, u8)>) -> bool {
+    bounds.is_some_and(|(low, high)| valid_codes(u64::from(low), u64::from(high)))
+}
+
 fn validate(input: &Value, bounds: Option<(u64, u64)>) -> Result<(), Fault> {
     let display = string(input.get(1));
     let label = string(input.get(2));
@@ -76,7 +85,7 @@ fn validate(input: &Value, bounds: Option<(u64, u64)>) -> Result<(), Fault> {
             format!("{display}: the API key resolved from {label} is blank; set {label} to the raw key"),
         ));
     };
-    if low < 0x21 || high > 0x7e {
+    if !valid_codes(low, high) {
         return Err(Fault::sdk(
             "INVALID_CREDENTIAL",
             format!(

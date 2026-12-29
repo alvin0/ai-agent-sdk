@@ -2,6 +2,8 @@
 mod gate;
 mod observer;
 mod provider;
+#[cfg(feature = "wire-responses")]
+pub mod responses;
 
 use crate::{Agent, EmbeddingProvider, Error, Model, SessionBuilder};
 pub(crate) use gate::{Gate, Permit};
