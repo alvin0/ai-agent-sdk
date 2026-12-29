@@ -19,16 +19,7 @@ impl<J: Js> Run<J> {
         };
         let packet =
             serde_json::to_string(&plan.binding()).map_err(|_| js.error("Error", "Invalid run effect profile"))?;
-        let choose = js.entry("run.choose", super::routing::decide)?;
-        let cursor = js.entry("run.cursor", |js, _| super::cursor::open(js, true))?;
-        js.array(&[
-            js.string(&packet),
-            issue,
-            super::publication::classifier(js)?,
-            checked,
-            choose,
-            cursor,
-        ])
+        js.array(&[js.string(&packet), issue, super::publication::classifier(js)?, checked])
     }
 }
 

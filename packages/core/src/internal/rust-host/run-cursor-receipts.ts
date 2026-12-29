@@ -3,7 +3,38 @@ import type { StreamChunk } from "../../stream/index.ts"
 import type { PullTask } from "./run-model-cursor.ts"
 import type { Timing } from "./run-model-io.ts"
 
-export type Drive = (event: number, current: boolean, type?: string) => number
+import { effectReceipt } from "./run-effect-binding.ts"
+
+type Drive = (event: number, current: boolean, type?: string) => number
+
+type Transition = [position: string, action: number]
+
+// Chunk names come from adapters. Bound the memo even for untrusted strings.
+// This is a cache capacity, independent of any stream or session limit.
+const maxTransitions = 256
+const maxKindLength = 64
+const edges = new Map<string, Transition>()
+
+function transition(position: string | boolean, event: number, current: boolean, kind?: string) {
+  const edge = position + "/" + event + "/" + current
+  const key = kind === undefined ? edge : edge + "/" + kind
+  const known = edges.get(key)
+  if (known) return known
+  const result = effectReceipt<Transition>("cursor", position, event, current, kind)
+  if (edges.size >= maxTransitions) edges.clear()
+  if (kind === undefined || kind.length <= maxKindLength) edges.set(key, result)
+  return result
+}
+
+export function cursorDrive(attached: boolean): Drive {
+  let position: string | boolean = attached
+  return (event, current, type) => {
+    const kind = typeof type === "string" ? type : undefined
+    const [next, action] = transition(position, event, current, kind)
+    position = next
+    return action
+  }
+}
 
 type ErrorSlot = { reason: unknown }
 type Item = IteratorResult<StreamChunk>

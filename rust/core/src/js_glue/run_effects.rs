@@ -93,6 +93,8 @@ fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
         Some("rejectedReport") => stream::rejected(js, args),
         Some(key @ ("abortStream" | "sealStream" | "stopStream")) => stream::failure(js, args, key),
         Some("inheritedChunk") => model::inherited_chunk(js, js.get_static(args, "1")?),
+        Some("adapterProbe") => engine::routing::probe(js, args),
+        Some("modelSource") => engine::routing::decide(js, args),
         Some("accountingStop") => engine::routing::accounting(js, args),
         Some("modelEnd") => engine::routing::ending(js, args),
         Some("modelOutcome") => model::outcome(js, args),

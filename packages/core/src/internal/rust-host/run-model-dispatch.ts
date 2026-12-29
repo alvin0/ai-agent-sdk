@@ -8,10 +8,18 @@ import { runEngineAdapter, transportRegistration } from "./run-engine-registry.t
 import { adapterContext, directTiming, requestTool, type ModelPort } from "./run-engine-model.ts"
 import { attachModel, runStamp, type Timing, type ReadPort, type ModelCompletion } from "./run-model-io.ts"
 import { streamTransport } from "./run-model-transport.ts"
-import type { Drive } from "./run-model-cursor.ts"
+import { effectReceipt } from "./run-effect-binding.ts"
 
-export type Choose = (key: string | undefined, bits: number) => number
-export type Attach = () => Drive
+const routes = new Map<number, { key: string | undefined; action: number }>()
+
+function choose(key: string | undefined, bits: number) {
+  const prior = routes.get(bits)
+  if (prior && prior.key === key) return prior.action
+  const action = effectReceipt<number>("modelSource", key, bits)
+  routes.set(bits, { key, action })
+  return action
+}
+
 type Identity = ReturnType<typeof modelIdentity>
 type Run = ReadPort & Pick<EffectLease, "registry" | "direct"> & {
   context: ModelInvocationContext | undefined
@@ -28,10 +36,9 @@ type Opening = {
   scope: ReturnType<typeof runAbortScope>
   input: GenerateOptions
   call: GenerateOptions
-  cursor: Attach
 }
 
-function source(run: Run, input: GenerateOptions, key: string | undefined, choose: Choose) {
+function source(run: Run, input: GenerateOptions, key: string | undefined) {
   let bits = Number(Boolean(input.model)) * Fact.named | Number(run.direct !== undefined) * Fact.direct
   let action = choose(key, bits)
   let adapter
@@ -55,7 +62,7 @@ function source(run: Run, input: GenerateOptions, key: string | undefined, choos
   return { action, adapter, transport, first }
 }
 
-function startRegistry(run: Run, { controller, scope, input, call, first, cursor }: Opening) {
+function startRegistry(run: Run, { controller, scope, input, call, first }: Opening) {
   const started = runStamp()
   const registry = run.registry
   const handle = registry.stream(call, run.invocationContextForProvider())
@@ -63,7 +70,7 @@ function startRegistry(run: Run, { controller, scope, input, call, first, cursor
   if (modelCallId == null) Object.assign(run, { pullWindow: undefined })
   const timing = { modelCallId: modelCallId ?? first?.modelCallId ?? runTraceId(), spanId: first?.spanId ?? runSpanId(),
     started }
-  run.stream = attachModel(handle, controller, scope.dispose, cursor(), { kind: "registry", handle, request: input,
+  run.stream = attachModel(handle, controller, scope.dispose, { kind: "registry", handle, request: input,
     timing })
 }
 
@@ -73,15 +80,15 @@ function transportContext(run: Run, timing: Timing) {
     spanId: timing.spanId, modelCallId: timing.modelCallId } } as ModelInvocationContext
 }
 
-function startDirect(run: Run, { controller, scope, call, cursor }: Opening,
+function startDirect(run: Run, { controller, scope, call }: Opening,
   { adapter, transport, action }: ReturnType<typeof source>, timing: Timing) {
   const stream = action === routeCode.adapter
     ? adapter!.stream(call, adapterContext(run.context, run.direct?.parentSpanId, timing))
     : streamTransport(transport!, call, transportContext(run, timing), timing)
-  run.stream = attachModel(stream, controller, scope.dispose, cursor(), { kind: "direct", timing })
+  run.stream = attachModel(stream, controller, scope.dispose, { kind: "direct", timing })
 }
 
-export function bindDispatch(state: object, choose: Choose, cursor: Attach) {
+export function bindDispatch(state: object) {
   const run = state as Run
   run.dispatch = (id, input, ms, plan) => {
     const controller = new AbortController()
@@ -89,8 +96,8 @@ export function bindDispatch(state: object, choose: Choose, cursor: Attach) {
     const call = { ...input, ...input.tools && { tools: input.tools.map(requestTool) }, signal: scope.signal }
     Object.assign(run, { openedModel: true, report: undefined, accountingStop: undefined, timing: undefined })
     if (run.direct?.usagePolicy !== undefined) run.lastRequest = call
-    const route = source(run, input, plan, choose)
-    const opening = { first: route.first, controller, scope, input, call, cursor }
+    const route = source(run, input, plan)
+    const opening = { first: route.first, controller, scope, input, call }
     if (route.action === routeCode.registry) {
       try { startRegistry(run, opening) }
       catch (error) { scope.dispose(); throw error }

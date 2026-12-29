@@ -59,3 +59,23 @@ pub fn check_model(
 pub fn registration_retry<E>(mode: Option<&str>, listed: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
     Ok(mode == Some("always") || listed()?)
 }
+
+/// Decide which live fact the adapter lookup may read next.
+pub fn adapter_probe(bits: u32) -> u32 {
+    use super::codes::{AdapterFacts, AdapterGrant};
+    let facts = AdapterFacts::from_bits(bits);
+    if !facts.enabled || facts.middleware || facts.plugin {
+        return AdapterGrant::SKIP;
+    }
+    if !facts.registered {
+        return AdapterGrant::LOOKUP;
+    }
+    if !facts.inspected {
+        return AdapterGrant::INSPECT;
+    }
+    if facts.eligible {
+        AdapterGrant::USE_ADAPTER
+    } else {
+        AdapterGrant::SKIP
+    }
+}

@@ -22,7 +22,7 @@ import { programToolFacts } from "./run-program-capabilities.ts"
 import { workStamp } from "./run-work-clock.ts"
 import { runPipelineTimer } from "./run-pipeline-timer.ts"
 import { invokeTimedHook } from "./run-hook-timing.ts"
-import { bindDispatch, type Attach, type Choose } from "./run-model-dispatch.ts"
+import { bindDispatch } from "./run-model-dispatch.ts"
 import { bindRead, type ReadPort } from "./run-model-io.ts"
 import { runStamp } from "./run-engine-model.ts"
 import type { Effect, Completion } from "./run-protocol.ts"
@@ -198,7 +198,7 @@ type Plan = {
   model: Omit<Record<keyof ModelHost, boolean>, "checked"> | null
 }
 
-type Binding = [string, Issue, Parameters<typeof effectView>[3], Check | undefined, Choose, Attach]
+type Binding = [string, Issue, Parameters<typeof effectView>[3], Check | undefined]
 
 function modelHost(request: OpenRun["request"], model: Plan["model"], check?: Check): ModelHost | undefined {
   if (!model) return
@@ -227,14 +227,14 @@ function bindLog(run: BoundRun, plan: Plan) {
 }
 
 function openEffects(value: OpenRun, ports: ReturnType<typeof effectPorts>) {
-  const [data, issue, classify, check, choose, cursor] = effectReceipt<Binding>("bindEffects", value, runFacts(value))
+  const [data, issue, classify, check] = effectReceipt<Binding>("bindEffects", value, runFacts(value))
   const plan = JSON.parse(data) as Plan
   const run = value as BoundRun
   if (plan.measure) run.work = ports.runWorkClock()
   if (plan.observe) run.observer = ports.runObservationEffects(run.direct!.observation!)
   const batch = plan.ahead === null ? plan.batch : { size: plan.batch, ahead: plan.ahead, index: 0 }
   openRun(run, plan.ownContext, batch, plan.progress ?? false)
-  bindDispatch(run, choose, cursor)
+  bindDispatch(run)
   bindLog(run, plan)
   ports.openTools(run, plan.programs, issue)
   const stamp = plan.measure ? run.work!.sample : runStamp

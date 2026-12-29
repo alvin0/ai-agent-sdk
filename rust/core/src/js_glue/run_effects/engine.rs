@@ -180,7 +180,7 @@ pub(in crate::js_glue) fn sources<J: Js>(
 }
 pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
     if key == Some("cursor") {
-        return cursor::open(js, false);
+        return cursor::transition(js, args);
     }
     let state = js.get_static(args, "1")?;
     let run = Run::new(js, state);

@@ -2,7 +2,18 @@ use super::{Js, JsResult};
 use crate::run_engine::host_plan::{ModelRoute, Plan, Source, Sources};
 use serde::{Deserialize, de::value};
 
-pub(super) fn decide<J: Js>(js: J, [key, mask, _]: [J::Value; 3]) -> JsResult<J> {
+pub(in crate::js_glue::run_effects) fn probe<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let bits = crate::js_glue::descriptor_graph::word(js.numeric(&js.get_static(args, "1")?));
+    let mask = u8::try_from(bits).map_err(|_| js.error("Error", "Invalid adapter probe domain"))?;
+    let grants: Vec<_> = (0..=u32::from(mask))
+        .map(crate::run_engine::host_plan::binding::adapter_probe)
+        .collect();
+    let packet = serde_json::to_string(&grants).map_err(|_| js.error("Error", "Invalid adapter grants"))?;
+    js.parse(js.string(&packet))
+}
+
+pub(in crate::js_glue::run_effects) fn decide<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
+    let [key, mask] = js.read_slots(args, ["1", "2"])?;
     let plan = js
         .text(&key)
         .and_then(|name| Plan::deserialize(value::StrDeserializer::<value::Error>::new(&name)).ok());

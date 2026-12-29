@@ -1,5 +1,6 @@
 //! A model pull can finish before its last iterator read. Route exactly one
 //! reply to a subsequent pull, or retain it for teardown after interruption.
+#[cfg_attr(feature = "js-glue", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Default)]
 enum Read {
     #[default]
@@ -87,6 +88,7 @@ pub enum Grant {
 }
 
 /// Read fence and permission to fulfill subsequent pulls locally.
+#[cfg_attr(feature = "js-glue", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Default)]
 pub struct Cursor {
     read: Read,

@@ -2,6 +2,11 @@
 // The type generator includes this vocabulary with its own emitters.
 macro_rules! session_fields {
     ($codes:ident, $facts:ident, $flags:ident, $host:ident) => {
+        $flags!(CallGrant { DEFAULT_TOKENS: 1, INVOCATION_TOKENS: 2, SAME_MODEL: 4 });
+        $host!(AdapterFacts {
+            enabled: 1, middleware: 2, registered: 4, plugin: 8, inspected: 16, eligible: 32,
+        });
+        $flags!(AdapterGrant { LOOKUP: 1, INSPECT: 2, USE_ADAPTER: 3, SKIP: 4 });
         $codes!(CursorGrant {
             IGNORE: 0.0, READ: 1.0, WAIT: 2.0, CONSUME: 3.0, CONSUME_FAILURE: 4.0, CLOSED: 5.0,
             BUFFER: 6.0, LATE: 7.0, LATE_FAILURE: 8.0, ACCEPT: 9.0, FAIL: 10.0, CLOSE: 11.0,

@@ -52,14 +52,7 @@ pub(super) fn registry<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         ("middleware", middleware),
         ("dispatch", read("dispatch")?),
         ("inherits", js.get_static(&get("memo")?, "inherits")?),
-        (
-            "adapter",
-            js.entry("registry-live-adapter", |js, args| lookup(js, args, false))?,
-        ),
-        (
-            "transport",
-            js.entry("registry-live-transport", |js, args| lookup(js, args, true))?,
-        ),
+        ("marker", js.string(crate::runtime::registry::PACKET_MARKER)),
     ])?;
     js.call_static(&get("registries")?, "set", &[get("owner")?, ports])?;
     Ok(state)
@@ -89,64 +82,4 @@ fn registry_plan<J: Js>(js: J, host: &J::Value, args: &J::Value) -> JsResult<J> 
         plan
     };
     Ok(plan)
-}
-
-// Re-read live middleware and adapter members on each lookup. An adapter can
-// invalidate the fast path without replacing its registry entry.
-fn lookup<J: Js>(js: J, [ports, provider, class]: [J::Value; 3], transport: bool) -> JsResult<J> {
-    let none = js.undefined();
-    if js.nullish(&ports) {
-        return Ok(none);
-    }
-    let [dispatch, middleware, routes] = js.read_slots(&ports, ["dispatch", "middleware", "store"])?;
-    if !js.truthy(&dispatch) || js.numeric(&js.get_static(&middleware, "length")?) != Some(0.0) {
-        return Ok(none);
-    }
-    // run-engine-registry.ts:55
-    let registration = js.call_static(&routes, "get", &[provider])?;
-    if !js.truthy(&registration) || !js.is_undefined(&js.get_static(&registration, "pluginId")?) {
-        return Ok(none);
-    }
-    if transport {
-        return transport_port(js, ports, registration);
-    }
-    let adapter = js.get_static(&registration, "adapter")?;
-    let prototype = js.get_static(&class, "prototype")?;
-    let plain = js.call_static(&ports, "inherits", &[adapter.clone(), prototype])?;
-    Ok(if js.truthy(&plain) { adapter } else { none })
-}
-fn transport_port<J: Js>(js: J, ports: J::Value, registration: J::Value) -> JsResult<J> {
-    let object = js.get_static(&js.global()?, "Object")?;
-    let get_proto = js.get_static(&object, "getPrototypeOf")?;
-    // run-engine-registry.ts:73
-    let prototype = js
-        .invoke(&get_proto, &object, &[js.get_static(&registration, "adapter")?])
-        .or_else(|e| js.member_failure(&get_proto, "Object.getPrototypeOf", e))?;
-    let symbol = js.get_static(&js.global()?, "Symbol")?;
-    let get_marker = js.get_static(&symbol, "for")?;
-    // run-engine-registry.ts:74
-    let marker = js
-        .invoke(
-            &get_marker,
-            &symbol,
-            &[js.string(crate::runtime::registry::PACKET_MARKER)],
-        )
-        .or_else(|e| js.member_failure(&get_marker, "Symbol.for", e))?;
-    if !js.truthy(&prototype) {
-        return Ok(js.undefined());
-    }
-    // run-engine-registry.ts:75
-    let descriptor = js.call_labeled(
-        &js.get_static(&js.global()?, "Object")?,
-        ("getOwnPropertyDescriptor", "Object.getOwnPropertyDescriptor"),
-        &[prototype, marker],
-    )?;
-    if !js.equal(&js.opt_get_static(&descriptor, "value")?, &js.boolean(true)) {
-        return Ok(js.undefined());
-    }
-    js.record_static(&[
-        ("registration", registration),
-        ("state", js.get_static(&ports, "state")?),
-        ("store", js.get_static(&ports, "store")?),
-    ])
 }

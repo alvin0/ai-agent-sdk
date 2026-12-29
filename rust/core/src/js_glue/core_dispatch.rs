@@ -159,7 +159,6 @@ fn agent_state_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> 
     // A function pointer keeps the callee out of this function. V8 optimizes each part of it on its own.
     let dispatch: Dispatch<J> = match method {
         "agentControlName" => control_name,
-        "sessionCall" => super::session::call::resolve,
         "sessionInput" => super::session_input::open,
         "sessionHooks" => super::session_hooks::dispatch,
         "sessionSkills" => super::session_skills::dispatch,

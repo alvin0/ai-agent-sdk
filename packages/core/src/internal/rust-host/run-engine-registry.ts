@@ -18,14 +18,16 @@ import { registryDefaultProbes } from "./history-window.ts"
 import { performWire } from "./host-executor.ts"
 import { RouteStore } from "./registry-route-store.ts"
 
+import { AdapterFacts as Fact, AdapterGrant as Grant } from "./run-guard-limits.ts"
+import { effectReceipt } from "./run-effect-binding.ts"
+
 interface Ports {
   store: RouteStore
-  dispatch: unknown
-  adapter(ports: Ports, provider: string, base: typeof ModelAdapter): ModelAdapter | undefined
-  transport(ports: Ports, provider: string): {
-    registration: RuntimeAdapterRegistration; store: RouteStore
-    state: Pick<import("../../runtime/model-stream.ts").AdapterStreamInput, "maxCatalogBytes" | "defaults">
-  } | undefined
+  dispatch: boolean
+  state: RegistryState
+  middleware: StreamMiddleware[]
+  marker: string
+  inherits(adapter: ModelAdapter, prototype: ModelAdapter): boolean
 }
 const registries = new WeakMap<ModelRegistry, Ports>()
 
@@ -50,6 +52,7 @@ export function bindRunEngineRegistry(options: ModelRegistryOptions, owner: Mode
   const runtime = requireRustRuntime()
   const { maxCatalogModels: models, maxCatalogBytes: bytes, observation, defaults: supplied,
     observationResource: identity } = options
+  probes ??= effectReceipt<readonly number[]>("adapterProbe", probeMask)
   const empty = {}
   return runtime.coreJsGlue("runEffects", ["constructRegistry", {
     empty, supplied, identity, observation, owner, registries, runtime, RouteStore, hostError, memo, inherits,
@@ -68,14 +71,46 @@ export function hasRunEngineAdapterLookup(registry: ModelRegistry): boolean {
   return Boolean(registries.get(registry)?.dispatch)
 }
 
+// Request the entire finite set of decisions once, before the first lookup.
+// Only the disposition is reusable. The live route and methods stay in the registry.
+const probeMask = Object.values(Fact).reduce<number>((mask, bit) => mask | bit, 0)
+let probes: readonly number[] | undefined
+function probe(facts: number) {
+  return probes![facts]
+}
+
+function liveRegistration(ports: Ports, provider: string) {
+  let facts = (ports.dispatch ? Fact.enabled : 0) | (ports.middleware.length ? Fact.middleware : 0)
+  if (probe(facts) !== Grant.lookup) return
+  const registration = ports.store.get(provider)
+  if (!registration) return
+  facts |= Fact.registered | (registration.pluginId !== undefined ? Fact.plugin : 0)
+  return probe(facts) === Grant.inspect ? { registration, facts } : undefined
+}
+
+function eligible(facts: number, matches: boolean) {
+  return probe(facts | Fact.inspected | (matches ? Fact.eligible : 0)) === Grant.useAdapter
+}
+
 export function runEngineAdapter(registry: ModelRegistry, provider: string): ModelAdapter | undefined {
   const ports = registries.get(registry)
-  return ports?.adapter(ports, provider, ModelAdapter)
+  if (!ports) return
+  const live = liveRegistration(ports, provider)
+  if (!live) return
+  const adapter = live.registration.adapter
+  return eligible(live.facts, ports.inherits(adapter, ModelAdapter.prototype)) ? adapter : undefined
 }
 
 export function transportRegistration(registry: ModelRegistry, provider: string) {
   const ports = registries.get(registry)
-  return ports?.transport(ports, provider)
+  if (!ports) return
+  const live = liveRegistration(ports, provider)
+  if (!live) return
+  const prototype: object | null = Object.getPrototypeOf(live.registration.adapter)
+  const marker = Symbol.for(ports.marker)
+  const descriptor = prototype && Object.getOwnPropertyDescriptor(prototype, marker)
+  if (!eligible(live.facts, descriptor?.value === true)) return
+  return { registration: live.registration, state: ports.state, store: ports.store }
 }
 
 export interface RegistryState extends Pick<AdapterStreamInput, "maxCatalogBytes" | "defaults"> {

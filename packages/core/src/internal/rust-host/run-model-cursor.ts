@@ -3,7 +3,7 @@ import { BodyChunks } from "./run-session-receipts.ts"
 import { PUBLISHED, SILENT } from "./freeze-packet.ts"
 import { bodyPackets, isHttpStream, type BodyRead } from "./http-effects.ts"
 import type { StreamChunk } from "../../stream/index.ts"
-import { cursorReceipts, type Drive, type PullHost } from "./run-cursor-receipts.ts"
+import { cursorReceipts, cursorDrive, type PullHost } from "./run-cursor-receipts.ts"
 import type { Timing } from "./run-model-io.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 
@@ -17,7 +17,6 @@ type Pull = {
   wait?: WaitReceipt | undefined
 }
 type Read = IteratorResult<StreamChunk> | string
-export type { Drive }
 
 type Window =
   | { size: number; initial?: number | undefined; until?: string | undefined; ahead?: string[]; index?: number }
@@ -126,7 +125,7 @@ function modelReader(iterator: AsyncIterator<StreamChunk>) {
   return reader
 }
 
-function openCursor(iterator: AsyncIterator<StreamChunk>, send: Drive, timing?: Timing) {
+function openCursor(iterator: AsyncIterator<StreamChunk>, timing?: Timing) {
   const reader = timing && modelReader(iterator)
   const host: PullHost = {
     now: () => performance.now(),
@@ -151,7 +150,7 @@ function openCursor(iterator: AsyncIterator<StreamChunk>, send: Drive, timing?: 
     if (host.current?.direct) host.current.take(value)
     else drive("value", decode(value))
   }
-  const drive = cursorReceipts(host, send, timing)
+  const drive = cursorReceipts(host, cursorDrive(timing !== undefined), timing)
   return { host, drive, reader }
 }
 
@@ -290,8 +289,8 @@ export class PullTask {
 
 /** Rust owns demand. The iterator, timer, and pending JS values belong to this cursor. */
 export function runModelCursor(iterator: AsyncIterator<StreamChunk>, observe?: Observer,
-  send = effectReceipt<Drive>("cursor"), timing?: Timing) {
-  const cursor = { ...openCursor(iterator, send, timing), append: chunkWriter(), observe }
+  timing?: Timing) {
+  const cursor = { ...openCursor(iterator, timing), append: chunkWriter(), observe }
   const { host, drive, reader } = cursor
   let opening: PullTask | undefined
   function start(resolve: PullTask["resolve"], reject: PullTask["reject"]) {

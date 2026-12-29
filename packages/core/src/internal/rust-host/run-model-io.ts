@@ -36,9 +36,9 @@ type Publication = { kind: "registry"; handle: ModelCallHandle; request: Generat
 export type OpenStream = ReturnType<typeof attachModel>
 
 export function attachModel(source: AsyncIterable<StreamChunk>, controller: AbortController, dispose: () => void,
-  drive: import("./run-model-cursor.ts").Drive, publication: Publication) {
+  publication: Publication) {
   const iterator = source[Symbol.asyncIterator]()
-  return { iterator, cursor: runModelCursor(iterator, undefined, drive, publication.timing), controller, dispose,
+  return { iterator, cursor: runModelCursor(iterator, undefined, publication.timing), controller, dispose,
     publication }
 }
 

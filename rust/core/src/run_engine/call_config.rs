@@ -1,5 +1,5 @@
 //! Select model defaults for the session's normal route and invocation overrides.
-use super::{WireFault, wire::decode};
+use super::{WireFault, host_plan::codes::CallGrant, wire::decode};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -23,6 +23,7 @@ enum TokenSource {
     Invocation,
 }
 
+/// Project route-dependent defaults for one session call.
 pub fn call_config_projection(provider: &str, model: &str, encoded: &str) -> Result<u8, WireFault> {
     let requested: Override = decode(encoded)?;
     let same_model = requested
@@ -36,10 +37,11 @@ pub fn call_config_projection(provider: &str, model: &str, encoded: &str) -> Res
     };
     let token_source = match max_tokens {
         TokenSource::Omitted => 0,
-        TokenSource::Default => 1,
-        TokenSource::Invocation => 2,
+        TokenSource::Default => CallGrant::DEFAULT_TOKENS,
+        TokenSource::Invocation => CallGrant::INVOCATION_TOKENS,
     };
-    Ok((u8::from(same_model) << 2) | token_source)
+    let route = if same_model { CallGrant::SAME_MODEL } else { 0 };
+    Ok(u8::try_from(route | token_source).unwrap_or_default())
 }
 
 #[cfg(test)]
