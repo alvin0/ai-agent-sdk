@@ -115,8 +115,7 @@ pub fn dispatch(
         return dispatch_family(family, command, input, host);
     }
     match operation {
-        "modalities" | "requestTokens" | "requestBody" | "requestPath" | "dialect" | "adapterConnect"
-        | "adapterRequest" => request::dispatch(operation, input, host),
+        "requestBody" | "requestPath" | "dialect" | "adapterRequest" => request::dispatch(operation, input, host),
         "runtimeProvider" | "runtimeAuth" | "runtimeQuery" | "runtimeProtocol" => {
             runtime::dispatch(operation, input, host)
         }

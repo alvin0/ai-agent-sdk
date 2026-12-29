@@ -73,19 +73,6 @@ pub(super) struct Pipeline<'a, V> {
     pub bounds: &'a serde_json::Value,
     pub idle: V,
     pub codec: V,
-    pub log_response: bool,
-}
-
-impl<V> Pipeline<'_, V> {
-    pub(super) fn publish<J: Js<Value = V>>(self, js: J) -> JsResult<J> {
-        let limits = super::values::js_value(js, self.bounds)?;
-        js.set_static(&limits, "idleTimeoutMs", &self.idle)?;
-        js.record_static(&[
-            ("limits", limits),
-            ("codec", self.codec),
-            ("logResponse", js.boolean(self.log_response)),
-        ])
-    }
 }
 
 pub(super) fn prepared<J: Js>(
@@ -95,29 +82,10 @@ pub(super) fn prepared<J: Js>(
     build: Build<J>,
 ) -> JsResult<J> {
     let (body, api) = build.resources();
-    let dual = build.dual()?;
+    let dual = build.dual;
     let bounds = super::transport_config::transport(js, &setup.connection, &hooks)?;
     let (state, caller) = setup.start(js, [js.undefined(), hooks], Some(build))?;
     let plan = copilot::Plan::admit(&state, [provider, model], &api, (pipeline, bounds, dual))?;
-    if dual && let (Some(build), Ok(operation)) = (&state.build, &plan.operation) {
-        build.remember([&state.context, &state.display_name, &state.hooks], operation);
-    }
-    operation::bind(state, (plan, caller), body, &api)
-}
-
-pub(super) fn resume<J: Js>(
-    js: J,
-    setup: Admission<J::Value>,
-    (hooks, build): (J::Value, Build<J>),
-    (operation, encoded): (Rc<crate::provider_http::copilot::Operation>, J::Value),
-) -> JsResult<J> {
-    let (body, api) = build.resources();
-    let (state, caller) = setup.start(js, [js.undefined(), hooks], Some(build))?;
-    let _ = state.encoded.set(encoded);
-    let plan = copilot::Plan {
-        operation: Ok(operation),
-        dual: true,
-    };
     operation::bind(state, (plan, caller), body, &api)
 }
 

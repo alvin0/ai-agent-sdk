@@ -20,18 +20,6 @@ pub(super) struct WireBody {
     retained_bytes: Option<usize>,
 }
 
-#[cfg(feature = "js-glue")]
-impl PreparedBody {
-    // Only used together with the matching retained host string. This
-    // attempt does not need to rediscover the body through an effect.
-    pub(crate) fn retained(bytes: u32) -> Self {
-        Self(std::rc::Rc::new(std::cell::RefCell::new(Some(WireBody {
-            encoded: None,
-            retained_bytes: Some(bytes as usize),
-        }))))
-    }
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Evidence {

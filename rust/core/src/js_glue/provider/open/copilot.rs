@@ -27,10 +27,11 @@ impl<J: Js> Plan<J> {
             return Err(js.error("Error", "Missing prepared operation"));
         };
         if dual
-            && let Some(session) = build.session()
             && let (Some(display), Some(route), Some(id)) =
                 (js.text(&state.display_name), js.text(&provider), js.text(&model))
-            && let Some(operation) = session.matching([&display, &route, &id], &transport, pipeline.bounds)
+            && let Some(operation) = build
+                .session()
+                .matching([&display, &route, &id], &transport, pipeline.bounds)
         {
             let attempt = js.opt_get_static(&state.context, "startProviderAttempt")?;
             if operation.flags() == (!js.is_undefined(&attempt), !js.is_undefined(&build.classifier)) {

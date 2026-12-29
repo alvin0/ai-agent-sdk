@@ -18,26 +18,7 @@ interface AdapterMethods {
   prepare: ModelAdapter['prepareCall'];
   stream: ModelAdapter['stream'];
 }
-import { ModelError, AgentSdkError } from '../../errors/index.ts'
-import { forwardHttpStream, captureHttpOperation, captureHttpHeaders, awaitProviderEffect } from './http-effects.ts'
-import { waitForTimer, RedirectError } from './host.ts'
-class HttpMethods implements AdapterMethods {
-  private readonly handle: { invoke: RustTaskBindings['providerHttpJsBridge']; owner: unknown[] }
-  constructor(handle: HttpMethods['handle']) { this.handle = handle }
-  list(...args: Parameters<AdapterMethods['list']>): ReturnType<AdapterMethods['list']> {
-    return this.handle.invoke('httpAdapterList', this.handle.owner, args) as ReturnType<AdapterMethods['list']>
-  }
-  resolve(...args: Parameters<AdapterMethods['resolve']>): ReturnType<AdapterMethods['resolve']> {
-    return this.handle.invoke('httpAdapterResolve', this.handle.owner, args) as ReturnType<AdapterMethods['resolve']>
-  }
-  prepare(...args: Parameters<AdapterMethods['prepare']>): ReturnType<AdapterMethods['prepare']> {
-    return this.handle.invoke('httpAdapterPrepare', this.handle.owner, args) as ReturnType<AdapterMethods['prepare']>
-  }
-  stream(...args: Parameters<AdapterMethods['stream']>): ReturnType<AdapterMethods['stream']> {
-    return this.handle.invoke('httpAdapterStream', this.handle.owner, args) as ReturnType<AdapterMethods['stream']>
-  }
-}
+import { bindHttpAdapter } from './http-adapter-host.ts'
 export function providerHttpAdapter(bridge: RustTaskBindings['providerHttpJsBridge'], prepared: () => PreparedProviderBody, iterate: (bridge: AdapterStream) => AsyncIterable<unknown>): (receiver: object, prototype: object, host: object) => AdapterMethods {
-  const api = { ModelError, AgentSdkError, prepared, iterate, forwardHttpStream, captureHttpOperation, captureHttpHeaders, awaitProviderEffect, waitForTimer, RedirectError }
-  return (receiver, prototype, host) => new HttpMethods({ invoke: bridge, owner: [receiver, prototype, host, api] })
+  return bindHttpAdapter(bridge, prepared, iterate)
 }

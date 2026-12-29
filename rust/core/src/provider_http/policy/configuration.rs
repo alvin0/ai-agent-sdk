@@ -209,6 +209,10 @@ fn connection_options(source: &Value, opaque: bool, host: &mut Host<'_>) -> Resu
 
 fn sse_limits(host: &mut Host<'_>) -> Result<Value, Fault> {
     let image = host.call("image", Value::Null)? == Value::Bool(true);
+    stream_limits(image, None, host)
+}
+
+pub(super) fn stream_limits(image: bool, input: Option<&Value>, host: &mut Host<'_>) -> Result<Value, Fault> {
     let options = [
         ("maxSseEvents", Some(100_000), Bound::Integer),
         (
@@ -217,7 +221,7 @@ fn sse_limits(host: &mut Host<'_>) -> Result<Value, Fault> {
             Bound::Integer,
         ),
     ];
-    let values = bounds(&Value::Null, true, &options, host)?;
+    let values = bounds(input.unwrap_or(&Value::Null), input.is_none(), &options, host)?;
     Ok(json!({ "maxEvents": values.get("maxSseEvents"), "maxEventChars": values.get("maxSseEventChars") }))
 }
 

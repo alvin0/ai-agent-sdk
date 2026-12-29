@@ -244,38 +244,35 @@ fn prepared_wire() -> Result<(String, Vec<String>), Box<dyn Error>> {
     use ai_agent_sdk::core::provider_http::policy::dispatch;
     let mut request_keys = vec!["options".to_owned(), "model".to_owned(), "connection".to_owned()];
     let mut body = Map::from_iter([("model".into(), json!("exact"))]);
-    dispatch(
+    let selected = dispatch(
         "adapterRequest",
-        &json!(["Prepared parity", "exact"]),
-        &mut |effect, input| match effect {
-            "tokens" if input == "model" => Ok(json!(0)),
-            "requestFields" => Ok(json!([1, 2])),
-            "makeRequest" => {
-                write_prepared_fields(&input, &mut request_keys, &mut body);
-                Ok(Value::Null)
-            }
-            _ => Ok(Value::Null),
-        },
+        &json!({"tokens":[false,true], "agentId":true, "body":true,"limits":{}, "imageTool":false}),
+        &mut |_, _| Ok(Value::Null),
     )
     .map_err(|error| io::Error::other(format!("{error:?}")))?;
+    let fields = selected.get("fields").ok_or("missing request fields")?;
+    write_prepared_fields(fields, &mut request_keys, &mut body);
     Ok((serde_json::to_string(&body)?, request_keys))
 }
 
 fn write_prepared_fields(input: &Value, request_keys: &mut Vec<String>, body: &mut Map<String, Value>) {
-    let values = [json!(5), json!("fixture-agent"), json!({"mode": "fixture"})];
+    let values = [Value::Null, json!(5)];
     for (key, handle) in input.as_object().into_iter().flatten() {
         request_keys.push(key.clone());
-        let Some(value) = handle
-            .as_u64()
-            .and_then(|id| usize::try_from(id).ok())
-            .and_then(|id| values.get(id))
-        else {
-            continue;
+        let value = match key.as_str() {
+            "agentId" if handle == true => json!("fixture-agent"),
+            "providerOptionsBody" if handle == true => json!({"mode":"fixture"}),
+            _ => handle
+                .as_u64()
+                .and_then(|id| usize::try_from(id).ok())
+                .and_then(|id| values.get(id))
+                .cloned()
+                .unwrap_or_default(),
         };
         if key == "providerOptionsBody" {
             body.extend(value.as_object().cloned().unwrap_or_default());
         } else {
-            body.insert(key.clone(), value.clone());
+            body.insert(key.clone(), value);
         }
     }
 }

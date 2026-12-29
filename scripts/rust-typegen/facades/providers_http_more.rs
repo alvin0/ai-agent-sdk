@@ -484,12 +484,10 @@ pub(super) fn field_fallback(module: &mut Module) {
     module.line("Object.defineProperty(FieldFallbackAdapter.prototype, Symbol.for('@alvin0/ai-agent-sdk/provider-http-history-packet'), { value: true })");
 }
 
-const PLATFORM: [&str; 4] = [
-    "const platform = { capture: captureTransportConnection, catalog: catalogModelInfo, configuredMethods, isNativeToolSchema, codec: adapterCodec,",
-    "  errorCode: adapterErrorCode, translator: TranslateBridge, requestUnread: isRequestLogUnread, responseUnread: isResponseLogUnread,",
-    "  log: logRecord, bridgeHooks, resolving: resolvingBridge, race: raceWithSignal, abort: abortError }",
-    "const httpAdapter = (receiver: object) => requireProviderHttpRuntime().adapter(receiver, HttpModelAdapter.prototype, platform)",
-];
+const PLATFORM: &str = concat!(
+    "const httpAdapter = (receiver: object) => ",
+    "requireProviderHttpRuntime().adapter(receiver, HttpModelAdapter.prototype, adapterHost)",
+);
 
 fn http_adapter_links(module: &mut Module) {
     let core = [
@@ -503,12 +501,7 @@ fn http_adapter_links(module: &mut Module) {
         Type("StreamChunk"),
     ];
     link(module, false, &core, "@alvin0/ai-agent-sdk-core");
-    link(
-        module,
-        false,
-        &[Value("isNativeToolSchema")],
-        "@alvin0/ai-agent-sdk-core",
-    );
+    link(module, false, &[Value("adapterHost")], "./adapter-host.ts");
     let types = [
         Type("HttpConnection"),
         Type("ProviderRequest"),
@@ -516,40 +509,14 @@ fn http_adapter_links(module: &mut Module) {
         Type("ProviderResponseLogRecord"),
     ];
     link(module, false, &types, "./http-types.ts");
-    link(module, false, &[Value("isRequestLogUnread")], "./request-log.ts");
-    link(module, false, &[Value("isResponseLogUnread")], "./response-log.ts");
     link(
         module,
         false,
-        &[Value("captureTransportConnection")],
-        "../transport/connection.ts",
+        &[Value("requireProviderHttpRuntime")],
+        "../transport/bridge.ts",
     );
-    let bridge = [
-        Value("logRecord"),
-        Value("bridgeHooks"),
-        Value("requireProviderHttpRuntime"),
-        Value("resolvingBridge"),
-    ];
-    link(module, false, &bridge, "../transport/bridge.ts");
-    link(
-        module,
-        false,
-        &[
-            Value("adapterCodec"),
-            Value("adapterErrorCode"),
-            Value("configuredMethods"),
-        ],
-        "../transport/codec-marker.ts",
-    );
-    link(module, false, &[Value("TranslateBridge")], "./translate-bridge.ts");
     link(module, false, &[Value("httpErrorCode")], "./http-errors.ts");
-    let transport = [
-        Value("abortError"),
-        Value("catalogModelInfo"),
-        Value("raceWithSignal"),
-        Value("resolvedCatalogModelInfo"),
-    ];
-    link(module, false, &transport, "./transport.ts");
+    link(module, false, &[Value("resolvedCatalogModelInfo")], "./transport.ts");
     link(module, false, &[Value("policy")], "../transport/policy.ts");
     link(module, false, &[Type("SseEvent")], "../stream/sse.ts");
     link(module, false, &[Type("ProviderProtocolChunk")], "../stream/types.ts");
@@ -583,9 +550,7 @@ fn http_adapter_links(module: &mut Module) {
 
 pub(super) fn http_adapter(module: &mut Module) {
     http_adapter_links(module);
-    for line in PLATFORM {
-        module.line(line);
-    }
+    module.line(PLATFORM);
     class_members(
         module,
         (

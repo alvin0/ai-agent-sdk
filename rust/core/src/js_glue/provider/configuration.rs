@@ -165,30 +165,6 @@ fn resolve_dialect<J: Js>(js: J, protocol: &J::Value, overrides: J::Value) -> Js
     )
 }
 
-pub(super) fn adapter_encoded_body<J: Js>(
-    js: J,
-    target: adapter::Target<'_, J::Value>,
-    (build, request): (&J::Value, &J::Value),
-) -> JsResult<J, Option<J::Value>> {
-    let serializer = marker_value(js, build, BODY_SERIALIZER)?;
-    if js.type_of(&serializer) != Type::Function {
-        return Ok(None);
-    }
-    let body = adapter::invoke(
-        js,
-        target,
-        ("configuredEncodedBody", &serializer),
-        std::slice::from_ref(request),
-    )?;
-    if js.type_of(&body) == Type::Undefined {
-        return Ok(None);
-    }
-    if js.type_of(&body) != Type::String {
-        return Err(js.error("TypeError", "Provider body codec must return a string"));
-    }
-    Ok(Some(body))
-}
-
 // Merge two data records in one host operation. A null target keeps
 // __proto__ and inherited setters inert until all own keys are installed.
 fn frozen_overlay<J: Js>(js: J, base: J::Value, fields: J::Value) -> JsResult<J> {

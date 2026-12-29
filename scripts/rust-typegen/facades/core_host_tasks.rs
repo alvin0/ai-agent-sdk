@@ -6,25 +6,8 @@ pub(super) fn http_adapter(module: &mut Module) {
     link(
         module,
         false,
-        &[Binding::Value("ModelError"), Binding::Value("AgentSdkError")],
-        "../../errors/index.ts",
-    );
-    link(
-        module,
-        false,
-        &[
-            Binding::Value("forwardHttpStream"),
-            Binding::Value("captureHttpOperation"),
-            Binding::Value("captureHttpHeaders"),
-            Binding::Value("awaitProviderEffect"),
-        ],
-        "./http-effects.ts",
-    );
-    link(
-        module,
-        false,
-        &[Binding::Value("waitForTimer"), Binding::Value("RedirectError")],
-        "./host.ts",
+        &[Binding::Value("bindHttpAdapter")],
+        "./http-adapter-host.ts",
     );
     let signature = Signature::new(
         vec![
@@ -55,29 +38,9 @@ pub(super) fn http_adapter(module: &mut Module) {
             Box::new(named("AdapterMethods")),
         ),
     );
-    // One class for every receiver. Only the opaque owner packet varies.
-    module.line("class HttpMethods implements AdapterMethods {");
-    module.line("  private readonly handle: { invoke: RustTaskBindings['providerHttpJsBridge']; owner: unknown[] }");
-    module.line("  constructor(handle: HttpMethods['handle']) { this.handle = handle }");
-    for (name, op) in [
-        ("list", "httpAdapterList"),
-        ("resolve", "httpAdapterResolve"),
-        ("prepare", "httpAdapterPrepare"),
-        ("stream", "httpAdapterStream"),
-    ] {
-        let ty = format!("AdapterMethods[{}]", quote(name));
-        module.line(&format!("  {name}(...args: Parameters<{ty}>): ReturnType<{ty}> {{"));
-        module.line(&format!(
-            "    return this.handle.invoke({}, this.handle.owner, args) as ReturnType<{ty}>",
-            quote(op)
-        ));
-        module.line("  }");
-    }
-    module.line("}");
     let declaration = signature.render(module);
     module.line(&format!("export function providerHttpAdapter{declaration} {{"));
-    module.line("  const api = { ModelError, AgentSdkError, prepared, iterate, forwardHttpStream, captureHttpOperation, captureHttpHeaders, awaitProviderEffect, waitForTimer, RedirectError }");
-    module.line("  return (receiver, prototype, host) => new HttpMethods({ invoke: bridge, owner: [receiver, prototype, host, api] })");
+    module.line("  return bindHttpAdapter(bridge, prepared, iterate)");
     module.line("}");
 }
 
