@@ -3,13 +3,10 @@ mod credential_definition;
 mod delivery;
 mod embedding_observation;
 mod failover;
-mod memory_identity;
 mod memory_run;
 mod native_tools;
 mod observation_extensions;
 mod options;
-mod preflight;
-mod provider_preflight;
 mod registry_stream;
 mod session;
 mod session_config;
@@ -32,8 +29,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
             observation_extensions::dispatch(js, method, args)
         }
         "compositionMemoryRun" => memory_run::create(js, args),
-        "compositionMemoryKey" => memory_identity::key(js, args),
-        "compositionMemoryResume" => memory_identity::resume(js, args),
         "compositionToolSourceSnapshot" => tool_snapshot::capture(js, args),
         "compositionNativeTools" => native_tools::capture(js, args),
         "compositionSessionEvents" => session_events::handle(js, args),
@@ -41,8 +36,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         "compositionFailoverProvider" => failover::create(js, args),
         "compositionCredentialDefinition" => credential_definition::capture(js, args),
         "compositionEmbeddingObservation" => embedding_observation::create(js, args),
-        "compositionExporterPreflight" => preflight::exporters(js, args),
-        "compositionProviderPreflight" => provider_preflight::dispatch(js, args),
         _ => Err(js.error("TypeError", "Unknown Core JavaScript glue method")),
     }
 }

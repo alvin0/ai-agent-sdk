@@ -842,35 +842,18 @@ pub(in crate::facades) fn emit_composition_provider_failover(module: &mut Module
 }
 
 pub(in crate::facades) fn emit_composition_provider_preflight(module: &mut Module) {
-    use core_composition_shapes::Slot::{Bool, Text, Value};
-    link(
-        module,
-        false,
-        &[Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
+    use core_composition_shapes::Slot::{Bool, Value};
     link(
         module,
         false,
         &[
-            Val("arrayData"),
-            Val("capturedMethod"),
-            Val("objectValue"),
-            Val("ownData"),
+            Val("providerMetadata"),
+            Val("providerPlan"),
+            Val("inspectProviders"),
+            Val("providerMethods"),
         ],
-        "../common/data.ts",
+        "./provider-host.ts",
     );
-    link(
-        module,
-        false,
-        &[
-            Val("AgentRuntimeConstructionError"),
-            Val("checkPreflightAbort"),
-            Val("invalidPreflight"),
-        ],
-        "../common/errors.ts",
-    );
-    link(module, false, &[Val("captureModelTarget")], "./model-selection.ts");
     link(
         module,
         false,
@@ -886,46 +869,18 @@ pub(in crate::facades) fn emit_composition_provider_preflight(module: &mut Modul
         vec![named("ProviderSelection")],
         vec![],
     );
-    hooks(
-        module,
-        "hooks",
-        &[
-            "arrayData",
-            "capturedMethod",
-            "objectValue",
-            "ownData",
-            "AgentRuntimeConstructionError",
-            "checkPreflightAbort",
-            "invalidPreflight",
-            "captureModelTarget",
-        ],
-    );
-    let glue = |slots| Call::Packet {
-        loader: "requireCompositionRuntime",
-        bind_runtime: false,
-        family: "compositionProviderPreflight",
-        slots,
-    };
     let arg = Parameter::required;
     let opt = Parameter::optional;
     let signal = || opt("signal", named("AbortSignal"));
     let array = |name, readonly| Type::Array(Box::new(named(name)), readonly);
     let plan = || named("ProviderIdentityPlan");
-    glue(&[Text("metadata"), Value("source"), Value("hooks"), Value("undefined")]).emit(
+    Call::Forward("providerMetadata").emit(
         module,
         "readProviderMetadata",
         &[],
         Signature::new(vec![arg("source", named("object"))], named("ProviderMetadata")),
     );
-    glue(&[
-        Text("plan"),
-        Value("providers"),
-        Value("hooks"),
-        Value("undefined"),
-        Value("sources"),
-        Value("defaultProvider"),
-    ])
-    .emit(
+    Call::Forward("providerPlan").emit(
         module,
         "createProviderIdentityPlan",
         &[],
@@ -938,15 +893,7 @@ pub(in crate::facades) fn emit_composition_provider_preflight(module: &mut Modul
             plan(),
         ),
     );
-    glue(&[
-        Text("scan"),
-        Value("input"),
-        Value("hooks"),
-        Value("signal"),
-        Value("selected"),
-        Value("whole"),
-    ])
-    .emit(
+    Call::Forward("inspectProviders").emit(
         module,
         "scanProviders",
         &[],
@@ -990,7 +937,7 @@ pub(in crate::facades) fn emit_composition_provider_preflight(module: &mut Modul
             plan(),
         ),
     );
-    glue(&[Text("methods"), Value("plan"), Value("hooks"), Value("signal")]).emit(
+    Call::Forward("providerMethods").emit(
         module,
         "captureProviderMethods",
         &[],
@@ -1301,22 +1248,9 @@ pub(in crate::facades) fn emit_composition_tool_source_snapshot(module: &mut Mod
 }
 
 pub(in crate::facades) fn emit_composition_memory_key(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
+    link(module, false, &[Val("keyFor")], "./memory-host.ts");
     link(module, false, &[Ty("CapturedMemoryBinding")], "./types.ts");
-    Call::Glue {
-        loader: "requireCompositionRuntime",
-        loaded: false,
-        family: "compositionMemoryKey",
-        operation: None,
-        nested: false,
-        hooks: None,
-    }
-    .emit(
+    Call::Forward("keyFor").emit(
         module,
         "memoryStoreKey",
         &["JSON tuple encoding is versioned and unambiguous even when parts contain delimiters."],
@@ -1332,27 +1266,9 @@ pub(in crate::facades) fn emit_composition_memory_key(module: &mut Module) {
 }
 
 pub(in crate::facades) fn emit_composition_memory_resume(module: &mut Module) {
-    use core_composition_shapes::Slot::Value;
-    link(
-        module,
-        false,
-        &[Val("AgentSdkError")],
-        "../../errors/agent-sdk-error.ts",
-    );
-    link(
-        module,
-        false,
-        &[Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
+    link(module, false, &[Val("resumeBinding")], "./memory-host.ts");
     link(module, false, &[Ty("CapturedMemoryBinding")], "./types.ts");
-    Call::Packet {
-        loader: "requireCompositionRuntime",
-        bind_runtime: false,
-        family: "compositionMemoryResume",
-        slots: &[Value("snapshot"), Value("binding"), Value("AgentSdkError")],
-    }
-    .emit(
+    Call::Forward("resumeBinding").emit(
         module,
         "validateMemoryResumeBinding",
         &[],

@@ -542,36 +542,19 @@ pub(in crate::facades) fn emit_composition_exporter_preflight(module: &mut Modul
     link(
         module,
         false,
-        &[Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
-    link(
-        module,
-        false,
         &[
-            Val("arrayData"),
-            Val("capturedMethod"),
-            Val("capturedOptionalMethod"),
-            Val("objectValue"),
-            Val("ownData"),
+            Val("captureDefinition"),
+            Val("metadataFor"),
+            Val("exporterView"),
+            Val("identities"),
+            Val("exporterMethods"),
         ],
-        "../common/data.ts",
+        "./exporter-host.ts",
     );
     link(
         module,
         false,
         &[
-            Val("AgentRuntimeConstructionError"),
-            Val("checkPreflightAbort"),
-            Val("invalidPreflight"),
-        ],
-        "../common/errors.ts",
-    );
-    link(
-        module,
-        false,
-        &[
-            Val("OBSERVATION_EXPORTER_API_VERSION"),
             Ty("ExporterMetadata"),
             Ty("ExporterRegistrationMetadata"),
             Ty("ObservationExporterPlugin"),
@@ -594,32 +577,7 @@ pub(in crate::facades) fn emit_composition_exporter_preflight(module: &mut Modul
             &[],
         )],
     );
-    hooks(
-        module,
-        "hooks",
-        &[
-            "arrayData",
-            "capturedMethod",
-            "capturedOptionalMethod",
-            "objectValue",
-            "ownData",
-            "AgentRuntimeConstructionError",
-            "checkPreflightAbort",
-            "invalidPreflight",
-            "OBSERVATION_EXPORTER_API_VERSION",
-        ],
-    );
-    Call::Packet {
-        loader: "requireCompositionRuntime",
-        bind_runtime: false,
-        family: "compositionExporterPreflight",
-        slots: &[
-            core_composition_shapes::Slot::Text("define"),
-            core_composition_shapes::Slot::Value("definition"),
-            core_composition_shapes::Slot::Value("hooks"),
-        ],
-    }
-    .emit(
+    Call::Forward("captureDefinition").emit(
         module,
         "defineExporter",
         &[],
@@ -628,19 +586,7 @@ pub(in crate::facades) fn emit_composition_exporter_preflight(module: &mut Modul
             named("ObservationExporterPlugin"),
         ),
     );
-    Call::Packet {
-        loader: "requireCompositionRuntime",
-        bind_runtime: false,
-        family: "compositionExporterPreflight",
-        slots: &[
-            core_composition_shapes::Slot::Text("metadata"),
-            core_composition_shapes::Slot::Value("source"),
-            core_composition_shapes::Slot::Value("hooks"),
-            core_composition_shapes::Slot::Value("undefined"),
-            core_composition_shapes::Slot::Value("undefined"),
-        ],
-    }
-    .emit(
+    Call::Forward("metadataFor").emit(
         module,
         "exporterMetadata",
         &[],
@@ -649,19 +595,7 @@ pub(in crate::facades) fn emit_composition_exporter_preflight(module: &mut Modul
             named("ExporterMetadata"),
         ),
     );
-    Call::Packet {
-        loader: "requireCompositionRuntime",
-        bind_runtime: false,
-        family: "compositionExporterPreflight",
-        slots: &[
-            core_composition_shapes::Slot::Text("exporter"),
-            core_composition_shapes::Slot::Value("source"),
-            core_composition_shapes::Slot::Value("hooks"),
-            core_composition_shapes::Slot::Value("signal"),
-            core_composition_shapes::Slot::Value("metadata"),
-        ],
-    }
-    .emit(
+    Call::Forward("exporterView").emit(
         module,
         "captureExporter",
         &[],
@@ -674,19 +608,7 @@ pub(in crate::facades) fn emit_composition_exporter_preflight(module: &mut Modul
             named("ObservationExporterPlugin"),
         ),
     );
-    Call::Packet {
-        loader: "requireCompositionRuntime",
-        bind_runtime: false,
-        family: "compositionExporterPreflight",
-        slots: &[
-            core_composition_shapes::Slot::Text("identities"),
-            core_composition_shapes::Slot::Value("input"),
-            core_composition_shapes::Slot::Value("hooks"),
-            core_composition_shapes::Slot::Value("signal"),
-            core_composition_shapes::Slot::Value("undefined"),
-        ],
-    }
-    .emit(
+    Call::Forward("identities").emit(
         module,
         "preflightExporterIdentities",
         &[],
@@ -698,19 +620,7 @@ pub(in crate::facades) fn emit_composition_exporter_preflight(module: &mut Modul
             named("ExporterIdentityPlan"),
         ),
     );
-    Call::Packet {
-        loader: "requireCompositionRuntime",
-        bind_runtime: false,
-        family: "compositionExporterPreflight",
-        slots: &[
-            core_composition_shapes::Slot::Text("methods"),
-            core_composition_shapes::Slot::Value("plan"),
-            core_composition_shapes::Slot::Value("hooks"),
-            core_composition_shapes::Slot::Value("signal"),
-            core_composition_shapes::Slot::Value("undefined"),
-        ],
-    }
-    .emit(
+    Call::Forward("exporterMethods").emit(
         module,
         "captureExporterMethods",
         &[],

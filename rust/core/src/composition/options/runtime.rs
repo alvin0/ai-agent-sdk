@@ -46,9 +46,7 @@ pub(in crate::composition) fn close(input: &Value, host: &mut PolicyEffect<'_>) 
 const MODE: &str = "operational";
 
 pub(super) fn start(input: &Value) -> PolicyResult {
-    let installed = input
-        .as_array()
-        .is_some_and(|rows| crate::composition::provider::installed(rows));
+    let installed = crate::composition::provider::installed(input);
     Ok(json!({
         "mode": MODE,
         "startupTimeoutMs": STARTUP_TIMEOUT_MS,

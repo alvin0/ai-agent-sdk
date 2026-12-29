@@ -16,14 +16,31 @@ pub fn decide<E>(operation: u32, mut read: impl FnMut(u32) -> Result<u32, E>) ->
     }
 }
 
+pub(super) enum Route {
+    Vacant,
+    Invalid,
+    Duplicate,
+}
+
+pub(super) fn registration_route(nonempty: bool, duplicate: bool, occupied: bool) -> Route {
+    if !nonempty {
+        return Route::Invalid;
+    }
+    if duplicate || occupied {
+        return Route::Duplicate;
+    }
+    Route::Vacant
+}
+
 fn route<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
-    if read(0)? == 0 {
-        return Ok(1);
-    }
-    if read(1)? != 0 || (read(2)? != 0 && read(3)? == 0) {
-        return Ok(2);
-    }
-    Ok(0)
+    let nonempty = read(0)? != 0;
+    let duplicate = nonempty && read(1)? != 0;
+    let occupied = nonempty && !duplicate && read(2)? != 0 && read(3)? == 0;
+    Ok(match registration_route(nonempty, duplicate, occupied) {
+        Route::Vacant => 0,
+        Route::Invalid => 1,
+        Route::Duplicate => 2,
+    })
 }
 
 fn catalog<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {

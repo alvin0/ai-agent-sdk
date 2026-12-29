@@ -23,14 +23,20 @@ pub fn positive(value: &Value, label: &str) -> PolicyResult {
     ))
 }
 
+pub(crate) const INVALID_NAME_LENGTH: u32 = 0;
+
 pub fn adapter_info(route: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
     if host("idIsString", Value::Null)? == true
         && &host("id", Value::Null)? == route
         && host("nameIsString", Value::Null)? == true
-        && host("nameLength", Value::Null)? != 0
+        && host("nameLength", Value::Null)? != INVALID_NAME_LENGTH
     {
         return Ok(Value::Null);
     }
+    invalid_metadata(route)
+}
+
+pub(super) fn invalid_metadata(route: &Value) -> PolicyResult {
     let route = route.as_str().unwrap_or_default();
     let message = format!("adapter metadata for route \"{route}\" must preserve its id and carry a non-empty name");
     Err(json!({"name": "ModelError", "message": message, "code": "INVALID_ADAPTER"}))

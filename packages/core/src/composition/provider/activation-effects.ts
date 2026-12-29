@@ -1,3 +1,4 @@
+import { plannedOrder, registrationPlan } from '../../runtime/registry-plan.ts'
 import { AgentSdkError } from '../../errors/agent-sdk-error.ts'
 import type { AdapterRegistrationHandle } from '../../plugin/provider-plugin.ts'
 import { compositionPolicy, requireCompositionRuntime, scalar } from '../../internal/rust-host/composition.ts'
@@ -41,7 +42,8 @@ export function installProviders<T extends Input['provider']>(providers: readonl
   checkPreflightAbort(options.signal)
   const installed = options.shared?.installed ?? []
   const offset = installed.length
-  const order = compositionPolicy<number[]>('providerActivation', { action: 'install', input: providers.length })
+  const order = plannedOrder(providers)
+    ?? compositionPolicy<number[]>('providerActivation', { action: 'install', input: providers.length })
   for (const index of order) start(providers[index]!, installed, offset + index)
   return Object.freeze([...installed])
 }
@@ -133,13 +135,13 @@ class Activation {
   }
 
   setup(invoke: () => unknown) {
-    const { options, embedding, provider } = this.input
+    const { options, embedding } = this.input
     try {
       const result = invoke()
       this.phase!.seal()
       if (typeof result === 'function') this.cleanup = result as () => unknown
       const status = setupResult(result)
-      const verdict = decision<string>('setup', { routes: provider.routes, active: this.active(), embedding, status })
+      const verdict = this.verdict(status)
       if (verdict === 'async') {
         this.code = 'PROVIDER_SETUP_ASYNC_UNSUPPORTED'
         throw new Error('Asynchronous provider setup is unsupported')
@@ -151,6 +153,16 @@ class Activation {
       this.setupFailure(error, embedding)
       throw error
     }
+  }
+
+  private verdict(status: string) {
+    const { provider, embedding } = this.input
+    const plan = registrationPlan(provider)
+    const [first] = this.rows
+    if (plan && status === 'ready' && this.rows.length === 1 && first?.active && first.routes === plan.routes) {
+      return plan.ready
+    }
+    return decision<string>('setup', { routes: provider.routes, active: this.active(), embedding, status })
   }
 
   private setupFailure(error: unknown, embedding: boolean) {
@@ -209,6 +221,9 @@ class Activation {
 
   private routes(input: readonly string[], except?: Registration) {
     this.checkSetup()
+    const { provider } = this.input
+    const plan = registrationPlan(provider)
+    if (plan && input === provider.routes && !this.rows.length) return plan.routes
     const occupied = this.input.embedding ? [] : this.active(except)
     const routes = arrayData(input, COMPOSITION_LIMITS.routesPerProvider).map(scalar)
     const facts = { routes, occupied, allowed: this.input.provider.routes }

@@ -1,3 +1,5 @@
+import type { InstalledCatalog } from '../model-catalog/installed.ts'
+import { rememberPlans, type ProviderPlan } from '../../runtime/registry-plan.ts'
 import { captureCodeProvider } from '../../agent/tool/code-mode.ts'
 import { compositionPolicy, scalar } from '../../internal/rust-host/composition.ts'
 import { arrayData, objectValue, optionalAbortSignal, ownData } from '../common/data.ts'
@@ -13,7 +15,7 @@ type Defaults = {
   startupTimeoutMs: number
   closeTimeoutMs: number
   mode: string
-  installed: boolean
+  installed: (ProviderPlan & InstalledCatalog) | null
 }
 
 function object(input: unknown, observation: boolean) {
@@ -113,7 +115,8 @@ function issued(sources: readonly ComposableModelProviderPlugin[]) {
   return Object.freeze(records)
 }
 
-function installedPlan(metadata: readonly ProviderMetadata[], sources: readonly ComposableModelProviderPlugin[]) {
+function installedPlan(plan: ProviderPlan, metadata: readonly ProviderMetadata[],
+  sources: readonly ComposableModelProviderPlugin[]) {
   const providers = metadata.map((row, index) => {
     const plugin = sources[index]!
     const method = plugin.setup
@@ -121,7 +124,7 @@ function installedPlan(metadata: readonly ProviderMetadata[], sources: readonly 
     return Object.freeze({ ...row, setup })
   })
   return Object.freeze<RuntimeCapabilityPlan>({
-    selection: Object.freeze({ providers: metadata }), providers: Object.freeze(providers),
+    selection: Object.freeze({ providers: metadata }), providers: rememberPlans(Object.freeze(providers), plan),
     embeddingProviders: Object.freeze([]), exporters: Object.freeze([]),
   })
 }
@@ -136,7 +139,7 @@ export function prepareOwner(input: unknown) {
   const defaults = compositionPolicy<Defaults>('runtimeStart', records ?? null)
   const options = materialize(captured, defaults)
   const plan = defaults.installed && records && sources
-    ? installedPlan(records, sources)
+    ? installedPlan(defaults.installed, records, sources)
     : preflightRuntimeCapabilities(sources ?? providers, options.observability.exporters, defaultProvider, signal)
-  return { options, plan }
+  return { options, plan, catalog: defaults.installed }
 }

@@ -101,11 +101,11 @@ fn setup(routes: Vec<String>, active: Vec<String>, embedding: bool, status: Setu
         SetupStatus::Ready => (),
     }
     let covered = routes.iter().all(|route| active.contains(route));
-    Ok(json!(if covered && (embedding || routes.len() == active.len()) {
-        "ready"
-    } else {
-        "claims"
-    }))
+    Ok(self::covered(covered && (embedding || routes.len() == active.len())))
+}
+
+pub(super) fn covered(exact: bool) -> Value {
+    json!(if exact { "ready" } else { "claims" })
 }
 
 fn claims(routes: Vec<Value>, mut occupied: HashSet<String>, allowed: &HashSet<String>) -> PolicyResult {

@@ -63,3 +63,22 @@ pub(super) fn dispatch(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResu
     };
     Err(model("INVALID_PREPARED_CALL", message))
 }
+
+pub(super) fn registration_route(input: &Value) -> PolicyResult {
+    let verdict = super::policy::registration_route(
+        input.get("nonempty") == Some(&Value::Bool(true)),
+        input.get("duplicate") == Some(&Value::Bool(true)),
+        input.get("occupied") == Some(&Value::Bool(true)),
+    );
+    use super::policy::Route;
+    match verdict {
+        Route::Vacant => Ok(Value::Null),
+        Route::Invalid => Err(model(
+            "INVALID_ADAPTER",
+            "adapter provider route names must be non-empty strings",
+        )),
+        Route::Duplicate => {
+            Err(json!({"name":"RouteConflict","code":"DUPLICATE_ADAPTER","message":"is already registered"}))
+        }
+    }
+}

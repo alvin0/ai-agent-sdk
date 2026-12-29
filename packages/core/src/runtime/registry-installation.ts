@@ -1,3 +1,4 @@
+import { performInstallation, registrationPlan, type RegistrationPlan } from './registry-plan.ts'
 import type { ModelAdapter } from '../contract/adapter.ts'
 import { ModelError, REGISTRY_ERROR_CODES } from '../errors/model-error.ts'
 import { PLUGIN_ERROR_CODES, PluginError, type AdapterRegistrationHandle,
@@ -8,7 +9,7 @@ import type { InstalledPlugin, PluginInstallationHost } from './registry-plugin.
 import type { RuntimeAdapterRegistration } from './model-stream.ts'
 import { modelRuntimePolicy } from './require-runtime.ts'
 
-type Staged = { active: boolean; routes: string[]; adapter: ModelAdapter }
+type Staged = { active: boolean; routes: readonly string[]; adapter: ModelAdapter }
 type Owner = { pluginId: string; family: string }
 type Cleanup = () => void
 
@@ -47,7 +48,8 @@ class Stage {
   private open = true
   private readonly adapters: Staged[] = []
   private readonly wrappers: { active: boolean; middleware: StreamMiddleware }[] = []
-  constructor(private readonly host: PluginInstallationHost, private readonly owner: Owner) {}
+  constructor(private readonly host: PluginInstallationHost, private readonly owner: Owner,
+    private readonly plan?: RegistrationPlan) {}
 
   private validate(routes: readonly string[], adapter: ModelAdapter, except?: Staged) {
     const occupied = new Set(this.adapters.filter(item => item.active && item !== except).flatMap(item => item.routes))
@@ -59,10 +61,14 @@ class Stage {
 
   private register(routes: readonly string[], adapter: ModelAdapter): AdapterRegistrationHandle {
     const { pluginId } = this.owner
-    check(pluginId, { kind: 'registrar', open: this.open })
-    check(pluginId, { kind: 'register', empty: routes.length === 0 })
-    const item = { active: true, routes: [...routes], adapter }
-    this.validate(routes, adapter)
+    const granted = this.open && routes === this.plan?.routes && !this.adapters.length
+    if (!granted) {
+      check(pluginId, { kind: 'registrar', open: this.open })
+      check(pluginId, { kind: 'register', empty: routes.length === 0 })
+    }
+    const item = { active: true, routes: granted ? routes : [...routes], adapter }
+    if (granted) this.host.prepareRoutes(routes, adapter, new Set(), this.owner)
+    else this.validate(routes, adapter)
     this.adapters.push(item)
     const handle = (() => { if (this.open) item.active = false }) as AdapterRegistrationHandle
     handle.replace = next => {
@@ -90,8 +96,11 @@ class Stage {
     }
     try {
       const value = plugin.setup(registrar)
-      check(pluginId, { kind: 'result', thenable: contain(value),
-        absent: value === undefined, callable: typeof value === 'function' })
+      const thenable = contain(value)
+      if (!this.plan || thenable) {
+        check(pluginId, { kind: 'result', thenable, absent: value === undefined,
+          callable: typeof value === 'function' })
+      }
       return typeof value === 'function' ? value : undefined
     } catch (error) {
       if (error instanceof PluginError && error.code === PLUGIN_ERROR_CODES.INSTALL_FAILED) throw error
@@ -105,7 +114,9 @@ class Stage {
     for (const item of this.adapters) {
       if (!item.active) continue
       for (const route of item.routes) {
-        check(this.owner.pluginId, { kind: 'route', occupied: routes.has(route) }, route)
+        if (item.routes !== this.plan?.routes) {
+          check(this.owner.pluginId, { kind: 'route', occupied: routes.has(route) }, route)
+        }
         routes.add(route)
       }
       registrations.push(...this.host.prepareRoutes(item.routes, item.adapter, new Set(), this.owner))
@@ -156,8 +167,8 @@ function remove(host: PluginInstallationHost, pluginId: string, entry: Installed
   }
 }
 
-function disposer(host: PluginInstallationHost, pluginId: string, entry: InstalledPlugin) {
-  const dispose = releaseOnce(() => modelRuntimePolicy('uninstallPlugin', null, action => {
+function disposer(host: PluginInstallationHost, pluginId: string, entry: InstalledPlugin, plan?: RegistrationPlan) {
+  const perform = (action: string) => {
     if (action === 'remove') return remove(host, pluginId, entry)
     if (action === 'notify') return host.emitAdaptersUpdated()
     const error = cleanupFailure(entry.cleanup)
@@ -165,22 +176,28 @@ function disposer(host: PluginInstallationHost, pluginId: string, entry: Install
     const message = `plugin "${pluginId}" cleanup failed`
     throw new PluginError(message, PLUGIN_ERROR_CODES.CLEANUP_FAILED, pluginId,
       { cause: new AggregateError([error], message) })
-  })) as PluginRegistrationHandle
+  }
+  const dispose = releaseOnce(() => {
+    if (plan) plan.schedule.uninstall.forEach(perform)
+    else modelRuntimePolicy('uninstallPlugin', null, perform)
+  }) as PluginRegistrationHandle
   Object.defineProperty(dispose, 'pluginId', { value: pluginId, enumerable: true })
   return dispose
 }
 
 /** Keep user objects local through setup, revalidation, publication and rollback. */
 export function installBoundPlugin(plugin: ModelProviderPlugin, host: PluginInstallationHost) {
-  const owner = identity(plugin, host)
+  const plan = registrationPlan(plugin)
+  const owner = plan && !host.plugins.has(plugin.id)
+    ? Object.freeze({ pluginId: plugin.id, family: plugin.family! }) : identity(plugin, host)
   const { pluginId } = owner
   let stage: Stage
   let entry: InstalledPlugin
   let cleanup: Cleanup | undefined
   let failed: unknown
-  modelRuntimePolicy('installPlugin', null, action => {
+  const perform = (action: string) => {
     switch (action) {
-      case 'stage': stage = new Stage(host, owner); break
+      case 'stage': stage = new Stage(host, owner, plan); break
       case 'setup': cleanup = stage.setup(plugin); break
       case 'prepare':
         try { entry = stage.prepare(cleanup) } catch (error) { failed = error; throw error }
@@ -189,6 +206,7 @@ export function installBoundPlugin(plugin: ModelProviderPlugin, host: PluginInst
       case 'commit': return commit(host, pluginId, entry)
       case 'notify': return host.emitAdaptersUpdated()
     }
-  })
-  return disposer(host, pluginId, entry!)
+  }
+  if (!performInstallation(plan?.schedule, perform)) modelRuntimePolicy('installPlugin', null, perform)
+  return disposer(host, pluginId, entry!, plan)
 }

@@ -226,6 +226,9 @@ async function openSummary(run: Summary, packet: Packet) {
   const { provider, model, reasoningEffort } = route
   const call = { provider, model, ...reasoningEffort !== undefined && { reasoningEffort }, maxTokens: packet.maxTokens }
   const prepared = await registry.prepareCall(call, signal, context)
+  // Let preparation settle before dispatch. Otherwise cancellation in the first summary read can
+  // expose the caller reason instead of the aborted model stream (upgrade-ends).
+  await Promise.resolve()
   const options = { ...packet.request }
   if (packet.includeTools) {
     const tools = run.tools as NonNullable<GenerateOptions["tools"]>

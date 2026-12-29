@@ -4,7 +4,8 @@
 use serde::Deserialize;
 
 /// Effects required to publish a provider atomically and later release it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Action {
     /// Open a staging registrar.
     Stage,
@@ -24,23 +25,54 @@ pub enum Action {
     Cleanup,
 }
 
-/// A failed setup has no cleanup. A failed commit check does.
-pub fn install<E>(mut perform: impl FnMut(Action) -> Result<(), E>) -> Result<(), E> {
-    perform(Action::Stage)?;
-    perform(Action::Setup)?;
-    if let Err(failure) = perform(Action::Prepare) {
-        perform(Action::Rollback)?;
-        return Err(failure);
-    }
-    perform(Action::Commit)?;
-    perform(Action::Notify)
+/// An installation step and the compensating effect if it fails.
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+pub struct Step {
+    /// Operation to run against the staged generation.
+    pub action: Action,
+    /// Only a failed prepare can have an unpublished cleanup.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<Action>,
 }
 
-/// Remove the generation before notifying subscribers or releasing resources.
-pub fn uninstall<E>(mut perform: impl FnMut(Action) -> Result<(), E>) -> Result<(), E> {
-    perform(Action::Remove)?;
-    perform(Action::Notify)?;
-    perform(Action::Cleanup)
+/// Publication and release ordering shared by native and preflighted installations.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Schedule {
+    /// Start, verify and publish a generation.
+    pub install: [Step; 5],
+    /// Remove the generation before notifying observers or releasing resources.
+    pub uninstall: [Action; 3],
+}
+
+/// A failed setup has no cleanup. A failed commit check does.
+pub fn schedule() -> Schedule {
+    use Action::{Cleanup, Commit, Notify, Prepare, Remove, Rollback, Setup, Stage};
+    let install = [Stage, Setup, Prepare, Commit, Notify].map(|action| Step {
+        action,
+        failure: (action == Prepare).then_some(Rollback),
+    });
+    Schedule {
+        install,
+        uninstall: [Remove, Notify, Cleanup],
+    }
+}
+
+/// Execute a registry installation, preserving the first error after compensation.
+pub fn install<E>(mut perform: impl FnMut(Action) -> Result<(), E>) -> Result<(), E> {
+    for step in schedule().install {
+        if let Err(error) = perform(step.action) {
+            if let Some(rollback) = step.failure {
+                perform(rollback)?;
+            }
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+/// Release the registrations in ownership order.
+pub fn uninstall<E>(perform: impl FnMut(Action) -> Result<(), E>) -> Result<(), E> {
+    schedule().uninstall.into_iter().try_for_each(perform)
 }
 
 /// String properties evaluated with the host's whitespace semantics.

@@ -91,15 +91,6 @@ pub(super) fn at<J: Js>(js: J, value: &J::Value, key: Value) -> JsResult<J> {
     js.call(&js.global_value("Reflect")?, "get", &[value.clone(), key])
 }
 
-pub(super) fn clone_iterable<J: Js>(js: J, value: &J::Value) -> JsResult<J> {
-    let mut items = Vec::new();
-    super::iterable::for_each(js, value, |item| {
-        items.push(item);
-        Ok(())
-    })?;
-    js.array(&items)
-}
-
 pub(super) fn overlay<J: Js>(js: J, input: J::Value) -> JsResult<J> {
     let result = js.object()?;
     js.spread(&result, input)?;

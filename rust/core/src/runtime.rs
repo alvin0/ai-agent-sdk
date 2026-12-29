@@ -73,6 +73,8 @@ pub fn dispatch_policy(
             input.get("label").and_then(Value::as_str).unwrap_or_default(),
         ),
         "modelInputError" => input::error(input, host),
+        "invalidAdapterMetadata" => registry::invalid_metadata(input),
+        "registrationRoute" => plugin_binding::registration_route(input),
         "registryAdapter" => registry::adapter_info(input, host),
         "registryDefaults" => registry::defaults(host),
         _ => Err(crate::io::bridge::policy_fault("Error", "unknown model runtime policy")),

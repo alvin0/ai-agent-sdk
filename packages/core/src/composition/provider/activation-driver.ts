@@ -1,3 +1,5 @@
+import { bindPlan } from '../../runtime/registry-plan.ts'
+import type { ModelProviderPlugin } from '../../plugin/provider-plugin.ts'
 import type { ModelRegistry } from '../../runtime/registry.ts'
 import type { SdkLogger } from '../../logging/types.ts'
 import { compositionPolicy } from '../../internal/rust-host/composition.ts'
@@ -13,16 +15,17 @@ export function generation(registry: ModelRegistry, providers: readonly Captured
   return installProviders(providers, options, (provider, installed, index) => {
     const host = new ProviderActivationHost({ logger, provider, installed, index, options, embedding: false })
     const { id, displayName, family } = provider
-    host.install(() => registry.install({ id, displayName, family, setup(upstream) {
-      const registrar: RuntimeProviderRegistrar = {
-        logger,
-        registerAdapter: (routes, adapter) =>
-          host.registerRoutes(routes, captured => upstream.registerAdapter(captured, adapter)),
-        use: middleware => host.use(() => upstream.use(middleware)),
-      }
-      host.setup(() => provider.setup(Object.freeze(registrar)))
-      return () => host.closeGeneration()
-    } }))
+    host.install(() => registry.install(bindPlan<ModelProviderPlugin>(provider, { id, displayName, family,
+      setup(upstream) {
+        const registrar: RuntimeProviderRegistrar = {
+          logger,
+          registerAdapter: (routes, adapter) =>
+            host.registerRoutes(routes, captured => upstream.registerAdapter(captured, adapter)),
+          use: middleware => host.use(() => upstream.use(middleware)),
+        }
+        host.setup(() => provider.setup(Object.freeze(registrar)))
+        return () => host.closeGeneration()
+      } })))
   })
 }
 

@@ -361,7 +361,7 @@ pub(in crate::facades) fn emit_runtime_registry_routes(module: &mut Module) {
     link(
         module,
         false,
-        &[Val("routeState"), Val("registerRoutes")],
+        &[Val("routeState"), Val("registerRoutes"), Val("installRoutes")],
         "../internal/rust-host/route-admission.ts",
     );
     link(
@@ -427,6 +427,7 @@ pub(in crate::facades) fn emit_runtime_registry_routes(module: &mut Module) {
         comments,
         signature: Signature::new(params, result),
         call: match name {
+            "install" => MethodCall::Operation(Call::Configure("installRoutes", "this.state")),
             "registerAdapter" => MethodCall::Operation(Call::Configure("registerRoutes", "this.state")),
             "registration" => MethodCall::Operation(Call::Configure("requireRoute", "this.state")),
             "find" => MethodCall::Operation(Call::Configure("findRoute", "this.state")),

@@ -1,3 +1,4 @@
+import { installedCatalog } from '../model-catalog/installed.ts'
 import { compositionPolicy, install } from '../../internal/rust-host/composition.ts'
 import { ModelRegistry } from '../../runtime/registry.ts'
 import { EmbeddingRegistry } from '../embedding/registry.ts'
@@ -183,7 +184,7 @@ export async function startOwner(
   host: typeof globalThis,
 ): Promise<RuntimeCompositionOwner> {
   const platform = createRuntimePlatform(host)
-  const { options, plan } = prepareOwner(input)
+  const { options, plan, catalog } = prepareOwner(input)
   const resources = new RuntimeResources(platform)
   let observation: RuntimeObservationPort | undefined
   try {
@@ -201,7 +202,8 @@ export async function startOwner(
     return new RuntimeCompositionOwner({
       codeMode: options.experimentalCodeMode,
       registry, operations: new RuntimeOperations(resources), platform, resources, observation, resource,
-      topology: providerTopology(plan.selection), selection: plan.selection,
+      topology: catalog ? installedCatalog(catalog) : providerTopology(plan.selection),
+      selection: plan.selection,
       providersOwned: capabilities.providers, exporters: capabilities.exporters,
       closeTimeoutMs: options.closeTimeoutMs, embeddingRegistry: capabilities.embeddingRegistry,
     })

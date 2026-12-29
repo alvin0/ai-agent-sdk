@@ -247,11 +247,65 @@ pub(super) fn definition_target(input: &Value) -> PolicyResult {
     ))
 }
 
-/// Frozen generation plugins have already passed the field checks. A conflicting
-/// claim needs the full identity sweep so the caller receives every diagnostic.
-pub(super) fn installed(rows: &[Value]) -> bool {
+/// The indices are into the already validated, frozen declarations. The host
+/// binds their original strings and callbacks without copying those into Rust.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Installation {
+    order: Vec<u32>,
+    catalog: Vec<Vec<u32>>,
+    topology: Value,
+    policy: std::collections::BTreeMap<&'static str, u32>,
+    schedule: crate::runtime::plugin::Schedule,
+    invalid_name_length: u32,
+    ready: Value,
+}
+
+/// A conflicting claim falls back to the complete diagnostic identity sweep.
+pub(super) fn installed(input: &Value) -> Option<Installation> {
+    let rows = input.as_array()?;
     let mut scan = Scan::default();
-    rows.iter().enumerate().all(|(index, provider)| {
-        u32::try_from(index).is_ok_and(|index| matches!(scan.register(index, false, provider), Ok(None)))
+    let mut catalog = Vec::with_capacity(rows.len());
+    for (index, provider) in rows.iter().enumerate() {
+        let index = u32::try_from(index).ok()?;
+        if scan.register(index, false, provider).ok()?.is_some() {
+            return None;
+        }
+        let routes = provider.get("routes")?.as_array()?;
+        let count = u32::try_from(routes.len()).ok()?;
+        catalog.push((0..count).collect());
+    }
+    Some(Installation {
+        order: scan.generation,
+        topology: model::topology(input),
+        policy: super::facade_constants::MODEL_CATALOG_DEFAULTS
+            .into_iter()
+            .map(|(name, value, _)| (name, value))
+            .collect(),
+        catalog,
+        schedule: crate::runtime::plugin::schedule(),
+        invalid_name_length: crate::runtime::registry::INVALID_NAME_LENGTH,
+        ready: super::activation::covered(true),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{installed, json};
+
+    #[test]
+    fn frozen_definitions_preserve_catalog_order_and_defaults() -> Result<(), &'static str> {
+        let definitions = json!([
+            {"id":"a","family":"a","displayName":"A","routes":["x","z"],"defaultModel":{"provider":"z","id":"m"}},
+            {"id":"b","family":"b","displayName":"B","routes":["y"]}
+        ]);
+        let plan = installed(&definitions).ok_or("expected installation plan")?;
+        assert_eq!(plan.order, [0, 1]);
+        assert_eq!(plan.catalog, [vec![0, 1], vec![0]]);
+        assert_eq!(plan.topology.pointer("/1/defaultModel/id"), Some(&json!("m")));
+        assert_eq!(plan.topology.pointer("/2/route"), Some(&json!("y")));
+        let duplicate = json!([{"id":"a","routes":["x"]},{"id":"b","routes":["x"]}]);
+        assert!(installed(&duplicate).is_none());
+        Ok(())
+    }
 }

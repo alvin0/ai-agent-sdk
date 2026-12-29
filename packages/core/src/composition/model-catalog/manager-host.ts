@@ -1,3 +1,4 @@
+import { installedPolicy } from './installed.ts'
 import { requireCompositionRuntime, compositionPolicy } from '../../internal/rust-host/composition.ts'
 import type { CatalogCache } from '../../internal/rust-runtime/core-bindings.generated.d.ts'
 import type { ModelCatalogSnapshot } from '../../contract/model-info.ts'
@@ -51,7 +52,7 @@ export class RuntimeModelCatalog {
     this.registry = dependencies.registry
     this.operations = dependencies.operations
     this.resources = dependencies.resources
-    this.policy = resolveCatalogPolicy(policy)
+    this.policy = (policy === undefined ? installedPolicy(topology) : undefined) ?? resolveCatalogPolicy(policy)
   }
 
   dispose() {
