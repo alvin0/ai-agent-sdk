@@ -2432,5 +2432,32 @@
         }
       ]
     }
+  },
+  "team": {
+    "parallel": {
+      "order": [
+        "alpha",
+        "beta"
+      ],
+      "message": "new evidence",
+      "answer": "alpha 2",
+      "failed": "beta"
+    },
+    "cancel": {
+      "reason": "no more work",
+      "remaining": []
+    },
+    "close": {
+      "waiting": false,
+      "remaining": []
+    },
+    "limit": "managed agent team reached its 2-worker limit",
+    "idle": {
+      "text": "alpha 3",
+      "calls": 3,
+      "tokens": 21,
+      "traces": 4,
+      "message": "idle evidence"
+    }
   }
 }

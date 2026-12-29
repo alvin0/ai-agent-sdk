@@ -18,6 +18,8 @@
 pub use ai_agent_sdk_core as core;
 
 mod agent;
+pub use agent::team;
+pub use team::{Team, TeamBuilder};
 pub mod runtime;
 pub use agent::{Agent, AgentBuilder, MemoryStore, RequestError, Run, Session, SessionBuilder, StoreFuture};
 pub use core::model::{ContentBlock, Message};

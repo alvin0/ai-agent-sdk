@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 #[derive(Default)]
 pub(super) struct Work {
+    pub(super) template: Option<super::RequestTemplate>,
     effects: VecDeque<Effect>,
     replies: Vec<Completion>,
     waiting: Option<Pending>,
@@ -100,7 +101,8 @@ impl Work {
     fn dispatch(&mut self, effect: Effect, host: &Resources, cancel: Cancel) -> Result<(), Error> {
         match effect {
             Effect::Model { id, stage, messages } => {
-                let request = host.requests.request(stage, messages, cancel);
+                let template = self.template.as_ref().unwrap_or(&host.requests);
+                let request = template.request(stage, messages, cancel);
                 self.timing = Some(CallTiming {
                     id: host.identity::<16>()?,
                     span_id: host.identity::<8>()?,

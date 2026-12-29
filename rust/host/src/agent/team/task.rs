@@ -1,0 +1,159 @@
+//! Each outstanding effect owns its future and its timer. Only a completed
+//! task notifies the team. No roster scan or retry loop is required.
+use super::super::run::run_status;
+use super::{Member, Resources, Signals, Work, resident::Pause, result::State};
+use crate::runtime::Permit;
+use crate::{Cancel, Error, core::run_engine::agent::Receipts};
+use std::{future::pending, sync::Arc, time::Duration};
+use tokio::{
+    sync::mpsc,
+    task::JoinHandle,
+    time::{Instant, sleep, sleep_until},
+};
+
+pub(super) type Mail = mpsc::UnboundedSender<Notice>;
+
+pub(super) struct Notice {
+    pub(super) member: Member,
+    pub(super) token: Arc<()>,
+}
+
+struct Notify(Mail, Option<Notice>);
+
+impl Drop for Notify {
+    fn drop(&mut self) {
+        if let Some(notice) = self.1.take() {
+            let _ = self.0.send(notice);
+        }
+    }
+}
+
+pub(super) struct Pending {
+    token: Arc<()>,
+    task: Option<JoinHandle<Ready>>,
+}
+
+pub(super) struct Ready {
+    pub(super) work: Work,
+    pub(super) result: Result<Receipt, Error>,
+}
+
+pub(super) enum Receipt {
+    Performed(Receipts),
+    Timer(Pause),
+    Expired,
+}
+
+pub(super) struct Invocation {
+    pub(super) work: Work,
+    pub(super) signals: Arc<Signals>,
+    pub(super) expires: Option<Instant>,
+    pub(super) pause: Option<Pause>,
+}
+
+impl Invocation {
+    pub(super) fn launch(self, member: Member, host: Arc<Resources>, sender: Mail) -> Pending {
+        let token = Arc::new(());
+        let notify = Notify(
+            sender,
+            Some(Notice {
+                member,
+                token: token.clone(),
+            }),
+        );
+        let task = tokio::spawn(async move {
+            let _notify = notify;
+            self.perform(&host).await
+        });
+        Pending {
+            token,
+            task: Some(task),
+        }
+    }
+
+    async fn perform(mut self, host: &Resources) -> Ready {
+        let result = tokio::select! {
+            biased;
+            error=self.signals.interrupted()=>Err(error),
+            ()=deadline(self.expires)=>Ok(Receipt::Expired),
+            receipt=async{
+                if let Some(wait)=self.pause.take(){
+                    return timer(wait).await;
+                }
+                self.work.perform(host,&self.signals).await.map(Receipt::Performed)
+            }=>receipt,
+        };
+        Ready {
+            work: self.work,
+            result,
+        }
+    }
+}
+
+async fn deadline(at: Option<Instant>) {
+    match at {
+        Some(at) => sleep_until(at).await,
+        None => pending().await,
+    }
+}
+
+async fn timer(wait: Pause) -> Result<Receipt, Error> {
+    let Some(ms) = wait.delay_ms else {
+        return pending().await;
+    };
+    let duration = Duration::try_from_secs_f64(ms / 1000.0).map_err(|_| Error::host("invalid team timer"))?;
+    sleep(duration).await;
+    Ok(Receipt::Timer(wait))
+}
+
+impl Pending {
+    pub(super) fn matches(&self, notice: &Notice) -> bool {
+        Arc::ptr_eq(&self.token, &notice.token)
+    }
+
+    pub(super) async fn take(mut self) -> Result<Ready, Error> {
+        let task = self.task.take().ok_or_else(|| Error::host("no pending team work"))?;
+        task.await.map_err(|err| Error::host(err.to_string()))
+    }
+
+    pub(super) async fn stop(self, signal: &Cancel) -> Result<Work, Error> {
+        signal.cancel("member stopped");
+        self.take().await.map(|ready| ready.work)
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if let Some(task) = &self.task {
+            task.abort();
+        }
+    }
+}
+
+pub(super) struct Activity {
+    pub(super) signals: Arc<Signals>,
+    pub(super) expires: Option<Instant>,
+    pub(super) permit: Option<Permit>,
+    pub(super) pending: Option<Pending>,
+    pub(super) work: Work,
+}
+
+impl Activity {
+    pub(super) fn settle(mut self, state: &State, host: &Resources) {
+        if let Some(Err(error)) = &state.result {
+            self.signals.local.cancel(error.to_string());
+        }
+        if let Some(permit) = self.permit.take() {
+            let status = run_status(state.result.as_ref());
+            permit.finish_run(state.report.as_deref(), status, host.clock.as_ref());
+        }
+    }
+}
+
+impl Drop for Activity {
+    fn drop(&mut self) {
+        if self.pending.is_some() {
+            self.signals.local.cancel("team dropped");
+        }
+    }
+}

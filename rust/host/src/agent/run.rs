@@ -141,11 +141,7 @@ impl<'s> Run<'s> {
 
     fn settle(&mut self) {
         let Some(permit) = self.permit.take() else { return };
-        let status = match self.result.as_ref() {
-            Some(Ok(_)) => RunStatus::Success,
-            Some(Err(Error::Cancelled { .. })) | None => RunStatus::Aborted,
-            Some(Err(_)) => RunStatus::Error,
-        };
+        let status = run_status(self.result.as_ref());
         permit.finish_run(
             self.session.last_report(),
             status,
@@ -172,5 +168,13 @@ impl Drop for Run<'_> {
             self.interrupt("run dropped".into());
         }
         self.settle();
+    }
+}
+
+pub(super) fn run_status(result: Option<&Result<Response, Error>>) -> RunStatus {
+    match result {
+        Some(Ok(_)) => RunStatus::Success,
+        Some(Err(Error::Cancelled { .. })) | None => RunStatus::Aborted,
+        Some(Err(_)) => RunStatus::Error,
     }
 }

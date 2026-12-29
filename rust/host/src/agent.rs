@@ -8,6 +8,7 @@ mod run;
 mod snapshot;
 mod store;
 pub use store::{MemoryStore, StoreFuture};
+pub mod team;
 mod tools;
 mod work;
 
@@ -176,7 +177,24 @@ impl SessionBuilder {
         self.open_with(None)
     }
 
-    fn open_with(mut self, snapshot: Option<agent::SessionSnapshot>) -> Result<Session, Error> {
+    fn open_with(self, snapshot: Option<agent::SessionSnapshot>) -> Result<Session, Error> {
+        let Prepared {
+            resources,
+            definition,
+            store,
+        } = self.prepare()?;
+        let now = resources.clock.now();
+        let mut state = match snapshot {
+            Some(saved) => agent::Session::restore(&definition, now, saved)?,
+            None => agent::Session::open(&definition, now)?,
+        };
+        if let Some(options) = store {
+            state.bind_store(options)?;
+        }
+        Ok(Session { state, resources })
+    }
+
+    fn prepare(mut self) -> Result<Prepared, Error> {
         if let Some(owner) = &self.owner {
             owner.check()?;
         }
@@ -185,17 +203,7 @@ impl SessionBuilder {
         settings.on_request_error = self.on_error.is_some();
         let definition = Arc::new(settings);
         let model = definition.require_provider(self.providers.remove(&definition.provider))?;
-        let now = self.clock.now();
-        let mut state = match snapshot {
-            Some(saved) => agent::Session::restore(&definition, now, saved)?,
-            None => agent::Session::open(&definition, now)?,
-        };
-        let store = if let Some((options, store)) = self.store {
-            state.bind_store(options)?;
-            Some(store)
-        } else {
-            None
-        };
+        let (options, store) = self.store.unzip();
         let resources = Resources {
             store,
             owner: self.owner,
@@ -205,10 +213,20 @@ impl SessionBuilder {
             model,
             on_error: self.on_error,
             handlers: self.handlers,
-            requests: RequestTemplate::new(definition)?,
+            requests: RequestTemplate::new(definition.clone())?,
         };
-        Ok(Session { state, resources })
+        Ok(Prepared {
+            resources,
+            definition,
+            store: options,
+        })
     }
+}
+
+struct Prepared {
+    resources: Resources,
+    definition: Arc<Definition>,
+    store: Option<crate::StoreOptions>,
 }
 
 struct Resources {

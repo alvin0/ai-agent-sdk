@@ -1,0 +1,56 @@
+//! A worker handle observes the last settlement of its generation, even when
+//! unread mail makes the coordinator request another model run first.
+use super::{Error, Member, Report, Response};
+use std::sync::Arc;
+use tokio::sync::watch;
+
+#[derive(Clone, Default)]
+pub(super) struct State {
+    pub(super) result: Option<Result<Response, Error>>,
+    pub(super) report: Option<Arc<Report>>,
+}
+
+/// A live handle. Waiting for a result does not keep the team alive.
+#[derive(Clone)]
+pub struct Worker {
+    pub(super) name: String,
+    pub(super) member: Member,
+    pub(super) team: std::sync::Weak<super::Mutex<super::Driver>>,
+    pub(super) rx: watch::Receiver<State>,
+}
+
+impl Worker {
+    /// The address used for messages and dependencies.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Send a message from the lead to this worker, optionally waking it after it finished.
+    pub async fn send(&self, message: impl Into<String>, delivery: super::Delivery) -> Result<(), Error> {
+        let team = self.team.upgrade().ok_or_else(|| Error::host("team dropped"))?;
+        let mut owner = team.lock().await;
+        owner.attached(self)?;
+        let now = owner.now();
+        let lead = owner.address.clone();
+        let batch = owner.core.send((&lead, &self.name), message.into(), (delivery, now))?;
+        owner.drive(batch).await
+    }
+
+    /// Await the final result or the failure of this worker. A failure does not abort the lead.
+    pub async fn result(&self) -> Result<Response, Error> {
+        let mut rx = self.rx.clone();
+        loop {
+            if let Some(result) = rx.borrow_and_update().result.clone() {
+                return result;
+            }
+            rx.changed().await.map_err(|_| Error::Cancelled {
+                reason: "worker closed".into(),
+            })?;
+        }
+    }
+
+    /// Accounting remains available on a failed or interrupted run.
+    pub fn last_report(&self) -> Option<Arc<Report>> {
+        self.rx.borrow().report.clone()
+    }
+}
