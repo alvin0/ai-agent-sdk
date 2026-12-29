@@ -159,7 +159,7 @@ pub(super) async fn stream<H: Host>(
         .then(|| ResponseLog::new(&response.headers));
     let mut events =
         sse_response(session.host, response, limits, signal).map_err(|error| sse_failure(error, &failed))?;
-    if session.request.request_timeout_ms.is_some() {
+    if !session.portable && session.request.request_timeout_ms.is_some() {
         events.use_session_deadline();
     }
     session.response_log = log;

@@ -3,7 +3,7 @@ use crate::{
     TokioBody,
     core::{
         io::{AbortSignal, ByteStream, Host, HttpRequest, HttpResponse},
-        provider_http::call::{Action, Credential, Receipt, Ticket},
+        provider_http::call::{Action, CallFailure, Credential, Receipt, Ticket, http_date_ms},
     },
 };
 use std::{collections::BTreeMap, rc::Rc, time::Duration};
@@ -33,17 +33,19 @@ pub(super) struct Effects {
     handles: BTreeMap<Ticket, AbortHandle>,
     body: Option<TokioBody>,
     bearer: Option<String>,
+    head: Option<Duration>,
 }
 
 impl Effects {
     /// Own the resources for a single exchange.
-    pub(super) fn new(host: Rc<TokioHost>) -> Self {
+    pub(super) fn new(host: Rc<TokioHost>, head: Option<Duration>) -> Self {
         Self {
             host,
             tasks: JoinSet::new(),
             handles: BTreeMap::new(),
             body: None,
             bearer: None,
+            head,
         }
     }
 
@@ -66,7 +68,7 @@ impl Effects {
                 if let Some(value) = &self.bearer {
                     request.headers.push(("authorization".into(), value.clone()));
                 }
-                self.start(ticket, send(self.host.clone(), ticket, request));
+                self.start(ticket, send(self.host.clone(), ticket, request, self.head));
             }
             Action::Read(ticket, _) => {
                 let body = self
@@ -94,9 +96,17 @@ impl Effects {
                 }
             }
             Action::Close(_) => self.body = None,
-            Action::ParseDate(ticket, _) => self.complete(ticket, Receipt::Date(None)),
+            Action::ParseDate(ticket, value) => self.complete(ticket, Receipt::Date(http_date_ms(&value))),
         }
         Ok(())
+    }
+
+    /// Remove a token echoed by a provider before exposing its diagnostic.
+    pub(super) fn failure(&self, mut failure: CallFailure) -> Error {
+        if let Some(token) = self.bearer.as_deref().and_then(|value| value.strip_prefix("Bearer ")) {
+            failure.message = failure.message.replace(token, "[redacted]");
+        }
+        failure.into()
     }
 
     fn start(&mut self, ticket: Ticket, task: impl Future<Output = Reply> + 'static) {
@@ -134,8 +144,17 @@ async fn read(ticket: Ticket, mut body: TokioBody) -> Reply {
     }
 }
 
-async fn send(host: Rc<TokioHost>, ticket: Ticket, request: HttpRequest) -> Reply {
-    let Ok(HttpResponse { status, headers, body }) = host.fetch(request, &AbortSignal::default()).await else {
+async fn send(host: Rc<TokioHost>, ticket: Ticket, request: HttpRequest, timeout: Option<Duration>) -> Reply {
+    let signal = AbortSignal::default();
+    let pending = host.fetch(request, &signal);
+    let result = match timeout {
+        None => pending.await,
+        Some(limit) => match tokio::time::timeout(limit, pending).await {
+            Ok(response) => response,
+            Err(_) => return Reply::new(ticket, Receipt::HeadTimeout),
+        },
+    };
+    let Ok(HttpResponse { status, headers, body }) = result else {
         return Reply::new(ticket, Receipt::Failed);
     };
     let receipt = Receipt::Head(HttpResponse {

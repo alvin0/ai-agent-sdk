@@ -92,6 +92,7 @@ pub(super) struct Session<'a, H> {
     body: Option<PreparedBody>,
     admitted: bool,
     endpoint: Option<Endpoint>,
+    pub(super) portable: bool,
 }
 
 impl<'a, H: Host> Session<'a, H> {
@@ -114,11 +115,13 @@ impl<'a, H: Host> Session<'a, H> {
             body,
             admitted: false,
             endpoint: None,
+            portable: false,
         }
     }
 
     /// Use the URL and origin of the prepared target when no endpoint callback is needed.
     pub(super) fn target(mut self, target: Option<&super::call::Target>) -> Self {
+        self.portable = target.is_some();
         self.endpoint = target.map(|target| Endpoint {
             url: target.url.clone(),
             origin: target.origin.clone(),

@@ -1,6 +1,8 @@
 //! A prepared HTTP call drives one or more attempts through the same decoder,
 //! byte limits, deadline and error mapping used by the SDK bindings.
+mod date;
 mod exchange;
+pub use date::http_date_ms;
 #[cfg(feature = "wire-responses")]
 mod model;
 #[cfg(feature = "wire-responses")]
@@ -90,6 +92,15 @@ impl ProviderCall {
         let mut call = Self::bound(request, Some(PreparedBody::encoded(encoded)));
         call.target = Some(target);
         call
+    }
+
+    /// Limit the serialized request and captured error body independently.
+    pub fn body_limits(mut self, request_bytes: usize, error_bytes: usize) -> Self {
+        if let Some(request) = Rc::get_mut(&mut self.request) {
+            request.max_request_bytes = request_bytes;
+            request.max_error_body_bytes = error_bytes;
+        }
+        self
     }
 
     /// Set response budgets and a per-attempt deadline in milliseconds.

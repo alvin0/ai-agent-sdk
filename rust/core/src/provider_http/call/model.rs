@@ -2,8 +2,8 @@
 use super::{Credential, Generation, ProviderCall, Target};
 use crate::{
     model::{
-        ContentBlock, GenerateOptions, KnownStreamChunk, OutputFormat, ProtocolRequest, StreamChunk, ToolChoice,
-        ToolDefinition,
+        ContentBlock, FinishReason, GenerateOptions, KnownStreamChunk, OutputFormat, ProtocolRequest, StreamChunk,
+        ToolChoice, ToolDefinition,
     },
     run_engine::agent::{Chunk, Error, Finish, ModelRequest, ModelStream, ToolSchema},
     wire::responses,
@@ -96,7 +96,7 @@ fn convert(item: StreamChunk) -> Option<Result<Chunk, Error>> {
         KnownStreamChunk::TextDelta { index, text, .. } => Ok(Chunk::delta(index, text)),
         KnownStreamChunk::BlockEnd { index, block, .. } => return end(index, block),
         KnownStreamChunk::Usage { usage, .. } => Ok(Chunk::Usage(usage.as_ref().into())),
-        KnownStreamChunk::Finish { reason, .. } => finish(&reason.kind),
+        KnownStreamChunk::Finish { reason, .. } => finish(reason),
         _ => return None,
     })
 }
@@ -118,12 +118,60 @@ fn end(index: u32, block: ContentBlock) -> Option<Result<Chunk, Error>> {
     }
 }
 
-fn finish(kind: &str) -> Result<Chunk, Error> {
-    Ok(Chunk::Finish(match kind {
-        "stop" => Finish::Stop,
-        "tool-calls" => Finish::ToolCalls,
-        "max-tokens" => Finish::MaxTokens,
-        "aborted" => Finish::Aborted,
-        _ => return Err(malformed()),
-    }))
+fn finish(reason: FinishReason) -> Result<Chunk, Error> {
+    match reason.kind.as_str() {
+        "stop" => Ok(Chunk::Finish(Finish::Stop)),
+        "tool-calls" => Ok(Chunk::Finish(Finish::ToolCalls)),
+        "max-tokens" => Ok(Chunk::Finish(Finish::MaxTokens)),
+        "aborted" => Ok(Chunk::Finish(Finish::Aborted)),
+        "content-filter" | "content_filter" => Err(Error::model("CONTENT_FILTER", "Provider filtered the output")),
+        "refusal" => Err(Error::model("REFUSAL", "Provider refused the request")),
+        "pause" | "pause-turn" | "pause_turn" => Err(Error::model("PAUSE_TURN", "Provider paused the turn")),
+        "error" => {
+            let mut fields = reason.fields;
+            let error = fields.remove("failure").filter(|row| row.get("code").is_some());
+            Err(error.map_or_else(
+                || Error::model("MODEL_ERROR", "Provider ended the stream with an error"),
+                |failure| super::CallFailure::from(failure).into(),
+            ))
+        }
+        _ => Err(Error::model("UNKNOWN_FINISH", "Provider sent an unknown finish reason")),
+    }
+}
+
+impl From<super::CallFailure> for Error {
+    fn from(failure: super::CallFailure) -> Self {
+        Self::Model {
+            code: failure.code,
+            message: failure.message,
+            retryable: failure.retryable,
+            retry_after: failure.retry_after,
+            status: failure.status,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, FinishReason, finish, json};
+
+    #[test]
+    fn exceptional_endings_keep_their_meaning() {
+        for (kind, expected) in [
+            ("content-filter", "CONTENT_FILTER"),
+            ("refusal", "REFUSAL"),
+            ("pause_turn", "PAUSE_TURN"),
+            ("error", "MODEL_ERROR"),
+            ("custom", "UNKNOWN_FINISH"),
+        ] {
+            assert!(matches!(finish(FinishReason::new(kind)), Err(Error::Model {code, ..}) if code == expected));
+        }
+        let mut reason = FinishReason::new("error");
+        let failure = json!({"code":"SERVER","message":"offline","retryable":false,"status":500});
+        reason.fields.insert("failure".into(), failure);
+        assert!(
+            matches!(finish(reason), Err(Error::Model {code, message, status:Some(500), retryable:false, ..})
+            if code == "SERVER" && message == "offline")
+        );
+    }
 }

@@ -12,11 +12,21 @@ use crate::{
     },
 };
 use reqwest::{Client, Url, redirect::Policy};
-use std::{future::Future, pin::Pin, rc::Rc, sync::Arc, task::Poll};
+use std::{future::Future, pin::Pin, rc::Rc, sync::Arc, task::Poll, time::Duration};
 use tokio::{runtime::Builder, sync::mpsc, task::LocalSet};
 
+/// Byte, event, chunk and idle limits for one streaming response.
+pub use crate::core::http::SseLimits;
 /// Limits for retrying a provider request before it commits output.
 pub use crate::core::provider_http::call::Retry;
+
+#[derive(Clone, Default)]
+struct Limits {
+    head: Option<Duration>,
+    attempt_ms: Option<u64>,
+    body: Option<(usize, usize)>,
+    stream: SseLimits,
+}
 
 type Resolve = dyn Fn() -> Pin<Box<dyn Future<Output = Result<String, Error>> + Send>> + Send + Sync;
 type Output = mpsc::Sender<Result<StreamChunk, Error>>;
@@ -25,6 +35,7 @@ struct Job {
     request: ModelRequest,
     output: Output,
     retry: Retry,
+    limits: Limits,
 }
 
 struct Provider {
@@ -36,10 +47,20 @@ struct Provider {
 
 /// A streaming OpenAI Responses provider with an asynchronous bearer credential.
 /// Give the complete endpoint URL, including its path. Redirects are disabled.
+/// By default there is no SDK deadline for connection, response headers, or a
+/// whole attempt. The system TCP timeout still applies. The first SSE bytes
+/// after the headers and later progress have a 300 s idle deadline. Requests
+/// and responses are each limited to 32 MiB. Error bodies are read up to 1 MiB.
+/// A stream allows 100,000 chunks, 100,000 events and 1,048,576 chars per event.
+///
+/// The agent stream carries text, completed tool calls, final usage and endings.
+/// It omits reasoning, image and other extension blocks, partial tool arguments,
+/// raw protocol events and intermediate usage updates.
 #[derive(Clone)]
 pub struct ResponsesModel {
     jobs: mpsc::UnboundedSender<Job>,
     retry: Retry,
+    limits: Limits,
 }
 
 impl ResponsesModel {
@@ -77,7 +98,32 @@ impl ResponsesModel {
         Ok(Self {
             jobs,
             retry: Retry::default(),
+            limits: Limits::default(),
         })
+    }
+
+    /// Bound connect, TLS, upload and time to response headers together on each send.
+    pub fn with_head_timeout(mut self, timeout: Duration) -> Self {
+        self.limits.head = Some(timeout);
+        self
+    }
+
+    /// Bound each HTTP attempt through the end of its response, excluding credential and backoff.
+    pub fn with_attempt_timeout(mut self, timeout: Duration) -> Self {
+        self.limits.attempt_ms = Some(u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX));
+        self
+    }
+
+    /// Configure response bytes, idle timeout, chunks, events and event size.
+    pub fn with_stream_limits(mut self, limits: SseLimits) -> Self {
+        self.limits.stream = limits;
+        self
+    }
+
+    /// Limit bytes in the serialized request and the captured body of a failed response.
+    pub fn with_body_limits(mut self, request_bytes: usize, error_bytes: usize) -> Self {
+        self.limits.body = Some((request_bytes, error_bytes));
+        self
     }
 
     /// Apply retry policy to new calls without changing the shared transport.
@@ -109,6 +155,7 @@ impl Model for ResponsesModel {
             request,
             output,
             retry: self.retry.clone(),
+            limits: self.limits.clone(),
         });
         call::model_stream(move |cx| {
             if let Some(job) = pending.take()
@@ -125,13 +172,13 @@ async fn serve(provider: Rc<Provider>, mut jobs: mpsc::UnboundedReceiver<Job>) {
     while let Some(job) = jobs.recv().await {
         let provider = provider.clone();
         tokio::task::spawn_local(async move {
-            let Job { request, output, retry } = job;
-            let cancel = request.cancel.clone();
+            let cancel = job.request.cancel.clone();
+            let output = job.output.clone();
             let result = tokio::select! {
                 biased;
                 _ = output.closed() => return,
                 reason = cancel.cancelled() => Err(Error::Cancelled { reason: reason.into() }),
-                answer = provider.run(request, retry, &output) => answer,
+                answer = provider.run(job) => answer,
             };
             if let Err(error) = result {
                 let _ = output.send(Err(error)).await;
@@ -141,23 +188,28 @@ async fn serve(provider: Rc<Provider>, mut jobs: mpsc::UnboundedReceiver<Job>) {
 }
 
 impl Provider {
-    async fn run(&self, request: ModelRequest, retry: Retry, output: &Output) -> Result<(), Error> {
-        let call = ProviderCall::responses(request, self.url.clone(), self.origin.clone())?.retry(retry);
+    async fn run(&self, job: Job) -> Result<(), Error> {
+        let Job {
+            request,
+            output,
+            retry,
+            limits,
+        } = job;
+        let mut call = ProviderCall::responses(request, self.url.clone(), self.origin.clone())?
+            .retry(retry)
+            .limits(limits.stream, limits.attempt_ms);
+        if let Some((request, error)) = limits.body {
+            call = call.body_limits(request, error);
+        }
         let mut exchange = call.start(self.clock());
-        let mut effects = effects::Effects::new(self.host.clone());
+        let mut effects = effects::Effects::new(self.host.clone(), limits.head);
         loop {
             let packet = exchange.poll().map_err(invalid)?;
             for action in packet.actions {
-                effects.issue(action, self, output).await?;
+                effects.issue(action, self, &output).await?;
             }
             if let Some(result) = packet.result {
-                return result.map_err(|failure| Error::Model {
-                    code: failure.code,
-                    status: failure.status,
-                    message: "Responses request failed".into(),
-                    retry_after: None,
-                    retryable: false,
-                });
+                return result.map_err(|failure| effects.failure(failure));
             }
             let (ticket, receipt) = effects.next().await?;
             exchange.complete(ticket, receipt).map_err(invalid)?;

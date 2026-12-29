@@ -3,7 +3,7 @@
 
 use ai_agent_sdk::{
     Agent, Cancel, Error, Event, Runtime,
-    runtime::responses::{ResponsesModel, Retry},
+    runtime::responses::{ResponsesModel, Retry, SseLimits},
 };
 use serde_json::json;
 use std::{
@@ -171,4 +171,89 @@ async fn stream(runtime: &Runtime) -> Test {
 #[tokio::test]
 async fn shares_one_http_provider_with_retry_authentication_and_cancellation() -> Test {
     tokio::time::timeout(Duration::from_secs(15), scenario()).await?
+}
+
+async fn failing_request(reply: String, stall: bool) -> Result<Error, Box<dyn std::error::Error>> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let endpoint = format!("http://{}/v1/responses", listener.local_addr()?);
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await?;
+        request(&mut socket, "local-token").await?;
+        socket.write_all(reply.as_bytes()).await?;
+        if stall {
+            assert_eq!(socket.read(&mut [0; 1]).await?, 0);
+        }
+        Ok::<_, io::Error>(())
+    });
+    let limits = SseLimits {
+        idle_timeout_ms: 100,
+        ..SseLimits::default()
+    };
+    let model = ResponsesModel::new(&endpoint, || async { Ok("local-token".into()) })?
+        .with_stream_limits(limits)
+        .with_body_limits(4096, 1024)
+        .with_head_timeout(Duration::from_millis(700))
+        .with_attempt_timeout(Duration::from_secs(4));
+    let runtime = Runtime::builder().model_provider("service", model).build()?;
+    let agent = Agent::builder("test").model("service", "gpt-6-luna").build()?;
+    let mut session = runtime.session(&agent).open()?;
+    let error = session.run("test").await.err().ok_or("expected model error")?;
+    server.await??;
+    runtime.close(Duration::ZERO).await;
+    Ok(error)
+}
+
+async fn rate_limited(after: &str) -> Result<Duration, Box<dyn std::error::Error>> {
+    let body = r#"{"error":{"message":"slow down local-token"}}"#;
+    let headers = format!("HTTP/1.1 429 Busy\r\nRetry-After: {after}\r\nContent-Type: application/json\r\n");
+    let reply = format!(
+        "{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let error = failing_request(reply, false).await?;
+    assert!(!format!("{error:?}").contains("local-token"));
+    let Error::Model {
+        message,
+        code,
+        status: Some(429),
+        retryable: true,
+        retry_after: Some(delay),
+    } = error
+    else {
+        return Err(format!("missing provider metadata: {error:?}").into());
+    };
+    assert_eq!(code, "RATE_LIMIT");
+    assert_eq!(message, "slow down [redacted]");
+    Ok(delay)
+}
+
+#[tokio::test]
+async fn preserves_safe_diagnostics_and_both_retry_after_forms() -> Test {
+    assert_eq!(rate_limited("19").await?, Duration::from_secs(19));
+    let delay = rate_limited("Thu, 01 Jan 2099 00:00:00 GMT").await?;
+    assert!(delay > Duration::from_secs(86_400));
+    Ok(())
+}
+
+#[tokio::test]
+async fn stalled_headers_and_stalled_streams_end_with_typed_timeouts() -> Test {
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 80\r\n\r\n";
+    for reply in [head, ""] {
+        let pending = failing_request(reply.into(), true);
+        let error = tokio::time::timeout(Duration::from_secs(8), pending).await??;
+        let Error::Model {
+            code,
+            message,
+            retryable: true,
+            ..
+        } = error
+        else {
+            return Err(format!("unexpected timeout: {error:?}").into());
+        };
+        assert_eq!(code, "TIMEOUT");
+        if !reply.is_empty() {
+            assert!(message.contains("idle"), "{message}");
+        }
+    }
+    Ok(())
 }

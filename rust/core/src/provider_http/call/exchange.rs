@@ -49,6 +49,8 @@ pub enum Receipt {
     Date(Option<i64>),
     /// The consumer is ready for the next batch.
     Consumed,
+    /// The deadline for receiving response headers expired.
+    HeadTimeout,
     /// The host failed to complete the requested operation.
     Failed,
 }
@@ -58,18 +60,27 @@ pub enum Receipt {
 pub struct CallFailure {
     /// Stable model error code.
     pub code: String,
+    /// Provider diagnostic. Hosts must redact any echoed credentials before publication.
+    pub message: String,
+    /// Server delay after parsing either seconds or an HTTP date.
+    pub retry_after: Option<std::time::Duration>,
+    /// Retry classification, independent of a particular application's remaining budget.
+    pub retryable: bool,
     /// HTTP status if the server returned one.
     pub status: Option<u16>,
 }
 
 impl From<Value> for CallFailure {
     fn from(error: Value) -> Self {
+        let text = |key: &str| error.get(key).and_then(Value::as_str);
+        let code = text("code").unwrap_or("TRANSPORT");
+        let retryable = error.get("retryable").and_then(Value::as_bool);
+        let delay = error.get("providerRetryAfterMs").and_then(Value::as_f64);
         Self {
-            code: error
-                .get("code")
-                .and_then(Value::as_str)
-                .unwrap_or("TRANSPORT")
-                .to_owned(),
+            code: code.into(),
+            message: text("message").unwrap_or("Provider request failed").into(),
+            retry_after: delay.and_then(|ms| std::time::Duration::try_from_secs_f64(ms / 1000.0).ok()),
+            retryable: retryable.unwrap_or_else(|| crate::runtime::config::DEFAULT_CODES.contains(&code)),
             status: error
                 .get("status")
                 .and_then(Value::as_u64)
@@ -165,6 +176,9 @@ impl Exchange {
         }
         let pending = self.pending.get(&ticket).ok_or(InvalidReceipt)?;
         match (pending, receipt) {
+            (Pending::Send, Receipt::HeadTimeout) => {
+                self.task.fail(ticket.0, json!({"providerFailure":{"code":"TIMEOUT"}}));
+            }
             (_, Receipt::Failed) => self.task.fail(ticket.0, Value::Null),
             (Pending::Send, Receipt::Head(head)) => {
                 self.task.complete_json(
