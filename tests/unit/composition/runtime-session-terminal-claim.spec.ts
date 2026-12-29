@@ -1,38 +1,49 @@
-import { expect, it, vi } from 'vitest'
-import type { RunReport } from '../../../packages/core/src/agent/accounting/delivery-types.ts'
-import { RunEventBuffer } from '../../../packages/core/src/agent/accounting/event-buffer.ts'
-import type { RunLedger } from '../../../packages/core/src/agent/accounting/ledger.ts'
-import { deferred } from '../../../packages/core/src/agent/define/session/common.ts'
-import { sealRuntimeRun } from '../../../packages/core/src/agent/define/session/run-seal.ts'
-import type { AgentResponse } from '../../../packages/core/src/agent/define/session/types.ts'
-import type { AgentRunEvent } from '../../../packages/core/src/agent/mode/run-agent.ts'
-import type { ToolSourceRunReference } from '../../../packages/core/src/agent/tool/source-types.ts'
-import { createRuntimeLeaseState } from '../../../packages/core/src/internal/rust-runtime/lease-state.ts'
+import { expect, it, vi } from "vitest"
+import { streamDelivery } from "../../../packages/core/src/internal/rust-host/run-engine-stream.ts"
 
-it('retains one canonical observer error and cleanup when sealing is repeated', async () => {
-  const observerError = new Error('terminal observer rejected')
+function terminal() {
+  const controller = new AbortController()
+  const observerError = new Error("terminal observer rejected")
   const finalize = vi.fn(async () => { throw observerError })
-  const buffer = new RunEventBuffer<AgentRunEvent>()
-  const report = deferred<RunReport>()
-  const result = deferred<AgentResponse>()
-  const toolSources = deferred<readonly ToolSourceRunReference[]>()
-  const inputs = {
-    ledger: { finalize } as unknown as RunLedger,
-    buffer, report, result, toolSources,
-    currentToolSources: () => [],
-    terminal: createRuntimeLeaseState(),
-    abort: vi.fn(),
-    release: vi.fn(),
-  }
-  const seen = Promise.allSettled([report.promise, result.promise, buffer.take()])
-  const first = sealRuntimeRun(inputs)
-  expect(sealRuntimeRun(inputs)).toBe(first)
+  const abort = vi.fn()
+  controller.signal.addEventListener("abort", abort)
+  let finish!: () => void
+  const pending = new Promise<never>(resolve => { finish = () => resolve(finalize()) })
+  controller.signal.addEventListener("abort", finish)
+  const events = { take: () => "", close: vi.fn(), free: vi.fn() }
+  const delivery = streamDelivery(events, controller)
+  const handle = delivery.expose("run", "trace", pending)
+  return { handle, events, finish, abort, finalize, observerError }
+}
+
+it("retains one canonical observer error and cleanup when sealing is repeated", async () => {
+  const { handle, events, abort, finalize, observerError } = terminal()
+  const seen = Promise.allSettled([handle.report, handle.result, handle.toolSourceSnapshots])
+  const first = handle.seal()
+  expect(handle.seal()).toBe(first)
   expect(finalize).toHaveBeenCalledTimes(1)
-  expect(inputs.abort).toHaveBeenCalledTimes(1)
+  expect(abort).toHaveBeenCalledTimes(1)
   const rejected = await seen
+  expect(finalize).toHaveBeenCalledTimes(1)
   for (const artifact of rejected) {
-    expect(artifact.status).toBe('rejected')
-    if (artifact.status === 'rejected') expect(artifact.reason).toBe(observerError)
+    expect(artifact.status).toBe("rejected")
+    if (artifact.status === "rejected") expect(artifact.reason).toBe(observerError)
   }
-  expect(inputs.release).toHaveBeenCalledTimes(1)
+  expect(events.free).toHaveBeenCalledTimes(1)
+})
+
+it("passes the observer failure to a pending reader and retains it across later seals", async () => {
+  const { handle, events, finalize, finish, observerError } = terminal()
+  const read = handle[Symbol.asyncIterator]().next()
+  const seen = Promise.allSettled([handle.report, handle.result, read])
+  finish()
+  await handle.eventsSettled
+  expect(handle.seal()).toBe(handle.report)
+  expect(handle.seal()).toBe(handle.report)
+  for (const artifact of await seen) {
+    expect(artifact.status).toBe("rejected")
+    if (artifact.status === "rejected") expect(artifact.reason).toBe(observerError)
+  }
+  expect(finalize).toHaveBeenCalledTimes(1)
+  expect(events.free).toHaveBeenCalledTimes(1)
 })

@@ -247,7 +247,7 @@ pub(super) fn team_managed_close(module: &mut Module) {
 }
 
 pub(super) fn team_managed_collaboration(module: &mut Module) {
-    ts_link!(module, mixed_export [[ManagedTeamCollaboration]] from "./managed-collaboration-host.ts");
+    ts_link!(module, mixed_export [[type ManagedTeamCollaboration]] from "./managed-collaboration-host.ts");
 }
 
 pub(super) fn team_managed_join(module: &mut Module) {
@@ -289,4 +289,3 @@ pub(super) fn team_managed_support(module: &mut Module) {
 pub(super) fn team_managed_worker(module: &mut Module) {
     ts_link!(module, mixed_export [[ManagedWorkerExecution]] from "./managed-worker-host.ts");
 }
-

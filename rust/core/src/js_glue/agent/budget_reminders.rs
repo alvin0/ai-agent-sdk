@@ -1,5 +1,5 @@
 use super::{Js, JsResult};
-use crate::execution::reminders::{ToolReminderBudget, step_reminder_due, token_notice, token_reminder_cursor};
+use crate::execution::reminders::{step_reminder_due, token_notice, token_reminder_cursor};
 
 pub(super) fn turn<J: Js>(js: J, ctx: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let used = js.call(hooks, "turnBudgetTokens", &[js.get(ctx, "modelCallReports")?])?;
@@ -54,50 +54,6 @@ fn append<J: Js>(js: J, ctx: &J::Value, hooks: &J::Value, (producer, text): (&st
         &[js.record(&[("kind", js.string("user")), ("message", message)])?],
     )?;
     Ok(())
-}
-
-pub(super) fn tool<J: Js>(js: J, ctx: &J::Value) -> JsResult<J> {
-    let thresholds = js.get(ctx, "budgetReminders")?;
-    let thresholds = js
-        .elements(&thresholds)?
-        .iter()
-        .map(|value| js.numeric(value).unwrap_or(f64::NAN))
-        .collect::<Vec<_>>();
-    let budget = ToolReminderBudget {
-        limit: number(js, ctx, "maxToolCalls")?,
-        used: number(js, ctx, "toolCalls")?,
-        sent: number(js, ctx, "budgetRemindersSent")?,
-        overdue_sent: number(js, ctx, "overBudgetNoticesSent")?,
-        hard_limit: js.truthy(&js.get(ctx, "budgetIsAWall")?),
-    };
-    let cursor = budget.next_cursor(&thresholds);
-    let maximum = display(js, budget.limit)?;
-    let text = if cursor > 0.0 {
-        js.set(ctx, "budgetRemindersSent", &js.number(cursor))?;
-        let remaining = display(js, budget.limit - budget.used)?;
-        let end = if js.truthy(&js.get(ctx, "budgetIsAWall")?) {
-            " verification. When the budget runs out no further work call will run, so \
-             finish with what you can still verify."
-        } else {
-            " verification. Past the budget you are expected to be wrapping up, not opening new lines of work."
-        };
-        format!(
-            "Tool budget: {remaining} of {maximum} calls remain in this turn. Stop broad exploration, \
-                 make the necessary edits, and reserve calls for{end}"
-        )
-    } else if cursor < 0.0 {
-        js.set(ctx, "overBudgetNoticesSent", &js.number(-cursor))?;
-        let used = display(js, budget.used)?;
-        format!(
-            "Tool budget spent: {used} calls made against a budget of {maximum}. Do not start new substantive work. \
-                 Finish what is in flight, verify what you can, and answer — \
-                 stating plainly what is unverified or unfinished."
-        )
-    } else {
-        return Ok(js.undefined());
-    };
-    js.call(ctx, "appendBudgetNotice", &[js.string(&text)])?;
-    Ok(js.undefined())
 }
 
 fn number<J: Js>(js: J, ctx: &J::Value, key: &str) -> JsResult<J, f64> {

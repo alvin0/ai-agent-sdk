@@ -947,10 +947,6 @@ pub(super) const OUTPUTS: Registry = &[
         session_helpers::idle_state,
     ),
     (
-        "packages/core/src/internal/rust-host/agent-session-accounting.ts",
-        session_helpers::accounting,
-    ),
-    (
         "packages/core/src/internal/rust-host/session-lease.ts",
         session_helpers::lease,
     ),

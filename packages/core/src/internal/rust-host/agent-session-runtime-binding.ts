@@ -48,7 +48,7 @@ import { runtimeBinding } from './session-runtime-state.ts'
 import { streamOwnedRuntimeSession, compactOwnedRuntimeSession } from './run-engine-session.ts'
 const invoke: Binding = runtimeBinding
 export function attachRuntimeSession(session: AgentSession, stream: RuntimeStream, streamPending: RuntimePendingStream, bindings: {
-  compact: RuntimeCompact;
+  compact?: RuntimeCompact;
   onConfigure: () => void;
 }): void {
   invoke('attach', session, [stream, streamPending, bindings])
@@ -58,7 +58,8 @@ export function streamPendingRuntimeSession(session: AgentSession, invocation: A
     ?? invoke('pending', session, [invocation])
 }
 export function compactRuntimeSession(session: AgentSession, invocation: AgentInvocationOptions): Promise<RuntimeCompactionOutcome> {
-  return compactOwnedRuntimeSession(session, invocation, runtimeSessionConfiguration(session)) ?? invoke('compact', session, [invocation])
+  return compactOwnedRuntimeSession(session, invocation, runtimeSessionConfiguration(session))
+    ?? invoke('compact', session, [invocation])
 }
 export function runtimeSessionConfiguration(session: AgentSession): RuntimeSessionConfiguration | undefined {
   return invoke('configuration', session)

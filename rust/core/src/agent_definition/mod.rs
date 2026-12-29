@@ -49,7 +49,6 @@ pub fn policy(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<V
         }
         "sessionAppendInput"
         | "sessionBeginLifecycle"
-        | "sessionSealRun"
         | "sessionInputMessage"
         | "sessionInject"
         | "sessionInputBoundary"

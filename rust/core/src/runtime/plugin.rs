@@ -18,20 +18,3 @@ pub(super) fn uninstall(host: &mut PolicyEffect<'_>) -> PolicyResult {
     host("notify", Value::Null)?;
     host("cleanup", Value::Null)
 }
-
-pub(super) fn staged_conflict(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
-    let occupied = input
-        .as_array()
-        .into_iter()
-        .flatten()
-        .collect::<std::collections::HashSet<_>>();
-    loop {
-        let route = host("next", Value::Null)?;
-        if route.is_null() {
-            return Ok(Value::Bool(false));
-        }
-        if occupied.contains(&route) {
-            return Ok(Value::Bool(true));
-        }
-    }
-}

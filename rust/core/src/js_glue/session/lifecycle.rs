@@ -1,16 +1,8 @@
-mod compact;
-
 use super::{Session, freeze, policy};
 use crate::js_glue::{Js, JsResult, promise::promise};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-pub(super) const METHODS: &[&str] = &[
-    "compact",
-    "compactForRuntime",
-    "prepareSkills",
-    "clearPendingSkills",
-    "releaseRun",
-];
+pub(super) const METHODS: &[&str] = &["prepareSkills", "clearPendingSkills", "releaseRun"];
 
 impl<J: Js> Session<J> {
     pub(super) fn lifecycle_method(&self, name: &'static str, args: &J::Value) -> JsResult<J> {
@@ -33,41 +25,9 @@ impl<J: Js> Session<J> {
     fn lifecycle_task(&self, name: &str, args: &J::Value) -> JsResult<J> {
         let js = self.js;
         match name {
-            "compact" | "compactForRuntime" => {
-                let runtime = name == "compactForRuntime";
-                let invocation = js.get_static(args, "0")?;
-                let invocation = if runtime {
-                    invocation
-                } else {
-                    self.default_options(invocation)?
-                };
-                self.compact(invocation, runtime)
-            }
             "prepareSkills" => self.prepare_skills(js.get_static(args, "0")?, js.get_static(args, "1")?),
             _ => Err(js.error("Error", "Unknown async session operation")),
         }
-    }
-
-    fn admit(&self, operation: &str) -> JsResult<J, ()> {
-        let js = self.js;
-        let active = js.truthy(&self.get("active")?);
-        policy(
-            js,
-            "sessionAdmit",
-            &json!({"name": operation, "active": active}),
-            |_, _| Ok(Value::Null),
-        )
-    }
-
-    fn signal(&self, invocation: Option<&J::Value>) -> JsResult<J> {
-        let js = self.js;
-        if let Some(invocation) = invocation {
-            let signal = js.get_static(invocation, "signal")?;
-            if !js.nullish(&signal) {
-                return Ok(signal);
-            }
-        }
-        js.get_static(&js.new_instance("AbortController", &[])?, "signal")
     }
 
     fn release_if_open(&self, field: &str, method: &str) -> JsResult<J, ()> {
@@ -118,19 +78,6 @@ impl<J: Js> Session<J> {
         Ok(())
     }
 
-    fn task(&self, name: &str, input: J::Value, callbacks: J::Value) -> JsResult<J> {
-        let js = self.js;
-        self.hook(
-            "agentDefinitionTask",
-            &[
-                js.string(name),
-                input,
-                callbacks,
-                js.record_static(&[("opaqueErrors", js.boolean(true))])?,
-            ],
-        )
-    }
-
     fn prepare_skills(&self, signal: J::Value, accounting: J::Value) -> JsResult<J> {
         let js = self.js;
         let control = js.record_static(&[
@@ -165,21 +112,6 @@ impl<J: Js> Session<J> {
             "compactionTools" => self.compaction_tools(),
             _ => Err(js.error("Error", "Unknown JavaScript session method")),
         }
-    }
-
-    fn ledger(&self) -> JsResult<J> {
-        let js = self.js;
-        let runtime = self.runtime()?;
-        let config = js.record_static(&[
-            ("definition", self.get("definition")?),
-            ("options", self.get("options")?),
-            ("runtimeLimits", self.get("runtimeLimits")?),
-            ("conversationId", self.get("currentConversationId")?),
-        ])?;
-        if !js.is_undefined(&runtime) {
-            js.extend(&config, &[("runtime", runtime.clone())])?;
-        }
-        self.hook("createSessionLedger", &[config])
     }
 
     fn compaction_tools(&self) -> JsResult<J> {

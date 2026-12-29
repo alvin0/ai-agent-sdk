@@ -4,9 +4,9 @@ use super::{
     context_optimizer, core_leaf, definition_host, event_buffer, failover, history_host, history_journal,
     history_metadata, history_validation, hook_adapters, host_effects, identity, image_host, internal, ledger,
     ledger_support, ledger_usage, memory_host, memory_render, model_metadata, model_registry, registry_plugin,
-    registry_prepared, registry_routes, runtime_selection, session, session_seal, skill_catalog,
-    skill_catalog_discovery, skill_catalog_entries, skill_definition, skill_provider_definition,
-    skill_provider_snapshot, skill_revision, skill_tools, surface_compaction, terminal, tool_pairing,
+    registry_prepared, registry_routes, runtime_selection, session, skill_catalog, skill_catalog_discovery,
+    skill_catalog_entries, skill_definition, skill_provider_definition, skill_provider_snapshot, skill_revision,
+    skill_tools, surface_compaction, terminal, tool_pairing,
 };
 
 pub fn core_glue<J: Js>(js: J, method: &str, args: J::Value) -> JsResult<J> {
@@ -45,7 +45,6 @@ fn general<J: Js>(js: J, method: &str, args: J::Value) -> JsResult<J> {
         "memoryRecords" => memory_host::dispatch,
         "hostEffectsFactory" => return host_effects::factory(js),
         "historyImagesFactory" | "imageRetention" => return image_host::glue(js, method, &args),
-        "sessionSealRun" => return session_seal::seal(js, &js.get_static(&args, "0")?, &js.get_static(&args, "1")?),
         "agentSessionFactory" => return session::factory(js, js.get_static(&args, "0")?),
         "memoryRender" => memory_render::render,
         "contextEstimator" => context_estimator::dispatch,

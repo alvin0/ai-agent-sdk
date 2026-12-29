@@ -1,4 +1,4 @@
-//! Agent session support facades: idle waiters, the run ledger and the
+//! Agent session support facades: idle waiters and the
 //! session lease. Each forwards to the Rust `agentHelpers` glue's `session` family.
 
 use super::super::{
@@ -6,7 +6,7 @@ use super::super::{
     Module, link,
 };
 use super::a2a::{Params, Slot, Surface, declared_class, surfaces};
-use super::codex_surface::{hook_factory, verbatim};
+use super::codex_surface::hook_factory;
 
 const ACTION_PARAMS: &[Slot] = &[Slot::Action, Slot::Params];
 const ACTION_THIS_PARAMS: &[Slot] = &[Slot::Action, Slot::Raw("this"), Slot::Params];
@@ -53,49 +53,6 @@ pub(super) fn idle_state(module: &mut Module) {
             ),
             member("release", &[], "void", "session.idle.release"),
         ],
-    );
-}
-
-pub(super) fn accounting(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Type("AgentDefinition")],
-        "../../agent/define/definition.ts",
-    );
-    link(
-        module,
-        false,
-        &[Type("AgentRuntimeLimits"), Type("AgentSessionOptions")],
-        "../../agent/define/session-contract.ts",
-    );
-    link(
-        module,
-        false,
-        &[Type("RuntimeSessionConfiguration")],
-        "./agent-session-runtime-binding.ts",
-    );
-    link(module, false, &[Value("RunLedger")], "../../agent/accounting/ledger.ts");
-    glue(module);
-    hook_factory(module, &["RunLedger"]);
-    verbatim(
-        module,
-        "export interface SessionLedgerInput {
-  readonly definition: AgentDefinition
-  readonly options: AgentSessionOptions
-  readonly runtimeLimits: Readonly<AgentRuntimeLimits>
-  readonly conversationId: string
-  readonly runtime?: RuntimeSessionConfiguration
-}",
-    );
-    surfaces(
-        module,
-        vec![helper(
-            "createSessionLedger",
-            &[("input", "SessionLedgerInput")],
-            "RunLedger",
-            "session.ledger",
-        )],
     );
 }
 

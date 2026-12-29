@@ -60,7 +60,6 @@
         mod entry_loop_1;
         mod entry_loop_3;
         mod entry_loop_4;
-        mod entry_loop_5;
         mod entry_loop_7;
         mod entry_loop_8;
         mod entry_loop_9;
@@ -90,7 +89,6 @@
             "define/session/config.ts" => entry_define::define_session_config,
             "define/session/input-state.ts" => entry_define::define_session_input_state,
             "define/session/model-config.ts" => entry_define::define_session_model_config,
-            "define/session/run-seal.ts" => entry_define::define_session_run_seal,
             "define/session/runtime-binding.ts" => entry_define::define_session_runtime_binding,
             "define/session/runtime-memory.ts" => entry_define::define_session_runtime_memory,
             "define/session/skills.ts" => entry_define::define_session_skills,
@@ -122,7 +120,6 @@
             "loop/turn/model-round-result.ts" => entry_loop_4::loop_turn_model_round_result,
             "loop/turn/repeat-recovery.ts" => entry_loop_4::loop_turn_repeat_recovery,
             "loop/turn/terminal-answer.ts" => entry_loop_9::loop_turn_terminal_answer,
-            "loop/turn/tool-budget-reminders.ts" => entry_loop_5::loop_turn_tool_budget_reminders,
             "loop/turn/tool-progress.ts" => entry_loop_8::loop_turn_tool_progress,
             "memory/compaction-prefix.ts" => entry_memory::memory_compaction_prefix,
             "memory/context-optimizer.ts" => entry_memory::memory_context_optimizer,

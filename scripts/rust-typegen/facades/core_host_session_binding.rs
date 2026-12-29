@@ -31,7 +31,7 @@ pub(super) fn rust_host_agent_session_runtime_binding(module: &mut Module) {
                 Parameter::required(
                     "bindings",
                     Type::Object(vec![
-                        member("compact", named("RuntimeCompact"), false, MemberFormat::Mutable, &[]),
+                        member("compact", named("RuntimeCompact"), true, MemberFormat::Mutable, &[]),
                         member(
                             "onConfigure",
                             Type::Callback(vec![], Box::new(named("void"))),
@@ -64,7 +64,8 @@ pub(super) fn rust_host_agent_session_runtime_binding(module: &mut Module) {
     module.line("    ?? invoke('pending', session, [invocation])");
     module.line("}");
     module.line("export function compactRuntimeSession(session: AgentSession, invocation: AgentInvocationOptions): Promise<RuntimeCompactionOutcome> {");
-    module.line("  return compactOwnedRuntimeSession(session, invocation, runtimeSessionConfiguration(session)) ?? invoke('compact', session, [invocation])");
+    module.line("  return compactOwnedRuntimeSession(session, invocation, runtimeSessionConfiguration(session))");
+    module.line("    ?? invoke('compact', session, [invocation])");
     module.line("}");
     forward(
         module,
@@ -117,104 +118,4 @@ pub(super) fn rust_host_agent_session_runtime_binding(module: &mut Module) {
         Invoke::Local("invoke"),
         &[Packet::Operation("release"), Packet::Argument("session")],
     );
-}
-
-pub(super) fn rust_host_agent_session_runtime_compaction(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Binding::Type("RunAccountingPort")],
-        "../../agent/accounting/contracts.ts",
-    );
-    link(
-        module,
-        false,
-        &[Binding::Type("LegacyRunReport")],
-        "../../agent/accounting/report.ts",
-    );
-    link(
-        module,
-        false,
-        &[Binding::Type("CompactionResult"), Binding::Type("ContextCompactor")],
-        "../../agent/memory/compaction.ts",
-    );
-    link(
-        module,
-        false,
-        &[Binding::Type("AgentInvocationOptions")],
-        "../../agent/define/session-contract.ts",
-    );
-    module.item::<Decl<5>>();
-    module.item::<Decl<6>>();
-    link(
-        module,
-        true,
-        &[Binding::Value("runRuntimeCompaction")],
-        "./agent-session-compaction.ts",
-    );
-}
-
-impl Schema<5> for () {
-    fn declaration() -> Item {
-        Item::Interface {
-            exported: true,
-            name: "RuntimeCompactionInput",
-            docs: &[],
-            generic: vec![],
-            bases: vec![],
-            members: vec![
-                member(
-                    "compactor",
-                    named("ContextCompactor"),
-                    true,
-                    MemberFormat::Readonly,
-                    &[],
-                ),
-                member(
-                    "invocation",
-                    named("AgentInvocationOptions"),
-                    false,
-                    MemberFormat::Readonly,
-                    &[],
-                ),
-                member(
-                    "accounting",
-                    named("RunAccountingPort"),
-                    false,
-                    MemberFormat::Readonly,
-                    &[],
-                ),
-                member(
-                    "prepare",
-                    Type::Callback(vec![], Box::new(Type::Apply("Promise", vec![named("void")]))),
-                    false,
-                    MemberFormat::Readonly,
-                    &[],
-                ),
-            ],
-        }
-    }
-}
-
-impl Schema<6> for () {
-    fn declaration() -> Item {
-        Item::Interface {
-            exported: true,
-            name: "RuntimeCompactionOutcome",
-            docs: &[],
-            generic: vec![],
-            bases: vec![],
-            members: vec![
-                member(
-                    "result",
-                    Type::Union(vec![named("CompactionResult"), Type::Literal("null".to_owned())]),
-                    false,
-                    MemberFormat::Readonly,
-                    &[],
-                ),
-                member("report", named("LegacyRunReport"), false, MemberFormat::Readonly, &[]),
-                member("failure", named("unknown"), true, MemberFormat::Readonly, &[]),
-            ],
-        }
-    }
 }

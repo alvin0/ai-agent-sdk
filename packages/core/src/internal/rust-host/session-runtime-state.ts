@@ -37,13 +37,14 @@ function invoke(session: AgentSession, operation: string, args: unknown): unknow
     return onConfigure()
   }
   const callback = methods[operation as "stream" | "pending" | "compact"]
+  if (!callback) return agentPolicy("sessionRuntimeBinding", { available: false })
   return Reflect.apply(callback, undefined, args as unknown[])
 }
 
 export function runtimeBinding<T>(operation: string, session: AgentSession, args?: unknown): T {
   if (operation === "attach") {
     const [stream, pending, { compact, onConfigure }] = args as [Attachment[1], Attachment[2], Attachment[3]]
-    executions.set(session, { stream, pending, compact, onConfigure })
+    executions.set(session, { stream, pending, onConfigure, ...compact !== undefined && { compact } })
     return undefined as T
   }
   if (operation === "configuration") return configurations.get(session) as T

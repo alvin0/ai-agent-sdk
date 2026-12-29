@@ -1,24 +1,10 @@
-use super::super::{Hook, Module, Parameter, Signature, Type, applied, emit_hooks, named};
-use super::receiver_shape::{
-    HookSource, PacketParameter, ReceiverClass, ReceiverDispatch, ReceiverField, ReceiverMethod,
-};
+use super::super::{Module, Parameter, Signature, Type, applied, named};
+use super::receiver_shape::ReceiverMethod;
 use crate::render::{Argument, Declaration, Item, Member, MemberFormat};
 
 pub(super) fn emit(module: &mut Module) {
-    ts_link!(module, mixed [[agentGlue]] from "../mode/glue.ts");
-    ts_link!(module, mixed [[agentPolicy]] from "../../internal/rust-host/agent-policy.ts");
-    ts_link!(module, mixed [[callRustHost]] from "../../internal/rust-host/callback.ts");
-    ts_link!(module, mixed [[AgentSdkError]] from "../../errors/index.ts");
-    ts_link!(module, mixed [[applyManagedState]] from "./team-internal.ts");
-    ts_link!(module, mixed [[managedTask]] from "./managed-task-host.ts");
-    ts_link!(module, mixed [[sessionLifecycle]] from "../hooks/session.ts");
-    ts_link!(module, mixed [[markControl]] from "../tool/generated-control.ts");
-    ts_link!(module, mixed [[recordTeamTimeline]] from "./team-observation-internal.ts");
-    ts_link!(module, mixed [[defineTool], [type ToolDefinition]] from "../tool/definition.ts");
-    ts_link!(module, mixed [[CollaborationTaskBoard]] from "./collaboration-board.ts");
-    ts_link!(module, mixed [[collaborationBoardTools]] from "./collaboration-tools.ts");
-    ts_link!(module, mixed [[CollaborationNotifications]] from "./collaboration-notifications.ts");
-    ts_link!(module, mixed [[messageToolSchema], [parseMessageTool], [positiveInteger]] from "./common.ts");
+    ts_link!(module, type_only [[ToolDefinition]] from "../tool/definition.ts");
+    ts_link!(module, type_only [[CollaborationTaskBoard]] from "./collaboration-board.ts");
     ts_link!(module, type_only [[AgentResponse]] from "../define/session.ts");
     ts_link!(module, type_only [
         [TeamMemberAttachmentOptions], [TeamPort], [TeamSessionPort], [TeamToolAccess]
@@ -175,51 +161,14 @@ pub(super) fn emit(module: &mut Module) {
         }
     }
     module.item::<CollaborationHost>();
-    emit_hooks(
+    // The public team still names this class. The resident engine supplies the live object.
+    module.line("export declare class ManagedTeamCollaboration implements TeamPort {");
+    module.line("  readonly board: CollaborationTaskBoard");
+    module.line("  constructor(options: ManagedTeamCollaborationOptions, host: CollaborationHost)");
+    module.line("  private invoke<T>(operation: string, ...args: readonly unknown[]): T");
+    declarations(
         module,
-        "hooks",
         &[
-            Hook::Value("agentPolicy"),
-            Hook::Value("callRustHost"),
-            Hook::Value("AgentSdkError"),
-            Hook::Value("applyManagedState"),
-            Hook::Value("managedTask"),
-            Hook::Value("sessionLifecycle"),
-            Hook::Value("markControl"),
-            Hook::Value("recordTeamTimeline"),
-            Hook::Value("defineTool"),
-            Hook::Value("CollaborationTaskBoard"),
-            Hook::Value("collaborationBoardTools"),
-            Hook::Value("CollaborationNotifications"),
-            Hook::Value("messageToolSchema"),
-            Hook::Value("parseMessageTool"),
-            Hook::Value("positiveInteger"),
-        ],
-    );
-    ReceiverClass {
-        name: "ManagedTeamCollaboration",
-        comments: &[],
-        implements: Some("TeamPort"),
-        fields: vec![ReceiverField {
-            name: "board",
-            ty: named("CollaborationTaskBoard"),
-            private: false,
-            readonly: true,
-            optional: false,
-        }],
-        constructor: vec![
-            Parameter::required("options", named("ManagedTeamCollaborationOptions")),
-            Parameter::required("host", named("CollaborationHost")),
-        ],
-        initializer: "init",
-        dispatch: ReceiverDispatch::Packet {
-            entry: "agentGlue",
-            family: "managedCollaboration",
-            hooks: HookSource::Table("hooks"),
-            operation_param: "operation",
-            parameter: PacketParameter::Rest { readonly: true },
-        },
-        methods: vec![
             ReceiverMethod::same_name(
                 "observeInvocation",
                 Signature::new(
@@ -359,6 +308,13 @@ pub(super) fn emit(module: &mut Module) {
                 ),
             ),
         ],
+    );
+    module.line("}");
+}
+
+fn declarations(module: &mut Module, methods: &[ReceiverMethod]) {
+    for method in methods {
+        let signature = method.signature.render(module);
+        module.line(&format!("  {}{signature}", method.name));
     }
-    .emit(module);
 }

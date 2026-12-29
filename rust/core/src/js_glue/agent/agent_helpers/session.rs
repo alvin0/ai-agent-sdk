@@ -1,7 +1,7 @@
-//! Session support helpers: idle waiters, the session run ledger, and
+//! Session support helpers: idle waiters and
 //! the open/settled lease kept when no persistent runtime state exists.
 
-use super::super::super::{Js, JsResult, Type, callback::callback_with, promise::Deferred};
+use super::super::super::{Js, JsResult, callback::callback_with, promise::Deferred};
 use super::{hook, policy};
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
@@ -23,7 +23,6 @@ pub(super) fn dispatch<J: Js>(js: J, action: &str, args: &J::Value, hooks: &J::V
             }
             Ok(js.undefined())
         }
-        "ledger" => ledger(js, hooks, &at("1")?),
         "lease" => lease(js, hooks),
         _ => Err(js.error("TypeError", "Unknown session helper command")),
     }
@@ -84,40 +83,6 @@ fn settle<J: Js>(js: J, state: &J::Value, aborted: bool) -> JsResult<J> {
         js.unlisten(&signal, &js.get(state, "abort")?)?;
     }
     js.invoke(&js.get(state, "resolve")?, &js.undefined(), &[])
-}
-
-/// The run ledger one session owns; optional fields appear only when supplied.
-fn ledger<J: Js>(js: J, hooks: &J::Value, input: &J::Value) -> JsResult<J> {
-    let definition = js.get(input, "definition")?;
-    let options = js.get(input, "options")?;
-    let conversation = js.get(input, "conversationId")?;
-    let runtime = js.get(input, "runtime")?;
-    let ledger = js.object()?;
-    let optional = |key: &str, value: J::Value| -> JsResult<J, ()> {
-        if js.is_undefined(&value) {
-            Ok(())
-        } else {
-            js.set(&ledger, key, &value)
-        }
-    };
-    optional("observation", js.get(&options, "observation")?)?;
-    optional("resource", js.get(&options, "observationResource")?)?;
-    js.set(&ledger, "conversationId", &conversation)?;
-    js.set(&ledger, "sessionId", &conversation)?;
-    js.set(&ledger, "agentId", &js.get(&definition, "id")?)?;
-    optional("providerOptions", js.get(&definition, "providerOptions")?)?;
-    js.set(&ledger, "mode", &js.get(&definition, "mode")?)?;
-    js.set(&ledger, "maxTurns", &js.get(&definition, "maxTurns")?)?;
-    optional("usagePolicy", js.get(&options, "usagePolicy")?)?;
-    let budget = js.get(&js.get(input, "runtimeLimits")?, "maxTotalTokens")?;
-    js.set(
-        &ledger,
-        "cumulativeTokenBudget",
-        &js.boolean(js.type_of(&budget) == Type::Number),
-    )?;
-    optional("logger", js.opt_get(&runtime, "logger")?)?;
-    optional("limits", js.get(&options, "ledgerLimits")?)?;
-    js.construct(&js.get(hooks, "RunLedger")?, &[ledger])
 }
 
 /// The persistent runtime's lease state, or an equivalent one kept through Rust policy calls.

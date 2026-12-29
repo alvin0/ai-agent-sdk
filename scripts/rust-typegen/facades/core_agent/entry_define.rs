@@ -84,15 +84,6 @@ pub(super) fn define_session_model_config(module: &mut Module) {
     ] from "../../../internal/rust-host/agent-session-options.ts");
 }
 
-pub(super) fn define_session_run_seal(module: &mut Module) {
-    link(
-        module,
-        true,
-        &[],
-        "../../../internal/rust-host/agent-session-run-seal.ts",
-    );
-}
-
 pub(super) fn define_session_runtime_binding(module: &mut Module) {
     link(
         module,

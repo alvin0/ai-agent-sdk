@@ -108,10 +108,6 @@ pub(super) const OUTPUTS: Registry = &[
         rust_host_agent_hook_run,
     ),
     (
-        "packages/core/src/internal/rust-host/agent-session-compaction.ts",
-        rust_host_agent_session_compaction,
-    ),
-    (
         "packages/core/src/internal/rust-host/decision.ts",
         lazy_bridge::decision,
     ),
@@ -189,16 +185,8 @@ pub(super) const OUTPUTS: Registry = &[
         rust_host_agent_session_options,
     ),
     (
-        "packages/core/src/internal/rust-host/agent-session-run-seal.ts",
-        rust_host_agent_session_run_seal,
-    ),
-    (
         "packages/core/src/internal/rust-host/agent-session-runtime-binding.ts",
         rust_host_agent_session_runtime_binding,
-    ),
-    (
-        "packages/core/src/internal/rust-host/agent-session-runtime-compaction.ts",
-        rust_host_agent_session_runtime_compaction,
     ),
     (
         "packages/core/src/internal/rust-host/agent-session-skills.ts",

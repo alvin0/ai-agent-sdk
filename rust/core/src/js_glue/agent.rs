@@ -9,7 +9,6 @@ mod loop_schedule;
 mod loop_tools;
 mod managed_batch_host;
 mod managed_close;
-mod managed_collaboration;
 mod managed_controls;
 mod managed_join;
 mod managed_lazy;
@@ -125,7 +124,6 @@ fn team_bridge<J: Js>(js: J, method: &str, args: J::Value, hooks: J::Value) -> J
     match method {
         "managedBatchHost" => managed_batch_host::run(js, args, hooks),
         "managedWorker" => managed_worker::dispatch(js, args, hooks),
-        "managedCollaboration" => managed_collaboration::dispatch(js, args, hooks),
         "managedClose" => managed_close::run(js, args, hooks),
         "managedControls" => managed_controls::dispatch(js, args, hooks),
         "managedLead" => managed_lead::hooks(js, args),
@@ -165,7 +163,6 @@ fn turn_bridge<J: Js>(js: J, method: &str, args: J::Value, hooks: J::Value) -> J
         "repeatRecovery" => repeat_recovery::create(js, js.get(&args, "0")?, hooks),
         "openFinalizeWindow" => finalize_window::open(js, &js.get(&args, "0")?, &hooks),
         "turnBudgetReminder" => budget_reminders::turn(js, &js.get(&args, "0")?, &hooks),
-        "toolBudgetReminder" => budget_reminders::tool(js, &js.get(&args, "0")?),
         "terminalAnswer" => terminal_answer::dispatch(js, &args, hooks),
         "turnConfig" => turn_config::dispatch(js, &args, &hooks),
         "turnState" => turn_state::create(js, &args, hooks),

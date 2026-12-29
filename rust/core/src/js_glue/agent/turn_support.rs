@@ -1,7 +1,6 @@
-//! Turn-loop helpers: history notes, tool progress and answer restoration.
+//! Turn-loop helpers: history notes and answer restoration.
 
 mod notes;
-mod progress;
 mod rounds;
 
 use super::{Js, JsResult};
@@ -16,7 +15,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: J::Value) -> JsResu
         "noticeAppender" => notes::notice_appender(js, a, hooks),
         "contextSections" => notes::context_sections(js, a, b, hooks),
         "preserve" => rounds::preserve(js, a, hooks),
-        "toolProgress" => progress::record(js, [a, b, c, d], hooks),
         _ => Err(js.error("TypeError", "Unknown turn support operation")),
     }
 }

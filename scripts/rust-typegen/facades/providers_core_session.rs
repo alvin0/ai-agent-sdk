@@ -15,12 +15,6 @@ pub(super) fn agent_session(module: &mut Module) {
         &[Value("requireRustRuntime")],
         "../rust-runtime/index.ts",
     );
-    link(
-        module,
-        false,
-        &[Value("agentDefinitionTask")],
-        "./agent-definition-task.ts",
-    );
     link(module, false, &[Type("AgentSession")], "../../agent/define/session.ts");
     link(
         module,
@@ -54,6 +48,11 @@ pub(super) fn agent_session(module: &mut Module) {
         "./agent-session-system-instructions.ts",
     );
     link(module, false, &[Value("History")], "../../agent/history/history.ts");
+    session_resources(module);
+    session_receiver(module);
+}
+
+fn session_resources(module: &mut Module) {
     link(
         module,
         false,
@@ -112,26 +111,30 @@ pub(super) fn agent_session(module: &mut Module) {
     link(
         module,
         false,
-        &[Value("createSessionLedger")],
-        "./agent-session-accounting.ts",
-    );
-    link(
-        module,
-        false,
-        &[Value("runRuntimeCompaction")],
-        "./agent-session-runtime-compaction.ts",
-    );
-    link(
-        module,
-        false,
         &[Value("sessionCallConfig")],
         "../../agent/define/session/model-config.ts",
     );
-    verbatim(module, "export type AgentSessionHost = Pick<AgentSession, 'memory' | 'skills' | 'isRunning' | 'snapshot' | 'reset' | 'close' | 'compact' | 'inject' | 'observeRoundBoundary' | 'hasUnansweredInput' | 'lastOutcome' | 'whenIdle' | 'stream' | 'streamPending' | 'runDefinition' | 'effectiveCatalog' | 'combinedHooks' | 'systemInstructions'> & {
-  compactor: ContextCompactor | undefined
-  initialize(definition: AgentSession['definition'], options: AgentSessionOptions): void; restore(options: AgentResumeSessionOptions): void
 }
-type Factory = { prototype: AgentSessionHost; resume(args: [(options: AgentSessionOptions) => AgentSession, AgentSession['definition'], AgentResumeSessionOptions, (session: AgentSession) => void]): AgentSession }");
+
+fn session_receiver(module: &mut Module) {
+    verbatim(
+        module,
+        "export type AgentSessionHost = Pick<AgentSession,
+  'memory' | 'skills' | 'isRunning' | 'snapshot' | 'reset' | 'close' | 'inject'
+  | 'observeRoundBoundary' | 'hasUnansweredInput' | 'lastOutcome' | 'whenIdle' | 'stream' | 'streamPending'
+  | 'runDefinition' | 'effectiveCatalog' | 'combinedHooks' | 'systemInstructions'> & {
+  compactor: ContextCompactor | undefined
+  initialize(definition: AgentSession['definition'], options: AgentSessionOptions): void
+  restore(options: AgentResumeSessionOptions): void
+}
+type Factory = {
+  prototype: AgentSessionHost
+  resume(args: [
+    (options: AgentSessionOptions) => AgentSession, AgentSession['definition'],
+    AgentResumeSessionOptions, (session: AgentSession) => void,
+  ]): AgentSession
+}",
+    );
     link(
         module,
         false,
@@ -145,39 +148,47 @@ type Factory = { prototype: AgentSessionHost; resume(args: [(options: AgentSessi
         "./bind-handle-methods.ts",
     );
     session_projections(module);
-    hooks(
+    session_hooks(module);
+    verbatim(
         module,
-        &[
-            "sessionPrototype",
-            "installHandleMethods",
-            "agentDefinitionTask",
-            "modelToolCatalog",
-            "agentPolicy",
-            "sessionSystemInstructions",
-            "History",
-            "bindModelRequestBoundary",
-            "bindQueuedInput",
-            "bindCompactionAccounting",
-            "AgentMemory",
-            "compactionModeCatalog",
-            "runDefinition",
-            "combinedSessionHooks",
-            "sessionSkillLookup",
-            "validateSessionSnapshot",
-            "captureResumedSkillActivations",
-            "prepareSkills",
-            "runtimeSessionConfiguration",
-            "bindSkillProviderLogger",
-            "createSessionLedger",
-            "runRuntimeCompaction",
-            "sessionCallConfig",
-        ],
-    );
-    verbatim(module, "let factory: Factory | undefined
+        "let factory: Factory | undefined
 const sessionFactory = () => factory ??= requireRustRuntime().coreJsGlue('agentSessionFactory', [hooks]) as Factory
 type Open = (input: AgentInput | undefined, invocation: AgentInvocationOptions, instructions?: string) => AgentRunHandle
-export const AgentSessionHost = function (owner: AgentSession, open: Open) { return createSessionReceiver(sessionFactory().prototype, owner, open) } as unknown as new (owner: AgentSession, open: Open) => AgentSessionHost
-export const resumeAgentSession = (...args: Parameters<Factory['resume']>[0]) => sessionFactory().resume(args)");
+export const AgentSessionHost = function (owner: AgentSession, open: Open) {
+  return createSessionReceiver(sessionFactory().prototype, owner, open)
+} as unknown as new (owner: AgentSession, open: Open) => AgentSessionHost
+export const resumeAgentSession = (...args: Parameters<Factory['resume']>[0]) => sessionFactory().resume(args)",
+    );
+}
+
+fn session_hooks(module: &mut Module) {
+    let names = [
+        "sessionPrototype",
+        "installHandleMethods",
+        "modelToolCatalog",
+        "agentPolicy",
+        "sessionSystemInstructions",
+        "History",
+        "bindModelRequestBoundary",
+        "bindQueuedInput",
+        "bindCompactionAccounting",
+        "AgentMemory",
+        "compactionModeCatalog",
+        "runDefinition",
+        "combinedSessionHooks",
+        "sessionSkillLookup",
+        "validateSessionSnapshot",
+        "captureResumedSkillActivations",
+        "prepareSkills",
+        "runtimeSessionConfiguration",
+        "bindSkillProviderLogger",
+        "sessionCallConfig",
+    ];
+    module.line("const hooks = {");
+    for group in names.chunks(3) {
+        module.line(&format!("  {},", group.join(", ")));
+    }
+    module.line("}");
 }
 
 // A live projection, never a cached copy of an owner field. Reads through

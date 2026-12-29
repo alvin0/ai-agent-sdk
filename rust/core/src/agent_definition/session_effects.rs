@@ -22,7 +22,6 @@ pub fn policy(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<V
             "append"
         }
         "sessionAppendInput" => return append_input(input, host),
-        "sessionSealRun" => return seal_run(host),
         "sessionBeginLifecycle" => return session_binding(host),
         "sessionInputBoundary" => return input_boundary(input, host),
         "sessionRuntimeBinding" if !flag("available") => {
@@ -76,22 +75,6 @@ fn append_input(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
         "append"
     };
     host(step, Value::Null)
-}
-
-fn seal_run(host: &mut Effect<'_>) -> Result<Value, Fault> {
-    if host("seal", Value::Null)? != Value::Bool(true) {
-        return Ok(Value::Null);
-    }
-    host("abort", Value::Null)?;
-    host("tools", Value::Null)?;
-    host(
-        "finalize",
-        json!({
-            "status": "aborted",
-            "code": "RUNTIME_OPERATION_ABORTED",
-            "message": "Runtime close sealed an unsettled agent run"
-        }),
-    )
 }
 
 fn session_binding(host: &mut Effect<'_>) -> Result<Value, Fault> {

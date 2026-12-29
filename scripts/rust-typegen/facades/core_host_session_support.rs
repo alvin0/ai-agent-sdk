@@ -304,37 +304,3 @@ pub(super) fn rust_host_agent_hook_run(module: &mut Module) {
         ],
     );
 }
-
-pub(super) fn rust_host_agent_session_compaction(module: &mut Module) {
-    glue_link(module);
-    link(
-        module,
-        false,
-        &[
-            Binding::Type("RuntimeCompactionInput"),
-            Binding::Type("RuntimeCompactionOutcome"),
-        ],
-        "./agent-session-runtime-compaction.ts",
-    );
-    link(
-        module,
-        false,
-        &[Binding::Value("agentDefinitionTask")],
-        "./agent-definition-task.ts",
-    );
-    constant_hooks(
-        module,
-        "hooks",
-        &[("agentDefinitionTask", Packet::Argument("agentDefinitionTask"))],
-        true,
-    );
-    session(
-        module,
-        ("runRuntimeCompaction", FunctionKind::Sync),
-        Signature::new(
-            vec![Parameter::required("input", named("RuntimeCompactionInput"))],
-            applied("Promise", vec![named("RuntimeCompactionOutcome")]),
-        ),
-        &[Packet::Operation("compact"), Packet::Argument("input")],
-    );
-}

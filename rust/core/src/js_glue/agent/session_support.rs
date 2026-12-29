@@ -1,7 +1,6 @@
 //! Session glue: conversation ids, input admission, lifecycle driving and span accounting.
 
 mod common;
-mod compaction;
 mod input;
 mod lifecycle;
 
@@ -26,7 +25,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: J::Value) -> JsResu
         "beginLifecycle" => input::begin(js, [a, b, c], hooks),
         "appendLifecycleInput" => input::append_lifecycle(js, [a, b, c], hooks),
         "driveLifecycle" => lifecycle::drive(js, [a, b, c, d], hooks),
-        "compact" => compaction::compact(js, a, hooks),
         _ => Err(js.error("TypeError", "Unknown session support operation")),
     }
 }

@@ -63,7 +63,6 @@ pub fn dispatch_policy(
         "retryConfig" => config::retry(input, host),
         "installPlugin" => plugin::install(host),
         "uninstallPlugin" => plugin::uninstall(host),
-        "stagedConflict" => plugin::staged_conflict(input, host),
         "adapterFailure" => Ok(raw::failure(input)),
         "registryPositive" => registry::positive(
             input.get("value").unwrap_or(&Value::Null),

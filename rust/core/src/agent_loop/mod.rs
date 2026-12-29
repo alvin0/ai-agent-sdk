@@ -122,7 +122,6 @@ pub fn policy(
         "turnAssessExhaustion" => crate::agent_loop::exhaustion::assess(input, host),
         "turnFinalOutcome" => final_outcome::reason(input, host),
         "turnRecoveryText" => crate::agent_loop::terminal::recovery(input, host),
-        "turnToolProgress" => crate::agent_loop::dispatch::progress(input, host),
         "turnHookTimeout" => crate::agent_loop::hooks::timeout(input).map(|value| json!(value)),
         operation if operation.starts_with("turnContent") => {
             crate::agent_loop::content::dispatch(operation, input, host)

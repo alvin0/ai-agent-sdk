@@ -21,7 +21,6 @@ interface Receiver extends CompactionHost {
   owner: AgentSession
   openHandle: Binding[1]
   openPending: Binding[2]
-  compactForRuntime: Binding[3]["compact"]
   configureCompactor: Binding[3]["onConfigure"]
   skillLookup: Parameters<typeof createSkillTools>[2]
   skillCatalog: SkillCatalog | undefined
@@ -165,7 +164,7 @@ export function initialize(this: Receiver, source: AgentDefinition, input: Agent
     definition.memory.autoCaptureObjective)
   configureCompactor.call(this, plan.compaction)
   attachRuntimeSession(this.owner, this.openHandle, this.openPending.bind(this), {
-    compact: this.compactForRuntime.bind(this), onConfigure: this.configureCompactor.bind(this),
+    onConfigure: this.configureCompactor.bind(this),
   })
   if (plan.attach) options.team!.team.attach(this.owner, teamAttachmentOptions(options))
 }
