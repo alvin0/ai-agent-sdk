@@ -1,5 +1,5 @@
 //! Encode a failed member command without dropping unrelated publications.
-use super::{JsonSession, MemberId, WireFault};
+use super::{MemberId, WireFault};
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -20,19 +20,6 @@ fn append_packet(output: &mut String, member: MemberId, publication: &impl Seria
     let encoded = serde_json::to_string(&(member, publication)).map_err(WireFault::Output)?;
     output.push_str(&encoded);
     Ok(())
-}
-
-/// Refuse the command of one member. The host then ends the run of that member
-/// alone, and the run reports why.
-pub(super) fn refuse(
-    output: &mut String,
-    (member, session): (MemberId, &mut JsonSession),
-    error: WireFault,
-) -> Result<(), WireFault> {
-    if let Some(active) = &mut session.active {
-        active.refuse(&error);
-    }
-    append_failure(output, member, error)
 }
 
 pub(super) fn append_failure(output: &mut String, member: MemberId, error: WireFault) -> Result<(), WireFault> {

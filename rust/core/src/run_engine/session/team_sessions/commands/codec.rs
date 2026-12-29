@@ -194,27 +194,47 @@ impl Command {
     }
 }
 
+/// Identify a potentially stale command before interpreting its contents.
+pub(super) trait Incoming {
+    fn member(&self) -> MemberId;
+    fn generation(&self) -> Option<Generation>;
+    fn decode(self, session: &JsonSession) -> Result<Command, WireFault>;
+}
+
+impl Incoming for Packet<'_> {
+    fn member(&self) -> MemberId {
+        self.member
+    }
+    fn generation(&self) -> Option<Generation> {
+        (!matches!(self.kind, Action::Detach)).then_some(self.generation)
+    }
+    fn decode(self, session: &JsonSession) -> Result<Command, WireFault> {
+        Command::from_packet(self, session)
+    }
+}
+
 impl JsonTeamSessions {
-    pub(super) fn decode_commands(&self, packets: Vec<Packet<'_>>) -> Result<Vec<Command>, WireFault> {
+    pub(super) fn decode_commands(&self, packets: Vec<impl Incoming>) -> Result<Vec<Command>, WireFault> {
         let mut seen = BTreeSet::new();
         let mut commands = Vec::with_capacity(packets.len());
         for packet in packets {
-            if !seen.insert(packet.member) {
+            let member = packet.member();
+            if !seen.insert(member) {
                 return Err(WireFault::Run(Fault::CompletionOrder));
             }
             let owned = self
                 .0
                 .managed
                 .as_ref()
-                .and_then(|team| team.worker_generation(packet.member))
+                .and_then(|team| team.worker_generation(member))
                 .unwrap_or_default();
-            if packet.generation != owned && !matches!(packet.kind, Action::Detach) {
-                commands.push(Command::Stale { member: packet.member });
+            if packet.generation().is_some_and(|received| received != owned) {
+                commands.push(Command::Stale { member });
                 continue;
             }
-            let member = packet.member;
             let session = self.session(member)?;
-            let command = Command::from_packet(packet, session)
+            let command = packet
+                .decode(session)
                 .and_then(|command| command.check(session).map(|()| command).map_err(WireFault::Run))
                 .unwrap_or_else(|fault| Command::Refused { member, fault });
             if matches!(command, Command::Start { .. })

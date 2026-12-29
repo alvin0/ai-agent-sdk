@@ -208,7 +208,8 @@ impl JsonTeamSessions {
     }
 
     pub fn begin_close_worker(&mut self, input: f64) -> Result<String, ManagedFault> {
-        self.0.begin_close_worker(MemberId::from_js(input)?)
+        let previous = self.0.begin_close_worker(MemberId::from_js(input)?)?;
+        Ok(crate::run_engine::wire::encode(&previous)?)
     }
 
     pub fn close_worker(&mut self, input: f64, stamp: &str) -> Result<String, ManagedFault> {

@@ -2,16 +2,15 @@
 mod admission;
 pub(super) mod codec;
 mod publication;
+pub(super) mod replies;
+use replies::{Replies, Shape};
 pub(super) mod settlement;
 pub(super) mod update;
 
 use super::coordinator::{meeting::Tick, start_mail::handoff_error};
 use super::wait_tools::WaitEnd;
 use super::{
-    JsonSession, JsonTeamSessions, ManagedFault, MemberId,
-    failure::{append_failure, refuse},
-    local_loop::WaitOutcome,
-    waits::Request,
+    JsonSession, JsonTeamSessions, ManagedFault, MemberId, local_loop::WaitOutcome, waits::Request,
     worker_setup::continuations::Released,
 };
 use crate::run_engine::{
@@ -43,10 +42,30 @@ impl JsonTeamSessions {
     /// Write the replies of the calls that stopped waiting. Tell if there are any.
     fn write_wait_wakes(&mut self, output: &mut String, ready: &mut Vec<MemberId>) -> Result<bool, ManagedFault> {
         let mut first = true;
+        self.drain_wakes::<String>(ready, |publication| {
+            if publication.is_empty() {
+                return;
+            }
+            output.push_str(if first { r#","woken":["# } else { "," });
+            first = false;
+            output.push_str(&publication);
+        })?;
+        if !first {
+            output.push(']');
+        }
+        Ok(!first)
+    }
+
+    /// Drain only members the coordinator woke, in the order of the triggering effects.
+    pub(super) fn drain_wakes<R: Replies + Default>(
+        &mut self,
+        ready: &mut Vec<MemberId>,
+        mut collect: impl FnMut(R),
+    ) -> Result<(), ManagedFault> {
         loop {
             ready.extend(self.0.activate_model_inputs(None)?);
             ready.append(&mut self.0.newly_ready);
-            let mut publication = String::new();
+            let mut publication = R::default();
             if let Some((member, effect, released, stamp)) = self.0.setup_wakes.pop_front() {
                 ready.extend(self.wake_setup((member, effect), (released, stamp), &mut publication)?);
             } else if let Some((member, request, stamp)) = self.0.pending_wakes.pop_front() {
@@ -57,28 +76,20 @@ impl JsonTeamSessions {
                 break;
             }
             ready.append(&mut self.0.newly_ready);
-            if publication.is_empty() {
-                continue;
-            }
-            output.push_str(if first { r#","woken":["# } else { "," });
-            first = false;
-            output.push_str(&publication);
+            collect(publication);
         }
-        if !first {
-            output.push(']');
-        }
-        Ok(!first)
+        Ok(())
     }
 
     fn apply_command(
         &mut self,
         command: Command,
-        output: &mut String,
+        output: &mut impl Replies,
         pending: Option<&mut Vec<(MemberId, WorkerTerminal, Stamp)>>,
     ) -> Result<Vec<MemberId>, ManagedFault> {
         let member = command.member();
         if matches!(command, Command::Stale { .. }) {
-            append_failure(output, member, WireFault::Run(Fault::CompletionOrder))?;
+            output.failure(member, WireFault::Run(Fault::CompletionOrder))?;
             return Ok(Vec::new());
         }
         if let Command::FailStart { input, .. } = command {
@@ -100,7 +111,7 @@ impl JsonTeamSessions {
         }
         if let Command::RedirectReceipt { input, .. } = command {
             let ready = self.0.resume_worker_redirect(input.receipt, &input.stamp)?;
-            write_idle(output, member, None)?;
+            output.idle(member, None)?;
             return Ok(ready);
         }
         let mut session = self
@@ -109,7 +120,7 @@ impl JsonTeamSessions {
             .remove(&member)
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
         if let Command::Refused { fault, .. } = command {
-            let refused = refuse(output, (member, &mut session), fault);
+            let refused = output.refuse((member, &mut session), fault);
             self.0.sessions.insert(member, session);
             return Ok(refused.map(|()| Vec::new())?);
         }
@@ -131,12 +142,12 @@ impl JsonTeamSessions {
         &mut self,
         member: MemberId,
         timer: Timer,
-        output: &mut String,
+        output: &mut impl Replies,
     ) -> Result<Vec<MemberId>, ManagedFault> {
         if let Some(tick) = self.0.tick_meeting(member, &timer)? {
             match tick {
-                Tick::Waits(remaining) => write_idle(output, member, remaining)?,
-                Tick::Dismisses(waiting) => write_parked(output, member, &waiting)?,
+                Tick::Waits(remaining) => output.idle(member, remaining)?,
+                Tick::Dismisses(waiting) => output.park(member, waiting)?,
             }
             return Ok(Vec::new());
         }
@@ -150,7 +161,7 @@ impl JsonTeamSessions {
         };
         let Some(request) = request else {
             let remaining = self.0.waits.remaining(member, timer.effect, timer.stamp.monotonic_ms);
-            write_idle(output, member, remaining)?;
+            output.idle(member, remaining)?;
             return Ok(Vec::new());
         };
         self.finish_wait(member, (request, timer.stamp, end), output)
@@ -173,22 +184,24 @@ impl JsonTeamSessions {
         Ok(())
     }
 
+    fn member_opening(&mut self, command: &Command, session: &mut JsonSession) -> Result<Option<Stamp>, ManagedFault> {
+        let Command::Start { member, input } = command else {
+            return Ok(None);
+        };
+        if let (Some(owner), Some(tools)) = (&mut self.0.managed, &input.caller_tools) {
+            owner.install_caller_tools(*member, session, tools)?;
+        }
+        Ok(Some(input.stamp.clone()))
+    }
+
     fn apply_member(
         &mut self,
         command: Command,
         session: &mut JsonSession,
-        output: &mut String,
+        output: &mut impl Replies,
     ) -> Result<Option<(WorkerTerminal, Stamp)>, ManagedFault> {
         let member = command.member();
-        let opening = match &command {
-            Command::Start { input, .. } => {
-                if let (Some(owner), Some(tools)) = (&mut self.0.managed, &input.caller_tools) {
-                    owner.install_caller_tools(member, session, tools)?;
-                }
-                Some(input.stamp.clone())
-            }
-            _ => None,
-        };
+        let opening = self.member_opening(&command, session)?;
         let queue = opening.as_ref().and_then(|_| self.0.streams.remove(&member));
         if let Some(stamp) = &opening
             && let Some(owner) = &mut self.0.managed
@@ -199,7 +212,7 @@ impl JsonTeamSessions {
                 session.team_memory = Some(memory.summary.clone());
             }
             if let Err(error) = owner.deliver_dependencies(member, session, stamp) {
-                append_failure(output, member, WireFault::Run(Fault::Finished))?;
+                output.failure(member, WireFault::Run(Fault::Finished))?;
                 return Ok(Some((handoff_error(&error.to_string()), stamp.clone())));
             }
         }
@@ -230,7 +243,7 @@ impl JsonTeamSessions {
         let (step, stamp) = match command.apply(session, queue) {
             Ok(result) => result,
             Err(error) => {
-                refuse(output, (member, session), error)?;
+                output.refuse((member, session), error)?;
                 return Ok(None);
             }
         };
@@ -258,7 +271,7 @@ impl JsonTeamSessions {
         &mut self,
         (member, effect): (MemberId, EffectId),
         (released, stamp): (Released, Stamp),
-        output: &mut String,
+        output: &mut impl Replies,
     ) -> Result<Vec<MemberId>, ManagedFault> {
         if !self.expects_tool_completion(member, effect)? {
             if let Released::Join(request) = released {
@@ -271,7 +284,7 @@ impl JsonTeamSessions {
             Released::Join(request) => match self.0.register_wait(member, request, &stamp)? {
                 WaitOutcome::Completed(result) => result,
                 WaitOutcome::Parked(waiting) => {
-                    write_parked(output, member, &waiting)?;
+                    output.park(member, waiting)?;
                     return Ok(Vec::new());
                 }
             },
@@ -289,7 +302,7 @@ impl JsonTeamSessions {
     fn wake_wait(
         &mut self,
         (member, request, stamp): (MemberId, Request, Stamp),
-        output: &mut String,
+        output: &mut impl Replies,
     ) -> Result<Vec<MemberId>, ManagedFault> {
         if self.expects_tool_completion(member, request.effect)? {
             self.finish_wait(member, (request, stamp, WaitEnd::Settled), output)
@@ -303,7 +316,7 @@ impl JsonTeamSessions {
         &mut self,
         member: MemberId,
         (request, stamp, end): (Request, Stamp, WaitEnd),
-        output: &mut String,
+        output: &mut impl Replies,
     ) -> Result<Vec<MemberId>, ManagedFault> {
         let id = request.effect;
         let result = self.0.wait_result(member, request, (end, stamp.monotonic_ms))?;
@@ -311,7 +324,7 @@ impl JsonTeamSessions {
     }
 
     /// Let the lead go on after it met its members.
-    fn end_meeting(&mut self, stamp: Stamp, output: &mut String) -> Result<Vec<MemberId>, ManagedFault> {
+    fn end_meeting(&mut self, stamp: Stamp, output: &mut impl Replies) -> Result<Vec<MemberId>, ManagedFault> {
         let member = MemberId::LEAD;
         let mut session = self
             .0
@@ -330,7 +343,7 @@ impl JsonTeamSessions {
         &mut self,
         member: MemberId,
         (id, result, stamp): (EffectId, crate::run_engine::ToolOutcome, Stamp),
-        output: &mut String,
+        output: &mut impl Replies,
     ) -> Result<Vec<MemberId>, ManagedFault> {
         let mut session = self
             .0
@@ -346,49 +359,5 @@ impl JsonTeamSessions {
     }
 }
 
-fn write_member(
-    output: &mut String,
-    member: MemberId,
-    protected: String,
-    (schemas, waiting): (
-        Option<&super::coordinator::Coordinator>,
-        Option<super::local_loop::Waiting>,
-    ),
-) -> Result<(), WireFault> {
-    output.push('[');
-    output.push_str(&member.0.to_string());
-    output.push(',');
-    let mut encoded = protected;
-    if let Some(managed) = schemas {
-        let schemas = managed.model_tools(member).collect::<Vec<_>>();
-        encoded.pop();
-        encoded.push_str(r#","modelTools":"#);
-        encoded.push_str(&serde_json::to_string(&schemas).map_err(WireFault::Output)?);
-        encoded.push('}');
-    }
-    if let Some(waiting) = waiting {
-        encoded.pop();
-        encoded.push_str(r#","waiting":"#);
-        encoded.push_str(&serde_json::to_string(&waiting).map_err(WireFault::Output)?);
-        encoded.push('}');
-    }
-    output.push_str(&encoded);
-    output.push(']');
-    Ok(())
-}
-
-fn write_parked(
-    output: &mut String,
-    member: MemberId,
-    waiting: &super::local_loop::Waiting,
-) -> Result<(), ManagedFault> {
-    let packet = serde_json::json!({"step":Step::default(),"waiting":waiting});
-    output.push_str(&serde_json::to_string(&(member, packet)).map_err(WireFault::Output)?);
-    Ok(())
-}
-
-fn write_idle(output: &mut String, member: MemberId, remaining: Option<f64>) -> Result<(), ManagedFault> {
-    let receipt = serde_json::json!({"idle":true,"remaining":remaining});
-    output.push_str(&serde_json::to_string(&(member, receipt)).map_err(WireFault::Output)?);
-    Ok(())
-}
+#[cfg(test)]
+mod typed_tests;

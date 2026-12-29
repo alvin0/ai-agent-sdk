@@ -2,7 +2,7 @@
 use super::super::controls::{self, LocalResult};
 use super::super::{wait_model_inputs::Retirement, worker_setup::continuations::Attempt};
 use super::{
-    Close, Fault, JsonSession, ManagedFault, MemberId, Stamp, Status, TeamRun, WireFault, encode, member_id, worker_id,
+    Close, Fault, JsonSession, ManagedFault, MemberId, Stamp, Status, TeamRun, WireFault, member_id, worker_id,
 };
 use crate::run_engine::{EffectId, ToolOutcome};
 use serde_json::json;
@@ -37,10 +37,10 @@ impl TeamRun {
     pub(in crate::run_engine::session::team_sessions) fn begin_close_worker(
         &mut self,
         member: MemberId,
-    ) -> Result<String, ManagedFault> {
+    ) -> Result<Status, ManagedFault> {
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         self.setups.cancel(member);
-        Ok(encode(&managed.members.begin_close(worker_id(member)?)?)?)
+        Ok(managed.members.begin_close(worker_id(member)?)?)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn close_worker(

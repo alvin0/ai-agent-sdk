@@ -1,7 +1,5 @@
 //! Use the same admission and resume protocol for owned and stand-alone sessions.
-use super::{
-    Command, JsonSession, JsonTeamSessions, ManagedFault, MemberId, Stamp, WorkerTerminal, append_failure, write_member,
-};
+use super::{Command, JsonSession, JsonTeamSessions, ManagedFault, MemberId, Replies, Shape, Stamp, WorkerTerminal};
 use crate::run_engine::{Fault, RunEvents, session::publication::Publication, wire::WireFault};
 
 impl JsonTeamSessions {
@@ -9,14 +7,12 @@ impl JsonTeamSessions {
         &self,
         session: &mut JsonSession,
         command: Command,
-        output: &mut String,
+        output: &mut impl Replies,
     ) -> Result<Option<Command>, WireFault> {
         let Command::Resume { member, input } = command else {
             return Ok(Some(command));
         };
-        let prepared = session.prepare_usage(input, |wave| {
-            write_member(output, member, wave.protected_json()?, (None, None))
-        })?;
+        let prepared = session.prepare_usage(input, |wave| output.member(member, wave, Shape::default()))?;
         Ok(prepared.continue_value().map(|input| Command::Resume { member, input }))
     }
 
@@ -24,7 +20,7 @@ impl JsonTeamSessions {
         &mut self,
         command: Command,
         (session, queue): (&mut JsonSession, Option<RunEvents>),
-        output: &mut String,
+        output: &mut impl Replies,
     ) -> Result<Option<(WorkerTerminal, Stamp)>, ManagedFault> {
         let member = command.member();
         let timeout_ms = self.worker_timeout(member, session);
@@ -45,8 +41,16 @@ impl JsonTeamSessions {
         let emit = |publication: Publication<'_>| {
             let terminal = publication.worker_terminal();
             let schemas = managed.as_deref().filter(|_| publication.model_request());
-            write_member(output, member, publication.protected_json()?, (schemas, None))?;
-            record_activity(managed, member, &stamp, &publication);
+            let activity = (publication.dispatched_model(), publication.team_terminal());
+            output.member(
+                member,
+                publication,
+                Shape {
+                    schemas,
+                    ..Shape::default()
+                },
+            )?;
+            record_activity(managed, member, &stamp, activity);
             Ok(terminal.map(|mut outcome| {
                 outcome.timeout_ms = timeout_ms;
                 (outcome, stamp)
@@ -62,7 +66,7 @@ impl JsonTeamSessions {
         match result {
             Ok(outcome) => Ok(outcome),
             Err(error) => {
-                append_failure(output, member, error)?;
+                output.failure(member, error)?;
                 Ok(None)
             }
         }
@@ -73,14 +77,14 @@ fn record_activity(
     managed: Option<&mut super::super::coordinator::Coordinator>,
     member: MemberId,
     stamp: &Stamp,
-    publication: &Publication<'_>,
+    (dispatched, terminal): (bool, Option<super::super::timeline::Terminal>),
 ) {
     let Some(owner) = managed else { return };
-    if publication.dispatched_model() {
+    if dispatched {
         owner.timeline.model(member, stamp);
         owner.progress_activity(member, stamp);
     }
-    if let Some(end) = publication.team_terminal() {
+    if let Some(end) = terminal {
         owner.run_finished(member, end, stamp);
     }
 }

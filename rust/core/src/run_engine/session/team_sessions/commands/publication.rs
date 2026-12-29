@@ -1,15 +1,13 @@
 //! Publish a validated team member step and retain its terminal settlement facts.
 use super::super::local_loop::Drive;
-use super::{
-    JsonSession, JsonTeamSessions, ManagedFault, MemberId, Stamp, Step, WorkerTerminal, append_failure, write_member,
-};
+use super::{JsonSession, JsonTeamSessions, ManagedFault, MemberId, Replies, Shape, Stamp, Step, WorkerTerminal};
 
 impl JsonTeamSessions {
     pub(super) fn publish_member(
         &mut self,
         (member, session): (MemberId, &mut JsonSession),
         (step, stamp, opening): (Step, Stamp, Option<Stamp>),
-        output: &mut String,
+        output: &mut impl Replies,
     ) -> Result<Option<(WorkerTerminal, Stamp)>, ManagedFault> {
         let drive = self.prepare_drive((member, session), step, (&stamp, opening.is_some()))?;
         let Drive {
@@ -41,8 +39,8 @@ impl JsonTeamSessions {
                 observed_terminal = publication.team_terminal();
                 requested_model = publication.dispatched_model();
             }
-            let schemas = managed.filter(|_| publication.model_request());
-            write_member(output, member, publication.member_json(private)?, (schemas, waiting))
+            let shape = Shape::for_wave(private, managed, waiting, &publication);
+            output.member(member, publication, shape)
         };
         let result = if observed && !parked {
             session.observed_publish(step, (stamp, start, delivery), emit)
@@ -50,7 +48,7 @@ impl JsonTeamSessions {
             session.publish(step, (stamp, delivery), emit)
         };
         if let Err(error) = result {
-            append_failure(output, member, error)?;
+            output.failure(member, error)?;
         } else {
             self.report_member(
                 (member, run_id),
