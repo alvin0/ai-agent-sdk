@@ -1,3 +1,4 @@
+import { clarificationSchema } from "./run-engine-schema.ts"
 import { PreparationGrant } from "./run-guard-limits.ts"
 import { requestTool } from "./run-engine-model.ts"
 import { sessionFlow } from "./session-flow.ts"
@@ -226,7 +227,7 @@ function capabilities() {
     runAbortScope, prepareSkills,
     runTraceId, runSpanId, memberIdentity, toolSchema,
     handles, projectCallable,
-    programRequestWidths, markValidatedControl, admitEntry,
+    programRequestWidths, clarificationSchema, markValidatedControl, admitEntry,
     programGenerations, modelRequestLimit,
     observationStart, runObservationEffects, observationScope, safeErrorRecord,
     deepFreeze,

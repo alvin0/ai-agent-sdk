@@ -14,21 +14,23 @@ mod live;
 mod memory;
 mod model;
 mod observation;
-mod open;
 mod projection;
 mod question;
 mod receipts;
 mod recovery;
 mod resolver;
 mod stream;
+mod turn_ports;
 
 /// How long cancelled work gets to settle when the caller states no limit.
 const TEARDOWN_MS: f64 = 30_000.0;
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     match js.text(&js.get_static(args, "0")?).as_deref() {
-        Some("turnPort") => open::port(js, args),
-        Some("openTurn") => open::start(js, args),
+        Some("turnRefusal") => turn_ports::refusal(js, args),
+        Some("turnCatalog") => turn_ports::catalog(js, args),
+        Some("attachTurn") => turn_ports::attach(js, args),
+        Some("releaseTurn") => turn_ports::release(js, args),
         Some("constructRegistry") => projection::registry(js, args),
         Some("observationStart") => observation::start(js, args),
         Some("observationScope") => observation::scope(js, args),
@@ -83,7 +85,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
     match key {
         Some(
-            "cursor" | "outstanding" | "drainResult" | "issue" | "pinTurn" | "bindEffects" | "waveGrant" | "slotGrant"
+            "cursor" | "outstanding" | "drainResult" | "issue" | "bindEffects" | "waveGrant" | "slotGrant"
             | "requestStages" | "leadSchemas" | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory"
             | "sessionImages" | "endLifecycle" | "publication",
         ) => engine::start(js, args, key),

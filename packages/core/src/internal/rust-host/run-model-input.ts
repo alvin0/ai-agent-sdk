@@ -114,8 +114,6 @@ export function programRequestWidths(bytes: number | undefined, base: Base,
   return { requestLimit, programRequestWidth: { withOneTool, bySlot, fixed } }
 }
 
-export const inputHost = { modelRequestLimit, programRequestWidths }
-
 export function counters(source: unknown) {
   if (source === undefined) return
   const row: Record<string, number | null> = {}

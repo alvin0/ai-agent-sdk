@@ -41,9 +41,6 @@ export const executionHost = {
   execute: executeBody, reflection, ToolError, toolPolicy, detachedFrozen, safeErrorRecord,
   isolate: (signal: AbortSignal) => AbortSignal.any([signal]),
   state(concludesTurn: boolean): BodyState { return { additionalContext: [], concludesTurn } },
-  result({ additionalContext, concludesTurn }: BodyState, facts: number, value: unknown, renderedValue: boolean) {
-    return { facts, value, renderedValue, additionalContext, concludesTurn }
-  },
   name(tool: ToolDefinition) { return `${tool.name}` },
   invoke(
     state: BodyState, call: ToolCallRequest,

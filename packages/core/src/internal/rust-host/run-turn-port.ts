@@ -1,41 +1,24 @@
 import type { Publication, RunEffects, SessionRunPort, SessionStart } from "./run-commands.ts"
 import { sessionBinding } from "./session-bindings.ts"
-import { History } from "../../agent/history/history.ts"
-import { imagePlaceholderHandle, resolveImageRetention } from "../../agent/history/image-retention.ts"
-import { getRustRuntime } from "../rust-runtime/index.ts"
 import { pullBatches, type EventHandoff } from "./host-executor.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { StreamAbortError } from "../../agent/loop/turn/cancellation.ts"
 import { freezePacket } from "./freeze-packet.ts"
-import { runSpanId, runTraceId, turnIdentity } from "./run-entropy.ts"
-import { catalogPorts, turnCatalog } from "./run-turn-policy.ts"
-import { turnRequest, toolSchema, turnTrace } from "./run-request.ts"
-import { contextRegistrations } from "./run-context-section.ts"
-import { turnHooks } from "./run-hook-facts.ts"
-import { toolPolicyRegistrations, toolRegistrations } from "./run-registrations.ts"
-import { hookTiming } from "./run-hook-timing.ts"
-import { markValidatedControl } from "../../agent/tool/generated-control.ts"
-import { captureLifecycle } from "./run-lifecycle-wave.ts"
+import { turnCatalog } from "./run-turn-policy.ts"
 import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
-import { spillReader } from "./run-spill-reader.ts"
-import { workStamp } from "./run-work-clock.ts"
 import type { AgentEvent } from "../../agent/loop/types.ts"
 import type { RunTurnOptions } from "../../agent/loop/turn/types.ts"
 import type { AgentRunEvent, RunAgentOptions } from "../../agent/mode/run-agent.ts"
-import { effectReceipt } from "./run-effect-binding.ts"
-import { snapshotHooks } from "./run-turn-snapshot.ts"
-import { callerHistorySnapshot, sharedRunHistory } from "./run-history-handle.ts"
-import { openTurnInput } from "./run-turn-input.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
-import { runEffects, runStamp } from "./run-engine-effects.ts"
+import { runStamp } from "./run-engine-effects.ts"
 import { driveWithLifecycle } from "./agent-hook-run.ts"
 import { LifecycleHookStop } from "./agent-hook-stop.ts"
-import { decodeRunPublication } from "./run-engine-history-packet.ts"
 import { turnAccounting } from "./run-turn-accounting.ts"
-import { clarificationSchema, selfCheckSchema } from "./run-engine-schema.ts"
 import { executeHost, advanceRunSession, settlesWithin } from "./run-host-executor.ts"
 import { captureTurn } from "./run-program-capabilities.ts"
-import { programGenerations } from "./run-program-host.ts"
+import type { TurnEngine } from "./run-ports.ts"
+import { openTurn } from "./run-turn-opening.ts"
+import type { Options, Pinned } from "./run-turn-prepare.ts"
 
 type Emit<T> = (batch: readonly T[], controller: AbortController, defer: EventHandoff,
   reason: string) => Promise<boolean>
@@ -58,19 +41,20 @@ async function refuse(options: RunAgentOptions, emit: Emit<AgentRunEvent>, reaso
 }
 
 function turnPort<T>(input: RunTurnOptions | RunAgentOptions, purpose: "Turn" | "Agent") {
-  const { wait, ...catalog } = turnCatalog()
-  const start = effectReceipt<(emit: Emit<T>, sink?: boolean) => Promise<void>>("turnPort", input, purpose, {
-    captureTurn, refuse, ...catalog, deliver, runStamp,
-    getRustRuntime, History, sharedRunHistory, callerHistorySnapshot, snapshotHooks, captureLifecycle, spillReader,
-    runAbortScope, toolSchema, selfCheckSchema, clarificationSchema, turnRequest, toolRegistrations,
-    contextRegistrations, hookTiming, turnHooks, toolPolicyRegistrations, turnIdentity, runSpanId, runTraceId,
-    workStamp, ...catalogPorts, turnTrace, turnAccounting, markValidatedControl, programGenerations, runEffects,
-    constant: (logger: unknown) => () => logger,
-    openTurnInput, decodeRunPublication, resolveImageRetention, imagePlaceholderHandle,
-  })
-  return (emit: Emit<T>, sink?: boolean) => start(
-    (batch, ctrl, defer, reason) => emit(batch, ctrl, wait() ?? defer, reason), sink,
-  )
+  const ports = turnCatalog()
+  try {
+    const { packet, value } = captureTurn(input, purpose)
+    const options = value as Options
+    const pinned = ports.pinTurnCatalog(options.tools) as Pinned
+    return (emit: Emit<T>, sink?: boolean) => {
+      const handoff: Emit<AgentRunEvent> = (batch, ctrl, defer, reason) =>
+        emit(batch as readonly T[], ctrl, ports.wait() ?? defer, reason)
+      return openTurn({ options, ports, pinned, packet, host: { emit: handoff, sink }, deliver,
+        refuse: (reason, event) => refuse(value as RunAgentOptions, handoff, reason, event) })
+    }
+  } catch (error) {
+    return () => { throw error }
+  }
 }
 
 export function runInlineAgentHost(options: RunAgentOptions): AsyncIterable<AgentRunEvent> {
@@ -89,18 +73,18 @@ export async function deliverTurnHost(options: RunTurnOptions, receive: (event: 
 }
 
 type End = Parameters<typeof endLifecycleEffect>
-interface Turn {
+export interface Turn {
   command: SessionStart
   effects: RunEffects
   controller: AbortController
-  identity: { conversationId?: string }
+  identity: { conversationId: string | undefined }
   scope: ReturnType<typeof runAbortScope>
-  engine: End[0]
-  lifecycle?: End[1]
+  engine: TurnEngine
+  lifecycle: End[1] | undefined
   ledger?: ReturnType<typeof turnAccounting>
   opening: EventHandoff
   options: RunTurnOptions
-  host: { emit: Emit<AgentRunEvent>; sink?: boolean }
+  host: { emit: Emit<AgentRunEvent>; sink: boolean | undefined }
   inline: boolean
   started?: boolean
   stopped: string
@@ -233,7 +217,7 @@ async function drive(turn: Turn, session: SessionRunPort, owner: ReturnType<type
   }
 }
 
-async function deliver(turn: Turn, session: SessionRunPort, release: (engine: End[0]) => void) {
+async function deliver(turn: Turn, session: SessionRunPort, release: (engine: TurnEngine) => void) {
   const failures: unknown[] = []
   const owner = reader(turn, failures)
   try { await drive(turn, session, owner) } catch (error) { failures.push(error) }
@@ -248,7 +232,7 @@ async function deliver(turn: Turn, session: SessionRunPort, release: (engine: En
 }
 
 async function releaseTurn(turn: Turn, owner: ReturnType<typeof reader>, failures: unknown[],
-  release: (engine: End[0]) => void) {
+  release: (engine: TurnEngine) => void) {
   try { turn.scope.dispose() } catch (error) { failures.push(error) }
   try { await owner.release() } catch (error) { failures.push(error) }
   try { await turn.effects.close() } catch (error) { failures.push(error) }

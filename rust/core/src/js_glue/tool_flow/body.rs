@@ -34,73 +34,59 @@ pub(super) fn add<J: Js>(js: J, [input, _, _]: [J::Value; 3]) -> JsResult<J> {
     }
 }
 
-pub(super) fn render<J: Js>(js: J, [state, value, _]: [J::Value; 3]) -> JsResult<J> {
-    let fields = js.read_slots(&state, ["expired", "host", "tool", "args"])?;
-    finish(js, state, value, fields)
-}
-
-fn object_meta<J: Js>(js: J, meta: Option<&J::Value>) -> JsResult<J, bool> {
-    let Some(meta) = meta else { return Ok(false) };
-    Ok(js.type_of(meta) == Type::Object && !js.is_array(meta)?)
-}
-
-fn finish<J: Js>(js: J, state: J::Value, value: J::Value, [expired, host, tool, args]: [J::Value; 4]) -> JsResult<J> {
-    if !js.nullish(&expired) && js.equal(&js.invoke(&expired, &js.undefined(), &[])?, &js.boolean(true)) {
-        let detail = js.record_static(&[
-            ("code", js.string(label("/cancelled/code"))),
-            ("message", js.string(label("/cancelled/message"))),
-        ])?;
-        return js.record_static(&[("error", detail)]);
+pub(super) fn render<J: Js>(js: J, [state, value, expired]: [J::Value; 3]) -> JsResult<J> {
+    use crate::run_engine::host_plan::render::Render;
+    let inspect = || {
+        if js.is_undefined(&value) {
+            return Ok(0);
+        }
+        let host = js.get_static(&state, "host")?;
+        descriptor_facts(js, &host, &value)
+    };
+    match Render::decide(js.truthy(&expired), inspect)? {
+        Render::Content => Ok(js.undefined()),
+        Render::Cancelled => {
+            let detail = js.record_static(&[
+                ("code", js.string(label("/cancelled/code"))),
+                ("message", js.string(label("/cancelled/message"))),
+            ])?;
+            js.record_static(&[("error", detail)])
+        }
+        Render::Metadata(facts) => {
+            let [host, tool, args] = js.read_slots(&state, ["host", "tool", "args"])?;
+            let name = js.call_static(&host, "name", std::slice::from_ref(&tool))?;
+            let result = js.record_static(&[("facts", js.number(f64::from(facts))), ("uncapturedTool", name)])?;
+            prepare::failure_metadata(js, &host, (&tool, args), &result)?;
+            Ok(result)
+        }
     }
-    let facts = value_facts(js, &host, &value)?;
-    if facts != 0 {
-        let result = js.record_static(&[
-            ("facts", js.number(f64::from(facts))),
-            (
-                "uncapturedTool",
-                js.call_static(&host, "name", std::slice::from_ref(&tool))?,
-            ),
-        ])?;
-        prepare::failure_metadata(js, &host, (&tool, args), &result)?;
+}
+
+pub(super) fn authored<J: Js>(js: J, [state, result, reply]: [J::Value; 3]) -> JsResult<J> {
+    if js.truthy(&js.get_static(&reply, "failed")?) {
+        if js.truthy(&js.get_static(&result, "renderedValue")?) {
+            js.write_slot(&result, "value", &js.undefined())?;
+        }
+        js.write_slot(
+            &result,
+            "concludesTurn",
+            &js.get_object_static(&state, "concludesTurn")?,
+        )?;
+        let message = prepare::message(js, js.get_static(&reply, "cause")?)?;
+        js.write_slot(&result, "renderError", &message)?;
         return Ok(result);
     }
-    // run-engine-tools.ts port.render samples concludesTurn before the render hook.
-    let omit = js.get_static(&tool, "omitResultValue")?;
-    let result = js.call_static(
-        &host,
-        "result",
-        &[state.clone(), js.number(0.), value.clone(), omit.clone()],
-    )?;
-    let pair = [value, args];
-    let hooks = || {
-        let content = js.call_present(&tool, ("render", "tool.render"), &pair)?;
-        let meta = js.call_present(&tool, ("meta", "tool.meta"), &pair)?;
-        let object = object_meta(js, meta.as_ref())?;
-        Ok((content, meta.unwrap_or_else(|| js.undefined()), object))
-    };
-    match hooks() {
-        Ok((content, meta, object)) => match reply::authored(js, &host, &meta, content) {
-            Ok(content) => {
-                js.write_slot(&result, "content", &content)?;
-                js.write_slot(&result, "meta", &meta)?;
-                if object {
-                    js.set_static(&result, "objectMeta", &js.boolean(true))?;
-                }
+    let host = js.get_static(&state, "host")?;
+    let [rendered, content, meta, object] = js.read_slots(&reply, ["rendered", "content", "meta", "object"])?;
+    match reply::authored(js, &host, &meta, js.truthy(&rendered).then_some(content)) {
+        Ok(content) => {
+            js.write_slot(&result, "content", &content)?;
+            js.write_slot(&result, "meta", &meta)?;
+            if js.truthy(&object) {
+                js.set_static(&result, "objectMeta", &js.boolean(true))?;
             }
-            Err(error) => reply::unshared(js, (&host, &result), meta, error)?,
-        },
-        Err(error) => {
-            let cause = js.caught(error)?;
-            if js.truthy(&omit) {
-                js.write_slot(&result, "value", &js.undefined())?;
-            }
-            js.write_slot(
-                &result,
-                "concludesTurn",
-                &js.get_object_static(&state, "concludesTurn")?,
-            )?;
-            js.write_slot(&result, "renderError", &prepare::message(js, cause)?)?;
         }
+        Err(error) => reply::unshared(js, (&host, &result), meta, error)?,
     }
     Ok(result)
 }
@@ -111,12 +97,4 @@ pub(super) fn execute<J: Js>(js: J, [prepared, frame, host]: [J::Value; 3]) -> J
 
 pub(super) fn run<J: Js>(js: J, prepared: J::Value, host: J::Value, frame: [J::Value; 6]) -> JsResult<J> {
     execute(js, [prepared, js.array(&frame)?, host])
-}
-
-fn value_facts<J: Js>(js: J, host: &J::Value, value: &J::Value) -> JsResult<J, u32> {
-    if js.is_undefined(value) {
-        Ok(0)
-    } else {
-        descriptor_facts(js, host, value)
-    }
 }

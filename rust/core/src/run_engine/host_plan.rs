@@ -7,11 +7,15 @@ pub(crate) mod codes;
 pub mod lifetimes;
 #[path = "host_steps.rs"]
 pub mod steps;
+/// Opening and closing a direct turn.
+pub mod turn;
 
 /// Pull grants for timed or interrupted model iterators.
 pub mod cursor;
 /// Ownership and accounting at the end of a read.
 pub mod read;
+/// Inspect a returned tool value before author callbacks.
+pub mod render;
 
 macro_rules! layout {
     ($name:ident { $($field:ident),+ $(,)? }) => {

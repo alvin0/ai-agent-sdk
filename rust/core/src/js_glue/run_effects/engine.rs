@@ -39,13 +39,6 @@ mod publication;
 mod sources;
 mod termination;
 mod tools;
-mod turn;
-mod turn_catalog;
-pub(super) fn turn_catalog<J: Js>(js: J, state: J::Value) -> JsResult<J> {
-    Run::new(js, state).catalog_host()
-}
-pub(super) use turn::channel;
-
 type Args<J> = [<J as Js>::Value; 4];
 type Method<J> = fn(&Run<J>, Args<J>) -> JsResult<J>;
 struct Run<J: Js> {
@@ -201,7 +194,6 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResul
         Some("issue") => run.issue_capability(),
         Some("outstanding") => lingering::outstanding(js, &run.state, &js.get_static(args, "2")?),
         Some("drainResult") => lingering::drain(js, &run.state),
-        Some("pinTurn") => run.pin_turn(),
         Some("waveGrant" | "slotGrant") => permits::plan(js, &run.state, key == Some("slotGrant")),
         Some("requestStages") => {
             let plans = crate::run_engine::stage_request::templates();

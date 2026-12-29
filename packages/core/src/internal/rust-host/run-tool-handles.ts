@@ -1,4 +1,5 @@
 import type { OpenRun, Reply, Action, Context } from "./run-effect-ports.ts"
+import { renderToolBody } from "./run-render-tool.ts"
 import { parseJson } from "./run-engine-tools.ts"
 import { resumeHost } from "./host-executor.ts"
 import { runAround } from "./run-tool-around.ts"
@@ -118,7 +119,7 @@ export function executeBody(this: typeof executionHost, prepared: Decoded, frame
   const child = typeof AbortSignal.any === "function" && caller !== "caller" ? this.isolate(signal) : signal
   const state = { ...this.state(false), host: this, tool, args, signal, expired }
   const fail = (cause: unknown) => toolFlow<ToolReply>("bodyFailed", cause, state)
-  const render = (value: unknown) => toolFlow<ToolReply>("renderBody", state, value)
+  const render = (value: unknown) => renderToolBody(state, value)
   let value: unknown
   try {
     value = this.invoke(state, call, tool, args, child, run, turn, step)

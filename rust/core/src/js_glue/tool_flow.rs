@@ -145,6 +145,7 @@ fn operations<J: Js>(js: J) -> JsResult<J> {
         ("capability", js.entry("tool-capability", batch::capability)?),
         ("link", js.entry("tool-link", batch::link)?),
         ("execute", js.entry("tool-execute", body::execute)?),
+        ("authoredBody", js.entry("tool-authored-body", body::authored)?),
         ("renderBody", js.entry("tool-render", body::render)?),
         ("bodyFailed", js.entry("tool-body-failed", prepare::failed)?),
         ("add", js.entry("tool-add", body::add)?),

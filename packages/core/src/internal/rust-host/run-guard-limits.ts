@@ -78,6 +78,14 @@ export const TerminalFacts = {
   close: 4,
   hookAborted: 8,
 } as const
+export const TurnFacts = {
+  inline: 1,
+  exact: 2,
+  pinned: 4,
+  programs: 8,
+  source: 16,
+  ask: 32,
+} as const
 export const WaveFacts = {
   listener: 1,
   heard: 2,

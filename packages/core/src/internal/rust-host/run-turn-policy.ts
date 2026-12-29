@@ -1,20 +1,9 @@
-import { inputHost } from "./run-model-input.ts"
-import { ToolRegistry } from "../../agent/tool/registry.ts"
-import { captured } from "../../agent/tool/callback-binding.ts"
-import { registryTable } from "./run-catalog-capabilities.ts"
+import { pinCatalog } from "./run-turn-catalog.ts"
+import type { ToolCatalog } from "../../agent/tool/registry.ts"
 import { deferred } from "./executor.ts"
 import { decodeRunPublication } from "./run-engine-history-packet.ts"
 import { turnChannel } from "./run-channels.ts"
-import { catalogIdentities, toolRevision } from "./tool-identities.ts"
-
-import { effectReceipt } from "./run-effect-binding.ts"
-
-// Preserve the original prototype identities across later user overrides.
-const { names, schemas, executionMode } = ToolRegistry.prototype
-export const catalogPorts = {
-  names, schemas, executionMode, ToolRegistry, captured, registryTable,
-  catalogIdentities, inputHost,
-}
+import { toolRevision } from "./tool-identities.ts"
 
 /** Report registry edits on the existing completion packet. Each iterator has its own pin. */
 function delivery() {
@@ -59,10 +48,10 @@ export function turnCatalog() {
   let changed: (() => boolean) | undefined
   return {
     wait: slot.wait,
-    pinTurnCatalog(source: object) {
-      const pin = effectReceipt("pinTurn", { source, host: catalogPorts })
-      const revision = toolRevision(source)
-      if (pin && revision !== undefined) changed = () => toolRevision(source) !== revision
+    pinTurnCatalog(source: ToolCatalog | undefined) {
+      const pin = pinCatalog(source)
+      const revision = source && toolRevision(source)
+      if (pin && revision !== undefined) changed = () => toolRevision(source!) !== revision
       return pin
     },
     turnChannel(engine: Parameters<typeof turnChannel>[0], start: Parameters<typeof turnChannel>[1],

@@ -88,14 +88,6 @@ fn bind<J: Js>(js: J, engine: &J::Value, methods: &[&'static str], stores: &J::V
     Ok(())
 }
 
-pub(super) fn errors<J: Js>(js: J, engine: &J::Value, effects: &J::Value) -> JsResult<J, ()> {
-    let stores = js.get_static(engine, "callerStores")?;
-    if !js.is_undefined(&stores) {
-        js.set_static(&stores, "errors", &js.get_static(effects, "errors")?)?;
-    }
-    Ok(())
-}
-
 fn invoke<J: Js>(js: J, state: J::Value, args: &[J::Value]) -> JsResult<J> {
     let [engine, method, stores] = js.read_slots(&state, ["engine", "method", "stores"])?;
     let result = js.object()?;
