@@ -36,6 +36,25 @@ fn has_auth_marker(code: &str) -> bool {
             .any(|marker| code.contains(marker))
 }
 
+/// Remember the primary error. Only an ineligible first failure stops selection.
+pub(crate) struct Failures<T>(Option<T>);
+
+impl<T> Failures<T> {
+    pub(crate) fn new() -> Self {
+        Self(None)
+    }
+
+    pub(crate) fn record(&mut self, failure: T, eligible: bool) -> bool {
+        let proceed = self.0.is_some() || eligible;
+        self.0.get_or_insert(failure);
+        proceed
+    }
+
+    pub(crate) fn first(self) -> Option<T> {
+        self.0
+    }
+}
+
 #[derive(Debug, Default)]
 struct Cooldown {
     until: f64,

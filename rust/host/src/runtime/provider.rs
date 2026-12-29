@@ -1,7 +1,7 @@
 use super::{Gate, Runtime};
 use crate::{
-    EmbeddingModel, EmbeddingProvider, Error, Purpose,
-    core::composition::{RegistrationError, RouteMap},
+    EmbeddingModel, EmbeddingProvider, Error, Model, Purpose,
+    core::composition::{Candidate, Failover, RegistrationError, RouteMap},
     embedding::{
         BatchResult, CallOptions, Cancellation, Embedding, EmbeddingBatch, EmbeddingError, EmbeddingMany, ProviderError,
     },
@@ -34,6 +34,30 @@ impl<T> Providers<T> {
 
     pub(super) fn resolve(&self, route: &str) -> Option<&T> {
         self.members.get(self.routes.slot(route)?)
+    }
+}
+
+pub(super) struct Group {
+    pub(super) route: String,
+    pub(super) candidates: Vec<(String, String)>,
+}
+
+impl Group {
+    pub(super) fn resolve(self, models: &Providers<Arc<dyn Model>>) -> Result<(String, Failover), Error> {
+        let mut candidates = Vec::with_capacity(self.candidates.len());
+        for (provider, model) in self.candidates {
+            let client = models
+                .resolve(&provider)
+                .cloned()
+                .ok_or_else(|| Error::config(format!("unregistered failover provider: {provider}")))?;
+            candidates.push(Candidate {
+                provider,
+                model,
+                client,
+            });
+        }
+        let started = std::time::Instant::now();
+        Ok((self.route, Failover::new(candidates, move || started.elapsed())?))
     }
 }
 

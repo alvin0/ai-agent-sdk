@@ -10,7 +10,7 @@ use std::{
 // The journal, the projection and public events share one immutable body.
 // Only an edit of a row copies it.
 #[derive(Clone, Default, Debug)]
-pub struct Messages(Arc<Transcript>, Option<usize>, Option<Box<Prompt>>);
+pub struct Messages(Arc<Transcript>, Option<usize>, Option<Arc<Prompt>>);
 
 // The application can pin a request while a later turn appends. Keep one width
 // on that exact immutable projection. The memory prompt is measured separately.
@@ -99,7 +99,7 @@ impl DerefMut for Messages {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.1 = self.1.map(|_| 0);
         if let Some(prompt) = self.2.take() {
-            let Prompt { message, joined } = *prompt;
+            let Prompt { message, joined } = Arc::unwrap_or_clone(prompt);
             let rows = joined
                 .into_inner()
                 .unwrap_or_else(|| std::iter::once(message).chain(self.0.rows.iter().cloned()).collect());
@@ -140,7 +140,7 @@ impl Messages {
     pub(super) fn with_prompt(mut self, prompt: Option<&Arc<Message>>) -> Self {
         self.1 = None;
         self.2 = prompt.map(|m| {
-            Box::new(Prompt {
+            Arc::new(Prompt {
                 message: m.clone(),
                 joined: OnceLock::new(),
             })

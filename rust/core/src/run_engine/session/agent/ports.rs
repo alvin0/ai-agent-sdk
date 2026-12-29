@@ -100,6 +100,7 @@ pub enum OutputFormat {
 }
 
 /// Complete model input. The engine shares immutable messages and tool schemas.
+#[derive(Clone)]
 #[non_exhaustive]
 pub struct ModelRequest {
     /// Provider route.

@@ -1,0 +1,241 @@
+//! Stream admission for a shared failover route. Providers never run under the cooldown lock.
+use crate::{
+    routing::{FailoverClassification, FailoverRoutes, Failures, classify_failure},
+    run_engine::agent::{Chunk, Error, Model, ModelRequest, ModelStream},
+    runtime::cooldown,
+};
+use futures_util::stream;
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+/// A physical provider and model behind a logical route.
+pub struct Candidate {
+    /// Route to attribute to the provider.
+    pub provider: String,
+    /// Physical model identifier sent on the wire.
+    pub model: String,
+    /// Provider shared with other agents and routes.
+    pub client: Arc<dyn Model>,
+}
+
+/// Models tried in registration order, with shared, generation-safe cooldowns.
+pub struct Failover(Arc<Group>);
+
+struct Group {
+    candidates: Vec<Candidate>,
+    now: Box<dyn Fn() -> Duration + Send + Sync>,
+    routes: Mutex<FailoverRoutes>,
+}
+
+impl Failover {
+    /// Register candidates once. The host supplies elapsed time since an arbitrary epoch.
+    pub fn new(candidates: Vec<Candidate>, now: impl Fn() -> Duration + Send + Sync + 'static) -> Result<Self, Error> {
+        let count = u32::try_from(candidates.len()).map_err(|_| Error::config("too many failover candidates"))?;
+        if count == 0 {
+            return Err(Error::config("failover requires at least one model"));
+        }
+        for candidate in &candidates {
+            for value in [&candidate.provider, &candidate.model] {
+                if value.is_empty() || value.trim() != value {
+                    return Err(Error::config("invalid failover model identifier"));
+                }
+            }
+        }
+        Ok(Self(Arc::new(Group {
+            candidates,
+            now: Box::new(now),
+            routes: Mutex::new(FailoverRoutes::new(count)),
+        })))
+    }
+}
+
+impl Model for Failover {
+    fn stream(&self, request: ModelRequest) -> ModelStream {
+        let start = Selection::Opening(self.0.clone(), request);
+        ModelStream::new(stream::unfold(start, Selection::next))
+    }
+}
+
+enum Selection {
+    Opening(Arc<Group>, ModelRequest),
+    Forwarding(ModelStream),
+    Done,
+}
+
+impl Selection {
+    async fn next(self) -> Option<(Result<Chunk, Error>, Self)> {
+        match self {
+            Self::Opening(group, request) => Some(match group.choose(request).await {
+                Ok((chunk, stream)) => (Ok(chunk), Self::Forwarding(stream)),
+                Err(error) => (Err(error), Self::Done),
+            }),
+            Self::Forwarding(mut stream) => stream.next().await.map(|item| (item, Self::Forwarding(stream))),
+            Self::Done => None,
+        }
+    }
+}
+
+impl Group {
+    fn now(&self) -> f64 {
+        (self.now)().as_secs_f64() * 1000.0
+    }
+
+    fn routes(&self) -> std::sync::MutexGuard<'_, FailoverRoutes> {
+        self.routes.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    async fn choose(&self, request: ModelRequest) -> Result<(Chunk, ModelStream), Error> {
+        let now = self.now();
+        let order = self.routes().order(now);
+        let mut failures = Failures::new();
+        for index in order {
+            cancelled(&request)?;
+            let generation = self.routes().generation(index);
+            let mut stream = self.open(index, request.clone())?;
+            let first = stream.next().await;
+            cancelled(&request)?;
+            let failure = match first {
+                Some(Ok(chunk)) => {
+                    self.routes().succeed(index, generation);
+                    return Ok((chunk, stream));
+                }
+                Some(Err(error)) => error,
+                None => Error::model("UNKNOWN", "the adapter produced no chunks"),
+            };
+            drop(stream);
+            let Some(code) = model_code(&failure) else {
+                return Err(failure);
+            };
+            let eligible = classify_failure(code) != FailoverClassification::Ineligible;
+            if eligible {
+                let delay = cooldown(code, requested(&failure));
+                let now = self.now();
+                self.routes().trip(index, now, delay);
+            }
+            if !failures.record(failure, eligible) {
+                break;
+            }
+        }
+        Err(failures
+            .first()
+            .unwrap_or_else(|| Error::host("missing failover route")))
+    }
+
+    fn open(&self, index: u32, mut request: ModelRequest) -> Result<ModelStream, Error> {
+        let candidate = usize::try_from(index)
+            .ok()
+            .and_then(|slot| self.candidates.get(slot))
+            .ok_or_else(|| Error::host("missing failover route"))?;
+        request.provider.clone_from(&candidate.provider);
+        request.model.clone_from(&candidate.model);
+        Ok(candidate.client.stream(request))
+    }
+}
+
+fn model_code(error: &Error) -> Option<&str> {
+    match error {
+        Error::Model { code, .. } if code != "ABORTED" => Some(code),
+        Error::Host { .. } => Some("UNKNOWN"),
+        _ => None,
+    }
+}
+
+fn requested(error: &Error) -> f64 {
+    match error {
+        Error::Model {
+            retry_after: Some(delay),
+            ..
+        } => delay.as_secs_f64() * 1000.0,
+        _ => f64::NAN,
+    }
+}
+
+fn cancelled(request: &ModelRequest) -> Result<(), Error> {
+    if let Some(reason) = request.cancel.reason() {
+        return Err(Error::Cancelled {
+            reason: reason.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::FutureExt;
+
+    fn request() -> ModelRequest {
+        ModelRequest {
+            provider: "logical".into(),
+            model: "auto".into(),
+            system: "".into(),
+            messages: Default::default(),
+            tools: Arc::from([]),
+            tool_choice: None,
+            output_format: None,
+            limits: Default::default(),
+            cancel: Default::default(),
+        }
+    }
+
+    fn candidate(model: &'static str, client: impl Model + 'static) -> Candidate {
+        Candidate {
+            provider: "local".into(),
+            model: model.into(),
+            client: Arc::new(client),
+        }
+    }
+
+    fn failure(code: &'static str) -> Candidate {
+        candidate(code, move |_: ModelRequest| {
+            stream::iter([Err(Error::model(code, code))])
+        })
+    }
+
+    fn success() -> Candidate {
+        candidate("ok", |_: ModelRequest| stream::iter([Ok(Chunk::text_end(0, "ok"))]))
+    }
+
+    fn result(candidates: Vec<Candidate>) -> Result<Chunk, Error> {
+        let mut output = Failover::new(candidates, || Duration::ZERO)?.stream(request());
+        output
+            .next()
+            .now_or_never()
+            .flatten()
+            .ok_or_else(|| Error::host("no result"))?
+    }
+
+    #[test]
+    fn returns_first_error_unless_cancelled_and_honors_ineligibility() {
+        let invalid = || failure("INVALID_REQUEST");
+        let transient = || failure("TRANSPORT");
+        assert_eq!(
+            result(vec![invalid(), success()]).err(),
+            Some(Error::model("INVALID_REQUEST", "INVALID_REQUEST"))
+        );
+        assert_eq!(
+            result(vec![transient(), invalid()]).err(),
+            Some(Error::model("TRANSPORT", "TRANSPORT"))
+        );
+        assert_eq!(
+            result(vec![transient(), failure("ABORTED")]).err(),
+            Some(Error::model("ABORTED", "ABORTED"))
+        );
+        assert!(result(vec![transient(), invalid(), success()]).is_ok());
+    }
+
+    #[test]
+    fn a_broken_stream_cannot_bill_a_second_model_after_commitment() -> Result<(), Error> {
+        let first = candidate("broken", |_: ModelRequest| {
+            stream::iter([Ok(Chunk::usage(3, 2)), Err(Error::model("TRANSPORT", "broken"))])
+        });
+        let group = Failover::new(vec![first, success()], || Duration::ZERO)?;
+        let mut output = group.stream(request());
+        assert!(matches!(output.next().now_or_never(), Some(Some(Ok(Chunk::Usage(_))))));
+        let error = output.next().now_or_never().flatten().and_then(Result::err);
+        assert_eq!(error, Some(Error::model("TRANSPORT", "broken")));
+        Ok(())
+    }
+}

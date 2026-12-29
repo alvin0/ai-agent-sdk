@@ -20,6 +20,7 @@ pub use provider::RuntimeEmbedding;
 pub struct RuntimeBuilder {
     models: Providers<Arc<dyn Model>>,
     embeddings: Providers<SharedEmbedding>,
+    groups: Vec<provider::Group>,
     observers: Vec<Box<dyn Observer>>,
     failure: Option<Error>,
 }
@@ -41,6 +42,22 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Register a logical provider backed by ordered (provider, model) pairs.
+    /// Each candidate names a registered provider. The pair overrides the agent's
+    /// logical model for dispatch. Cooldowns are shared across runtime sessions.
+    /// After the first published chunk the selected stream owns the call.
+    pub fn failover<P: Into<String>, M: Into<String>>(
+        mut self,
+        route: impl Into<String>,
+        candidates: impl IntoIterator<Item = (P, M)>,
+    ) -> Self {
+        self.groups.push(provider::Group {
+            route: route.into(),
+            candidates: candidates.into_iter().map(|(p, m)| (p.into(), m.into())).collect(),
+        });
+        self
+    }
+
     /// Add an independent, best-effort observer of span events.
     pub fn observer(mut self, observer: impl Observer) -> Self {
         self.observers.push(Box::new(observer));
@@ -48,9 +65,17 @@ impl RuntimeBuilder {
     }
 
     /// Validate all routes before starting the observer workers.
-    pub fn build(self) -> Result<Runtime, Error> {
+    pub fn build(mut self) -> Result<Runtime, Error> {
         if let Some(error) = self.failure {
             return Err(error);
+        }
+        let groups = self
+            .groups
+            .into_iter()
+            .map(|group| group.resolve(&self.models))
+            .collect::<Result<Vec<_>, _>>()?;
+        for (route, model) in groups {
+            self.models.register(route, Arc::new(model))?;
         }
         let inner = Inner {
             models: self.models,

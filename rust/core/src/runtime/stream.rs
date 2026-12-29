@@ -190,7 +190,7 @@ impl<H: Host> Effects<'_, H> {
     }
 
     async fn failover(&self, order: Vec<u32>, emit: &impl AsyncFn(Value) -> Result<(), Value>) -> Result<(), Value> {
-        let mut first = None;
+        let mut failures = crate::routing::Failures::new();
         let mut members = order.into_iter().peekable();
         while let Some(member) = members.next() {
             let generation = self.call("generation", json!(member)).await?;
@@ -212,15 +212,12 @@ impl<H: Host> Effects<'_, H> {
                     json!({ "member": member, "next": members.peek(), "id": failure.id }),
                 )
                 .await?;
-            } else if first.is_some() {
-                continue;
             }
-            first = first.or(Some(failure.id));
-            if !eligible {
+            if !failures.record(failure.id, eligible) {
                 break;
             }
         }
-        emit(terminal("error", first)).await
+        emit(terminal("error", failures.first())).await
     }
 
     async fn retry(&self, config: RetryConfig, emit: &impl AsyncFn(Value) -> Result<(), Value>) -> Result<(), Value> {
