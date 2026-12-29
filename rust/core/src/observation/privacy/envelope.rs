@@ -144,6 +144,11 @@ pub(super) fn delivery_correlation(event: &Value) -> bool {
     let Some(correlation) = event.get("correlation") else {
         return false;
     };
+    valid_correlation(correlation)
+}
+
+/// Validate correlation fields shared by delivery and local observation.
+pub(super) fn valid_correlation(correlation: &Value) -> bool {
     let id = |key, width| correlation.get(key).is_some_and(|value| valid_id(value, width));
     let nonempty = |value: &Value| value.as_str().is_some_and(|text| !text.is_empty());
     id("traceId", 32)

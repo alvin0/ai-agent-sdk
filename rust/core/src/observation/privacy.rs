@@ -1,5 +1,5 @@
-pub(super) mod embedding;
 mod envelope;
+pub(super) mod projection;
 
 use super::string;
 use crate::io::bridge::sync_policy::{Fault, Host};

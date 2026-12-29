@@ -5,7 +5,6 @@ mod credential_definition;
 mod delivery;
 mod embedding_observation;
 mod failover;
-mod logger;
 mod memory_identity;
 mod memory_run;
 mod native_tools;
@@ -38,7 +37,6 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<
         }
         "compositionProviderActivation" => activation::dispatch(js, args),
         "compositionModelCatalog" => catalog::create(js, args),
-        "compositionLogger" => logger::create(js, args),
         "compositionMemoryRun" => memory_run::create(js, args),
         "compositionMemoryKey" => memory_identity::key(js, args),
         "compositionMemoryResume" => memory_identity::resume(js, args),

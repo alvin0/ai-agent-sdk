@@ -147,8 +147,13 @@ pub(crate) fn project(input: Value) -> Option<Value> {
     )
 }
 
+/// Check whether local admission may defer projection.
+pub(crate) fn defer(event: &Value, resource: &Value) -> bool {
+    super::privacy::projection::defer(event, resource)
+}
+
 pub(crate) fn prepare(event: &Value, content: &str, resource: &Value) -> Option<(Value, usize)> {
-    if let Some(prepared) = super::privacy::embedding::prepare(event, resource) {
+    if let Some(prepared) = super::privacy::projection::prepare(event, resource) {
         return Some(prepared);
     }
     general(event, content, resource)
@@ -178,7 +183,7 @@ mod tests {
             "correlation":{"traceId":"b123456789abcdef0123456789abcdef","spanId":"0123456789abcdef",
                 "parentSpanId":"123456789abcdef0","runId":"run-b","modelCallId":"call-b"},
             "data":{"batchIndex":1,"itemCount":15,"estimatedTokens":6,"byteCount":30}});
-        let fast = super::super::privacy::embedding::prepare(&event, &resource);
+        let fast = super::super::privacy::projection::prepare(&event, &resource);
         assert!(fast.is_some());
         let text = |result: Option<(Value, usize)>| result.map(|(event, n)| (event.to_string(), n));
         assert_eq!(text(fast), text(general(&event, "metadata", &resource)));

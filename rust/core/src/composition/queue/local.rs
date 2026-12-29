@@ -1,4 +1,6 @@
 //! Runtime observation. Diagnostics and delivery share the queue and its close state.
+mod defer;
+
 use super::{InvalidDeliveryBudget, Queue};
 use crate::{
     composition::observation_port::{Admission, checkpoint},
@@ -36,6 +38,8 @@ enum Stored {
 
 pub(super) struct Local {
     config: Config,
+    staging: bool,
+    pending: Vec<Value>,
     budget: DiagnosticRingBudget,
     events: VecDeque<Stored>,
     next: u64,
@@ -77,6 +81,8 @@ impl Queue {
         }
         let budget = DiagnosticRingBudget::new(config.max_events, config.max_bytes)?;
         self.local = Some(Box::new(Local {
+            staging: config.max_events >= 16.0 && config.max_bytes >= 1_048_576.0,
+            pending: Vec::new(),
             config,
             budget,
             events: VecDeque::new(),
@@ -113,10 +119,14 @@ impl Queue {
     /// Complete privacy processing before mutating either budget.
     pub fn capture_local(&mut self, packet: &str) -> Result<String, InvalidDeliveryBudget> {
         let retain = self.retain;
-        let config = &self.ring()?.config;
         let Ok(events) = serde_json::from_str::<Vec<Value>>(&js_json_utf16::encode(packet)) else {
             return Ok(String::new());
         };
+        if let Some(rows) = self.defer(&events)? {
+            return Ok(js_json_utf16::decode_with(Value::Array(rows).to_string(), true));
+        }
+        self.commit_records()?;
+        let config = &self.ring()?.config;
         let Some(batch) = events
             .into_iter()
             .map(|event| {
@@ -139,6 +149,10 @@ impl Queue {
     }
 
     pub fn capture_record(&mut self, event: &Value) -> Result<String, InvalidDeliveryBudget> {
+        if let Some(mut rows) = self.defer(std::slice::from_ref(event))? {
+            return Ok(rows.pop().ok_or(InvalidDeliveryBudget)?.to_string());
+        }
+        self.commit_records()?;
         let config = &self.ring()?.config;
         let (event, size) = prepare(event, &config.content, &config.resource).ok_or(InvalidDeliveryBudget)?;
         let receipt = self.local_receipt(event, size)?;
@@ -173,22 +187,7 @@ impl Queue {
         if status == "accepted" {
             self.record(&event, length, &admission)?;
         }
-        let result = checkpoint(
-            false,
-            true,
-            Admission {
-                status,
-                reason: "",
-                has_entry: admission.get("entry").is_some(),
-            },
-        );
-        let receipt = result.receipt(false, false).ok_or(InvalidDeliveryBudget)?;
-        let mut out = json!({"eventId":id,"status":receipt.status,"durable":receipt.durable,"boundary":"none"});
-        if let Some(reason) = receipt.reason {
-            out.as_object_mut()
-                .ok_or(InvalidDeliveryBudget)?
-                .insert("reason".into(), json!(reason));
-        }
+        let out = receipt(&id, status, admission.get("entry").is_some())?;
         if self.retain {
             return Ok(json!({"receipt":out, "evicted":evicted, "eventId":id, "admission":admission}));
         }
@@ -249,4 +248,24 @@ impl Queue {
         }
         Ok(())
     }
+}
+
+fn receipt(id: &Value, status: &str, has_entry: bool) -> Result<Value, InvalidDeliveryBudget> {
+    let result = checkpoint(
+        false,
+        true,
+        Admission {
+            status,
+            reason: "",
+            has_entry,
+        },
+    );
+    let receipt = result.receipt(false, false).ok_or(InvalidDeliveryBudget)?;
+    let mut out = json!({"eventId":id,"status":receipt.status,"durable":receipt.durable,"boundary":"none"});
+    if let Some(reason) = receipt.reason {
+        out.as_object_mut()
+            .ok_or(InvalidDeliveryBudget)?
+            .insert("reason".into(), json!(reason));
+    }
+    Ok(out)
 }

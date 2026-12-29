@@ -244,20 +244,8 @@ fn integration_evidence_matches_the_typescript_recording() -> Result<(), Box<dyn
     let outcomes: Vec<_> = rows
         .iter()
         .map(|row| {
-            dispatch("integrationEvidence", &Value::Null, &mut |effect, field| {
-                Ok(match effect {
-                    "marker" => row.get("integrationSchemaVersion").cloned().unwrap_or_default(),
-                    "optional" => json!(
-                        field
-                            .as_str()
-                            .and_then(|key| row.get(key))
-                            .into_iter()
-                            .collect::<Vec<_>>()
-                    ),
-                    _ => field.as_str().and_then(|key| row.get(key)).cloned().unwrap_or_default(),
-                })
-            })
-            .unwrap_or_else(|error| json!({"name": error.get("name"), "message": error.get("message")}))
+            dispatch("integrationEvidence", row, &mut |_, _| Err(json!("unexpected effect")))
+                .unwrap_or_else(|error| json!({"name": error.get("name"), "message": error.get("message")}))
         })
         .collect();
     assert_eq!(Some(&json!(outcomes)), fixture.get("outcomes"));

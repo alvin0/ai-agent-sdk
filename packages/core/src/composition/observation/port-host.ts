@@ -2,7 +2,7 @@ import {
   createCoreSpan, snapshotObservationSpan, type CaptureReceipt, type ObservationBoundary,
   type ObservationEvent, type ObservationSpan, type OpenObservationSpanInput,
 } from '../../observation/index.ts'
-import { sameEnvelope } from '../../observability/bus-helpers.ts'
+import { sameEnvelope } from '../../observation/envelope-host.ts'
 import type { RuntimePlatform } from '../../platform/adapter.ts'
 import { timeoutValue } from '../../platform/config.ts'
 import { DiagnosticRing, type DiagnosticRingOptions } from '../diagnostics/ring.ts'
@@ -231,29 +231,31 @@ class ObservationDriver {
     this.diagnosticsRing.seal()
   }
 
+  private transform(event: ObservationEvent): ObservationEvent {
+    const privacy = { content: this.store.content, redactors: this.redactors,
+      includeErrorStacks: this.includeErrorStacks }
+    if (this.processors.length === 0) return sanitizeForDelivery(event, privacy)
+    let current = sanitizeObservationEvent(event, privacy)
+    const ok = compositionPolicy<boolean>('observationProcess', this.processors.length, (_, index) => {
+      const next = this.processors[index as number]!.transform(current)
+      if (next === undefined) return false
+      const previous = current
+      current = sanitizeObservationEvent(next, privacy)
+      return sameEnvelope(previous, current)
+    })
+    if (!ok) throw new TypeError('Observation processing failed')
+    return current
+  }
+
   private admitEvent(event: ObservationEvent): QueueAdmission {
     let current: ObservationEvent
     try {
-      const privacy = { content: this.store.content, redactors: this.redactors,
-        includeErrorStacks: this.includeErrorStacks }
-      const ok = compositionPolicy<boolean>('observationProcess', this.processors.length, (effect, value) => {
-        if (effect === 'sanitize') {
-          current = value ? sanitizeForDelivery(event, privacy) : sanitizeObservationEvent(event, privacy)
-          return
-        }
-        const next = this.processors[value as number]!.transform(current)
-        if (next === undefined) return false
-        const safe = sanitizeObservationEvent(next, privacy)
-        const previous = current
-        current = safe
-        return sameEnvelope(previous, current)
-      })
-      if (!ok) throw new TypeError('Observation processing failed')
+      current = this.transform(event)
     } catch {
       this.processorFailures = saturatingCounterAdd(this.processorFailures, 1)
       return Object.freeze({ status: 'rejected', reason: 'processor-failed' })
     }
-    const admission = this.store.admitEvent(current!)
+    const admission = this.store.admitEvent(current)
     if (admission.status === 'accepted' && admission.entry?.kind === 'event') {
       this.diagnosticsRing.record(admission.entry.item as ObservationEvent)
     }

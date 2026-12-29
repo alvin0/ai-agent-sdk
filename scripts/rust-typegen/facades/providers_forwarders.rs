@@ -3187,34 +3187,11 @@ pub(super) fn dispatch_preparation(module: &mut Module) {
 }
 
 pub(super) fn integration_evidence(module: &mut Module) {
-    header(
-        module,
-        &[],
-        &[
-            (
-                &["compositionPolicy", "requireCompositionRuntime"],
-                "../../internal/rust-host/composition.ts",
-            ),
-            (&["objectValue", "ownData"], "../common/data.ts"),
-        ],
-        &[
-            (&["JsonObject"], "../../primitives/index.ts"),
-            (&["ObservationEvent"], "../../observation/index.ts"),
-        ],
-    );
-    module.line("");
-    hook_factory(module, &["compositionPolicy", "objectValue", "ownData"]);
-    for line in [
-        "export function validateIntegrationEvidence(fields: Readonly<JsonObject>): boolean {",
-        "  return requireCompositionRuntime().coreJsGlue('integrationEvidence', ['validate', fields, hooks()]) as boolean",
-        "}",
-        "",
-        "export function eventHasIntegrationEvidence(event: ObservationEvent): boolean {",
-        "  return requireCompositionRuntime().coreJsGlue('integrationEvidence', ['event', event, hooks()]) as boolean",
-        "}",
-    ] {
-        module.line(line);
-    }
+    let exports = [
+        Value("validateIntegrationEvidence"),
+        Value("eventHasIntegrationEvidence"),
+    ];
+    link(module, true, &exports, "./evidence-host.ts");
 }
 
 pub(super) fn platform_adapter(module: &mut Module) {

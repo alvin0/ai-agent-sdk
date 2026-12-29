@@ -1,166 +1,14 @@
 use super::super::{
     Binding::{Type as ImportType, Value},
-    Module, Parameter, Type, applied, hooks, link, named,
+    Module, link, named,
 };
-use super::forward::{
-    Forward,
-    Slot::{Ref, Text, Undefined},
-    Target::Glue,
-    callback, generic, required,
-};
-use crate::render::MemberFormat;
+use super::forward::{Forward, Slot::Ref, required};
 
 const RUNTIME: &str = "requireObservationRuntime";
 const HOST: &str = "../internal/rust-host/observation.ts";
 
 pub(super) fn helpers(module: &mut Module) {
-    link(module, false, &[Value("observationTask"), Value(RUNTIME)], HOST);
-    link(
-        module,
-        false,
-        &[Value("SDK_VERSION"), Value("deepFreeze")],
-        "../primitives/index.ts",
-    );
-    link(
-        module,
-        false,
-        &[
-            Value("createOperationId"),
-            Value("safeErrorRecord"),
-            ImportType("ObservationBoundary"),
-            ImportType("ObservationEvent"),
-            ImportType("ObservationResource"),
-            ImportType("SafeErrorRecord"),
-        ],
-        "../observation/index.ts",
-    );
-    link(
-        module,
-        false,
-        &[
-            ImportType("FlushResult"),
-            ImportType("ObservationExporterRegistration"),
-            ImportType("ObservabilityOptions"),
-        ],
-        "./types.ts",
-    );
-    link(module, false, &[ImportType("FlushOutcome")], "./bus-types.ts");
-    hooks(
-        module,
-        "hooks",
-        &["observationTask", "deepFreeze", "createOperationId", "safeErrorRecord"],
-    );
-    let target = Glue(RUNTIME, "busHelpers");
-    let define = |name, operation, params, result, first, second| {
-        Forward::new(
-            name,
-            params,
-            result,
-            target,
-            vec![Text(operation), Ref(first), second, Ref("hooks")],
-        )
-    };
-    define(
-        "safeFailure",
-        "safeFailure",
-        vec![required("error", "unknown"), required("message", "string")],
-        named("SafeErrorRecord"),
-        "error",
-        Ref("message"),
-    )
-    .emit(module);
-    define(
-        "eventIdOf",
-        "eventId",
-        vec![required("event", "unknown")],
-        named("string"),
-        "event",
-        Undefined,
-    )
-    .emit(module);
-    define(
-        "requiredBoundary",
-        "requiredBoundary",
-        vec![Parameter::required(
-            "registrations",
-            super::forward::array("ObservationExporterRegistration", true),
-        )],
-        named("ObservationBoundary"),
-        "registrations",
-        Undefined,
-    )
-    .emit(module);
-    let mut clear = super::super::field("clear", callback(vec![], named("void")), false, false, &[]);
-    clear.format = MemberFormat::Method;
-    let signal_fields = vec![
-        super::super::field("signal", named("AbortSignal"), false, false, &[]),
-        clear,
-    ];
-    define(
-        "deadlineSignal",
-        "deadline",
-        vec![
-            required("timeoutMs", "number"),
-            Parameter::optional("external", named("AbortSignal")),
-        ],
-        Type::Object(signal_fields),
-        "timeoutMs",
-        Ref("external"),
-    )
-    .emit(module);
-    let promise = || applied("Promise", vec![named("T")]);
-    let mut race = define(
-        "raceAbort",
-        "race",
-        vec![
-            Parameter::required("pending", promise()),
-            required("signal", "AbortSignal"),
-        ],
-        promise(),
-        "pending",
-        Ref("signal"),
-    );
-    race.generic = vec![generic("T", None)];
-    race.emit(module);
-    define(
-        "isTimeoutAbort",
-        "timeout",
-        vec![required("signal", "AbortSignal")],
-        named("boolean"),
-        "signal",
-        Undefined,
-    )
-    .emit(module);
-    define(
-        "publicFlushResult",
-        "publicFlushResult",
-        vec![required("outcome", "FlushOutcome")],
-        named("FlushResult"),
-        "outcome",
-        Undefined,
-    )
-    .emit(module);
-    define(
-        "sameEnvelope",
-        "sameEnvelope",
-        vec![
-            required("left", "ObservationEvent"),
-            required("right", "ObservationEvent"),
-        ],
-        named("boolean"),
-        "left",
-        Ref("right"),
-    )
-    .emit(module);
-    define(
-        "busResource",
-        "resource",
-        vec![required("input", "ObservabilityOptions")],
-        named("ObservationResource"),
-        "input",
-        Ref("SDK_VERSION"),
-    )
-    .emit(module);
+    link(module, true, &[], "./helpers-host.ts");
 }
 
 pub(super) fn bus(module: &mut Module) {
@@ -169,15 +17,7 @@ pub(super) fn bus(module: &mut Module) {
             "../internal/rust-host/bus-config.ts",
             &["busProcessors", "busOptions", "validateRegistrations"][..],
         ),
-        (
-            HOST,
-            &[
-                "bindBus",
-                "observationPolicy",
-                "observationTimestamp",
-                RUNTIME,
-            ],
-        ),
+        (HOST, &["bindBus", "observationPolicy", "observationTimestamp", RUNTIME]),
         ("../primitives/index.ts", &["deepFreeze"]),
         (
             "../observation/index.ts",
@@ -189,7 +29,14 @@ pub(super) fn bus(module: &mut Module) {
             ],
         ),
         ("./logger.ts", &["createBusLogger"]),
-        ("./privacy.ts", &["sanitizeObservationEvent", "serializedEventBytes", "usesDefaultEventSerializer"]),
+        (
+            "./privacy.ts",
+            &[
+                "sanitizeObservationEvent",
+                "serializedEventBytes",
+                "usesDefaultEventSerializer",
+            ],
+        ),
         (
             "./bus-helpers.ts",
             &[

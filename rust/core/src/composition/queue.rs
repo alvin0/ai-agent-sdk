@@ -70,6 +70,12 @@ impl Queue {
     }
 
     pub fn apply(&mut self, operation: &str, input: &Value) -> Result<Value, InvalidDeliveryBudget> {
+        if matches!(
+            operation,
+            "seal" | "beginAdmission" | "stats" | "localSnapshot" | "localReference"
+        ) {
+            self.commit_records()?;
+        }
         if let Some(op) = operation.strip_prefix("delivery.") {
             return self.delivery(op, input);
         }

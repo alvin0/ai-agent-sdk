@@ -16,3 +16,29 @@ pub(super) fn decision(input: &Value) -> PolicyResult {
     };
     Ok(priority)
 }
+
+/// Reject unsupported runtime logger context keys.
+pub(super) fn context(keys: &Value) -> PolicyResult {
+    let valid = keys
+        .as_array()
+        .is_some_and(|keys| keys.iter().all(|key| key == "scope" || key == "fields"));
+    if !valid {
+        return Err(crate::io::bridge::policy_fault(
+            "TypeError",
+            "Invalid runtime logger context",
+        ));
+    }
+    Ok(Value::Null)
+}
+
+/// Check a log message in UTF-16 units before reading attached fields.
+pub(super) fn message(length: &Value) -> PolicyResult {
+    let [_, (_, limit), _] = super::facade_constants::RUNTIME_LOG_LIMITS;
+    if !length.as_u64().is_some_and(|value| value <= u64::from(limit)) {
+        return Err(crate::io::bridge::policy_fault(
+            "TypeError",
+            "Invalid runtime log message",
+        ));
+    }
+    Ok(Value::Null)
+}

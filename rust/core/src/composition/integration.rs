@@ -137,11 +137,11 @@ fn result(status: &str, reason: &str) -> Value {
     json!({"status": status, "reason": reason})
 }
 
-pub(super) fn validate(effect: &mut PolicyEffect<'_>) -> PolicyResult {
-    let marker = effect("marker", Value::Null)?;
-    if marker.is_null() {
+/// Check one captured integration log record without calling back into the logger.
+pub(super) fn validate(fields: &Value) -> PolicyResult {
+    let Some(marker) = fields.get("integrationSchemaVersion") else {
         return Ok(json!(false));
-    }
+    };
     if marker.as_f64() != Some(1.0) {
         return Err(invalid_evidence());
     }
@@ -150,52 +150,50 @@ pub(super) fn validate(effect: &mut PolicyEffect<'_>) -> PolicyResult {
         ("integrationOperation", 64),
         ("operationId", 128),
     ] {
-        evidence_text(effect("field", json!(key))?, limit)?;
+        evidence_text(fields.get(key), limit)?;
     }
-    let kind = effect("field", json!("kind"))?;
-    match kind.as_str() {
-        Some("attempt-start" | "attempt-terminal") => validate_attempt(effect)?,
+    let kind = fields.get("kind").and_then(Value::as_str);
+    match kind {
+        Some("attempt-start" | "attempt-terminal") => validate_attempt(fields)?,
         Some("logical-start" | "logical-terminal") => (),
         _ => return Err(invalid_evidence()),
     }
-    if matches!(kind.as_str(), Some("attempt-terminal" | "logical-terminal")) {
-        validate_terminal(effect)?;
+    if matches!(kind, Some("attempt-terminal" | "logical-terminal")) {
+        validate_terminal(fields)?;
     }
     Ok(json!(true))
 }
 
-fn evidence_text(value: Value, limit: usize) -> Result<(), Value> {
-    super::bounded_text(&value, limit)
+fn evidence_text(value: Option<&Value>, limit: usize) -> Result<(), Value> {
+    value
+        .and_then(|value| super::bounded_text(value, limit))
         .map(|_| ())
         .ok_or_else(invalid_evidence)
 }
 
-fn validate_attempt(effect: &mut PolicyEffect<'_>) -> Result<(), Value> {
-    evidence_text(effect("field", json!("attemptId"))?, 128)?;
-    let attempt = effect("field", json!("attemptNumber"))?.as_f64().unwrap_or_default();
+fn validate_attempt(fields: &Value) -> Result<(), Value> {
+    evidence_text(fields.get("attemptId"), 128)?;
+    let attempt = fields.get("attemptNumber").and_then(Value::as_f64).unwrap_or_default();
     if attempt < 1.0 || !crate::accounting::is_safe_integer(attempt) {
         return Err(invalid_evidence());
     }
     Ok(())
 }
 
-fn validate_terminal(effect: &mut PolicyEffect<'_>) -> Result<(), Value> {
-    let status = effect("field", json!("status"))?;
-    if !matches!(
-        status.as_str(),
-        Some("success" | "error" | "aborted" | "rejected" | "unknown")
-    ) {
+fn validate_terminal(fields: &Value) -> Result<(), Value> {
+    let status = fields.get("status").and_then(Value::as_str);
+    if !matches!(status, Some("success" | "error" | "aborted" | "rejected" | "unknown")) {
         return Err(invalid_evidence());
     }
-    if effect("field", json!("durationMs"))?
-        .as_f64()
+    if fields
+        .get("durationMs")
+        .and_then(Value::as_f64)
         .is_none_or(|duration| duration < 0.0)
     {
         return Err(invalid_evidence());
     }
-    let code = effect("optional", json!("errorCode"))?;
-    if let Some(code) = code.get(0) {
-        evidence_text(code.clone(), 128)?;
+    if let Some(code) = fields.get("errorCode") {
+        evidence_text(Some(code), 128)?;
     }
     Ok(())
 }

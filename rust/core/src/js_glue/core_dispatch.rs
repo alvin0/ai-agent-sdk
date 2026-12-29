@@ -88,7 +88,6 @@ fn family_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         | "providerBridgeFactory" => internal::dispatch(js, method, args),
         "adapterDefaults"
         | "messageLeaf"
-        | "busHelpers"
         | "capabilityOperation"
         | "observationPrivacy"
         | "retryPolicy"
@@ -197,7 +196,6 @@ fn agent_state_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> 
         "toolAdmission" => super::tool_admission::create,
         "startToolTimer" => super::tool_timer::start,
         "prepareDispatch" => super::dispatch_preparation::prepare,
-        "integrationEvidence" => super::integration_evidence::dispatch,
         "outstandingInput" => super::outstanding_input::outstanding,
         "providerActivation" => super::provider_activation::dispatch,
         "numericCapabilities" => super::numeric_capabilities::resolve,

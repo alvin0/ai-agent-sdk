@@ -1,9 +1,8 @@
 use crate::io::bridge::{PolicyEffect, PolicyResult};
 use serde_json::json;
 
-/// Sanitize each input and require every processor to preserve its envelope.
+/// Require every transform to preserve the sanitized envelope, stopping at the first failure.
 pub fn process_event(count: usize, effect: &mut PolicyEffect<'_>) -> PolicyResult {
-    effect("sanitize", json!(count == 0))?;
     for index in 0..count {
         if effect("transform", json!(index))? != true {
             return Ok(json!(false));

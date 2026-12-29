@@ -382,12 +382,7 @@ pub(in crate::facades) fn emit_composition_logging_config(module: &mut Module) {
 }
 
 pub(in crate::facades) fn emit_composition_logging_logger(module: &mut Module) {
-    link(
-        module,
-        false,
-        &[Val("deepFreeze"), Ty("JsonObject")],
-        "../../primitives/index.ts",
-    );
+    link(module, false, &[Ty("JsonObject")], "../../primitives/index.ts");
     link(
         module,
         false,
@@ -410,28 +405,14 @@ pub(in crate::facades) fn emit_composition_logging_logger(module: &mut Module) {
         &[Ty("ContentRedactor")],
         "../../observation/telemetry-types.ts",
     );
-    link(
-        module,
-        false,
-        &[Val("redactInlineSecrets"), Val("sanitizeObservationData")],
-        "../../observation/privacy.ts",
-    );
     link(module, false, &[Ty("RuntimePlatform")], "../../platform/adapter.ts");
     core_composition_shapes::namespace_import(module, "loggerPlatform", "../../platform/logger-platform.ts");
-    link(module, false, &[Val("cloneJsonObject")], "../common/json-data.ts");
     link(
         module,
         false,
-        &[Val("boundedText"), Val("objectValue"), Val("ownData")],
-        "../common/data.ts",
+        &[Val("openLogger"), Val("correlated")],
+        "./logger-host.ts",
     );
-    link(
-        module,
-        false,
-        &[Val("requireCompositionRuntime")],
-        "../../internal/rust-host/composition.ts",
-    );
-    link(module, false, &[Val("validateIntegrationEvidence")], "./integration.ts");
     declare_interface(
         module,
         true,
@@ -530,34 +511,7 @@ pub(in crate::facades) fn emit_composition_logging_logger(module: &mut Module) {
         ],
     );
     link(module, true, &[Val("CLOSED_RUNTIME_LOGGER")], "../../logging/types.ts");
-    core_composition_shapes::host_hooks(
-        module,
-        "hooks",
-        &[
-            core_composition_shapes::HostHook::Property(
-                "bindRuntimeLoggerPlatform",
-                "loggerPlatform",
-                "bindRuntimeLoggerPlatform",
-            ),
-            core_composition_shapes::HostHook::Link(Hook::Value("deepFreeze")),
-            core_composition_shapes::HostHook::Link(Hook::Value("redactInlineSecrets")),
-            core_composition_shapes::HostHook::Link(Hook::Value("sanitizeObservationData")),
-            core_composition_shapes::HostHook::Link(Hook::Value("cloneJsonObject")),
-            core_composition_shapes::HostHook::Link(Hook::Value("boundedText")),
-            core_composition_shapes::HostHook::Link(Hook::Value("objectValue")),
-            core_composition_shapes::HostHook::Link(Hook::Value("ownData")),
-            core_composition_shapes::HostHook::Link(Hook::Value("validateIntegrationEvidence")),
-        ],
-    );
-    Call::Glue {
-        loader: "requireCompositionRuntime",
-        loaded: false,
-        family: "compositionLogger",
-        operation: None,
-        nested: false,
-        hooks: Some(core_composition_shapes::Hooks::Reference("hooks")),
-    }
-    .emit(
+    Call::Forward("openLogger").emit(
         module,
         "createRuntimeLogger",
         &[],
@@ -578,18 +532,7 @@ pub(in crate::facades) fn emit_composition_logging_logger(module: &mut Module) {
             Type::Union(vec![named("RuntimePlatform"), named("undefined")]),
         ),
     );
-    Call::Packet {
-        loader: "requireCompositionRuntime",
-        bind_runtime: false,
-        family: "compositionLogger",
-        slots: &[
-            core_composition_shapes::Slot::Value("target"),
-            core_composition_shapes::Slot::Value("context"),
-            core_composition_shapes::Slot::Value("hooks"),
-            core_composition_shapes::Slot::Value("correlation"),
-        ],
-    }
-    .emit(
+    Call::Forward("correlated").emit(
         module,
         "createCorrelatedRuntimeLogger",
         &[],
