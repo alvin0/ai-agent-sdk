@@ -147,7 +147,7 @@ impl super::Coordinator {
 
     /// Whether the end of this worker starts a run of an idle lead. During a run of the team every
     /// worker does. Otherwise only a worker from a run of the lead does.
-    pub(super) fn rouses(&self, member: MemberId) -> bool {
+    pub(in crate::run_engine::session::team_sessions) fn rouses(&self, member: MemberId) -> bool {
         self.lead_join.runs() || self.lead_driven.contains(&member)
     }
 

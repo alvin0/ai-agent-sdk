@@ -152,7 +152,7 @@ function invoke(parameters: Parameters, ticket: Ticket, registration: CapturedRe
     signal.throwIfAborted()
     input.hookEventName = parameters.wave.event
     input.signal = signal
-    const value = registration.handler(input as never)
+    const value = invokeHandler(registration, input, signal)
     if (typeof (value as PromiseLike<unknown> | undefined)?.then === "function") {
       const cancellation = scope.cancellation(() => expired, scope[ticket.race])
       return Promise.race([value, cancellation]).then(answer => finish(answer)).catch(failed).finally(close)
@@ -164,6 +164,18 @@ function invoke(parameters: Parameters, ticket: Ticket, registration: CapturedRe
     close()
     return failed()
   }
+}
+
+// 0.1.19 starts a member's handlers through the session's promise chain.
+// Even the synchronous result races cancellation and joins the foreground wave.
+function invokeHandler(registration: CapturedRegistration, input: Payload, signal: AbortSignal) {
+  const call = () => registration.handler(input as never)
+  if (input.agentId === undefined) return call()
+  if (input.hookEventName !== "SessionStart" && input.hookEventName !== "SubagentStart") return call()
+  return Promise.resolve().then(() => {
+    signal.throwIfAborted()
+    return call()
+  })
 }
 
 function project(output: unknown, fields: readonly string[], retain: Retain) {

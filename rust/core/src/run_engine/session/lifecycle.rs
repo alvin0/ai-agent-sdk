@@ -25,6 +25,9 @@ use serde::{Deserialize, Serialize};
 
 pub(super) struct Host {
     pub(super) worker: Option<crate::run_engine::lifecycle_hooks::session::Worker>,
+    /// A port has received this failed admission. Its generation still owns
+    /// the worker slot until the host acknowledges the rejected run.
+    pub(super) refused_member: Option<Box<super::managed_members::WorkerTerminal>>,
     state: Session,
     pub(super) registry: std::sync::Arc<Registry>,
     pub(super) inspected: Inspections,
@@ -85,6 +88,7 @@ impl Host {
         let source = if restored { Source::resumed() } else { Source::default() };
         Ok(Some(Box::new(Self {
             worker: None,
+            refused_member: None,
             state: Session::new(source),
             registry: std::sync::Arc::new(registry),
             inspected: Inspections::default(),

@@ -93,7 +93,7 @@ impl JsonTeamSessions {
             return Ok(Vec::new());
         }
         if let Command::FailStart { input, .. } = command {
-            return self.0.fail_start(member, input.message, &input.stamp);
+            return self.reject_start(member, input);
         }
         if let Command::Detach { stamp, .. } = command {
             self.0.detach_address(member, &stamp)?;

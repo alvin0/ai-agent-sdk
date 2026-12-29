@@ -120,7 +120,7 @@ function runner(state: State, effects: Callbacks, ensure: ReturnType<typeof rese
     if (!await effects.startMail(request.id, signal)) return
     return await drive(request, worker, signal)
   }
-  function run(request: Request, worker: Prepared, signal: Scope) {
+  async function run(request: Request, worker: Prepared, signal: Scope) {
     if (request.action.send) return send(request, worker, signal)
     return drive(request, worker, signal)
   }
@@ -129,8 +129,9 @@ function runner(state: State, effects: Callbacks, ensure: ReturnType<typeof rese
     if (admission) await admission
     if (parent.aborted || state.closing.has(request.id)) return
     const scope = workerCallScope(parent, timeout)
-    try { return await run(request, worker, scope.signal) }
-    finally { scope.dispose() }
+    // The slot follows the run's settlement, including teardown of the worker deadline.
+    // A synchronous throw from a caller port is also a rejection of run().
+    return run(request, worker, scope.signal).finally(scope.dispose)
   }
   return async (request: Request, entry: Entry, signal: Scope, timeout: number | undefined) => {
     const { action, id } = request

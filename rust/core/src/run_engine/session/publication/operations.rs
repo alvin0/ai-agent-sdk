@@ -2,6 +2,12 @@
 use super::{Action, Effect, ProviderContext, Publication, Response, SpanHandle, TerminalFault};
 
 impl Publication<'_> {
+    pub(in crate::run_engine::session) fn refused_by_hook(&self) -> bool {
+        self.admission_failure
+            .as_ref()
+            .is_some_and(|failure| !failure.aborted && failure.code == crate::run_engine::ModelFailure::HOOK_STOP)
+    }
+
     /// Unobserved workers have no JS response consumer. The coordinator
     /// commits their typed terminal record and supplies awaitWorker later.
     /// Keep ordinary publications for errors and hooks.
