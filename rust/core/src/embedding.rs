@@ -3,6 +3,7 @@ use std::fmt;
 pub mod activation;
 pub mod cache;
 pub mod defaults;
+pub mod engine;
 pub mod errors;
 pub mod limiter;
 pub mod manager;

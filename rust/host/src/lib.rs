@@ -28,6 +28,9 @@ pub use core::run_engine::agent::{
 };
 pub use core::run_engine::{ToolMode, ToolResult};
 
+pub mod embedding;
+pub use embedding::{EmbeddingModel, EmbeddingProvider, Purpose};
+
 mod node;
 
 use core::io::{AbortSignal, ByteStream, Host, HostError, HttpRequest, HttpResponse, LogLevel, Value};

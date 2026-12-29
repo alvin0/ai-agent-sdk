@@ -19,6 +19,44 @@ pub(crate) fn key_fields(mut fields: impl Iterator<Item = Option<String>>) -> Op
     let post_kind = fields.next()??;
     let post_revision = fields.next()??;
     let content_digest = hash_content(fields)?;
+    Some(outer_digest(
+        [
+            &scope,
+            &identity,
+            &model_revision,
+            &revision,
+            &purpose,
+            &recipe,
+            &dimensions,
+            &post_kind,
+            &post_revision,
+        ],
+        &content_digest,
+    ))
+}
+
+pub(super) fn digest<'a>(fields: [&str; 9], parts: impl Iterator<Item = (&'a str, &'a str)>) -> String {
+    let mut content = Sha256::new();
+    for (index, (kind, text)) in parts.enumerate() {
+        add_part(&mut content, index == 0, kind, text);
+    }
+    outer_digest(fields, &format!("{:x}", content.finalize()))
+}
+
+fn outer_digest(
+    [
+        scope,
+        identity,
+        model_revision,
+        revision,
+        purpose,
+        recipe,
+        dimensions,
+        post_kind,
+        post_revision,
+    ]: [&str; 9],
+    content_digest: &str,
+) -> String {
     let mut outer = Sha256::new();
     let model = format!("{identity}#{model_revision}#{revision}");
     let recipe = format!("{purpose}#{recipe}");
@@ -27,7 +65,7 @@ pub(crate) fn key_fields(mut fields: impl Iterator<Item = Option<String>>) -> Op
     } else {
         format!("{dimensions}#{post_kind}:{post_revision}")
     };
-    for (index, component) in ["embcache:1", &scope, &model, &recipe, &shape, &content_digest]
+    for (index, component) in ["embcache:1", scope, &model, &recipe, &shape, content_digest]
         .into_iter()
         .enumerate()
     {
@@ -36,22 +74,26 @@ pub(crate) fn key_fields(mut fields: impl Iterator<Item = Option<String>>) -> Op
         }
         hash_escaped(&mut outer, component);
     }
-    Some(format!("{:x}", outer.finalize()))
+    format!("{:x}", outer.finalize())
 }
 
 fn hash_content(mut fields: impl Iterator<Item = Option<String>>) -> Option<String> {
     let mut hash = Sha256::new();
     let mut first = true;
     while let Some(kind) = fields.next() {
-        if !first {
-            hash.update(b"|");
-        }
+        add_part(&mut hash, first, &kind?, &fields.next()??);
         first = false;
-        hash.update(kind?);
-        hash.update(b":");
-        hash_escaped(&mut hash, &fields.next()??);
     }
     Some(format!("{:x}", hash.finalize()))
+}
+
+fn add_part(hash: &mut Sha256, first: bool, kind: &str, text: &str) {
+    if !first {
+        hash.update(b"|");
+    }
+    hash.update(kind);
+    hash.update(b":");
+    hash_escaped(hash, text);
 }
 
 fn hash_escaped(hash: &mut Sha256, value: &str) {

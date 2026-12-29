@@ -148,20 +148,13 @@ fn copy_fields(target: &mut Map<String, Value>, source: &Value, fields: &[&str])
 }
 
 pub(super) fn warning(input: &Value) -> Value {
+    use crate::embedding::engine::Notice;
     let (code, message) = match input.get("kind").and_then(Value::as_str) {
-        Some("truncation") if input.get("truncation").is_some_and(|value| value == "allow") => (
-            "input-truncated",
-            "provider reported that it truncated the input before embedding it",
-        ),
-        Some("unreported") => (
-            "usage-unreported",
-            "provider reported no usage for this batch; no token count was assumed",
-        ),
-        Some("malformed") => (
-            "usage-malformed",
-            "provider reported usage that could not be read as embedding token counts",
-        ),
+        Some("truncation") if input.get("truncation").is_some_and(|value| value == "allow") => Notice::Truncated,
+        Some("unreported") => Notice::Missing,
+        Some("malformed") => Notice::Malformed,
         _ => return Value::Null,
-    };
+    }
+    .text();
     json!({"code": code, "message": message})
 }

@@ -78,13 +78,30 @@ fn components(words: &[u16]) -> Option<[Component<'_>; 6]> {
 /// Frames and escapes an embedding space identifier without changing its UTF-16 code units.
 pub fn embedding_space_id(words: &[u16]) -> Option<Vec<u16>> {
     let components = components(words)?;
-    let mut result = Vec::with_capacity(words.len());
+    Some(render(components, words.len()))
+}
+
+pub(super) fn canonical_space(fields: [&str; 6], post_revision: Option<&str>) -> String {
+    let fields = fields.map(|s| s.encode_utf16().collect::<Vec<_>>());
+    let revision = post_revision.map(|s| s.encode_utf16().collect::<Vec<_>>());
+    let mut components = fields.each_ref().map(|units| Component {
+        first: Part { units, escape: true },
+        post_revision: None,
+    });
+    if let Some(post) = components.get_mut(4) {
+        post.post_revision = revision.as_deref().map(|units| Part { units, escape: true });
+    }
+    String::from_utf16_lossy(&render(components, 64))
+}
+
+fn render(components: [Component<'_>; 6], capacity: usize) -> Vec<u16> {
+    let mut result = Vec::with_capacity(capacity);
     result.extend("emb:1".encode_utf16());
     for component in components {
         result.push(SEPARATOR);
         result.extend(component.canonical_units());
     }
-    Some(result)
+    result
 }
 
 /// Compare component values separately, even for unusual host representations of dimensions.
