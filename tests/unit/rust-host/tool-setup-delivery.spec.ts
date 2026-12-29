@@ -2,8 +2,8 @@ import { expect, it } from "vitest"
 import { deferred } from "../../../packages/core/src/internal/rust-host/executor.ts"
 import { dispatchToolCall } from "../../../packages/core/src/agent/tool/pipeline.ts"
 import { deliverChild } from "../../../packages/core/src/internal/rust-host/run-child-delivery.ts"
-import { lifecycleInstance } from "../../../packages/core/src/internal/rust-host/run-lifecycle-wave.ts"
-import { toolFlow } from "../../../packages/core/src/internal/rust-host/tool-host-contract.ts"
+import { lifecycleInstance, registerHooks } from "../../../packages/core/src/internal/rust-host/run-lifecycle-wave.ts"
+import { hookTiming } from "../../../packages/core/src/internal/rust-host/run-hook-timing.ts"
 
 /** What a waiting step of a nested call reads of its program. */
 const program = () => ({ execution: new AbortController().signal, shutdown: new AbortController() })
@@ -17,7 +17,7 @@ it("captures hook metadata in order without serializing opaque values", () => {
     get matcher() { trace.push("matcher"); return matcher },
     get timeoutMs() { trace.push("timeout"); return 23 },
   }
-  const hooks = toolFlow<Parameters<typeof lifecycleInstance>[0]>("registerHooks", [{ PreToolUse: [row], unknown: [row] }])
+  const hooks = registerHooks([{ PreToolUse: [row], unknown: [row] }])
   expect(trace).toEqual(["failure", "async", "matcher", "timeout"])
   expect(hooks.callbacks[0]).toBe(row)
   expect(JSON.stringify(hooks.metadata)).toBe('[["PreToolUse","stop",false,{},23,null]]')
@@ -49,7 +49,8 @@ it.each([false, true])("resumes the original child ticket in order (async %s)", 
     binding: { get resumeProgramChild() {
       trace.push("resume")
       return (_id: number, input: string) => {
-        expect(JSON.parse(input)).toMatchObject({ child: 1, ticket: 2, completion: { kind: "executed", outcome: "value" } })
+        expect(JSON.parse(input)).toMatchObject({ child: 1, ticket: 2,
+          completion: { kind: "executed", outcome: "value" } })
         return '{"kind":"completed","result":{"ok":true}}'
       }
     } },
@@ -72,11 +73,12 @@ it("preserves the rejection from an async observation", async () => {
 })
 
 it.each([undefined, null])("preserves the source of nullish destructuring (%s)", async value => {
-  expect(() => toolFlow("registerHooks", [{ PreToolUse: [value] }])).toThrow(
+  expect(() => registerHooks([{ PreToolUse: [value] }])).toThrow(
     new TypeError(`Cannot destructure property 'onFailure' of 'row' as it is ${value}.`))
-  expect(() => toolFlow("hookTiming", value)).toThrow(
+  expect(() => hookTiming(value as never)).toThrow(
     new TypeError(`Cannot destructure property 'hookTimeoutMs' of 'options' as it is ${value}.`))
-  const options = { catalog: new Map(), signal: new AbortController().signal, ...(value === null ? { call: null } : {}) }
+  const options = { catalog: new Map(), signal: new AbortController().signal,
+    ...(value === null ? { call: null } : {}) }
   await expect(dispatchToolCall(options as never)).rejects.toMatchObject({
     name: "TypeError", message: `Cannot destructure property 'callId' of 'options.call' as it is ${value}.`,
   })
@@ -113,7 +115,8 @@ it("captures observation callees before suspension and invokes them on their ori
   }
   const port = {
     binding, capabilities: {}, freezePacket: Object.freeze,
-    publication: { observation: { dispatch() { log.push("dispatch"); return promise } }, stamp() { log.push("stamp") } },
+    publication: { observation: { dispatch() { log.push("dispatch"); return promise } },
+      stamp() { log.push("stamp") } },
   }
   let pending
   try {

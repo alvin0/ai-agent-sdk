@@ -1,3 +1,4 @@
+import { admit } from "./run-admit.ts"
 import { toolPolicy } from "../../agent/tool/rust-tool.ts"
 import { toolHandles, programHandles } from "./run-tool-handles.ts"
 import { effectCapabilities } from "./run-effect-capabilities.ts"
@@ -71,7 +72,7 @@ export interface OpenRun extends EffectLease,
     track: Leases["track"]): Pending<Outcome>
 }
 
-function openTools(run: OpenRun, programs: boolean, issue: Parameters<Capabilities>[1]) {
+function openTools(run: OpenRun, programs: boolean) {
   run.fault = toolFaultSink(run.errors)
   const leases = run.leases = toolHandles(run, programs ? programHandles : undefined)
   run.resultWave = resultPort(run)
@@ -79,7 +80,7 @@ function openTools(run: OpenRun, programs: boolean, issue: Parameters<Capabiliti
   run.retireTimer = leases.retireTimer
   run.forget = leases.forget
   run.loggerContext = () => run.logContext?.logger === undefined ? {} : { logger: run.logContext.logger }
-  run.capabilities = effectCapabilities(run, issue)
+  run.capabilities = effectCapabilities(run)
   bindRelease(run)
   bindLinger(run)
   bindBatch(run)
@@ -125,7 +126,7 @@ function continuation(run: OpenRun, effect: Effect, context?: HookContext) {
     case "afterToolBatch":
     case "requestError":
     case "terminalHook": return run.capabilities.perform(effect, context)
-    default: return run.issueOther(effect, context)
+    default: return admit(run, effect, context)
   }
 }
 

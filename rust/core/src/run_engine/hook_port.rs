@@ -135,3 +135,6 @@ pub(crate) fn read(input: &Value) -> Value {
 
 #[cfg(test)]
 mod tests;
+
+/// Fallback cancellation window in milliseconds.
+pub(crate) const TEARDOWN_MS: u32 = 30_000;

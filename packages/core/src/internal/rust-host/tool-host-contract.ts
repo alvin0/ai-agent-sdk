@@ -7,9 +7,9 @@ type Entries = Record<"hookFault" | "authored" | "leaseStore" | "leaseCapability
   | "bodyFailed" | "execute" | "add" | "outcome" | "bodyResult" | "deadline" | "capability" | "link"
   | "prepareEffects" | "fault" | "singlePrepare"
   | "programOpen" | "programStart" | "programLoad" | "programRelease"
-  | "registerHooks" | "controlTool" | "authorityGeneration" | "attach" | "programFacts"
+  | "controlTool" | "authorityGeneration" | "attach" | "programFacts"
     | "programAdmission" | "authorityParse" | "capture"
-  | "hookTiming" | "dispatchCapture"
+  | "dispatchCapture"
     | "defaults", (...args: unknown[]) => unknown>
 const live = new WeakMap<object, Entries>()
 
@@ -29,6 +29,7 @@ export function toolFlow<T>(method: keyof Entries, a?: unknown, b?: unknown, c?:
 
 
 interface Contract {
+  teardownMs: number
   payloadRaw: readonly string[]
   observation: {
     keys: (keyof import("../../observation/index.ts").CorrelationContext)[]
@@ -40,7 +41,8 @@ interface Contract {
   emptyArguments: string
   emptyMessage: string
   policyComplete: string
-  hookTimeout: { message: string; name: string }
+  hookEvents: readonly import("../../agent/hooks/types.ts").HookEventName[]
+  hookTimeout: { automatic: "auto"; message: string; name: string }
   stepPhase: Record<string, string>
   limit: number
   lossy: [string, string]

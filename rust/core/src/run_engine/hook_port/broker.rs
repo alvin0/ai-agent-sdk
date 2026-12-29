@@ -25,6 +25,19 @@ impl Kind {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", tag = "op")]
 enum Request {
+    Checkpoint {
+        code: Option<String>,
+    },
+    Admission {
+        aborted: bool,
+        cleanup: bool,
+        prompt: bool,
+        available: bool,
+        listed: bool,
+    },
+    Notice {
+        notice: String,
+    },
     Question {
         reply: super::application::Reply,
         stopped: bool,
@@ -74,6 +87,17 @@ fn open(broker: Kind, max: Option<f64>) -> Value {
 impl Request {
     fn decide(self) -> Value {
         match self {
+            Self::Checkpoint { code } => json!(code.as_deref() == Some("TOOL_TEARDOWN_TIMEOUT")),
+            Self::Admission {
+                aborted,
+                cleanup,
+                prompt,
+                available,
+                listed,
+            } => {
+                json!({"detached":aborted && cleanup,"list":prompt && available && !listed})
+            }
+            Self::Notice { notice } => json!(notice == "approval-pending"),
             Self::Question {
                 reply,
                 stopped,

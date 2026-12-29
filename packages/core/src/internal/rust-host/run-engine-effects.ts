@@ -2,7 +2,7 @@ import { bindModelReceipts } from "./run-model-receipts.ts"
 import { performWire } from "./host-executor.ts"
 import { runUserInputEffect } from "./run-user-input-effect.ts"
 import type { RunCapabilities } from "./run-capabilities.ts"
-import { admitLifecycle, type HookContext } from "./run-callbacks.ts"
+import type { HookContext } from "./run-callbacks.ts"
 import { toolRegistrations } from "./run-registrations.ts"
 import { performMemoryStore } from "./run-memory-store-effect.ts"
 import { effectReceipt, methodBinder } from "./run-effect-binding.ts"
@@ -173,7 +173,7 @@ function openRun(run: BoundRun, own: boolean,
 
 // The ports hold no run data, so all runs share them. The first run makes them.
 const openPorts = () => ({
-  ...effectPorts(), methodBinder, performWire, admitLifecycle,
+  ...effectPorts(), methodBinder, performWire,
   toolContext: (run: object, call: object) => ({ ...run, ...call }),
   deleteTools(target: { tools?: unknown }) { delete target.tools },
   appendTool: (captured: { tools: Iterable<ToolDefinition> }, tool: ToolDefinition) => [...captured.tools, tool],
@@ -185,7 +185,6 @@ let ports: ReturnType<typeof openPorts> | undefined
 
 type BoundRun = RunState & OpenRun & ReadPort & import("./run-effect-ports.ts").OpenRun
 type Check = (tokens: unknown, window: unknown, image: unknown, document: unknown) => boolean
-type Issue = Parameters<ReturnType<typeof effectPorts>["openTools"]>[2]
 type Plan = {
   programs: boolean
   ownContext: boolean
@@ -198,7 +197,7 @@ type Plan = {
   model: Omit<Record<keyof ModelHost, boolean>, "checked"> | null
 }
 
-type Binding = [string, Issue, Parameters<typeof effectView>[3], Check | undefined]
+type Binding = [string, Parameters<typeof effectView>[3], Check | undefined]
 
 function modelHost(request: OpenRun["request"], model: Plan["model"], check?: Check): ModelHost | undefined {
   if (!model) return
@@ -227,7 +226,7 @@ function bindLog(run: BoundRun, plan: Plan) {
 }
 
 function openEffects(value: OpenRun, ports: ReturnType<typeof effectPorts>) {
-  const [data, issue, classify, check] = effectReceipt<Binding>("bindEffects", value, runFacts(value))
+  const [data, classify, check] = effectReceipt<Binding>("bindEffects", value, runFacts(value))
   const plan = JSON.parse(data) as Plan
   const run = value as BoundRun
   if (plan.measure) run.work = ports.runWorkClock()
@@ -236,7 +235,7 @@ function openEffects(value: OpenRun, ports: ReturnType<typeof effectPorts>) {
   openRun(run, plan.ownContext, batch, plan.progress ?? false)
   bindDispatch(run)
   bindLog(run, plan)
-  ports.openTools(run, plan.programs, issue)
+  ports.openTools(run, plan.programs)
   const stamp = plan.measure ? run.work!.sample : runStamp
   return effectView(run, modelHost(run.request, plan.model, check), stamp, classify, !plan.measure)
 }

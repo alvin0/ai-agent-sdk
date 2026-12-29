@@ -1,30 +1,23 @@
+import { checkpoint, type Checkpoint, type PendingCallback as Task } from "./run-checkpoint.ts"
+import { immediate } from "./run-admit.ts"
 import type { GenerateOptions } from "../../contract/index.ts"
 import type { ModelRegistry } from "../../runtime/registry.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 import type { EffectLease as Handles } from "./run-leases.ts"
 import type { HookContext } from "./run-engine-effects.ts"
 import type { Completion, Effect, Control } from "./run-protocol.ts"
-import { invokeTimedHook, issueCallback } from "./run-callbacks.ts"
+import { issueCallback } from "./run-callbacks.ts"
 import { inputSchemas, modelInput } from "./run-model-input.ts"
 import { answerQuestion, runUserInputEffect } from "./run-user-input-effect.ts"
 import { ModelError } from "../../errors/model-error.ts"
-import { ToolError } from "../../agent/tool/errors.ts"
 import { deepFreeze } from "../../primitives/index.ts"
-import { messageOf } from "../../errors/thrown-value.ts"
-import { safeErrorRecord } from "../../observation/index.ts"
 
 type Question = Extract<Effect, { kind: "userInput" }>
 type Operation = Exclude<Effect, Control> | Question
 type Answer = Awaited<ReturnType<typeof runUserInputEffect>>
 type QuestionHost = Handles & { fault: Parameters<typeof answerQuestion>[1] }
 
-type Task = { context?: HookContext | undefined;
-  immediate: boolean; complete: ((value: unknown) => Completion) | undefined;
-  reject: ((error: unknown) => Completion) | undefined }
-const host = { invokeTimedHook, modelInput, inputSchemas, ToolError, deepFreeze,
-  messageOf, safeErrorRecord }
-
-type Port = Pick<Handles, "direct" | "request" | "model" | "registry" | "signal"> & { checkpoint: unknown }
+type Port = Pick<Handles, "direct" | "request" | "model" | "registry" | "signal"> & Checkpoint
 type Request = Extract<Effect, { kind: "model" | "dispatchModel" }>
 
 function deliverModel(port: Port, id: number, input: GenerateOptions, context?: HookContext) {
@@ -37,7 +30,8 @@ function dispatchModel(port: Port, effect: Request, context?: HookContext) {
     return model.dispatch(effect.id, modelInput(request, effect, context?.modelTools, direct?.forcedSystem,
       direct?.trailingSchemas), context?.modelWaitMs, context?.step?.plan)
   }
-  const input = effectReceipt<GenerateOptions>("checkpointedModel", port.checkpoint, effect.request)
+  if (port.checkpoint?.id !== effect.request) throw new Error("Missing checkpointed model request")
+  const { input } = port.checkpoint
   port.checkpoint = undefined
   return deliverModel(port, effect.id, input, context)
 }
@@ -76,11 +70,9 @@ function handoff(context?: HookContext) {
   return context?.handoff ?? 0
 }
 
-export function effectCapabilities(handles: Handles, issue: (task: Task) => Completion | Promise<Completion> =
-  task => effectReceipt("issue", task)) {
-  const { registry, request, signal, direct, model, work, observer, timers, loggerContext } = handles
-  const port = { registry, request, signal, direct, model, work, observer, timers, loggerContext,
-    checkpoint: undefined }
+export function effectCapabilities(handles: Handles) {
+  const { registry, request, signal, direct, model } = handles
+  const port: Port = { registry, request, signal, direct, model, checkpoint: undefined }
   let asked: Answer | Promise<Answer> | undefined
   function other(effect: Operation, task: Task) {
     switch (effect.kind) {
@@ -92,13 +84,16 @@ export function effectCapabilities(handles: Handles, issue: (task: Task) => Comp
         task.complete = value => ({ kind: "userInputSettled", id: effect.id,
           answer: answerQuestion(value as Answer, (handles as QuestionHost).fault) })
         return asked
+      case "renderToolError":
+        task.immediate = true
+        return immediate(effect, direct)
       case "listen":
         task.complete = () => ({ kind: "listened", id: effect.id })
         return direct?.listen?.()
       case "maintain": return maintainRun(handles, task, effect, task.context)
       case "resolveModelInput": return resolveInput(port, task, effect.id)
       case "rejectModelInput": throw new ModelError(effect.message, effect.code)
-      default: return issue(task)
+      default: return checkpoint(handles, effect, task, port)
     }
   }
   function dispatch(effect: Operation, task: Task, context?: HookContext) {
@@ -115,7 +110,7 @@ export function effectCapabilities(handles: Handles, issue: (task: Task) => Comp
   }
   async function perform(effect: Operation, context?: HookContext): Promise<Completion> {
     const id = effect.id
-    const task = { effect, id, context, snapshot: context?.snapshot, port, handles, host,
+    const task = { context,
       immediate: false, complete: undefined, reject: undefined } as Task
     try {
       try {

@@ -1,11 +1,11 @@
 //! An issued batch can complete on the caller's stack. Only a hook timer
 //! always schedules a reaction. An issued commit keeps its receipt on abort.
-use super::super::{TEARDOWN_MS, hooks, resolver};
+use super::super::{TEARDOWN_MS, resolver};
 use super::{Args, Js, JsResult, Run};
 impl<J: Js> Run<J> {
     pub(super) fn interrupt_model(&self, [stamp, ..]: Args<J>) -> JsResult<J> {
         let j = self.js;
-        let timeout = self.option("modelTeardownMs", j.number(TEARDOWN_MS))?;
+        let timeout = self.option("modelTeardownMs", j.number(f64::from(TEARDOWN_MS)))?;
         self.interrupt([stamp, timeout, j.undefined(), j.undefined()])
     }
     pub(super) fn estimate(&self, [input, ..]: Args<J>) -> JsResult<J> {
@@ -61,9 +61,6 @@ impl<J: Js> Run<J> {
                 ),
             ]),
             Some("resolveContext") => self.resolve_section(effect, &context),
-            Some("terminalRecovery" | "validateOutput" | "finalPrompt" | "finalConfirmed") => {
-                hooks::immediate(j, &j.array(&[j.undefined(), effect.clone(), self.parent("direct")?])?)
-            }
             Some("toolPolicyAbort") => Err(j.throw(j.call_static(
                 &self.field("host", "ToolError")?,
                 "fatal",
@@ -111,28 +108,8 @@ impl<J: Js> Run<J> {
     }
     fn issue_host(&self, effect: &J::Value, context: J::Value, kind: Option<&str>) -> JsResult<J> {
         let j = self.js;
-        let mut signal = self.get("runSignal")?;
-        if kind == Some("lifecycleAdmission")
-            && j.truthy(&j.get_static(&signal, "aborted")?)
-            && j.equal(
-                &j.opt_get_static(&j.opt_get_static(&context, "step")?, "plan")?,
-                &j.string("cleanup"),
-            )
-        {
-            signal = j.get_static(&j.new_instance("AbortController", &[])?, "signal")?;
-        }
+        let signal = self.get("runSignal")?;
         match kind {
-            Some("lifecycleAdmission") => self.host(
-                "admitLifecycle",
-                &[
-                    effect.clone(),
-                    self.parent("direct")?,
-                    signal,
-                    context,
-                    self.get("failed")?,
-                    self.before_prompt(effect)?,
-                ],
-            ),
             Some("memoryStore") => {
                 let store = self.direct("memoryStore")?;
                 let logger = j.opt_get_static(&self.get("logContext")?, "logger")?;
@@ -142,7 +119,6 @@ impl<J: Js> Run<J> {
                 self.host("performMemoryStore", &[effect.clone(), store, signal, logger])
             }
             Some("captureModelCatalog") => self.catalog(effect),
-            Some("prepareToolSources") => self.prepare_sources(effect),
             _ => j.call_static(&self.get("capabilities")?, "perform", &[effect.clone(), context]),
         }
     }

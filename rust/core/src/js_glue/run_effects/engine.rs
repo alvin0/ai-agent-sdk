@@ -23,7 +23,6 @@ mod cursor;
 mod effects;
 mod followup;
 mod input;
-mod issue;
 mod lingering;
 mod logger;
 mod permits;
@@ -36,8 +35,6 @@ mod packet;
 mod ports;
 mod program;
 mod publication;
-mod sources;
-mod termination;
 mod tools;
 type Args<J> = [<J as Js>::Value; 4];
 type Method<J> = fn(&Run<J>, Args<J>) -> JsResult<J>;
@@ -152,7 +149,7 @@ impl<J: Js> Run<J> {
         self.option("policies", self.js.array(&[])?)
     }
     fn teardown(&self) -> JsResult<J> {
-        self.option("toolTeardownMs", self.js.number(TEARDOWN_MS))
+        self.option("toolTeardownMs", self.js.number(f64::from(TEARDOWN_MS)))
     }
 }
 /// What can add tools or context to a turn after its start.
@@ -189,9 +186,7 @@ pub(super) fn start<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResul
         Some("sessionImages") => {
             crate::js_glue::image_retention_options::engine_images(js, &run.state, &js.get_static(args, "2")?)
         }
-        Some("endLifecycle") => run.end_lifecycle(),
         Some("publication") => run.next_publication(),
-        Some("issue") => run.issue_capability(),
         Some("outstanding") => lingering::outstanding(js, &run.state, &js.get_static(args, "2")?),
         Some("drainResult") => lingering::drain(js, &run.state),
         Some("waveGrant" | "slotGrant") => permits::plan(js, &run.state, key == Some("slotGrant")),

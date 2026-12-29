@@ -1,8 +1,6 @@
-import { toolFlow } from "./tool-host-contract.ts"
 import type { Wave, Receipt, Accepted } from "./run-receipts.ts"
 export type { Wave, Receipt, Accepted } from "./run-receipts.ts"
 import type { LifecycleHooksConfig } from "./agent-hook-registry.ts"
-import { captureHookSources } from "./agent-hooks.ts"
 import type { HookBaseInput, HookEventName, HookRegistration } from "../../agent/hooks/types.ts"
 import { toolPolicy } from "../../agent/tool/rust-tool.ts"
 import { toolContract, missing } from "./tool-host-contract.ts"
@@ -29,8 +27,44 @@ type HookCapture = readonly [
 
 type Registration = { callbacks: CapturedRegistration[]; metadata: HookCapture[] }
 
+function scalar(value: unknown) {
+  return value === undefined || typeof value === "string" || typeof value === "boolean" ? value : {}
+}
+
+function eventEntries(source: object, keys: readonly HookEventName[]) {
+  const proto = Object.getPrototypeOf(source)
+  if (proto === null || proto === Object.prototype) return Object.entries(source)
+  const fields: Record<string, unknown> = {}
+  for (const event of keys) {
+    const value = Reflect.get(source, event)
+    if (value !== undefined) fields[event] = value
+  }
+  return Object.entries(fields)
+}
+
+function captureRow(state: Registration, event: HookEventName, row: CapturedRegistration) {
+  const { onFailure, async: detached, matcher, timeoutMs, id } = row
+  state.callbacks.push(row)
+  state.metadata.push([event, onFailure, scalar(detached), scalar(matcher), timeoutMs,
+    typeof id === "string" ? id : null])
+}
+
+export function registerHooks(sources: readonly object[]) {
+  const state: Registration = { callbacks: [], metadata: [] }
+  const keys = toolContract().hookEvents
+  for (const source of sources) {
+    for (const [event, listed] of eventEntries(source, keys)) {
+      if (!keys.includes(event as HookEventName) || listed == null) continue
+      for (const row of Array.isArray(listed) ? listed : [listed]) {
+        captureRow(state, event as HookEventName, row)
+      }
+    }
+  }
+  return state
+}
+
 export function captureLifecycle(config: LifecycleHooksConfig) {
-  return lifecycleInstance(toolFlow<Registration>("registerHooks", captureHookSources(config)))
+  return lifecycleInstance(registerHooks(Array.isArray(config) ? Array.from(config) : [config]))
 }
 
 export function lifecycleInstance({ callbacks, metadata }: Registration) {

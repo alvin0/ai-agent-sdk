@@ -1,4 +1,4 @@
-import { effectReceipt } from '../../../packages/core/src/internal/rust-host/run-effect-binding.ts'
+import { immediate } from '../../../packages/core/src/internal/rust-host/run-admit.ts'
 import { effectCapabilities } from '../../../packages/core/src/internal/rust-host/run-effect-capabilities.ts'
 import { expect, it, vi } from 'vitest'
 import { admitEntry } from '../../../packages/core/src/internal/rust-host/run-program-capabilities.ts'
@@ -6,7 +6,9 @@ import { captureManaged } from '../../../packages/core/src/internal/rust-host/ru
 import { sessionHooks, turnHooks } from '../../../packages/core/src/internal/rust-host/run-hook-facts.ts'
 import { entrySnapshot } from '../../../packages/core/src/internal/rust-host/entry-snapshot.ts'
 import { requireRustRuntime } from '../../../packages/core/src/internal/rust-runtime/index.ts'
-import { performLifecycleAdmission, type LifecycleAdmission } from '../../../packages/core/src/internal/rust-host/run-lifecycle-admission.ts'
+import {
+  performLifecycleAdmission, type LifecycleAdmission,
+} from '../../../packages/core/src/internal/rust-host/run-lifecycle-admission.ts'
 
 it('preserves callback receivers, synchronous entry and the ordered public context', async () => {
   const received: unknown[] = []
@@ -19,16 +21,20 @@ it('preserves callback receivers, synchronous entry and the ordered public conte
   const snapshot = { entries: [], version: 1 } as const
   const signal = AbortSignal.abort(new Error('finished'))
   const entered = vi.fn()
-  const host = effectCapabilities({direct, entered, signal, loggerContext: () => ({}), failed(_id: number, reason: unknown) { throw reason }} as never)
-  const start = host.perform({ kind: 'beforeStep', id: 2, turn: 1, step: 1, workStep: 1, messages: [], stage: 'forcedFinal' },
+  const host = effectCapabilities({
+    direct, entered, signal, loggerContext: () => ({}), failed(_id: number, reason: unknown) { throw reason }} as never)
+  const start = host.perform({ kind: 'beforeStep', id: 2, turn: 1, step: 1, workStep: 1, messages: [],
+    stage: 'forcedFinal' },
     { finalizing: true, snapshot })
   expect(entered).toHaveBeenCalledOnce()
   expect(received[0]).toMatchObject({ phase: 'forced-final', finalizing: true, signal })
   expect(Object.isFrozen(snapshot)).toBe(true)
   expect(await start).toEqual({ kind: 'stepDecision', id: 2, events: [], decision: {} })
-  const retry = host.perform({ kind: 'requestError', id: 3, step: 1, turn: 1, retries: 0, consecutiveFailures: 1, failure: {} as never },
+  const retry = host.perform({ kind: 'requestError', id: 3, step: 1, turn: 1, retries: 0,
+    consecutiveFailures: 1, failure: {} as never },
     { snapshot })
-  expect(Object.keys(received[1] as object)).toEqual(['turn','step','consecutiveFailures','retries','failure','snapshot','signal','emit'])
+  expect(Object.keys(received[1] as object)).toEqual([
+    'turn','step','consecutiveFailures','retries','failure','snapshot','signal','emit'])
   expect(await retry).toEqual({ kind: 'retryDecision', id: 3, events: [], decision: 'retry' })
   const end = host.perform({ kind: 'terminalHook', id: 4, hook: 'onTurnEnd', canContinue: false },
     { snapshot, turnOutcome: {} as never })
@@ -40,11 +46,11 @@ it('keeps parse and user validation failure distinct from a missing host capabil
   const callback = vi.fn(() => { throw Error('rejected') })
   const host = { validateOutput: callback }
   const input = { kind: 'validateOutput', id: 1, text: 'invalid' } as const
-  expect(effectReceipt<{ valid: boolean }>('callback', input, host).valid).toBe(false)
+  expect(immediate(input, host).valid).toBe(false)
   expect(callback).not.toHaveBeenCalled()
-  expect(effectReceipt<{ valid: boolean }>('callback', { ...input, text: '{}' }, host).valid).toBe(false)
+  expect(immediate({ ...input, text: '{}' }, host).valid).toBe(false)
   expect(callback).toHaveBeenCalledOnce()
-  expect(() => effectReceipt<{ valid: boolean }>('callback', input, undefined)).toThrow('Missing output validator')
+  expect(() => immediate(input, undefined)).toThrow('Missing output validator')
 })
 
 it('projects both stop variants without dropping false or leaking private worker fields', async () => {
@@ -67,7 +73,8 @@ it('projects both stop variants without dropping false or leaking private worker
     const identity = { conversationId: 'session' }
     expect(await admissionPayload({ wave, payload: { kind: 'stop', reason: 'end', ...tail } }, identity))
       .toStrictEqual({ ...identity, reason: 'end', ...tail })
-    expect(await admissionPayload({ wave, payload: { kind: 'lifecycle', intent: { kind: 'subagentStop', worker, ...tail } } }, identity))
+    expect(await admissionPayload({ wave, payload: { kind: 'lifecycle',
+      intent: { kind: 'subagentStop', worker, ...tail } } }, identity))
       .toStrictEqual({ ...identity, agentId: 'a', agentType: 'test', ...tail })
   }
 })
@@ -82,10 +89,12 @@ it('captures turn hooks once while session and factory paths retain their separa
   })
   expect(reads.splice(0)).toEqual(['checkpoint'])
   sessionHooks({ options: opts } as unknown as Parameters<typeof sessionHooks>[0])
-  expect(reads).toEqual(['afterToolBatch','beforeStep','beforeCompletion','onTerminalRecovery','onTurnEnd','checkpoint','onRequestError'])
+  expect(reads).toEqual(['afterToolBatch','beforeStep','beforeCompletion',
+    'onTerminalRecovery','onTurnEnd','checkpoint','onRequestError'])
   let captures = 0
   const invalid = { maxRetainedWorkers: 0, get workerFactory() { captures++; return undefined } }
-  expect(() => captureManaged(invalid as unknown as Parameters<typeof captureManaged>[0])).toThrow('maxRetainedWorkers must be a positive')
+  expect(() => captureManaged(invalid as unknown as Parameters<typeof captureManaged>[0])).toThrow(
+    'maxRetainedWorkers must be a positive')
   expect(captures).toBe(1)
 })
 
@@ -144,11 +153,11 @@ it('keeps recovery and error rendering receipts distinct when the user throws', 
   const host = { hooks, renderToolError: render }
   const context = {} as never
   const failure = {} as never
-  expect(effectReceipt('callback', { kind: 'terminalRecovery', id: 4, context }, host))
+  expect(immediate({ kind: 'terminalRecovery', id: 4, context }, host))
     .toStrictEqual({ kind: 'terminalRecovered', id: 4, formatted: null })
   expect(recovery.mock.contexts).toEqual([hooks])
   expect(recovery).toHaveBeenCalledWith(context)
-  expect(effectReceipt('callback', { kind: 'renderToolError', id: 5, failure }, host))
+  expect(immediate({ kind: 'renderToolError', id: 5, failure }, host))
     .toStrictEqual({ kind: 'toolErrorRendered', id: 5, text: undefined })
   expect(render).toHaveBeenCalledOnce()
   expect(Object.isFrozen(failure)).toBe(true)

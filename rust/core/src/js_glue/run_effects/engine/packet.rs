@@ -11,7 +11,6 @@ impl<J: Js> Run<J> {
             return Err(js.error("Error", "Run effects require a cancellation signal"));
         }
         self.bind_methods()?;
-        let issue = js.entry("run.issue", |js, [state, _, _]| Run::new(js, state).issue_capability())?;
         let checked = if plan.model.as_ref().is_some_and(|model| model.limited) {
             check(js)?
         } else {
@@ -19,7 +18,7 @@ impl<J: Js> Run<J> {
         };
         let packet =
             serde_json::to_string(&plan.binding()).map_err(|_| js.error("Error", "Invalid run effect profile"))?;
-        js.array(&[js.string(&packet), issue, super::publication::classifier(js)?, checked])
+        js.array(&[js.string(&packet), super::publication::classifier(js)?, checked])
     }
 }
 

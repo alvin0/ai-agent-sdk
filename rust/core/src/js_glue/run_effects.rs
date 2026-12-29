@@ -1,15 +1,12 @@
 //! Decisions at the run engine's host callback boundary.
 use super::{Js, JsResult, Type};
 mod accounting;
-mod capabilities;
 pub(super) mod compact;
 mod control;
 pub(super) mod embedding;
 mod engine;
 pub(super) use engine::{root_correlation, sources};
 mod estimate;
-mod hooks;
-mod lifecycle;
 mod live;
 mod memory;
 mod model;
@@ -22,7 +19,7 @@ mod stream;
 mod turn_ports;
 
 /// How long cancelled work gets to settle when the caller states no limit.
-const TEARDOWN_MS: f64 = 30_000.0;
+const TEARDOWN_MS: u32 = crate::run_engine::hook_port::TEARDOWN_MS;
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     match js.text(&js.get_static(args, "0")?).as_deref() {
@@ -37,22 +34,12 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("turnFailure") => accounting::fail(js, args),
         Some("section") => receipts::section(js, args),
         Some("usage") => receipts::usage(js, args),
-        Some("admitWave") => lifecycle::admission::admit(js, args),
         Some("sectionContext") => receipts::section_context(js, args),
         Some("resolveSection") => resolver::resolve(js, args),
         Some("unknownHost") => Err(js.error("TypeError", "Unknown run host kind")),
         Some("estimate") => estimate::start(js, args),
-        Some("checkpointModelFailure") => {
-            let failure = js.invoke(
-                &js.get_static(args, "3")?,
-                &js.undefined(),
-                &[js.get_static(args, "2")?],
-            )?;
-            js.record_static(&[
-                ("kind", js.string("checkpointModel")),
-                ("id", js.get_static(args, "1")?),
-                ("failure", failure),
-            ])
+        Some("checkpointDiagnostic") => {
+            super::tool_flow::diagnostic(js, &js.get_static(args, "1")?, &js.get_static(args, "2")?)
         }
         Some("memoryDescriptor") => memory::descriptor(js, args),
         Some("openObservation") => observation::open_run(js, args),
@@ -69,10 +56,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("control") => control::perform(js, args),
         Some("settleControl") => control::settle(js, args),
         Some("controlResult") => control::complete(js, args),
-        Some("checkpoint") => capabilities::checkpoint(js, args),
-        Some("checkpointFailure") => capabilities::checkpoint_failure(js, args),
-        Some("checkpointedModel") => capabilities::model(js, args),
-        Some("spill") => capabilities::spill(js, args),
         Some("maintain") => Err(js.error("Error", "Missing compaction capability")),
         Some("memory") => memory::complete(js, args),
         Some("performMemory") => memory::perform(js, args),
@@ -83,9 +66,9 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
     match key {
         Some(
-            "cursor" | "outstanding" | "drainResult" | "issue" | "bindEffects" | "waveGrant" | "slotGrant"
-            | "requestStages" | "leadSchemas" | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory"
-            | "sessionImages" | "endLifecycle" | "publication",
+            "cursor" | "outstanding" | "drainResult" | "bindEffects" | "waveGrant" | "slotGrant" | "requestStages"
+            | "leadSchemas" | "injectTurn" | "hasTurnInput" | "snapshotTurnInput" | "linkedMemory" | "sessionImages"
+            | "publication",
         ) => engine::start(js, args, key),
         Some("streamQueue") => stream::queue(js, args),
         Some("rejectedReport") => stream::rejected(js, args),
@@ -97,11 +80,7 @@ fn runtime<J: Js>(js: J, args: &J::Value, key: Option<&str>) -> JsResult<J> {
         Some("modelEnd") => engine::routing::ending(js, args),
         Some("modelOutcome") => model::outcome(js, args),
         Some("embedding") => embedding::dispatch(js, args),
-        Some("lifecycleAdmission") => hooks::lifecycle_admission(js, args),
-        Some("prepareToolSources") => hooks::sources(js, args),
-        Some("callback") => hooks::immediate(js, args),
         Some("startEstimate") => estimate::estimate(js, args),
-        Some("modelTeardown") => hooks::teardown(js, args),
         _ => Err(js.error("Error", "Unknown run effect receipt")),
     }
 }

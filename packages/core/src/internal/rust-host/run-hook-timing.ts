@@ -1,4 +1,4 @@
-import { toolFlow } from "./tool-host-contract.ts"
+import { toolContract } from "./tool-host-contract.ts"
 export { invokeTimedHook } from "./run-callbacks.ts"
 
 export interface HookTiming {
@@ -11,5 +11,7 @@ export interface HookTiming {
 interface Options { hookTimeoutMs?: number | "auto" | undefined; hookTeardownTimeoutMs?: number | undefined }
 
 export function hookTiming(options: Options) {
-  return toolFlow<{ timeoutMs: number | undefined; teardownMs: number | undefined } | undefined>("hookTiming", options)
+  const { hookTimeoutMs, hookTeardownTimeoutMs } = options
+  const automatic = toolContract().hookTimeout.automatic
+  return { timeoutMs: hookTimeoutMs === automatic ? undefined : hookTimeoutMs, teardownMs: hookTeardownTimeoutMs }
 }

@@ -16,6 +16,7 @@ pub(crate) fn packet(operation: &str, input: &Value) -> Value {
 
 pub(crate) fn contract() -> Value {
     let mut contract = json!({
+        "teardownMs":crate::run_engine::hook_port::TEARDOWN_MS,
         "observation": {
             "keys": crate::run_engine::hook_port::SPAN_FIELDS,
             "duplicate": "Observation span handle is already open",
@@ -39,6 +40,10 @@ pub(crate) fn contract() -> Value {
             "continueValue": "value"
         }
     });
+    #[cfg(feature = "js-glue")]
+    if let Some(target) = contract.as_object_mut() {
+        target.insert("hookEvents".to_owned(), json!(super::grant::snapshot::turn::LIFECYCLE));
+    }
     if let (Value::Object(target), Value::Object(fields)) = (&mut contract, labels()) {
         target.extend(fields);
     }
@@ -58,7 +63,7 @@ fn labels() -> Value {
         "programClosed": "program closed",
         "invalidReplacement": {"kind":"deny","reason":"a policy supplied invalid replacement arguments"},
         "invalidHookOutput":"invalid hook output",
-        "hookTimeout":{"message":"The operation was aborted due to timeout","name":"TimeoutError"},
+        "hookTimeout":{"automatic":"auto","message":"The operation was aborted due to timeout","name":"TimeoutError"},
         "stepPhase":{"standard":"standard","forcedFinal":"forced-final"},
         "invalidContent":"content.reduce is not a function",
         "lossy":super::host::LOSSY,

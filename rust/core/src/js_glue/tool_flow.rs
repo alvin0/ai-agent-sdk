@@ -7,7 +7,6 @@ pub(super) use attachment::attach;
 mod authority;
 pub(super) mod control;
 mod deadline;
-mod lifecycle;
 mod program;
 mod setup;
 
@@ -87,12 +86,10 @@ pub(super) fn install<J: Js>(js: J) -> JsResult<J> {
                 js.call_static(&s, "capability", &[id])
             })?,
         ),
-        ("registerHooks", js.entry("register-hooks", lifecycle::capture)?),
         (
             "controlTool",
             js.entry("control-tool", |js, [name, _, _]| control::tool(js, &name))?,
         ),
-        ("hookTiming", js.entry("hook-timing", lifecycle::timing)?),
         ("dispatchCapture", js.entry("dispatch-capture", setup::capture)?),
         ("defaults", js.entry("registry-defaults-capture", setup::defaults)?),
         (

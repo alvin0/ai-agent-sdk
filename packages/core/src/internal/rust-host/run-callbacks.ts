@@ -6,7 +6,6 @@ import type { Completion, Effect } from "./run-protocol.ts"
 import type { GenerateOptions } from "../../contract/index.ts"
 import type { EffectLease } from "./run-leases.ts"
 import type { HistorySnapshot } from "../../agent/history/history.ts"
-import { effectReceipt } from "./run-effect-binding.ts"
 import { timedScope } from "./run-abort-scope.ts"
 import { hookTeardown, hookExpired } from "./run-settlement.ts"
 import { StreamAbortError } from "../../agent/loop/turn/cancellation.ts"
@@ -47,9 +46,12 @@ export function admitLifecycle(effect: Action<"lifecycleAdmission">, direct: Hos
   if (list) return listSkills(list, effect.id, failed, () => admitLifecycle(effect, direct, signal, context, failed))
   const settle = (reply: LifecycleReceipt): Completion => ({ kind: "lifecycleAdmission", id: effect.id, reply })
   try {
-    const receipt = effectReceipt<ReturnType<typeof performLifecycleAdmission>>(
-      "lifecycleAdmission", direct, effect, signal, context, performLifecycleAdmission, invokeTimedHook,
-    )
+    const registration = direct?.lifecycle
+    if (registration === undefined) throw new Error("Missing lifecycle admission capability")
+    const admit = (current: AbortSignal) =>
+      performLifecycleAdmission(registration, effect, current, direct!.lifecycleIdentity)
+    const timing = context?.hookTiming
+    const receipt = timing === undefined ? admit(signal) : invokeTimedHook(signal, timing, admit)
     if (receipt instanceof Promise) return receipt.then(settle, error => failed(effect.id, error))
     const then = (receipt as unknown as PromiseLike<LifecycleReceipt>).then
     if (typeof then !== "function") return settle(receipt)
