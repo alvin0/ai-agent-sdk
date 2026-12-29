@@ -57,6 +57,7 @@ export async function binarySizes({ paths }) {
 
 const extraImports = {
   direct: ['core/agent'],
+  'team-2': ['core/agent'],
   'team-3': ['core/agent'],
   observation: ['core/observability'],
   'runtime-http': ['provider-openai'],

@@ -156,16 +156,15 @@ function direct(sdk) {
   }
 }
 
-function team(sdk) {
+export function team(sdk, names) {
   const lead = sdk.defineAgent({ id: 'lead', ...config, instructions: 'Summarize.' })
   const registry = registryFor(sdk, {})
   return {
     async measure() {
       const group = sdk.createManagedAgentTeam({
-        registry, lead, delegationMode: 'explicit', maxWorkers: 3, collaboration: false,
+        registry, lead, delegationMode: 'explicit', maxWorkers: names.length, collaboration: false,
       })
       try {
-        const names = ['alpha', 'beta', 'gamma']
         await Promise.all(names.map(name => group.spawn({ name, task: 'Read.', context: 'fresh' })))
         const reports = await Promise.all(names.map(name => group.awaitWorker(name)))
         const workers = reports.map(report => [report.succeeded, report.text])
@@ -232,5 +231,5 @@ export const agents = {
   'create-session': createSession,
   direct,
   'agents-100': concurrent,
-  'team-3': team,
+  'team-3': sdk => team(sdk, ['alpha', 'beta', 'gamma']),
 }

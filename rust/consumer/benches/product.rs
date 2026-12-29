@@ -1,10 +1,16 @@
-//! Offline shapes from scripts/perf/product/agents.mjs. One process per shape.
+//! Product benchmark worker. Each workload runs in its own process.
+#[path = "product/steady.rs"]
+mod steady;
+#[path = "product/team.rs"]
+mod team;
+#[path = "product/transport.rs"]
+mod transport;
 use ai_agent_sdk::{Agent, Chunk, EndReason, Error, Event, Finish, ModelRequest, Role, tool};
 use cpu_time::ProcessTime;
 use futures_util::{StreamExt, stream};
 use serde::Deserialize;
 use serde_json::json;
-use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
+use stats_alloc::{INSTRUMENTED_SYSTEM, StatsAlloc};
 use std::{
     alloc::System,
     env, error, fs,
@@ -14,20 +20,21 @@ use std::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
-    time::{Duration, Instant},
 };
 
 #[global_allocator]
 static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 
-const ROUNDS: u32 = 25;
-const SHAPES: [Shape; 6] = [
+const SHAPES: [Shape; 9] = [
     Shape::new("simple", 0, 0, 1),
     Shape::new("one-tool", 1, 1, 1),
     Shape::new("stream-reader", 0, 0, 600),
     Shape::new("steps-3x4", 3, 4, 1),
     Shape::new("steps-8x12", 8, 12, 1),
     Shape::new("create-session", 0, 0, 0),
+    Shape::new("start-runtime", 0, 0, 0),
+    Shape::new("runtime-http", 0, 0, 0),
+    Shape::new("team-2", 0, 0, 0),
 ];
 
 #[derive(Clone, Copy)]
@@ -49,7 +56,7 @@ impl Shape {
     }
 }
 
-struct Job {
+struct SessionJob {
     agent: Agent,
     shape: Shape,
     executed: Arc<AtomicUsize>,
@@ -60,7 +67,7 @@ struct Args {
     q: String,
 }
 
-impl Job {
+impl SessionJob {
     fn new(shape: Shape) -> Result<Self, Error> {
         let executed = Arc::new(AtomicUsize::default());
         let count = executed.clone();
@@ -152,57 +159,57 @@ fn peak_kib() -> Option<u64> {
     peak.split_whitespace().next()?.parse().ok()
 }
 
-async fn run(shape: Shape) -> Result<(), Error> {
-    let job = Job::new(shape)?;
-    let warmup = Instant::now();
-    let mut operations = 0_u32;
-    while operations < 40 || warmup.elapsed() < Duration::from_secs(3) {
-        job.measure().await?;
-        operations += 1;
-    }
-    let batch = (operations / 120).max(1);
-    let mut samples = Vec::new();
-    for _ in 0..ROUNDS {
-        let region = Region::new(GLOBAL);
-        let cpu = ProcessTime::now();
-        let wall = Instant::now();
-        for _ in 0..batch {
-            job.measure().await?;
+enum Job {
+    Session(SessionJob),
+    Team(team::Pair),
+    Runtime,
+    Http(transport::Http),
+}
+
+impl Job {
+    async fn open(shape: Shape) -> Result<Self, Error> {
+        match shape.name {
+            "runtime-http" => Ok(Self::Http(transport::Http::open().await?)),
+            "start-runtime" => Ok(Self::Runtime),
+            "team-2" => Ok(Self::Team(team::Pair::new()?)),
+            _ => Ok(Self::Session(SessionJob::new(shape)?)),
         }
-        let elapsed = wall.elapsed();
-        let cpu = cpu.elapsed();
-        let stats = region.change();
-        let us = |d: Duration| d.as_secs_f64() * 1e6 / f64::from(batch);
-        samples.push(json!({"cpuUs": us(cpu), "elapsedUs": us(elapsed),
-            "batchAllocations":stats.allocations,"batchReallocations":stats.reallocations,
-            "batchBytes":stats.bytes_allocated}));
     }
-    println!(
-        "{}",
-        json!({"workload":shape.name,"warmup":operations,"batch":batch,"rounds":ROUNDS,
-        "networkMs":0,"samples":samples,"peakKiB":peak_kib()})
-    );
-    Ok(())
+
+    async fn measure(&self) -> Result<(), Error> {
+        match self {
+            Self::Session(job) => job.measure().await,
+            Self::Runtime => transport::start_runtime().await,
+            Self::Team(team) => team.measure().await,
+            Self::Http(http) => http.measure().await,
+        }
+    }
+
+    async fn close(self) -> Result<(), Error> {
+        if let Self::Http(http) = self {
+            http.close().await?;
+        }
+        Ok(())
+    }
 }
 
 fn main() -> Result<(), Box<dyn error::Error>> {
+    let cpu = ProcessTime::now();
+    let short = env::args().any(|arg| arg == "--short");
     if let Some(shape) = SHAPES.into_iter().find(|s| env::args().any(|a| a == s.name)) {
         tokio::runtime::Builder::new_current_thread()
-            .enable_time()
+            .enable_all()
             .build()?
-            .block_on(run(shape))?;
+            .block_on(steady::run(shape, short, cpu))?;
         return Ok(());
     }
-    let rust = Command::new("rustc").arg("-V").output()?;
-    println!(
-        "{}",
-        json!({"os":env::consts::OS,"arch":env::consts::ARCH,"rustc":String::from_utf8(rust.stdout)?.trim(),
-        "cpus":std::thread::available_parallelism()?.get(),"runtime":"current_thread",
-        "debug":cfg!(debug_assertions),"allocator":"stats_alloc/System","warmup":"at least 40 operations and 3s"})
-    );
     for shape in SHAPES {
-        let status = Command::new(env::current_exe()?).arg(shape.name).status()?;
-        if !status.success() {
+        let mut command = Command::new(env::current_exe()?);
+        command.arg(shape.name);
+        if short {
+            command.arg("--short");
+        }
+        if !command.status()?.success() {
             return Err(format!("benchmark failed for {}", shape.name).into());
         }
     }

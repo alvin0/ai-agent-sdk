@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { setImmediate as tick } from 'node:timers/promises'
-import { agents } from './agents.mjs'
+import { agents, team } from './agents.mjs'
+import { steady } from './steady.mjs'
 import { runtime } from './runtime.mjs'
 import { countCrossings } from './crossings.mjs'
 import { memoryProbe, resident } from './memory.mjs'
@@ -11,11 +12,12 @@ import { activity, plan } from './metrics.mjs'
 import { loadSdk, verifyBackend } from './sdk.mjs'
 
 globalThis.fetch = () => assert.fail('Unexpected network request in offline benchmark')
-const { name, backend, candidate, baseline, side, probe, block, profile } = JSON.parse(process.argv[2])
+const { name, backend, candidate, baseline, side, probe, block, profile, steadyPlan } = JSON.parse(process.argv[2])
 const cold = name === 'cold-start'
 const directory = side === 'baseline' ? baseline : candidate
 const measureWasm = side === 'candidate' && backend === 'wasm'
-const make = cold ? agents.simple : { ...agents, ...runtime }[name]
+const make = cold ? agents.simple
+  : { ...agents, ...runtime, 'team-2': sdk => team(sdk, ['alpha', 'beta']) }[name]
 
 function timing(start, initialCpu, mockMs) {
   const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6
@@ -40,6 +42,10 @@ async function timed(job) {
     return { block, side, round, load: loadavg()[0], ...sample }
   }
 
+  if (probe === 'steady') {
+    const record = await steady(runRound, steadyPlan)
+    return { ...record, output: reference }
+  }
   const warmup = await warm(runRound, samples)
   for (let i = 0; i < plan.roundsPerBlock; i++) samples.push(await runRound(i))
   return { output: reference, samples, warmup, start, end: activity(), finished: resident() }
@@ -105,7 +111,7 @@ async function run() {
 async function runFixture(sdk, memory, calls) {
   const job = await make(sdk)
   try {
-    if (probe === 'timing') return await timed(job)
+    if (probe === 'timing' || probe === 'steady') return await timed(job)
     const result = await diagnostic(job, memory, calls)
     job.check?.(result.output)
     return result

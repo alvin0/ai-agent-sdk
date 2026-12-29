@@ -137,6 +137,7 @@ async function environment(options) {
   const workspace = installation(candidate, false)
   const sizes = await binarySizes(workspace)
   return {
+    command: [process.execPath, ...process.execArgv, ...process.argv.slice(1)], cwd: process.cwd(),
     date: new Date().toISOString(), node: process.version, platform: process.platform, arch: process.arch,
     cpu: cpus()[0].model, cores: cpus().length, available: availableParallelism(),
     runner: revision(import.meta.dirname), workspace: revision(candidate),
@@ -147,6 +148,10 @@ async function environment(options) {
 
 async function main() {
   const [backend, oldDir, newDir, output, ...filter] = process.argv.slice(2)
+  if (backend === 'subjects' || backend === 'rust') {
+    const { runSubjects } = await import('./subjects.mjs')
+    return runSubjects(process.argv.slice(2), child, revision)
+  }
   assert(['native', 'wasm'].includes(backend) && output,
     'Usage: node scripts/perf/product/run.mjs native|wasm BASELINE WORKSPACE OUTPUT.json [workload ...]')
   const selection = filter.length ? filter : workloads
