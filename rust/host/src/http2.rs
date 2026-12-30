@@ -1,14 +1,16 @@
 //! Connection pooling for providers and HTTP clients. Requires the host `http2` feature.
 pub use crate::core::{io::HttpRequest, node::Http2Settings};
 use crate::{Error, core::io::HostError};
-use reqwest::{Client, ClientBuilder};
+mod pool;
+use reqwest::Certificate;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Reusable HTTP client. Drop the last handle to release the pool. Redirects are
 /// disabled. HTTPS negotiates HTTP/2 or HTTP/1.1 by default, using system roots.
 #[derive(Clone)]
 pub struct Http2Client {
-    pub(crate) client: Client,
+    pool: Arc<pool::Pool>,
     pub(crate) timeout: Duration,
 }
 
@@ -26,29 +28,37 @@ pub struct Http2Response {
 impl Http2Client {
     /// Build a private connection pool with the supplied budgets.
     pub fn new(settings: Http2Settings) -> Result<Self, Error> {
+        Self::connect(settings, None)
+    }
+
+    /// Trust this PEM bundle instead of the system roots. Empty or invalid bundles are rejected.
+    pub fn with_ca_bundle(settings: Http2Settings, pem: &[u8]) -> Result<Self, Error> {
+        let roots = Certificate::from_pem_bundle(pem).map_err(|_| Error::config("Invalid CA bundle"))?;
+        if roots.is_empty() {
+            return Err(Error::config("Invalid CA bundle"));
+        }
+        Self::connect(settings, Some(roots))
+    }
+
+    fn connect(settings: Http2Settings, roots: Option<Vec<Certificate>>) -> Result<Self, Error> {
         settings.validate().map_err(Error::config)?;
-        let configure = |builder: ClientBuilder| {
-            let builder = builder
-                .connect_timeout(settings.connect_timeout)
-                .pool_idle_timeout(settings.idle_timeout);
-            if settings.require_http2 {
-                builder.http2_prior_knowledge()
-            } else {
-                builder
-            }
-        };
-        let client = crate::client::configured(&configure).map_err(transport)?;
+        let pool = pool::Pool::new(settings, roots).map_err(transport)?;
         Ok(Self {
-            client,
+            pool: Arc::new(pool),
             timeout: settings.body_timeout,
         })
     }
 
+    pub(crate) async fn exchange(
+        &self,
+        request: HttpRequest,
+    ) -> Result<crate::core::io::HttpResponse<Option<reqwest::Response>>, HostError> {
+        self.pool.exchange(request).await
+    }
+
     /// Issue one request. A non-success status is a response. Dropping the future cancels a pending send.
     pub async fn send(&self, request: HttpRequest) -> Result<Http2Response, Error> {
-        let response = crate::client::exchange(&self.client, request)
-            .await
-            .map_err(transport)?;
+        let response = self.exchange(request).await.map_err(transport)?;
         Ok(Http2Response {
             status: response.status,
             headers: response.headers,

@@ -2,7 +2,10 @@ use crate::{http::SseEvent, io::Host, provider_antigravity};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{super::Request, error};
+use super::{
+    super::{Request, protocol},
+    error,
+};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -10,9 +13,12 @@ pub(in crate::provider_http) struct Codec {
     pub(in crate::provider_http) id: String,
     #[serde(default)]
     options: Value,
+    #[serde(skip)]
+    pub(in crate::provider_http) custom: Option<protocol::Factory>,
 }
 
 pub(super) enum Translator {
+    Custom(Box<dyn protocol::WireTranslator>),
     Antigravity(provider_antigravity::Translator),
     #[cfg(feature = "wire-responses")]
     Responses(crate::wire::responses::Translator),
@@ -34,7 +40,11 @@ pub(super) struct Translation {
 impl Codec {
     /// Select a built-in translator for a portable call.
     pub(in crate::provider_http) fn new(id: String, options: Value) -> Self {
-        Self { id, options }
+        Self {
+            id,
+            options,
+            custom: None,
+        }
     }
 
     /// Per-call schema and tool data must not extend their lifetime to that of the adapter.
@@ -48,6 +58,9 @@ impl Codec {
     }
 
     pub(super) fn translator(&self, request: &Request) -> Result<Translator, Value> {
+        if let Some(create) = &self.custom {
+            return Ok(Translator::Custom(create()));
+        }
         let _ = &self.options;
         let name = &request.display_name;
         match self.id.as_str() {
@@ -97,9 +110,23 @@ impl Codec {
 }
 
 impl Translator {
+    pub(super) fn requires_individual_events(&self) -> bool {
+        matches!(self, Self::Antigravity(_) | Self::Custom(_))
+    }
+
     pub(super) fn push(&mut self, host: &impl Host, frame: SseEvent) -> Translation {
-        let _ = &frame;
         match *self {
+            Self::Custom(ref mut decoder) => match decoder.push(frame) {
+                Ok(rows) => Translation {
+                    terminal: rows.iter().any(|row| row.kind() == "finish"),
+                    chunks: protocol::chunks(rows),
+                    error: None,
+                },
+                Err(e) => Translation {
+                    error: Some(protocol::failure(e)),
+                    ..Translation::default()
+                },
+            },
             Self::Antigravity(ref mut translator) => {
                 let mut chunks = Vec::new();
                 let error = translator
@@ -144,6 +171,7 @@ impl Translator {
 
     pub(super) fn finish(&mut self) -> Result<Vec<Value>, Value> {
         match *self {
+            Self::Custom(ref mut decoder) => decoder.finish().map(protocol::chunks).map_err(protocol::failure),
             Self::Antigravity(ref mut translator) => {
                 let mut chunks = Vec::new();
                 translator.finish(&mut chunks).map_err(|error| error.task_value())?;

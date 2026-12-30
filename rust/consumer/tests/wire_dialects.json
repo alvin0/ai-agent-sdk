@@ -1,0 +1,344 @@
+[
+  {
+    "protocol": "responses",
+    "calls": [
+      {
+        "path": "/edge/responses",
+        "headers": {
+          "accept": "text/event-stream",
+          "authorization": "Bearer fixture",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "instructions": "Test",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "concise"
+          },
+          "store": false,
+          "include": [
+            "message.output_text.logprobs"
+          ],
+          "stream": true
+        }
+      }
+    ],
+    "data": "event: response.output_item.added\r\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\"}}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"A\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"é\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"🦋\"}\r\n\r\nevent: response.output_item.done\r\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}}\r\n\r\nevent: response.completed\r\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":2,\"total_tokens\":5}}}\r\n\r\n",
+    "events": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  },
+  {
+    "protocol": "chat",
+    "calls": [
+      {
+        "path": "/edge/custom/chat",
+        "headers": {
+          "accept": "text/event-stream",
+          "authorization": "Bearer fixture",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "messages": [
+            {
+              "role": "developer",
+              "content": "Test"
+            },
+            {
+              "role": "user",
+              "content": "hello"
+            }
+          ],
+          "stream": true,
+          "prompt_cache_key": "fixture-key"
+        }
+      }
+    ],
+    "data": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"A\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"é\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"🦋\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\r\n\r\ndata: [DONE]\r\n\r\n",
+    "events": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  },
+  {
+    "protocol": "anthropic",
+    "calls": [
+      {
+        "path": "/edge/v1/messages",
+        "headers": {
+          "accept": "text/event-stream",
+          "anthropic-beta": "one",
+          "anthropic-version": "2023-06-01",
+          "authorization": "Bearer fixture",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "max_tokens": 333,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "system": [
+            {
+              "type": "text",
+              "text": "Test",
+              "cache_control": {
+                "type": "ephemeral",
+                "ttl": "1h"
+              }
+            }
+          ],
+          "thinking": {
+            "type": "disabled"
+          },
+          "stream": true
+        }
+      }
+    ],
+    "data": "event: message_start\r\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"i\",\"role\":\"assistant\",\"usage\":{\"input_tokens\":3,\"output_tokens\":0}}}\r\n\r\nevent: content_block_start\r\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"A\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"é\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"🦋\"}}\r\n\r\nevent: content_block_stop\r\ndata: {\"type\":\"content_block_stop\",\"index\":0}\r\n\r\nevent: message_delta\r\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":2}}\r\n\r\nevent: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n",
+    "events": [
+      {
+        "type": "usage-progress",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 0,
+          "totalTokens": 3
+        }
+      },
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage-progress",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  },
+  {
+    "protocol": "gemini",
+    "calls": [
+      {
+        "path": "/edge/interactions",
+        "headers": {
+          "accept": "text/event-stream",
+          "authorization": "Bearer fixture",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "input": [
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "system_instruction": "Test",
+          "stream": true,
+          "store": true,
+          "generation_config": {
+            "max_output_tokens": 333
+          }
+        }
+      }
+    ],
+    "data": "event: step.start\r\ndata: {\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"model_output\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"A\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"é\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"🦋\"}}\r\n\r\nevent: step.stop\r\ndata: {\"event_type\":\"step.stop\",\"index\":0}\r\n\r\nevent: interaction.completed\r\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"completed\",\"usage\":{\"total_input_tokens\":3,\"total_output_tokens\":2,\"total_tokens\":5}}}\r\n\r\n",
+    "events": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  }
+]

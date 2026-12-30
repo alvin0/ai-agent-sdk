@@ -167,7 +167,7 @@ impl Chunk {
         }
     }
 
-    fn engine(self) -> KnownStreamChunk {
+    pub(crate) fn engine(self) -> KnownStreamChunk {
         let extra = ExtraFields::new();
         let start = |index, kind: &str| KnownStreamChunk::BlockStart {
             index,

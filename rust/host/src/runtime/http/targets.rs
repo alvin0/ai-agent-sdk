@@ -25,6 +25,10 @@ pub(super) fn validate(protocol: ModelProtocol, endpoint: &str) -> Result<Url, E
         ModelProtocol::GeminiInteractions => "Gemini Interactions",
         _ => "HTTP model",
     };
+    validated(label, endpoint)
+}
+
+pub(super) fn validated(label: &str, endpoint: &str) -> Result<Url, Error> {
     let invalid = || Error::config(format!("{label} requires an HTTPS endpoint or loopback HTTP"));
     let target = Url::parse(endpoint).map_err(|_| invalid())?;
     let local = matches!(target.host_str(), Some("127.0.0.1" | "[::1]"));

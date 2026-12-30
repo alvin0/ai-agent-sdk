@@ -65,7 +65,19 @@ impl SseDecoder {
 
     /// Return typed SSE events from a read. Pass None for the final EOF.
     pub fn events(&mut self, input: Option<&[u8]>) -> Result<std::collections::VecDeque<SseEvent>, SseError> {
-        self.decode(input, std::collections::VecDeque::new(), |_, result| result)
+        self.observed_events(input, &mut 0)
+    }
+
+    /// Decode one read and report comment activity, including comments before a limit failure.
+    pub fn observed_events(
+        &mut self,
+        input: Option<&[u8]>,
+        comments: &mut usize,
+    ) -> Result<std::collections::VecDeque<SseEvent>, SseError> {
+        self.decode(input, std::collections::VecDeque::new(), |count, result| {
+            *comments = count;
+            result
+        })
     }
 
     pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<u8>, SseError> {

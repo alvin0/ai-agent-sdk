@@ -6,7 +6,7 @@ mod auth_browser;
 mod auth_cli;
 mod auth_http2;
 mod auth_http2_defaults;
-mod http2_settings;
+pub(crate) mod http2_settings;
 pub use http2_settings::Http2Settings;
 pub mod auth_oauth_environment;
 pub(crate) mod auth_paths;

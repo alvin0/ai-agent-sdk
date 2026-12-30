@@ -129,7 +129,6 @@ mod client;
 mod node;
 
 use core::io::{AbortSignal, ByteStream, Host, HostError, HttpRequest, HttpResponse, LogLevel, Value};
-use reqwest::Client;
 use std::{
     collections::HashMap,
     future::Future,
@@ -146,7 +145,7 @@ type Callback = Box<dyn Fn(Value, AbortSignal) -> CallbackFuture>;
 /// System certificates are read once per process and shared with other SDK clients.
 /// Restart the process to pick up changes to the system trust store.
 pub struct TokioHost {
-    client: Client,
+    client: client::Transport,
     callbacks: HashMap<String, Callback>,
     started: Instant,
     files: node::skill::Files,
@@ -159,9 +158,9 @@ impl TokioHost {
         client::new().map(Self::from_client)
     }
 
-    fn from_client(client: Client) -> Self {
+    fn from_client(client: impl Into<client::Transport>) -> Self {
         Self {
-            client,
+            client: client.into(),
             callbacks: HashMap::new(),
             started: Instant::now(),
             files: node::skill::Files::default(),
@@ -224,7 +223,7 @@ impl Host for TokioHost {
     async fn fetch(&self, request: HttpRequest, signal: &AbortSignal) -> Result<HttpResponse<Self::Body>, HostError> {
         signal
             .race(async {
-                let HttpResponse { status, headers, body } = client::exchange(&self.client, request).await?;
+                let HttpResponse { status, headers, body } = self.client.exchange(request).await?;
                 let body = body.map(|response| TokioBody {
                     response: Some(response),
                     signal: signal.clone(),

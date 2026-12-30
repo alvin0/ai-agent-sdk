@@ -872,11 +872,10 @@
       "provider-http:HttpTransportRequestInput": "accept body connection context displayName errorCode model observeRequest path provider signal",
       "provider-http:ResolvedTransportLimits": "maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks requestLoggerTimeoutMs requestTimeoutMs"
     }},
-  {"id": "sse", "title": "Decode bounded event streams", "area": "Providers and transport", "state": "partial",
-   "open": "The independent backpressure fixture uses hidden paths. Public streaming coverage and standalone SSE parsing remain open.",
-   "rust": ["runtime::http::SseLimits", "runtime::http::HttpModel::with_stream_limits"],
-   "tests": ["consumer/http_attempts::broken_retried_and_timed_out_bills"],
-   "fixtures": ["upgrade-http-attempts"],
+  {"id": "sse", "title": "Decode bounded event streams", "area": "Providers and transport", "state": "done",
+   "rust": ["runtime::http::SseLimits", "runtime::http::SseEvent", "runtime::http::SseReader", "runtime::http::HttpModel::with_stream_limits"],
+   "tests": ["consumer/sse_reader::pull_order_and_activity_match_parse_sse", "consumer/sse_reader::activity_error_and_event_limit_terminate_the_body", "consumer/http_attempts::broken_retried_and_timed_out_bills"],
+   "fixtures": ["upgrade-sse-reader", "upgrade-http-attempts"],
    "exports": {"provider-http": "DEFAULT_STREAM_IDLE_TIMEOUT_MS SseEvent parseSse"}},
   {"id": "retry", "title": "Retry failed calls with backoff", "area": "Providers and transport", "state": "partial",
    "open": "Reusable policies and bounded reasoning prefix replay are available. Add request-level hook integration.",
@@ -912,24 +911,27 @@
       "core/provider:FailoverProviderOptions core:FailoverProviderOptions": "cooldownMs defaultModel displayName id members onFailover routes shouldFailover",
       "core:WithFailoverOptions": "cooldownMs displayName now onFailover shouldFailover"
     }},
-  {"id": "wire", "title": "Implement a custom wire protocol", "area": "Providers and transport", "state": "missing",
-   "open": "No public codec interface for constructing or plugging in a new protocol.",
+  {"id": "wire", "title": "Implement a custom wire protocol", "area": "Providers and transport", "state": "partial",
+   "open": "Custom JSON and SSE protocols work with a complete endpoint and optional bearer. Add dynamic endpoint paths and asynchronous translation.",
+   "rust": ["runtime::http::WireProtocol", "runtime::http::WireRequest", "runtime::http::WireTranslator", "runtime::http::HttpModel"],
+   "tests": ["consumer/wire_protocol::custom_translation_matches_the_wire_protocol"],
+   "fixtures": ["upgrade-wire-protocol"],
    "exports": {
       "provider-http": "AnyWireProtocol HTTP_PROTOCOL_API_VERSION PreparedWireBody ProtocolRequest ProtocolSseEvent ProtocolStreamChunk RuntimeWireProtocol WireBodySource WireProtocol WireProtocolChunk WireProtocolDefinition defineWireProtocol resolveDialect"
     }},
   {"id": "responses", "title": "Use the Responses protocol", "area": "Providers and transport", "state": "partial",
-   "open": "Add independent request, event, compatibility and error coverage.",
-   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel"],
-   "tests": ["consumer/http_usage::http_usage_matches_typescript"],
-   "fixtures": ["upgrade-http-usage"],
+   "open": "Add standalone serialization and offline stream decoding for custom hosts.",
+   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel", "runtime::http::ResponsesDialect"],
+   "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
+   "fixtures": ["upgrade-http-usage", "upgrade-wire-dialects"],
    "exports": {
       "protocol-responses": "OPENAI_RESPONSES_PROTOCOL_ID ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk ResponsesDialect ResponsesProtocolDefinition ResponsesReasoningState WireContentPart WireErrorBody WireFunctionTool WireImageDetail WireIncompleteDetails WireInputItem WireInputTokensDetails WireNativeTool WireOutputItem WireOutputTokensDetails WireReasoning WireReasoningContent WireReasoningSummary WireRequest WireResponse WireStreamEvent WireTextAnnotation WireTextControls WireTextFormat WireTool WireToolChoice WireUsage openAiResponsesProtocol serializeResponsesRequest translateResponsesStream"
     }},
   {"id": "chat", "title": "Use Chat Completions", "area": "Providers and transport", "state": "partial",
-   "open": "Dialect settings, multimodal options and request parity remain open.",
-   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel"],
-   "tests": ["consumer/http::standalone_http_round_trip", "consumer/http_usage::http_usage_matches_typescript"],
-   "fixtures": ["upgrade-http-usage"],
+   "open": "Add standalone codec access and multimodal compatibility fixtures.",
+   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel", "runtime::http::ChatCompletionsDialect"],
+   "tests": ["consumer/http::standalone_http_round_trip", "consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
+   "fixtures": ["upgrade-http-usage", "upgrade-wire-dialects"],
    "exports": {
       "protocol-openai-chat-completions": "ChatCompletionsDialect ChatCompletionsHttpFailure ChatCompletionsProtocolDefinition ChatCompletionsProtocolOptions ChatCompletionsReasoningField ChatCompletionsReasoningState ChatCompletionsTranslateOptions DEFAULT_DIALECT OPENAI_CHAT_COMPLETIONS_PROTOCOL_ID ParsedChatCompletionsError ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk WireChoice WireChoiceDelta WireCompletionTokensDetails WireContentPart WireErrorBody WireErrorResponse WireFinishReason WireFunctionTool WireImageDetail WireMessage WirePromptTokensDetails WireRequest WireResponse WireResponseFormat WireStreamChoice WireStreamChunk WireStreamOptions WireTool WireToolCall WireToolCallDelta WireToolChoice WireUsage chatCompletionsErrorCode chatCompletionsHttpError chatCompletionsRequestId chatCompletionsRetryAfterMs chatCompletionsStreamError chatCompletionsTransportError createOpenAiChatCompletionsProtocol isContentFilteredError jsonAnswerFromReasoning openAiChatCompletionsProtocol parseChatCompletionsErrorBody serializeChatCompletionsRequest translateChatCompletionsStream"
     },
@@ -939,10 +941,10 @@
       "protocol-openai-chat-completions:WireStreamOptions": "include_usage"
     }},
   {"id": "anthropic-wire", "title": "Use Anthropic Messages", "area": "Providers and transport", "state": "partial",
-   "open": "Missing protocol configuration and independent content and tool fixtures.",
-   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel"],
-   "tests": ["consumer/http_usage::http_usage_matches_typescript"],
-   "fixtures": ["upgrade-http-usage"],
+   "open": "Add standalone codec access and independent tool replay fixtures.",
+   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel", "runtime::http::AnthropicDialect"],
+   "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
+   "fixtures": ["upgrade-http-usage", "upgrade-wire-dialects"],
    "exports": {
       "protocol-anthropic-messages": "ANTHROPIC_MESSAGES_PROTOCOL_ID ANTHROPIC_VERSION AnthropicDialect AnthropicMessagesProtocolDefinition AnthropicReasoningFormat AnthropicReasoningState AnthropicSerializeOptions AnthropicTranslateOptions DEFAULT_MAX_TOKENS DEFAULT_THINKING_BUDGETS ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk ThinkingBudgets WireCacheControl WireCitation WireDelta WireDocumentSource WireErrorBody WireErrorResponse WireFunctionTool WireImageSource WireMessage WireOutputConfig WireRequest WireRequestBlock WireResponseBlock WireServerToolUseBlock WireStopReason WireStreamEvent WireSystemBlock WireThinking WireTool WireToolChoice WireToolResultContent WireUsage WireWebSearchTool WireWebSearchToolResultBlock anthropicMessagesProtocol serializeAnthropicRequest translateAnthropicStream"
     },
@@ -952,16 +954,16 @@
       "protocol-anthropic-messages:WireOutputConfig": "effort format"
     }},
   {"id": "gemini-wire", "title": "Use Gemini Interactions", "area": "Providers and transport", "state": "partial",
-   "open": "Missing protocol configuration and independent content and tool fixtures.",
-   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel"],
-   "tests": ["consumer/http_usage::http_usage_matches_typescript"],
-   "fixtures": ["upgrade-http-usage"],
+   "open": "Add standalone codec access and independent tool replay fixtures.",
+   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel", "runtime::http::Gemini"],
+   "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
+   "fixtures": ["upgrade-http-usage", "upgrade-wire-dialects"],
    "exports": {
       "protocol-gemini-interactions": "GEMINI_INTERACTIONS_PROTOCOL_ID GeminiInteractionsDialect GeminiInteractionsProtocolDefinition GeminiThoughtState ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk WireAnnotation WireContent WireDelta WireDocumentContent WireError WireFunctionTool WireGenerationConfig WireGoogleSearchTool WireImageContent WireInteraction WireRequest WireResponseFormat WireStep WireStepData WireStreamEvent WireTextContent WireTool WireToolChoice WireUsage geminiInteractionsProtocol serializeGeminiInteractionsRequest translateGeminiInteractionsStream"
     },
    "fields": {"protocol-gemini-interactions:WireGenerationConfig": "max_output_tokens stop_sequences temperature thinking_level thinking_summaries tool_choice top_p"}},
   {"id": "openai", "title": "Configure OpenAI as a named provider", "area": "Providers and transport", "state": "partial",
-   "open": "Add route aliases, complete dialect overrides, transforms, discovery and runtime plugin defaults. Support mixed Responses and Chat catalogs.",
+   "open": "Add transforms, discovery and runtime plugin defaults. Support mixed Responses and Chat catalogs.",
    "rust": ["runtime::http::OpenAi", "runtime::http::OpenAiChat", "runtime::http::ProviderConfig", "runtime::http::CatalogModel", "runtime::http::HttpModel::catalog", "runtime::http::HttpModel::resolve_model"],
    "tests": ["consumer/providers::named_providers_match_typescript", "consumer/providers::concurrent_refusals_do_not_replay", "consumer/providers::header_and_endpoint_refusals_match_typescript"],
    "fixtures": ["upgrade-named-providers"],
@@ -974,7 +976,7 @@
       "provider-openai:OpenAiProviderOptions": "allowInsecureHttp api apiKey baseUrl body compat defaultContextWindow defaultMaxTokens defaultModel displayName fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models organization path project promptCacheKey promptCaching query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes store streamIdleTimeoutMs transformRequest"
     }},
   {"id": "anthropic", "title": "Configure Anthropic as a named provider", "area": "Providers and transport", "state": "partial",
-   "open": "Add route aliases, complete dialect overrides, transforms, discovery and runtime plugin defaults.",
+   "open": "Add transforms, discovery and runtime plugin defaults.",
    "rust": ["runtime::http::Anthropic", "runtime::http::ProviderConfig", "runtime::http::CatalogModel", "runtime::http::HttpModel::catalog", "runtime::http::HttpModel::resolve_model"],
    "tests": ["consumer/providers::named_providers_match_typescript", "consumer/providers::concurrent_refusals_do_not_replay"],
    "fixtures": ["upgrade-named-providers"],
@@ -987,7 +989,7 @@
       "provider-anthropic:AnthropicProviderOptions": "allowInsecureHttp apiKey authHeader baseUrl beta body defaultContextWindow defaultMaxTokens defaultModel displayName fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path promptCaching promptCachingTtl query reasoningFormat requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes streamIdleTimeoutMs thinking thinkingBudgets transformRequest version"
     }},
   {"id": "gemini", "title": "Configure Gemini as a named provider", "area": "Providers and transport", "state": "partial",
-   "open": "Add route aliases, complete dialect overrides, transforms, discovery and runtime plugin defaults.",
+   "open": "Add transforms, discovery and runtime plugin defaults.",
    "rust": ["runtime::http::Gemini", "runtime::http::ProviderConfig", "runtime::http::CatalogModel", "runtime::http::HttpModel::catalog", "runtime::http::HttpModel::resolve_model"],
    "tests": ["consumer/providers::named_providers_match_typescript", "consumer/providers::concurrent_refusals_do_not_replay"],
    "fixtures": ["upgrade-named-providers"],
@@ -1093,10 +1095,10 @@
       "auth-node/antigravity:AntigravityProviderOptions provider-antigravity:AntigravityProviderOptions": "allowInsecureHttp authStore authorizationUrl baseUrl clientId clientSecret defaultContextWindow defaultMaxTokens fetch maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models projectId requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger signal streamIdleTimeoutMs tokenUrl userAgent userInfoUrl"
     }},
   {"id": "http2", "title": "Configure reusable HTTP/2 connections", "area": "Providers and transport", "state": "partial",
-   "open": "Reusable pools and timeouts work. Explicit stream caps, custom roots and origin fallback caching remain open.",
-   "rust": ["http2::Http2Client", "http2::Http2Settings", "http2::Http2Response", "http2::Http2Client::send", "runtime::http::HttpModel"],
-   "tests": ["consumer/http2::reuse_after_error_matches_typescript", "consumer/http2::validate_timeouts_before_connecting", "consumer/http2::named_provider_uses_the_configured_pool"],
-   "fixtures": ["upgrade-http-pool", "upgrade-named-providers"],
+   "open": "Stream caps, PEM trust roots and negotiated fallback TTL work. Add a custom fallback callback and remote-settings-aware pool expansion.",
+   "rust": ["http2::Http2Client", "http2::Http2Settings", "http2::Http2Response", "http2::Http2Client::send", "http2::Http2Client::with_ca_bundle", "runtime::http::HttpModel"],
+   "tests": ["consumer/http_session_limits::unread_bodies_hold_pool_slots_until_released", "consumer/http2::reuse_after_error_matches_typescript", "consumer/http2::validate_timeouts_before_connecting", "consumer/http2::named_provider_uses_the_configured_pool"],
+   "fixtures": ["upgrade-http-pool", "upgrade-http-session-limits", "upgrade-named-providers"],
    "exports": {"auth-node/http2": "NodeHttp2Fetch NodeHttp2FetchOptions createNodeHttp2Fetch"},
    "fields": {"auth-node/http2:NodeHttp2FetchOptions": "bodyTimeoutMs connectTimeoutMs fallback fallbackTtlMs idleTimeoutMs maxStreamsPerSession tls"}},
   {"id": "identity", "title": "Set application identity and attribution headers", "area": "Providers and transport", "state": "done",

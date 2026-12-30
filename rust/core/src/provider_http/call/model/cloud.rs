@@ -60,6 +60,7 @@ impl ProviderCall {
             .map_err(crate::provider_http::policy::Fault::configuration)?;
         super::extension::cloud(&mut payload, request.provider_options.as_deref())?;
         let mut wire = Encoding {
+            think_tags: None,
             id: "antigravity",
             display_name: "Antigravity",
             credential: Credential::Bearer,

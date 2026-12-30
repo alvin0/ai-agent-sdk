@@ -22,6 +22,10 @@ pub struct Http2Settings {
     pub idle_timeout: Duration,
     /// Maximum wait for response data. Defaults to five minutes.
     pub body_timeout: Duration,
+    /// Parallel reads per session. At capacity, open a second connection. Defaults to 100.
+    pub max_streams_per_session: u32,
+    /// Remember an origin that negotiated HTTP/1.1 for five minutes by default.
+    pub fallback_ttl: Duration,
     /// Require HTTP/2 without HTTP/1.1 fallback. Off by default.
     pub require_http2: bool,
 }
@@ -32,6 +36,8 @@ impl Default for Http2Settings {
             connect_timeout: Duration::from_millis(u64::from(CONNECT)),
             idle_timeout: Duration::from_millis(u64::from(IDLE)),
             body_timeout: Duration::from_millis(u64::from(BODY)),
+            max_streams_per_session: STREAMS,
+            fallback_ttl: Duration::from_millis(u64::from(FALLBACK)),
             require_http2: false,
         }
     }
@@ -44,9 +50,20 @@ impl Http2Settings {
         self
     }
 
+    /// Check the local stream ceiling. Remote settings are also enforced by the transport.
+    pub fn available(self, active: u32) -> bool {
+        room(active, capacity(Some(f64::from(self.max_streams_per_session)), None))
+    }
+
     /// Validate configured timeouts before opening a connection.
     pub fn validate(self) -> Result<(), &'static str> {
-        if [self.connect_timeout, self.idle_timeout, self.body_timeout]
+        if self.max_streams_per_session != 0
+            && [
+                self.connect_timeout,
+                self.idle_timeout,
+                self.body_timeout,
+                self.fallback_ttl,
+            ]
             .into_iter()
             .all(|delay| positive(delay.as_secs_f64()))
         {
@@ -55,4 +72,12 @@ impl Http2Settings {
             Err(INVALID)
         }
     }
+}
+
+pub(super) fn capacity(maximum: Option<f64>, remote: Option<f64>) -> f64 {
+    let max = maximum.unwrap_or(1.0).floor().max(1.0);
+    max.min(remote.unwrap_or(max))
+}
+pub(crate) fn room(active: u32, max: f64) -> bool {
+    f64::from(active) < max
 }

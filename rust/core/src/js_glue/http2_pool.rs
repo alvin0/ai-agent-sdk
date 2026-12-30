@@ -120,7 +120,9 @@ impl<J: Js> Pool<J> {
     fn pick(&self, key: &str) -> JsResult<J, Option<Rc<Session<J>>>> {
         let candidates = self.origins.borrow().get(key).cloned().unwrap_or_default();
         for candidate in candidates {
-            if candidate.open.get() && f64::from(candidate.active.get()) < self.capacity(&candidate)? {
+            if candidate.open.get()
+                && crate::node::http2_settings::room(candidate.active.get(), self.capacity(&candidate)?)
+            {
                 return Ok(Some(candidate));
             }
         }

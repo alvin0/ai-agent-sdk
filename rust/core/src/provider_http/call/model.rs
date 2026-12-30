@@ -1,6 +1,7 @@
 //! Adapt typed model input and wire output to a provider exchange.
 mod budget;
 mod cloud;
+mod custom;
 mod extension;
 pub mod named;
 use super::{Credential, Generation, ProviderCall, Target};
@@ -39,6 +40,7 @@ pub enum ModelProtocol {
 }
 
 struct Encoding {
+    think_tags: Option<bool>,
     id: &'static str,
     display_name: &'static str,
     credential: Credential,
@@ -93,6 +95,7 @@ impl ModelProtocol {
                 use crate::wire::responses;
                 let body = responses::serialize(input, dialect).map_err(invalid)?;
                 Ok(Encoding {
+                    think_tags: None,
                     id: protocol_ids::OPENAI_RESPONSES,
                     display_name: "OpenAI",
                     credential: Credential::Bearer,
@@ -105,6 +108,7 @@ impl ModelProtocol {
                 use crate::wire::chat;
                 let body = chat::serialize(input, dialect).map_err(invalid)?;
                 Ok(Encoding {
+                    think_tags: dialect.get("thinkTags").and_then(Value::as_bool),
                     id: protocol_ids::OPENAI_CHAT_COMPLETIONS,
                     display_name: "OpenAI",
                     credential: Credential::Bearer,
@@ -117,6 +121,7 @@ impl ModelProtocol {
                 use crate::wire::anthropic;
                 let body = anthropic::serialize(input, dialect).map_err(invalid)?;
                 Ok(Encoding {
+                    think_tags: None,
                     id: protocol_ids::ANTHROPIC_MESSAGES,
                     display_name: "Anthropic",
                     credential: Credential::Header("x-api-key".into()),
@@ -129,6 +134,7 @@ impl ModelProtocol {
                 use crate::wire::gemini;
                 let body = gemini::serialize(input, dialect).map_err(invalid)?;
                 Ok(Encoding {
+                    think_tags: None,
                     id: protocol_ids::GEMINI_INTERACTIONS,
                     display_name: "Gemini",
                     credential: Credential::Header("x-goog-api-key".into()),
@@ -193,7 +199,10 @@ impl ProviderCall {
             display_name: wire.display_name.into(),
             model: request.model,
             protocol: wire.id.into(),
-            options: json!({"tools": input.options.tools, "outputFormat":input.options.output_format}),
+            options: json!({
+                "tools": input.options.tools, "outputFormat":input.options.output_format,
+                "thinkTags": wire.think_tags,
+            }),
         };
         let target = Target {
             url,

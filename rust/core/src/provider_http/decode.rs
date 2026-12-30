@@ -204,10 +204,7 @@ fn translate_packet<H: Host>(
     frame: SseEvent,
 ) -> codec::Translation {
     let mut packet = translator.push(session.host, frame);
-    if !session.request.batch_emits
-        || session.response_log.is_some()
-        || matches!(translator, codec::Translator::Antigravity(_))
-    {
+    if !session.request.batch_emits || session.response_log.is_some() || translator.requires_individual_events() {
         return packet;
     }
     while !packet.terminal && packet.error.is_none() {

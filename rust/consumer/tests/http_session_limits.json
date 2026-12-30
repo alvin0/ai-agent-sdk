@@ -1,0 +1,34 @@
+{
+  "rows": [
+    {
+      "maxStreamsPerSession": 1,
+      "calls": [
+        "/one",
+        "/two"
+      ],
+      "bodies": [
+        "begin/one",
+        "begin/two"
+      ],
+      "sessions": 2,
+      "peak": 1
+    },
+    {
+      "maxStreamsPerSession": 2,
+      "calls": [
+        "/one",
+        "/two"
+      ],
+      "bodies": [
+        "begin/one",
+        "begin/two"
+      ],
+      "sessions": 1,
+      "peak": 2
+    }
+  ],
+  "invalid": [
+    "HTTP/2 fetch limits must be positive numbers",
+    "HTTP/2 fetch limits must be positive numbers"
+  ]
+}

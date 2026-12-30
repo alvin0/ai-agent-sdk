@@ -8,12 +8,17 @@ mod copilot;
 #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
 pub use copilot::CopilotModel;
 mod antigravity;
+mod custom;
+use custom::Protocol;
+pub use custom::{SseEvent, WireProtocol, WireRequest, WireTranslator};
 mod effects;
 mod targets;
 use targets::{named_target, validate};
+mod sse;
 mod stream;
 /// A decoded provider event before conversion to an agent chunk.
 pub use crate::core::model::StreamChunk;
+pub use sse::SseReader;
 
 enum Material {
     Project {
@@ -76,7 +81,7 @@ struct Job {
 
 struct Provider {
     plan: Option<Arc<PreparedProvider>>,
-    protocol: ModelProtocol,
+    protocol: Protocol,
     target: Url,
     credential: Arc<Resolve>,
     host: Rc<TokioHost>,
@@ -163,7 +168,9 @@ impl HttpModel {
         F: Fn() -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<String, Error>> + Send + 'static,
     {
-        let mut model = Self::named_using(config, credential, || Ok(pool.client.clone()))?;
+        let mut model = Self::named_using(config, credential, || {
+            Ok(crate::client::Transport::Pooled(pool.clone()))
+        })?;
         model.limits.stream.get_or_insert_with(Default::default).idle_timeout_ms =
             u64::try_from(pool.timeout.as_millis()).unwrap_or(u64::MAX).max(1);
         Ok(model)
@@ -172,7 +179,7 @@ impl HttpModel {
     fn named_using<F, Fut>(
         config: ProviderConfig,
         credential: F,
-        client: impl FnOnce() -> Result<reqwest::Client, Error>,
+        client: impl FnOnce() -> Result<crate::client::Transport, Error>,
     ) -> Result<Self, Error>
     where
         F: Fn() -> Fut + Send + Sync + 'static,
@@ -184,7 +191,12 @@ impl HttpModel {
         }
         let endpoint = named_target(&config)?;
         let plan = Arc::new(config.prepare()?);
-        Self::launch(plan.protocol(), (endpoint, client()?), Some(plan), credential)
+        Self::launch(
+            Protocol::Known(plan.protocol()),
+            (endpoint, client()?),
+            Some(plan),
+            credential,
+        )
     }
 
     /// List the advertised generation models. Empty for a raw endpoint.
@@ -211,12 +223,12 @@ impl HttpModel {
         F: Fn() -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<C, Error>> + Send + 'static,
     {
-        Self::launch(protocol, (target, system_client()?), plan, credential)
+        Self::launch(Protocol::Known(protocol), (target, system_client()?), plan, credential)
     }
 
     fn launch<F, Fut, C: Into<Material> + Send + 'static>(
-        protocol: ModelProtocol,
-        (target, client): (Url, reqwest::Client),
+        protocol: Protocol,
+        (target, client): (Url, crate::client::Transport),
         plan: Option<Arc<PreparedProvider>>,
         credential: F,
     ) -> Result<Self, Error>
@@ -289,8 +301,10 @@ impl HttpModel {
     }
 }
 
-fn system_client() -> Result<reqwest::Client, Error> {
-    crate::client::new().map_err(|_| Error::host("Unable to initialize the HTTP client"))
+fn system_client() -> Result<crate::client::Transport, Error> {
+    crate::client::new()
+        .map(Into::into)
+        .map_err(|_| Error::host("Unable to initialize the HTTP client"))
 }
 
 async fn serve(provider: Rc<Provider>, mut jobs: mpsc::UnboundedReceiver<Job>) {

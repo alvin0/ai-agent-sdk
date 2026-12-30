@@ -11,7 +11,7 @@ type Roots = Arc<[Certificate]>;
 
 type Configure<'a> = dyn Fn(reqwest::ClientBuilder) -> reqwest::ClientBuilder + 'a;
 
-fn build(roots: &[Certificate], configure: &Configure<'_>) -> Result<Client, HostError> {
+pub(super) fn build(roots: &[Certificate], configure: &Configure<'_>) -> Result<Client, HostError> {
     let builder = Client::builder()
         .redirect(Policy::none())
         .tls_built_in_root_certs(false);
@@ -68,10 +68,44 @@ pub(super) fn configured(configure: &Configure<'_>) -> Result<Client, HostError>
     Ok(client)
 }
 
+#[derive(Clone)]
+pub(super) enum Transport {
+    Direct(Client),
+    #[cfg(feature = "http2")]
+    Pooled(crate::http2::Http2Client),
+}
+
+impl From<Client> for Transport {
+    fn from(client: Client) -> Self {
+        Self::Direct(client)
+    }
+}
+
+impl Transport {
+    pub(super) async fn exchange(
+        &self,
+        request: HttpRequest,
+    ) -> Result<HttpResponse<Option<reqwest::Response>>, HostError> {
+        match self {
+            Self::Direct(client) => exchange(client, request).await,
+            #[cfg(feature = "http2")]
+            Self::Pooled(pool) => pool.exchange(request).await,
+        }
+    }
+}
+
 /// Execute one request without following redirects. The caller owns cancellation.
 pub(super) async fn exchange(
     client: &Client,
     request: HttpRequest,
+) -> Result<HttpResponse<Option<reqwest::Response>>, HostError> {
+    observed(client, request, |_| {}).await
+}
+
+pub(super) async fn observed(
+    client: &Client,
+    request: HttpRequest,
+    version: impl FnOnce(bool),
 ) -> Result<HttpResponse<Option<reqwest::Response>>, HostError> {
     let method = Method::from_bytes(request.method.as_bytes()).map_err(|error| HostError::Other(error.to_string()))?;
     let head = method == Method::HEAD;
@@ -84,6 +118,7 @@ pub(super) async fn exchange(
     }
 
     let response = builder.send().await.map_err(network_error)?;
+    version(response.version() == reqwest::Version::HTTP_2);
     let status = response.status().as_u16();
     let headers = response
         .headers()

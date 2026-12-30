@@ -686,10 +686,12 @@
       "core/provider/observation.rs", "core/provider/open/copilot.rs", "core/provider/open/host.rs", "core/provider/open/operation.rs",
       "core/provider/open/plan.rs"
     ]},
+  {"audited": true, "kind": "runtime", "core": "node/http2_settings", "decision": "Own live Node sessions, references and shutdown timers. Stream capacity and slot eligibility are shared with the Rust transport.",
+    "modules": ["core/http2_pool.rs"]},
   {"audited": false, "kind": "runtime", "core": "provider_http", "decision": "Run callbacks and manage handles for this core responsibility. Resolve endpoints, merge headers and constrain stream transport.",
     "modules": [
       "core/http2_default.rs", "core/http2_fetch/exchange.rs", "core/http2_fetch/request.rs", "core/http2_fetch.rs", "core/http2_pool/connect.rs",
-      "core/http2_pool/lease.rs", "core/http2_pool.rs", "core/http2_request.rs", "core/http2_response/body.rs", "core/http2_response.rs",
+      "core/http2_pool/lease.rs", "core/http2_request.rs", "core/http2_response/body.rs", "core/http2_response.rs",
       "core/provider/c1s_stream_fault.rs", "core/provider/http_boundary/guard.rs", "core/provider/http_boundary.rs", "core/provider/http_surface.rs",
       "core/provider/http_surface_io.rs", "core/provider/json_transport/raw.rs", "core/provider/json_transport.rs",
       "core/provider/transport_config.rs"

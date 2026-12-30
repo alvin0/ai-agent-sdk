@@ -32,10 +32,16 @@ impl Provider {
     pub(super) async fn prepare(&self, request: ModelRequest, effects: &mut Effects) -> Result<ProviderCall, Error> {
         let url = self.target.to_string();
         let origin = self.target.origin().ascii_serialization();
-        let Some(plan) = self.plan.as_ref() else {
-            return ProviderCall::model(self.protocol, request, url, origin);
+        let protocol = match &self.protocol {
+            super::Protocol::Known(protocol) => *protocol,
+            super::Protocol::Custom(custom, auth) => {
+                return ProviderCall::custom(custom.as_ref(), request, (url, origin), auth.clone());
+            }
         };
-        if self.protocol != ModelProtocol::Antigravity {
+        let Some(plan) = self.plan.as_ref() else {
+            return ProviderCall::model(protocol, request, url, origin);
+        };
+        if protocol != ModelProtocol::Antigravity {
             return ProviderCall::named(plan, request, url, origin);
         }
         let Material::Project { token, project } = (self.credential)().await? else {

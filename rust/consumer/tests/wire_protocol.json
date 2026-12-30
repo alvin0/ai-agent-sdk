@@ -1,0 +1,90 @@
+[
+  [
+    {
+      "path": "/v1/echo",
+      "body": {
+        "model": "echo",
+        "count": 1
+      },
+      "accept": "text/event-stream",
+      "version": "42"
+    },
+    {
+      "event": null,
+      "data": "🍎"
+    },
+    {
+      "type": "text-delta",
+      "index": 0,
+      "text": "🍎"
+    },
+    {
+      "event": "more",
+      "data": "!"
+    },
+    {
+      "type": "text-delta",
+      "index": 0,
+      "text": "!"
+    },
+    {
+      "event": "completed",
+      "data": "end"
+    },
+    {
+      "type": "block-end",
+      "index": 0,
+      "block": {
+        "type": "text",
+        "text": "🍎!"
+      }
+    },
+    {
+      "type": "usage",
+      "usage": {
+        "inputTokens": 1,
+        "outputTokens": 2,
+        "totalTokens": 3
+      }
+    },
+    {
+      "type": "finish",
+      "reason": {
+        "kind": "stop"
+      }
+    }
+  ],
+  [
+    {
+      "path": "/v1/echo",
+      "body": {
+        "model": "echo",
+        "count": 1
+      },
+      "accept": "text/event-stream",
+      "version": "42"
+    },
+    {
+      "event": null,
+      "data": "🍎"
+    },
+    {
+      "type": "text-delta",
+      "index": 0,
+      "text": "🍎"
+    },
+    {
+      "event": "more",
+      "data": "!"
+    },
+    {
+      "type": "text-delta",
+      "index": 0,
+      "text": "!"
+    },
+    {
+      "code": "STREAM_CLOSED",
+      "message": "Missing echo completion"
+    }
+  ]
+]

@@ -6,6 +6,7 @@ mod copilot;
 #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
 pub use copilot::*;
 mod dialect;
+mod options;
 use super::ModelProtocol;
 use crate::{provider_http::policy, run_engine::agent::Error};
 pub use catalog::{
@@ -13,12 +14,14 @@ pub use catalog::{
     ResolvedModel,
 };
 pub use dialect::*;
+pub use options::*;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// Shared settings for a named provider. A connection requires an explicit
 /// credential in the host. No files or environment variables are consulted.
 pub struct ProviderConfig {
+    settings: options::Settings,
     /// Provider and wire settings.
     pub dialect: Dialect,
     /// Use a custom API root. By default use the provider's official root.
@@ -43,6 +46,7 @@ impl ProviderConfig {
         let (default_max_tokens, default_context_window) = dialect.budgets();
         Self {
             dialect,
+            settings: options::Settings::default(),
             base_url: None,
             allow_insecure_http: false,
             headers: BTreeMap::new(),
@@ -60,7 +64,13 @@ impl ProviderConfig {
     /// Resolve the protocol path relative to the configured API root.
     pub fn endpoint(&self) -> String {
         let (_, base, path) = self.dialect.properties();
-        policy::append_path(self.base_url.as_deref().unwrap_or(base), path)
+        let root = self.base_url.as_deref().unwrap_or(base);
+        let suffix = self.suffix(path);
+        if suffix.starts_with('/') {
+            policy::append_path(root, suffix)
+        } else {
+            policy::append_path(root, &format!("/{suffix}"))
+        }
     }
 
     /// Resolve context and output budgets. Unknown ids inherit provider defaults.
@@ -79,6 +89,7 @@ impl ProviderConfig {
             dialect => dialect.protocol().defaults(),
         };
         self.dialect.configure(&mut options);
+        self.apply_settings(&mut options);
         let headers = self.headers(&options)?;
         let models = self
             .models

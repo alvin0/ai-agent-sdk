@@ -91,8 +91,7 @@ fn eligible(input: &Value) -> bool {
 }
 
 fn capacity(input: &Value) -> f64 {
-    let max = field(input, "max").as_f64().unwrap_or(1.0).floor().max(1.0);
-    max.min(field(input, "remote").as_f64().unwrap_or(max))
+    super::http2_settings::capacity(field(input, "max").as_f64(), field(input, "remote").as_f64())
 }
 
 pub fn policy(operation: &str, input: &Value) -> PolicyResult {

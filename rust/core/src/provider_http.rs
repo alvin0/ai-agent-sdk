@@ -17,6 +17,7 @@ mod idle;
 mod logs;
 mod plan;
 pub mod policy;
+pub mod protocol;
 mod session;
 #[cfg(any(feature = "js-glue", all(test, feature = "wire-responses")))]
 pub(crate) mod stream;
