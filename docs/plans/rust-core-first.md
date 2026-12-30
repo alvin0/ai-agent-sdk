@@ -1,5 +1,7 @@
 # Rust core first
 
+**Since 2026-12-30 the primary objective is [full parity of the Rust SDK](rust-parity.md).** It sets the order of the remaining work. Architecture, rules and targets of this document stay valid.
+
 Decided by the maintainer on 2026-12-28. This plan replaces the goal "as much Rust as possible". It applies to the branch `version-0.1.18-rust` from that day on. The audit behind it is in [architecture-audit.md](../perf/architecture-audit.md). The rules for daily work are in [WORKFLOW.md](../perf/WORKFLOW.md), the state is in [STATUS.md](../perf/STATUS.md).
 
 ## Goal

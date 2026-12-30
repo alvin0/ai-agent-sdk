@@ -1,10 +1,12 @@
 # Migration status
 
-Rules: [WORKFLOW.md](WORKFLOW.md). Goal and phases: [rust-core-first.md](../plans/rust-core-first.md). Audit: [architecture-audit.md](architecture-audit.md). Log: [progress.md](progress.md).
+Rules: [WORKFLOW.md](WORKFLOW.md). **Primary objective: [full parity of the Rust SDK](../plans/rust-parity.md).** Goal and phases: [rust-core-first.md](../plans/rust-core-first.md). Audit: [architecture-audit.md](architecture-audit.md). Log: [progress.md](progress.md).
 
 ## State on 2026-12-30
 
-The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP without JavaScript, and most of the runtime is decided in the core. On 2026-12-29 the maintainer put six findings before any further migration: token accounting, Rust CI, streaming under backpressure, a complete team in Rust, performance evidence and the documents. Their state is in [rust-core-first.md](../plans/rust-core-first.md#findings-that-come-first). One lane works on them, the second lane is paused.
+The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP without JavaScript, and most of the runtime is decided in the core. On 2026-12-29 the maintainer put six findings before any further migration: token accounting, Rust CI, streaming under backpressure, a complete team in Rust, performance evidence and the documents. Their state is in [rust-core-first.md](../plans/rust-core-first.md#findings-that-come-first). One lane works, the second lane is paused.
+
+On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix of [rust-parity.md](../plans/rust-parity.md) will show each capability with its test. It is the first work after CI.
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
@@ -51,7 +53,9 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of 
 
 **Open regressions against 0.1.19:** start of a runtime (2.6 ms instead of 1.3 ms), direct runs (1.19 / 1.35×), HTTP requests in a long-running process (1.19×), peak memory after a few operations. On WASM the first operations of a process as well (1.3 to 4.7×), because V8 compiles 27 MB of code. The lane works on them now.
 
-**Risks:** see the audit. Nothing is pushed, so CI has not run on GitHub. Tests with a time limit fail now and then on a loaded machine and pass alone.
+**After the benchmark** (commits `13019157` and `ca922638`, not measured in a quiet run yet): the system certificates are read once per process, which cuts the start of a Rust runtime from 2.81 to 0.24 ms of CPU in five alternating pairs. Records of the observation move into the queue without a copy, which saves 5.5% of the CPU instructions of an HTTP request. The time of that request did not change measurably.
+
+**Risks:** see the audit. The branch is on GitHub since 2026-12-30, the CI jobs for it are being written. Tests with a time limit fail now and then on a loaded machine and pass alone.
 
 **Questions to the maintainer:** none that stops the work. For the release: how to publish (proposal: 0.1.19 stays `latest`, the Rust version goes to `next`), the size of the Edge build (about 10 MB compressed), hosts without WebAssembly.
 
@@ -107,6 +111,8 @@ This is the third start of the gate. The first two stopped in the CI checks and 
 
 ## Decisions
 
+- 2026-12-30: the maintainer set full functional parity of the Rust SDK as the primary objective, see [rust-parity.md](../plans/rust-parity.md). Logins, the journal, MCP and skills are no longer paused, they are slices of it.
+- 2026-12-30: the maintainer allowed pushes of the branch `version-0.1.18-rust`, so that GitHub runs the full suites, Clippy and the upgrade tests. No push to `main`, no publishing.
 - 2026-12-30: 0.1.19 ends a stream with a timeout when the reader pauses longer than the idle limit, even if the provider has already finished. TypeScript users can see this, so it stays, and Rust applications get the same rule. The documentation of the limit says so.
 - 2026-12-29: the maintainer put six findings before more migration (token accounting, CI, streaming, a team in Rust, performance evidence, documents) and reduced the work to one Codex lane. The removal of obsolete `js_glue`, logins, the journal, MCP and skills wait.
 - 2026-12-28: the maintainer changed the goal. The Rust core has to work without JavaScript, the TypeScript SDK becomes one binding, and the number of TypeScript lines is no measure any more. Stage G4 was told to close at a consistent point. The prepared stages for the rest of `js_glue` are paused and will be written again as vertical slices. See [rust-core-first.md](../plans/rust-core-first.md).

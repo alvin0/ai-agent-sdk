@@ -1,0 +1,63 @@
+# Full parity of the Rust SDK
+
+Set by the maintainer on 2026-12-30. This is the primary objective of the migration. It continues [rust-core-first.md](rust-core-first.md), which stays valid for the rules, the performance targets and the phases.
+
+**Goal: a Rust SDK that is independent and complete.** Every public product capability of the TypeScript SDK has a Rust equivalent that an application can use, and that is tested, without Node.js, JavaScript, TypeScript, N-API or WebAssembly. TypeScript is a binding of it.
+
+The 11 scenarios of [rust-standalone-acceptance.md](rust-standalone-acceptance.md) are the foundation. They do not prove parity. On 2026-12-30 a Rust agent can be defined with a model, instructions, tools, memory on or off and seven limits. The definition in TypeScript also has effort, output format, images and documents, native tools, skills, context sections, modes, compaction, options of the provider and more than twenty further limits.
+
+## When a capability is complete
+
+All of these, no exceptions:
+
+1. The rules, the state and the order of steps are typed Rust outside `js_glue`.
+2. A public item of `ai-agent-sdk` offers it. Applications do not build JSON text to use it.
+3. A test that uses only public items runs it on a machine without Node.js, in `rust/consumer` or in `rust/host/tests`.
+4. Where TypeScript 0.1.19 has the same behaviour, one fixture recorded on 0.1.19 is compared with both SDKs.
+5. TypeScript reaches the same Rust implementation through its binding, and the `upgrade-*` tests of the area pass on 0.1.19, native and WebAssembly.
+6. The old decision in `js_glue` or TypeScript is gone.
+
+A capability that only makes sense inside a JavaScript host (IndexedDB, a Node request handler, `waitUntil` of an Edge function) is marked `binding` with a reason. The maintainer sees that list. If a Rust application has the same need in another form, the row names the Rust form and needs a test like any other.
+
+Lines, percentages of Rust, file counts and the size of `js_glue` are not measures of completion.
+
+## The matrix is executed
+
+`rust/parity/features.json` holds one row for each capability: identity, area, the TypeScript exports and option fields it covers, the public Rust items, the tests, the state (`done`, `partial`, `missing`, `binding`) and what is open. `scripts/check-rust-parity.mjs` runs in CI and fails when
+
+- a public export of a published package, or a field of a public options type, belongs to no row or to two,
+- a Rust item of a row does not exist in the public API,
+- a `done` row names no test, or a test that did not run or did not pass,
+- a row was `done` before and is not any more,
+- a module of `js_glue` is in no row of `rust/parity/glue.json`, which records for each module its class (business logic, runtime specific, compatibility, dead), the decisions it still takes, and the core module that takes them over,
+- the generated table `docs/perf/rust-parity.md` is older than the matrix.
+
+Each finished part changes its rows in the same commit.
+
+## Order
+
+Each slice goes from the core to the public Rust API, the Rust test, the binding and the removal of the old decision. A slice is delivered in parts of at most a few hours.
+
+| # | Slice | Contents |
+|---|---|---|
+| P0 | Matrix | both files, the check, the generated table, CI |
+| P1 | Context | compaction that starts by itself, its options, the context optimizer, a spill store for large results, image retention, limits of the history |
+| P2 | Definition and request | effort, maximum tokens, tool choice, output format with validation, images and documents as input with their policies, native tools, options of the provider, another model for one run, changed copies of an agent, all limits |
+| P3 | Providers | OpenAI, Anthropic and Gemini as named providers with their dialects, model catalog, credentials, embeddings over HTTP, then the logins of Codex, Copilot and Antigravity with file stores |
+| P4 | Hooks and people | all lifecycle hooks, tool interceptors, stored approvals, questions to the user, command and HTTP hooks, settings files |
+| P5 | Knowledge | context sections, project instructions, skills, skills from files, typed task memory |
+| P6 | Modes and teams | deep mode, commentary, managed teams with roles, board, shared memory, progress and delegation, peers |
+| P7 | Protocols | MCP client over HTTP and stdio, MCP server, A2A client and server |
+| P8 | Operations | journal with recovery, HTTP exporter, OpenTelemetry, redaction, logger, diagnostics, model registry |
+| P9 | Execution | sandbox policy and backends, code mode, decisions, conformance suites for authors of providers |
+| P10 | Binding | what is left of `js_glue` after the slices: only conversion, callbacks and identity of JavaScript values |
+
+Performance work goes on beside the slices. The open regressions of [STATUS.md](../perf/STATUS.md) stay open until they are measured again, and no slice may make a workload slower.
+
+## Rules that stay
+
+- Public behaviour of the TypeScript SDK does not change. A difference that cannot be avoided is reported before it is made.
+- No new product features, except where Rust needs its own form of an existing one.
+- No JavaScript interpreter in Rust, no dependency on JavaScript hidden behind an abstraction, no business logic in generated code.
+- No threshold, limit or test is loosened to make a check pass.
+- Live tests use `gpt-6-luna` or newer and never run in CI.
