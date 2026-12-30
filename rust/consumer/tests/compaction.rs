@@ -49,6 +49,12 @@ async fn manual_summary_uses_its_registered_route_and_generation_limits() -> Tes
     assert_eq!(result.provider, "summary");
     assert_eq!(result.model, "abridge");
     assert_eq!(result.replaced, result.shadowed_seqs.len());
+    assert_eq!(result.trigger.kind(), "manual");
+    assert!(result.estimated_tokens_before > result.estimated_tokens_after);
+    assert!(result.estimated_non_compactable_tokens <= result.estimated_tokens_after);
+    assert_eq!(result.threshold_tokens, Some(25_600));
+    assert!(result.backoff_reason.is_none());
+    assert!(result.cooldown_steps.is_none());
     let mut disabled = configured()?.compaction(None).restore(session.snapshot()?)?;
     assert!(disabled.compact(Duration::from_secs(1)).await?.is_none());
     Ok(())

@@ -40,10 +40,24 @@ fn project(frame: &Frame<'_>) -> agent::Event {
         }
         Frame::Span(Span::SpanEnd { .. }) | Frame::Tool(ToolFrame::SpanEnd { .. }) => SpanEnd,
         Frame::Maintenance { event, .. } => match event {
-            Maintenance::CompactionStart { compaction_id, .. } => CompactionStart {
+            Maintenance::CompactionStart {
+                compaction_id, trigger, ..
+            } => CompactionStart {
+                trigger: *trigger,
                 id: compaction_id.clone(),
             },
-            Maintenance::CompactionEnd { compaction_id, .. } => CompactionEnd {
+            Maintenance::CompactionEnd {
+                compaction_id,
+                summary,
+                error,
+                backoff_reason,
+                cooldown_steps,
+                ..
+            } => CompactionEnd {
+                summary: summary.clone(),
+                error: error.clone(),
+                backoff: *backoff_reason,
+                cooldown_steps: *cooldown_steps,
                 id: compaction_id.clone(),
             },
         },

@@ -41,6 +41,7 @@ pub struct Run<'s> {
     result: Option<Result<Response, Error>>,
     delivered: bool,
     work: Work,
+    summary: Option<Box<super::compact::Summary>>,
     permit: Option<Permit>,
 }
 
@@ -56,6 +57,7 @@ impl<'s> Run<'s> {
             result: None,
             delivered: false,
             work: Work::default(),
+            summary: None,
             permit: None,
         }
     }
@@ -130,6 +132,20 @@ impl<'s> Run<'s> {
             }
             return self.session.state.start_with_signal(input, self.signals.reason());
         }
+        self.signals.check()?;
+        if let Some(id) = self.work.maintenance() {
+            let (packet, request) =
+                self.session
+                    .state
+                    .maintain(id, &host.requests, (host.identity::<16>()?, host.clock.now()))?;
+            self.summary = request.map(|input| Box::new(super::compact::Summary::new(id, input)));
+            return Ok(packet);
+        }
+        if let Some(summary) = &mut self.summary {
+            let packet = summary.perform(self.session, &self.signals).await?;
+            self.summary = None;
+            return Ok(packet);
+        }
         let receipts = tokio::select! {
             biased;
             error = self.signals.interrupted() => return Err(error),
@@ -157,7 +173,11 @@ impl<'s> Run<'s> {
         }
         self.signals.local.cancel(reason.clone());
         let now = self.session.resources.clock.now();
-        if let Ok(packet) = self.session.state.stop(now, reason, self.work.stopped()) {
+        let stopped = self
+            .summary
+            .take()
+            .map_or_else(|| self.work.stopped(), |mut summary| summary.stop(&reason));
+        if let Ok(packet) = self.session.state.stop(now, reason, stopped) {
             self.events.extend(packet.events);
         }
         self.work = Work::default();

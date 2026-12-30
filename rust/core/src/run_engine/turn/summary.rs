@@ -7,6 +7,34 @@ use crate::{
 use serde_json::Value;
 
 impl Round {
+    pub(in crate::run_engine) fn summary_end(
+        &mut self,
+        transport: Option<&crate::run_engine::report::transport::Transport>,
+        interrupted: bool,
+    ) -> Result<crate::run_engine::ModelEnd, Fault> {
+        if let Some(log) = transport {
+            self.accounted_usage = Some(super::Accounted::Attempts(log.tally(), false));
+        }
+        let evidence = self.record_usage_evidence(&mut crate::run_engine::usage::Usage::default());
+        let (reason, failure) = model_finish(self.finish.clone(), self.admission.failure().cloned())?;
+        let sent = self.sent_usage();
+        Ok(crate::run_engine::ModelEnd {
+            finish: if interrupted { "aborted".into() } else { reason.kind },
+            call: if interrupted {
+                super::CallEnd::CLOSED
+            } else {
+                self.call_end()?
+            },
+            usage: sent.map(|_| Box::new(evidence.reported)),
+            usage_fault: sent.and_then(crate::run_engine::usage::fault),
+            streamed: self.usage.clone().map(Box::new),
+            attempts: self.attempts.take(),
+            authoritative: evidence.authoritative,
+            failure,
+            rejected: None,
+        })
+    }
+
     pub(in crate::run_engine) fn summary_batch(
         &mut self,
         batch: (Vec<StreamChunk>, Vec<usize>),

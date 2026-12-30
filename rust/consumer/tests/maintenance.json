@@ -1,0 +1,9 @@
+[
+  {"name":"pressure","calls":["summary","main"],"events":["pressure","completed","","",""],"bill":14,"restored":[],"count":2,"status":"success"},
+  {"name":"overflow","calls":["main","summary","main"],"events":["context-overflow","completed","","",""],"bill":14,"restored":[],"count":3,"status":"success"},
+  {"name":"cancel","calls":["summary"],"events":["pressure","failed","","","stop"],"bill":null,"restored":[],"count":1,"status":"aborted"},
+  {"name":"long","calls":["summary","main"],"events":["pressure","failed","","","compaction summary did not shrink selected context (7421 >= 2456 estimated tokens)"],"bill":14,"restored":[],"count":2,"status":"success"},
+  {"name":"failure","calls":["summary","main"],"events":["pressure","failed","","","broken"],"bill":14,"restored":[],"count":2,"status":"success"},
+  {"name":"twice","calls":["summary","main","summary","main"],"events":["pressure","completed","","","","pressure","completed","unreachable-threshold","4",""],"bill":28,"restored":[],"count":4,"status":"success"},
+  {"name":"unreachable","calls":["summary","main"],"events":["pressure","completed","unreachable-threshold","4",""],"bill":14,"restored":["pressure"],"count":2,"status":"success"}
+]

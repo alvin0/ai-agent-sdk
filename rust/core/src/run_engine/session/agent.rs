@@ -124,7 +124,7 @@ impl CallTiming {
         }
     }
 
-    fn end(self, ended: Stamp) -> ModelTiming {
+    pub(in crate::run_engine::session) fn end(self, ended: Stamp) -> ModelTiming {
         ModelTiming {
             transport: self.attempts.transport(&self.id, &ended),
             model_call_id: self.id,
@@ -175,8 +175,8 @@ impl Packet {
 /// A single-owner state machine. History survives runs and interruptions.
 pub struct Session {
     agent_id: String,
-    state: JsonSession,
-    boundary: usize,
+    pub(in crate::run_engine::session) state: JsonSession,
+    pub(in crate::run_engine::session) boundary: usize,
     last_report: Option<Arc<Report>>,
 }
 
@@ -248,8 +248,10 @@ impl Session {
         reason: String,
         (model, performed): (Option<CallTiming>, bool),
     ) -> Result<Packet, Error> {
-        let input = AbortStep::typed(now, reason.clone(), (model, performed));
+        let (events, timing) = self.interrupt_summary(model, &now, &reason)?;
+        let input = AbortStep::typed(now, reason.clone(), (timing, performed));
         let mut packet = self.state.interrupt(input, publication::owned)?;
+        packet.events.splice(..0, events);
         packet.cancelled(reason);
         Ok(self.attach_history(packet))
     }

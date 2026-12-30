@@ -337,11 +337,15 @@ pub enum HistoryEvent {
     },
 }
 
+/// Why a context summary started.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CompactionTrigger {
+    /// Input reaches the configured threshold.
     Pressure,
+    /// The model rejected a request for exceeding its window.
     ContextOverflow,
+    /// Explicit compaction requested by the caller.
     Manual,
 }
 
@@ -352,10 +356,13 @@ pub enum CompactionStatus {
     Failed,
 }
 
+/// Why the pressure check is postponed.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CompactionBackoff {
+    /// The summary saved too little to warrant immediate repetition.
     LowSavings,
+    /// Even the irreducible portion already exceeds the threshold.
     UnreachableThreshold,
 }
 

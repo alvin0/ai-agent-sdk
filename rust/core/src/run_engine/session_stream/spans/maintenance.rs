@@ -78,11 +78,7 @@ impl Spans {
     ) -> Result<(), WireFault> {
         let trace = self.trace.child(Kind::Compact).map_err(WireFault::Run)?;
         self.compactions.insert(compaction_id.to_owned(), trace.clone());
-        let trigger_name = match trigger {
-            Trigger::Pressure => "pressure",
-            Trigger::ContextOverflow => "context-overflow",
-            Trigger::Manual => "manual",
-        };
+        let trigger_name = trigger.kind();
         output.push(Frame::Span(Span::SpanStart {
             trace: trace.clone(),
             at,

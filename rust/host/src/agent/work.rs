@@ -40,6 +40,13 @@ impl Work {
         self.effects = effects.into();
     }
 
+    pub(super) fn maintenance(&self) -> Option<EffectId> {
+        match self.effects.front()? {
+            Effect::Maintain { id, .. } => Some(*id),
+            _ => None,
+        }
+    }
+
     pub(super) fn stopped(&mut self) -> (Option<CallTiming>, bool) {
         (self.timing.take(), self.performed)
     }
@@ -103,13 +110,7 @@ impl Work {
             Effect::Model { id, stage, messages } => {
                 let template = self.template.as_ref().unwrap_or(&host.requests);
                 let mut request = template.request(stage, messages, cancel);
-                self.timing = Some(CallTiming {
-                    attempts: request.track_attempts(host.clock.clone()),
-                    id: host.identity::<16>()?,
-                    span_id: host.identity::<8>()?,
-                    started: host.clock.now(),
-                    first_output_ms: None,
-                });
+                self.timing = Some(host.timing(&mut request)?);
                 self.start_read(id, host)?;
                 self.model = Some(host.model.stream(request));
             }
@@ -190,5 +191,17 @@ impl Work {
             ModelPoll::Item(item) if deadline.is_none() => Completion::model_read(id, item),
             other => Completion::timed_read(id, other, timing.started.elapsed_ms, elapsed),
         }
+    }
+}
+
+impl Resources {
+    pub(super) fn timing(&self, request: &mut crate::ModelRequest) -> Result<CallTiming, Error> {
+        Ok(CallTiming {
+            attempts: request.track_attempts(self.clock.clone()),
+            id: self.identity::<16>()?,
+            span_id: self.identity::<8>()?,
+            started: self.clock.now(),
+            first_output_ms: None,
+        })
     }
 }

@@ -38,24 +38,6 @@ pub enum Maintenance {
     },
 }
 
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Trigger {
-    Pressure,
-    ContextOverflow,
-    Manual,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Status {
-    Completed,
-    Failed,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Backoff {
-    LowSavings,
-    UnreachableThreshold,
-}
+pub(in crate::run_engine) type Trigger = super::CompactionTrigger;
+pub(in crate::run_engine) type Status = super::CompactionStatus;
+pub(in crate::run_engine) type Backoff = super::CompactionBackoff;

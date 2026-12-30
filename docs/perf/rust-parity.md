@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest e9d8f7cbcbfd6f8d3a82f77c3aab71d40dbe043a661a52a10321cd07bdd36485 -->
+<!-- Source digest abea0dcb30f0a4e7261f42078161261e2347575f69d4b306435d158a81a91933 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -30,8 +30,10 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
 | Append, project and trim conversation history | partial | Session::history, Message | consumer/ports::injectable_ports_and_history | No public history index, transaction API or full limits and projection controls. |
-| Compact conversation history on demand | partial | Session::compact, Compacted, Compaction, AgentBuilder::compaction, SessionBuilder::compaction | consumer/snapshot::compacted_conversation_restores_the_checkpoint_and_retained_turns, consumer/compaction::manual_summary_uses_its_registered_route_and_generation_limits, consumer/compaction::summary_admission_counts_instructions_and_replay_together, consumer/compaction::runtime_override_uses_the_shorter_configured_summary_timeout, upgrade-summary-options, upgrade-compaction | Standalone ContextCompactor with pinned messages and lifecycle hooks remains outside the session API. |
-| Compact automatically under pressure | missing |  |  | Session::run still needs to perform maintenance on pressure and overflow and account for summaries. |
+| Compact session history on demand | done | Session::compact, Compacted, Compaction, AgentBuilder::compaction, SessionBuilder::compaction | consumer/snapshot::compacted_conversation_restores_the_checkpoint_and_retained_turns, consumer/compaction::manual_summary_uses_its_registered_route_and_generation_limits, consumer/compaction::summary_admission_counts_instructions_and_replay_together, consumer/compaction::runtime_override_uses_the_shorter_configured_summary_timeout, upgrade-summary-options, upgrade-compaction |  |
+| Run a standalone context compactor | partial | Session::compact |  | Expose standalone prefix selection, pinned messages, the instruction and lifecycle hooks outside Session. |
+| Compact a session under pressure or after overflow | done | Compaction, CompactionTrigger, CompactionBackoff, AgentBuilder::compaction, SessionBuilder::compaction | consumer/maintenance::pressure_overflow_backoff_and_billing_match_the_reference, consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol, consumer/maintenance::interrupted_summary_retains_billed_progress_and_releases_its_provider, consumer/maintenance::a_shortened_prefix_does_not_hide_messages_of_the_current_turn, upgrade-maintenance, upgrade-compaction |  |
+| Classify a context-window error from provider text | partial |  | consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol | HTTP errors are classified in all four protocols. The text predicate and public constant are missing. |
 | Optimize retained context and milestones | missing |  |  | Expose archive, request and milestone policies and a typed optimizer. |
 | Store and retrieve oversized tool results | missing |  |  | Rust applications cannot install a spill store or recover a slice through the read tool. |
 | Retain or replace old images | missing |  |  | Missing image retention configuration, replacements and statistics. |
@@ -46,7 +48,8 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Construct and assemble message blocks | partial | Message, ContentBlock, Chunk | consumer/agent::parity | Message constructors, metadata, citations and assembly options lack complete coverage. |
 | Set reasoning effort and inspect reasoning | missing |  |  | No public reasoning effort selection on a Rust agent. |
 | Set a maximum output token count | missing |  |  | Missing per-agent and per-request output limits. |
-| Declare the context window | partial | AgentBuilder::context_window, SessionBuilder::context_window | consumer/compaction::invalid_compaction_settings_are_rejected_before_opening_the_model | Model context defaults and automatic pressure checks remain open. |
+| Declare the session context window | done | AgentBuilder::context_window, SessionBuilder::context_window | consumer/compaction::invalid_compaction_settings_are_rejected_before_opening_the_model, consumer/maintenance::pressure_uses_the_window_and_releases_a_timed_out_summary, upgrade-caller-pressure, upgrade-maintenance |  |
+| Apply provider context defaults and overrides | missing |  |  | Expose raw request context windows and per-model defaults. |
 | Force or restrict model tool selection | partial | ToolChoice |  | Wire tool choice through the public builder and invocation options. |
 | Request and validate structured output | partial | OutputFormat |  | No agent or invocation schema, validation callback or typed result path. |
 | Supply images and choose a projection policy | partial | ContentBlock |  | User message attachments and projection options cannot be supplied to a run. |

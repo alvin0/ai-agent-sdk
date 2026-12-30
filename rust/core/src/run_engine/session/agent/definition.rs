@@ -137,6 +137,14 @@ impl Definition {
 
     pub(super) fn create(&self, at: String, snapshot: Option<super::SessionSnapshot>) -> Result<JsonSession, Error> {
         let mut config = self.configuration(at)?;
+        config.automatic_compaction =
+            self.compaction
+                .as_ref()
+                .map(|policy| crate::run_engine::maintenance_rounds::Config {
+                    auto: policy.auto && (self.context_window.is_some() || policy.max_input_tokens.is_some()),
+                    pressure_retries: policy.compaction_retries,
+                    overflow_retries: policy.max_overflow_retries,
+                });
         if let Some(snapshot) = snapshot {
             snapshot.apply(&self.id, &mut config)?;
         }

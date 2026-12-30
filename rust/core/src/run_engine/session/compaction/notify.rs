@@ -5,7 +5,7 @@ use crate::run_engine::{
     event_queue::Delivery,
     observation::record::Ended,
     protocol::Maintenance,
-    protocol::maintenance::{Backoff, Status, Trigger},
+    protocol::maintenance::Status,
     session_stream::{Facts, TurnEnd},
     wire::{WireFault, encode},
 };
@@ -19,18 +19,10 @@ pub(super) struct Attempt {
 }
 
 impl Attempt {
-    fn trigger(&self) -> Trigger {
-        match self.trigger {
-            CompactionTrigger::Manual => Trigger::Manual,
-            CompactionTrigger::Pressure => Trigger::Pressure,
-            CompactionTrigger::ContextOverflow => Trigger::ContextOverflow,
-        }
-    }
-
     pub(super) fn started(&self) -> Maintenance {
         Maintenance::CompactionStart {
             compaction_id: self.id.clone(),
-            trigger: self.trigger(),
+            trigger: self.trigger,
             estimated_input_tokens: self.before,
         }
     }
@@ -38,7 +30,7 @@ impl Attempt {
     pub(super) fn failed(&self, error: &str) -> Maintenance {
         Maintenance::CompactionEnd {
             compaction_id: self.id.clone(),
-            trigger: self.trigger(),
+            trigger: self.trigger,
             status: Status::Failed,
             shadowed_seqs: vec![],
             estimated_tokens_before: self.before,
@@ -54,10 +46,9 @@ impl Attempt {
     }
 
     pub(super) fn completed(&self, checkpoint: &Checkpoint) -> Maintenance {
-        use crate::run_engine::CompactionBackoff;
         Maintenance::CompactionEnd {
             compaction_id: self.id.clone(),
-            trigger: self.trigger(),
+            trigger: self.trigger,
             status: Status::Completed,
             shadowed_seqs: checkpoint
                 .shadowed_seqs
@@ -68,10 +59,7 @@ impl Attempt {
             estimated_tokens_after: checkpoint.estimated_tokens_after,
             threshold_tokens: checkpoint.threshold_tokens,
             estimated_non_compactable_tokens: Some(checkpoint.estimated_non_compactable_tokens),
-            backoff_reason: checkpoint.backoff_reason.map(|backoff| match backoff {
-                CompactionBackoff::LowSavings => Backoff::LowSavings,
-                CompactionBackoff::UnreachableThreshold => Backoff::UnreachableThreshold,
-            }),
+            backoff_reason: checkpoint.backoff_reason,
             cooldown_steps: checkpoint.cooldown_steps.map(u64::from),
             summary: Some(checkpoint.summary.clone()),
             error: None,
@@ -106,11 +94,7 @@ impl JsonSession {
             Maintenance::CompactionStart {
                 compaction_id, trigger, ..
             } => {
-                let trigger = match trigger {
-                    Trigger::Manual => "manual",
-                    Trigger::Pressure => "pressure",
-                    Trigger::ContextOverflow => "context-overflow",
-                };
+                let trigger = trigger.kind();
                 let opening = (compaction_id.as_str(), told.take_notes(), format!("compact {trigger}"));
                 observer.open_compaction(stamp, opening, packet)
             }
@@ -137,13 +121,36 @@ impl JsonSession {
         event: &Maintenance,
         at: &str,
     ) -> Result<String, WireFault> {
-        let Some(active) = self.active.as_mut() else {
-            return encode(value);
+        match self.maintenance_delivery(event, at) {
+            Ok(delivery) => attach(value, delivery, false),
+            Err(WireFault::Run(Fault::EventBufferOverflow)) => {
+                if let Some(active) = self.active.as_mut()
+                    && let Some(stream) = &active.stream
+                {
+                    active.maintenance_overflow = true;
+                    stream.close()?;
+                }
+                attach(
+                    value,
+                    Delivery {
+                        ready: true,
+                        ..Delivery::default()
+                    },
+                    true,
+                )
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(super) fn maintenance_delivery(&self, event: &Maintenance, at: &str) -> Result<Delivery, WireFault> {
+        let Some(active) = self.active.as_ref() else {
+            return Ok(Delivery::default());
         };
         let Some(stream) = &active.stream else {
-            return encode(value);
+            return Ok(Delivery::default());
         };
-        let delivery = stream.send(
+        stream.send(
             (std::slice::from_ref(event), &[]),
             (active.run.opened.events, TurnEnd::Open),
             &Facts {
@@ -156,23 +163,7 @@ impl JsonSession {
                 host_failure: None,
                 oversized: None,
             },
-        );
-        match delivery {
-            Ok(delivery) => attach(value, delivery, false),
-            Err(WireFault::Run(Fault::EventBufferOverflow)) => {
-                active.maintenance_overflow = true;
-                stream.close()?;
-                attach(
-                    value,
-                    Delivery {
-                        ready: true,
-                        ..Delivery::default()
-                    },
-                    true,
-                )
-            }
-            Err(error) => Err(error),
-        }
+        )
     }
 }
 

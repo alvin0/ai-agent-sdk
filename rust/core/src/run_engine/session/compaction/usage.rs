@@ -108,6 +108,18 @@ impl JsonSession {
     }
 
     fn finish_summary_usage(&mut self, report: Option<ModelRecord>, stamp: &Stamp) -> Result<String, WireFault> {
+        if self.active.is_none() {
+            let estimated = report.filter(|record| record.estimated.is_some()).map(Box::new);
+            return self.complete_summary(stamp, estimated);
+        }
+        if let Some(failure) = self.charge_summary(report) {
+            let work = self.compaction.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
+            return self.summary_failed(work.attempt, stamp, failure);
+        }
+        self.complete_summary(stamp, None)
+    }
+
+    pub(super) fn charge_summary(&mut self, report: Option<ModelRecord>) -> Option<crate::run_engine::ModelFailure> {
         if let Some(active) = &mut self.active
             && let Some(report) = &report
             && !matches!(report.coverage, Coverage::Complete | Coverage::NotApplicable)
@@ -115,16 +127,10 @@ impl JsonSession {
         {
             active.run.token_stop = budget.record_summary(report);
         }
-        if self.active.is_none() {
-            let estimated = report.filter(|record| record.estimated.is_some()).map(Box::new);
-            return self.complete_summary(stamp, estimated);
-        }
         if let Some(refusal) = self.summary_refusal(report.as_ref()) {
-            let work = self.compaction.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
-            let failure = crate::run_engine::ModelFailure::local("LEDGER_LIMIT_EXCEEDED", refusal);
-            return self.summary_failed(work.attempt, stamp, failure);
+            return Some(crate::run_engine::ModelFailure::local("LEDGER_LIMIT_EXCEEDED", refusal));
         }
         self.record_summary_call(report);
-        self.complete_summary(stamp, None)
+        None
     }
 }

@@ -210,6 +210,10 @@ pub(super) struct Late {
     limit: String,
 }
 
+pub(super) fn timeout_message(limit: impl std::fmt::Display) -> String {
+    format!("compaction model operation exceeded {limit}ms")
+}
+
 impl Late {
     pub(super) fn diagnostic(&self) -> Result<String, WireFault> {
         if self.name.as_deref() != Some("TimeoutError")
@@ -218,7 +222,7 @@ impl Late {
         {
             return Ok(String::from("null"));
         }
-        let message = format!("compaction model operation exceeded {}ms", self.limit);
+        let message = timeout_message(&self.limit);
         encode(&serde_json::json!({"message":message,"code":"MODEL_TIMEOUT"}))
     }
 }

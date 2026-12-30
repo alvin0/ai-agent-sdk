@@ -180,9 +180,25 @@ pub enum Event {
     /// Provider tool call.
     AssistantNativeTool(crate::model::ContentBlock),
     /// Compaction started.
-    CompactionStart { id: String },
+    CompactionStart {
+        /// Journal identity.
+        id: String,
+        /// Reason for selecting context.
+        trigger: crate::run_engine::CompactionTrigger,
+    },
     /// Compaction ended.
-    CompactionEnd { id: String },
+    CompactionEnd {
+        /// Journal identity.
+        id: String,
+        /// Committed checkpoint text, absent on failure.
+        summary: Option<String>,
+        /// Failure message, absent on success.
+        error: Option<String>,
+        /// Reason pressure checks will be skipped, if any.
+        backoff: Option<crate::run_engine::CompactionBackoff>,
+        /// Number of steps to wait before another pressure check.
+        cooldown_steps: Option<u64>,
+    },
     /// A future extension can preserve its name without stopping delivery.
     Other { kind: &'static str },
     /// A run began.
@@ -266,5 +282,26 @@ impl ToolResult {
     /// Failure code and message returned to the model.
     pub fn failure(&self) -> Option<(&str, &str)> {
         self.error.as_ref().map(|e| (e.code.as_str(), e.message.as_str()))
+    }
+}
+
+impl crate::run_engine::CompactionTrigger {
+    /// Stable trigger name for logs.
+    pub const fn kind(self) -> &'static str {
+        match self {
+            Self::Pressure => "pressure",
+            Self::ContextOverflow => "context-overflow",
+            Self::Manual => "manual",
+        }
+    }
+}
+
+impl crate::run_engine::CompactionBackoff {
+    /// Stable backoff name for logs.
+    pub const fn kind(self) -> &'static str {
+        match self {
+            Self::LowSavings => "low-savings",
+            Self::UnreachableThreshold => "unreachable-threshold",
+        }
     }
 }

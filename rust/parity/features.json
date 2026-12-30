@@ -90,30 +90,44 @@
       "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions": "history",
       "core/agent:HistoryLimits": "maxBytes maxEntries maxEntryBytes"
     }},
-  {"id": "manual-compact", "title": "Compact conversation history on demand", "area": "Context", "state": "partial",
-   "open": "Standalone ContextCompactor with pinned messages and lifecycle hooks remains outside the session API.",
+  {"id": "manual-compact", "title": "Compact session history on demand", "area": "Context", "state": "done",
    "rust": ["Session::compact", "Compacted", "Compaction", "AgentBuilder::compaction", "SessionBuilder::compaction"],
    "tests": ["consumer/snapshot::compacted_conversation_restores_the_checkpoint_and_retained_turns",
      "consumer/compaction::manual_summary_uses_its_registered_route_and_generation_limits",
      "consumer/compaction::summary_admission_counts_instructions_and_replay_together",
      "consumer/compaction::runtime_override_uses_the_shorter_configured_summary_timeout"],
    "fixtures": ["upgrade-summary-options", "upgrade-compaction"],
-   "exports": {"core/agent core/memory core": "COMPACTION_INSTRUCTION CompactionResult ContextCompactor ContextCompactorOptions selectCompactablePrefix"},
+   "exports": {"core/agent core/memory core": "CompactionResult"},
    "fields": {
-      "core/agent:AgentCompactionConfig core/agent:AgentCompactionOptions core/memory:AgentCompactionConfig core/memory:AgentCompactionOptions core:AgentCompactionConfig core:AgentCompactionOptions": "maxSummaryInputChars maxSummaryRequestBytes maxSummaryRequestChars maxSummaryResponseBytes maxSummaryStreamEvents maxSummaryTokens maxToolResultChars retainRatio retainTokens summarizationEffort summarizationModel summarizationProvider summaryTimeoutMs teardownTimeoutMs",
+      "core/agent:AgentCompactionConfig core/agent:AgentCompactionOptions core/memory:AgentCompactionConfig core/memory:AgentCompactionOptions core:AgentCompactionConfig core:AgentCompactionOptions": "maxSummaryInputChars maxSummaryRequestBytes maxSummaryRequestChars maxSummaryResponseBytes maxSummaryStreamEvents maxSummaryTokens maxToolResultChars retainRatio retainTokens summarizationEffort summarizationModel summarizationProvider summaryTimeoutMs teardownTimeoutMs"
+    }},
+  {"id": "standalone-compactor", "title": "Run a standalone context compactor", "area": "Context", "state": "partial",
+   "open": "Expose standalone prefix selection, pinned messages, the instruction and lifecycle hooks outside Session.",
+   "rust": ["Session::compact"],
+   "exports": {"core/agent core/memory core": "COMPACTION_INSTRUCTION ContextCompactor ContextCompactorOptions selectCompactablePrefix"},
+   "fields": {
       "core/agent:ContextCompactorOptions core/memory:ContextCompactorOptions core:ContextCompactorOptions": "config history lifecycle pinnedMessages policy registry system tools"
     }},
-  {"id": "auto-compact", "title": "Compact automatically under pressure", "area": "Context", "state": "missing",
-   "open": "Session::run still needs to perform maintenance on pressure and overflow and account for summaries.",
+  {"id": "auto-compact", "title": "Compact a session under pressure or after overflow", "area": "Context", "state": "done",
+   "rust": ["Compaction", "CompactionTrigger", "CompactionBackoff", "AgentBuilder::compaction", "SessionBuilder::compaction"],
+   "tests": ["consumer/maintenance::pressure_overflow_backoff_and_billing_match_the_reference",
+     "consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol",
+     "consumer/maintenance::interrupted_summary_retains_billed_progress_and_releases_its_provider",
+     "consumer/maintenance::a_shortened_prefix_does_not_hide_messages_of_the_current_turn"],
+   "fixtures": ["upgrade-maintenance", "upgrade-compaction"],
    "exports": {
       "core/agent": "AgentCompactionConfig AgentCompactionOptions CompactionBackoffReason resolveCompactionConfig",
       "core/memory": "AgentCompactionConfig AgentCompactionOptions resolveCompactionConfig",
-      "core": "AgentCompactionConfig AgentCompactionOptions CONTEXT_WINDOW_EXCEEDED_CODE isContextWindowExceededError resolveCompactionConfig"
+      "core": "AgentCompactionConfig AgentCompactionOptions resolveCompactionConfig"
     },
    "fields": {
       "core/agent:AgentCompactionConfig core/agent:AgentCompactionOptions core/memory:AgentCompactionConfig core/memory:AgentCompactionOptions core:AgentCompactionConfig core:AgentCompactionOptions": "auto compactionRetries maxInputTokens maxOverflowRetries thresholdRatio",
       "core/agent:AgentDefinitionInput core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentSessionOptions core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentSessionOptions": "compaction"
     }},
+  {"id": "context-error", "title": "Classify a context-window error from provider text", "area": "Context", "state": "partial",
+   "open": "HTTP errors are classified in all four protocols. The text predicate and public constant are missing.",
+   "tests": ["consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol"],
+   "exports": {"core": "CONTEXT_WINDOW_EXCEEDED_CODE isContextWindowExceededError"}},
   {"id": "optimize", "title": "Optimize retained context and milestones", "area": "Context", "state": "missing",
    "open": "Expose archive, request and milestone policies and a typed optimizer.",
    "exports": {
@@ -188,13 +202,17 @@
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:AgentInvocationOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentInvocationOptions core/provider:GenerateOptions core:AgentDefinitionInput core:CallConfig core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentInvocationOptions": "maxTokens"
     }},
-  {"id": "window", "title": "Declare the context window", "area": "Request and content", "state": "partial",
-   "open": "Model context defaults and automatic pressure checks remain open.",
+  {"id": "window", "title": "Declare the session context window", "area": "Request and content", "state": "done",
    "rust": ["AgentBuilder::context_window", "SessionBuilder::context_window"],
-   "tests": ["consumer/compaction::invalid_compaction_settings_are_rejected_before_opening_the_model"],
+   "tests": ["consumer/compaction::invalid_compaction_settings_are_rejected_before_opening_the_model",
+     "consumer/maintenance::pressure_uses_the_window_and_releases_a_timed_out_summary"],
+   "fixtures": ["upgrade-caller-pressure", "upgrade-maintenance"],
+   "fields": {"core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "contextWindow"}},
+  {"id": "provider-window", "title": "Apply provider context defaults and overrides", "area": "Request and content", "state": "missing",
+   "open": "Expose raw request context windows and per-model defaults.",
    "exports": {"provider-http": "ModelContextPolicy ModelContextPolicyOptions applyModelContextPolicy createModelContextPolicy"},
    "fields": {
-      "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/provider:GenerateOptions core:AgentDefinitionInput core:CallConfig core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "contextWindow",
+      "core/provider:GenerateOptions core:CallConfig core:GenerateOptions": "contextWindow",
       "provider-http:ModelContextPolicyOptions": "baseUrl defaultContextWindow models"
     }},
   {"id": "tools-choice", "title": "Force or restrict model tool selection", "area": "Request and content", "state": "partial",

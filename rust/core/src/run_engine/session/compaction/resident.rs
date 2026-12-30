@@ -20,6 +20,20 @@ use serde_json::Value;
 pub struct Compacted {
     /// Identity used by the journal.
     pub id: String,
+    /// Reason for the summary.
+    pub trigger: CompactionTrigger,
+    /// Estimated input tokens before replacing the prefix.
+    pub estimated_tokens_before: u64,
+    /// Estimated input tokens after replacement.
+    pub estimated_tokens_after: u64,
+    /// Pressure threshold, when a context window or input limit was known.
+    pub threshold_tokens: Option<u64>,
+    /// Estimated cost of the part of the input that cannot be shortened.
+    pub estimated_non_compactable_tokens: u64,
+    /// Reason the next pressure check was postponed, if any.
+    pub backoff_reason: Option<crate::run_engine::CompactionBackoff>,
+    /// Number of work steps to wait before checking pressure again.
+    pub cooldown_steps: Option<u32>,
     /// Summary provider.
     pub provider: String,
     /// Model that produced this checkpoint.
@@ -142,6 +156,18 @@ impl JsonSession {
         stamp: Moment,
     ) -> Result<Option<(ModelRequest, Summarizing<'_>)>, Error> {
         self.check_admission()?;
+        let start = stamp.at.clone();
+        let Some((model, _)) = self.resident_summary(template, (id, stamp, CompactionTrigger::Manual))? else {
+            return Ok(None);
+        };
+        self.manual_stream(model, start).map(Some)
+    }
+
+    pub(super) fn resident_summary(
+        &mut self,
+        template: &RequestTemplate,
+        (id, stamp, trigger): (String, Moment, CompactionTrigger),
+    ) -> Result<Option<(ModelRequest, crate::run_engine::protocol::Maintenance)>, Error> {
         if !self.can_compact() {
             return Ok(None);
         }
@@ -150,14 +176,16 @@ impl JsonSession {
             return Ok(None);
         };
         let request = Request::resident(
-            (id, stamp.into(), CompactionTrigger::Manual),
+            (id, stamp.into(), trigger),
             &mut model,
             policy,
             template.definition.context_window,
         );
         let estimate = self.request_estimate(&request)?;
-        let start = request.stamp.at.clone();
-        let Some((messages, _)) = self.prepare_summary(request, estimate, |selected, request| {
+        if !estimate.triggered(&request, self) {
+            return Ok(None);
+        }
+        let Some((messages, notice)) = self.prepare_summary(request, estimate, |selected, request| {
             let messages = SummaryRequest::native(selected, request)?;
             let bytes = request.payload_size(&model, &messages)?;
             Ok((messages, bytes))
@@ -168,6 +196,10 @@ impl JsonSession {
         model.messages = messages;
         model.output_format = Some(OutputFormat::Text);
         model.tool_choice = Some(ToolChoice::None);
+        Ok(Some((model, notice)))
+    }
+
+    fn manual_stream(&mut self, model: ModelRequest, start: String) -> Result<(ModelRequest, Summarizing<'_>), Error> {
         let pending = Summarizing {
             session: self,
             start,
@@ -179,7 +211,7 @@ impl JsonSession {
         {
             return Err(Error::model(error.code, error.message));
         }
-        Ok(Some((model, pending)))
+        Ok((model, pending))
     }
 }
 
@@ -191,11 +223,16 @@ impl Summarizing<'_> {
 
     /// Accept a single chunk. The caller stops polling on a failed admission.
     pub fn push(&mut self, chunk: Chunk) -> Result<(), Error> {
-        let Completion::Model { chunks, sizes, .. } = Completion::model_read(EffectId(0), Some(Ok(chunk)))? else {
+        self.session.push_summary(Ok(chunk))
+    }
+}
+
+impl JsonSession {
+    pub(super) fn push_summary(&mut self, item: Result<Chunk, Error>) -> Result<(), Error> {
+        let Completion::Model { chunks, sizes, .. } = Completion::model_read(EffectId(0), Some(item))? else {
             return Err(Error::host("expected summary chunk"));
         };
         let active = self
-            .session
             .compaction
             .as_mut()
             .ok_or_else(|| Error::host("no pending summary"))?;
@@ -204,7 +241,9 @@ impl Summarizing<'_> {
         }
         Ok(())
     }
+}
 
+impl Summarizing<'_> {
     /// Finish the stream and atomically replace the selected prefix.
     pub fn commit(self, now: Moment) -> Result<Compacted, Error> {
         let active = self
@@ -242,8 +281,16 @@ impl Summarizing<'_> {
                 let checkpoint = self
                     .session
                     .publish_compaction((attempt.id.clone(), plan), answer, &now.at)?;
+                let count = |n| crate::composition::observation_counter(n, 0.);
                 Ok(Compacted {
                     id: checkpoint.compaction_id,
+                    trigger: checkpoint.trigger,
+                    estimated_tokens_before: count(checkpoint.estimated_tokens_before),
+                    estimated_tokens_after: count(checkpoint.estimated_tokens_after),
+                    threshold_tokens: checkpoint.threshold_tokens.map(count),
+                    estimated_non_compactable_tokens: count(checkpoint.estimated_non_compactable_tokens),
+                    backoff_reason: checkpoint.backoff_reason,
+                    cooldown_steps: checkpoint.cooldown_steps,
                     provider: checkpoint.provider,
                     model: checkpoint.model,
                     shadowed_seqs: checkpoint.shadowed_seqs.iter().map(|seq| seq.value()).collect(),

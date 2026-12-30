@@ -30,7 +30,7 @@ pub use core::run_engine::agent::{
     SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool, ToolChoice, ToolContext, ToolDecision, ToolReview,
     ToolSchema, Usage, model_stream, tool,
 };
-pub use core::run_engine::{ToolMode, ToolResult};
+pub use core::run_engine::{CompactionBackoff, CompactionTrigger, ToolMode, ToolResult};
 pub use runtime::{Observer, Runtime};
 
 pub mod embedding;

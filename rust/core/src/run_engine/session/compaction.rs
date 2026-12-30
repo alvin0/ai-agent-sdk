@@ -1,6 +1,8 @@
 //! A summary receipt can update only the transcript that selected its plan.
 mod accounting;
+mod automatic;
 mod fault;
+mod settlement;
 pub(super) use accounting::Accounting;
 mod delivery;
 pub(super) use delivery::Stage;
@@ -253,68 +255,6 @@ impl JsonSession {
         }
         self.admit_summary_usage(model_report, stamp)
     }
-    fn complete_summary(&mut self, stamp: &Stamp, model_report: Option<Box<ModelRecord>>) -> Result<String, WireFault> {
-        let active = self.compaction.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        let ActiveCompaction {
-            summary,
-            provider,
-            model,
-            attempt,
-            plan,
-            ..
-        } = *active;
-        let (summary, usage) = match summary.finish_summary() {
-            Ok(facts) => facts,
-            Err(error) => return self.summary_failed(attempt, stamp, *error),
-        };
-        let result = self.publish_compaction(
-            (attempt.id.clone(), plan),
-            Summary {
-                summary,
-                provider,
-                model,
-                usage: usage.map(Box::new),
-            },
-            &stamp.at,
-        );
-        match result {
-            Ok(checkpoint) => {
-                self.sync_compacted_history();
-                self.record_maintenance_receipt(MaintenanceReceipt::Committed(MaintenanceCheckpoint {
-                    after: checkpoint.estimated_tokens_after,
-                    threshold: checkpoint.threshold_tokens,
-                    backoff_steps: checkpoint.cooldown_steps,
-                }));
-                let notice = attempt.completed(&checkpoint);
-                let hook = self.post_compact(&attempt);
-                self.publish_maintenance(
-                    &Publication::Done {
-                        hook,
-                        checkpoint: Box::new(checkpoint),
-                        model_report,
-                    },
-                    notice,
-                    stamp,
-                )
-            }
-            Err(error) => self.summary_failed(attempt, stamp, ModelFailure::summary_failure(&error.to_string())),
-        }
-    }
-
-    fn summary_failed(&mut self, attempt: Attempt, stamp: &Stamp, failure: ModelFailure) -> Result<String, WireFault> {
-        let notice = attempt.failed(&failure.message);
-        let _ = self.compaction_failed(attempt.id, stamp.at.clone(), failure.message.clone());
-        self.record_maintenance_receipt(MaintenanceReceipt::Failed);
-        self.report_failed_summary();
-        self.publish_maintenance(
-            &Publication::Failed {
-                failure: failure.into(),
-            },
-            notice,
-            stamp,
-        )
-    }
-
     pub(super) fn abort_maintenance(&mut self, at: &str, reason: &str) -> Result<(), WireFault> {
         if let Some(work) = self.compaction.take() {
             self.compaction_failed(work.attempt.id, at.into(), reason.into())?;
