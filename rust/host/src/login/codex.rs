@@ -1,6 +1,7 @@
 //! Browser and device login for a revisioned Codex file. The application
 //! opens the URL, receives the redirect, or presents a short user code.
 use super::{CodexFile, CodexTokens, LoginError, LoginFile};
+mod refresh;
 pub use crate::core::provider_codex::login::{BrowserOptions, DeviceCode, DeviceProgress};
 use crate::{
     TokioHost,

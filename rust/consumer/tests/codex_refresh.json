@@ -1,0 +1,193 @@
+{
+  "initial": {
+    "tokens": {
+      "id_token": "fake-id",
+      "access_token": "fake-access",
+      "refresh_token": "fake-refresh"
+    },
+    "loginId": "fake-login",
+    "last_refresh": "2001-01-01T00:00:00.000Z"
+  },
+  "legacy": {
+    "loginId": "2c11396d3a0f05e78c955aeeb8c2b582b0ab11388f4061f096cf9dbbfd53db23",
+    "mode": "chatgpt",
+    "tokens": {
+      "id_token": "fake-id",
+      "access_token": "fresh",
+      "refresh_token": "fake-refresh",
+      "account_id": null
+    }
+  },
+  "automatic": {
+    "sends": [
+      "{\"client_id\":\"offline\",\"grant_type\":\"refresh_token\",\"refresh_token\":\"fake-refresh\"}",
+      "{\"client_id\":\"offline\",\"grant_type\":\"refresh_token\",\"refresh_token\":\"fake-refresh\"}"
+    ],
+    "both": [
+      {
+        "id_token": "fake-id",
+        "access_token": "rotated-1",
+        "refresh_token": "fake-refresh",
+        "account_id": null
+      },
+      {
+        "id_token": "fake-id",
+        "access_token": "rotated-1",
+        "refresh_token": "fake-refresh",
+        "account_id": null
+      }
+    ],
+    "result": {
+      "id_token": "fake-id",
+      "access_token": "rotated-1",
+      "refresh_token": "fake-refresh",
+      "account_id": null
+    },
+    "forced": {
+      "id_token": "fake-id",
+      "access_token": "rotated-2",
+      "refresh_token": "fake-refresh",
+      "account_id": null
+    }
+  },
+  "failures": [
+    {
+      "status": 401,
+      "body": {
+        "error": {
+          "code": "invalid_grant"
+        }
+      }
+    },
+    {
+      "status": 401,
+      "body": {
+        "error": "private-provider-detail"
+      }
+    },
+    {
+      "status": 400,
+      "body": {
+        "error": "refresh_token_reused"
+      }
+    },
+    {
+      "status": 503,
+      "body": {
+        "code": "server_error"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "access_token": "  "
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id_token": 3
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "refresh_token": null
+      }
+    }
+  ],
+  "results": [
+    {
+      "code": "CODEX_REAUTH_REQUIRED",
+      "message": "Codex credentials are no longer valid (invalid_grant); run `npm run provider:codex:login-device` to sign in again"
+    },
+    {
+      "code": "CODEX_REAUTH_REQUIRED",
+      "message": "Codex credentials are no longer valid (HTTP 401); run `npm run provider:codex:login-device` to sign in again"
+    },
+    {
+      "code": "CODEX_REAUTH_REQUIRED",
+      "message": "Codex credentials are no longer valid (refresh_token_reused); run `npm run provider:codex:login-device` to sign in again"
+    },
+    {
+      "code": "CODEX_REFRESH_TRANSIENT",
+      "message": "token refresh failed (HTTP 503)"
+    },
+    {
+      "code": "CODEX_REFRESH_TRANSIENT",
+      "message": "token refresh returned an invalid token field"
+    },
+    {
+      "code": "CODEX_REFRESH_TRANSIENT",
+      "message": "token refresh returned an invalid token field"
+    },
+    {
+      "code": "CODEX_REFRESH_TRANSIENT",
+      "message": "token refresh returned an invalid token field"
+    }
+  ],
+  "winners": [
+    {
+      "value": {
+        "loginId": "fake-login",
+        "tokens": {
+          "id_token": "fake-id",
+          "access_token": "other-process",
+          "refresh_token": "fake-refresh"
+        }
+      },
+      "status": 200,
+      "result": {
+        "id_token": "fake-id",
+        "access_token": "other-process",
+        "refresh_token": "fake-refresh"
+      }
+    },
+    {
+      "value": {
+        "loginId": "different-grant",
+        "tokens": {
+          "id_token": "fake-id",
+          "access_token": "other-process",
+          "refresh_token": "fake-refresh"
+        }
+      },
+      "status": 200,
+      "result": {
+        "code": "CODEX_REFRESH_TRANSIENT",
+        "message": "Codex credentials changed during refresh"
+      }
+    },
+    {
+      "value": {
+        "loginId": "fake-login",
+        "tokens": {
+          "id_token": "fake-id",
+          "access_token": "other-process",
+          "refresh_token": "fake-refresh"
+        }
+      },
+      "status": 401,
+      "result": {
+        "id_token": "fake-id",
+        "access_token": "other-process",
+        "refresh_token": "fake-refresh"
+      }
+    },
+    {
+      "value": {
+        "loginId": "different-grant",
+        "tokens": {
+          "id_token": "fake-id",
+          "access_token": "other-process",
+          "refresh_token": "fake-refresh"
+        }
+      },
+      "status": 401,
+      "result": {
+        "code": "CODEX_REFRESH_TRANSIENT",
+        "message": "Codex credentials changed during refresh"
+      }
+    }
+  ]
+}

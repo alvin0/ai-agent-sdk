@@ -84,30 +84,36 @@ pub(super) fn account(tokens: &Value) -> Value {
 pub(super) fn refresh_due(now: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
     let now = now.as_f64().unwrap_or(f64::NAN);
     let access = host.call("accessToken", Value::Null)?;
-    if let Some(exp) = access
-        .as_str()
-        .and_then(claims)
-        .and_then(|value| value.get("exp")?.as_f64())
-    {
-        return Ok(json!(exp * 1_000.0 <= now + f64::from(REFRESH_WINDOW_MS)));
+    if let Some(due) = expiring(access.as_str(), now) {
+        return Ok(json!(due));
     }
     let last = host.call("lastRefresh", Value::Null)?;
-    let stale = last.as_f64().is_some_and(|at| at < now - f64::from(MAX_REFRESH_AGE_MS));
-    Ok(json!(stale))
+    Ok(json!(stale(last.as_f64(), now)))
+}
+
+pub(super) fn expiring(access: Option<&str>, now: f64) -> Option<bool> {
+    let exp = access.and_then(claims)?.get("exp")?.as_f64()?;
+    Some(exp * 1_000.0 <= now + f64::from(REFRESH_WINDOW_MS))
+}
+
+pub(super) fn stale(at: Option<f64>, now: f64) -> bool {
+    at.is_some_and(|at| at < now - f64::from(MAX_REFRESH_AGE_MS))
 }
 
 pub(super) fn require_tokens(location: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
     let token = host.call("accessToken", Value::Null)?;
-    if token.as_str().is_none_or(str::is_empty) {
+    require_access(string(Some(location)), token.as_str())?;
+    Ok(Value::Null)
+}
+
+pub(super) fn require_access(location: &str, token: Option<&str>) -> Result<(), Fault> {
+    if token.is_none_or(str::is_empty) {
         return Err(Fault::sdk(
             "MISSING_CREDENTIAL",
-            format!(
-                "no Codex credentials at {}; run `npm run provider:codex:login-device` to sign in",
-                string(Some(location))
-            ),
+            format!("no Codex credentials at {location}; run `npm run provider:codex:login-device` to sign in"),
         ));
     }
-    Ok(Value::Null)
+    Ok(())
 }
 
 pub(super) fn read_account(host: &mut Host<'_>) -> Result<Value, Fault> {

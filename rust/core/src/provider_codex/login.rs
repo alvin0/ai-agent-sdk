@@ -12,6 +12,8 @@ use std::time::Duration;
 mod defaults;
 pub use defaults::*;
 
+/// Sign-in mode for an OAuth grant.
+pub const MODE: &str = "chatgpt";
 /// Browser authorization endpoint.
 pub const AUTHORIZE: &str = "/oauth/authorize";
 /// Per-leg deadline for acquiring or consuming an OAuth response.
@@ -143,12 +145,13 @@ pub struct Code {
 }
 
 /// Approved issuer and public OAuth application.
+#[derive(Clone)]
 pub struct Login {
     issuer: String,
     client_id: String,
 }
 
-fn fault(error: Fault) -> LoginError {
+pub(super) fn fault(error: Fault) -> LoginError {
     LoginError::from_fault(error.task_value())
 }
 
@@ -262,6 +265,10 @@ impl Login {
 }
 
 impl Login {
+    pub(super) fn refresh_body(&self, token: &str) -> String {
+        super::refresh::body(Some(&json!(self.client_id)), Some(&json!(token)))
+    }
+
     pub(super) async fn send(&self, host: &impl Host, grant: Grant, body: String) -> Result<(u16, String), LoginError> {
         let request = HttpRequest {
             url: format!("{}{}", self.issuer, grant.path()),
@@ -300,7 +307,7 @@ impl Login {
     }
 }
 
-fn parse(grant: Grant, status: u16, body: String) -> Result<Value, LoginError> {
+pub(super) fn parse(grant: Grant, status: u16, body: String) -> Result<Value, LoginError> {
     super::oauth_json(&json!([body, grant.endpoint(), status])).map_err(fault)
 }
 

@@ -1,5 +1,6 @@
 use super::generation::default;
 use crate::js_glue::{Js, JsResult, callback::callback_with, promise::promise};
+use crate::provider_codex::{UNAVAILABLE, login::Grant};
 use std::slice::from_ref;
 
 pub(super) fn refresh<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<J> {
@@ -137,7 +138,7 @@ impl<J: Js> Refresh<'_, J> {
         let refresh_token = js.get(&js.get(self.frame, "current")?, "refresh_token")?;
         let issuer = js.call(&self.hooks, "issuerOf", from_ref(&options))?;
         let request = (|| {
-            let url = js.call(&issuer, "concat", &[js.string("/oauth/token")])?;
+            let url = js.call(&issuer, "concat", &[js.string(Grant::Refresh.path())])?;
             let client = js.call(&self.hooks, "clientIdOf", from_ref(&options))?;
             let body = policy(
                 (js, &self.hooks),
@@ -146,11 +147,11 @@ impl<J: Js> Refresh<'_, J> {
                 None,
             )?;
             let init = js.record(&[
-                ("method", js.string("POST")),
+                ("method", js.string(Grant::Refresh.method())),
                 ("body", body),
                 (
                     "headers",
-                    js.record(&[("content-type", js.string("application/json"))])?,
+                    js.record(&[("content-type", js.string(Grant::Refresh.content_type()))])?,
                 ),
             ])?;
             js.call(&self.hooks, "oauthFetch", &[options.clone(), url, init])
@@ -161,10 +162,7 @@ impl<J: Js> Refresh<'_, J> {
                 js.caught(error)?;
                 let fault = js.construct(
                     &js.get(&self.hooks, "CodexRefreshError")?,
-                    &[
-                        js.string("token refresh could not reach the auth service"),
-                        js.string("transient"),
-                    ],
+                    &[js.string(UNAVAILABLE), js.string("transient")],
                 )?;
                 return Err(js.throw(fault));
             }
@@ -211,7 +209,9 @@ impl<J: Js> Refresh<'_, J> {
         let file = js.object()?;
         js.spread(&file, old.clone())?;
         js.set(&file, "loginId", &js.get(self.frame, "loginId")?)?;
-        let mode = default(js, js.opt_get(&old, "auth_mode")?, || Ok(js.string("chatgpt")))?;
+        let mode = default(js, js.opt_get(&old, "auth_mode")?, || {
+            Ok(js.string(crate::provider_codex::login::MODE))
+        })?;
         js.set(&file, "auth_mode", &mode)?;
         js.set(&file, "tokens", &updated)?;
         let date = js.call(&js.new_instance("Date", &[])?, "toISOString", &[])?;

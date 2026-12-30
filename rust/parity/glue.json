@@ -95,7 +95,11 @@
     ]},
   {"audited": false, "kind": "business", "core": "provider_codex", "decision": "Select Codex login, device authorization, credential refresh and persistence.",
     "modules": [
-      "core/provider/codex_oauth.rs", "core/provider/codex_refresh.rs"
+      "core/provider/codex_oauth.rs"
+    ]},
+  {"audited": true, "kind": "runtime", "core": "provider_codex/refresh", "decision": "Keep JS token values, callbacks and caller exceptions on the host while the core arbitrates store revisions.",
+    "modules": [
+      "core/provider/codex_refresh.rs"
     ]},
   {"audited": false, "kind": "business", "core": "provider_copilot", "decision": "Route Copilot exchanges, cache tokens and refresh device credentials.",
     "modules": [

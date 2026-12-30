@@ -130,7 +130,7 @@ pub(super) fn document(tokens: Value, id: Value, input: &Value) -> Value {
     let account = super::auth::account(&tokens);
     let mut tokens = tokens.as_object().cloned().unwrap_or_default();
     tokens.insert("account_id".into(), account);
-    json!({ "auth_mode": "chatgpt", "loginId":id,
+    json!({ "auth_mode": super::login::MODE, "loginId":id,
         "OPENAI_API_KEY": null, "tokens": tokens, "last_refresh": input })
 }
 

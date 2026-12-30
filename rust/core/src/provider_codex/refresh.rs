@@ -49,19 +49,46 @@ pub(super) fn failure(input: &Value) -> Result<Value, Fault> {
     Err(fault(permanent, message))
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Field {
+    Id,
+    Access,
+    Refresh,
+    Account,
+}
+
+impl Field {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Id => "id_token",
+            Self::Access => "access_token",
+            Self::Refresh => "refresh_token",
+            Self::Account => "account_id",
+        }
+    }
+}
+
 pub(super) fn tokens(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
+    merge(input, |field| match field {
+        Field::Account => host.call("account", Value::Null),
+        _ => host.call("current", json!(field.key())),
+    })
+}
+
+pub(super) fn merge(input: &Value, mut read: impl FnMut(Field) -> Result<Value, Fault>) -> Result<Value, Fault> {
     let Some(parsed) = input.as_object() else {
         return Err(fault(false, "token refresh returned an invalid payload"));
     };
     let mut next = Map::new();
-    for field in ["id_token", "access_token", "refresh_token"] {
+    for part in [Field::Id, Field::Access, Field::Refresh] {
+        let field = part.key();
         let value = if let Some(value) = parsed.get(field) {
             if value.as_str().is_none_or(|value| js_trim(value).is_empty()) {
                 return Err(fault(false, "token refresh returned an invalid token field"));
             }
             value.clone()
         } else {
-            host.call("current", json!(field))?
+            read(part)?
         };
         next.insert(field.into(), value);
     }
@@ -69,7 +96,7 @@ pub(super) fn tokens(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault>
     let account = if parsed.contains_key("id_token") {
         auth::account(&next)
     } else {
-        host.call("account", Value::Null)?
+        read(Field::Account)?
     };
     if let Some(next) = next.as_object_mut() {
         next.insert("account_id".into(), account);
@@ -91,25 +118,43 @@ pub(super) fn current(input: &Value) -> Result<Value, Fault> {
 }
 
 pub(super) fn require(location: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
-    for field in ["access_token", "refresh_token"] {
-        if host.call("token", json!(field))?.as_str().is_none_or(str::is_empty) {
-            return Err(fault(
-                true,
-                format!("refreshed credentials at {} are incomplete", string(Some(location))),
-            ));
-        }
-    }
+    check_tokens(string(Some(location)), |field| {
+        Ok(host
+            .call("token", json!(field.key()))?
+            .as_str()
+            .is_some_and(|value| !value.is_empty()))
+    })?;
     Ok(Value::Null)
 }
 
+pub(super) fn check_tokens(label: &str, mut available: impl FnMut(Field) -> Result<bool, Fault>) -> Result<(), Fault> {
+    if available(Field::Access)? && available(Field::Refresh)? {
+        return Ok(());
+    }
+    Err(fault(true, format!("refreshed credentials at {label} are incomplete")))
+}
+
+pub(super) enum Winner {
+    HasTokens,
+    Stale,
+}
+
 pub(super) fn winner(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
-    if input.get(0) != input.get(1)
-        || host.call("tokens", Value::Null)? != true
-        || host.call("stale", Value::Null)? == true
-    {
+    check_winner(input.get(0) == input.get(1), |test| {
+        let field = match test {
+            Winner::HasTokens => "tokens",
+            Winner::Stale => "stale",
+        };
+        Ok(host.call(field, Value::Null)? == true)
+    })?;
+    Ok(Value::Null)
+}
+
+pub(super) fn check_winner(same: bool, mut check: impl FnMut(Winner) -> Result<bool, Fault>) -> Result<(), Fault> {
+    if !same || !check(Winner::HasTokens)? || check(Winner::Stale)? {
         return Err(fault(false, "Codex credentials changed during refresh"));
     }
-    Ok(Value::Null)
+    Ok(())
 }
 
 fn fault(permanent: bool, message: impl Into<String>) -> Fault {
@@ -128,44 +173,21 @@ pub async fn rotate(
     snapshot: &Value,
     signal: &crate::io::AbortSignal,
 ) -> Result<Value, Value> {
-    use crate::io::HostError;
-
-    let call = async |name, payload| signal.race(host.call(name, payload, signal)).await;
-    let latest = call("latest", Value::Null)
+    super::arbitrate::run(super::arbitrate::Callback { host, snapshot, signal })
         .await
-        .map_err(super::http::host_error_callback)?;
-    let revision = snapshot.get("revision");
-    let revision_changed = || latest.get("revision") != revision;
-    if revision_changed() || latest.get("refreshToken") != snapshot.get("refreshToken") {
-        return call("winner", Value::Null)
-            .await
-            .map_err(super::http::host_error_callback);
-    }
-    if let Err(error) = call("request", Value::Null).await {
-        if let Some(reason) = signal.reason() {
-            return Err(reason);
-        }
-        if matches!(&error, HostError::Callback(cause) if cause.get("code") == Some(&json!("CODEX_REAUTH_REQUIRED"))) {
-            let refreshed = call("latest", Value::Null)
-                .await
-                .map_err(super::http::host_error_callback)?;
-            if refreshed.get("revision") != revision {
-                return call("winner", Value::Null)
-                    .await
-                    .map_err(super::http::host_error_callback);
-            }
-        }
-        return Err(super::http::host_error_callback(error));
-    }
-    match call("commit", Value::Null).await {
-        Err(HostError::Callback(cause)) if cause.get("code") == Some(&json!("CODEX_CREDENTIAL_REVISION_CONFLICT")) => {
-            call("latest", Value::Null)
-                .await
-                .map_err(super::http::host_error_callback)?;
-            call("winner", Value::Null)
-                .await
-                .map_err(super::http::host_error_callback)
-        }
-        result => result.map_err(super::http::host_error_callback),
-    }
+        .map_err(super::http::host_error_callback)
+}
+
+pub(super) fn body(client: Option<&Value>, token: Option<&Value>) -> String {
+    format!(
+        r#"{{"client_id":{},"grant_type":"refresh_token","refresh_token":{}}}"#,
+        json!(client),
+        json!(token)
+    )
+}
+
+pub(crate) const UNAVAILABLE: &str = "token refresh could not reach the auth service";
+
+pub(super) fn unavailable() -> Fault {
+    fault(false, UNAVAILABLE)
 }

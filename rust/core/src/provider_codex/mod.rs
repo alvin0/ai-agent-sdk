@@ -1,13 +1,16 @@
 //! ChatGPT-backed Codex provider configuration, credentials, and catalog.
 
+mod arbitrate;
 mod auth;
 mod catalog;
+mod date;
 mod endpoint;
 pub mod http;
 mod image;
 pub mod login;
 mod oauth;
 mod refresh;
+pub mod renew;
 mod standalone;
 mod usage;
 
@@ -20,6 +23,8 @@ pub const BASE_URL: &str = "https://chatgpt.com/backend-api/codex";
 pub const ORIGINATOR: &str = "codex_cli_rs";
 
 pub use endpoint::Endpoint;
+#[cfg(feature = "js-glue")]
+pub(crate) use refresh::UNAVAILABLE;
 pub use refresh::rotate as rotate_credentials;
 
 pub(crate) async fn run(
@@ -65,11 +70,7 @@ pub(crate) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
         "catalogModalities" => Ok(Value::Array(catalog::modalities(input))),
         "oauthCode" => Ok(json!(refresh::oauth_code(input.as_str()))),
         "oauthError" => Ok(json!(refresh::oauth_error(input))),
-        "refreshBody" => Ok(json!(format!(
-            r#"{{"client_id":{},"grant_type":"refresh_token","refresh_token":{}}}"#,
-            json!(input.get(0)),
-            json!(input.get(1))
-        ))),
+        "refreshBody" => Ok(json!(refresh::body(input.get(0), input.get(1)))),
         "oauthOrigin" => {
             let origin = string(input.get(0));
             if input.get(0) != input.get(1) {
