@@ -7,7 +7,11 @@ mod chunk;
 mod compaction;
 pub use compaction::Compaction;
 mod inputs;
+pub use super::compaction::{CompactionEvent, CompactionStep};
+/// What the host should perform next during foreground maintenance.
+pub type CompactionAction = crate::run_engine::maintenance_rounds::Next;
 pub use super::compaction::{Compacted, Maintenance, Summarizing, SummaryAction, SummaryRead};
+pub use super::compaction::{CompactionDecision, JournalLoan, select_compactable_prefix};
 pub use callbacks::{
     Approval, ApprovalAnswer, BatchItem, BeforeStep, Callback, Callbacks, Interception, StepAction, ToolDecision,
     ToolReview,

@@ -66,6 +66,7 @@ pub(super) fn admit(encoded: &str) -> Result<Request, WireFault> {
         stamp: header.stamp,
         system: header.system,
         tools: header.tools,
+        pins: Vec::new(),
         generation: Some(selection::SummaryLimits::new(
             policy.max_summary_tokens,
             metadata.output,

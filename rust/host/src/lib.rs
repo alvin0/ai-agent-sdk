@@ -18,7 +18,12 @@
 pub use ai_agent_sdk_core as core;
 
 mod agent;
+pub use agent::ContextCompactor;
 pub use agent::team;
+pub use core::memory::compaction_text::COMPACTION_INSTRUCTION;
+pub use core::run_engine::CompactionStatus;
+pub use core::run_engine::agent::{CompactionDecision, select_compactable_prefix};
+pub use core::run_engine::agent::{CompactionEvent, CompactionStep};
 pub use team::{Team, TeamBuilder};
 pub mod login;
 pub mod runtime;

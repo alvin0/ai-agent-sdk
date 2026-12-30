@@ -50,7 +50,7 @@ impl AgentRun {
         if self.usage_required || self.token_stop.is_some() || self.answer_requests_spent() {
             return self.fail_request(step, round);
         }
-        if round.failure.code == "CONTEXT_WINDOW_EXCEEDED" {
+        if round.failure.code == crate::leaf::CONTEXT_WINDOW_EXCEEDED_CODE {
             return self.recover_overflow(step, round);
         }
         self.dispatch_error_hook(step, round)

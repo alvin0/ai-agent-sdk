@@ -1,7 +1,7 @@
 //! Complete a checkpoint once, then let the carrier publish the result.
 use super::{
-    ActiveCompaction, Attempt, Fault, JsonSession, MaintenanceCheckpoint, MaintenanceReceipt, ModelFailure,
-    ModelRecord, Publication, Stamp, Summary, WireFault,
+    ActiveCompaction, Attempt, Fault, JsonSession, MaintenanceReceipt, ModelFailure, ModelRecord, Publication, Stamp,
+    Summary, WireFault,
 };
 use crate::run_engine::protocol::Maintenance;
 
@@ -57,11 +57,7 @@ impl JsonSession {
         match result {
             Ok(checkpoint) => {
                 self.sync_compacted_history();
-                self.record_maintenance_receipt(MaintenanceReceipt::Committed(MaintenanceCheckpoint {
-                    after: checkpoint.estimated_tokens_after,
-                    threshold: checkpoint.threshold_tokens,
-                    backoff_steps: checkpoint.cooldown_steps,
-                }));
+                self.record_maintenance_receipt(checkpoint.receipt());
                 let notice = attempt.completed(&checkpoint);
                 let hook = self.post_compact(&attempt);
                 Ok((

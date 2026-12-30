@@ -15,9 +15,7 @@ pub(super) fn plan_fault(fault: crate::run_engine::compaction_plan::Fault) -> Wi
     use crate::run_engine::compaction_plan::Fault as PlanFault;
     match fault {
         PlanFault::NoSavings { selected, checkpoint } => WireFault::Run(Fault::InvalidHistoryContent {
-            message: format!(
-                "compaction summary did not shrink selected context ({checkpoint} >= {selected} estimated tokens)"
-            ),
+            message: crate::memory::compactor::shrink_error(selected, checkpoint),
         }),
         PlanFault::InvalidEstimate | PlanFault::InvalidHistory => invalid_plan(),
     }

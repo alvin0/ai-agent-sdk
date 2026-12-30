@@ -1,0 +1,326 @@
+{
+  "instruction": "You are performing a CONTEXT CHECKPOINT COMPACTION for a long-running AI agent task.\nCondense the conversation above into a handoff that lets another model continue without forgetting the original purpose.\n\nOutput exactly these Markdown sections, in order, using terse bullets. Write \"(none)\" for an empty section.\n## Primary Request and Intent\n## Progress and Completed Work\n## Decisions and Rationale\n## Constraints and User Preferences\n## Important Files, Symbols, and Evidence\n## Errors and Failed Approaches\n## Pending Work\n## Current Work\n## Next Step\n## Critical Context\n\nPreserve exact paths, identifiers, commands, error strings, numeric limits, and user corrections when they matter.\nUnder Important Files, mark relevant files as inspected or modified and preserve the exact declarations or findings needed next.\nUnder Current Work, record the last successful tool action, the latest verification result, and whether any edit is still partial.\nUnder Next Step, name one direct edit or command. Do not recommend rereading an unchanged file whose relevant contents are already recorded.\nDo not reveal hidden chain-of-thought. Record only public progress, observed evidence, decisions, and actionable context.\nIf an earlier <compacted-summary> exists, merge still-valid facts with newer information and drop stale facts.\nOutput only the checkpoint. Do not call tools and do not acknowledge the compaction.",
+  "cases": [
+    {
+      "pinned": false,
+      "block": false,
+      "custom": false,
+      "selections": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "effects": [
+        "PreCompact",
+        "summary",
+        "PostCompact"
+      ],
+      "entries": [
+        "user",
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-summary",
+        "user",
+        "compaction-end"
+      ],
+      "surface": [
+        6,
+        2,
+        3
+      ],
+      "requests": [
+        {
+          "system": "Keep constraints.",
+          "maxTokens": 4096,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this "
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "You are performing a CONTEXT CHECKPOINT COMPACTION for a long-running AI agent task.\nCondense the conversation above into a handoff that lets another model continue without forgetting the original purpose.\n\nOutput exactly these Markdown sections, in order, using terse bullets. Write \"(none)\" for an empty section.\n## Primary Request and Intent\n## Progress and Completed Work\n## Decisions and Rationale\n## Constraints and User Preferences\n## Important Files, Symbols, and Evidence\n## Errors and Failed Approaches\n## Pending Work\n## Current Work\n## Next Step\n## Critical Context\n\nPreserve exact paths, identifiers, commands, error strings, numeric limits, and user corrections when they matter.\nUnder Important Files, mark relevant files as inspected or modified and preserve the exact declarations or findings needed next.\nUnder Current Work, record the last successful tool action, the latest verification result, and whether any edit is still partial.\nUnder Next Step, name one direct edit or command. Do not recommend rereading an unchanged file whose relevant contents are already recorded.\nDo not reveal hidden chain-of-thought. Record only public progress, observed evidence, decisions, and actionable context.\nIf an earlier <compacted-summary> exists, merge still-valid facts with newer information and drop stale facts.\nOutput only the checkpoint. Do not call tools and do not acknowledge the compaction."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "trigger": "manual",
+        "summary": "Keep the original goal.",
+        "shadowedSeqs": [
+          1
+        ],
+        "estimatedTokensBefore": 913,
+        "estimatedTokensAfter": 284,
+        "thresholdTokens": 500,
+        "estimatedNonCompactableTokens": 207,
+        "provider": "p",
+        "model": "gpt-6-luna",
+        "usage": {
+          "inputTokens": 5,
+          "outputTokens": 2
+        }
+      }
+    },
+    {
+      "pinned": true,
+      "block": false,
+      "custom": false,
+      "selections": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "effects": [
+        "PreCompact",
+        "summary",
+        "PostCompact"
+      ],
+      "entries": [
+        "user",
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-summary",
+        "user",
+        "compaction-end"
+      ],
+      "surface": [
+        6,
+        2,
+        3
+      ],
+      "requests": [
+        {
+          "system": "Keep constraints.",
+          "maxTokens": 4096,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "fixed one"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "fixed two"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this "
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "You are performing a CONTEXT CHECKPOINT COMPACTION for a long-running AI agent task.\nCondense the conversation above into a handoff that lets another model continue without forgetting the original purpose.\n\nOutput exactly these Markdown sections, in order, using terse bullets. Write \"(none)\" for an empty section.\n## Primary Request and Intent\n## Progress and Completed Work\n## Decisions and Rationale\n## Constraints and User Preferences\n## Important Files, Symbols, and Evidence\n## Errors and Failed Approaches\n## Pending Work\n## Current Work\n## Next Step\n## Critical Context\n\nPreserve exact paths, identifiers, commands, error strings, numeric limits, and user corrections when they matter.\nUnder Important Files, mark relevant files as inspected or modified and preserve the exact declarations or findings needed next.\nUnder Current Work, record the last successful tool action, the latest verification result, and whether any edit is still partial.\nUnder Next Step, name one direct edit or command. Do not recommend rereading an unchanged file whose relevant contents are already recorded.\nDo not reveal hidden chain-of-thought. Record only public progress, observed evidence, decisions, and actionable context.\nIf an earlier <compacted-summary> exists, merge still-valid facts with newer information and drop stale facts.\nOutput only the checkpoint. Do not call tools and do not acknowledge the compaction."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "trigger": "manual",
+        "summary": "Keep the original goal.",
+        "shadowedSeqs": [
+          1
+        ],
+        "estimatedTokensBefore": 931,
+        "estimatedTokensAfter": 302,
+        "thresholdTokens": 500,
+        "estimatedNonCompactableTokens": 225,
+        "provider": "p",
+        "model": "gpt-6-luna",
+        "usage": {
+          "inputTokens": 5,
+          "outputTokens": 2
+        }
+      }
+    },
+    {
+      "pinned": true,
+      "block": true,
+      "custom": false,
+      "selections": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "effects": [
+        "PreCompact"
+      ],
+      "entries": [
+        "user",
+        "user",
+        "user"
+      ],
+      "surface": [
+        1,
+        2,
+        3
+      ],
+      "requests": [],
+      "result": null
+    },
+    {
+      "pinned": true,
+      "block": false,
+      "custom": true,
+      "selections": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "effects": [
+        "PreCompact",
+        "summary",
+        "PostCompact"
+      ],
+      "entries": [
+        "user",
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-summary",
+        "user",
+        "compaction-end"
+      ],
+      "surface": [
+        6,
+        2,
+        3
+      ],
+      "requests": [
+        {
+          "system": "Keep constraints.",
+          "maxTokens": 4096,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "fixed one"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "fixed two"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this remember this "
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "You are performing a CONTEXT CHECKPOINT COMPACTION for a long-running AI agent task.\nCondense the conversation above into a handoff that lets another model continue without forgetting the original purpose.\n\nOutput exactly these Markdown sections, in order, using terse bullets. Write \"(none)\" for an empty section.\n## Primary Request and Intent\n## Progress and Completed Work\n## Decisions and Rationale\n## Constraints and User Preferences\n## Important Files, Symbols, and Evidence\n## Errors and Failed Approaches\n## Pending Work\n## Current Work\n## Next Step\n## Critical Context\n\nPreserve exact paths, identifiers, commands, error strings, numeric limits, and user corrections when they matter.\nUnder Important Files, mark relevant files as inspected or modified and preserve the exact declarations or findings needed next.\nUnder Current Work, record the last successful tool action, the latest verification result, and whether any edit is still partial.\nUnder Next Step, name one direct edit or command. Do not recommend rereading an unchanged file whose relevant contents are already recorded.\nDo not reveal hidden chain-of-thought. Record only public progress, observed evidence, decisions, and actionable context.\nIf an earlier <compacted-summary> exists, merge still-valid facts with newer information and drop stale facts.\nOutput only the checkpoint. Do not call tools and do not acknowledge the compaction.\n\nKeep paths."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "result": {
+        "trigger": "manual",
+        "summary": "Keep the original goal.",
+        "shadowedSeqs": [
+          1
+        ],
+        "estimatedTokensBefore": 931,
+        "estimatedTokensAfter": 302,
+        "thresholdTokens": 500,
+        "estimatedNonCompactableTokens": 225,
+        "provider": "p",
+        "model": "gpt-6-luna",
+        "usage": {
+          "inputTokens": 5,
+          "outputTokens": 2
+        }
+      }
+    }
+  ]
+}

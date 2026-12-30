@@ -52,10 +52,11 @@ pub struct Compacted {
 
 /// A summary stream waiting for provider chunks.
 pub struct Summarizing<'a> {
-    session: &'a mut JsonSession,
+    pub(super) session: &'a mut JsonSession,
     start: String,
-    cancel: Cancel,
+    pub(super) cancel: Cancel,
     attempts: AttemptLog,
+    pub(super) progress: Option<&'a mut super::foreground::Progress>,
 }
 
 fn empty_tools(tools: &[ToolDefinition]) -> bool {
@@ -79,7 +80,11 @@ struct Payload<'a> {
 }
 
 impl Request {
-    fn payload_size(&self, model: &ModelRequest, messages: &crate::run_engine::Messages) -> Result<usize, WireFault> {
+    pub(super) fn payload_size(
+        &self,
+        model: &ModelRequest,
+        messages: &crate::run_engine::Messages,
+    ) -> Result<usize, WireFault> {
         crate::run_engine::wire::message_bytes(&Payload {
             provider: &self.provider,
             model: &self.model,
@@ -92,7 +97,7 @@ impl Request {
         })
     }
 
-    fn resident(
+    pub(super) fn resident(
         (id, stamp, trigger): (String, Stamp, CompactionTrigger),
         model: &mut ModelRequest,
         policy: &crate::run_engine::agent::Compaction,
@@ -127,6 +132,7 @@ impl Request {
             id,
             stamp,
             summary_limits,
+            pins: Vec::new(),
             tools,
             trigger,
             provider: model.provider.clone(),
@@ -146,6 +152,12 @@ impl Request {
             max_tool_result_chars: policy.max_tool_result_chars,
         }
     }
+}
+
+pub(super) struct Candidate {
+    pub(super) request: Request,
+    model: ModelRequest,
+    estimate: super::plan_phase::Estimate,
 }
 
 impl JsonSession {
@@ -168,25 +180,59 @@ impl JsonSession {
         template: &RequestTemplate,
         (id, stamp, trigger): (String, Moment, CompactionTrigger),
     ) -> Result<Option<(ModelRequest, crate::run_engine::protocol::Maintenance)>, Error> {
+        let Some(candidate) = self.candidate(template, (id, stamp, trigger), None)? else {
+            return Ok(None);
+        };
+        self.prepare_candidate(candidate, String::new())
+    }
+
+    pub(super) fn candidate(
+        &mut self,
+        template: &RequestTemplate,
+        (id, stamp, trigger): (String, Moment, CompactionTrigger),
+        standalone: Option<&[std::sync::Arc<crate::model::Message>]>,
+    ) -> Result<Option<Candidate>, Error> {
         if !self.can_compact() {
             return Ok(None);
         }
         let mut model = template.request(ModelStage::Standard, Default::default(), Cancel::new());
+        if standalone.is_some() {
+            // No agent turn runs here, so the application owns the entire system prompt.
+            model.system = template.definition.instructions.clone().into();
+        }
         let Some(policy) = template.definition.compaction.as_ref() else {
             return Ok(None);
         };
-        let request = Request::resident(
+        let mut request = Request::resident(
             (id, stamp.into(), trigger),
             &mut model,
             policy,
             template.definition.context_window,
         );
+        request.pins = standalone.unwrap_or_default().to_vec();
         let estimate = self.request_estimate(&request)?;
         if !estimate.triggered(&request, self) {
             return Ok(None);
         }
+        Ok(Some(Candidate {
+            model,
+            request,
+            estimate,
+        }))
+    }
+
+    pub(super) fn prepare_candidate(
+        &mut self,
+        candidate: Candidate,
+        instructions: String,
+    ) -> Result<Option<(ModelRequest, crate::run_engine::protocol::Maintenance)>, Error> {
+        let Candidate {
+            mut model,
+            request,
+            estimate,
+        } = candidate;
         let Some((messages, notice)) = self.prepare_summary(request, estimate, |selected, request| {
-            let messages = SummaryRequest::native(selected, request)?;
+            let messages = SummaryRequest::native(selected, request, instructions)?;
             let bytes = request.payload_size(&model, &messages)?;
             Ok((messages, bytes))
         })?
@@ -199,12 +245,17 @@ impl JsonSession {
         Ok(Some((model, notice)))
     }
 
-    fn manual_stream(&mut self, model: ModelRequest, start: String) -> Result<(ModelRequest, Summarizing<'_>), Error> {
+    pub(super) fn manual_stream(
+        &mut self,
+        model: ModelRequest,
+        start: String,
+    ) -> Result<(ModelRequest, Summarizing<'_>), Error> {
         let pending = Summarizing {
             session: self,
             start,
             cancel: model.cancel.clone(),
             attempts: Default::default(),
+            progress: None,
         };
         if let Some(work) = &pending.session.compaction
             && let Some(error) = work.request_error(work.request_bytes)?
@@ -251,7 +302,7 @@ impl super::Round {
 
 impl Summarizing<'_> {
     /// Finish the stream and atomically replace the selected prefix.
-    pub fn commit(self, now: Moment) -> Result<Compacted, Error> {
+    pub fn commit(mut self, now: Moment) -> Result<Compacted, Error> {
         let active = self
             .session
             .compaction
@@ -287,24 +338,10 @@ impl Summarizing<'_> {
                 let checkpoint = self
                     .session
                     .publish_compaction((attempt.id.clone(), plan), answer, &now.at)?;
-                let count = |n| crate::composition::observation_counter(n, 0.);
-                Ok(Compacted {
-                    id: checkpoint.compaction_id,
-                    trigger: checkpoint.trigger,
-                    estimated_tokens_before: count(checkpoint.estimated_tokens_before),
-                    estimated_tokens_after: count(checkpoint.estimated_tokens_after),
-                    threshold_tokens: checkpoint.threshold_tokens.map(count),
-                    estimated_non_compactable_tokens: count(checkpoint.estimated_non_compactable_tokens),
-                    backoff_reason: checkpoint.backoff_reason,
-                    cooldown_steps: checkpoint.cooldown_steps,
-                    provider: checkpoint.provider,
-                    model: checkpoint.model,
-                    shadowed_seqs: checkpoint.shadowed_seqs.iter().map(|seq| seq.value()).collect(),
-                    summary: checkpoint.summary,
-                    usage: Usage::from(&bill.reported),
-                    authoritative: bill.authoritative,
-                    replaced: checkpoint.shadowed_seqs.len(),
-                })
+                if let Some(progress) = self.progress.as_deref_mut() {
+                    progress.committed(&attempt, &checkpoint);
+                }
+                Ok(checkpoint.report(Usage::from(&bill.reported), bill.authoritative))
             });
         if let Err(error) = &result {
             self.session.compaction_failed(attempt.id, now.at, error.to_string())?;

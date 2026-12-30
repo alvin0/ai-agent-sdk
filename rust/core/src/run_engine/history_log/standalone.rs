@@ -61,7 +61,7 @@ impl HistoryWrite {
 }
 
 /// An append-only conversation. Hidden entries count toward capacity and remain in snapshots.
-pub struct History(HistoryLog);
+pub struct History(pub(in crate::run_engine) HistoryLog);
 
 impl History {
     /// Open an empty journal. The default limits admit 100,000 entries, 16 MiB each and 128 MiB total.

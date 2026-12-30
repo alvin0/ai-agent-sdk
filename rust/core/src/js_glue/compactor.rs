@@ -96,7 +96,7 @@ impl<J: Js> Compactor<J> {
             ("auto", js.get(&policy, "auto")?),
             (
                 "contextOverflow",
-                js.boolean(js.equal(&code, &js.string("CONTEXT_WINDOW_EXCEEDED"))),
+                js.boolean(js.equal(&code, &js.string(crate::leaf::CONTEXT_WINDOW_EXCEEDED_CODE))),
             ),
             ("retries", js.get(&policy, "compactionRetries")?),
             ("overflowLimit", js.get(&policy, "maxOverflowRetries")?),

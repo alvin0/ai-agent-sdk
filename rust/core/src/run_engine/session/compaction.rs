@@ -15,11 +15,15 @@ mod manual;
 mod notify;
 mod operation;
 pub(super) use operation::Manual;
+mod foreground;
 mod plan_phase;
 mod policy;
 mod receipt;
 mod resident;
+mod standalone;
+pub use foreground::{CompactionEvent, CompactionStep};
 pub use resident::{Compacted, Summarizing};
+pub use standalone::{CompactionDecision, JournalLoan, select_compactable_prefix};
 mod selection;
 mod usage;
 use super::{JsonSession, Stamp, team_sessions::SummaryOwner};
@@ -69,6 +73,8 @@ struct Request {
     system: Option<String>,
     #[serde(default)]
     tools: Vec<ToolDefinition>,
+    #[serde(skip)]
+    pins: Vec<std::sync::Arc<Message>>,
     limits: Limits,
     max_summary_input_chars: u32,
     max_summary_request_bytes: Option<u64>,

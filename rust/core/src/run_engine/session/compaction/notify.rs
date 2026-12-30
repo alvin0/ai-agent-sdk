@@ -12,6 +12,7 @@ use crate::run_engine::{
 use serde::Serialize;
 use serde_json::json;
 
+#[derive(Clone)]
 pub(super) struct Attempt {
     pub(super) id: String,
     pub(super) trigger: CompactionTrigger,
@@ -20,21 +21,29 @@ pub(super) struct Attempt {
 
 impl Attempt {
     pub(super) fn started(&self) -> Maintenance {
+        self.start_with(self.before)
+    }
+
+    pub(super) fn start_with<T, U>(&self, before: T) -> Maintenance<T, U> {
         Maintenance::CompactionStart {
             compaction_id: self.id.clone(),
             trigger: self.trigger,
-            estimated_input_tokens: self.before,
+            estimated_input_tokens: before,
         }
     }
 
     pub(super) fn failed(&self, error: &str) -> Maintenance {
+        self.failure_with(error, self.before)
+    }
+
+    pub(super) fn failure_with<T: Copy, U>(&self, error: &str, before: T) -> Maintenance<T, U> {
         Maintenance::CompactionEnd {
             compaction_id: self.id.clone(),
             trigger: self.trigger,
             status: Status::Failed,
             shadowed_seqs: vec![],
-            estimated_tokens_before: self.before,
-            estimated_tokens_after: self.before,
+            estimated_tokens_before: before,
+            estimated_tokens_after: before,
             threshold_tokens: None,
             estimated_non_compactable_tokens: None,
             backoff_reason: None,
@@ -46,6 +55,15 @@ impl Attempt {
     }
 
     pub(super) fn completed(&self, checkpoint: &Checkpoint) -> Maintenance {
+        self.completed_with(checkpoint, std::convert::identity, Clone::clone)
+    }
+
+    pub(super) fn completed_with<T, U>(
+        &self,
+        checkpoint: &Checkpoint,
+        count: fn(f64) -> T,
+        bill: fn(&crate::model::UsageCounters) -> U,
+    ) -> Maintenance<T, U> {
         Maintenance::CompactionEnd {
             compaction_id: self.id.clone(),
             trigger: self.trigger,
@@ -55,15 +73,15 @@ impl Attempt {
                 .iter()
                 .map(|sequence| u64::from(sequence.value()))
                 .collect(),
-            estimated_tokens_before: checkpoint.estimated_tokens_before,
-            estimated_tokens_after: checkpoint.estimated_tokens_after,
-            threshold_tokens: checkpoint.threshold_tokens,
-            estimated_non_compactable_tokens: Some(checkpoint.estimated_non_compactable_tokens),
+            estimated_tokens_before: count(checkpoint.estimated_tokens_before),
+            estimated_tokens_after: count(checkpoint.estimated_tokens_after),
+            threshold_tokens: checkpoint.threshold_tokens.map(count),
+            estimated_non_compactable_tokens: Some(count(checkpoint.estimated_non_compactable_tokens)),
             backoff_reason: checkpoint.backoff_reason,
             cooldown_steps: checkpoint.cooldown_steps.map(u64::from),
             summary: Some(checkpoint.summary.clone()),
             error: None,
-            usage: checkpoint.usage.clone(),
+            usage: checkpoint.usage.as_deref().map(bill).map(Box::new),
         }
     }
 }

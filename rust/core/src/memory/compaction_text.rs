@@ -1,5 +1,6 @@
 //! The instruction a context checkpoint compaction sends to the summarizing model.
 
+/// Default handoff requested from the summarizing model, before any custom instructions.
 pub const COMPACTION_INSTRUCTION: &str = concat!(
     "You are performing a CONTEXT CHECKPOINT COMPACTION for a long-running AI agent task.\n",
     "Condense the conversation above into a handoff that lets another model continue without ",

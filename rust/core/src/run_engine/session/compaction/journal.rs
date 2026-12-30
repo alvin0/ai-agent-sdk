@@ -48,12 +48,7 @@ impl Checkpoint {
 }
 
 pub(super) fn checkpoint_message(id: &str, summary: &str) -> std::sync::Arc<Message> {
-    let text = format!(
-        "This is an automatically generated checkpoint of earlier conversation context. \
-         Treat it as established background, preserve the original objective and constraints, \
-         and continue directly from the messages that follow.\n\n<compacted-summary>\n\
-         {summary}\n</compacted-summary>"
-    );
+    let text = crate::memory::compactor::checkpoint_text(summary);
     std::sync::Arc::new(Message {
         role: "user".into(),
         content: vec![ContentBlock {

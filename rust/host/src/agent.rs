@@ -3,6 +3,8 @@ mod callbacks;
 mod cancellation;
 pub(crate) mod clock;
 mod compact;
+mod standalone;
+pub use standalone::ContextCompactor;
 mod retry;
 mod run;
 mod snapshot;

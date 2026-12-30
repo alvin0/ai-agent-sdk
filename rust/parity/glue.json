@@ -70,8 +70,8 @@
     ]},
   {"audited": false, "kind": "business", "core": "memory", "decision": "Choose compaction windows, summary limits, retry and checkpoint publication.",
     "modules": [
-      "core/compaction_errors.rs", "core/compaction_summary.rs", "core/compaction_windows/content.rs", "core/compaction_windows/prune.rs",
-      "core/compaction_windows.rs", "core/compactor.rs"
+      "core/compaction_errors.rs", "core/compaction_windows/content.rs", "core/compaction_windows/prune.rs",
+      "core/compaction_windows.rs"
     ]},
   {"audited": false, "kind": "business", "core": "memory", "decision": "Resolve capture limits, memory revisions and writes.",
     "modules": [
@@ -484,10 +484,12 @@
       "core/mcp_server/capture.rs", "core/mcp_server/request.rs", "core/mcp_server/response.rs", "core/mcp_server/surface.rs",
       "core/mcp_server/surface_register.rs", "core/mcp_server.rs", "core/mcp_stdio_client.rs", "core/mcp_stdio_transport.rs"
     ]},
-  {"audited": false, "kind": "runtime", "core": "memory", "decision": "Run callbacks and manage handles for this core responsibility. Choose compaction windows, summary limits, retry and checkpoint publication.",
-    "modules": [
-      "core/compactor/transaction/result.rs", "core/compactor/transaction.rs"
-    ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "memory/compactor",
+    "decision": "Resolve the registry context budget and cache model metadata. Route summary calls and replay instructions.",
+    "modules": ["core/compactor.rs", "core/compaction_summary.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "memory/compactor",
+    "decision": "Read pinned and projected messages, call the lifecycle, settle store and observer effects and freeze results.",
+    "modules": ["core/compactor/transaction/result.rs", "core/compactor/transaction.rs"]},
   {"audited": false, "kind": "runtime", "core": "memory", "decision": "Run callbacks and manage handles for this core responsibility. Resolve capture limits, memory revisions and writes.",
     "modules": [
       "core/caller_store.rs", "core/composition/memory_run.rs", "core/memory_host/change.rs", "core/memory_host/config.rs",

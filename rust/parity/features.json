@@ -111,8 +111,19 @@
       "core/agent:AgentCompactionConfig core/agent:AgentCompactionOptions core/memory:AgentCompactionConfig core/memory:AgentCompactionOptions core:AgentCompactionConfig core:AgentCompactionOptions": "maxSummaryInputChars maxSummaryRequestBytes maxSummaryRequestChars maxSummaryResponseBytes maxSummaryStreamEvents maxSummaryTokens maxToolResultChars retainRatio retainTokens summarizationEffort summarizationModel summarizationProvider summaryTimeoutMs teardownTimeoutMs"
     }},
   {"id": "standalone-compactor", "title": "Run a standalone context compactor", "area": "Context", "state": "partial",
-   "open": "Expose standalone prefix selection, pinned messages, the instruction and lifecycle hooks outside Session.",
-   "rust": ["Session::compact"],
+   "open": "Per-call changes to provider, model, output reserve, system and tools remain with request overrides.",
+   "rust": ["SessionBuilder::context_compactor", "ContextCompactor", "ContextCompactor::compact_now",
+     "CompactionDecision",
+     "ContextCompactor::before_step", "ContextCompactor::on_request_error",
+     "CompactionEvent", "CompactionStep", "CompactionStatus",
+     "COMPACTION_INSTRUCTION", "select_compactable_prefix"],
+   "tests": ["consumer/standalone::pins_are_included_in_the_cost_and_summary_but_never_shadowed",
+     "consumer/standalone::an_unstarted_summary_never_mutates_the_journal",
+     "consumer/standalone::drop_and_timeout_return_the_journal_and_cancel_the_summary",
+     "consumer/standalone::a_post_hook_error_leaves_the_checkpoint_committed",
+     "consumer/pressure::pressure_cooldown_and_per_turn_overflow_retries_match_the_reference",
+     "consumer/pressure::failed_and_stalled_observers_do_not_undo_the_summary"],
+   "fixtures": ["upgrade-standalone-compactor", "upgrade-standalone-pressure"],
    "exports": {"core/agent core/memory core": "COMPACTION_INSTRUCTION ContextCompactor ContextCompactorOptions selectCompactablePrefix"},
    "fields": {
       "core/agent:ContextCompactorOptions core/memory:ContextCompactorOptions core:ContextCompactorOptions": "config history lifecycle pinnedMessages policy registry system tools"

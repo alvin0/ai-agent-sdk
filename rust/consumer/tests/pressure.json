@@ -1,0 +1,189 @@
+{
+  "steps": [
+    [
+      1,
+      5,
+      [
+        1,
+        2,
+        3
+      ]
+    ],
+    [
+      1,
+      5,
+      [
+        1,
+        2,
+        3
+      ]
+    ],
+    [
+      1,
+      5,
+      [
+        1,
+        2,
+        3
+      ]
+    ],
+    [
+      2,
+      9,
+      [
+        8,
+        2,
+        3
+      ]
+    ]
+  ],
+  "pressure": [
+    {
+      "type": "compaction-start",
+      "trigger": "pressure",
+      "estimatedInputTokens": 920
+    },
+    {
+      "type": "compaction-end",
+      "trigger": "pressure",
+      "status": "failed",
+      "shadowedSeqs": [],
+      "estimatedTokensBefore": 920,
+      "estimatedTokensAfter": 920,
+      "error": "unavailable"
+    },
+    {
+      "type": "compaction-start",
+      "trigger": "pressure",
+      "estimatedInputTokens": 920
+    },
+    {
+      "type": "compaction-end",
+      "trigger": "pressure",
+      "status": "completed",
+      "shadowedSeqs": [
+        1
+      ],
+      "estimatedTokensBefore": 920,
+      "estimatedTokensAfter": 287,
+      "summary": "First.",
+      "thresholdTokens": 500,
+      "estimatedNonCompactableTokens": 214,
+      "usage": {
+        "inputTokens": 5,
+        "outputTokens": 2
+      }
+    }
+  ],
+  "decisions": [
+    [
+      0,
+      3,
+      [
+        1,
+        2,
+        3
+      ]
+    ],
+    [
+      null,
+      0,
+      3,
+      [
+        1,
+        2,
+        3
+      ]
+    ],
+    [
+      null,
+      0,
+      3,
+      [
+        1,
+        2,
+        3
+      ]
+    ],
+    [
+      "retry",
+      1,
+      7,
+      [
+        6,
+        3
+      ]
+    ],
+    [
+      null,
+      1,
+      10,
+      [
+        6,
+        3,
+        8,
+        9,
+        10
+      ]
+    ],
+    [
+      "retry",
+      2,
+      14,
+      [
+        13,
+        10
+      ]
+    ]
+  ],
+  "recovery": [
+    {
+      "type": "compaction-start",
+      "trigger": "context-overflow",
+      "estimatedInputTokens": 920
+    },
+    {
+      "type": "compaction-end",
+      "trigger": "context-overflow",
+      "status": "completed",
+      "shadowedSeqs": [
+        1,
+        2
+      ],
+      "estimatedTokensBefore": 920,
+      "estimatedTokensAfter": 101,
+      "summary": "First.",
+      "thresholdTokens": 500,
+      "estimatedNonCompactableTokens": 28,
+      "usage": {
+        "inputTokens": 5,
+        "outputTokens": 2
+      }
+    },
+    {
+      "type": "compaction-start",
+      "trigger": "context-overflow",
+      "estimatedInputTokens": 1001
+    },
+    {
+      "type": "compaction-end",
+      "trigger": "context-overflow",
+      "status": "completed",
+      "shadowedSeqs": [
+        6,
+        3,
+        8,
+        9
+      ],
+      "estimatedTokensBefore": 1001,
+      "estimatedTokensAfter": 101,
+      "summary": "Second.",
+      "thresholdTokens": 500,
+      "estimatedNonCompactableTokens": 28,
+      "usage": {
+        "inputTokens": 5,
+        "outputTokens": 2
+      }
+    }
+  ]
+}

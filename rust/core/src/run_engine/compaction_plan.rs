@@ -84,18 +84,9 @@ impl Plan {
         if trigger == Trigger::Pressure && threshold.is_none_or(|threshold| budget.total_tokens < threshold) {
             return Ok(None);
         }
-        let retained = if trigger == Trigger::ContextOverflow {
-            rows.last().map_or(1.0, |row| row.input_tokens.max(1.0))
-        } else {
-            resolved.map_or_else(
-                || (budget.total_tokens * 0.25).floor().max(1.0),
-                |[_, retained]| retained,
-            )
-        };
-        let estimates = rows.iter().map(|row| row.input_tokens).collect::<Vec<_>>();
-        let paired = tool_words(rows)?;
-        let split = compactable_prefix_length(&estimates, &paired, retained).map_err(|_| Fault::InvalidHistory)?;
-        let split = usize::try_from(split).map_err(|_| Fault::InvalidHistory)?;
+        let last = (trigger == Trigger::ContextOverflow).then(|| rows.last().map_or(1., |row| row.input_tokens));
+        let retained = crate::memory::compactor::retained(budget.total_tokens, resolved.map(|[_, n]| n), last);
+        let split = prefix(rows, retained)?;
         let selected = rows.get(..split).ok_or(Fault::InvalidHistory)?;
         if selected.is_empty() {
             return Ok(None);
@@ -118,14 +109,12 @@ impl Plan {
         if !valid(checkpoint_tokens) {
             return Err(Fault::InvalidEstimate);
         }
-        if checkpoint_tokens >= self.selected {
-            return Err(Fault::NoSavings {
+        let estimated_tokens_after = crate::memory::compactor::projected(self.before, self.selected, checkpoint_tokens)
+            .ok_or(Fault::NoSavings {
                 selected: self.selected,
                 checkpoint: checkpoint_tokens,
-            });
-        }
-        let estimated_non_compactable_tokens = (self.before - self.selected).max(0.0);
-        let estimated_tokens_after = (self.before - self.selected + checkpoint_tokens).max(0.0);
+            })?;
+        let estimated_non_compactable_tokens = (self.before - self.selected).max(0.);
         let backoff_reason = self.pressure_backoff(estimated_tokens_after, estimated_non_compactable_tokens);
         let cooldown_steps = backoff_reason
             .as_ref()
@@ -186,4 +175,11 @@ fn tool_words(rows: &[Row<'_>]) -> Result<Vec<u32>, Fault> {
 
 fn valid(value: f64) -> bool {
     value >= 0.0 && crate::accounting::is_safe_integer(value)
+}
+
+pub(super) fn prefix(rows: &[Row<'_>], retained: f64) -> Result<usize, Fault> {
+    let estimates = rows.iter().map(|row| row.input_tokens).collect::<Vec<_>>();
+    let paired = tool_words(rows)?;
+    let split = compactable_prefix_length(&estimates, &paired, retained).map_err(|_| Fault::InvalidHistory)?;
+    usize::try_from(split).map_err(|_| Fault::InvalidHistory)
 }

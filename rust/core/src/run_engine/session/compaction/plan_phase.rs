@@ -14,7 +14,7 @@ pub(super) struct Estimate {
     /// The task memory, if there is some, and then the surface. These messages
     /// have the images that the next request has.
     messages: Vec<Arc<Message>>,
-    memory: bool,
+    pinned: usize,
     sequences: Vec<crate::run_engine::history_surface::Sequence>,
 }
 
@@ -45,7 +45,7 @@ impl Estimate {
 
     /// What a summary of this plan reads.
     pub(super) fn selected(&self, plan: &Plan) -> Vec<&Arc<Message>> {
-        let count = usize::from(self.memory) + plan.shadowed().len();
+        let count = self.pinned + plan.shadowed().len();
         self.messages.iter().take(count).collect()
     }
 
@@ -87,6 +87,7 @@ impl JsonSession {
         let sequences = surface.iter().map(|row| row.seq).collect();
         let mut messages = memory
             .iter()
+            .chain(&request.pins)
             .cloned()
             .chain(surface.into_iter().map(|row| row.message))
             .collect::<Vec<_>>();
@@ -99,12 +100,12 @@ impl JsonSession {
             sequences,
             row_costs,
             messages,
-            memory: memory.is_some(),
+            pinned: request.pins.len() + usize::from(memory.is_some()),
         })
     }
 
     pub(super) fn compaction_plan(&self, request: &Request, estimate: &Estimate) -> Result<Option<Plan>, WireFault> {
-        let pinned = usize::from(estimate.memory);
+        let pinned = estimate.pinned;
         let costs = estimate.row_costs.iter().skip(1 + pinned);
         let rows = estimate
             .sequences

@@ -351,8 +351,11 @@ pub enum CompactionTrigger {
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
+/// A completed attempt either publishes a new checkpoint or records its failure.
 pub enum CompactionStatus {
+    /// The checkpoint was committed.
     Completed,
+    /// The journal retained its previous prefix.
     Failed,
 }
 

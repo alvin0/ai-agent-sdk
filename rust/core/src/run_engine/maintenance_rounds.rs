@@ -24,9 +24,13 @@ pub(super) enum Receipt {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Next {
+/// Next action for the foreground compaction driver.
+pub enum Next {
+    /// Resume ordinary work.
     Dispatch,
+    /// Attempt another checkpoint with this trigger.
     Compact(Trigger),
+    /// Retry the request that overflowed its context window.
     RetryRequest,
 }
 

@@ -78,20 +78,45 @@ async fn prepare<H: Host>(callbacks: &Callbacks<'_, H>, trigger: &str) -> Result
         }
         budget = callbacks.call("budget", json!(total)).await?;
     }
-    let retain = if trigger == "context-overflow" {
-        number(&callbacks.call("lastTokens", Value::Null).await?).max(1.0)
+    let last = if trigger == "context-overflow" {
+        Some(number(&callbacks.call("lastTokens", Value::Null).await?))
     } else {
-        budget
-            .get("retainTokens")
-            .and_then(Value::as_f64)
-            .unwrap_or_else(|| (total * 0.25).floor().max(1.0))
+        None
     };
+    let retain = retained(total, budget.get("retainTokens").and_then(Value::as_f64), last);
     let selection = callbacks.call("select", json!(retain)).await?;
     Ok((!selection.is_null()).then_some(Plan {
         total,
         budget,
         selection,
     }))
+}
+
+pub(crate) fn retained(total: f64, configured: Option<f64>, overflow_last: Option<f64>) -> f64 {
+    match overflow_last {
+        Some(last) => last.max(1.),
+        None => configured.unwrap_or_else(|| (total * 0.25).floor().max(1.)),
+    }
+}
+
+pub(crate) fn checkpoint_text(summary: &str) -> String {
+    format!(
+        "This is an automatically generated checkpoint of earlier conversation context. \
+         Treat it as established background, preserve the original objective and constraints, \
+         and continue directly from the messages that follow.\n\n<compacted-summary>\n\
+         {summary}\n</compacted-summary>"
+    )
+}
+
+pub(crate) fn projected(before: f64, selected: f64, checkpoint: f64) -> Option<f64> {
+    if checkpoint >= selected {
+        return None;
+    }
+    Some((before - selected + checkpoint).max(0.))
+}
+
+pub(crate) fn shrink_error(selected: f64, checkpoint: f64) -> String {
+    format!("compaction summary did not shrink selected context ({checkpoint} >= {selected} estimated tokens)")
 }
 
 fn below(trigger: &str, budget: &Value, total: f64, missing: bool) -> bool {
@@ -113,27 +138,13 @@ async fn execute<H: Host>(callbacks: &Callbacks<'_, H>, trigger: &str, id: &Valu
         .await?;
     let summary = callbacks.call("summary", Value::Null).await?;
     let summary_text = summary.get("summary").and_then(Value::as_str).unwrap_or_default();
-    let checkpoint_text = format!(
-        "This is an automatically generated checkpoint of earlier conversation context. \
-         Treat it as established background, preserve the original objective and constraints, \
-         and continue directly from the messages that follow.\n\n<compacted-summary>\n\
-         {summary_text}\n</compacted-summary>"
-    );
+    let checkpoint_text = checkpoint_text(summary_text);
     let sizes = callbacks.call("checkpoint", json!(checkpoint_text)).await?;
     let shadowed = number(sizes.get(0).unwrap_or(&Value::Null));
     let checkpoint = number(sizes.get(1).unwrap_or(&Value::Null));
-    if checkpoint >= shadowed {
-        return Err(policy_fault(
-            "Error",
-            format!("compaction summary did not shrink selected context ({checkpoint} >= {shadowed} estimated tokens)"),
-        ));
-    }
-    let result = projection(
-        (trigger, id),
-        plan,
-        &summary,
-        (plan.total - shadowed + checkpoint).max(0.0),
-    );
+    let after = projected(plan.total, shadowed, checkpoint)
+        .ok_or_else(|| policy_fault("Error", shrink_error(shadowed, checkpoint)))?;
+    let result = projection((trigger, id), plan, &summary, after);
     callbacks.call("commit", result.clone()).await?;
     callbacks.call("completed", result.clone()).await?;
     Ok(result)

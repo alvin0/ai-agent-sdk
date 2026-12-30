@@ -16,10 +16,21 @@ impl Session {
         let prepared = self
             .state
             .begin_compaction(&host.requests, host.identity::<16>()?, host.clock.now())?;
-        let Some((mut request, mut pending)) = prepared else {
+        let Some(prepared) = prepared else {
             return Ok(None);
         };
-        signals.local = request.cancel.clone();
+        drive(host, &mut signals, timeout, prepared).await.map(Some)
+    }
+}
+
+pub(super) async fn drive(
+    host: &Resources,
+    signals: &mut Signals,
+    timeout: Duration,
+    (mut request, mut pending): (ModelRequest, crate::core::run_engine::agent::Summarizing<'_>),
+) -> Result<Compacted, Error> {
+    let previous = std::mem::replace(&mut signals.local, request.cancel.clone());
+    let result = async {
         signals.check()?;
         pending.track_attempts(&mut request, host.clock.clone());
         let mut stream = host.summary.stream(request);
@@ -32,8 +43,14 @@ impl Session {
             let Some(chunk) = item else { break };
             pending.push(chunk?)?;
         }
-        pending.commit(host.clock.now()).map(Some)
+        Ok(())
     }
+    .await;
+    signals.local = previous;
+    if let Err(error) = result {
+        return Err(pending.fail(host.clock.now(), error));
+    }
+    pending.commit(host.clock.now())
 }
 
 use crate::{

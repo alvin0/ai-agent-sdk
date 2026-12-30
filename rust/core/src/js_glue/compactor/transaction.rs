@@ -5,6 +5,7 @@ use crate::js_glue::{
     callback::{CallbackScope, bind_callback},
     promise::{Scope, promise},
 };
+use crate::run_engine::agent::CompactionDecision;
 
 #[derive(Clone)]
 struct Transaction<J: Js> {
@@ -182,7 +183,9 @@ impl<J: Js> Transaction<J> {
         js.opt_call(&scope, "assertRunning", &[])?;
         js.call(&signal, "throwIfAborted", &[])?;
         self.set("instructions", js.opt_get(&before, "customInstructions")?)?;
-        Ok(js.boolean(!js.equal(&js.opt_get(&before, "decision")?, &js.string("block"))))
+        let decision = js.text(&js.opt_get(&before, "decision")?);
+        let action = CompactionDecision::from_hook(decision.as_deref(), None);
+        Ok(js.boolean(!matches!(action, CompactionDecision::Block)))
     }
 
     fn select(&self, retain: J::Value) -> JsResult<J> {

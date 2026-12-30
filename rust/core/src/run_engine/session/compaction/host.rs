@@ -84,8 +84,9 @@ impl SummaryRequest {
     pub(super) fn native(
         selected: &[&std::sync::Arc<Message>],
         request: &Request,
+        instructions: String,
     ) -> Result<crate::run_engine::Messages, WireFault> {
-        Self::items(selected, request, String::new(), |items| {
+        Self::items(selected, request, instructions, |items| {
             Ok(items.into_iter().map(Item::message).collect())
         })
     }
