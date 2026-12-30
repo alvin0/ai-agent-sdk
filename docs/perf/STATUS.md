@@ -4,9 +4,9 @@ Rules: [WORKFLOW.md](WORKFLOW.md). **Primary objective: [full parity of the Rust
 
 ## State on 2026-12-30
 
-The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP without JavaScript, and most of the runtime is decided in the core. On 2026-12-29 the maintainer put six findings before any further migration: token accounting, Rust CI, streaming under backpressure, a complete team in Rust, performance evidence and the documents. Their state is in [rust-core-first.md](../plans/rust-core-first.md#findings-that-come-first). One lane works, the second lane is paused.
+The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP without JavaScript, and most of the runtime is decided in the core. On 2026-12-29 the maintainer put six findings before any further migration: token accounting, Rust CI, streaming under backpressure, a complete team in Rust, performance evidence and the documents. Their state is in [rust-core-first.md](../plans/rust-core-first.md#findings-that-come-first). Two lanes work since 11:27 on 2026-12-30.
 
-On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each of the 118 capabilities with its test. On its first day 3 are done, 48 partial, 63 missing, and 4 exist only for JavaScript.
+On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. At `67a4dab1` it has 121 rows: 6 done, 49 partial, 62 missing, and 4 exist only for JavaScript.
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
@@ -15,7 +15,7 @@ On 2026-12-30 the maintainer made complete functional parity of an independent R
 | Direct run | engine only | the binding performs effects | kept | 1.19 / 1.35× | 3.24 / 1.80× | cost |
 | Tools, permission, approval | **yes** | durable operations and the spill store are in `js_glue` | kept | 3×4 0.56 / 0.41×, 8×12 0.28 / 0.22× | 1.41 / 0.61×, 0.42 / 0.28× | spill store for Rust |
 | Sessions | **yes**: snapshot, restore, store, hooks | the binding performs effects | kept | create 0.19 / 0.96× | 0.18 / 0.79× | – |
-| History, memory, compaction | in part: compaction on request | public classes keep their own rows | kept | see final-benchmark.md | – | compaction that starts by itself for Rust |
+| History, memory, compaction | in part: compaction on request, at the threshold and after an overflow | public classes keep their own rows | kept | see final-benchmark.md | – | standalone compactor, optimizer, limits of the history |
 | Teams | **yes**, workers with tools, mock model and HTTP | linked and remote members use `js_glue` | kept, bursts of more than 8 refused spawns can differ | 2 workers, steady 0.62×; 3 workers 0.54 / 0.56× (one run) | 2 workers, steady 0.82× | linked and remote members |
 | Model call, retry, failover | **yes** for four wire formats | the binding performs the request | kept | – | – | – |
 | Token accounting | **yes** since `adb1002b` | none in a decision | kept, 28 cases on one fixture | – | – | – |

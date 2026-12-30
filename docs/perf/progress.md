@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Full parity, slices P0 and P1 — matrix and compaction (2026-12-30)
+
+- **Range:** `a75bfdf3` to `67a4dab1`. Core ABI stays 1035.
+- **Goal:** the maintainer made a complete, independent Rust SDK the primary objective. Plan: [rust-parity.md](../plans/rust-parity.md).
+- **P0, matrix:** 121 capabilities with their public items and tests in `rust/parity/features.json`. A check in CI compares them with the declarations of the TypeScript packages and with the tests that ran. State: 6 done, 49 partial, 62 missing, 4 only for JavaScript.
+- **P1, compaction:** a Rust session and the members of a Rust team compact by themselves at the threshold and after a refusal of the model, with their own route for summaries. Seven traces from 0.1.19 give the same calls, events and tokens.
+- **Found by the comparison:** the bill of a team member in the TypeScript binding counted the tokens of a summary but not its call. Both paths count it now.
+- **CI on GitHub** runs for every push of the branch, 23 to 26 minutes. `70ca2418` is green: full suites on native and WASM, 989 upgrade tests on each, 15 Rust checks. On `0d6b140b` one job was red, Clippy on two new test files, fixed in `67a4dab1`.
+- **Lanes:** two again since 11:27. One works on context, requests, hooks and teams, the other on providers, protocols, knowledge and operations.
+- **Not measured yet:** the effect of these slices on speed and memory.
+
 ## Findings 4 and 5 — a team in Rust, performance evidence (2026-12-30)
 
 - **Commits:** `975f6537` (team), `3b7e32cb` (harness).
