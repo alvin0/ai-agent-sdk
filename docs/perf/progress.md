@@ -2,6 +2,18 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## No capability is missing any more: remote members, durable tools, QuickJS (2026-12-31)
+
+- **Range:** `f0be55bc` to `2bcd1055`, five parts of two lanes. Core ABI 1038 (1037 linked members, 1038 QuickJS).
+- **Matrix:** 122 capabilities: 30 done, 88 partial, 0 missing, 4 only for JavaScript. The order of the maintainer has its first two steps behind it. The [partial rows are divided into eleven parts](../plans/rust-parity.md#parts-of-p2), and each part has to take the business logic of its modules out of `js_glue` with it.
+- **`js_glue`:** 89 modules still take business decisions, 93 before this batch.
+- **Teams:** a team can have members on another machine. An A2A link and a transport of the application use the same public interface, and a reply is cancelled exactly once.
+- **Tools:** a tool call can be stored, claimed, renewed and replayed after a crash. Both SDKs run the same code for it.
+- **QuickJS:** the optional feature `code-mode-quickjs` runs programs of the model in an isolated interpreter. It is off by default and needs a C compiler. It adds 1.6 MB to a stripped application and 23 s to its clean build (one pair on a shared machine).
+- **Found in review:** QuickJS does not look at its interrupt inside native string functions. One line with `indexOf` on long strings ignored the time limit for more than 12 s. The executor now answers at the limit plus at most 50 ms, and it refuses new programs while two such threads are still busy. A thread cannot be killed inside a process. An application that needs that has to use a process of its own.
+- **Regression against 0.1.19, being fixed:** with `onTerminalRecovery` installed, a failed hook ends with `OPERATION_FAILED` instead of its own code, and recovery also runs after an abort. It came with `223ad99f`.
+- **Not measured yet:** the effect on speed and memory of all parity parts since `3b7e32cb`.
+
 ## Priorities of 2026-12-31: CI, packages, teams, hooks, A2A links (2026-12-31)
 
 - **Range:** `e5453863` to `f0be55bc`, eight parts of two lanes. Core ABI stays 1035. Order of the maintainer: CI and packages, then the missing rows, then the partial ones, and business logic leaves `js_glue` in every part.
@@ -13,7 +25,7 @@ One short block per chunk or integration, about 15 lines: the `scripts/perf/slic
 - **Providers:** registration of plugins, model catalogs with limits, retry policies from the request and the environment.
 - **A2A:** the client streams updates, negotiates JSON-RPC, REST and protocol 0.3, sends attachments, follows checked redirects, and stops at the limits and deadlines of 0.1.19.
 - **Fixed on the way:** the wake of a lead without a message gave the next worker one model request too many. The TypeScript SDK had this error since `82d3ac3b` (fixed in `1b06b1f3`).
-- **CI:** the red run of `fbd95621` had two causes: a hook test needed programs from `PATH`, and one enum was too large for Clippy. `e5453863`, `c02e9474` and `1b06b1f3` are green. In the run of `663c9c72` the new job `packages` failed: a sandbox test ran into its time limit. It passed 400 times on the build machine, the cause is being looked for.
+- **CI:** the red run of `fbd95621` had two causes: a hook test needed programs from `PATH`, and one enum was too large for Clippy. `e5453863`, `c02e9474` and `1b06b1f3` are green. In the run of `663c9c72` the new job `packages` failed: a sandbox test waited for a file and never looked at the supervisor. A program that is still open for writing in a forked child cannot start, and the test turned that error into a timeout. The test shows the error now and does not fork at the same time (`a0000947`). Whether this was the cause of that run cannot be proven any more. The run of `a0000947` is green, the packages too.
 - **Not measured yet:** the effect on speed and memory of all parity parts since `3b7e32cb`.
 
 ## Full parity, P4ab to P4e, P8ab to P9d and P3wh — hooks, approvals, observation, sandbox, protocols (2026-12-30)
