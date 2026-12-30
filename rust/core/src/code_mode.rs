@@ -7,7 +7,6 @@ mod default_limits;
 mod output;
 mod program;
 
-#[cfg(feature = "companion-a2a")]
 pub(crate) use program::js_space;
 pub use program::{run, task};
 
