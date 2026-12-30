@@ -74,7 +74,7 @@ impl<T> Default for Declarations<T> {
 
 /// Per-provider cache identity or per-call request identity.
 pub fn request_id(bytes: [u8; 16]) -> String {
-    crate::provider_antigravity::uuid_bytes(bytes)
+    crate::io::uuid_bytes(bytes)
 }
 
 /// Authentication and editor headers for one model call, in wire order.

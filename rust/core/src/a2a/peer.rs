@@ -1,5 +1,5 @@
-//! Protocol decisions for a unary JSON-RPC peer.
-use super::{cards, contexts::Contexts, messages, policy, rpc, tasks::TaskState, wire};
+//! Protocol decisions for a JSON-RPC peer.
+use super::{cards, contexts::Contexts, messages, policy, server::check, tasks::TaskState, wire};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt;
@@ -59,18 +59,33 @@ pub struct AgentCard {
     /// Application version.
     pub version: String,
     #[serde(flatten)]
-    fields: serde_json::Map<String, Value>,
+    pub(super) fields: serde_json::Map<String, Value>,
 }
 
 impl AgentCard {
     /// Build the default 1.0.0 card for a JSON-RPC interface.
     pub fn new(name: &str, url: &str) -> Result<Self, A2aError> {
-        policy::key(&json!(name), "A2A linked agent id", false).map_err(A2aError)?;
-        let card = cards::card(&json!({"id":name,"name":name}), &json!({"url":url})).map_err(A2aError)?;
+        Self::configured(name, name, None, json!({"url":url}))
+    }
+
+    /// Validate the public identity and project card options using the shared definition rules.
+    pub fn configured(id: &str, name: &str, description: Option<&str>, options: Value) -> Result<Self, A2aError> {
+        policy::key(&json!(id), "A2A linked agent id", false).map_err(A2aError)?;
+        let agent = json!({"id":id,"name":name,"description":description});
+        let card = cards::card(&agent, &options).map_err(A2aError)?;
         Ok(serde_json::from_value(card)?)
     }
 
-    /// Select the first compatible unary endpoint.
+    /// Enforce the card size budget and require at least one interface.
+    pub fn validate(&self, options: &LinkOptions) -> Result<(), A2aError> {
+        check(
+            "Agent Card",
+            serde_json::to_vec(self)?.len(),
+            options.max_response_bytes,
+        )?;
+        super::links::interfaces(self.supported_interfaces.len())
+    }
+    /// Select the first compatible JSON-RPC endpoint.
     pub fn endpoint(&self) -> Result<&str, A2aError> {
         self.supported_interfaces
             .iter()
@@ -92,6 +107,8 @@ pub struct SendMessage {
     pub message_id: String,
     /// User text to send.
     pub text: String,
+    /// Ordered attachments and text in place of the text field. Empty by default.
+    pub parts: Vec<super::tasks::TaskPart>,
     /// Agent attribution. Omitted by default.
     pub sender_agent_id: Option<String>,
     /// Explicit task conversation. Absent by default.
@@ -106,15 +123,38 @@ impl SendMessage {
             sender: sender.into(),
             message_id: id.into(),
             text: text.into(),
+            parts: Vec::new(),
             sender_agent_id: None,
             context_id: None,
         }
     }
 
+    /// Replace text with the team's ordered content, preserving all extension blocks.
+    pub fn blocks(&mut self, blocks: Vec<crate::model::ContentBlock>) -> Result<(), A2aError> {
+        self.parts = blocks
+            .into_iter()
+            .map(|block| {
+                let part = messages::content_part(&serde_json::to_value(block)?);
+                serde_json::from_value(part)
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(())
+    }
+    /// Convert ordered A2A parts to the same content blocks delivered by the JavaScript host.
+    pub fn content(&self) -> Value {
+        if self.parts.is_empty() {
+            json!([{"type":"text","text":self.text}])
+        } else {
+            messages::parts_to_content(&json!(self.parts))
+        }
+    }
     fn frame(&self, context: Option<String>, options: &LinkOptions) -> Value {
         let mut input = json!({"teamId":self.team_id,"sender":self.sender,"messageId":self.message_id,
             "content":[{"type":"text","text":self.text}]});
         let mut config = json!({});
+        if let Some(modes) = &options.accepted_output_modes {
+            messages::insert(&mut config, "acceptedOutputModes", json!(modes));
+        }
         if let Some(agent) = &self.sender_agent_id {
             messages::insert(&mut input, "senderAgentId", json!(agent));
         }
@@ -122,7 +162,13 @@ impl SendMessage {
             messages::insert(&mut config, "historyLength", json!(length));
         }
         let context = self.context_id.as_ref().or(context.as_ref());
-        messages::send_request(&input, &json!(context), &config)
+        let mut frame = messages::send_request(&input, &json!(context), &config);
+        if !self.parts.is_empty()
+            && let Some(message) = frame.get_mut("message")
+        {
+            messages::insert(message, "parts", json!(self.parts));
+        }
+        frame
     }
 }
 
@@ -172,6 +218,28 @@ pub struct LinkOptions {
     pub allow_private_network: bool,
     /// Request a bounded history. Omitted by default.
     pub history_length: Option<u32>,
+    /// Enable older JSON-RPC interfaces when offered by a card. Defaults to false.
+    pub legacy_compat: bool,
+    /// Interface selected during discovery. Defaults to JSON-RPC 1.0.
+    pub binding: super::binding::Binding,
+    /// Override the agent id, which otherwise comes from the card name.
+    pub agent_id: Option<String>,
+    /// Override streaming support advertised on the card. Defaults to card negotiation.
+    pub streaming: Option<bool>,
+    /// Defaults to text/plain and application/json.
+    pub accepted_output_modes: Option<Vec<String>>,
+    /// Extra request headers, omitted from discovery. Empty by default.
+    pub service_parameters: std::collections::BTreeMap<String, String>,
+    /// Follow at most five validated redirects. Defaults to false.
+    pub allow_redirects: bool,
+    /// Per-discovery and per-request time limit. Defaults to 2147483647 ms.
+    pub timeout_ms: u32,
+    /// Bound for canceling an interrupted read. Defaults to 30 seconds.
+    pub teardown_timeout_ms: u32,
+    /// Maximum updates per stream. Defaults to 10000.
+    pub max_stream_events: u32,
+    /// Maximum total size of serialized stream updates. Defaults to 8 MiB.
+    pub max_stream_bytes: u32,
     /// Maximum contexts, 1000 by default.
     pub max_contexts: u32,
     /// Inactivity deadline, 30 minutes by default.
@@ -193,6 +261,17 @@ impl LinkOptions {
             require_https: false,
             allow_private_network: true,
             history_length: None,
+            agent_id: None,
+            legacy_compat: false,
+            binding: Default::default(),
+            streaming: None,
+            accepted_output_modes: None,
+            service_parameters: Default::default(),
+            allow_redirects: false,
+            timeout_ms: super::links::DEADLINE,
+            teardown_timeout_ms: super::links::TEARDOWN,
+            max_stream_events: super::links::EVENTS,
+            max_stream_bytes: super::links::STREAM_BYTES,
             max_contexts: CONTEXTS,
             context_ttl_ms: CONTEXT_TTL,
             max_request_bytes: MESSAGE_BYTES,
@@ -213,6 +292,10 @@ impl LinkOptions {
             "allowPrivateNetwork":self.allow_private_network});
         cards::endpoint(&url, &policy, label).map_err(A2aError)?;
         for (name, count) in [
+            ("timeoutMs", self.timeout_ms),
+            ("teardownTimeoutMs", self.teardown_timeout_ms),
+            ("maxStreamEvents", self.max_stream_events),
+            ("maxStreamBytes", self.max_stream_bytes),
             ("historyLength", self.history_length.unwrap_or(1)),
             ("maxContexts", self.max_contexts),
             ("contextTtlMs", self.context_ttl_ms),
@@ -229,21 +312,14 @@ impl LinkOptions {
 
     /// Enforce the transport limit before appending a chunk.
     pub fn check_size(&self, size: usize) -> Result<(), A2aError> {
-        check("transport response", size, self.max_transport_bytes)
+        check("HTTP response", size, self.max_transport_bytes)
     }
-}
-
-fn check(label: &str, size: usize, limit: u32) -> Result<(), A2aError> {
-    if size > usize::try_from(limit).unwrap_or(usize::MAX) {
-        return Err(A2aError(format!("A2A {label} exceeds the {limit}-byte limit")));
-    }
-    Ok(())
 }
 
 /// A pending unary call and its encoded envelope.
 pub struct Outbound {
     key: String,
-    id: u64,
+    pub(super) id: u64,
     /// Complete JSON-RPC payload.
     pub body: Vec<u8>,
 }
@@ -271,7 +347,7 @@ impl LinkState {
             .checked_add(1)
             .ok_or_else(|| A2aError("Exhausted A2A request ids".into()))?;
         let id = self.next;
-        let packet = rpc::request("SendMessage", &wire::request(&frame), &json!(id));
+        let packet = options.binding.encode(&frame, id, options.streaming == Some(true));
         Ok(Outbound {
             key,
             id,
@@ -287,8 +363,26 @@ impl LinkState {
         (options, time): (&LinkOptions, f64),
     ) -> Result<AgentReply, A2aError> {
         let value: Value = serde_json::from_slice(body)?;
-        let result = rpc::response(&value, &json!(call.id), "SendMessage", None);
-        let projection = wire::result(result)?;
+        let result = options.binding.receive(value, call.id, None);
+        self.adopt(call, wire::result(result)?, (options, time))
+    }
+
+    /// Finalize streaming after EOF and adopt the context only on success.
+    pub fn finish_stream(
+        &mut self,
+        call: Outbound,
+        updates: super::updates::Updates,
+        (options, time): (&LinkOptions, f64),
+    ) -> Result<AgentReply, A2aError> {
+        self.adopt(call, updates.projection()?, (options, time))
+    }
+
+    fn adopt(
+        &mut self,
+        call: Outbound,
+        projection: Value,
+        (options, time): (&LinkOptions, f64),
+    ) -> Result<AgentReply, A2aError> {
         check(
             "response",
             serde_json::to_vec(&projection)?.len(),

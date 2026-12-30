@@ -1,0 +1,832 @@
+{
+  "deadline": "The operation was aborted due to timeout",
+  "declared": {
+    "events": [],
+    "error": "A2A HTTP response exceeds the 10-byte limit"
+  },
+  "received": {
+    "events": [],
+    "error": "A2A HTTP response exceeds the 10-byte limit"
+  },
+  "rest": {
+    "calls": [
+      {
+        "url": "https://peer.example/agent/message:send",
+        "method": "POST",
+        "headers": {
+          "a2a-version": "1.0",
+          "accept": "application/a2a+json, application/json",
+          "content-type": "application/json"
+        },
+        "body": {
+          "message": {
+            "messageId": "m",
+            "role": "ROLE_USER",
+            "parts": [
+              {
+                "text": "x",
+                "mediaType": "text/plain"
+              }
+            ],
+            "metadata": {
+              "teamId": "t",
+              "sender": "a",
+              "senderAgentId": "a"
+            }
+          },
+          "configuration": {
+            "acceptedOutputModes": [
+              "text/plain",
+              "application/json"
+            ]
+          },
+          "metadata": {
+            "teamId": "t",
+            "sender": "a"
+          }
+        }
+      }
+    ],
+    "result": {
+      "kind": "message",
+      "succeeded": true,
+      "text": "response",
+      "contextId": "thread"
+    }
+  },
+  "restStream": {
+    "calls": [
+      {
+        "url": "https://peer.example/agent/message:stream",
+        "method": "POST",
+        "headers": {
+          "a2a-version": "1.0",
+          "accept": "text/event-stream",
+          "content-type": "application/json"
+        },
+        "body": {
+          "message": {
+            "messageId": "m",
+            "role": "ROLE_USER",
+            "parts": [
+              {
+                "text": "x",
+                "mediaType": "text/plain"
+              }
+            ],
+            "metadata": {
+              "teamId": "t",
+              "sender": "a",
+              "senderAgentId": "a"
+            }
+          },
+          "configuration": {
+            "acceptedOutputModes": [
+              "text/plain",
+              "application/json"
+            ]
+          },
+          "metadata": {
+            "teamId": "t",
+            "sender": "a"
+          }
+        }
+      }
+    ],
+    "result": {
+      "kind": "message",
+      "succeeded": true,
+      "text": "response",
+      "contextId": "thread"
+    }
+  },
+  "old": {
+    "calls": [
+      {
+        "url": "https://peer.example/agent",
+        "method": "POST",
+        "headers": {
+          "a2a-version": "0.3",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": 1,
+          "jsonrpc": "2.0",
+          "method": "message/send",
+          "params": {
+            "message": {
+              "kind": "message",
+              "messageId": "m",
+              "role": "user",
+              "parts": [
+                {
+                  "kind": "text",
+                  "text": "x"
+                }
+              ],
+              "metadata": {
+                "teamId": "t",
+                "sender": "a",
+                "senderAgentId": "a"
+              }
+            },
+            "configuration": {
+              "blocking": true,
+              "acceptedOutputModes": [
+                "text/plain",
+                "application/json"
+              ]
+            },
+            "metadata": {
+              "teamId": "t",
+              "sender": "a"
+            }
+          }
+        }
+      }
+    ],
+    "result": {
+      "kind": "message",
+      "succeeded": true,
+      "text": "response",
+      "contextId": "thread"
+    }
+  },
+  "followed": {
+    "headers": [
+      [
+        "Bearer invented",
+        "demo"
+      ],
+      [
+        null,
+        null
+      ]
+    ],
+    "requests": [
+      "https://peer.example/rpc",
+      "https://other.example/agent"
+    ],
+    "result": {
+      "kind": "task",
+      "succeeded": true,
+      "text": "Hi Châu",
+      "contextId": "thread",
+      "taskId": "work",
+      "state": "TASK_STATE_COMPLETED"
+    }
+  },
+  "blocked": {
+    "headers": [
+      [
+        "Bearer invented",
+        "demo"
+      ]
+    ],
+    "requests": [
+      "https://peer.example/rpc"
+    ],
+    "error": "A2A HTTP transport rejected a redirect"
+  },
+  "card": {
+    "name": "peer",
+    "description": "peer powered by ai-agent-sdk",
+    "supportedInterfaces": [
+      {
+        "url": "https://peer.example/rpc",
+        "protocolBinding": "JSONRPC",
+        "tenant": "",
+        "protocolVersion": "1.0"
+      }
+    ],
+    "version": "1.0.0",
+    "capabilities": {
+      "streaming": true,
+      "pushNotifications": false,
+      "extensions": [],
+      "extendedAgentCard": false
+    },
+    "securitySchemes": {},
+    "securityRequirements": [],
+    "defaultInputModes": [
+      "text/plain",
+      "image/*",
+      "application/json"
+    ],
+    "defaultOutputModes": [
+      "text/plain"
+    ],
+    "skills": [
+      {
+        "id": "peer",
+        "name": "peer",
+        "description": "peer powered by ai-agent-sdk",
+        "tags": [
+          "peer"
+        ],
+        "examples": [],
+        "inputModes": [
+          "text/plain",
+          "image/*",
+          "application/json"
+        ],
+        "outputModes": [
+          "text/plain"
+        ],
+        "securityRequirements": []
+      }
+    ],
+    "signatures": []
+  },
+  "frames": [
+    {
+      "task": {
+        "id": "work",
+        "contextId": "thread",
+        "status": {
+          "state": "TASK_STATE_SUBMITTED"
+        }
+      }
+    },
+    {
+      "statusUpdate": {
+        "taskId": "work",
+        "contextId": "thread",
+        "status": {
+          "state": "TASK_STATE_WORKING"
+        }
+      }
+    },
+    {
+      "artifactUpdate": {
+        "taskId": "work",
+        "contextId": "thread",
+        "artifact": {
+          "artifactId": "a",
+          "parts": [
+            {
+              "text": "Hi ",
+              "mediaType": "text/plain"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "artifactUpdate": {
+        "taskId": "work",
+        "contextId": "thread",
+        "artifact": {
+          "artifactId": "a",
+          "parts": [
+            {
+              "text": "Châu",
+              "mediaType": "text/plain"
+            }
+          ]
+        },
+        "append": true,
+        "lastChunk": true
+      }
+    },
+    {
+      "statusUpdate": {
+        "taskId": "work",
+        "contextId": "thread",
+        "status": {
+          "state": "TASK_STATE_COMPLETED"
+        }
+      }
+    }
+  ],
+  "ok": {
+    "roster": [
+      [
+        "helper",
+        "Responds",
+        "remote",
+        "a2a/1.0"
+      ],
+      "removed"
+    ],
+    "reports": [
+      {
+        "status": "unlinked",
+        "alreadyUnlinked": false
+      },
+      {
+        "status": "unlinked",
+        "alreadyUnlinked": true
+      }
+    ],
+    "calls": [
+      {
+        "url": "https://peer.example/rpc",
+        "method": "POST",
+        "headers": {
+          "a2a-version": "1.0",
+          "accept": "text/event-stream",
+          "authorization": "Bearer invented",
+          "content-type": "application/json",
+          "x-team": "demo"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "SendStreamingMessage",
+          "params": {
+            "message": {
+              "messageId": "m1",
+              "role": "ROLE_USER",
+              "parts": [
+                {
+                  "text": "m1",
+                  "mediaType": "text/plain"
+                },
+                {
+                  "url": "https://peer.example/x",
+                  "mediaType": "image/*"
+                }
+              ],
+              "metadata": {
+                "teamId": "team",
+                "sender": "lead",
+                "senderAgentId": "lead"
+              }
+            },
+            "configuration": {
+              "acceptedOutputModes": [
+                "text/plain"
+              ],
+              "historyLength": 1
+            },
+            "metadata": {
+              "teamId": "team",
+              "sender": "lead"
+            }
+          },
+          "id": "number"
+        }
+      },
+      {
+        "url": "https://peer.example/rpc",
+        "method": "POST",
+        "headers": {
+          "a2a-version": "1.0",
+          "accept": "text/event-stream",
+          "authorization": "Bearer invented",
+          "content-type": "application/json",
+          "x-team": "demo"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "SendStreamingMessage",
+          "params": {
+            "message": {
+              "messageId": "m2",
+              "contextId": "thread",
+              "role": "ROLE_USER",
+              "parts": [
+                {
+                  "text": "m2",
+                  "mediaType": "text/plain"
+                },
+                {
+                  "url": "https://peer.example/x",
+                  "mediaType": "image/*"
+                }
+              ],
+              "metadata": {
+                "teamId": "team",
+                "sender": "lead",
+                "senderAgentId": "lead"
+              }
+            },
+            "configuration": {
+              "acceptedOutputModes": [
+                "text/plain"
+              ],
+              "historyLength": 1
+            },
+            "metadata": {
+              "teamId": "team",
+              "sender": "lead"
+            }
+          },
+          "id": "number"
+        }
+      }
+    ],
+    "events": [
+      {
+        "payload": {
+          "$case": "task",
+          "value": {
+            "id": "work",
+            "contextId": "thread",
+            "status": {
+              "state": 1
+            },
+            "artifacts": [],
+            "history": []
+          }
+        }
+      },
+      {
+        "payload": {
+          "$case": "statusUpdate",
+          "value": {
+            "taskId": "work",
+            "contextId": "thread",
+            "status": {
+              "state": 2
+            }
+          }
+        }
+      },
+      {
+        "payload": {
+          "$case": "artifactUpdate",
+          "value": {
+            "taskId": "work",
+            "contextId": "thread",
+            "artifact": {
+              "artifactId": "a",
+              "name": "",
+              "description": "",
+              "parts": [
+                {
+                  "content": {
+                    "$case": "text",
+                    "value": "Hi "
+                  },
+                  "filename": "",
+                  "mediaType": "text/plain"
+                }
+              ],
+              "extensions": []
+            },
+            "append": false,
+            "lastChunk": false
+          }
+        }
+      },
+      {
+        "payload": {
+          "$case": "artifactUpdate",
+          "value": {
+            "taskId": "work",
+            "contextId": "thread",
+            "artifact": {
+              "artifactId": "a",
+              "name": "",
+              "description": "",
+              "parts": [
+                {
+                  "content": {
+                    "$case": "text",
+                    "value": "Châu"
+                  },
+                  "filename": "",
+                  "mediaType": "text/plain"
+                }
+              ],
+              "extensions": []
+            },
+            "append": true,
+            "lastChunk": true
+          }
+        }
+      },
+      {
+        "payload": {
+          "$case": "statusUpdate",
+          "value": {
+            "taskId": "work",
+            "contextId": "thread",
+            "status": {
+              "state": 3
+            }
+          }
+        }
+      },
+      {
+        "payload": {
+          "$case": "task",
+          "value": {
+            "id": "work",
+            "contextId": "thread",
+            "status": {
+              "state": 1
+            },
+            "artifacts": [],
+            "history": []
+          }
+        }
+      },
+      {
+        "payload": {
+          "$case": "statusUpdate",
+          "value": {
+            "taskId": "work",
+            "contextId": "thread",
+            "status": {
+              "state": 2
+            }
+          }
+        }
+      },
+      {
+        "payload": {
+          "$case": "artifactUpdate",
+          "value": {
+            "taskId": "work",
+            "contextId": "thread",
+            "artifact": {
+              "artifactId": "a",
+              "name": "",
+              "description": "",
+              "parts": [
+                {
+                  "content": {
+                    "$case": "text",
+                    "value": "Hi "
+                  },
+                  "filename": "",
+                  "mediaType": "text/plain"
+                }
+              ],
+              "extensions": []
+            },
+            "append": false,
+            "lastChunk": false
+          }
+        }
+      },
+      {
+        "payload": {
+          "$case": "artifactUpdate",
+          "value": {
+            "taskId": "work",
+            "contextId": "thread",
+            "artifact": {
+              "artifactId": "a",
+              "name": "",
+              "description": "",
+              "parts": [
+                {
+                  "content": {
+                    "$case": "text",
+                    "value": "Châu"
+                  },
+                  "filename": "",
+                  "mediaType": "text/plain"
+                }
+              ],
+              "extensions": []
+            },
+            "append": true,
+            "lastChunk": true
+          }
+        }
+      },
+      {
+        "payload": {
+          "$case": "statusUpdate",
+          "value": {
+            "taskId": "work",
+            "contextId": "thread",
+            "status": {
+              "state": 3
+            }
+          }
+        }
+      }
+    ],
+    "results": [
+      {
+        "kind": "task",
+        "succeeded": true,
+        "text": "Hi Châu",
+        "contextId": "thread",
+        "taskId": "work",
+        "state": "TASK_STATE_COMPLETED"
+      },
+      {
+        "kind": "task",
+        "succeeded": true,
+        "text": "Hi Châu",
+        "contextId": "thread",
+        "taskId": "work",
+        "state": "TASK_STATE_COMPLETED"
+      }
+    ]
+  },
+  "events": {
+    "roster": [
+      [
+        "helper",
+        "Responds",
+        "remote",
+        "a2a/1.0"
+      ],
+      "removed"
+    ],
+    "reports": [
+      {
+        "status": "failed",
+        "alreadyUnlinked": false,
+        "error": {
+          "code": "A2A_UNLINK_FAILED",
+          "stage": "a2a-unlink",
+          "message": "A2A link removal failed",
+          "usageCoverage": {
+            "logicalCalls": 0,
+            "attempts": 0,
+            "complete": 0,
+            "partial": 0,
+            "estimated": 0,
+            "missing": 0,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 0
+          },
+          "possiblyBilledAttemptsWithoutUsage": 0
+        }
+      },
+      {
+        "status": "failed",
+        "alreadyUnlinked": true,
+        "error": {
+          "code": "A2A_UNLINK_FAILED",
+          "stage": "a2a-unlink",
+          "message": "A2A link removal failed",
+          "usageCoverage": {
+            "logicalCalls": 0,
+            "attempts": 0,
+            "complete": 0,
+            "partial": 0,
+            "estimated": 0,
+            "missing": 0,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 0
+          },
+          "possiblyBilledAttemptsWithoutUsage": 0
+        }
+      }
+    ],
+    "calls": [
+      {
+        "url": "https://peer.example/rpc",
+        "method": "POST",
+        "headers": {
+          "a2a-version": "1.0",
+          "accept": "text/event-stream",
+          "authorization": "Bearer invented",
+          "content-type": "application/json",
+          "x-team": "demo"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "SendStreamingMessage",
+          "params": {
+            "message": {
+              "messageId": "m1",
+              "role": "ROLE_USER",
+              "parts": [
+                {
+                  "text": "m1",
+                  "mediaType": "text/plain"
+                },
+                {
+                  "url": "https://peer.example/x",
+                  "mediaType": "image/*"
+                }
+              ],
+              "metadata": {
+                "teamId": "team",
+                "sender": "lead",
+                "senderAgentId": "lead"
+              }
+            },
+            "configuration": {
+              "acceptedOutputModes": [
+                "text/plain"
+              ],
+              "historyLength": 1
+            },
+            "metadata": {
+              "teamId": "team",
+              "sender": "lead"
+            }
+          },
+          "id": "number"
+        }
+      }
+    ],
+    "events": [
+      {
+        "payload": {
+          "$case": "task",
+          "value": {
+            "id": "work",
+            "contextId": "thread",
+            "status": {
+              "state": 1
+            },
+            "artifacts": [],
+            "history": []
+          }
+        }
+      },
+      {
+        "payload": {
+          "$case": "statusUpdate",
+          "value": {
+            "taskId": "work",
+            "contextId": "thread",
+            "status": {
+              "state": 2
+            }
+          }
+        }
+      }
+    ],
+    "results": [
+      "A2A stream exceeds the 2-event limit"
+    ]
+  },
+  "bytes": {
+    "roster": [
+      [
+        "helper",
+        "Responds",
+        "remote",
+        "a2a/1.0"
+      ],
+      "removed"
+    ],
+    "reports": [
+      {
+        "status": "unlinked",
+        "alreadyUnlinked": false
+      },
+      {
+        "status": "unlinked",
+        "alreadyUnlinked": true
+      }
+    ],
+    "calls": [
+      {
+        "url": "https://peer.example/rpc",
+        "method": "POST",
+        "headers": {
+          "a2a-version": "1.0",
+          "accept": "text/event-stream",
+          "authorization": "Bearer invented",
+          "content-type": "application/json",
+          "x-team": "demo"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "SendStreamingMessage",
+          "params": {
+            "message": {
+              "messageId": "m1",
+              "role": "ROLE_USER",
+              "parts": [
+                {
+                  "text": "m1",
+                  "mediaType": "text/plain"
+                },
+                {
+                  "url": "https://peer.example/x",
+                  "mediaType": "image/*"
+                }
+              ],
+              "metadata": {
+                "teamId": "team",
+                "sender": "lead",
+                "senderAgentId": "lead"
+              }
+            },
+            "configuration": {
+              "acceptedOutputModes": [
+                "text/plain"
+              ],
+              "historyLength": 1
+            },
+            "metadata": {
+              "teamId": "team",
+              "sender": "lead"
+            }
+          },
+          "id": "number"
+        }
+      }
+    ],
+    "events": [],
+    "results": [
+      "A2A stream exceeds the 1-byte limit"
+    ]
+  }
+}

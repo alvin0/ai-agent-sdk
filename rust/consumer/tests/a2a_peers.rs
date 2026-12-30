@@ -117,6 +117,7 @@ async fn compare() -> Test {
     let mut options = LinkOptions::new(&base);
     options.allowed_origins = Some(vec![base]);
     options.history_length = Some(3);
+    options.streaming = Some(false);
     let run = async {
         let mut link = AgentLink::connect(options).await?;
         assert_eq!(link.agent_id(), reference.agent_id);

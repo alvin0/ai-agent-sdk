@@ -3,6 +3,8 @@
 mod decoder;
 mod idle;
 mod parser;
+#[cfg(feature = "companion-a2a")]
+pub(crate) use parser::utf8::Decoder;
 mod response;
 mod standalone;
 mod terminal;

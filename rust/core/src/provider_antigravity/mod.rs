@@ -122,15 +122,7 @@ fn host_error(error: HostError) -> Value {
 pub(crate) fn uuid(host: &impl Host) -> Result<String, HostError> {
     let mut bytes = [0; 16];
     host.random_bytes(&mut bytes)?;
-    Ok(uuid_bytes(bytes))
-}
-
-pub(crate) fn uuid_bytes(bytes: [u8; 16]) -> String {
-    let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = bytes;
-    let g = (g & 0x0f) | 0x40;
-    let i = (i & 0x3f) | 0x80;
-    let tail = format!("{k:02x}{l:02x}{m:02x}{n:02x}{o:02x}{p:02x}");
-    format!("{a:02x}{b:02x}{c:02x}{d:02x}-{e:02x}{f:02x}-{g:02x}{h:02x}-{i:02x}{j:02x}-{tail}")
+    Ok(crate::io::uuid_bytes(bytes))
 }
 
 /// Validate the application-facing API root using the discovery policy.

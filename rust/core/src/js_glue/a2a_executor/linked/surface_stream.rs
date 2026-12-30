@@ -15,12 +15,9 @@ pub(super) fn run<J: Js>(js: J, inputs: J::Value, drain: &J::Value, stream: Stre
         let size = js
             .utf8_bytes(&encoded)
             .ok_or_else(|| js.error("TypeError", "A2A value is not JSON serializable"))?;
-        let admission = reducer.borrow_mut().event(size);
-        if admission == 1 {
-            return Err(limited(js, &limits, "maxStreamEvents", "-event limit")?);
-        }
-        if admission == 2 {
-            return Err(limited(js, &limits, "maxStreamBytes", "-byte limit")?);
+        if let Some(limit) = reducer.borrow_mut().admit(size) {
+            let count = number_text(js, &js.get(&limits, limit.field())?)?;
+            return Err(js.error("Error", &limit.describe(&count)));
         }
         let snapshot = js.invoke(&deliver, &js.undefined(), &[value])?;
         let snapshot = js
@@ -45,9 +42,4 @@ pub(super) fn run<J: Js>(js: J, inputs: J::Value, drain: &J::Value, stream: Stre
         Ok(js.string(&finished))
     })?;
     js.invoke(drain, &js.undefined(), &[inputs, accept, finish])
-}
-
-fn limited<J: Js>(js: J, limits: &J::Value, key: &str, suffix: &str) -> JsResult<J, J::Error> {
-    let limit = number_text(js, &js.get(limits, key)?)?;
-    Ok(js.error("Error", &format!("A2A stream exceeds the {limit}{suffix}")))
 }

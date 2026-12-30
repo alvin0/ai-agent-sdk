@@ -279,3 +279,50 @@ impl OperationEvidence {
             .map(|o| (o.status, o.duration_ms, o.error_code.as_deref()))
     }
 }
+
+pub(crate) enum IntegrationLog {
+    Logical,
+    Attempt,
+    End(IntegrationStatus),
+}
+
+impl IntegrationLog {
+    pub(crate) fn terminal(status: Option<&str>) -> Self {
+        Self::End(match status {
+            Some("error") => IntegrationStatus::Error,
+            Some("success") => IntegrationStatus::Success,
+            _ => IntegrationStatus::Aborted,
+        })
+    }
+
+    pub(crate) const fn description(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::Logical => ("info", "SDK integration operation started"),
+            Self::Attempt => ("info", "SDK integration attempt started"),
+            Self::End(IntegrationStatus::Success) => ("info", "SDK integration operation completed"),
+            Self::End(IntegrationStatus::Error) => ("error", "SDK integration operation failed"),
+            Self::End(_) => ("info", "SDK integration operation aborted"),
+        }
+    }
+}
+
+impl OperationEvidence {
+    /// Severity and text used by the SDK integration logger for this record.
+    pub fn log_entry(&self) -> (crate::observability::pipeline::sdk::LogLevel, &'static str) {
+        use crate::observability::pipeline::sdk::LogLevel;
+        let event = match self.outcome() {
+            Some((status, _, _)) => IntegrationLog::End(status),
+            None if self.attempt().is_some() => IntegrationLog::Attempt,
+            None => IntegrationLog::Logical,
+        };
+        let (level, text) = event.description();
+        (
+            if level == "error" {
+                LogLevel::Error
+            } else {
+                LogLevel::Info
+            },
+            text,
+        )
+    }
+}

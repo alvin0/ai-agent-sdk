@@ -130,3 +130,12 @@ impl fmt::Display for HostError {
 }
 
 impl Error for HostError {}
+
+/// Format sixteen random bytes supplied by the host as a version 4 UUID.
+pub fn uuid_bytes(bytes: [u8; 16]) -> String {
+    let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = bytes;
+    let g = (g & 0x0f) | 0x40;
+    let i = (i & 0x3f) | 0x80;
+    let tail = format!("{k:02x}{l:02x}{m:02x}{n:02x}{o:02x}{p:02x}");
+    format!("{a:02x}{b:02x}{c:02x}{d:02x}-{e:02x}{f:02x}-{g:02x}{h:02x}-{i:02x}{j:02x}-{tail}")
+}

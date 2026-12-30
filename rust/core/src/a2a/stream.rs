@@ -70,6 +70,9 @@ impl Stream {
         }
     }
 
+    pub(crate) fn admit(&mut self, size: f64) -> Option<super::Breach> {
+        self.policy.admit(size)
+    }
     pub fn event(&mut self, size: f64) -> u32 {
         self.policy.event(size)
     }

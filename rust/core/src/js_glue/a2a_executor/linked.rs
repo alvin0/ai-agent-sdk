@@ -98,24 +98,23 @@ fn initialize<J: Js>(js: J, instance: &J::Value, args: &J::Value, hooks: J::Valu
         invoke(js, &hooks, "detachedFrozen", from_ref(&card))?
     };
     js.set(instance, "agentCard", &owned_card)?;
-    let mut id = js.get(&options, "agentId")?;
-    if js.nullish(&id) {
-        id = js.opt_get(&card, "name")?;
-    }
-    if js.nullish(&id) {
-        id = js.get(&options, "baseUrl")?;
-    }
+    let supplied = |id| (!js.nullish(&id)).then_some(id);
+    let id = crate::a2a::links::linked_id(
+        supplied(js.get(&options, "agentId")?),
+        || js.opt_get(&card, "name").map(supplied),
+        || js.get(&options, "baseUrl"),
+    )?;
     let id = invoke(js, &hooks, "nonEmpty", &[id, js.string("A2A linked agent id")])?;
     js.set(instance, "agentId", &id)?;
     let limits = js.object()?;
     for (key, fallback) in [
-        ("timeoutMs", 2_147_483_647.0),
-        ("teardownTimeoutMs", 30_000.0),
+        ("timeoutMs", f64::from(crate::a2a::links::DEADLINE)),
+        ("teardownTimeoutMs", f64::from(crate::a2a::links::TEARDOWN)),
         ("maxRequestBytes", f64::from(crate::a2a::peer::MESSAGE_BYTES)),
         ("maxResponseBytes", f64::from(crate::a2a::peer::MESSAGE_BYTES)),
         ("maxTransportBytes", f64::from(crate::a2a::peer::WIRE_BYTES)),
-        ("maxStreamEvents", 10_000.0),
-        ("maxStreamBytes", 8_388_608.0),
+        ("maxStreamEvents", f64::from(crate::a2a::links::EVENTS)),
+        ("maxStreamBytes", f64::from(crate::a2a::links::STREAM_BYTES)),
         ("maxContexts", f64::from(crate::a2a::peer::CONTEXTS)),
         ("contextTtlMs", f64::from(crate::a2a::peer::CONTEXT_TTL)),
     ] {

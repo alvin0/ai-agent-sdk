@@ -24,7 +24,7 @@ pub(super) fn dispatch<J: Js>(js: J, action: &str, inputs: &J::Value, hooks: &J:
             let (status, error) = (input("0")?, input("2")?);
             let failed = js.text(&status).as_deref() == Some("failed");
             let error = if js.is_undefined(&error) && failed {
-                let parts = ["A2A_UNLINK_FAILED", "a2a-unlink", "A2A link removal failed"].map(|part| js.string(part));
+                let parts = crate::a2a::links::UNLINK_FAILURE.map(|part| js.string(part));
                 cleanup_failure(js, hooks, parts)?
             } else {
                 error
@@ -59,14 +59,12 @@ fn limit_error<J: Js>(js: J, (prefix, suffix): (&str, &str), limit: &J::Value) -
 fn validate_card<J: Js>(js: J, card: &J::Value, options: &J::Value) -> JsResult<J> {
     let max = option_or(js, options, "maxResponseBytes", DEFAULT_RESPONSE_BYTES)?;
     let size = js.numeric(&byte_length(js, card.clone(), true)?).unwrap_or_default();
-    if size > js.numeric(&max).unwrap_or_default() {
+    if crate::a2a::server::oversized(size, js.numeric(&max).unwrap_or_default()) {
         let message = format!("A2A Agent Card exceeds the {}-byte limit", number_text(js, &max)?);
         return Err(js.error("RangeError", &message));
     }
     let interfaces = js.elements(&js.get(card, "supportedInterfaces")?)?;
-    if interfaces.is_empty() {
-        return Err(js.error("TypeError", "A2A Agent Card must advertise at least one interface"));
-    }
+    crate::a2a::links::interfaces(interfaces.len()).map_err(|error| js.error("TypeError", &error.0))?;
     for item in interfaces {
         validate_endpoint(js, js.get(&item, "url")?, options)?;
     }
@@ -192,7 +190,7 @@ async fn guarded_fetch<J: Js>(js: J, scope: &Scope<J>, state: &J::Value, values:
         .numeric(&js.invoke(&js.global_value("Number")?, &js.undefined(), &[length])?)
         .unwrap_or(f64::NAN);
     let max = js.get(state, "maxBytes")?;
-    if declared.is_finite() && declared > js.numeric(&max).unwrap_or_default() {
+    if declared.is_finite() && crate::a2a::server::oversized(declared, js.numeric(&max).unwrap_or_default()) {
         return Err(limit_error(
             js,
             ("A2A HTTP response exceeds the ", "-byte limit"),

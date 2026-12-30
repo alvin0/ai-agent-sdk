@@ -26,13 +26,13 @@ fn error_code(input: &str) -> String {
 pub(super) fn record(input: &Value) -> Value {
     let kind = field(input, "kind");
     let status = field(input, "status");
-    let message = match (kind.as_str(), status.as_str()) {
-        (Some("logical-start"), _) => "SDK integration operation started",
-        (Some("attempt-start"), _) => "SDK integration attempt started",
-        (_, Some("success")) => "SDK integration operation completed",
-        (_, Some("error")) => "SDK integration operation failed",
-        _ => "SDK integration operation aborted",
+    use crate::composition::IntegrationLog;
+    let event = match kind.as_str() {
+        Some("logical-start") => IntegrationLog::Logical,
+        Some("attempt-start") => IntegrationLog::Attempt,
+        _ => IntegrationLog::terminal(status.as_str()),
     };
+    let (_, message) = event.description();
     if field(input, "ended") == true {
         return Value::Null;
     }

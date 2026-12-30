@@ -1,13 +1,13 @@
 use std::{borrow::Cow, str};
 
 #[derive(Clone, Default, serde::Deserialize, serde::Serialize)]
-pub(super) struct Decoder {
+pub(crate) struct Decoder {
     tail: Vec<u8>,
     started: bool,
 }
 
 impl Decoder {
-    pub(super) fn decode<'a>(&mut self, bytes: &'a [u8]) -> Cow<'a, str> {
+    pub(crate) fn decode<'a>(&mut self, bytes: &'a [u8]) -> Cow<'a, str> {
         let decoded = if self.tail.is_empty() {
             decode(bytes, &mut self.tail)
         } else {
@@ -25,7 +25,7 @@ impl Decoder {
         }
     }
 
-    pub(super) fn has_tail(&self) -> bool {
+    pub(crate) fn has_tail(&self) -> bool {
         !self.tail.is_empty()
     }
 }

@@ -1,4 +1,5 @@
 use super::platform::{elapsed, emit};
+use crate::composition::IntegrationLog;
 use crate::{
     io::bridge::policy::{Effect, Fault},
     js_json_utf16::units,
@@ -52,7 +53,7 @@ fn start(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     emit(
         host,
         &base,
-        ("info", "SDK integration operation started"),
+        IntegrationLog::Logical.description(),
         json!({ "kind": "logical-start" }),
     )?;
     Ok(json!({ "base": base, "started": started }))
@@ -87,7 +88,7 @@ fn attempt(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let mut details = extras.clone();
     put(&mut details, "kind", json!("attempt-start"));
     let mut base = field(input, "base").clone();
-    emit(host, &base, ("info", "SDK integration attempt started"), details)?;
+    emit(host, &base, IntegrationLog::Attempt.description(), details)?;
     if let (Some(base), Value::Object(extras)) = (base.as_object_mut(), extras) {
         base.extend(extras);
     }
@@ -102,11 +103,7 @@ fn finish(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let state = field(input, "state");
     let base = field(state, "base");
     let status = field(input, "status");
-    let (level, message) = match status.as_str() {
-        Some("success") => ("info", "SDK integration operation completed"),
-        Some("error") => ("error", "SDK integration operation failed"),
-        _ => ("info", "SDK integration operation aborted"),
-    };
+    let (level, message) = IntegrationLog::terminal(status.as_str()).description();
     let kind = if base.get("attemptId").is_some() {
         "attempt-terminal"
     } else {

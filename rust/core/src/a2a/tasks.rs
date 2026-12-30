@@ -104,6 +104,17 @@ pub struct TaskPart {
     pub filename: String,
 }
 
+impl TaskPart {
+    /// Build a part without a filename.
+    pub fn new(content: PartContent, media_type: impl Into<String>) -> Self {
+        Self {
+            content,
+            media_type: media_type.into(),
+            filename: String::new(),
+        }
+    }
+}
+
 /// One server-side task snapshot, suitable for persistence.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

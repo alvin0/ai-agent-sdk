@@ -27,6 +27,7 @@ pub mod login;
 pub use failover::{Candidate, Failover, FailoverEvent, FailoverPolicy};
 pub mod facade_constants;
 mod integration;
+pub(crate) use integration::record::IntegrationLog;
 pub use integration::record::{IntegrationOperation, IntegrationStatus, InvalidIntegrationEvidence, OperationEvidence};
 mod lifecycle;
 pub use lifecycle::{lease_transition, runtime_transition};

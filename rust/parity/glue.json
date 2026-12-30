@@ -520,7 +520,8 @@
       "core/agent/managed_settlements/worker.rs", "core/agent/managed_settlements.rs", "core/agent/managed_worker/follow.rs",
       "core/agent/managed_worker.rs"
     ]},
-  {"audited": true, "kind": "business", "core": "a2a/peer", "decision": "The shared link owns byte and context defaults. JavaScript validation and stream limits remain in this adapter.",
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "a2a/links",
+    "decision": "Adapt client, option getters and JS promise lifetimes. The core supplies stream, time and context defaults.",
     "modules": [
       "core/a2a_executor/linked.rs"
     ]},
@@ -528,8 +529,13 @@
     "modules": [
       "core/a2a_executor/dispose.rs", "core/a2a_executor/linked/c1s_scope.rs", "core/a2a_executor/linked/discovery.rs",
       "core/a2a_executor/linked/redirect.rs", "core/a2a_executor/linked/rpc_transport/stream.rs", "core/a2a_executor/linked/rpc_transport.rs",
-      "core/a2a_executor/linked/send.rs", "core/a2a_executor/linked/surface.rs", "core/a2a_executor/linked/surface_client.rs",
-      "core/a2a_executor/linked/surface_server.rs", "core/a2a_executor/linked/surface_stream.rs", "core/a2a_executor/linked/unary.rs"
+      "core/a2a_executor/linked/send.rs", "core/a2a_executor/linked/surface.rs",
+      "core/a2a_executor/linked/surface_server.rs", "core/a2a_executor/linked/unary.rs"
+    ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "a2a/updates",
+    "decision": "Drive JS stream delivery, validation hooks and the SDK client factory. Rust admits response sizes and events and projects the final reply.",
+    "modules": [
+      "core/a2a_executor/linked/surface_client.rs", "core/a2a_executor/linked/surface_stream.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "agent_definition", "decision": "Run callbacks and manage handles for this core responsibility. Match lifecycle hooks and interpret hook results and failure policy.",
     "modules": [

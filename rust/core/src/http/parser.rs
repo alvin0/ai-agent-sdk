@@ -1,4 +1,4 @@
-mod utf8;
+pub(super) mod utf8;
 
 use super::{SseError, SseEvent, SseLimits};
 use std::{collections::VecDeque, fmt};

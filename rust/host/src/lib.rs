@@ -1,18 +1,4 @@
-//! Native Tokio host for the portable agent SDK.
-//!
-//! ```
-//! use ai_agent_sdk::{Agent, Chunk, Error, Finish, ModelRequest, model_stream};
-//!
-//! # async fn example() -> Result<(), Error> {
-//! let helper = Agent::builder("helper").model("mock", "m-1").build()?;
-//! let mut session = helper.session().model_provider("mock", |_: ModelRequest| {
-//!     model_stream([Chunk::text_end(0, "Hello"), Chunk::Finish(Finish::Stop)])
-//! }).open()?;
-//! let answer = session.run("Hi").await?;
-//! assert_eq!(answer.text, "Hello");
-//! # Ok(())
-//! # }
-//! ```
+#![doc = include_str!("../README.md")]
 
 #[doc(hidden)]
 pub use ai_agent_sdk_core as core;

@@ -94,9 +94,14 @@ impl ServerOptions {
     }
 }
 
-fn check(label: &str, bytes: usize, max: u32) -> Result<(), A2aError> {
-    if u32::try_from(bytes).is_ok_and(|n| n <= max) {
+pub(super) fn check(label: &str, bytes: usize, max: u32) -> Result<(), A2aError> {
+    if u32::try_from(bytes).is_ok_and(|n| !oversized(f64::from(n), f64::from(max))) {
         return Ok(());
     }
     Err(A2aError(format!("A2A {label} exceeds the {max}-byte limit")))
+}
+
+/// Compare encoded byte lengths, preserving the JS host's safe-integer range.
+pub(crate) fn oversized(bytes: f64, max: f64) -> bool {
+    bytes > max
 }

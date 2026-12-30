@@ -1,13 +1,17 @@
 //! A2A message and task projections, agent cards, and bounded streams.
 
+pub mod binding;
 mod cards;
 pub(crate) mod contexts;
 pub mod executor;
+pub mod links;
 mod messages;
 pub mod peer;
 mod policy;
 mod rpc;
 pub mod server;
+pub mod updates;
+pub use links::Breach;
 pub mod tasks;
 #[cfg(feature = "js-glue")]
 pub(crate) mod unary;
@@ -127,14 +131,17 @@ impl A2AStream {
     }
 
     pub fn event(&mut self, bytes: f64) -> u32 {
+        self.admit(bytes).map_or(0, Breach::code)
+    }
+    fn admit(&mut self, bytes: f64) -> Option<Breach> {
         self.events += 1.0;
         self.bytes += bytes;
         if self.events > self.max_events {
-            1
+            Some(Breach::Events)
         } else if self.bytes > self.max_bytes {
-            2
+            Some(Breach::Bytes)
         } else {
-            0
+            None
         }
     }
 
