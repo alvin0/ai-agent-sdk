@@ -24,6 +24,15 @@ pub(super) async fn dispatch(host: &impl Host, signal: &AbortSignal, input: &Val
     let mut request: HttpRequest = serde_json::from_value(request)
         .map_err(|error| json!({ "type": "TypeError", "message": error.to_string() }))?;
     request.body = super::oauth::request_body(input).map(String::into_bytes);
+    execute(host, signal, input, request).await
+}
+
+pub(super) async fn execute(
+    host: &impl Host,
+    signal: &AbortSignal,
+    input: &Value,
+    request: HttpRequest,
+) -> Result<Value, Value> {
     let operation = text(input.get("operation"));
     let mode = text(input.get("mode"));
     let timeout = limit(input, "requestTimeoutMs", 30_000)?;

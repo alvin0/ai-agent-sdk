@@ -9,7 +9,7 @@ use crate::{
         Js, JsResult, Type, host_effects,
         promise::{Scope, promise, race_abort_discard},
     },
-    provider_copilot::exchange,
+    provider_copilot::{exchange, tokens},
 };
 use serde_json::{Value, json};
 
@@ -87,12 +87,12 @@ impl<J: Js> Exchange<J> {
         let path = js.get_static(&self.hooks, "COPILOT_TOKEN_EXCHANGE_PATH")?;
         let default = js.get_static(&self.hooks, "DEFAULT_GITHUB_API_BASE_URL")?;
         if js.nullish(&base)
-            && js.equal(&default, &js.string("https://api.github.com"))
-            && js.equal(&path, &js.string("/copilot_internal/v2/token"))
+            && js.equal(&default, &js.string(tokens::ROOT))
+            && js.equal(&path, &js.string(tokens::PATH))
         {
             return Ok((
                 "api.github.com".into(),
-                js.string("https://api.github.com/copilot_internal/v2/token"),
+                js.string(&format!("{}{}", tokens::ROOT, tokens::PATH)),
             ));
         }
         let pinned = js.call_static(
@@ -175,7 +175,7 @@ impl<J: Js> Exchange<J> {
         }
         js.call_static(&signal, "throwIfAborted", &[])?;
         let init = js.record_static(&[
-            ("method", js.string("GET")),
+            ("method", js.string(tokens::METHOD)),
             ("headers", headers),
             ("signal", signal.clone()),
             ("redirect", js.string("manual")),

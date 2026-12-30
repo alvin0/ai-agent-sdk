@@ -15,6 +15,8 @@ pub struct LoginError {
     pub code: String,
     /// Device authorization reason when supplied, for example denied or expired.
     pub reason: Option<String>,
+    /// Token exchange failure category when known. Permanent failures require a new grant.
+    pub kind: Option<String>,
     /// Diagnostic without credential material.
     pub message: String,
 }
@@ -32,6 +34,7 @@ impl LoginError {
     pub fn host(message: impl Into<String>) -> Self {
         Self {
             reason: None,
+            kind: None,
             code: "IO_ERROR".into(),
             message: message.into(),
         }
@@ -40,6 +43,7 @@ impl LoginError {
     fn invalid() -> Self {
         Self {
             reason: None,
+            kind: None,
             code: "INVALID_CREDENTIAL".into(),
             message: "Invalid credential document".into(),
         }
@@ -47,6 +51,7 @@ impl LoginError {
 
     pub(crate) fn from_fault(error: Value) -> Self {
         Self {
+            kind: error.get("kind").and_then(Value::as_str).map(str::to_owned),
             reason: error.get("reason").and_then(Value::as_str).map(str::to_owned),
             code: error
                 .get("code")

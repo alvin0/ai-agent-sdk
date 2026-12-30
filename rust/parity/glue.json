@@ -101,9 +101,13 @@
     "modules": [
       "core/provider/codex_refresh.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "provider_copilot", "decision": "Route Copilot exchanges, cache tokens and refresh device credentials.",
+  {"audited": true, "kind": "business", "core": "provider_copilot/routing", "decision": "Preserve first route decisions and exchange editor overrides. Exchange header fields are shared.",
     "modules": [
-      "core/provider/copilot_exchange.rs", "core/provider/copilot_router.rs"
+      "core/provider/copilot_router.rs"
+    ]},
+  {"audited": true, "kind": "runtime", "core": "provider_copilot/tokens", "decision": "Bind the application fetch, cancellation and error causes to GitHub API exchange plans.",
+    "modules": [
+      "core/provider/copilot_exchange.rs"
     ]},
   {"audited": true, "kind": "business", "core": "provider_copilot/device", "decision": "Polling and authorization are shared. The JS login still assembles store operations and exchange inputs.",
     "modules": [

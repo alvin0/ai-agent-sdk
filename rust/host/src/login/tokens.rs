@@ -1,0 +1,129 @@
+//! Acquire GitHub Copilot API tokens from an interoperable file.
+use super::{CopilotFile, GitHubGrant, LoginError, LoginFile};
+pub use crate::core::provider_copilot::tokens::CopilotToken;
+use crate::{
+    core::provider_copilot::tokens::Exchange,
+    runtime::slot::{Key, Shared, Stopped},
+};
+use reqwest::Url;
+use std::{
+    net::IpAddr,
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
+
+#[derive(Clone)]
+struct Grant {
+    github: GitHubGrant,
+    revision: String,
+    margin: Duration,
+}
+
+impl From<Stopped> for LoginError {
+    fn from(error: Stopped) -> Self {
+        Self::host(match error {
+            Stopped::Runtime => "Copilot exchange requires a Tokio runtime",
+            Stopped::Producer => "Copilot exchange stopped",
+        })
+    }
+}
+
+impl Key for Grant {
+    type Token = CopilotToken;
+    type Error = LoginError;
+    fn reusable(&self, held: &Self, token: &CopilotToken) -> bool {
+        self.revision == held.revision
+            && self.same_grant(held)
+            && SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .is_ok_and(|now| !token.due(now, self.margin))
+    }
+    fn same_grant(&self, active: &Self) -> bool {
+        self.github.token == active.github.token
+    }
+}
+
+/// Share this source across models. Only the GitHub grant is read from disk.
+/// The short-lived API token stays in memory and never selects a new origin.
+pub struct CopilotTokens {
+    file: Arc<LoginFile<CopilotFile>>,
+    exchange: Exchange,
+    margin: Duration,
+    slot: Arc<Shared<Grant>>,
+}
+
+impl CopilotTokens {
+    /// Exchange at api.github.com with a five minute early refresh margin.
+    pub fn new(file: LoginFile<CopilotFile>) -> Self {
+        Self {
+            file: Arc::new(file),
+            exchange: Exchange::default(),
+            margin: Duration::from_secs(300),
+            slot: Shared::new(),
+        }
+    }
+
+    /// Override the GitHub API root. Only loopback may use HTTP.
+    pub fn api_root(mut self, base: &str) -> Result<Self, LoginError> {
+        let url = Url::parse(base).map_err(|_| LoginError::host("Invalid GitHub API root"))?;
+        let name = url.host_str().unwrap_or_default();
+        let local = name == "localhost"
+            || name
+                .trim_matches(['[', ']'])
+                .parse::<IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback());
+        let credentials = !url.username().is_empty() || url.password().is_some();
+        self.exchange
+            .root(url.as_str(), name, (url.scheme(), credentials, local))?;
+        self.slot = Shared::new();
+        Ok(self)
+    }
+
+    /// Override the editor and plugin version headers for an exchange.
+    pub fn editor(mut self, editor: String, plugin: String) -> Self {
+        self.exchange.editor_version = editor;
+        self.exchange.plugin_version = plugin;
+        self.slot = Shared::new();
+        self
+    }
+
+    /// Refresh this far before expiry or earlier when the issuer requests it.
+    pub fn margin(mut self, margin: Duration) -> Self {
+        self.margin = margin;
+        self
+    }
+
+    /// Acquire the shared token for the current credential revision.
+    pub async fn acquire(&self) -> Result<CopilotToken, LoginError> {
+        self.get(false).await
+    }
+
+    /// Ignore the held token, joining a pending exchange for this grant if present.
+    pub async fn force_refresh(&self) -> Result<CopilotToken, LoginError> {
+        self.get(true).await
+    }
+
+    async fn get(&self, force: bool) -> Result<CopilotToken, LoginError> {
+        let record = self.file.read().await?;
+        let grant = record.as_ref().map(|entry| &entry.value.github);
+        Exchange::check(grant, &self.file.path().to_string_lossy())?;
+        let record = record.ok_or_else(|| LoginError::host("Missing GitHub grant"))?;
+        let github = record.value.github;
+        let key = Grant {
+            github: github.clone(),
+            revision: record.revision,
+            margin: self.margin,
+        };
+        let file = self.file.clone();
+        let exchange = self.exchange.clone();
+        if force {
+            self.slot.invalidate()
+        }
+        self.slot
+            .acquire(key, async move {
+                file.perform(move |_, host, runtime| runtime.block_on(exchange.run(host, &github)))
+                    .await
+            })
+            .await
+    }
+}

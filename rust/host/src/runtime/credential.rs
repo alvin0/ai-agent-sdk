@@ -1,12 +1,12 @@
 //! Share expiring credentials between requests, models and runtimes.
+use super::slot::{Key, Shared, Stopped};
 use crate::Error;
-use crate::core::composition::credentials::{self, Admission, Flight, TokenCache};
+use crate::core::composition::credentials;
 use std::{
     future::Future,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::Arc,
     time::{Duration, SystemTime},
 };
-use tokio::sync::watch;
 
 /// A refresh operation owned by the application. No automatic retries.
 /// Implementations should bound I/O and omit credentials from errors.
@@ -16,6 +16,7 @@ pub trait CredentialSource: Send + Sync + 'static {
 }
 
 /// A raw bearer value and its absolute expiration. No Debug output.
+#[derive(Clone)]
 pub struct AccessToken {
     value: String,
     expires_at: SystemTime,
@@ -37,37 +38,26 @@ impl AccessToken {
     }
 }
 
-type Reply = Option<Result<String, Error>>;
-type Receiver = watch::Receiver<Reply>;
-
-#[derive(Default)]
-struct State {
-    tokens: TokenCache<AccessToken>,
-    pending: Option<Receiver>,
-}
-
-enum Effect {
-    Return(String),
-    Await(Receiver),
-    Refresh(Flight, watch::Sender<Reply>, Receiver),
-}
-
-impl State {
-    fn admit(&mut self, margin: Duration) -> Result<Effect, Error> {
-        let decision = credentials::admit(
-            self.tokens.entry(),
-            |token| Ok(token.usable(margin)),
-            || Ok::<_, Error>(self.pending.as_ref().filter(|r| r.has_changed().is_ok())),
-        )?;
-        Ok(match decision {
-            Admission::Reuse(token) => Effect::Return(token.value.clone()),
-            Admission::Join(receiver) => Effect::Await(receiver.clone()),
-            Admission::Refresh => {
-                let (send, receive) = watch::channel(None);
-                self.pending = Some(receive.clone());
-                Effect::Refresh(self.tokens.start(), send, receive)
-            }
+impl From<Stopped> for Error {
+    fn from(error: Stopped) -> Self {
+        Error::host(match error {
+            Stopped::Runtime => "Credential refresh requires a Tokio runtime",
+            Stopped::Producer => "Credential refresh stopped",
         })
+    }
+}
+
+#[derive(Clone)]
+struct Single(Duration);
+
+impl Key for Single {
+    type Token = AccessToken;
+    type Error = Error;
+    fn reusable(&self, _held: &Self, token: &AccessToken) -> bool {
+        token.usable(self.0)
+    }
+    fn same_grant(&self, _active: &Self) -> bool {
+        true
     }
 }
 
@@ -75,7 +65,7 @@ impl State {
 pub struct Credentials<S> {
     source: S,
     margin: Duration,
-    state: Mutex<State>,
+    state: Arc<Shared<Single>>,
 }
 
 impl<S: CredentialSource> Credentials<S> {
@@ -85,57 +75,28 @@ impl<S: CredentialSource> Credentials<S> {
         Arc::new(Self {
             source,
             margin,
-            state: Mutex::default(),
+            state: Shared::new(),
         })
-    }
-
-    fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Discard the current credential. A pending refresh remains shared.
     pub fn invalidate(&self) {
-        self.state().tokens.invalidate();
+        self.state.invalidate()
     }
 
     /// Resolve on a Tokio runtime. Dropping any caller leaves other waiters
     /// subscribed to the same result, including failures. Failures are never cached.
     pub async fn resolve(self: &Arc<Self>) -> Result<String, Error> {
-        let effect = self.state().admit(self.margin)?;
-        let mut receiver = match effect {
-            Effect::Return(value) => return Ok(value),
-            Effect::Await(receiver) => receiver,
-            Effect::Refresh(flight, send, receive) => {
-                let cache = Arc::clone(self);
-                let handle = tokio::runtime::Handle::try_current()
-                    .map_err(|_| Error::host("Credential refresh requires a Tokio runtime"))?;
-                handle.spawn(async move {
-                    let result = cache.source.refresh().await;
-                    cache.settle(flight, send, result);
-                });
-                receive
-            }
-        };
-        let _ = receiver.changed().await;
-        receiver
-            .borrow_and_update()
-            .clone()
-            .unwrap_or_else(|| Err(Error::host("Credential refresh stopped")))
-    }
-
-    fn settle(&self, flight: Flight, reply: watch::Sender<Reply>, result: Result<AccessToken, Error>) {
-        let mut state = self.state();
-        if state.tokens.current(flight) {
-            state.pending = None;
-        }
-        let value = result.and_then(|token| {
-            if !token.usable(Duration::ZERO) {
-                return Err(Error::host("Credential source returned an expired token"));
-            }
-            let value = token.value.clone();
-            state.tokens.publish(flight, token);
-            Ok(value)
-        });
-        let _ = reply.send(Some(value));
+        let owner = self.clone();
+        self.state
+            .acquire(Single(self.margin), async move {
+                let token = owner.source.refresh().await?;
+                if !token.usable(Duration::ZERO) {
+                    return Err(Error::host("Credential source returned an expired token"));
+                }
+                Ok(token)
+            })
+            .await
+            .map(|token| token.value)
     }
 }

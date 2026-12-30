@@ -123,12 +123,9 @@ pub(super) fn exchange_headers<J: Js>(js: J, github: &J::Value, overrides: J::Va
     };
     let editor = header("editorVersion", crate::provider_copilot::EDITOR)?;
     let plugin = header("editorPluginVersion", crate::provider_copilot::PLUGIN)?;
-    js.record_static(&[
-        ("authorization", bearer),
-        ("accept", js.string("application/json")),
-        ("editor-version", editor),
-        ("editor-plugin-version", plugin),
-    ])
+    let fields =
+        crate::provider_copilot::tokens::exchange_headers(bearer, editor, plugin, js.string("application/json"));
+    js.record_static(&fields)
 }
 
 /// Only the private, observer-free dual protocol uses this handle. Its

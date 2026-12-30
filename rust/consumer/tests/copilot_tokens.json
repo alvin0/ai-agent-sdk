@@ -1,0 +1,195 @@
+{
+  "github": {
+    "token": "fixture-grant"
+  },
+  "cases": [
+    {
+      "sends": [
+        {
+          "url": "https://api.github.com/copilot_internal/v2/token",
+          "method": "GET",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer fixture-grant",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0"
+          }
+        }
+      ],
+      "result": {
+        "token": "offline-api",
+        "expiresAtMs": 4102444800000,
+        "refreshInSeconds": 3600,
+        "declaredApiEndpoint": "https://untrusted.invalid"
+      },
+      "status": 200,
+      "body": {
+        "token": "offline-api",
+        "expires_at": 4102444800,
+        "refresh_in": 3600,
+        "endpoints": {
+          "api": "https://untrusted.invalid"
+        }
+      }
+    },
+    {
+      "sends": [
+        {
+          "url": "https://api.github.com/copilot_internal/v2/token",
+          "method": "GET",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer fixture-grant",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0"
+          }
+        }
+      ],
+      "result": {
+        "code": "COPILOT_CREDENTIAL_REJECTED",
+        "kind": "permanent",
+        "message": "the Copilot token-exchange surface rejected the stored GitHub credential (HTTP 401); run `npm run provider:copilot:login-device` to sign in again"
+      },
+      "status": 401,
+      "body": {
+        "message": "refused fixture-grant"
+      }
+    },
+    {
+      "sends": [
+        {
+          "url": "https://api.github.com/copilot_internal/v2/token",
+          "method": "GET",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer fixture-grant",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0"
+          }
+        }
+      ],
+      "result": {
+        "code": "COPILOT_CREDENTIAL_REJECTED",
+        "kind": "permanent",
+        "message": "the Copilot token-exchange surface refused this credential type (HTTP 403). It accepts only a token minted by an OAuth App on GitHub's allowlist: a personal access token cannot be used here, and neither can a token from an OAuth App that is not allowlisted. Run `npm run provider:copilot:login-device` to sign in with the supported client."
+      },
+      "status": 403,
+      "body": {
+        "message": "forbidden fixture-grant"
+      }
+    },
+    {
+      "sends": [
+        {
+          "url": "https://api.github.com/copilot_internal/v2/token",
+          "method": "GET",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer fixture-grant",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0"
+          }
+        }
+      ],
+      "result": {
+        "code": "COPILOT_TOKEN_EXCHANGE_FAILED",
+        "kind": "transient",
+        "message": "Copilot token exchange failed (HTTP 503)"
+      },
+      "status": 503,
+      "body": {
+        "message": "unavailable"
+      }
+    },
+    {
+      "sends": [
+        {
+          "url": "https://api.github.com/copilot_internal/v2/token",
+          "method": "GET",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer fixture-grant",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0"
+          }
+        }
+      ],
+      "result": {
+        "code": "COPILOT_TOKEN_MALFORMED",
+        "kind": "permanent",
+        "message": "the Copilot token-exchange response carried no readable expires_at; this SDK does not invent a token lifetime"
+      },
+      "status": 200,
+      "body": {
+        "token": "no-expiry"
+      }
+    },
+    {
+      "sends": [],
+      "result": {
+        "code": "COPILOT_TENANT_UNSUPPORTED",
+        "kind": "permanent",
+        "message": "'api.tenant.ghe.com' is a GitHub data-residency tenant, which does not provide the Copilot token-exchange surface; use a github.com account for this provider"
+      },
+      "status": 200,
+      "body": {
+        "token": "offline-api",
+        "expires_at": 4102444800,
+        "refresh_in": 3600,
+        "endpoints": {
+          "api": "https://untrusted.invalid"
+        }
+      },
+      "url": "https://api.tenant.ghe.com"
+    },
+    {
+      "sends": [],
+      "result": {
+        "code": "COPILOT_ENDPOINT_ORIGIN_INVALID",
+        "message": "Copilot githubApiBaseUrl must use https unless allowInsecureIssuer is enabled"
+      },
+      "status": 200,
+      "body": {
+        "token": "offline-api",
+        "expires_at": 4102444800,
+        "refresh_in": 3600,
+        "endpoints": {
+          "api": "https://untrusted.invalid"
+        }
+      },
+      "url": "http://internal.invalid"
+    }
+  ],
+  "shared": {
+    "calls": [
+      "Bearer fixture-grant",
+      "Bearer fixture-grant"
+    ],
+    "both": [
+      {
+        "token": "api-1",
+        "expiresAtMs": 4102444800000,
+        "refreshInSeconds": 3600,
+        "declaredApiEndpoint": "https://untrusted.invalid"
+      },
+      {
+        "token": "api-1",
+        "expiresAtMs": 4102444800000,
+        "refreshInSeconds": 3600,
+        "declaredApiEndpoint": "https://untrusted.invalid"
+      }
+    ],
+    "cached": {
+      "token": "api-1",
+      "expiresAtMs": 4102444800000,
+      "refreshInSeconds": 3600,
+      "declaredApiEndpoint": "https://untrusted.invalid"
+    },
+    "forced": {
+      "token": "api-2",
+      "expiresAtMs": 4102444800000,
+      "refreshInSeconds": 3600,
+      "declaredApiEndpoint": "https://untrusted.invalid"
+    }
+  }
+}
