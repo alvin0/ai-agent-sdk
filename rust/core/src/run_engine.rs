@@ -21,6 +21,10 @@ pub use messages::Messages;
 mod failure_span;
 mod final_answer;
 mod history_log;
+pub use history_log::{HistoryEntry, HistorySurfaceNode};
+pub use history_surface::{
+    Append as HistoryAppend, Operation as SurfaceOp, Replacement as HistoryReplacement, Sequence as HistorySequence,
+};
 mod history_pairing;
 mod history_surface;
 mod hook_count;
@@ -52,6 +56,7 @@ mod request_images;
 mod request_projection;
 mod request_retry;
 mod request_trace;
+pub mod retention;
 mod run_end;
 mod schedule;
 mod session;

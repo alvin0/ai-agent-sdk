@@ -20,7 +20,7 @@ fn history_limits<J: Js>(js: J, input: &J::Value) -> JsResult<J> {
         }
         let safe = js
             .numeric(&value)
-            .filter(|number| number.fract() == 0.0 && number.abs() <= 9_007_199_254_740_991.0);
+            .filter(|number| crate::accounting::is_safe_integer(*number));
         Ok(safe.map_or(Value::Bool(false), leaf_effect::json_number))
     })?;
     js.call(

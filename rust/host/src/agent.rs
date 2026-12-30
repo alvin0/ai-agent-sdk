@@ -175,6 +175,18 @@ impl SessionBuilder {
         self
     }
 
+    /// Replace older images with text. By default all images are kept in requests and history.
+    pub fn image_retention(mut self, policy: crate::ImageRetention) -> Self {
+        self.options.image_retention = Some(policy);
+        self
+    }
+
+    /// Bound the journal before opening or restoring a session. Omitted fields use HistoryLimits defaults.
+    pub fn history_limits(mut self, limits: crate::HistoryLimits) -> Self {
+        self.options.history_limits = limits;
+        self
+    }
+
     /// Override task memory for this session.
     pub fn memory(mut self, enabled: bool) -> Self {
         self.options.memory = Some(enabled);
@@ -277,6 +289,26 @@ struct Resources {
 }
 
 impl Session {
+    /// Inspect all committed entries in sequence order. Hidden entries remain available.
+    pub fn history_entries(&self) -> impl DoubleEndedIterator<Item = &crate::HistoryEntry> {
+        self.state.history_entries()
+    }
+
+    /// Inspect visible messages with their durable sequence numbers, in model order.
+    pub fn history_surface(&self) -> impl DoubleEndedIterator<Item = crate::HistorySurfaceNode<'_>> {
+        self.state.history_surface()
+    }
+
+    /// Number of replacements, including restored ones. Initially zero.
+    pub fn history_generation(&self) -> u32 {
+        self.state.history_generation()
+    }
+
+    /// Image counts since opening or restoring this session. None if retention is disabled.
+    pub fn image_retention_stats(&self) -> Result<Option<crate::ImageRetentionSnapshot>, Error> {
+        self.state.image_retention_stats()
+    }
+
     /// Borrow the committed transcript between runs.
     pub fn history(&self) -> &[Arc<Message>] {
         self.state.history()

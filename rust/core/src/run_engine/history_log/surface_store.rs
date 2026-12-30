@@ -15,15 +15,30 @@ fn append(operation: &Operation) -> bool {
     matches!(operation, Operation::Append(_))
 }
 
-pub(in crate::run_engine) struct Row<T> {
-    pub(in crate::run_engine) seq: Sequence,
+/// A committed entry. Replacements change visibility without changing earlier rows.
+pub struct Row<T> {
+    /// One-based position in the original log.
+    pub seq: Sequence,
     pub(in crate::run_engine) event: T,
-    pub(in crate::run_engine) surface_op: Operation,
+    /// Projection change, normally an append.
+    pub surface_op: Operation,
     projects: bool,
     // Typed deserialization moves flattened fields behind required fields.
     pub(super) order: Order,
     // Only committed Rust-owned rows have a reusable width. Never read it from a snapshot.
     pub(super) validated_bytes: Option<std::num::NonZeroU64>,
+}
+
+impl Row<super::HistoryEvent> {
+    /// Journal event tag, such as user, assistant or tool-result.
+    pub fn kind(&self) -> &'static str {
+        self.event.kind()
+    }
+
+    /// The recorded message, including one hidden by a later replacement.
+    pub fn message(&self) -> Option<&crate::model::Message> {
+        self.event.message().map(std::sync::Arc::as_ref)
+    }
 }
 
 impl Serialize for Row<super::HistoryEvent> {

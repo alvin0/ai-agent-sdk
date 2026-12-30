@@ -9,8 +9,8 @@ pub(in crate::run_engine) enum Moment {
     Start,
     /// The answer stands. The deep-mode prompt has been written, but no work step has begun.
     FollowUp,
-    /// The answer is out. Its tools have not started, and the turn has not ended.
-    /// The event of its last part follows. A reaction to it comes too late.
+    /// The step is over. The remaining events follow admission of the reply.
+    /// Its tools have not started, and the turn has not ended.
     Reply {
         finish: String,
         calls: Vec<ToolCall>,
@@ -76,10 +76,19 @@ impl AgentRun {
 
     pub(super) fn leave_reply(&mut self, step: &mut Step, finish: String, calls: Vec<ToolCall>) -> Result<(), Fault> {
         if self.injected.consumer && finish != "aborted" {
-            // The last part of an answer travels with its first call. With no
-            // text or reasoning, the assistant message is itself that part.
-            let parts = if matches!(step.events.last(), Some(Event::AssistantMessage { .. })) {
-                call_parts(step, &calls)
+            let journal = if self.injected.awaited || !step.replacements.is_empty() {
+                Vec::new()
+            } else if matches!(step.history.as_slice(), [super::HistoryEvent::Assistant { .. }]) {
+                std::mem::take(&mut step.history)
+            } else {
+                Vec::new()
+            };
+            // A pending assistant write may be refused, including after an append
+            // from the usage listener. Keep the events of that row with the write.
+            let parts = if !journal.is_empty()
+                || (!calls.is_empty() && matches!(step.events.last(), Some(Event::AssistantMessage { .. })))
+            {
+                reply_parts(step)
             } else if self.opened.surface.shows_literal_text() || (self.injected.awaited && self.has_completion_gate())
             {
                 Vec::new()
@@ -87,13 +96,6 @@ impl AgentRun {
                 let last = step.events.iter().rposition(|event| !is_part(event));
                 let first = last.map_or(0, |last| last.saturating_add(1));
                 step.events.split_off(first.max(step.events.len().saturating_sub(1)))
-            };
-            let journal = if self.injected.awaited || !step.replacements.is_empty() {
-                Vec::new()
-            } else if matches!(step.history.as_slice(), [super::HistoryEvent::Assistant { .. }]) {
-                std::mem::take(&mut step.history)
-            } else {
-                Vec::new()
             };
             self.hear(
                 step,
@@ -183,6 +185,14 @@ impl AgentRun {
                 parts,
                 journal,
             } => {
+                // An injection or abort at assistant-message can still change
+                // the next action. Only the last part travels with that action.
+                if parts.len() > 1 {
+                    step.events.extend(parts);
+                    self.leave_reply(step, finish, calls)?;
+                    step.history.extend(journal);
+                    return Ok(());
+                }
                 step.history.extend(journal);
                 let ends = !parts.is_empty() && self.ends_with_reply(&finish, &calls);
                 step.events.extend(parts);
@@ -323,12 +333,11 @@ fn is_part(event: &Event) -> bool {
     )
 }
 
-fn call_parts(step: &mut Step, calls: &[ToolCall]) -> Vec<Event> {
-    if !calls.is_empty()
-        && let Some(first) = step
-            .events
-            .iter()
-            .rposition(|e| matches!(e, Event::AssistantMessage { .. }))
+fn reply_parts(step: &mut Step) -> Vec<Event> {
+    if let Some(first) = step
+        .events
+        .iter()
+        .rposition(|e| matches!(e, Event::AssistantMessage { .. }))
     {
         let parts = step.events.split_off(first);
         if let Some(Event::AssistantMessage {

@@ -6,10 +6,7 @@ use super::{
     messages::Messages,
     wire::history_width,
 };
-use crate::{
-    history::image_constants::MAX_IMAGE_RETENTION_KEEP_LATEST,
-    model::{ContentBlock, Message},
-};
+use crate::model::{ContentBlock, Message};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -36,9 +33,7 @@ pub(super) struct Window {
 
 impl Window {
     pub(super) fn new(latest: u32, placeholder: Placeholder) -> Result<Self, Fault> {
-        if f64::from(latest) > MAX_IMAGE_RETENTION_KEEP_LATEST {
-            return Err(Fault::InvalidConfig);
-        }
+        super::retention::check_window(Some(f64::from(latest))).map_err(|_| Fault::InvalidConfig)?;
         Ok(Self { latest, placeholder })
     }
 }
@@ -70,7 +65,10 @@ fn held(message: &Arc<Message>) -> usize {
 
 fn excess_images<'a>(messages: impl Iterator<Item = &'a Arc<Message>>, window: &Window) -> Result<usize, Fault> {
     let latest = usize::try_from(window.latest).map_err(|_| Fault::InvalidConfig)?;
-    Ok(messages.map(held).sum::<usize>().saturating_sub(latest))
+    Ok(crate::image_retention::excess(
+        messages.map(held).sum::<usize>(),
+        latest,
+    ))
 }
 
 /// The host has the messages of the last request. A mutable borrow makes the
@@ -117,7 +115,7 @@ pub(super) fn prune_blocks(
     for block in blocks {
         match block.kind.as_str() {
             "image" => {
-                if let Some(text) = projection.omit(block)? {
+                if let Some(text) = projection.omit(block, &block.fields)? {
                     block.kind = "text".into();
                     block.fields.clear();
                     block.fields.insert("text".into(), text.into());
@@ -175,13 +173,13 @@ struct Projection<'a> {
 
 impl Projection<'_> {
     /// The text for an image that does not stay.
-    fn omit(&mut self, image: &impl Serialize) -> Result<Option<String>, Fault> {
+    fn omit(&mut self, image: &impl Serialize, fields: &crate::model::ExtraFields) -> Result<Option<String>, Fault> {
         if self.counts.images == self.excess {
             return Ok(None);
         }
         let (_, before) = history_width(image).map_err(|_| Fault::InvalidConfig)?;
         let index = self.before.saturating_add(self.counts.images);
-        let text = self.texts.text(index, image, before)?.into_owned();
+        let text = self.texts.text(index, fields, before)?.into_owned();
         let (_, after) = history_width(&json!({"type":"text","text":text})).map_err(|_| Fault::InvalidConfig)?;
         self.counts.add(Counts {
             images: 1,
@@ -199,7 +197,8 @@ impl Projection<'_> {
             if container(kind) {
                 self.nested(item.get_mut("content"))?;
             } else if kind == "image"
-                && let Some(text) = self.omit(item)?
+                && let Some(fields) = item.as_object()
+                && let Some(text) = self.omit(item, fields)?
             {
                 *item = json!({"type":"text","text":text});
             }

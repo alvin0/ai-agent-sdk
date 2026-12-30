@@ -59,7 +59,8 @@
       "core/journal/batch.rs", "core/journal/capture.rs", "core/journal/delivery.rs", "core/journal/disk.rs", "core/journal/retention.rs",
       "core/journal.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "image_retention", "decision": "Resolve image retention and projection bounds.",
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/retention",
+    "decision": "Cache policies by identity, preserve getter order, adapt placeholder callbacks and map JavaScript errors.",
     "modules": [
       "core/image_retention_options.rs"
     ]},
@@ -186,7 +187,7 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Bind the runtime, providers, plugins and their lifecycle.",
     "modules": [
-      "core/c1c_policy.rs", "core/capability.rs", "core/capability_data.rs", "core/composition/author.rs", "core/composition/options.rs",
+      "core/capability.rs", "core/capability_data.rs", "core/composition/author.rs", "core/composition/options.rs",
       "core/composition.rs", "core/construction_error.rs", "core/definition_host/capture.rs", "core/definition_host/limits.rs",
       "core/definition_host/scalar.rs", "core/definition_host.rs"
     ]},
@@ -210,10 +211,19 @@
       "core/embedding_facade.rs", "core/embedding_packet/input.rs", "core/embedding_packet/ledger.rs", "core/embedding_packet/output.rs",
       "core/embedding_packet.rs", "core/embedding_validation.rs", "core/provider/embedding.rs", "core/provider/embedding_catalog.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "history/storage",
+    "decision": "Adapt JavaScript numbers and thrown errors and bind the JSON parse and address lookup effects.",
+    "modules": ["core/c1c_policy.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "history/journal",
+    "decision": "Materialize the journal on demand, maintain JavaScript array slots and detach and freeze snapshots.",
+    "modules": ["core/history_host.rs", "core/history_host/initial.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "image_retention",
+    "decision": "Perform the projection plan on retained JavaScript events and publish replacement objects and counters.",
+    "modules": ["core/history_host/images.rs"]},
   {"audited": false, "kind": "compatibility", "core": "history", "decision": "Map JavaScript values and identity for the core operation. Validate message order, tool pairing and transaction boundaries.",
     "modules": [
-      "core/history_host/images.rs", "core/history_host/initial.rs", "core/history_host/linked.rs", "core/history_host/shared.rs",
-      "core/history_host/transaction.rs", "core/history_host.rs", "core/history_metadata.rs", "core/history_validation/batch.rs",
+      "core/history_host/linked.rs", "core/history_host/shared.rs",
+      "core/history_host/transaction.rs", "core/history_metadata.rs", "core/history_validation/batch.rs",
       "core/history_validation/candidate.rs", "core/history_validation/content.rs", "core/history_validation/event.rs", "core/history_validation/index.rs",
       "core/history_validation/text.rs", "core/history_validation/window.rs", "core/history_validation.rs", "core/tool_pairing/normalize.rs",
       "core/tool_pairing.rs"

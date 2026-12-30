@@ -75,7 +75,7 @@ impl Limits {
     }
 }
 
-/// Immutable agent settings. No host resources are stored in the definition.
+/// Immutable agent settings. A session receives its own copy before applying overrides.
 #[derive(Clone, Debug, Default)]
 pub struct Definition {
     /// Application's stable name for this agent.
@@ -92,6 +92,10 @@ pub struct Definition {
     pub tool_budgets: std::collections::BTreeMap<String, super::ToolBudget>,
     /// A store is mounted with its read tool. False by default.
     pub spill_tool_output: bool,
+    /// Session journal capacity. Defaults to 100,000 entries, 16 MiB each and 128 MiB total.
+    pub history_limits: crate::history::storage::HistoryLimits,
+    /// Session image policy. None keeps all images.
+    pub image_retention: Option<crate::run_engine::retention::ImageRetention>,
     /// Optional window of the main model. Unset by default.
     pub context_window: Option<u32>,
     /// Summary policy. None disables both manual and automatic compaction.
@@ -133,6 +137,12 @@ impl Definition {
         if let Some(policy) = &self.compaction {
             policy.validate()?;
         }
+        if let Some(policy) = &self.image_retention {
+            policy.validate().map_err(Error::config)?;
+        }
+        self.history_limits
+            .resolve()
+            .map_err(|fault| Error::config(fault.message))?;
         self.limits.check()?;
         let mut names = HashSet::new();
         for schema in self.tools.iter() {
@@ -171,6 +181,8 @@ impl Definition {
             max_tool_result_bytes: Some(crate::tool::result::RESULT_BYTES),
             tools: self.tools.iter().map(|tool| tool.register(self.budget(tool))).collect(),
             spill_tool_output: self.spill_tool_output,
+            history_limits: self.history_limits.clone(),
+            images: self.image_retention.as_ref().map(|policy| policy.policy()),
             memory: self.memory.unwrap_or(true).then(Default::default),
             initialized_at: Some(at),
             hooks: crate::run_engine::protocol::HookConfig {
@@ -238,6 +250,8 @@ impl Definition {
             .map_err(|fault| Error::config(fault.message))?;
         options.limits.check()?;
         Ok(Self {
+            image_retention: options.image_retention.clone(),
+            history_limits: options.history_limits.clone(),
             memory: options.selected_memory().enabled(self.memory),
             limits: options.limits.resolve(self.limits),
             ..self.clone()

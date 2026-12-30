@@ -119,6 +119,11 @@ impl std::error::Error for Error {}
 
 impl From<crate::run_engine::WireFault> for Error {
     fn from(value: crate::run_engine::WireFault) -> Self {
+        if let crate::run_engine::WireFault::Run(fault) = &value
+            && fault.is_history_limit()
+        {
+            return Self::limit("HISTORY_LIMIT", fault.to_string());
+        }
         Self::host(value.to_string())
     }
 }

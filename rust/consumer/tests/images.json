@@ -1,0 +1,634 @@
+[
+  {
+    "persist": "keep",
+    "custom": false,
+    "stats": {
+      "keepLatest": 1,
+      "persist": "keep",
+      "imagesRetained": 2,
+      "imagesPruned": 2,
+      "bytesSaved": 40,
+      "requestImagesPruned": 2,
+      "requestBytesSaved": 40,
+      "persistedImagesPruned": 0,
+      "persistedBytesSaved": 0
+    },
+    "saved": true,
+    "before": {
+      "keepLatest": 1,
+      "persist": "keep",
+      "imagesRetained": 2,
+      "imagesPruned": 0,
+      "bytesSaved": 0,
+      "requestImagesPruned": 0,
+      "requestBytesSaved": 0,
+      "persistedImagesPruned": 0,
+      "persistedBytesSaved": 0
+    },
+    "after": {
+      "keepLatest": 1,
+      "persist": "keep",
+      "imagesRetained": 2,
+      "imagesPruned": 1,
+      "bytesSaved": 20,
+      "requestImagesPruned": 1,
+      "requestBytesSaved": 20,
+      "persistedImagesPruned": 0,
+      "persistedBytesSaved": 0
+    },
+    "info": [],
+    "requests": [
+      [],
+      [
+        {
+          "type": "text",
+          "text": "[Image omitted by retention policy.]"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "text",
+          "text": "pictures",
+          "phase": "final-answer"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "[Image omitted by retention policy.]"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "text",
+          "text": "pictures",
+          "phase": "final-answer"
+        },
+        {
+          "type": "text",
+          "text": "second",
+          "phase": "final-answer"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "[Image omitted by retention policy.]"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "text",
+          "text": "pictures",
+          "phase": "final-answer"
+        },
+        {
+          "type": "text",
+          "text": "second",
+          "phase": "final-answer"
+        },
+        {
+          "type": "text",
+          "text": "third",
+          "phase": "final-answer"
+        }
+      ]
+    ],
+    "reports": [
+      {
+        "text": "pictures",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      },
+      {
+        "text": "second",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      },
+      {
+        "text": "third",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      },
+      {
+        "text": "resume",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      }
+    ],
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end",
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end",
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end",
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ]
+  },
+  {
+    "persist": "keep",
+    "custom": true,
+    "stats": {
+      "keepLatest": 1,
+      "persist": "keep",
+      "imagesRetained": 2,
+      "imagesPruned": 2,
+      "bytesSaved": 98,
+      "requestImagesPruned": 2,
+      "requestBytesSaved": 98,
+      "persistedImagesPruned": 0,
+      "persistedBytesSaved": 0
+    },
+    "saved": true,
+    "before": {
+      "keepLatest": 1,
+      "persist": "keep",
+      "imagesRetained": 2,
+      "imagesPruned": 0,
+      "bytesSaved": 0,
+      "requestImagesPruned": 0,
+      "requestBytesSaved": 0,
+      "persistedImagesPruned": 0,
+      "persistedBytesSaved": 0
+    },
+    "after": {
+      "keepLatest": 1,
+      "persist": "keep",
+      "imagesRetained": 2,
+      "imagesPruned": 1,
+      "bytesSaved": 49,
+      "requestImagesPruned": 1,
+      "requestBytesSaved": 49,
+      "persistedImagesPruned": 0,
+      "persistedBytesSaved": 0
+    },
+    "info": [
+      {
+        "sourceKind": "base64",
+        "mediaType": "image/png",
+        "serializedBytes": 81
+      },
+      {
+        "sourceKind": "base64",
+        "mediaType": "image/png",
+        "serializedBytes": 81
+      }
+    ],
+    "requests": [
+      [],
+      [
+        {
+          "type": "text",
+          "text": "omitted"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "text",
+          "text": "pictures",
+          "phase": "final-answer"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "omitted"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "text",
+          "text": "pictures",
+          "phase": "final-answer"
+        },
+        {
+          "type": "text",
+          "text": "second",
+          "phase": "final-answer"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "omitted"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "text",
+          "text": "pictures",
+          "phase": "final-answer"
+        },
+        {
+          "type": "text",
+          "text": "second",
+          "phase": "final-answer"
+        },
+        {
+          "type": "text",
+          "text": "third",
+          "phase": "final-answer"
+        }
+      ]
+    ],
+    "reports": [
+      {
+        "text": "pictures",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      },
+      {
+        "text": "second",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      },
+      {
+        "text": "third",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      },
+      {
+        "text": "resume",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      }
+    ],
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end",
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end",
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end",
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ]
+  },
+  {
+    "persist": "drop-pruned",
+    "custom": true,
+    "stats": {
+      "keepLatest": 1,
+      "persist": "drop-pruned",
+      "imagesRetained": 1,
+      "imagesPruned": 0,
+      "bytesSaved": 0,
+      "requestImagesPruned": 0,
+      "requestBytesSaved": 0,
+      "persistedImagesPruned": 1,
+      "persistedBytesSaved": 49
+    },
+    "saved": false,
+    "before": {
+      "keepLatest": 1,
+      "persist": "drop-pruned",
+      "imagesRetained": 1,
+      "imagesPruned": 0,
+      "bytesSaved": 0,
+      "requestImagesPruned": 0,
+      "requestBytesSaved": 0,
+      "persistedImagesPruned": 0,
+      "persistedBytesSaved": 0
+    },
+    "after": {
+      "keepLatest": 1,
+      "persist": "drop-pruned",
+      "imagesRetained": 1,
+      "imagesPruned": 0,
+      "bytesSaved": 0,
+      "requestImagesPruned": 0,
+      "requestBytesSaved": 0,
+      "persistedImagesPruned": 0,
+      "persistedBytesSaved": 0
+    },
+    "info": [
+      {
+        "sourceKind": "base64",
+        "mediaType": "image/png",
+        "serializedBytes": 81
+      }
+    ],
+    "requests": [
+      [],
+      [
+        {
+          "type": "text",
+          "text": "omitted"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "text",
+          "text": "pictures",
+          "phase": "final-answer"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "omitted"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "text",
+          "text": "pictures",
+          "phase": "final-answer"
+        },
+        {
+          "type": "text",
+          "text": "second",
+          "phase": "final-answer"
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "omitted"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "text",
+          "text": "pictures",
+          "phase": "final-answer"
+        },
+        {
+          "type": "text",
+          "text": "second",
+          "phase": "final-answer"
+        },
+        {
+          "type": "text",
+          "text": "third",
+          "phase": "final-answer"
+        }
+      ]
+    ],
+    "reports": [
+      {
+        "text": "pictures",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      },
+      {
+        "text": "second",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      },
+      {
+        "text": "third",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      },
+      {
+        "text": "resume",
+        "status": "success",
+        "calls": 1,
+        "attempts": 0,
+        "total": 7
+      }
+    ],
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end",
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end",
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end",
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ]
+  }
+]

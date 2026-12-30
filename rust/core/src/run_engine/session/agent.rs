@@ -13,6 +13,8 @@ pub use callbacks::{
     ToolReview,
 };
 mod definition;
+mod image;
+pub use image::{Image, ImageDetail, ImageSource};
 mod error;
 pub(crate) mod options;
 mod output;
@@ -186,6 +188,26 @@ impl Session {
     /// Validate a definition and initialize its journal.
     pub fn open(definition: &Definition, now: Moment) -> Result<Self, Error> {
         Self::initialize(definition, now, None)
+    }
+
+    /// Journal and request substitutions since open or restore. None without a retention policy.
+    pub fn image_retention_stats(&self) -> Result<Option<crate::run_engine::retention::ImageRetentionSnapshot>, Error> {
+        Ok(self.state.log.image_stats()?)
+    }
+
+    /// All committed entries, including rows no longer visible in the current projection.
+    pub fn history_entries(&self) -> impl DoubleEndedIterator<Item = &crate::run_engine::HistoryEntry> {
+        self.state.log.views()
+    }
+
+    /// Current projection, in model order, with each message's durable sequence number.
+    pub fn history_surface(&self) -> impl DoubleEndedIterator<Item = crate::run_engine::HistorySurfaceNode<'_>> {
+        self.state.log.surface()
+    }
+
+    /// Number of replacements committed in the journal. A new conversation starts at zero.
+    pub fn history_generation(&self) -> u32 {
+        self.state.log.generation()
     }
 
     /// The committed conversation, without transient prompt projections.

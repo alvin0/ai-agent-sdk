@@ -12,6 +12,12 @@ pub struct SessionOptions {
     /// Work and time limits supplied by the host.
     #[serde(skip)]
     pub limits: Limits,
+    /// Storage limits for this conversation. Missing fields inherit the standard journal limits.
+    #[serde(skip)]
+    pub history_limits: crate::history::storage::HistoryLimits,
+    /// Image retention selected for this session. By default all images are retained.
+    #[serde(skip)]
+    pub image_retention: Option<crate::run_engine::retention::ImageRetention>,
     /// Whether to enable task memory, inheriting the definition when absent.
     pub memory: Option<bool>,
     pub(super) snapshot: bool,

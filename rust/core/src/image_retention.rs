@@ -15,16 +15,32 @@ pub fn image_retention_window(image_count: f64, limit: f64, window: ImageRetenti
         return f64::NAN;
     }
     match window {
+        ImageRetentionWindow::KeepLatest if image_count.is_finite() && limit.is_finite() => excess(image_count, limit),
         ImageRetentionWindow::KeepLatest => positive_bytes(image_count - limit),
         ImageRetentionWindow::PruneUpTo => image_count.min(limit),
     }
 }
 
+/// Both the journal and the request keep a suffix of the same size.
+pub(crate) fn excess<T>(count: T, keep: T) -> T
+where
+    T: PartialOrd + Default + std::ops::Sub<Output = T>,
+{
+    if count <= keep { T::default() } else { count - keep }
+}
+
+pub(crate) fn allocate<T>(retained: T, overflow: T) -> [T; 2]
+where
+    T: PartialOrd + Copy + std::ops::Sub<Output = T>,
+{
+    let stored = if retained < overflow { retained } else { overflow };
+    [stored, overflow - stored]
+}
+
 /// Spend any retention overflow on existing entries before new writes.
 pub fn allocate_history_image_overflow(retained: f64, added: f64, keep_latest: f64) -> [f64; 2] {
     let overflow = image_retention_window(retained + added, keep_latest, ImageRetentionWindow::KeepLatest);
-    let old = image_retention_window(retained, overflow, ImageRetentionWindow::PruneUpTo);
-    [old, overflow - old]
+    allocate(retained, overflow)
 }
 
 /// Savings from one projection. Duplicate receipts affect bytes only.

@@ -3,11 +3,12 @@
 
 use super::{Js, JsResult, Type, callback::callback_with};
 use crate::{
-    history::image_constants::{DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST},
-    run_engine::image_text,
+    history::image_constants::DEFAULT_IMAGE_RETENTION_PLACEHOLDER,
+    run_engine::{
+        image_text,
+        retention::{ImagePersistence, check_window},
+    },
 };
-
-const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let action = js.text(&js.get(args, "0")?).unwrap_or_default();
@@ -55,7 +56,7 @@ fn resolve<J: Js>(js: J, registries: &J::Value, input: J::Value) -> JsResult<J> 
         (
             "persist",
             if js.nullish(&persist) {
-                js.string("keep")
+                js.string(ImagePersistence::default().kind())
             } else {
                 persist
             },
@@ -84,7 +85,7 @@ fn resolves_to<J: Js>(js: J, registries: &J::Value, input: &J::Value, resolved: 
     }
     let persist = js.get(input, "persist")?;
     let persist = if js.nullish(&persist) {
-        js.string("keep")
+        js.string(ImagePersistence::default().kind())
     } else {
         persist
     };
@@ -103,17 +104,10 @@ fn resolves_to<J: Js>(js: J, registries: &J::Value, input: &J::Value, resolved: 
 fn validate<J: Js>(js: J, input: &J::Value) -> JsResult<J, ()> {
     let keep = js.get(input, "keepLatest")?;
     let count = js.numeric(&keep).filter(|_| js.type_of(&keep) == Type::Number);
-    let valid = count.is_some_and(|count| count.fract() == 0.0 && count.abs() <= MAX_SAFE_INTEGER)
-        && count.is_some_and(|count| (0.0..=MAX_IMAGE_RETENTION_KEEP_LATEST).contains(&count));
-    if !valid {
-        let message =
-            format!("imageRetention.keepLatest must be an integer from 0 to {MAX_IMAGE_RETENTION_KEEP_LATEST}");
-        return Err(js.error("RangeError", &message));
-    }
+    check_window(count).map_err(|message| js.error("RangeError", &message))?;
     let persist = js.get(input, "persist")?;
-    let known = js.equal(&persist, &js.string("keep")) || js.equal(&persist, &js.string("drop-pruned"));
-    if !js.is_undefined(&persist) && !known {
-        return Err(js.error("TypeError", "imageRetention.persist must be 'keep' or 'drop-pruned'"));
+    if !js.is_undefined(&persist) {
+        ImagePersistence::check(js.text(&persist).as_deref()).map_err(|message| js.error("TypeError", message))?;
     }
     let placeholder = js.get(input, "placeholder")?;
     if !js.is_undefined(&placeholder) && js.type_of(&placeholder) != Type::Function {
@@ -133,7 +127,10 @@ pub(super) fn engine_images<J: Js>(js: J, policy: &J::Value, standard: &J::Value
     };
     js.record_static(&[
         ("keepLatest", keep),
-        ("dropPruned", js.boolean(js.equal(&persist, &js.string("drop-pruned")))),
+        (
+            "dropPruned",
+            js.boolean(js.equal(&persist, &js.string(ImagePersistence::DropPruned.kind()))),
+        ),
         ("placeholder", placeholder),
     ])
 }

@@ -1,0 +1,357 @@
+[
+  {
+    "historyLimits": {
+      "maxEntries": 0
+    },
+    "rejected": "history maxEntries must be a positive safe integer"
+  },
+  {
+    "historyLimits": {
+      "maxEntryBytes": 0
+    },
+    "rejected": "history maxEntryBytes must be a positive safe integer"
+  },
+  {
+    "historyLimits": {
+      "maxBytes": 0
+    },
+    "rejected": "history maxBytes must be a positive safe integer"
+  },
+  {
+    "historyLimits": {
+      "maxBytes": 1
+    },
+    "rejected": "history maxEntryBytes must not exceed maxBytes"
+  },
+  {
+    "historyLimits": {
+      "maxEntries": 1
+    },
+    "replies": [
+      {
+        "error": "history reached its 1-entry limit"
+      }
+    ],
+    "requests": 1,
+    "surface": [
+      [
+        1,
+        "user"
+      ]
+    ],
+    "entries": [
+      [
+        1,
+        "user"
+      ]
+    ],
+    "generation": 0,
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "span-end"
+    ]
+  },
+  {
+    "historyLimits": {
+      "maxEntries": 2
+    },
+    "replies": [
+      {
+        "status": "success",
+        "text": "ok",
+        "calls": 1,
+        "attempts": 0,
+        "tokens": 7
+      },
+      {
+        "error": "history reached its 2-entry limit"
+      }
+    ],
+    "requests": 1,
+    "surface": [
+      [
+        1,
+        "user"
+      ],
+      [
+        2,
+        "assistant"
+      ]
+    ],
+    "entries": [
+      [
+        1,
+        "user"
+      ],
+      [
+        2,
+        "assistant"
+      ]
+    ],
+    "generation": 0,
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ]
+  },
+  {
+    "historyLimits": {
+      "maxEntryBytes": 32
+    },
+    "replies": [
+      {
+        "error": "history entry exceeds the 32-byte limit"
+      }
+    ],
+    "requests": 0,
+    "surface": [],
+    "entries": [],
+    "generation": 0,
+    "events": []
+  },
+  {
+    "historyLimits": {
+      "maxEntryBytes": 600,
+      "maxBytes": 600
+    },
+    "replies": [
+      {
+        "status": "success",
+        "text": "ok",
+        "calls": 1,
+        "attempts": 0,
+        "tokens": 7
+      },
+      {
+        "error": "history reached its 600-byte limit"
+      }
+    ],
+    "requests": 1,
+    "surface": [
+      [
+        1,
+        "user"
+      ],
+      [
+        2,
+        "assistant"
+      ]
+    ],
+    "entries": [
+      [
+        1,
+        "user"
+      ],
+      [
+        2,
+        "assistant"
+      ]
+    ],
+    "generation": 0,
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ]
+  },
+  {
+    "historyLimits": {
+      "maxEntries": 4
+    },
+    "replies": [
+      {
+        "status": "success",
+        "text": "ok",
+        "calls": 1,
+        "attempts": 0,
+        "tokens": 7
+      },
+      {
+        "status": "success",
+        "text": "two",
+        "calls": 1,
+        "attempts": 0,
+        "tokens": 7
+      }
+    ],
+    "requests": 2,
+    "surface": [
+      [
+        1,
+        "user"
+      ],
+      [
+        2,
+        "assistant"
+      ],
+      [
+        3,
+        "user"
+      ],
+      [
+        4,
+        "assistant"
+      ]
+    ],
+    "entries": [
+      [
+        1,
+        "user"
+      ],
+      [
+        2,
+        "assistant"
+      ],
+      [
+        3,
+        "user"
+      ],
+      [
+        4,
+        "assistant"
+      ]
+    ],
+    "generation": 0,
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end",
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ]
+  },
+  {
+    "historyLimits": {
+      "maxEntryBytes": 350,
+      "maxBytes": 350
+    },
+    "replies": [
+      {
+        "error": "history reached its 350-byte limit"
+      }
+    ],
+    "requests": 1,
+    "surface": [
+      [
+        1,
+        "user"
+      ]
+    ],
+    "entries": [
+      [
+        1,
+        "user"
+      ]
+    ],
+    "generation": 0,
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "span-end"
+    ]
+  },
+  {
+    "historyLimits": {
+      "maxEntryBytes": 230
+    },
+    "replies": [
+      {
+        "error": "history entry exceeds the 230-byte limit"
+      }
+    ],
+    "requests": 1,
+    "surface": [
+      [
+        1,
+        "user"
+      ]
+    ],
+    "entries": [
+      [
+        1,
+        "user"
+      ]
+    ],
+    "generation": 0,
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "span-end"
+    ]
+  }
+]

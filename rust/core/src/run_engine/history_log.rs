@@ -23,49 +23,27 @@ pub(in crate::run_engine) use images::Images;
 pub(in crate::run_engine) use order::Full;
 pub(super) use queued::{HeldInput, WithQueue};
 pub(super) use restored::{Checkpoint, Restored};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use surface_store::SurfaceStore;
 pub(super) use surface_store::{Row, Write};
 pub(super) use transactions::ReservedInputs;
 
-const DEFAULT_ENTRIES: u64 = 100_000;
-const DEFAULT_ENTRY_BYTES: u64 = 16 * 1024 * 1024;
-const DEFAULT_BYTES: u64 = 128 * 1024 * 1024;
-const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+pub(super) use crate::history::storage::{HistoryLimits as LimitsInput, Resolved as Limits};
+pub use transactions::EntryView as HistorySurfaceNode;
+/// A committed conversation entry. Sequence numbers never change.
+pub type HistoryEntry = Row<HistoryEvent>;
 
-#[derive(Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct LimitsInput {
-    max_entries: Option<u64>,
-    max_entry_bytes: Option<u64>,
-    max_bytes: Option<u64>,
-}
-
-#[derive(PartialEq, Eq)]
-struct Limits {
-    entries: u64,
-    entry_bytes: u64,
-    bytes: u64,
+impl HistoryLog {
+    pub(in crate::run_engine) fn views(&self) -> impl DoubleEndedIterator<Item = &HistoryEntry> {
+        self.entries.rows().iter()
+    }
 }
 
 impl TryFrom<LimitsInput> for Limits {
     type Error = Fault;
-
     fn try_from(input: LimitsInput) -> Result<Self, Fault> {
-        let limits = Self {
-            entries: input.max_entries.unwrap_or(DEFAULT_ENTRIES),
-            entry_bytes: input.max_entry_bytes.unwrap_or(DEFAULT_ENTRY_BYTES),
-            bytes: input.max_bytes.unwrap_or(DEFAULT_BYTES),
-        };
-        if limits.entry_bytes > limits.bytes
-            || [limits.entries, limits.entry_bytes, limits.bytes]
-                .into_iter()
-                .any(|value| !(1..=MAX_SAFE_INTEGER).contains(&value))
-        {
-            return Err(Fault::InvalidHistoryLimits);
-        }
-        Ok(limits)
+        input.resolve().map_err(|_| Fault::InvalidHistoryLimits)
     }
 }
 

@@ -1,5 +1,6 @@
 //! Stage pruning with the history transaction. Only retained image rows are indexed.
 use super::{Fault, HistoryEvent, HistoryLog, Row, WireFault};
+use crate::run_engine::retention::{ImagePersistence, ImageRetentionSnapshot};
 use crate::{
     model::Message,
     run_engine::{
@@ -9,7 +10,6 @@ use crate::{
     },
 };
 use serde::Deserialize;
-use serde_json::json;
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},
@@ -115,7 +115,7 @@ impl HistoryLog {
             state.rows = held.enumerate().filter(|(_, count)| *count > 0).collect();
             state.retained = state.rows.iter().map(|(_, count)| count).sum();
         }
-        let excess = state.retained.saturating_sub(limit);
+        let excess = crate::image_retention::excess(state.retained, limit);
         let mut changes = Changes {
             retained: state.retained - excess,
             ..Changes::default()
@@ -155,8 +155,12 @@ impl HistoryLog {
 
     /// What the public History reports. A journal without a policy has nothing.
     pub(in crate::run_engine) fn image_report(&self) -> Result<String, WireFault> {
+        encode(&self.image_stats()?)
+    }
+
+    pub(in crate::run_engine) fn image_stats(&self) -> Result<Option<ImageRetentionSnapshot>, WireFault> {
         let Some(state) = &self.retention else {
-            return Ok("null".into());
+            return Ok(None);
         };
         let rows = self.entries.rows().iter();
         let retained = rows.map(|row| image_count(&row.event)).sum::<usize>();
@@ -164,13 +168,20 @@ impl HistoryLog {
             .requested
             .lock()
             .map_err(|_| WireFault::Run(Fault::CompletionOrder))?;
-        encode(&json!({
-            "keepLatest": state.window.latest,
-            "persist": if state.drops { "drop-pruned" } else { "keep" },
-            "imagesRetained": retained,
-            "imagesPruned": requested.images, "bytesSaved": requested.saved,
-            "requestImagesPruned": requested.images, "requestBytesSaved": requested.saved,
-            "persistedImagesPruned": state.counts.images, "persistedBytesSaved": state.counts.saved,
+        Ok(Some(ImageRetentionSnapshot {
+            keep_latest: state.window.latest,
+            persist: if state.drops {
+                ImagePersistence::DropPruned
+            } else {
+                ImagePersistence::Keep
+            },
+            images_retained: retained,
+            images_pruned: requested.images,
+            bytes_saved: requested.saved,
+            request_images_pruned: requested.images,
+            request_bytes_saved: requested.saved,
+            persisted_images_pruned: state.counts.images,
+            persisted_bytes_saved: state.counts.saved,
         }))
     }
 
@@ -216,10 +227,9 @@ impl HistoryLog {
         if added == 0 {
             return Ok(None);
         }
-        let overflow = state.retained.saturating_add(added).saturating_sub(limit);
-        let stored = state.retained.min(overflow);
+        let overflow = crate::image_retention::excess(state.retained.saturating_add(added), limit);
+        let [stored, mut excess] = crate::image_retention::allocate(state.retained, overflow);
         self.prune_stored(state, (&mut changes, bytes), stored)?;
-        let mut excess = overflow - stored;
         changes.retained = state.retained + added - overflow;
         for (index, row) in rows.iter_mut().enumerate() {
             let count = image_count(&row.event);

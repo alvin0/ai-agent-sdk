@@ -22,8 +22,12 @@ impl<J: Js> History<J> {
         self.add_images(&js.number(1.0), &counts, drop_pruned)?;
         if drop_pruned {
             let retained = self.retained();
-            let count = (retained - number(js, &js.get_static(&policy, "keepLatest")?)).max(0.0);
-            let plan = self.plan_stored(js.number(count), policy)?;
+            let count = crate::image_retention::image_retention_window(
+                retained,
+                number(js, &js.get_static(&policy, "keepLatest")?),
+                crate::image_retention::ImageRetentionWindow::KeepLatest,
+            );
+            let plan = self.plan_stored(js.number(count.max(0.0)), policy)?;
             self.commit_updates(&js.get_static(&plan, "updates")?)?;
             let delta = number(js, &js.get_static(&plan, "storedByteDelta")?);
             let pruned = effect_id(js, &js.get_static(&plan, "prunedImages")?)?;
@@ -217,5 +221,8 @@ impl<J: Js> History<J> {
 }
 
 fn persists<J: Js>(js: J, policy: &J::Value) -> JsResult<J, bool> {
-    Ok(js.equal(&js.opt_get_static(policy, "persist")?, &js.string("drop-pruned")))
+    Ok(js.equal(
+        &js.opt_get_static(policy, "persist")?,
+        &js.string(crate::run_engine::retention::ImagePersistence::DropPruned.kind()),
+    ))
 }

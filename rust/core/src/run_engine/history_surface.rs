@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(transparent)]
-pub(super) struct Sequence(u32);
+/// Durable sequence number in an append-only journal, starting at one.
+pub struct Sequence(u32);
 
 impl Sequence {
     pub(super) fn checked(value: u32) -> Result<Self, Fault> {
@@ -14,15 +15,19 @@ impl Sequence {
         Ok(Self(value))
     }
 
-    pub(super) const fn value(self) -> u32 {
+    /// Return the original one-based index.
+    pub const fn value(self) -> u32 {
         self.0
     }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(untagged)]
-pub(super) enum Operation {
+/// Effect of a journal row on visible messages. Defaults to Append.
+pub enum Operation {
+    /// Add the row's message at the end when one exists.
     Append(Append),
+    /// Insert the row's message at the first removed position.
     Replace(Replacement),
 }
 
@@ -44,18 +49,24 @@ impl Default for Operation {
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum Append {
+/// Marker for a journal append.
+pub enum Append {
+    /// The default operation.
     Append,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Replacement {
+/// An inclusive range or an exact selection of visible sequence numbers.
+pub struct Replacement {
     pub(super) op: Replace,
-    pub(super) from: Sequence,
-    pub(super) to: Sequence,
+    /// Smallest selected sequence.
+    pub from: Sequence,
+    /// Largest selected sequence.
+    pub to: Sequence,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) targets: Option<Vec<Sequence>>,
+    /// Exact visible targets. When absent all visible nodes in the range are selected.
+    pub targets: Option<Vec<Sequence>>,
 }
 
 impl Replacement {

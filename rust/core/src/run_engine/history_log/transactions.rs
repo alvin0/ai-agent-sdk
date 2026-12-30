@@ -6,9 +6,12 @@ use serde::Serialize;
 use std::sync::Arc;
 
 #[derive(Serialize)]
-pub(in crate::run_engine) struct EntryView<'a> {
-    pub(in crate::run_engine) seq: super::super::history_surface::Sequence,
-    pub(in crate::run_engine) message: &'a Arc<Message>,
+/// A currently visible journal message. Sequence order may differ from projection order.
+pub struct EntryView<'a> {
+    /// One-based original journal position.
+    pub seq: super::super::history_surface::Sequence,
+    /// Message at this position, shared with the journal.
+    pub message: &'a Arc<Message>,
 }
 
 pub(in crate::run_engine) struct ReservedInputs<'a> {

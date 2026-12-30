@@ -2,17 +2,19 @@ use super::super::Ordered;
 use super::super::json::Output;
 use super::{Field, HistoryEvent, Layout};
 
-fn kind(event: &HistoryEvent) -> &'static str {
-    use HistoryEvent::*;
-    match event {
-        User { .. } => "user",
-        Assistant { .. } => "assistant",
-        ToolCall { .. } => "tool-call",
-        ToolResult { .. } => "tool-result",
-        CompactionStart { .. } => "compaction-start",
-        CompactionPrune { .. } => "compaction-prune",
-        CompactionSummary { .. } => "compaction-summary",
-        CompactionEnd { .. } => "compaction-end",
+impl HistoryEvent {
+    pub(in crate::run_engine::history_log) fn kind(&self) -> &'static str {
+        use HistoryEvent::*;
+        match self {
+            User { .. } => "user",
+            Assistant { .. } => "assistant",
+            ToolCall { .. } => "tool-call",
+            ToolResult { .. } => "tool-result",
+            CompactionStart { .. } => "compaction-start",
+            CompactionPrune { .. } => "compaction-prune",
+            CompactionSummary { .. } => "compaction-summary",
+            CompactionEnd { .. } => "compaction-end",
+        }
     }
 }
 
@@ -24,7 +26,7 @@ pub(super) fn write_field<M: Output>(
 ) -> Result<(), M::Error> {
     use HistoryEvent::*;
     match (key, event) {
-        (Field::Kind, _) => map.field("kind", kind(event)),
+        (Field::Kind, _) => map.field("kind", event.kind()),
         (Field::Message, _) => {
             let message = event
                 .message()

@@ -72,14 +72,21 @@ struct Written {
     texts: List,
 }
 
+enum Renderer {
+    Slot(u32),
+    Native(super::retention::Factory),
+}
+
 struct Custom {
-    id: u32,
+    renderer: Renderer,
     messages: Mutex<HashMap<usize, Written>>,
 }
 
 impl Drop for Custom {
     fn drop(&mut self) {
-        release(self.id);
+        if let Renderer::Slot(id) = self.renderer {
+            release(id);
+        }
     }
 }
 
@@ -93,23 +100,10 @@ impl From<u32> for Placeholder {
             OFFERED.set(None);
         }
         Self(Some(Arc::new(Custom {
-            id,
+            renderer: Renderer::Slot(id),
             messages: Mutex::default(),
         })))
     }
-}
-
-#[derive(Deserialize)]
-struct Image {
-    source: Source,
-    detail: Option<Value>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Source {
-    kind: String,
-    media_type: Option<Value>,
 }
 
 /// What a callback learns about an image. It does not get the image data.
@@ -124,7 +118,26 @@ struct Info {
     serialized_bytes: usize,
 }
 
+impl From<Info> for super::retention::ImageRetentionInfo {
+    fn from(info: Info) -> Self {
+        let string = |value: Value| value.as_str().map(str::to_owned);
+        Self {
+            source_kind: info.source_kind,
+            media_type: info.media_type.and_then(string),
+            detail: info.detail.and_then(string),
+            serialized_bytes: info.serialized_bytes,
+        }
+    }
+}
+
 impl Placeholder {
+    pub(super) fn native(render: super::retention::Factory) -> Self {
+        Self(Some(Arc::new(Custom {
+            renderer: Renderer::Native(render),
+            messages: Mutex::default(),
+        })))
+    }
+
     /// The texts for the images of one message.
     pub(super) fn of(&self, message: &Arc<Message>) -> Result<Texts, Fault> {
         let written = self.0.as_ref().map(|custom| {
@@ -151,14 +164,19 @@ pub(super) struct Texts(Option<(Arc<Custom>, usize, List)>);
 impl Texts {
     /// The text for the image at `index`. An image gets its text after the
     /// images before it, and it keeps that text.
-    pub(super) fn text(&self, index: usize, image: &impl Serialize, bytes: usize) -> Result<Cow<'static, str>, Fault> {
+    pub(super) fn text(
+        &self,
+        index: usize,
+        fields: &crate::model::ExtraFields,
+        bytes: usize,
+    ) -> Result<Cow<'static, str>, Fault> {
         let Some((custom, lost, texts)) = &self.0 else {
             return Ok(DEFAULT_IMAGE_RETENTION_PLACEHOLDER.into());
         };
         let index = lost.saturating_add(index);
         let mut texts = texts.lock().map_err(|_| Fault::CompletionOrder)?;
         if texts.len() <= index {
-            texts.push(custom.write(image, bytes)?);
+            texts.push(custom.write(fields, bytes)?);
         }
         let text = texts.get(index).ok_or(Fault::CompletionOrder)?;
         Ok(text.to_string().into())
@@ -189,17 +207,23 @@ impl Custom {
         Ok(messages)
     }
 
-    fn write(&self, image: &impl Serialize, bytes: usize) -> Result<Arc<str>, Fault> {
-        let packet = encode(image).map_err(|_| Fault::InvalidConfig)?;
-        let Image { source, detail } = serde_json::from_str(&packet).map_err(|_| Fault::InvalidConfig)?;
-        let info = encode(&Info {
-            media_type: source.media_type.filter(|_| source.kind == "base64"),
-            source_kind: source.kind,
-            detail: detail.filter(Value::is_string),
+    fn write(&self, fields: &crate::model::ExtraFields, bytes: usize) -> Result<Arc<str>, Fault> {
+        let source = fields.get("source").ok_or(Fault::InvalidConfig)?;
+        let kind = source.get("kind").and_then(Value::as_str).ok_or(Fault::InvalidConfig)?;
+        let info = Info {
+            media_type: source
+                .get("mediaType")
+                .filter(|v| kind == "base64" && !v.is_null())
+                .cloned(),
+            source_kind: kind.to_owned(),
+            detail: fields.get("detail").filter(|v| v.is_string()).cloned(),
             serialized_bytes: bytes,
-        })
-        .map_err(|_| Fault::InvalidConfig)?;
-        Ok(render(self.id, &info).map_or_else(
+        };
+        let answer = match &self.renderer {
+            Renderer::Slot(id) => render(*id, &encode(&info).map_err(|_| Fault::InvalidConfig)?),
+            Renderer::Native(factory) => factory(&info.into()),
+        };
+        Ok(answer.map_or_else(
             || DEFAULT_IMAGE_RETENTION_PLACEHOLDER.into(),
             |text| bounded(&text).into(),
         ))
@@ -238,7 +262,10 @@ mod tests {
         let message = Arc::new(message()?);
         for index in [0, 1, 0, 1] {
             assert_eq!(
-                placeholder.of(&message)?.text(index, &image, 90)?.len(),
+                placeholder
+                    .of(&message)?
+                    .text(index, image.as_object().ok_or(Fault::InvalidConfig)?, 90)?
+                    .len(),
                 MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS
             );
         }
@@ -260,7 +287,10 @@ mod tests {
             Placeholder::from(register(|_| None)),
         ] {
             let texts = placeholder.of(&Arc::new(message()?))?;
-            assert_eq!(texts.text(0, &image, 60)?, DEFAULT_IMAGE_RETENTION_PLACEHOLDER);
+            assert_eq!(
+                texts.text(0, image.as_object().ok_or(Fault::InvalidConfig)?, 60)?,
+                DEFAULT_IMAGE_RETENTION_PLACEHOLDER
+            );
         }
         Ok(())
     }

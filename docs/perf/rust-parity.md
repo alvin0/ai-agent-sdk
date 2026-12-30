@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest db4ca0ce9a63002e8c67f4ff3b288436a2fbfb6d8e0003140e7fad69c915bf18 -->
+<!-- Source digest 407a3f65e93f0e3798d25c80338c13957c01ea28ae4b180a8aa370ac215dfe45 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -29,7 +29,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
-| Append, project and trim conversation history | partial | Session::history, Message | consumer/ports::injectable_ports_and_history | No public history index, transaction API or full limits and projection controls. |
+| Append, project and trim conversation history | partial | Session::history, Message, SessionBuilder::history_limits, HistoryLimits, Session::history_entries, Session::history_surface, Session::history_generation, HistoryEntry, HistorySurfaceNode, HistorySequence, SurfaceOp | consumer/ports::injectable_ports_and_history, consumer/history_limits::history_capacity_rejections_and_committed_surface_match_the_reference, upgrade-history-limits | Standalone transactions, replay of caller history, completed prefixes and tool pairing remain. |
 | Compact session history on demand | done | Session::compact, Compacted, Compaction, AgentBuilder::compaction, SessionBuilder::compaction | consumer/snapshot::compacted_conversation_restores_the_checkpoint_and_retained_turns, consumer/compaction::manual_summary_uses_its_registered_route_and_generation_limits, consumer/compaction::summary_admission_counts_instructions_and_replay_together, consumer/compaction::runtime_override_uses_the_shorter_configured_summary_timeout, upgrade-summary-options, upgrade-compaction |  |
 | Run a standalone context compactor | partial | Session::compact |  | Expose standalone prefix selection, pinned messages, the instruction and lifecycle hooks outside Session. |
 | Compact a session under pressure or after overflow | done | Compaction, CompactionTrigger, CompactionBackoff, AgentBuilder::compaction, SessionBuilder::compaction | consumer/maintenance::pressure_overflow_backoff_and_billing_match_the_reference, consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol, consumer/maintenance::interrupted_summary_retains_billed_progress_and_releases_its_provider, consumer/maintenance::a_shortened_prefix_does_not_hide_messages_of_the_current_turn, upgrade-maintenance, upgrade-compaction |  |
@@ -37,7 +37,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Optimize retained context and milestones | missing |  |  | Expose archive, request and milestone policies and a typed optimizer. |
 | Retain, page and search tool output | done | spill::MemorySpillStore, spill::MemorySpillStoreLimits, spill::SpillStore, spill::preview_for_spill | consumer/spill_store::unicode_pages_and_ecmascript_search_match_the_reference, consumer/spill_store::invalid_pattern_errors_match_the_reference, consumer/spill_store::oldest_first_eviction_and_soft_character_limit, consumer/spill_store::search_counts_utf16_units_and_keeps_the_final_empty_line, upgrade-spill-store |  |
 | Store and retrieve oversized tool results | done | SessionBuilder, spill::SpillStore, spill::read_spill_tool, spill::ReadSpillTool, spill::ReadSpillTool::page_size, spill::SPILL_TOOL_NAME | consumer/spill_flow::save_retrieve_and_fallback_match_the_reference, consumer/spill_flow::reader_is_reserved_and_can_be_mounted_independently, consumer/spill_flow::the_run_deadline_releases_a_pending_search, consumer/spill_deadline::both_run_and_runtime_end_during_a_single_match, upgrade-spill-flow, upgrade-spill-store |  |
-| Retain or replace old images | missing |  |  | Missing image retention configuration, replacements and statistics. |
+| Retain or replace old images | done | SessionBuilder::image_retention, Session::image_retention_stats, ImageRetention, ImagePersistence, ImageRetentionInfo, ImageRetentionSnapshot, Image, ImageSource, ImageDetail, Chunk::image, DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST, MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS | consumer/image_retention::persisted_and_projected_retention_match_across_restore, consumer/image_retention::a_window_above_the_public_maximum_is_refused_at_open, upgrade-image-retention |  |
 | Estimate context and truncate text | missing |  |  | Expose the estimators and token-bounded text truncation. |
 | Reduce model evidence | missing |  |  | The application cannot select or run the evidence reducer. |
 

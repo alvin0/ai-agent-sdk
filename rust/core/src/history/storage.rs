@@ -7,14 +7,63 @@ const DEFAULT_ENTRY_BYTES: u64 = 16 * 1024 * 1024;
 const DEFAULT_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
+/// Limits on committed journal entries, including hidden entries. Byte sizes are serialized UTF-8.
+#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryLimits {
+    /// Maximum number of entries. Defaults to 100,000.
+    pub max_entries: Option<u64>,
+    /// Largest single entry. Defaults to 16 MiB and must fit within max_bytes.
+    pub max_entry_bytes: Option<u64>,
+    /// Maximum total size. Defaults to 128 MiB.
+    pub max_bytes: Option<u64>,
+}
+
+#[derive(PartialEq, Eq)]
+pub(crate) struct Resolved {
+    pub(crate) entries: u64,
+    pub(crate) entry_bytes: u64,
+    pub(crate) bytes: u64,
+}
+
+impl HistoryLimits {
+    pub(crate) fn resolve(&self) -> Result<Resolved, Fault> {
+        Resolved::new(
+            count("maxEntries", self.max_entries.unwrap_or(DEFAULT_ENTRIES))?,
+            count("maxEntryBytes", self.max_entry_bytes.unwrap_or(DEFAULT_ENTRY_BYTES))?,
+            count("maxBytes", self.max_bytes.unwrap_or(DEFAULT_BYTES))?,
+        )
+    }
+}
+
+impl Resolved {
+    fn new(entries: u64, entry_bytes: u64, bytes: u64) -> Result<Self, Fault> {
+        if entry_bytes > bytes {
+            return Err(Fault::new(
+                "RangeError",
+                "history maxEntryBytes must not exceed maxBytes",
+            ));
+        }
+        Ok(Self {
+            entries,
+            entry_bytes,
+            bytes,
+        })
+    }
+}
+
+fn count(name: &str, value: u64) -> Result<u64, Fault> {
+    (1..=MAX_SAFE_INTEGER)
+        .contains(&value)
+        .then_some(value)
+        .ok_or_else(|| Fault::new("RangeError", format!("history {name} must be a positive safe integer")))
+}
+
 fn read_limit(input: Option<&Value>, name: &str, default: u64) -> Result<u64, Fault> {
     let Some(value) = input else {
         return Ok(default);
     };
-    value
-        .as_u64()
-        .filter(|value| (1..=MAX_SAFE_INTEGER).contains(value))
-        .ok_or_else(|| Fault::new("RangeError", format!("history {name} must be a positive safe integer")))
+    count(name, value.as_u64().unwrap_or_default())
 }
 
 pub(crate) fn limits(host: &mut Effect<'_>) -> Result<Value, Fault> {
@@ -28,12 +77,7 @@ pub(crate) fn limits(host: &mut Effect<'_>) -> Result<Value, Fault> {
     let max_entries = read("maxEntries", DEFAULT_ENTRIES)?;
     let max_entry_bytes = read("maxEntryBytes", DEFAULT_ENTRY_BYTES)?;
     let max_bytes = read("maxBytes", DEFAULT_BYTES)?;
-    if max_entry_bytes > max_bytes {
-        return Err(Fault::new(
-            "RangeError",
-            "history maxEntryBytes must not exceed maxBytes",
-        ));
-    }
+    Resolved::new(max_entries, max_entry_bytes, max_bytes)?;
     Ok(json!({ "maxEntries": max_entries, "maxEntryBytes": max_entry_bytes, "maxBytes": max_bytes }))
 }
 

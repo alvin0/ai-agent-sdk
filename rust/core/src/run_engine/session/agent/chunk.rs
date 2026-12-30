@@ -39,6 +39,13 @@ pub enum Chunk {
     Delta { index: u32, text: String },
     /// Close a text block with its complete text.
     TextEnd { index: u32, text: String },
+    /// A complete image block returned by the model.
+    Image {
+        /// Zero-based position within the response.
+        index: u32,
+        /// Data or reference supplied by the model.
+        image: super::Image,
+    },
     /// One complete tool invocation.
     ToolCall {
         index: u32,
@@ -55,6 +62,11 @@ pub enum Chunk {
 }
 
 impl Chunk {
+    /// Publish one image block at the given position.
+    pub const fn image(index: u32, image: super::Image) -> Self {
+        Self::Image { index, image }
+    }
+
     /// Begin a text block.
     pub fn text_start(index: u32) -> Self {
         Self::TextStart(index)
@@ -96,7 +108,7 @@ impl Chunk {
         match self {
             Self::TextStart(_) => "block-start",
             Self::Delta { .. } => "text-delta",
-            Self::TextEnd { .. } | Self::ToolCall { .. } => "block-end",
+            Self::TextEnd { .. } | Self::Image { .. } | Self::ToolCall { .. } => "block-end",
             Self::Usage(_) => "usage",
             Self::UsageProgress(_) => "usage-progress",
             Self::Finish(_) => "finish",
@@ -112,6 +124,11 @@ impl Chunk {
                 extra,
             },
             Self::Delta { index, text } => KnownStreamChunk::TextDelta { index, text, extra },
+            Self::Image { index, image } => KnownStreamChunk::BlockEnd {
+                index,
+                extra,
+                block: image.into(),
+            },
             Self::TextEnd { index, text } => KnownStreamChunk::BlockEnd {
                 index,
                 extra,

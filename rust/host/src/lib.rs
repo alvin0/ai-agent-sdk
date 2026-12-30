@@ -23,6 +23,10 @@ pub use team::{Team, TeamBuilder};
 pub mod runtime;
 pub mod spill;
 pub use agent::{Agent, AgentBuilder, MemoryStore, RequestError, Run, Session, SessionBuilder, StoreFuture};
+pub use core::history::image_constants::{
+    DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST, MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS,
+};
+pub use core::history::storage::HistoryLimits;
 pub use core::model::{ContentBlock, Message};
 pub use core::run_engine::agent::{
     Approval, ApprovalAnswer, AttemptUsage, BatchItem, BeforeStep, Budget, Cancel, Chunk, Clock, Compacted, Compaction,
@@ -31,7 +35,12 @@ pub use core::run_engine::agent::{
     SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool, ToolBudget, ToolChoice, ToolContext, ToolDecision,
     ToolReview, ToolSchema, Usage, model_stream, tool,
 };
+pub use core::run_engine::agent::{Image, ImageDetail, ImageSource};
+pub use core::run_engine::retention::{ImagePersistence, ImageRetention, ImageRetentionInfo, ImageRetentionSnapshot};
 pub use core::run_engine::{CompactionBackoff, CompactionTrigger, ToolMode, ToolResult};
+pub use core::run_engine::{
+    HistoryAppend, HistoryEntry, HistoryReplacement, HistorySequence, HistorySurfaceNode, SurfaceOp,
+};
 pub use runtime::{Observer, Runtime};
 
 pub mod embedding;

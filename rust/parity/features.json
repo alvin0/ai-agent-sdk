@@ -78,9 +78,13 @@
    "tests": ["consumer/resume::run_deadline_stops_tool", "consumer/scenarios::cancel_before_dispatch"],
    "exports": {"core": "AbortRace IdleTimer MAX_TIMER_DELAY_MS MAX_TIMER_MS waitForSettlement withIdleTimeout"}},
   {"id": "history", "title": "Append, project and trim conversation history", "area": "Context", "state": "partial",
-   "open": "No public history index, transaction API or full limits and projection controls.",
-   "rust": ["Session::history", "Message"],
-   "tests": ["consumer/ports::injectable_ports_and_history"],
+   "open": "Standalone transactions, replay of caller history, completed prefixes and tool pairing remain.",
+   "rust": ["Session::history", "Message", "SessionBuilder::history_limits", "HistoryLimits",
+     "Session::history_entries", "Session::history_surface", "Session::history_generation",
+     "HistoryEntry", "HistorySurfaceNode", "HistorySequence", "SurfaceOp"],
+   "tests": ["consumer/ports::injectable_ports_and_history",
+     "consumer/history_limits::history_capacity_rejections_and_committed_surface_match_the_reference"],
+   "fixtures": ["upgrade-history-limits"],
    "exports": {
       "core/agent": "History HistoryEntry HistoryEvent HistoryLimits HistorySnapshot HistorySurfaceNode SurfaceOp completedHistoryPrefix normalizeToolPairing projectHistorySurface projectMessages"
     },
@@ -159,8 +163,13 @@
    "fields": {
       "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "spillStore"
     }},
-  {"id": "retention", "title": "Retain or replace old images", "area": "Context", "state": "missing",
-   "open": "Missing image retention configuration, replacements and statistics.",
+  {"id": "retention", "title": "Retain or replace old images", "area": "Context", "state": "done",
+   "rust": ["SessionBuilder::image_retention", "Session::image_retention_stats", "ImageRetention", "ImagePersistence",
+     "ImageRetentionInfo", "ImageRetentionSnapshot", "Image", "ImageSource", "ImageDetail", "Chunk::image",
+     "DEFAULT_IMAGE_RETENTION_PLACEHOLDER", "MAX_IMAGE_RETENTION_KEEP_LATEST", "MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS"],
+   "tests": ["consumer/image_retention::persisted_and_projected_retention_match_across_restore",
+     "consumer/image_retention::a_window_above_the_public_maximum_is_refused_at_open"],
+   "fixtures": ["upgrade-image-retention"],
    "exports": {
       "core/agent": "DEFAULT_IMAGE_RETENTION_PLACEHOLDER ImageRetentionInfo ImageRetentionMetrics ImageRetentionOptions ImageRetentionPlaceholder ImageRetentionPlaceholderFactory ImageRetentionSnapshot MAX_IMAGE_RETENTION_KEEP_LATEST MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS"
     },
