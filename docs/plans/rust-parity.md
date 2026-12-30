@@ -30,7 +30,9 @@ Lines, percentages of Rust, file counts and the size of `js_glue` are not measur
 - a `done` row names no test, or a test that did not run or did not pass,
 - a row was `done` before and is not any more,
 - a module of `js_glue` is in no row of `rust/parity/glue.json`, which records for each module its class (business logic, runtime specific, compatibility, dead), the decisions it still takes, and the core module that takes them over,
-- the generated table `docs/perf/rust-parity.md` is older than the matrix.
+- the generated table [rust-parity.md](../perf/rust-parity.md) is older than the matrix.
+
+The first state, on 2026-12-30: 118 capabilities, 3 done, 48 partial, 63 missing, 4 only for JavaScript.
 
 Each finished part changes its rows in the same commit.
 

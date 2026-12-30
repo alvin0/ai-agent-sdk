@@ -1,0 +1,195 @@
+# Rust SDK parity
+
+<!-- Source digest c3b229a12e3dc5f219247a7159bff58ce5113f8ecfc5de9db8dab293dd52a2db -->
+
+Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
+See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
+Export keys name package directories and subpaths. Field keys append the owning type after a colon.
+Space-separated keys share the exact list on their right. A new declaration always needs an explicit assignment.
+The inventory includes native carriers, npm manifests and executables, and the private conformance testkit.
+Glue module paths start at the crate’s src/js_glue directory. A class describes its main responsibility.
+Partial rows may cite tests for the implemented subset. A binding row explains its JavaScript dependency.
+Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration target and test.
+
+## Agents and sessions
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Define an agent and bind a session | partial | Agent, AgentBuilder, AgentBuilder::build, Agent::session, SessionBuilder, SessionBuilder::open | consumer/agent::create_and_validate, consumer/agent::run_on_tokio | Named definitions, display metadata, session identifiers and validation coverage differ. |
+| Make a changed copy of a definition | missing |  |  | Rust builders cannot apply TypeScript definition overrides to an existing agent. |
+| Send a message and get a reply | partial | Session, Response, Message, Role | consumer/agent::run_on_tokio, consumer/agent::parity | The Rust input accepts text. Typed heterogeneous agent input and source metadata remain open. |
+| Run a single turn without retaining a session | partial | Session, Agent | consumer/agent::parity | No equivalent standalone runAgent or runTurn convenience API. |
+| Stream and cancel a run | partial | Run, Run::next, Run::finish, Event, Cancel | consumer/agent::stream_is_pulled_and_can_be_abandoned, consumer/scenarios::cancel_during_text | Stream handles support cancellation. Bounded event queues, trace projections and all event variants need parity. |
+| Save and resume a session | partial | SessionSnapshot, Session::snapshot, SessionBuilder::restore | consumer/snapshot::checkpoint_round_trip_uses_the_rebound_provider | Resume options and the full history, skills and team state need a shared recording. |
+| Start, share and close a runtime | partial | runtime::Runtime, runtime::RuntimeBuilder, runtime::Runtime::close, runtime::CloseReport | consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill | Startup deadlines, default providers, resource ownership and shutdown diagnostics remain incomplete. |
+| Classify failures and report safe details | partial | Error, RequestError | consumer/agent::create_and_validate | Complete error details, cause redaction and matching codes need coverage. |
+| Manage deadlines and cancellation | partial | Cancel, Clock, Moment | consumer/resume::run_deadline_stops_tool, consumer/scenarios::cancel_before_dispatch | Application timers, abort races and teardown semantics need matching fixtures. |
+
+## Context
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Append, project and trim conversation history | partial | Session::history, Message | consumer/ports::injectable_ports_and_history | No public history index, transaction API or full limits and projection controls. |
+| Compact conversation history on demand | partial | Session::compact, Compacted | consumer/snapshot::compacted_conversation_restores_the_checkpoint_and_retained_turns | The public operation uses a fixed policy. Summary model and budget configuration need parity. |
+| Compact automatically under pressure | missing |  |  | No builder options, window-based trigger or overflow retry with a billed summary in Session::run. |
+| Optimize retained context and milestones | missing |  |  | Expose archive, request and milestone policies and a typed optimizer. |
+| Store and retrieve oversized tool results | missing |  |  | Rust applications cannot install a spill store or recover a slice through the read tool. |
+| Retain or replace old images | missing |  |  | Missing image retention configuration, replacements and statistics. |
+| Estimate context and truncate text | missing |  |  | Expose the estimators and token-bounded text truncation. |
+| Reduce model evidence | missing |  |  | The application cannot select or run the evidence reducer. |
+
+## Request and content
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Supply a custom streaming model | partial | Model, ModelRequest, ModelStream, Chunk, Finish | consumer/agent::run_on_tokio | Full adapter configuration, preparation, middleware and stream chunk vocabulary remain open. |
+| Construct and assemble message blocks | partial | Message, ContentBlock, Chunk | consumer/agent::parity | Message constructors, metadata, citations and assembly options lack complete coverage. |
+| Set reasoning effort and inspect reasoning | missing |  |  | No public reasoning effort selection on a Rust agent. |
+| Set a maximum output token count | missing |  |  | Missing per-agent and per-request output limits. |
+| Declare the context window | missing |  |  | No application override for context pressure. |
+| Force or restrict model tool selection | partial | ToolChoice |  | Wire tool choice through the public builder and invocation options. |
+| Request and validate structured output | partial | OutputFormat |  | No agent or invocation schema, validation callback or typed result path. |
+| Supply images and choose a projection policy | partial | ContentBlock |  | User message attachments and projection options cannot be supplied to a run. |
+| Supply documents and choose a projection policy | missing |  |  | The text entry point cannot receive documents or select a fallback. |
+| Declare supported input modalities | missing |  |  | Provider and agent modality controls are unavailable. |
+| Configure provider-native tools | missing |  |  | Missing web search, image generation and native tool-call support on the agent. |
+| Forward provider-specific request options | missing |  |  | Expose typed per-provider settings for agent and call scopes. |
+| Override the model for one run | missing |  |  | No per-invocation model override. |
+
+## Budgets and accounting
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Bound execution and choose exhaustion behavior | partial | Budget, Limits, AgentBuilder::limits, SessionBuilder::limits | consumer/scenarios::forced_final_step, consumer/scenarios::call_budget | Finalize policy, reserves, stream limits and most independent deadlines remain unavailable. |
+| Bound the number of model steps | partial | Limits, AgentBuilder::max_steps | consumer/scenarios::multiple_steps | Add a shared fixture for exhaustion at the configured boundary. |
+| Enforce a token budget on cached requests | done | Usage, Limits | consumer/http_usage::http_usage_matches_typescript, consumer/scenarios::token_budget, upgrade-http-usage |  |
+| Keep reported, partial and retried provider usage | done | Usage, AttemptUsage, Coverage, Report | consumer/http_usage::http_usage_matches_typescript, consumer/http_attempts::broken_retried_and_timed_out_bills, upgrade-http-usage, upgrade-http-attempts |  |
+| Configure estimation for unreported usage | missing |  |  | The Rust API lacks a caller-supplied estimator and policy options. |
+| Inspect a run report and cumulative usage | partial | Report, Session::last_report, runtime::Runtime::usage, runtime::RuntimeUsage | consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill | Report limits, operation counts and delivery records lack complete public coverage. |
+| Detect repeated calls, cycles and consecutive errors | missing |  |  | Expose warning thresholds, loop policies and recovery decisions. |
+| Inspect and validate arbitrary token counters | partial | Usage |  | Expose the standalone addition, validation, selection and coverage helpers. |
+
+## Tools and callbacks
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Define, validate and execute tools | partial | Tool, ToolSchema, ToolContext, FunctionTool, ToolResult | consumer/agent::parity | Schema variants, direct dispatch helpers and execution modes remain incomplete. |
+| Run parallel and exclusive tool groups | partial | ToolMode, Limits | consumer/scenarios::concurrent_and_exclusive | Need matching fixtures for concurrency bounds and grouped failure. |
+| Limit and render tool results | partial | ToolResult |  | Missing configurable overflow, error rendering, token and byte limits. |
+| Register dynamic tools and sources | partial | FunctionTool |  | Only static tools are public. Add catalog snapshots, filtering and sources. |
+| Use an execution backend or operation store | missing |  |  | No typed backend, claim and replay surface. |
+| Invoke step and batch hooks | partial | BeforeStep, StepAction | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, upgrade-rust-callbacks | Before-step and after-batch callbacks exist. Remaining turn hooks and timeout policy need parity. |
+| Register lifecycle events and matchers | missing |  |  | Lifecycle registration, ordering, scoped matching and failure policies are absent. |
+| Intercept and rewrite tool arguments | partial | ToolReview, ToolDecision | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, upgrade-rust-callbacks | The single review callback lacks the full chain and post-tool decisions. |
+| Ask an application to allow or deny a tool | done | Approval, ApprovalAnswer | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, consumer/agent::missing_approver_and_invalid_rewrite_never_execute_the_body, upgrade-rust-callbacks |  |
+| Remember approval decisions | missing |  |  | Missing approval state store, decision scope and persistence. |
+| Ask the user a question | missing |  |  | No typed input broker, response, deadline or nested question path. |
+| Execute command hooks | missing |  |  | No public command hook adapter. |
+| Execute HTTP hooks | missing |  |  | No public HTTP hook adapter. |
+| Load hooks from settings files | missing |  |  | Missing settings loader, diagnostics and validation options. |
+| Create interactive and fixed approval brokers | partial | Approval |  | Built-in broker factories, callbacks, request identity and pending state are missing. |
+
+## Knowledge and memory
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Capture and inject task memory | partial | MemorySnapshot, AgentBuilder::memory | consumer/snapshot::two_sessions_share_the_revision_and_the_persisted_task_memory | Only enablement is exposed. Seeds, item limits, capture and retrieval need parity. |
+| Share memory through a revisioned store | partial | MemoryStore, StoreOptions, StoredMemory, MemoryWrite | consumer/snapshot::two_sessions_share_the_revision_and_the_persisted_task_memory, consumer/snapshot::expired_load_never_acquires_a_write_revision | Add store definitions, scope selection and a shared recording. |
+| Resolve additional instructions and context sections | missing |  |  | Missing named context sections, dynamic resolvers, scope and per-run additions. |
+| Discover project instructions from disk | missing |  |  | Missing directory traversal, byte limits and load diagnostics. |
+| Define, discover and activate skills | missing |  |  | Missing public definitions, catalog, search, resources and activation options. |
+| Load skills from files | missing |  |  | No public filesystem skill provider. |
+
+## Modes and teams
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Run in deep or human-in-the-loop mode | missing |  |  | Public agent mode, final-answer control, completion markers and action fusion remain open. |
+| Control intermediate commentary | missing |  |  | The Rust builder cannot configure commentary. |
+| Build a team of named agents | partial | Team, TeamBuilder, team::Task, team::Worker | consumer/team::parallel_mail_and_failure, upgrade-managed-rust | A single worker template is supported. Heterogeneous definitions, identities and role configuration remain open. |
+| Delegate work from the lead | partial | Team, team::Task, team::Worker | consumer/delegation::delegates_with_a_mock_model, consumer/delegation::delegates_over_loopback_http, upgrade-managed-tools | Automatic delegation works for a template. Strategies, roles and tool inheritance remain incomplete. |
+| Send messages and wait for workers | partial | Team::worker, team::Delivery, team::Worker::result | consumer/team::parallel_mail_and_failure, consumer/team::lead_runs_through_a_parked_wait, upgrade-managed-rust | Missing mailbox bounds, overflow selection and public message history. |
+| Close workers and cancel the lead | partial | Team::close, Team::close_worker, team::TeamError | consumer/team::lead_cancels_while_waiting, consumer/team::closes_with_outstanding_work, upgrade-managed-rust | Disposal time limits and close diagnostics need public controls. |
+| Inspect per-worker and total usage | partial | Team::usage, Team::total_usage, team::MemberUsage, team::TeamUsage | consumer/delegation::delegates_over_loopback_http, upgrade-managed-tools | Settlement and retained member reporting need the full TypeScript record. |
+| Coordinate work on a shared task board | missing |  |  | Missing task claims, collaborative updates and board views. |
+| Share memory and notes across workers | missing |  |  | No public team memory channel. |
+| Observe progress and wake order | missing |  |  | Team progress streams, snapshots and timeline callbacks are missing. |
+| Link remote peers to a team | missing |  |  | No public Rust peer transport or linking API. |
+
+## Providers and transport
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Register providers and discover models | partial | runtime::Runtime, runtime::RuntimeBuilder | consumer/http::standalone_http_round_trip | Static providers work. Plugin lifecycle, aliases, discovery, refresh and catalog limits need public APIs. |
+| Resolve and refresh credentials | partial | runtime::http::HttpModel | consumer/http::standalone_http_round_trip | Only an asynchronous credential callback is public. Add schemes, stores, refresh, conflicts and login identities. |
+| Connect a model over HTTP | partial | runtime::http::HttpModel, runtime::http::ModelProtocol | consumer/http::standalone_http_round_trip, consumer/http_usage::http_usage_matches_typescript, upgrade-http-usage | Missing connection defaults, custom headers, body overrides, dialects and transport extension points. |
+| Decode bounded event streams | partial | runtime::http::SseLimits, runtime::http::HttpModel::with_stream_limits | consumer/http_attempts::broken_retried_and_timed_out_bills, upgrade-http-attempts | The independent backpressure fixture uses hidden paths. Public streaming coverage and standalone SSE parsing remain open. |
+| Retry failed calls with backoff | partial | runtime::http::Retry, runtime::http::HttpModel::with_retry, RequestError, RetryDecision | consumer/http_attempts::broken_retried_and_timed_out_bills, upgrade-http-attempts | Expose reusable policies, programmable backoff and retry notifications. |
+| Fail over before committing output | partial | runtime::RuntimeBuilder, runtime::Runtime | consumer/failover::precommit_transport_failure, consumer/failover::visible_output_prevents_a_second_charge, consumer/failover::second_session_skips_the_cooling_model, upgrade-runtime-failover | Groups and cooldown work. Custom predicates, callbacks and provider plugin options remain open. |
+| Implement a custom wire protocol | missing |  |  | No public codec interface for constructing or plugging in a new protocol. |
+| Use the Responses protocol | partial | runtime::http::ModelProtocol, runtime::http::HttpModel | consumer/http_usage::http_usage_matches_typescript, upgrade-http-usage | Add independent request, event, compatibility and error coverage. |
+| Use Chat Completions | partial | runtime::http::ModelProtocol, runtime::http::HttpModel | consumer/http::standalone_http_round_trip, consumer/http_usage::http_usage_matches_typescript, upgrade-http-usage | Dialect settings, multimodal options and request parity remain open. |
+| Use Anthropic Messages | partial | runtime::http::ModelProtocol, runtime::http::HttpModel | consumer/http_usage::http_usage_matches_typescript, upgrade-http-usage | Missing protocol configuration and independent content and tool fixtures. |
+| Use Gemini Interactions | partial | runtime::http::ModelProtocol, runtime::http::HttpModel | consumer/http_usage::http_usage_matches_typescript, upgrade-http-usage | Missing protocol configuration and independent content and tool fixtures. |
+| Configure OpenAI as a named provider | missing |  |  | No named provider, catalog, model defaults and selectable dialect settings. |
+| Configure Anthropic as a named provider | missing |  |  | No named provider, catalog, credential and model defaults. |
+| Configure Gemini as a named provider | missing |  |  | No named provider, catalog, credential and model defaults. |
+| Configure the Typesafe provider | missing |  |  | Missing provider registration and adapter options. |
+| Use Codex with a stored login | missing |  |  | Missing authorization, persistence, refresh and provider configuration. |
+| Use Copilot with a stored login | missing |  |  | Missing device flow, persistence, token cache and provider routing. |
+| Use Antigravity with a stored login | missing |  |  | Missing authorization, account state, token rotation and provider configuration. |
+| Configure reusable HTTP/2 connections | missing |  |  | Expose pooling and HTTP/2 transport settings where required. |
+| Set application identity and attribution headers | missing |  |  | Missing attribution and user agent settings. |
+
+## Embeddings
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Embed one or many inputs | partial | embedding::EmbeddingModel, embedding::EmbeddingProvider, embedding::Embedding, embedding::EmbeddingMany |  | Typed local providers exist. Add independent tests for normalization, batching and results. |
+| Cache embedding results | partial | embedding::EmbeddingCache, embedding::CacheEntry |  | Add public-consumer hit, miss and invalidation fixtures. |
+| Bill embedding batches | partial | embedding::Usage, embedding::Counters |  | No consumer tests of cost reporting and coverage. |
+| Call an embedding provider over HTTP | missing |  |  | No equivalent of the OpenAI HTTP embedding adapter. |
+
+## Protocols
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Connect to an MCP server over HTTP | missing |  |  | Internal protocol support needs a typed public client and independent HTTP tests. |
+| Use MCP over standard input and output | missing |  |  | No public subprocess transport. |
+| Serve MCP tools and notifications | missing |  |  | Missing public MCP server and transport-neutral handler. |
+| Authenticate MCP calls and renew access | missing |  |  | Missing bearer and OAuth callbacks, session handling and public options. |
+| Connect an A2A peer and send work | missing |  |  | Client, remote discovery and agent linking require public Rust APIs. |
+| Serve A2A tasks and agent cards | missing |  |  | Missing public server, execution event bus and task storage. |
+
+## Observation and recovery
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Observe calls and traces | partial | runtime::Observer, runtime::ObservationEvent, runtime::CallSpan | consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill | Full tracing, resource attributes, projection and processor APIs remain open. |
+| Queue, deliver and flush observations | partial | runtime::Runtime::lost_observations |  | No pluggable exporter with queue, overflow, flush and shutdown parity. |
+| Export observations by HTTP | missing |  |  | No public HTTP delivery adapter. |
+| Export OpenTelemetry spans | missing |  |  | No Rust OpenTelemetry bridge. |
+| Write and recover a journal | missing |  |  | Journal storage, repair, cursor and recovery are unavailable from the public crate. |
+| Control content capture and redaction | missing |  |  | Missing public capture policy, redaction and safe diagnostic transformations. |
+| Log calls and capture diagnostics | missing |  |  | No configurable logger and diagnostic snapshots with bounded storage. |
+
+## Execution and extensions
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Apply confinement, file and network policy | missing |  |  | Sandbox features exist internally without an independent typed public contract. |
+| Choose a sandbox backend and run locally | missing |  |  | Expose backend discovery, platform selection, execution and supervision. |
+| Approve a sandbox escalation | missing |  |  | Missing scoped grants, consumption and escalation checks. |
+| Execute code and nested programs | missing |  |  | No public execution bridge, nested tool host, grants or limits. |
+| Run code with QuickJS | missing |  |  | Missing equivalent local executor and supervision API. |
+| Evaluate constrained decisions | missing |  |  | No typed decision provider, evaluation, gate or score validation. |
+| Test a provider implementation | missing |  |  | No public provider-author conformance runner. |
+
+## JavaScript host
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
+| Load native modules and package metadata | binding |  |  | Module resolution, binary carriers, package manifests and SDK version constants describe the npm binding. |
+| Preserve JavaScript values and identity | binding |  |  | JavaScript brands, object freezing and host promise identity apply to objects of the binding. |
+| Store observations in IndexedDB | binding |  |  | IndexedDB is a browser-host database. Durable non-browser storage belongs to journal recovery. |
+| Attach Node process listeners | binding |  |  | Node process hooks belong to the JavaScript host. Rust runtime shutdown is tracked separately. |

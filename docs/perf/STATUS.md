@@ -6,7 +6,7 @@ Rules: [WORKFLOW.md](WORKFLOW.md). **Primary objective: [full parity of the Rust
 
 The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP without JavaScript, and most of the runtime is decided in the core. On 2026-12-29 the maintainer put six findings before any further migration: token accounting, Rust CI, streaming under backpressure, a complete team in Rust, performance evidence and the documents. Their state is in [rust-core-first.md](../plans/rust-core-first.md#findings-that-come-first). One lane works, the second lane is paused.
 
-On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix of [rust-parity.md](../plans/rust-parity.md) will show each capability with its test. It is the first work after CI.
+On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each of the 118 capabilities with its test. On its first day 3 are done, 48 partial, 63 missing, and 4 exist only for JavaScript.
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
@@ -55,7 +55,7 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of 
 
 **After the benchmark** (commits `13019157` and `ca922638`, not measured in a quiet run yet): the system certificates are read once per process, which cuts the start of a Rust runtime from 2.81 to 0.24 ms of CPU in five alternating pairs. Records of the observation move into the queue without a copy, which saves 5.5% of the CPU instructions of an HTTP request. The time of that request did not change measurably.
 
-**Risks:** see the audit. The branch is on GitHub since 2026-12-30, the CI jobs for it are being written. Tests with a time limit fail now and then on a loaded machine and pass alone.
+**Risks:** see the audit. CI runs on GitHub for each push of the branch since 2026-12-30: full suites on native and WASM (9,467 pass, 0 fail, 3 skipped each), 989 upgrade tests on both, and 15 Rust checks. Tests with a time limit fail now and then on a loaded machine and pass alone.
 
 **Questions to the maintainer:** none that stops the work. For the release: how to publish (proposal: 0.1.19 stays `latest`, the Rust version goes to `next`), the size of the Edge build (about 10 MB compressed), hosts without WebAssembly.
 

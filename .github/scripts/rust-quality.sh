@@ -13,6 +13,7 @@ case "$CHECK_NAME" in
   consumer)
     cargo clippy --locked --manifest-path rust/consumer/Cargo.toml --all-targets -- -D warnings
     bash scripts/check-rust-standalone.sh
+    node scripts/check-rust-parity.mjs --rust
     ;;
   default) cargo test --locked -p ai-agent-sdk ;;
   sandbox) cargo test --locked --workspace --features ai-agent-sdk/companion-sandbox ;;

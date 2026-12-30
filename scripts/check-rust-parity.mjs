@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
+import { checkPublic, compile, consumer } from './rust-parity/evidence.mjs'
+import { render, validate } from './rust-parity/matrix.mjs'
+
+const { values } = parseArgs({ options: {
+  base: { type: 'string' }, write: { type: 'boolean' }, surface: { type: 'boolean' }, rust: { type: 'boolean' },
+} })
+if (values.surface && values.rust) throw new Error('Omit both selectors to run all checks')
+if (values.write && (values.surface || values.rust)) throw new Error('Generate the table with both checks enabled')
+
+const featurePath = 'rust/parity/features.json'
+const tablePath = 'docs/perf/rust-parity.md'
+const rows = JSON.parse(readFileSync(featurePath, 'utf8'))
+const glue = JSON.parse(readFileSync('rust/parity/glue.json', 'utf8'))
+
+function previous(ref = 'HEAD') {
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' })
+  if (!/^(?:HEAD|[a-f0-9]{40})$/.test(ref)) throw new Error(`Unexpected comparison ref ${ref}`)
+  if (/^0+$/.test(ref) || !git('ls-tree', ref, '--', featurePath)) return []
+  return JSON.parse(git('show', ref + ':' + featurePath))
+}
+
+function glueModules() {
+  return ['core', 'native', 'wasm'].flatMap(crate => {
+    const path = `rust/${crate}/src/js_glue`
+    readFileSync(path + '.rs')
+    return [`${crate}/js_glue.rs`, ...readdirSync(path, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry => `${crate}/${entry.parentPath.slice(path.length + 1)}/${entry.name}`.replace('//', '/'))]
+  })
+}
+
+const fixtures = new Set(readdirSync('tests/unit/rust-host').filter(file => file.startsWith('upgrade-')
+  && file.endsWith('.spec.ts')).map(file => file.slice(0, -8)))
+const api = values.rust ? undefined : (await import('./rust-parity/declarations.mjs')).declarations()
+const inventory = { api, fixtures, modules: glueModules(), previous: previous(values.base) }
+validate(rows, glue, inventory)
+if (!values.surface) {
+  const { library, passed } = consumer()
+  validate(rows, glue, { ...inventory, passed })
+  const items = [...new Set(rows.flatMap(row => row.rust ?? []))]
+  checkPublic(library, items)
+  // Negative control against the same compiled SDK used for the real references.
+  assert.throws(() => compile(library, ['ParityDeliberatelyRemovedItem']),
+    /unresolved import[^\n]*ParityDeliberatelyRemovedItem/)
+}
+const table = render(rows, glue)
+if (values.write) writeFileSync(tablePath, table)
+if (readFileSync(tablePath, 'utf8') !== table) throw new Error(`Stale ${tablePath}, regenerate with --write`)
+console.log('Rust parity matrix verified')

@@ -65,13 +65,29 @@ jobs:
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown
           rustup override set "$RUST_VERSION"
+      - name: Identify test binary inputs
+        id: inputs
+        run: |
+          if digest=$(bash .github/scripts/test-bin-key.sh) && [[ $digest =~ ^[0-9a-f]{64}$ ]]; then
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Cannot verify build inputs. Rebuilding test binaries."
+          fi
+      - name: Cache test binaries
+        if: steps.inputs.outputs.digest != ''
+        id: binaries
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          key: test-bin-${{ matrix.backend }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.digest }}
+          path: ${{ runner.temp }}/${{ matrix.backend }}.tgz
       - name: Cache the pinned wasm-bindgen CLI
-        if: matrix.backend == 'wasm'
+        if: matrix.backend == 'wasm' && steps.binaries.outputs.cache-hit != 'true'
         uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
         with:
           key: bindgen-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_VERSION }}-0.2.130
           path: ~/.cargo/bin/wasm-bindgen
       - name: Build test binaries
+        if: steps.binaries.outputs.cache-hit != 'true'
         env:
           BACKEND: ${{ matrix.backend }}
         run: |
@@ -182,6 +198,16 @@ jobs:
       - &unpack
         name: Restore compiled workspace
         run: tar -xzf "$RUNNER_TEMP/sdk-rust-unit-build.tgz"
+      - &surface
+        name: Check parity against published declarations and prior completions
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ $BASE =~ ^[a-f0-9]{40}$ && $BASE != 0000000000000000000000000000000000000000 ]]; then
+            git fetch --no-tags --depth=1 origin "$BASE"
+          fi
+          node --test scripts/check-rust-parity.test.mjs
+          node scripts/check-rust-parity.mjs --surface --base "$BASE"
       - name: TypeScript and workspace boundaries
         run: |
           pnpm exec tsc -p tsconfig.json --noEmit
@@ -269,6 +295,7 @@ jobs:
 
       - name: Graph, runtime, type, and build gates
         run: pnpm workspace:build && pnpm workspace:typecheck && pnpm build:cli && pnpm lint:boundaries && pnpm exec tsc --noEmit
+      - *surface
       - name: Prove invalid boundaries are rejected
         run: pnpm check:boundary-fixtures
       - name: Release documentation and human coverage declarations

@@ -1,0 +1,1115 @@
+[
+  {"id": "definition", "title": "Define an agent and bind a session", "area": "Agents and sessions", "state": "partial",
+   "open": "Named definitions, display metadata, session identifiers and validation coverage differ.",
+   "rust": ["Agent", "AgentBuilder", "AgentBuilder::build", "Agent::session", "SessionBuilder", "SessionBuilder::open"],
+   "tests": ["consumer/agent::create_and_validate", "consumer/agent::run_on_tokio"],
+   "exports": {
+      "core/agent core": "AgentDefinition AgentDefinitionInput DefinedAgent RuntimeAgent RuntimeAgentBindingInput RuntimeAgentDefinition RuntimeAgentDefinitionInput defineAgent"
+    },
+   "fields": {
+      "core/agent:AgentDefinitionInput core:AgentDefinitionInput": "description id instructions model name provider",
+      "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/provider:GenerateOptions core:GenerateOptions": "system",
+      "core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "description id instructions model name"
+    }},
+  {"id": "copy", "title": "Make a changed copy of a definition", "area": "Agents and sessions", "state": "missing",
+   "open": "Rust builders cannot apply TypeScript definition overrides to an existing agent.",
+   "exports": {"core/agent core": "AgentDefinitionOverrides CloneAgentOverrides cloneAgent"}},
+  {"id": "session", "title": "Send a message and get a reply", "area": "Agents and sessions", "state": "partial",
+   "open": "The Rust input accepts text. Typed heterogeneous agent input and source metadata remain open.",
+   "rust": ["Session", "Response", "Message", "Role"],
+   "tests": ["consumer/agent::run_on_tokio", "consumer/agent::parity"],
+   "exports": {
+      "core/agent": "AgentInput AgentInvocationOptions AgentResponse AgentRunOutcome AgentSession AgentSessionOptions RuntimeAgentInvocationOptions RuntimeAgentResponse RuntimeAgentSession RuntimeAgentSessionOptions",
+      "core": "AgentInput RuntimeAgentInvocationOptions RuntimeAgentResponse RuntimeAgentSession RuntimeAgentSessionOptions"
+    },
+   "fields": {
+      "core/agent:AgentInput core:AgentInput": "content id role source",
+      "core/agent:AgentSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "conversationId"
+    }},
+  {"id": "direct", "title": "Run a single turn without retaining a session", "area": "Agents and sessions", "state": "partial",
+   "open": "No equivalent standalone runAgent or runTurn convenience API.",
+   "rust": ["Session", "Agent"],
+   "tests": ["consumer/agent::parity"],
+   "exports": {"core/agent": "RunAgentOptions RunTurnOptions TurnOutcome runAgent runTurn"},
+   "fields": {"core/agent:RunAgentOptions core/agent:RunTurnOptions": "config"}},
+  {"id": "events", "title": "Stream and cancel a run", "area": "Agents and sessions", "state": "partial",
+   "open": "Stream handles support cancellation. Bounded event queues, trace projections and all event variants need parity.",
+   "rust": ["Run", "Run::next", "Run::finish", "Event", "Cancel"],
+   "tests": ["consumer/agent::stream_is_pulled_and_can_be_abandoned", "consumer/scenarios::cancel_during_text"],
+   "exports": {
+      "core/agent": "AgentEvent AgentRunEvent AgentRunHandle RuntimeAgentRunEvent RuntimeAgentRunHandle",
+      "core": "PublicRuntimeAgentRunEvent RuntimeAgentRunEvent RuntimeAgentRunEventContext RuntimeAgentRunHandle"
+    },
+   "fields": {
+      "core/agent:AgentInvocationOptions core/agent:RuntimeAgentInvocationOptions core:RuntimeAgentInvocationOptions": "onEvent signal",
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions": "eventBufferLimits onEvent",
+      "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:DispatchToolCallOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/provider:GenerateOptions core/tools:DispatchToolCallOptions core:GenerateOptions": "signal",
+      "core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "eventBufferLimits"
+    }},
+  {"id": "snapshot", "title": "Save and resume a session", "area": "Agents and sessions", "state": "partial",
+   "open": "Resume options and the full history, skills and team state need a shared recording.",
+   "rust": ["SessionSnapshot", "Session::snapshot", "SessionBuilder::restore"],
+   "tests": ["consumer/snapshot::checkpoint_round_trip_uses_the_rebound_provider"],
+   "exports": {"core/agent": "AgentResumeSessionOptions AgentSessionSnapshot RuntimeAgentSessionSnapshot", "core": "RuntimeAgentSessionSnapshot"},
+   "fields": {"core/agent:AgentResumeSessionOptions": "snapshot"}},
+  {"id": "runtime", "title": "Start, share and close a runtime", "area": "Agents and sessions", "state": "partial",
+   "open": "Startup deadlines, default providers, resource ownership and shutdown diagnostics remain incomplete.",
+   "rust": ["runtime::Runtime", "runtime::RuntimeBuilder", "runtime::Runtime::close", "runtime::CloseReport"],
+   "tests": ["consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill"],
+   "exports": {
+      "core/agent": "AgentRuntime AgentRuntimeOptions RuntimeCloseReport createAgentRuntime",
+      "core": "AgentRuntime AgentRuntimeOptions RuntimeCloseReport RuntimeDefaults createAgentRuntime"
+    },
+   "fields": {"core/agent:AgentRuntimeOptions core:AgentRuntimeOptions": "closeTimeoutMs defaultProvider defaults providers signal startupTimeoutMs"}},
+  {"id": "errors", "title": "Classify failures and report safe details", "area": "Agents and sessions", "state": "partial",
+   "open": "Complete error details, cause redaction and matching codes need coverage.",
+   "rust": ["Error", "RequestError"],
+   "tests": ["consumer/agent::create_and_validate"],
+   "exports": {
+      "core/agent": "AgentRunError SupportSafeError",
+      "core/observability": "SafeErrorRecord",
+      "core/provider": "AgentSdkError",
+      "core": "AgentSdkError EMPTY_RESPONSE_CODE MODEL_ERROR_CODES ModelError ModelErrorOptions ModelFailure QUOTA_EXCEEDED_CODE SafeErrorRecord SupportSafeError errorChain isAgentSdkError isQuotaExceededError normalizeModelFailure safeErrorRecord"
+    },
+   "fields": {"core:ModelErrorOptions": "cause providerRetryAfterMs requestId status"}},
+  {"id": "clock", "title": "Manage deadlines and cancellation", "area": "Agents and sessions", "state": "partial",
+   "open": "Application timers, abort races and teardown semantics need matching fixtures.",
+   "rust": ["Cancel", "Clock", "Moment"],
+   "tests": ["consumer/resume::run_deadline_stops_tool", "consumer/scenarios::cancel_before_dispatch"],
+   "exports": {"core": "AbortRace IdleTimer MAX_TIMER_DELAY_MS MAX_TIMER_MS waitForSettlement withIdleTimeout"}},
+  {"id": "history", "title": "Append, project and trim conversation history", "area": "Context", "state": "partial",
+   "open": "No public history index, transaction API or full limits and projection controls.",
+   "rust": ["Session::history", "Message"],
+   "tests": ["consumer/ports::injectable_ports_and_history"],
+   "exports": {
+      "core/agent": "History HistoryEntry HistoryEvent HistoryLimits HistorySnapshot HistorySurfaceNode SurfaceOp completedHistoryPrefix normalizeToolPairing projectHistorySurface projectMessages"
+    },
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "historyLimits",
+      "core/agent:AgentSessionOptions": "history historyLimits",
+      "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions": "history",
+      "core/agent:HistoryLimits": "maxBytes maxEntries maxEntryBytes"
+    }},
+  {"id": "manual-compact", "title": "Compact conversation history on demand", "area": "Context", "state": "partial",
+   "open": "The public operation uses a fixed policy. Summary model and budget configuration need parity.",
+   "rust": ["Session::compact", "Compacted"],
+   "tests": ["consumer/snapshot::compacted_conversation_restores_the_checkpoint_and_retained_turns"],
+   "exports": {"core/agent core/memory core": "COMPACTION_INSTRUCTION CompactionResult ContextCompactor ContextCompactorOptions selectCompactablePrefix"},
+   "fields": {
+      "core/agent:AgentCompactionConfig core/agent:AgentCompactionOptions core/memory:AgentCompactionConfig core/memory:AgentCompactionOptions core:AgentCompactionConfig core:AgentCompactionOptions": "maxSummaryInputChars maxSummaryRequestBytes maxSummaryRequestChars maxSummaryResponseBytes maxSummaryStreamEvents maxSummaryTokens maxToolResultChars retainRatio retainTokens summarizationEffort summarizationModel summarizationProvider summaryTimeoutMs teardownTimeoutMs",
+      "core/agent:ContextCompactorOptions core/memory:ContextCompactorOptions core:ContextCompactorOptions": "config history lifecycle pinnedMessages policy registry system tools"
+    }},
+  {"id": "auto-compact", "title": "Compact automatically under pressure", "area": "Context", "state": "missing",
+   "open": "No builder options, window-based trigger or overflow retry with a billed summary in Session::run.",
+   "exports": {
+      "core/agent": "AgentCompactionConfig AgentCompactionOptions CompactionBackoffReason resolveCompactionConfig",
+      "core/memory": "AgentCompactionConfig AgentCompactionOptions resolveCompactionConfig",
+      "core": "AgentCompactionConfig AgentCompactionOptions CONTEXT_WINDOW_EXCEEDED_CODE isContextWindowExceededError resolveCompactionConfig"
+    },
+   "fields": {
+      "core/agent:AgentCompactionConfig core/agent:AgentCompactionOptions core/memory:AgentCompactionConfig core/memory:AgentCompactionOptions core:AgentCompactionConfig core:AgentCompactionOptions": "auto compactionRetries maxInputTokens maxOverflowRetries thresholdRatio",
+      "core/agent:AgentDefinitionInput core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentSessionOptions core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentSessionOptions": "compaction"
+    }},
+  {"id": "optimize", "title": "Optimize retained context and milestones", "area": "Context", "state": "missing",
+   "open": "Expose archive, request and milestone policies and a typed optimizer.",
+   "exports": {
+      "core/agent": "CheckpointContext ContextMilestone ContextOptimizationMetrics ContextOptimizerOptions createContextOptimizer",
+      "core/memory": "ContextMilestone ContextOptimizationMetrics ContextOptimizerOptions createContextOptimizer",
+      "core": "ContextMilestone ContextOptimizationMetrics ContextOptimizerOptions ContextToolTouch createContextOptimizer"
+    },
+   "fields": {
+      "core/agent:ContextOptimizerOptions core/memory:ContextOptimizerOptions core:ContextOptimizerOptions": "archive fullRequests log maxMilestones maxObservations observationThresholdBytes reducer reductionThresholdBytes store summaryBytes"
+    }},
+  {"id": "spill", "title": "Store and retrieve oversized tool results", "area": "Context", "state": "missing",
+   "open": "Rust applications cannot install a spill store or recover a slice through the read tool.",
+   "exports": {"core/agent core/tools": "MemorySpillStoreLimits SPILL_TOOL_NAME SpillRecord SpillSlice SpillStore createMemorySpillStore previewForSpill readSpillTool"},
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "spillStore",
+      "core/agent:MemorySpillStoreLimits core/tools:MemorySpillStoreLimits": "maxChars maxEntries"
+    }},
+  {"id": "retention", "title": "Retain or replace old images", "area": "Context", "state": "missing",
+   "open": "Missing image retention configuration, replacements and statistics.",
+   "exports": {
+      "core/agent": "DEFAULT_IMAGE_RETENTION_PLACEHOLDER ImageRetentionInfo ImageRetentionMetrics ImageRetentionOptions ImageRetentionPlaceholder ImageRetentionPlaceholderFactory ImageRetentionSnapshot MAX_IMAGE_RETENTION_KEEP_LATEST MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS"
+    },
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "imageRetention",
+      "core/agent:ImageRetentionOptions": "keepLatest persist placeholder"
+    }},
+  {"id": "estimate", "title": "Estimate context and truncate text", "area": "Context", "state": "missing",
+   "open": "Expose the estimators and token-bounded text truncation.",
+   "exports": {
+      "core/agent": "TruncatedText estimateContextTokens estimateMessageTokens estimateTextBlockTokens estimateTextTokens truncateMiddleToTokens",
+      "core/embedding": "estimateTokens",
+      "core/memory core": "estimateContextTokens estimateMessageTokens",
+      "core/tools": "TruncatedText estimateTextBlockTokens estimateTextTokens truncateMiddleToTokens"
+    }},
+  {"id": "evidence", "title": "Reduce model evidence", "area": "Context", "state": "missing",
+   "open": "The application cannot select or run the evidence reducer.",
+   "exports": {
+      "core/agent core/tools": "EvidenceLine EvidenceReducer EvidenceReductionInput EvidenceReductionResult createModelEvidenceReducer diagnosticLineNumbers reduceEvidence",
+      "core/observability": "IntegrationOperationEvidenceFields"
+    },
+   "fields": {"core/agent:EvidenceReductionInput core/tools:EvidenceReductionInput": "requiredLines signal status text"}},
+  {"id": "adapter", "title": "Supply a custom streaming model", "area": "Request and content", "state": "partial",
+   "open": "Full adapter configuration, preparation, middleware and stream chunk vocabulary remain open.",
+   "rust": ["Model", "ModelRequest", "ModelStream", "Chunk", "Finish"],
+   "tests": ["consumer/agent::run_on_tokio"],
+   "exports": {
+      "core/agent": "StreamedAssistantTextPhase StreamedReasoningKind",
+      "core/provider": "GenerateOptions ModelAdapter ModelInvocationContext PreparedAdapterCall ProviderRequestId StreamChunk StreamMiddleware",
+      "core": "CallConfig CallConfigAdapterDefaults DispatchState FinishReason FinishReasonMap GenerateOptions ModelAdapter ModelCallHandle ModelInvocationContext PreparedAdapterCall PreparedCall ProviderRequestId StreamChunk StreamMiddleware callConfigEquals"
+    },
+   "fields": {"core/provider:GenerateOptions core:GenerateOptions": "messages model provider stop temperature topP", "core:CallConfig": "model provider stop temperature topP"}},
+  {"id": "messages", "title": "Construct and assemble message blocks", "area": "Request and content", "state": "partial",
+   "open": "Message constructors, metadata, citations and assembly options lack complete coverage.",
+   "rust": ["Message", "ContentBlock", "Chunk"],
+   "tests": ["consumer/agent::parity"],
+   "exports": {
+      "core/agent": "AgentMessageSource AssistantContentTiming JsonWriteGuardOptions renderJsonValue validateJsonFileContent",
+      "core/observability": "JsonObject JsonValue",
+      "core/tools": "JsonObject JsonValue JsonWriteGuardOptions renderJsonValue validateJsonFileContent",
+      "core": "A2AMessageSource AgentMessageSource AssistantMessage AssistantProvenance AssistantTextPhase BlockAssembler ContentBlock ContentBlockMap ContentBlockType JsonObject JsonValue Message MessageId MessageSource MessageSourceMap ModelMessageSource ReasoningBlock ReasoningKind ReplayEnvelope TextAccumulator TextAnnotation TextAnnotationMap TextBlock ToolCallBlock ToolMessageSource ToolResultMessage ToolResultMessageInput UrlCitationAnnotation UserMessage createAssistantMessage createMessage createTextMessage createToolResultMessage createUserMessage isJsonValue"
+    },
+   "fields": {"core/agent:JsonWriteGuardOptions core/tools:JsonWriteGuardOptions": "validateJsonWrites", "core:ToolResultMessageInput": "callId content isError"}},
+  {"id": "effort", "title": "Set reasoning effort and inspect reasoning", "area": "Request and content", "state": "missing",
+   "open": "No public reasoning effort selection on a Rust agent.",
+   "exports": {"core/provider": "ModelReasoningInfo", "core": "ModelReasoningInfo ReasoningEffortId ReasoningEffortInfo"},
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "effort",
+      "core/provider:GenerateOptions core:CallConfig core:GenerateOptions": "reasoningEffort"
+    }},
+  {"id": "max-output", "title": "Set a maximum output token count", "area": "Request and content", "state": "missing",
+   "open": "Missing per-agent and per-request output limits.",
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:AgentInvocationOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentInvocationOptions core/provider:GenerateOptions core:AgentDefinitionInput core:CallConfig core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentInvocationOptions": "maxTokens"
+    }},
+  {"id": "window", "title": "Declare the context window", "area": "Request and content", "state": "missing",
+   "open": "No application override for context pressure.",
+   "exports": {"provider-http": "ModelContextPolicy ModelContextPolicyOptions applyModelContextPolicy createModelContextPolicy"},
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/provider:GenerateOptions core:AgentDefinitionInput core:CallConfig core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "contextWindow",
+      "provider-http:ModelContextPolicyOptions": "baseUrl defaultContextWindow models"
+    }},
+  {"id": "tools-choice", "title": "Force or restrict model tool selection", "area": "Request and content", "state": "partial",
+   "open": "Wire tool choice through the public builder and invocation options.",
+   "rust": ["ToolChoice"],
+   "exports": {"core/provider core": "ToolChoice"},
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/provider:GenerateOptions core:AgentDefinitionInput core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "toolChoice"
+    }},
+  {"id": "structured", "title": "Request and validate structured output", "area": "Request and content", "state": "partial",
+   "open": "No agent or invocation schema, validation callback or typed result path.",
+   "rust": ["OutputFormat"],
+   "exports": {"core/agent core/tools": "RuntimeSchema", "core": "JsonSchemaOutputFormat ModelOutputFormat RuntimeSchema TextOutputFormat"},
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/provider:GenerateOptions core:AgentDefinitionInput core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "outputFormat",
+      "core/agent:AgentInvocationOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions": "outputFormat validateOutput",
+      "core/agent:RuntimeAgentInvocationOptions core:RuntimeAgentInvocationOptions": "structuredOutput"
+    }},
+  {"id": "images", "title": "Supply images and choose a projection policy", "area": "Request and content", "state": "partial",
+   "open": "User message attachments and projection options cannot be supplied to a run.",
+   "rust": ["ContentBlock"],
+   "exports": {"core": "ImageBlock ImageDetail ImageMediaType ImageSource contentHasImage projectImagesForTextModel textOnlyImageText"},
+   "fields": {
+      "core/agent:AgentInvocationOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentInvocationOptions core/provider:GenerateOptions core:GenerateOptions core:RuntimeAgentInvocationOptions": "imagePolicy"
+    }},
+  {"id": "documents", "title": "Supply documents and choose a projection policy", "area": "Request and content", "state": "missing",
+   "open": "The text entry point cannot receive documents or select a fallback.",
+   "exports": {"core": "DocumentBlock DocumentMediaType DocumentSource contentHasDocument projectDocumentsForTextModel textOnlyDocumentText"},
+   "fields": {
+      "core/agent:AgentInvocationOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentInvocationOptions core/provider:GenerateOptions core:GenerateOptions core:RuntimeAgentInvocationOptions": "documentPolicy"
+    }},
+  {"id": "modalities", "title": "Declare supported input modalities", "area": "Request and content", "state": "missing",
+   "open": "Provider and agent modality controls are unavailable.",
+   "exports": {"core/provider": "ModelModality", "core": "ModelModality ModelModalityMap"},
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/provider:GenerateOptions core:AgentDefinitionInput core:CallConfig core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "inputModalities"
+    }},
+  {"id": "native-tools", "title": "Configure provider-native tools", "area": "Request and content", "state": "missing",
+   "open": "Missing web search, image generation and native tool-call support on the agent.",
+   "exports": {
+      "core/provider": "NativeImageGenerationTool NativeToolName NativeToolSchema NativeToolSchemaMap NativeWebSearchTool WebSearchLocation",
+      "core": "NativeImageGenerationTool NativeToolCallBlock NativeToolName NativeToolSchema NativeToolSchemaMap NativeWebSearchTool WebSearchContentType WebSearchLocation isNativeToolSchema"
+    },
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "nativeTools"
+    }},
+  {"id": "provider-options", "title": "Forward provider-specific request options", "area": "Request and content", "state": "missing",
+   "open": "Expose typed per-provider settings for agent and call scopes.",
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "providerOptions"
+    }},
+  {"id": "override-model", "title": "Override the model for one run", "area": "Request and content", "state": "missing",
+   "open": "No per-invocation model override.",
+   "fields": {"core/agent:AgentInvocationOptions core/agent:RuntimeAgentInvocationOptions core:RuntimeAgentInvocationOptions": "model"}},
+  {"id": "limits", "title": "Bound execution and choose exhaustion behavior", "area": "Budgets and accounting", "state": "partial",
+   "open": "Finalize policy, reserves, stream limits and most independent deadlines remain unavailable.",
+   "rust": ["Budget", "Limits", "AgentBuilder::limits", "SessionBuilder::limits"],
+   "tests": ["consumer/scenarios::forced_final_step", "consumer/scenarios::call_budget"],
+   "exports": {"core/agent": "AgentRuntimeLimits ExhaustedBudget RuntimeAgentLimits TurnBounds", "core": "RuntimeAgentLimits"},
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "maxToolCalls",
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "runtimeLimits",
+      "core/agent:AgentRuntimeLimits": "finalReportReserveTokens finalizeSteps maxModelRequestBytes maxModelResponseBytes maxModelStreamEvents maxToolDurationMs maxTurnDurationMs memoryOperationTimeoutMs modelIdleTimeoutMs modelTimeoutMs observerTimeoutMs onExhausted teardownTimeoutMs toolTeardownTimeoutMs",
+      "core/agent:BasicAgentOptions core/agent:RunTurnOptions": "bounds finalize maxModelRequestBytes maxModelResponseBytes maxModelStreamEvents modelIdleTimeoutMs modelTimeoutMs teardownTimeoutMs",
+      "core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions": "bounds finalize maxModelRequestBytes maxModelResponseBytes maxModelStreamEvents modelIdleTimeoutMs modelTimeoutMs teardownTimeoutMs userInputTimeoutMs",
+      "core/agent:DispatchToolCallOptions core/tools:DispatchToolCallOptions": "defaultTimeoutMs teardownTimeoutMs",
+      "core/agent:RunToolCallsOptions": "maxDurationMs maxParallel maxResultBytes maxResultTokens teardownTimeoutMs",
+      "core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "finalReportReserveTokens finalizeSteps maxModelRequestBytes maxModelResponseBytes maxModelStreamEvents maxToolCalls maxToolDurationMs maxTurnDurationMs memoryOperationTimeoutMs modelIdleTimeoutMs modelTimeoutMs observerTimeoutMs onExhausted teardownTimeoutMs toolTeardownTimeoutMs"
+    }},
+  {"id": "steps", "title": "Bound the number of model steps", "area": "Budgets and accounting", "state": "partial",
+   "open": "Add a shared fixture for exhaustion at the configured boundary.",
+   "rust": ["Limits", "AgentBuilder::max_steps"],
+   "tests": ["consumer/scenarios::multiple_steps"],
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "maxTurns",
+      "core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "maxSteps"
+    }},
+  {"id": "tokens", "title": "Enforce a token budget on cached requests", "area": "Budgets and accounting", "state": "done",
+   "rust": ["Usage", "Limits"],
+   "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/scenarios::token_budget"],
+   "fixtures": ["upgrade-http-usage"],
+   "fields": {"core/agent:AgentRuntimeLimits core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "maxTotalTokens"}},
+  {"id": "usage", "title": "Keep reported, partial and retried provider usage", "area": "Budgets and accounting", "state": "done",
+   "rust": ["Usage", "AttemptUsage", "Coverage", "Report"],
+   "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/http_attempts::broken_retried_and_timed_out_bills"],
+   "fixtures": ["upgrade-http-usage", "upgrade-http-attempts"],
+   "exports": {
+      "core/observability": "AttemptUsageReport UsageCounters UsageCoverage",
+      "core/provider": "UsageCounters",
+      "core": "AttemptUsageReport TokenUsage UsageCounters UsageCoverage"
+    }},
+  {"id": "estimation", "title": "Configure estimation for unreported usage", "area": "Budgets and accounting", "state": "missing",
+   "open": "The Rust API lacks a caller-supplied estimator and policy options.",
+   "exports": {"core/agent core/observability": "UsageEstimationInput UsageEstimator UsagePolicy"},
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "usagePolicy",
+      "core/agent:UsageEstimationInput core/observability:UsageEstimationInput": "model modelCallId provider report request runId signal"
+    }},
+  {"id": "reports", "title": "Inspect a run report and cumulative usage", "area": "Budgets and accounting", "state": "partial",
+   "open": "Report limits, operation counts and delivery records lack complete public coverage.",
+   "rust": ["Report", "Session::last_report", "runtime::Runtime::usage", "runtime::RuntimeUsage"],
+   "tests": ["consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill"],
+   "exports": {
+      "core/agent": "AGENT_ACCOUNTING_ERROR_CODES ModelCallPolicyDecision RunAccountingPort RunLedgerLimits RunOperationCounts RunReport RunTerminalRecord RunUsageReport TrackedOperationKind",
+      "core/observability": "ModelCallReport RunReport RunTerminalRecord RunUsageReport",
+      "core": "ModelCallReport OperationStatus RunReport RunTerminalRecord withoutRunReport"
+    },
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "ledgerLimits",
+      "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions": "accounting",
+      "core/agent:RunLedgerLimits": "maxAttemptsPerCall maxModelCalls maxSerializedBytes maxToolCalls"
+    }},
+  {"id": "repetition", "title": "Detect repeated calls, cycles and consecutive errors", "area": "Budgets and accounting", "state": "missing",
+   "open": "Expose warning thresholds, loop policies and recovery decisions.",
+   "fields": {
+      "core/agent:AgentRuntimeLimits core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "consecutiveToolErrorWarningAt maxConsecutiveToolErrors maxToolCycleLength repeatToolLimit repeatToolWarningAt toolCycleLimit toolCycleWarningAt"
+    }},
+  {"id": "tools", "title": "Define, validate and execute tools", "area": "Tools and callbacks", "state": "partial",
+   "open": "Schema variants, direct dispatch helpers and execution modes remain incomplete.",
+   "rust": ["Tool", "ToolSchema", "ToolContext", "FunctionTool", "ToolResult"],
+   "tests": ["consumer/agent::parity"],
+   "exports": {
+      "core/agent": "DispatchToolCallOptions PreparedToolCall RunToolCallsOptions ToolCallContext ToolCallPosition ToolCallRequest ToolCallsOutcome ToolDefinition ToolRunContext defineTool defineToolFromSchema dispatchToolCall finalizeToolCall runToolCalls",
+      "core/provider": "ModelToolSchema",
+      "core/tools": "DispatchToolCallOptions PreparedToolCall ToolCallContext ToolCallPosition ToolCallRequest ToolDefinition ToolRunContext ToolSchema defineTool defineToolFromSchema dispatchToolCall finalizeToolCall",
+      "core": "ModelToolSchema ToolCallId ToolDefinition ToolResultBlock ToolRunContext ToolSchema defineTool defineToolFromSchema"
+    },
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentSessionOptions core/provider:GenerateOptions core:AgentDefinitionInput core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentSessionOptions": "tools",
+      "core/agent:DispatchToolCallOptions core/tools:DispatchToolCallOptions": "call catalog onApprovalRequest onApprovalSettled parentCallId position publicErrorsOnly",
+      "core/agent:RunToolCallsOptions": "calls catalog checkpoint declineReason dispatchLimit emit parentTrace position publicErrorsOnly recover resultOverflow"
+    }},
+  {"id": "parallel", "title": "Run parallel and exclusive tool groups", "area": "Tools and callbacks", "state": "partial",
+   "open": "Need matching fixtures for concurrency bounds and grouped failure.",
+   "rust": ["ToolMode", "Limits"],
+   "tests": ["consumer/scenarios::concurrent_and_exclusive"],
+   "fields": {"core/agent:AgentRuntimeLimits core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "maxParallelToolCalls"}},
+  {"id": "tool-output", "title": "Limit and render tool results", "area": "Tools and callbacks", "state": "partial",
+   "open": "Missing configurable overflow, error rendering, token and byte limits.",
+   "rust": ["ToolResult"],
+   "exports": {
+      "core/agent core/tools": "TOOL_ERROR_CODES ToolError ToolErrorDisposition ToolErrorModelInput ToolErrorRendering ToolFailure ToolOutputOverflowPolicy ToolSuccess renderToolError toolErrorDisposition toolFailure"
+    },
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "toolErrorRendering",
+      "core/agent:AgentRuntimeLimits core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "maxToolResultBytes maxToolResultTokens toolResultOverflow",
+      "core/agent:ToolErrorModelInput core/tools:ToolErrorModelInput": "code message"
+    }},
+  {"id": "catalog", "title": "Register dynamic tools and sources", "area": "Tools and callbacks", "state": "partial",
+   "open": "Only static tools are public. Add catalog snapshots, filtering and sources.",
+   "rust": ["FunctionTool"],
+   "exports": {
+      "core/agent": "TOOL_REGISTRY_ERROR_CODES ToolCatalog ToolFilter ToolRegistry filterToolsByDepth",
+      "core/tools": "TOOL_REGISTRY_ERROR_CODES TOOL_SOURCE_API_VERSION ToolCatalog ToolCatalogSnapshot ToolFilter ToolRegistry ToolSource ToolSourceDefinition ToolSourceRunReference ToolSourceSnapshotOptions defineToolSource"
+    },
+   "fields": {
+      "core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentSessionOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentSessionOptions": "toolSources",
+      "core/tools:ToolSourceSnapshotOptions": "logger signal"
+    }},
+  {"id": "execution", "title": "Use an execution backend or operation store", "area": "Tools and callbacks", "state": "missing",
+   "open": "No typed backend, claim and replay surface.",
+   "exports": {
+      "core/agent core/tools": "ToolExecutionBackend ToolExecutionCapabilities ToolExecutionMode ToolExecutionRequest ToolExecutionResult ToolExecutionStore ToolOperation ToolOperationClaim executionModeOf localToolExecutionBackend",
+      "core": "ToolExecutionBackend ToolExecutionCapabilities ToolExecutionRequest ToolExecutionStore ToolOperation ToolOperationClaim createOperationId localToolExecutionBackend"
+    }},
+  {"id": "hooks", "title": "Invoke step and batch hooks", "area": "Tools and callbacks", "state": "partial",
+   "open": "Before-step and after-batch callbacks exist. Remaining turn hooks and timeout policy need parity.",
+   "rust": ["BeforeStep", "StepAction"],
+   "tests": ["consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order"],
+   "fixtures": ["upgrade-rust-callbacks"],
+   "exports": {"core/agent": "BeforeStepContext HooksConfig StepDecision TurnEndContext TurnEndDecision TurnEndReason TurnHooks"},
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "hooks",
+      "core/agent:AgentRuntimeLimits core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "hookTeardownTimeoutMs hookTimeoutMs",
+      "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions": "hookTeardownTimeoutMs hookTimeoutMs hooks",
+      "core/agent:HooksConfig": "InstructionsLoaded Notification PermissionDenied PermissionRequest PostCompact PostModelSwitch PostToolBatch PostToolUse PostToolUseFailure PreCompact PreModelSwitch PreToolUse SessionEnd SessionStart Stop StopFailure SubagentStart SubagentStop TaskCompleted TaskCreated UserPromptSubmit"
+    }},
+  {"id": "lifecycle", "title": "Register lifecycle events and matchers", "area": "Tools and callbacks", "state": "missing",
+   "open": "Lifecycle registration, ordering, scoped matching and failure policies are absent.",
+   "exports": {
+      "core/agent": "DEFAULT_HOOK_TIMEOUT_MS DEFAULT_STOP_HOOK_CONTINUATION_LIMIT HOOK_EVENT_NAMES HOOK_MATCH_FIELD HookBaseInput HookCommonOutput HookErrorInfo HookEventInputMap HookEventName HookEventOutputMap HookFailurePolicy HookHandler HookInput HookMessageEvent HookOutput HookRegistration LifecycleHooksConfig defineHooks",
+      "core": "LifecycleHooksConfig"
+    },
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentSessionOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentSessionOptions": "lifecycleHooks",
+      "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions": "lifecycleHooks lifecycleScope",
+      "core/agent:HookBaseInput core/agent:HookInput": "agentId agentType conversationId hookEventName runId signal step turn",
+      "core/agent:LifecycleHooksConfig core:LifecycleHooksConfig": "InstructionsLoaded Notification PermissionDenied PermissionRequest PostCompact PostModelSwitch PostToolBatch PostToolUse PostToolUseFailure PreCompact PreModelSwitch PreToolUse SessionEnd SessionStart Stop StopFailure SubagentStart SubagentStop TaskCompleted TaskCreated UserPromptSubmit",
+      "core/agent:RunTurnOptions": "lifecycleScope"
+    }},
+  {"id": "intercept", "title": "Intercept and rewrite tool arguments", "area": "Tools and callbacks", "state": "partial",
+   "open": "The single review callback lacks the full chain and post-tool decisions.",
+   "rust": ["ToolReview", "ToolDecision"],
+   "tests": ["consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order"],
+   "fixtures": ["upgrade-rust-callbacks"],
+   "exports": {
+      "core/agent core/tools": "AuthorizationOutcome AuthorizedToolCall PostToolDecision PreToolDecision ToolInterceptor authorizeToolCall createToolExecutionInterceptor dispatchAuthorizedToolCall prepareToolCall",
+      "core/embedding": "PreDispatchRequest validatePreDispatch",
+      "core": "createToolExecutionInterceptor"
+    },
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:DispatchToolCallOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core/tools:DispatchToolCallOptions core:RuntimeAgentSessionOptions": "interceptors"
+    }},
+  {"id": "approval", "title": "Ask an application to allow or deny a tool", "area": "Tools and callbacks", "state": "done",
+   "rust": ["Approval", "ApprovalAnswer"],
+   "tests": ["consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order", "consumer/agent::missing_approver_and_invalid_rewrite_never_execute_the_body"],
+   "fixtures": ["upgrade-rust-callbacks"],
+   "exports": {"core/agent core/tools core": "ApprovalBroker ApprovalDecision ApprovalRequest"},
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:DispatchToolCallOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core/tools:DispatchToolCallOptions core:RuntimeAgentSessionOptions": "approvals"
+    }},
+  {"id": "persist-approval", "title": "Remember approval decisions", "area": "Tools and callbacks", "state": "missing",
+   "open": "Missing approval state store, decision scope and persistence.",
+   "exports": {"core/agent core/tools core": "ApprovalStateStore withApprovalPersistence"}},
+  {"id": "questions", "title": "Ask the user a question", "area": "Tools and callbacks", "state": "missing",
+   "open": "No typed input broker, response, deadline or nested question path.",
+   "exports": {
+      "core/agent core": "InteractiveUserInputBroker InteractiveUserInputBrokerOptions UserInputAnswer UserInputBroker UserInputDecision UserInputOption UserInputQuestion UserInputRequest UserInputResponse createUserInputBroker fixedUserInputBroker"
+    },
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "userInput",
+      "core/agent:AgentRuntimeLimits core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "userInputTimeoutMs",
+      "core/agent:InteractiveUserInputBrokerOptions core:InteractiveUserInputBrokerOptions": "maxPending"
+    }},
+  {"id": "commands", "title": "Execute command hooks", "area": "Tools and callbacks", "state": "missing",
+   "open": "No public command hook adapter.",
+   "exports": {"hooks-node": "CommandHookOptions commandHook"},
+   "fields": {"hooks-node:CommandHookOptions": "args command maxOutputBytes onDiagnostic projectDir shell timeoutMs"}},
+  {"id": "http-hooks", "title": "Execute HTTP hooks", "area": "Tools and callbacks", "state": "missing",
+   "open": "No public HTTP hook adapter.",
+   "exports": {"hooks-node": "HttpHookOptions httpHook"},
+   "fields": {"hooks-node:HttpHookOptions": "allowedEnvVars fetch headers maxOutputBytes onDiagnostic projectDir timeoutMs url"}},
+  {"id": "hook-config", "title": "Load hooks from settings files", "area": "Tools and callbacks", "state": "missing",
+   "open": "Missing settings loader, diagnostics and validation options.",
+   "exports": {"hooks-node": "HookDiagnostic HookHandlerError LoadHooksSettingsOptions loadHooksSettings"},
+   "fields": {"hooks-node:LoadHooksSettingsOptions": "files onDiagnostic projectDir"}},
+  {"id": "memory", "title": "Capture and inject task memory", "area": "Knowledge and memory", "state": "partial",
+   "open": "Only enablement is exposed. Seeds, item limits, capture and retrieval need parity.",
+   "rust": ["MemorySnapshot", "AgentBuilder::memory"],
+   "tests": ["consumer/snapshot::two_sessions_share_the_revision_and_the_persisted_task_memory"],
+   "exports": {
+      "core/agent": "AgentMemory AgentMemoryConfig AgentMemoryConfigInput AgentMemoryItem AgentMemoryKind AgentMemorySeed AgentMemorySnapshot resolveMemoryConfig",
+      "core/memory core": "AgentMemory AgentMemoryConfig AgentMemoryConfigInput AgentMemoryItem AgentMemoryKind AgentMemorySeed AgentMemorySnapshot MEMORY_ERROR_CODES resolveMemoryConfig"
+    },
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:AgentSessionOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentSessionOptions core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentSessionOptions": "memory",
+      "core/agent:AgentMemoryConfig core/agent:AgentMemoryConfigInput core/memory:AgentMemoryConfig core/memory:AgentMemoryConfigInput core:AgentMemoryConfig core:AgentMemoryConfigInput": "autoCaptureObjective maxInjectedChars maxItemChars maxItems maxStoredChars seed"
+    }},
+  {"id": "store", "title": "Share memory through a revisioned store", "area": "Knowledge and memory", "state": "partial",
+   "open": "Add store definitions, scope selection and a shared recording.",
+   "rust": ["MemoryStore", "StoreOptions", "StoredMemory", "MemoryWrite"],
+   "tests": ["consumer/snapshot::two_sessions_share_the_revision_and_the_persisted_task_memory", "consumer/snapshot::expired_load_never_acquires_a_write_revision"],
+   "exports": {
+      "core/agent": "WriteScopeConflictPolicy",
+      "core/memory": "MEMORY_STORE_API_VERSION MemoryBinding MemoryCommitInput MemoryCommitResult MemoryLoadResult MemoryScope MemoryStore MemoryStoreDefinition MemoryStoreOptions defineMemoryStore",
+      "core": "CaptureReceipt MEMORY_STORE_API_VERSION MemoryBinding MemoryCommitInput MemoryCommitResult MemoryLoadResult MemoryScope MemoryStore MemoryStoreDefinition MemoryStoreOptions defineMemoryStore validateCaptureReceipt"
+    },
+   "fields": {"core/memory:MemoryCommitInput core:MemoryCommitInput": "expectedRevision key snapshot", "core/memory:MemoryStoreOptions core:MemoryStoreOptions": "logger signal"}},
+  {"id": "context", "title": "Resolve additional instructions and context sections", "area": "Knowledge and memory", "state": "missing",
+   "open": "Missing named context sections, dynamic resolvers, scope and per-run additions.",
+   "exports": {
+      "core": "CONTEXT_SECTION_ID_PATTERN CONTEXT_SECTION_INVALID ContextSection ContextSectionResolveInput ContextSectionScope ContextSectionState MAX_CONTEXT_SECTION_TEXT_BYTES defineContextSection"
+    },
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentSessionOptions core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentSessionOptions": "contextSections",
+      "core/agent:RuntimeAgentInvocationOptions core:RuntimeAgentInvocationOptions": "additionalInstructions",
+      "core:ContextSectionResolveInput": "current scope signal step touches"
+    }},
+  {"id": "instructions", "title": "Discover project instructions from disk", "area": "Knowledge and memory", "state": "missing",
+   "open": "Missing directory traversal, byte limits and load diagnostics.",
+   "exports": {
+      "instructions-node": "DEFAULT_FILE_NAMES DEFAULT_INTRO DEFAULT_MAX_BYTES DEFAULT_MAX_NESTED_DIRS DEFAULT_MAX_TRACKED_SCOPES DEFAULT_PROJECT_ROOT_MARKERS DEFAULT_RETRACTION DEFAULT_SECTION_ID InstructionToolTouch LoadedInstructionFile ProjectInstructionsOptions ProjectInstructionsSection RenderedInstructions ancestorChain byDepthThenPath createProjectInstructionsSection dedupeByContent defaultFilePathFromTouch descendantDirsBetween findProjectRoot renderInstructions"
+    },
+   "fields": {
+      "instructions-node:ProjectInstructionsOptions": "cwd fileNames filePathFromTouch globalFile id intro maxBytes maxFileBytes maxNestedDirs maxTrackedScopes nested onNestedLimit perDirectory projectRootMarkers retractionText"
+    }},
+  {"id": "skills", "title": "Define, discover and activate skills", "area": "Knowledge and memory", "state": "missing",
+   "open": "Missing public definitions, catalog, search, resources and activation options.",
+   "exports": {
+      "core/agent": "AgentSkillOptions MAX_SKILL_CANDIDATES MAX_SKILL_DESCRIPTION_CHARS MAX_SKILL_DIAGNOSTIC_ID_CHARS MAX_SKILL_ID_CHARS MAX_SKILL_INSTRUCTIONS_CHARS MAX_SKILL_NAME_CHARS MAX_SKILL_RESOURCE_CHARS MAX_SKILL_RESOURCE_PATH_CHARS MAX_SKILL_WHEN_TO_USE_CHARS ResolvedAgentSkillOptions SKILL_CANDIDATE_DIAGNOSTIC_CODE SKILL_CANDIDATE_LIMITS SKILL_ID_PATTERN SKILL_TOOL_NAMES SkillCandidate SkillCandidateRejectionReason SkillCandidateValidationError SkillCatalog SkillCatalogDiagnostic SkillCatalogOptions SkillDefinition SkillDefinitionInput SkillDiagnosticObserver SkillInvocationPolicy SkillLookupOptions SkillProvider SkillProviderListOptions SkillResourceBase SkillResourceSummary SkillSource SkillSummary createSkillTools defineSkill defineSkillProvider renderSkillCatalog resolveSkillOptions validateCandidate validateSkillId validateSkillResourcePath validateSkillSource",
+      "core/skills core": "ActivatedSkillSnapshot AgentSkillOptions MAX_SKILL_CANDIDATES MAX_SKILL_DESCRIPTION_CHARS MAX_SKILL_DIAGNOSTIC_ID_CHARS MAX_SKILL_ID_CHARS MAX_SKILL_INSTRUCTIONS_CHARS MAX_SKILL_NAME_CHARS MAX_SKILL_RESOURCE_CHARS MAX_SKILL_RESOURCE_PATH_CHARS MAX_SKILL_WHEN_TO_USE_CHARS ResolvedAgentSkillOptions RuntimeSkillCandidate RuntimeSkillLookupOptions RuntimeSkillSource SKILL_CANDIDATE_DIAGNOSTIC_CODE SKILL_CANDIDATE_LIMITS SKILL_ERROR_CODES SKILL_ID_PATTERN SKILL_PROVIDER_API_VERSION SKILL_TOOL_NAMES SkillCandidate SkillCandidateRejectionReason SkillCandidateValidationError SkillCatalog SkillCatalogDiagnostic SkillCatalogOptions SkillCatalogSnapshot SkillDefinition SkillDefinitionInput SkillDiagnosticObserver SkillInvocationPolicy SkillLookupOptions SkillProvider SkillProviderDefinition SkillProviderListOptions SkillProviderPlugin SkillProviderPluginDefinition SkillReference SkillResourceBase SkillResourceSummary SkillSource SkillSummary createSkillTools defineSkill defineSkillProvider defineSkillProviderPlugin renderSkillCatalog resolveSkillOptions validateCandidate validateSkillId validateSkillResourcePath validateSkillSource"
+    },
+   "fields": {
+      "core/agent:AgentDefinitionInput core:AgentDefinitionInput": "skillIds skillOptions skills",
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "onSkillDiagnostic skillCwd skills strictSkillCandidates",
+      "core/agent:AgentSkillOptions core/agent:ResolvedAgentSkillOptions core/skills:AgentSkillOptions core/skills:ResolvedAgentSkillOptions core:AgentSkillOptions core:ResolvedAgentSkillOptions": "maxCatalogChars maxDiscoveryBytes maxManifestChars maxSearchInputChars maxSearchResources maxSearchResultChars maxSkills maxWholeResourceChars operationTimeoutMs searchLimit",
+      "core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "allowedSkillIds skills",
+      "core/agent:SkillCatalogOptions core/skills:SkillCatalogOptions core:SkillCatalogOptions": "allowedSkillIds maxCatalogBytes maxSkills onDiagnostic strictCandidates",
+      "core/agent:SkillDefinitionInput core/skills:SkillDefinitionInput core:SkillDefinitionInput": "description id instructions invocation metadata name path provider resourceBase resourceManifest resources source whenToUse",
+      "core/agent:SkillLookupOptions core/skills:SkillLookupOptions core:SkillLookupOptions": "cwd signal",
+      "core/agent:SkillProviderListOptions core/skills:SkillProviderListOptions core:SkillProviderListOptions": "allowedSkillIds cwd signal",
+      "core/skills:RuntimeSkillLookupOptions core:RuntimeSkillLookupOptions": "cwd logger signal"
+    }},
+  {"id": "skill-files", "title": "Load skills from files", "area": "Knowledge and memory", "state": "missing",
+   "open": "No public filesystem skill provider.",
+   "exports": {
+      "skill-filesystem": "FileSystemSkillIoEvent FileSystemSkillIoPhase FileSystemSkillRoot FileSystemSkillsOptions discoverFileSystemSkills fileSystemSkillProviderPlugin fileSystemSkills"
+    },
+   "fields": {"skill-filesystem:FileSystemSkillsOptions": "cwd id includeProjectAgents includeProjectDsh includeUserAgents maxCandidates maxRootEntries onIo roots"}},
+  {"id": "deep", "title": "Run in deep or human-in-the-loop mode", "area": "Modes and teams", "state": "missing",
+   "open": "Public agent mode, final-answer control, completion markers and action fusion remain open.",
+   "exports": {
+      "core/agent": "AGENT_CONTROL_TOOLS ActionFusionStep AgentMode BasicAgentOptions CompletionSubmission DeepAgentOptions HumanInLoopAgentOptions UNCHANGED_ANSWER_MARKER createTerminalRecoveryMessage defineActionFusion",
+      "core/tools": "ActionFusionStep defineActionFusion"
+    },
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:RunAgentOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "mode",
+      "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions": "config mode"
+    }},
+  {"id": "commentary", "title": "Control intermediate commentary", "area": "Modes and teams", "state": "missing",
+   "open": "The Rust builder cannot configure commentary.",
+   "fields": {
+      "core/agent:AgentDefinitionInput core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "commentary"
+    }},
+  {"id": "team", "title": "Build a team of named agents", "area": "Modes and teams", "state": "partial",
+   "open": "A single worker template is supported. Heterogeneous definitions, identities and role configuration remain open.",
+   "rust": ["Team", "TeamBuilder", "team::Task", "team::Worker"],
+   "tests": ["consumer/team::parallel_mail_and_failure"],
+   "fixtures": ["upgrade-managed-rust"],
+   "exports": {
+      "core/agent": "AgentTeam AgentTeamMember AgentTeamMemberInput AgentTeamMemberOptions AgentTeamOptions DefinedAgentTeam DefinedAgentTeamMemberInput DefinedAgentTeamOptions MANAGED_TEAM_FEATURES RuntimeAgentTeam RuntimeAgentTeamOptions TeamMemberAttachmentOptions TeamPort TeamSessionPort createDefinedAgentTeam",
+      "core": "AgentTeamMemberInput RuntimeAgentTeam RuntimeAgentTeamOptions"
+    },
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions": "team",
+      "core/agent:AgentTeamMemberInput core:AgentTeamMemberInput": "agent description instructions name role session tools",
+      "core/agent:AgentTeamMemberOptions": "agentType description instructions lifecycleTask name role team tools",
+      "core/agent:AgentTeamOptions": "depth id maxLinkedResultBytes maxMembers maxMetadataBytes observerTimeoutMs operationTimeoutMs parentTeamId",
+      "core/agent:DefinedAgentTeamMemberInput": "agent collaborationInstructions description name registry role sessionOptions tools",
+      "core/agent:DefinedAgentTeamOptions": "members registry sessionOptions team",
+      "core/agent:RuntimeAgentTeamOptions core:RuntimeAgentTeamOptions": "id maxMessageBytes maxMessages members observerTimeoutMs onAgentEvent onEvent operationTimeoutMs",
+      "core/agent:TeamMemberAttachmentOptions": "description instructions name role tools"
+    }},
+  {"id": "delegate", "title": "Delegate work from the lead", "area": "Modes and teams", "state": "partial",
+   "open": "Automatic delegation works for a template. Strategies, roles and tool inheritance remain incomplete.",
+   "rust": ["Team", "team::Task", "team::Worker"],
+   "tests": ["consumer/delegation::delegates_with_a_mock_model", "consumer/delegation::delegates_over_loopback_http"],
+   "fixtures": ["upgrade-managed-tools"],
+   "exports": {
+      "core/agent": "AgentMemberOutcome DEFAULT_SPAWN_SETUP_TIMEOUT_MS DELEGATION_STRATEGY MANAGED_DELEGATION_RUNTIME ManagedAgentDelegationMode ManagedAgentRole ManagedAgentSpawnContext ManagedAgentSpawnRequest ManagedAgentTeam ManagedAgentTeamOptions ManagedAgentWorker ManagedAgentWorkerResult ManagedAgentWorkerStatus ResolvedManagedAgentSpawnRequest TeamSpawnRejection TeamToolAccess buildDelegationStrategy createManagedAgentTeam managedAgentRolePresets"
+    },
+   "fields": {
+      "core/agent:ManagedAgentTeamOptions": "allowModelWorkerCancellation autoLeadCoordination defaultSpawnContext delegationMode depth inheritLeadTools lead leadDescription leadName leadOnlyTools leadSessionOptions lifecycleHooks maxDependencyReportBytes maxDepth maxPendingInputs maxQueued maxRetainedWorkers maxSpecialtyBytes maxTaskBytes maxWorkers modelToolSurface observerTimeoutMs registry requireWorkerText roles spawnTimeoutMs team workerFactory workerSessionOptions workerSessionOptionsFactory workerTeamTools workerTemplate workerTimeoutMs writeScopePolicy"
+    }},
+  {"id": "mail", "title": "Send messages and wait for workers", "area": "Modes and teams", "state": "partial",
+   "open": "Missing mailbox bounds, overflow selection and public message history.",
+   "rust": ["Team::worker", "team::Delivery", "team::Worker::result"],
+   "tests": ["consumer/team::parallel_mail_and_failure", "consumer/team::lead_runs_through_a_parked_wait"],
+   "fixtures": ["upgrade-managed-rust"],
+   "exports": {
+      "core/agent": "AgentMessageDelivery AgentMessageRecord DEFAULT_MIN_WAIT_TIMEOUT_MS SendAgentMessageRequest SendAgentMessageResult TeamWakeReason",
+      "core": "DeliveryMode"
+    },
+   "fields": {"core/agent:AgentTeamOptions": "mailboxOverflow maxMailboxBytes maxMessageBytes maxMessages minWaitTimeoutMs waitTimeoutMs"}},
+  {"id": "team-close", "title": "Close workers and cancel the lead", "area": "Modes and teams", "state": "partial",
+   "open": "Disposal time limits and close diagnostics need public controls.",
+   "rust": ["Team::close", "Team::close_worker", "team::TeamError"],
+   "tests": ["consumer/team::lead_cancels_while_waiting", "consumer/team::closes_with_outstanding_work"],
+   "fixtures": ["upgrade-managed-rust"],
+   "exports": {"core/agent": "DEFAULT_WORKER_CLOSE_TIMEOUT_MS TeamSettlementStatus"},
+   "fields": {"core/agent:AgentTeamOptions": "disposeTimeoutMs", "core/agent:ManagedAgentTeamOptions": "closeTimeoutMs"}},
+  {"id": "team-bills", "title": "Inspect per-worker and total usage", "area": "Modes and teams", "state": "partial",
+   "open": "Settlement and retained member reporting need the full TypeScript record.",
+   "rust": ["Team::usage", "Team::total_usage", "team::MemberUsage", "team::TeamUsage"],
+   "tests": ["consumer/delegation::delegates_over_loopback_http"],
+   "fixtures": ["upgrade-managed-tools"],
+   "exports": {"core/agent": "TeamSettlementUsage"}},
+  {"id": "board", "title": "Coordinate work on a shared task board", "area": "Modes and teams", "state": "missing",
+   "open": "Missing task claims, collaborative updates and board views.",
+   "exports": {
+      "core/agent": "CollaborationBoardSnapshot CollaborationTask CollaborationTaskView CreateCollaborationTask ManagedBoardChannel ManagedMessageBoardOptions ManagedTeamCollaborationOptions UpdateCollaborationTask"
+    },
+   "fields": {
+      "core/agent:ManagedAgentTeamOptions": "collaboration messageBoard",
+      "core/agent:ManagedMessageBoardOptions": "binding channels",
+      "core/agent:ManagedTeamCollaborationOptions": "joinTimeoutMs maxBoardBytes maxPeerTurnsPerPair maxTaskBytes maxTasks"
+    }},
+  {"id": "team-memory", "title": "Share memory and notes across workers", "area": "Modes and teams", "state": "missing",
+   "open": "No public team memory channel.",
+   "exports": {"core/agent": "ManagedMemoryEntry ManagedMemoryNote ManagedTeamMemoryOptions"},
+   "fields": {"core/agent:ManagedAgentTeamOptions": "memory", "core/agent:ManagedTeamMemoryOptions": "binding maxInjectedChars maxItemChars maxItems maxStoredChars seed"}},
+  {"id": "team-progress", "title": "Observe progress and wake order", "area": "Modes and teams", "state": "missing",
+   "open": "Team progress streams, snapshots and timeline callbacks are missing.",
+   "exports": {
+      "core/agent": "AgentTeamEvent RuntimeAgentTeamEvent TeamActivation TeamMemberSnapshot TeamProgressEvent TeamProgressHostStopReason TeamProgressMember TeamProgressOptions TeamProgressState TeamProgressStopReason TeamSnapshot TeamTimelineData TeamTimelineEvent",
+      "core": "RuntimeAgentTeamEvent"
+    },
+   "fields": {
+      "core/agent:AgentTeamOptions": "onAgentEvent onEvent",
+      "core/agent:ManagedAgentTeamOptions": "onWorkerEvent progressUpdates progressiveToolDisclosure",
+      "core/agent:TeamProgressOptions": "maxConsecutiveFailures maxDurationMs maxIntervalMs maxReports minIntervalMs stallFloorMs stalledIntervals"
+    }},
+  {"id": "peers", "title": "Link remote peers to a team", "area": "Modes and teams", "state": "missing",
+   "open": "No public Rust peer transport or linking API.",
+   "exports": {"core/agent": "LinkAgentOptions LinkedAgentResult LinkedAgentSendInput LinkedAgentTransport"},
+   "fields": {"core/agent:LinkAgentOptions": "description name transport", "core/agent:LinkedAgentSendInput": "content logger messageId sender senderAgentId signal teamId"}},
+  {"id": "registry", "title": "Register providers and discover models", "area": "Providers and transport", "state": "partial",
+   "open": "Static providers work. Plugin lifecycle, aliases, discovery, refresh and catalog limits need public APIs.",
+   "rust": ["runtime::Runtime", "runtime::RuntimeBuilder"],
+   "tests": ["consumer/http::standalone_http_round_trip"],
+   "exports": {
+      "core/agent": "CapabilityIdentityConflict",
+      "core/provider": "AdapterRegistrationHandle ComposableModelProviderPlugin ComposableModelProviderRegistrar ComposableRuntimeProviderPlugin ModelInfo ModelProviderPlugin ModelProviderPluginDefinition ModelProviderRegistrar ModelRegistry ModelTarget PROVIDER_PLUGIN_API_VERSION ProviderInfo ResolvedModelInfo defineModelProviderPlugin",
+      "core": "AdapterRegistrationHandle CapabilityIdentityConflict ModelContext ModelInfo ModelProviderPlugin ModelProviderRegistrar ModelRegistry ModelRegistryOptions PLUGIN_ERROR_CODES PluginError PluginRegistrationHandle ProviderInfo REGISTRY_ERROR_CODES ResolvedModelInfo RuntimeProviderInfo",
+      "provider-http": "ModelDiscoveryContext ProviderCatalogModel RuntimeModelDiscoveryContext observeModelCatalogOperation"
+    },
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions": "registry",
+      "core:ModelRegistryOptions": "defaults maxCatalogBytes maxCatalogModels observation observationResource"
+    }},
+  {"id": "credentials", "title": "Resolve and refresh credentials", "area": "Providers and transport", "state": "partial",
+   "open": "Only an asynchronous credential callback is public. Add schemes, stores, refresh, conflicts and login identities.",
+   "rust": ["runtime::http::HttpModel"],
+   "tests": ["consumer/http::standalone_http_round_trip"],
+   "exports": {
+      "auth-node/env auth-node": "apiKeyFromEnv envCredential",
+      "core/provider": "CREDENTIAL_CAPABILITY_API_VERSION CredentialCommitInput CredentialCommitResult CredentialInput CredentialOperationOptions CredentialRecord CredentialSource CredentialStore CredentialStoreDefinition defineCredentialSource defineCredentialStore",
+      "core": "ApiKeyCheck ApiKeyRejection INVALID_CREDENTIAL_CODE MISSING_CREDENTIAL_CODE assertUsableApiKey normalizeApiKey",
+      "provider-http": "AuthScheme CredentialSource HttpAuthResolveOptions RuntimeAuthScheme RuntimeCredentialSource credentialLoginId observeCredentialOperation withCredentialRefresh"
+    },
+   "fields": {
+      "core/provider:CredentialCommitInput": "expectedRevision value",
+      "core/provider:CredentialInput": "apiVersion id kind resolve",
+      "core/provider:CredentialOperationOptions": "logger signal",
+      "provider-http:HttpAuthResolveOptions": "baseUrl context provider signal"
+    }},
+  {"id": "http", "title": "Connect a model over HTTP", "area": "Providers and transport", "state": "partial",
+   "open": "Missing connection defaults, custom headers, body overrides, dialects and transport extension points.",
+   "rust": ["runtime::http::HttpModel", "runtime::http::ModelProtocol"],
+   "tests": ["consumer/http::standalone_http_round_trip", "consumer/http_usage::http_usage_matches_typescript"],
+   "fixtures": ["upgrade-http-usage"],
+   "exports": {
+      "provider-http": "DEFAULT_MAX_ERROR_BODY_BYTES DEFAULT_MAX_REQUEST_BYTES DEFAULT_MAX_RESPONSE_BYTES DEFAULT_MAX_RESPONSE_CHUNKS DEFAULT_REQUEST_TIMEOUT_MS FieldFallbackAdapter FieldFallbackOptions HTTP_PROVIDER_ERROR_CODES HeaderContext HttpConnection HttpModelAdapter HttpProviderOptions HttpTransportConnection HttpTransportRequestInput HttpTransportSession JSON_MEDIA_TYPES ParsedErrorBody ProviderRequest RequestContext ResolvedTransportLimits RuntimeHttpProviderOptions captureTransportConnection createHttpProvider createRuntimeHttpProvider endpointHeaders httpErrorCode isJsonMediaType mergeRequestBody parseErrorBody requestIdFrom resolveTransportLimits transportJson"
+    },
+   "fields": {
+      "provider-http:FieldFallbackOptions": "isFieldRejection",
+      "provider-http:HttpProviderOptions provider-http:RuntimeHttpProviderOptions": "allowInsecureHttp auth baseHeaders baseUrl body catalogFailureBackoffMs catalogStaleTtlMs catalogTtlMs defaultContextWindow defaultMaxTokens describeModel dialect discoverModels displayName errorCode fetch headers maxCatalogBytes maxCatalogModels maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path protocol query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy streamIdleTimeoutMs transformRequest",
+      "provider-http:HttpTransportRequestInput": "accept body connection context displayName errorCode model observeRequest path provider signal",
+      "provider-http:ResolvedTransportLimits": "maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks requestLoggerTimeoutMs requestTimeoutMs"
+    }},
+  {"id": "sse", "title": "Decode bounded event streams", "area": "Providers and transport", "state": "partial",
+   "open": "The independent backpressure fixture uses hidden paths. Public streaming coverage and standalone SSE parsing remain open.",
+   "rust": ["runtime::http::SseLimits", "runtime::http::HttpModel::with_stream_limits"],
+   "tests": ["consumer/http_attempts::broken_retried_and_timed_out_bills"],
+   "fixtures": ["upgrade-http-attempts"],
+   "exports": {"provider-http": "DEFAULT_STREAM_IDLE_TIMEOUT_MS SseEvent parseSse"}},
+  {"id": "retry", "title": "Retry failed calls with backoff", "area": "Providers and transport", "state": "partial",
+   "open": "Expose reusable policies, programmable backoff and retry notifications.",
+   "rust": ["runtime::http::Retry", "runtime::http::HttpModel::with_retry", "RequestError", "RetryDecision"],
+   "tests": ["consumer/http_attempts::broken_retried_and_timed_out_bills"],
+   "fixtures": ["upgrade-http-attempts"],
+   "exports": {
+      "core/agent": "RequestErrorContext RequestRetryOptions requestRetryHook",
+      "core/provider": "ResolvedRetryPolicy RetryPolicyConfig",
+      "core": "AlwaysRetryPolicyConfig BackoffConfig NormalRetryPolicyConfig ProviderRetryScheduledInput ResolvedAlwaysRetryPolicy ResolvedNormalRetryPolicy ResolvedRetryBackoff ResolvedRetryPolicy RetryAttempt RetryPolicyConfig WithRetryOptions backoffDelayMs isRetryable resolveRetryPolicy withRetry",
+      "provider-http": "retryAfterMs"
+    },
+   "fields": {
+      "core/agent:RequestRetryOptions": "deadlineAt maxRetriesPerTurn policy random wait",
+      "core/provider:RetryPolicyConfig core:NormalRetryPolicyConfig core:RetryPolicyConfig": "backoff maxRetries mode retryableCodes",
+      "core:AlwaysRetryPolicyConfig": "backoff mode",
+      "core:BackoffConfig": "initialDelayMs jitterRatio maxDelayMs",
+      "core:ProviderRetryScheduledInput": "delayMs failureCode nextAttemptNumber",
+      "core:WithRetryOptions": "bufferReasoningPrefix onRetry policy random teardownTimeoutMs"
+    }},
+  {"id": "failover", "title": "Fail over before committing output", "area": "Providers and transport", "state": "partial",
+   "open": "Groups and cooldown work. Custom predicates, callbacks and provider plugin options remain open.",
+   "rust": ["runtime::RuntimeBuilder", "runtime::Runtime"],
+   "tests": ["consumer/failover::precommit_transport_failure", "consumer/failover::visible_output_prevents_a_second_charge", "consumer/failover::second_session_skips_the_cooling_model"],
+   "fixtures": ["upgrade-runtime-failover"],
+   "exports": {
+      "core/provider": "FailoverProviderMember FailoverProviderOptions failoverProviderPlugin",
+      "core": "FAILOVER_POLICY FailoverEvent FailoverMember FailoverProviderMember FailoverProviderOptions WithFailoverOptions defaultFailoverCooldownMs defaultShouldFailover failoverProviderPlugin withFailover"
+    },
+   "fields": {
+      "core/provider:FailoverProviderOptions core:FailoverProviderOptions": "cooldownMs defaultModel displayName id members onFailover routes shouldFailover",
+      "core:WithFailoverOptions": "cooldownMs displayName now onFailover shouldFailover"
+    }},
+  {"id": "wire", "title": "Implement a custom wire protocol", "area": "Providers and transport", "state": "missing",
+   "open": "No public codec interface for constructing or plugging in a new protocol.",
+   "exports": {
+      "provider-http": "AnyWireProtocol HTTP_PROTOCOL_API_VERSION PreparedWireBody ProtocolRequest ProtocolSseEvent ProtocolStreamChunk RuntimeWireProtocol WireBodySource WireProtocol WireProtocolChunk WireProtocolDefinition defineWireProtocol resolveDialect"
+    }},
+  {"id": "responses", "title": "Use the Responses protocol", "area": "Providers and transport", "state": "partial",
+   "open": "Add independent request, event, compatibility and error coverage.",
+   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel"],
+   "tests": ["consumer/http_usage::http_usage_matches_typescript"],
+   "fixtures": ["upgrade-http-usage"],
+   "exports": {
+      "protocol-responses": "OPENAI_RESPONSES_PROTOCOL_ID ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk ResponsesDialect ResponsesProtocolDefinition ResponsesReasoningState WireContentPart WireErrorBody WireFunctionTool WireImageDetail WireIncompleteDetails WireInputItem WireInputTokensDetails WireNativeTool WireOutputItem WireOutputTokensDetails WireReasoning WireReasoningContent WireReasoningSummary WireRequest WireResponse WireStreamEvent WireTextAnnotation WireTextControls WireTextFormat WireTool WireToolChoice WireUsage openAiResponsesProtocol serializeResponsesRequest translateResponsesStream"
+    }},
+  {"id": "chat", "title": "Use Chat Completions", "area": "Providers and transport", "state": "partial",
+   "open": "Dialect settings, multimodal options and request parity remain open.",
+   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel"],
+   "tests": ["consumer/http::standalone_http_round_trip", "consumer/http_usage::http_usage_matches_typescript"],
+   "fixtures": ["upgrade-http-usage"],
+   "exports": {
+      "protocol-openai-chat-completions": "ChatCompletionsDialect ChatCompletionsHttpFailure ChatCompletionsProtocolDefinition ChatCompletionsProtocolOptions ChatCompletionsReasoningField ChatCompletionsReasoningState ChatCompletionsTranslateOptions DEFAULT_DIALECT OPENAI_CHAT_COMPLETIONS_PROTOCOL_ID ParsedChatCompletionsError ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk WireChoice WireChoiceDelta WireCompletionTokensDetails WireContentPart WireErrorBody WireErrorResponse WireFinishReason WireFunctionTool WireImageDetail WireMessage WirePromptTokensDetails WireRequest WireResponse WireResponseFormat WireStreamChoice WireStreamChunk WireStreamOptions WireTool WireToolCall WireToolCallDelta WireToolChoice WireUsage chatCompletionsErrorCode chatCompletionsHttpError chatCompletionsRequestId chatCompletionsRetryAfterMs chatCompletionsStreamError chatCompletionsTransportError createOpenAiChatCompletionsProtocol isContentFilteredError jsonAnswerFromReasoning openAiChatCompletionsProtocol parseChatCompletionsErrorBody serializeChatCompletionsRequest translateChatCompletionsStream"
+    },
+   "fields": {
+      "protocol-openai-chat-completions:ChatCompletionsProtocolOptions": "thinkTags",
+      "protocol-openai-chat-completions:ChatCompletionsTranslateOptions": "jsonOutput model thinkTags",
+      "protocol-openai-chat-completions:WireStreamOptions": "include_usage"
+    }},
+  {"id": "anthropic-wire", "title": "Use Anthropic Messages", "area": "Providers and transport", "state": "partial",
+   "open": "Missing protocol configuration and independent content and tool fixtures.",
+   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel"],
+   "tests": ["consumer/http_usage::http_usage_matches_typescript"],
+   "fixtures": ["upgrade-http-usage"],
+   "exports": {
+      "protocol-anthropic-messages": "ANTHROPIC_MESSAGES_PROTOCOL_ID ANTHROPIC_VERSION AnthropicDialect AnthropicMessagesProtocolDefinition AnthropicReasoningFormat AnthropicReasoningState AnthropicSerializeOptions AnthropicTranslateOptions DEFAULT_MAX_TOKENS DEFAULT_THINKING_BUDGETS ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk ThinkingBudgets WireCacheControl WireCitation WireDelta WireDocumentSource WireErrorBody WireErrorResponse WireFunctionTool WireImageSource WireMessage WireOutputConfig WireRequest WireRequestBlock WireResponseBlock WireServerToolUseBlock WireStopReason WireStreamEvent WireSystemBlock WireThinking WireTool WireToolChoice WireToolResultContent WireUsage WireWebSearchTool WireWebSearchToolResultBlock anthropicMessagesProtocol serializeAnthropicRequest translateAnthropicStream"
+    },
+   "fields": {
+      "protocol-anthropic-messages:AnthropicSerializeOptions": "budgets promptCaching promptCachingTtl reasoningFormat thinking",
+      "protocol-anthropic-messages:AnthropicTranslateOptions": "jsonOutput",
+      "protocol-anthropic-messages:WireOutputConfig": "effort format"
+    }},
+  {"id": "gemini-wire", "title": "Use Gemini Interactions", "area": "Providers and transport", "state": "partial",
+   "open": "Missing protocol configuration and independent content and tool fixtures.",
+   "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel"],
+   "tests": ["consumer/http_usage::http_usage_matches_typescript"],
+   "fixtures": ["upgrade-http-usage"],
+   "exports": {
+      "protocol-gemini-interactions": "GEMINI_INTERACTIONS_PROTOCOL_ID GeminiInteractionsDialect GeminiInteractionsProtocolDefinition GeminiThoughtState ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk WireAnnotation WireContent WireDelta WireDocumentContent WireError WireFunctionTool WireGenerationConfig WireGoogleSearchTool WireImageContent WireInteraction WireRequest WireResponseFormat WireStep WireStepData WireStreamEvent WireTextContent WireTool WireToolChoice WireUsage geminiInteractionsProtocol serializeGeminiInteractionsRequest translateGeminiInteractionsStream"
+    },
+   "fields": {"protocol-gemini-interactions:WireGenerationConfig": "max_output_tokens stop_sequences temperature thinking_level thinking_summaries tool_choice top_p"}},
+  {"id": "openai", "title": "Configure OpenAI as a named provider", "area": "Providers and transport", "state": "missing",
+   "open": "No named provider, catalog, model defaults and selectable dialect settings.",
+   "exports": {
+      "provider-openai": "ChatCompletionsDialect OPENAI_BASE_URL OpenAiAdapterOptions OpenAiApi OpenAiCatalogModel OpenAiChatCompletionsCompat OpenAiCredential OpenAiPluginOptions OpenAiProviderOptions ResponsesDialect openAiAdapter openAiChatCompletionsProtocol openAiPlugin openAiResponsesProtocol"
+    },
+   "fields": {
+      "provider-openai:OpenAiAdapterOptions": "allowInsecureHttp api apiKey baseUrl body compat defaultContextWindow defaultMaxTokens displayName fetch headers maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models organization path project promptCacheKey promptCaching query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy store streamIdleTimeoutMs transformRequest",
+      "provider-openai:OpenAiPluginOptions": "allowInsecureHttp api apiKey baseUrl body compat defaultContextWindow defaultMaxTokens displayName fetch headers maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models organization path project promptCacheKey promptCaching query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes store streamIdleTimeoutMs transformRequest",
+      "provider-openai:OpenAiProviderOptions": "allowInsecureHttp api apiKey baseUrl body compat defaultContextWindow defaultMaxTokens defaultModel displayName fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models organization path project promptCacheKey promptCaching query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes store streamIdleTimeoutMs transformRequest"
+    }},
+  {"id": "anthropic", "title": "Configure Anthropic as a named provider", "area": "Providers and transport", "state": "missing",
+   "open": "No named provider, catalog, credential and model defaults.",
+   "exports": {
+      "provider-anthropic": "ANTHROPIC_BASE_URL ANTHROPIC_VERSION AnthropicAdapterOptions AnthropicCredential AnthropicDialect AnthropicPluginOptions AnthropicProviderOptions AnthropicReasoningState DEFAULT_THINKING_BUDGETS ThinkingBudgets anthropicAdapter anthropicMessagesProtocol anthropicPlugin"
+    },
+   "fields": {
+      "provider-anthropic:AnthropicAdapterOptions": "allowInsecureHttp apiKey authHeader baseUrl beta body defaultContextWindow defaultMaxTokens displayName fetch headers maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path promptCaching promptCachingTtl query reasoningFormat requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy streamIdleTimeoutMs thinking thinkingBudgets transformRequest version",
+      "provider-anthropic:AnthropicPluginOptions": "allowInsecureHttp apiKey authHeader baseUrl beta body defaultContextWindow defaultMaxTokens displayName fetch headers maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path promptCaching promptCachingTtl query reasoningFormat requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes streamIdleTimeoutMs thinking thinkingBudgets transformRequest version",
+      "provider-anthropic:AnthropicProviderOptions": "allowInsecureHttp apiKey authHeader baseUrl beta body defaultContextWindow defaultMaxTokens defaultModel displayName fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path promptCaching promptCachingTtl query reasoningFormat requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes streamIdleTimeoutMs thinking thinkingBudgets transformRequest version"
+    }},
+  {"id": "gemini", "title": "Configure Gemini as a named provider", "area": "Providers and transport", "state": "missing",
+   "open": "No named provider, catalog, credential and model defaults.",
+   "exports": {
+      "provider-gemini": "GEMINI_BASE_URL GeminiAdapterOptions GeminiCredential GeminiInteractionsDialect GeminiPluginOptions GeminiProviderOptions geminiAdapter geminiInteractionsProtocol geminiPlugin"
+    },
+   "fields": {
+      "provider-gemini:GeminiAdapterOptions": "allowInsecureHttp apiKey authHeader baseUrl body defaultContextWindow defaultMaxTokens displayName fetch headers maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy store streamIdleTimeoutMs transformRequest",
+      "provider-gemini:GeminiPluginOptions": "allowInsecureHttp apiKey authHeader baseUrl body defaultContextWindow defaultMaxTokens displayName fetch headers maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes store streamIdleTimeoutMs transformRequest",
+      "provider-gemini:GeminiProviderOptions": "allowInsecureHttp apiKey authHeader baseUrl body defaultContextWindow defaultMaxTokens defaultModel displayName fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes store streamIdleTimeoutMs transformRequest"
+    }},
+  {"id": "typesafe", "title": "Configure the Typesafe provider", "area": "Providers and transport", "state": "missing",
+   "open": "Missing provider registration and adapter options.",
+   "exports": {"provider-typesafe": "TypesafeAdapterOptions TypesafePluginOptions typesafeAdapter typesafePlugin"},
+   "fields": {
+      "provider-typesafe:TypesafeAdapterOptions": "allowInsecureHttp apiKey baseUrl fetch headers maxRequestBytes maxResponseBytes requestTimeoutMs retryPolicy",
+      "provider-typesafe:TypesafePluginOptions": "allowInsecureHttp apiKey baseUrl fetch headers id maxRequestBytes maxResponseBytes requestTimeoutMs retryPolicy routes"
+    }},
+  {"id": "codex", "title": "Use Codex with a stored login", "area": "Providers and transport", "state": "missing",
+   "open": "Missing authorization, persistence, refresh and provider configuration.",
+   "exports": {
+      "auth-node/codex": "ACCESS_TOKEN_REFRESH_WINDOW_MS CODEX_AUTH_PATH_ENV CODEX_BASE_URL CODEX_BROWSER_CALLBACK_PATH CODEX_BROWSER_CALLBACK_PORT CODEX_CLIENT_ID CODEX_CLIENT_VERSION CODEX_ORIGINATOR CodexAdapterOptions CodexAdditionalRateLimit CodexAuthFile CodexAuthPathOptions CodexAuthStore CodexBrowserAuthorization CodexBrowserAuthorizationOptions CodexBrowserCallback CodexBrowserLoginOptions CodexBrowserLoginProgress CodexCredentialStore CodexCredits CodexDeviceCode CodexImageError CodexImageOptions CodexImageResult CodexJwtClaims CodexLoginProgress CodexLoginResult CodexModelAvailability CodexNodeAdapterOptions CodexNodeImageOptions CodexNodePluginOptions CodexNodeProviderOptions CodexNodeUsageOptions CodexOAuthOptions CodexPluginOptions CodexRateLimit CodexRefreshError CodexTokens CodexUsage CodexUsageError CodexUsageWindow DEFAULT_CODEX_AUTH_PATH DEFAULT_CODEX_ISSUER GenerateCodexImageOptions GetCodexTokensOptions GetCodexUsageOptions LAST_REFRESH_MAX_AGE_MS RefreshFailureKind codexAccountAuthPath codexAdapter codexNodeAdapter codexNodeImageTool codexNodePlugin codexNodeProviderPlugin codexPlugin codexUsageUrl completeBrowserLogin createBrowserAuthorization fileCodexAuthStore fileCodexCredentialStore generateCodexNodeImage getCodexNodeUsage getCodexTokens isFedrampAccount memoryCodexAuthStore memoryCodexCredentialStore parseCodexUsageBody parseCodexUsageHeaders readJwtClaims refreshCodexTokens requestDeviceCode requireTokens resolveAccountId resolveCodexAuthPath runBrowserLogin runDeviceCodeLogin shouldRefresh",
+      "auth-node": "bin/ai-agent-sdk-codex-login",
+      "provider-codex": "ACCESS_TOKEN_REFRESH_WINDOW_MS CODEX_BASE_URL CODEX_BROWSER_CALLBACK_PATH CODEX_BROWSER_CALLBACK_PORT CODEX_CLIENT_ID CODEX_CLIENT_VERSION CODEX_ORIGINATOR CodexAdapterOptions CodexAdditionalRateLimit CodexAuthFile CodexAuthStore CodexBrowserAuthorization CodexBrowserAuthorizationOptions CodexBrowserCallback CodexCredentialStore CodexCredits CodexDeviceCode CodexImageError CodexImageOptions CodexImageResult CodexJwtClaims CodexLoginProgress CodexLoginResult CodexModelAvailability CodexOAuthOptions CodexPluginOptions CodexProviderOptions CodexRateLimit CodexRefreshError CodexRevisionedAdapterOptions CodexTokens CodexUsage CodexUsageError CodexUsageWindow DEFAULT_CODEX_ISSUER GenerateCodexImageOptions GetCodexTokensOptions GetCodexUsageOptions LAST_REFRESH_MAX_AGE_MS RefreshFailureKind ResponsesDialect codexAdapter codexImageTool codexImageUrl codexPlugin codexUsageUrl completeBrowserLogin createBrowserAuthorization generateCodexImage getCodexTokens getCodexUsage isFedrampAccount memoryCodexAuthStore memoryCodexCredentialStore openAiResponsesProtocol parseCodexUsageBody parseCodexUsageHeaders readJwtClaims refreshCodexTokens requestDeviceCode requireTokens resolveAccountId runDeviceCodeLogin shouldRefresh"
+    },
+   "fields": {
+      "auth-node/codex:CodexAdapterOptions auth-node/codex:CodexNodeAdapterOptions provider-codex:CodexAdapterOptions provider-codex:CodexRevisionedAdapterOptions": "authStore baseUrl catalogFailureBackoffMs catalogStaleTtlMs catalogTimeoutMs catalogTtlMs clientVersion defaultContextWindow defaultMaxTokens fetch maxCatalogBytes maxCatalogChunks maxCatalogModels maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models oauth originator promptCacheKey requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy streamIdleTimeoutMs",
+      "auth-node/codex:CodexAuthPathOptions": "cwd env",
+      "auth-node/codex:CodexBrowserAuthorizationOptions provider-codex:CodexBrowserAuthorizationOptions": "allowInsecureIssuer clientId fetch issuer maxResponseBytes maxResponseChunks redirectUri requestTimeoutMs signal workspaceId",
+      "auth-node/codex:CodexBrowserLoginOptions": "allowInsecureIssuer clientId fetch issuer maxResponseBytes maxResponseChunks port requestTimeoutMs signal timeoutMs workspaceId",
+      "auth-node/codex:CodexImageOptions provider-codex:CodexImageOptions": "authStore background baseUrl fetch maxBytes model oauth originator quality size timeoutMs",
+      "auth-node/codex:CodexNodeImageOptions": "account authStore background baseUrl fetch maxBytes model oauth originator quality size timeoutMs",
+      "auth-node/codex:CodexNodePluginOptions auth-node/codex:CodexPluginOptions provider-codex:CodexPluginOptions": "authStore baseUrl catalogFailureBackoffMs catalogStaleTtlMs catalogTimeoutMs catalogTtlMs clientVersion defaultContextWindow defaultMaxTokens fetch maxCatalogBytes maxCatalogChunks maxCatalogModels maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models oauth originator promptCacheKey requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes streamIdleTimeoutMs",
+      "auth-node/codex:CodexNodeProviderOptions": "account authStore baseUrl catalogFailureBackoffMs catalogStaleTtlMs catalogTimeoutMs catalogTtlMs clientVersion defaultContextWindow defaultMaxTokens defaultModel fetch id maxCatalogBytes maxCatalogChunks maxCatalogModels maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models oauth originator promptCacheKey requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes streamIdleTimeoutMs",
+      "auth-node/codex:CodexNodeUsageOptions": "account authStore baseUrl fetch maxBytes oauth originator signal timeoutMs",
+      "auth-node/codex:CodexOAuthOptions provider-codex:CodexOAuthOptions": "allowInsecureIssuer clientId fetch issuer maxResponseBytes maxResponseChunks requestTimeoutMs signal",
+      "auth-node/codex:GenerateCodexImageOptions provider-codex:GenerateCodexImageOptions": "authStore background baseUrl fetch maxBytes model oauth originator prompt quality signal size timeoutMs",
+      "auth-node/codex:GetCodexTokensOptions provider-codex:GetCodexTokensOptions": "allowInsecureIssuer clientId fetch issuer maxResponseBytes maxResponseChunks refreshIfNeeded requestTimeoutMs requireVersionedRefresh signal",
+      "auth-node/codex:GetCodexUsageOptions provider-codex:GetCodexUsageOptions": "authStore baseUrl fetch maxBytes oauth originator signal timeoutMs",
+      "provider-codex:CodexProviderOptions": "authStore baseUrl catalogFailureBackoffMs catalogStaleTtlMs catalogTimeoutMs catalogTtlMs clientVersion defaultContextWindow defaultMaxTokens defaultModel fetch id maxCatalogBytes maxCatalogChunks maxCatalogModels maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models oauth originator promptCacheKey requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes streamIdleTimeoutMs"
+    }},
+  {"id": "copilot", "title": "Use Copilot with a stored login", "area": "Providers and transport", "state": "missing",
+   "open": "Missing device flow, persistence, token cache and provider routing.",
+   "exports": {
+      "auth-node/copilot": "COPILOT_AUTH_PATH_ENV COPILOT_BASE_URL COPILOT_CATALOG_PATH COPILOT_DEFAULT_CATALOG_TIMEOUT_MS COPILOT_DEFAULT_DIALECT COPILOT_DEFAULT_MAX_CATALOG_BYTES COPILOT_DEFAULT_MAX_CATALOG_CHUNKS COPILOT_DEFAULT_MAX_CATALOG_MODELS COPILOT_DEFAULT_POLL_INTERVAL_SECONDS COPILOT_DEVICE_CODE_MAX_WAIT_MS COPILOT_DEVICE_LOGIN_WARNING COPILOT_DISPLAY_NAME COPILOT_DUAL_PROTOCOL_ID COPILOT_EDITOR_PLUGIN_VERSION COPILOT_EDITOR_VERSION COPILOT_ERROR_CODES COPILOT_LOGIN_COMMAND COPILOT_OAUTH_CLIENT_ID COPILOT_OAUTH_SCOPE COPILOT_PROVIDER_ID COPILOT_RESPONSES_MODEL_PREFIXES COPILOT_ROUTE_ID COPILOT_SLOW_DOWN_INCREMENT_SECONDS COPILOT_TOKEN_EXCHANGE_MARGIN_MS COPILOT_TOKEN_EXCHANGE_PATH ChatCompletionsProtocolLike CopilotAccountIdentity CopilotApiToken CopilotAuthFile CopilotAuthPathOptions CopilotAuthStore CopilotCatalogLimits CopilotCatalogOptions CopilotCatalogSnapshot CopilotCredentialFailure CopilotCredentialSnapshot CopilotCredentialStore CopilotDeviceCode CopilotDeviceLoginError CopilotDeviceLoginReason CopilotDialect CopilotDualProtocolOptions CopilotEditorHeaders CopilotEmbeddingModel CopilotEndpoint CopilotEndpointDecision CopilotEndpointRouter CopilotEndpointRouterOptions CopilotErrorCode CopilotExchangeOptions CopilotGenerationModel CopilotGitHubToken CopilotLegacyProviderOptions CopilotLoginProgress CopilotLoginResult CopilotNodeProviderOptions CopilotOAuthOptions CopilotOmitReason CopilotOmittedModel CopilotPluginOptions CopilotProviderOptions CopilotSubProtocol CopilotTimer CopilotTokenCache CopilotTokenCacheEntry CopilotTokenCacheOptions CopilotTokenExchangeError CopilotTokenExchangeFailureKind CopilotTokenExpiry DEFAULT_COPILOT_AUTH_PATH DEFAULT_COPILOT_OAUTH_ISSUER DEFAULT_COPILOT_TIMER DEFAULT_GITHUB_API_BASE_URL GetCopilotTokenOptions ResponsesProtocolLike copilotAccountAuthPath copilotAdapter copilotCatalogCacheOptions copilotDualProtocol copilotNodeProviderPlugin copilotPlugin createCopilotEndpointRouter createCopilotTokenCache credentialFailure discoverCopilotModels exchangeCopilotToken fileCopilotAuthStore fileCopilotCredentialStore getCopilotToken memoryCopilotAuthStore memoryCopilotCredentialStore partitionCopilotCatalog requestCopilotDeviceCode requireGitHubToken resolveCopilotAuthPath resolveCopilotCatalogLimits runCopilotDeviceLogin shouldExchange toChatCompletionsDialect toResponsesDialect",
+      "auth-node": "bin/ai-agent-sdk-copilot-login",
+      "provider-copilot": "COPILOT_BASE_URL COPILOT_CATALOG_PATH COPILOT_DEFAULT_CATALOG_TIMEOUT_MS COPILOT_DEFAULT_DIALECT COPILOT_DEFAULT_MAX_CATALOG_BYTES COPILOT_DEFAULT_MAX_CATALOG_CHUNKS COPILOT_DEFAULT_MAX_CATALOG_MODELS COPILOT_DEFAULT_POLL_INTERVAL_SECONDS COPILOT_DEVICE_CODE_MAX_WAIT_MS COPILOT_DEVICE_LOGIN_WARNING COPILOT_DISPLAY_NAME COPILOT_DUAL_PROTOCOL_ID COPILOT_EDITOR_PLUGIN_VERSION COPILOT_EDITOR_VERSION COPILOT_ERROR_CODES COPILOT_LOGIN_COMMAND COPILOT_OAUTH_CLIENT_ID COPILOT_OAUTH_SCOPE COPILOT_PROVIDER_ID COPILOT_RESPONSES_MODEL_PREFIXES COPILOT_ROUTE_ID COPILOT_SLOW_DOWN_INCREMENT_SECONDS COPILOT_TOKEN_EXCHANGE_MARGIN_MS COPILOT_TOKEN_EXCHANGE_PATH ChatCompletionsProtocolLike CopilotAccountIdentity CopilotApiToken CopilotAuthFile CopilotAuthStore CopilotCatalogLimits CopilotCatalogOptions CopilotCatalogSnapshot CopilotCredentialFailure CopilotCredentialSnapshot CopilotCredentialStore CopilotDeviceCode CopilotDeviceLoginError CopilotDeviceLoginReason CopilotDialect CopilotDualProtocolOptions CopilotEditorHeaders CopilotEndpoint CopilotEndpointRouter CopilotEndpointRouterOptions CopilotErrorCode CopilotExchangeOptions CopilotGenerationModel CopilotGitHubToken CopilotLegacyProviderOptions CopilotLoginProgress CopilotLoginResult CopilotOAuthOptions CopilotOmitReason CopilotOmittedModel CopilotPluginOptions CopilotProviderOptions CopilotSubProtocol CopilotTimer CopilotTokenCache CopilotTokenCacheEntry CopilotTokenCacheOptions CopilotTokenExchangeError CopilotTokenExchangeFailureKind CopilotTokenExpiry DEFAULT_COPILOT_OAUTH_ISSUER DEFAULT_COPILOT_TIMER DEFAULT_GITHUB_API_BASE_URL GetCopilotTokenOptions ResponsesProtocolLike copilotAdapter copilotCatalogCacheOptions copilotDualProtocol copilotPlugin createCopilotEndpointRouter createCopilotTokenCache credentialFailure discoverCopilotModels exchangeCopilotToken getCopilotToken memoryCopilotAuthStore memoryCopilotCredentialStore partitionCopilotCatalog requestCopilotDeviceCode requireGitHubToken resolveCopilotCatalogLimits runCopilotDeviceLogin shouldExchange toChatCompletionsDialect toResponsesDialect"
+    },
+   "fields": {
+      "auth-node/copilot:CopilotAuthPathOptions": "cwd env",
+      "auth-node/copilot:CopilotCatalogLimits provider-copilot:CopilotCatalogLimits": "allowInsecureHttp maxBytes maxChunks maxModels timeoutMs",
+      "auth-node/copilot:CopilotCatalogOptions provider-copilot:CopilotCatalogOptions": "allowInsecureHttp catalogFailureBackoffMs catalogStaleTtlMs catalogTimeoutMs catalogTtlMs maxCatalogBytes maxCatalogChunks maxCatalogModels",
+      "auth-node/copilot:CopilotDualProtocolOptions provider-copilot:CopilotDualProtocolOptions": "chat onDecision responses router",
+      "auth-node/copilot:CopilotEndpointRouterOptions provider-copilot:CopilotEndpointRouterOptions": "overrides prefixes",
+      "auth-node/copilot:CopilotExchangeOptions provider-copilot:CopilotExchangeOptions": "additionalSecrets allowInsecureIssuer editorHeaders fetch githubApiBaseUrl maxResponseBytes maxResponseChunks requestTimeoutMs signal",
+      "auth-node/copilot:CopilotLegacyProviderOptions auth-node/copilot:CopilotPluginOptions auth-node/copilot:CopilotProviderOptions provider-copilot:CopilotLegacyProviderOptions provider-copilot:CopilotPluginOptions provider-copilot:CopilotProviderOptions": "allowInsecureHttp authStore baseUrl catalogFailureBackoffMs catalogStaleTtlMs catalogTimeoutMs catalogTtlMs defaultContextWindow defaultMaxTokens defaultModel dialect editorHeaders endpointOverrides exchangeMarginMs fetch githubApiBaseUrl id maxCatalogBytes maxCatalogChunks maxCatalogModels maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models onEndpointDecision requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger responsesModelPrefixes retryPolicy routes streamIdleTimeoutMs tokenCache",
+      "auth-node/copilot:CopilotNodeProviderOptions": "account allowInsecureHttp authStore baseUrl catalogFailureBackoffMs catalogStaleTtlMs catalogTimeoutMs catalogTtlMs defaultContextWindow defaultMaxTokens defaultModel dialect editorHeaders endpointOverrides exchangeMarginMs fetch githubApiBaseUrl id maxCatalogBytes maxCatalogChunks maxCatalogModels maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models onEndpointDecision requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger responsesModelPrefixes retryPolicy routes streamIdleTimeoutMs tokenCache",
+      "auth-node/copilot:CopilotOAuthOptions provider-copilot:CopilotOAuthOptions": "allowInsecureIssuer clientId fetch maxResponseBytes maxResponseChunks oauthIssuer requestTimeoutMs scope signal timer",
+      "auth-node/copilot:CopilotTokenCacheOptions provider-copilot:CopilotTokenCacheOptions": "additionalSecrets allowInsecureIssuer editorHeaders fetch githubApiBaseUrl marginMs maxResponseBytes maxResponseChunks now providerId requestTimeoutMs signal",
+      "auth-node/copilot:GetCopilotTokenOptions provider-copilot:GetCopilotTokenOptions": "additionalSecrets allowInsecureIssuer editorHeaders fetch forceRefresh githubApiBaseUrl marginMs maxResponseBytes maxResponseChunks now providerId requestTimeoutMs signal tokenCache"
+    }},
+  {"id": "antigravity", "title": "Use Antigravity with a stored login", "area": "Providers and transport", "state": "missing",
+   "open": "Missing authorization, account state, token rotation and provider configuration.",
+   "exports": {
+      "auth-node/antigravity": "ANTIGRAVITY_AUTHORIZATION_URL ANTIGRAVITY_AUTH_PATH_ENV ANTIGRAVITY_BASE_URL ANTIGRAVITY_BROWSER_CALLBACK_PATH ANTIGRAVITY_BROWSER_CALLBACK_PORT ANTIGRAVITY_CLIENT_ID_ENV ANTIGRAVITY_CLIENT_SECRET_ENV ANTIGRAVITY_SCOPES ANTIGRAVITY_TOKEN_URL ANTIGRAVITY_USER_AGENT AntigravityAuthFile AntigravityAuthPathOptions AntigravityAuthorization AntigravityBrowserLoginOptions AntigravityBrowserLoginProgress AntigravityCredentialStore AntigravityLoginResult AntigravityNodeProviderOptions AntigravityOAuthOptions AntigravityPluginOptions AntigravityProviderOptions DEFAULT_ANTIGRAVITY_AUTH_PATH antigravityAccountAuthPath antigravityAdapter antigravityFileRevision antigravityNodeAdapter antigravityNodeProviderPlugin antigravityPlugin completeAntigravityLogin createAntigravityAuthorization createAntigravityCredentialResolver fileAntigravityCredentialStore memoryAntigravityCredentialStore readAntigravityCredentialRevision resolveAntigravityAuthPath resolveAntigravityProject runAntigravityBrowserLogin serializeAntigravityRequest translateAntigravityStream validateAntigravityAuthFile",
+      "auth-node": "bin/ai-agent-sdk-antigravity-login",
+      "provider-antigravity": "ANTIGRAVITY_AUTHORIZATION_URL ANTIGRAVITY_BASE_URL ANTIGRAVITY_BROWSER_CALLBACK_PATH ANTIGRAVITY_BROWSER_CALLBACK_PORT ANTIGRAVITY_SCOPES ANTIGRAVITY_TOKEN_URL ANTIGRAVITY_USER_AGENT AntigravityAuthFile AntigravityAuthorization AntigravityCredentialStore AntigravityLoginResult AntigravityOAuthOptions AntigravityPluginOptions AntigravityProviderOptions antigravityAdapter antigravityPlugin completeAntigravityLogin createAntigravityAuthorization createAntigravityCredentialResolver memoryAntigravityCredentialStore readAntigravityCredentialRevision resolveAntigravityProject serializeAntigravityRequest translateAntigravityStream validateAntigravityAuthFile"
+    },
+   "fields": {
+      "auth-node/antigravity:AntigravityAuthPathOptions": "cwd env",
+      "auth-node/antigravity:AntigravityBrowserLoginOptions": "allowInsecureHttp authorizationUrl baseUrl clientId clientSecret expectedRevision fetch maxResponseBytes port projectId requestTimeoutMs signal timeoutMs tokenUrl userAgent userInfoUrl",
+      "auth-node/antigravity:AntigravityNodeProviderOptions": "account allowInsecureHttp authStore authorizationUrl baseUrl clientId clientSecret defaultContextWindow defaultMaxTokens defaultModel fetch id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models projectId requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger routes signal streamIdleTimeoutMs tokenUrl userAgent userInfoUrl",
+      "auth-node/antigravity:AntigravityOAuthOptions provider-antigravity:AntigravityOAuthOptions": "allowInsecureHttp authorizationUrl baseUrl clientId clientSecret fetch maxResponseBytes projectId requestTimeoutMs signal tokenUrl userAgent userInfoUrl",
+      "auth-node/antigravity:AntigravityPluginOptions provider-antigravity:AntigravityPluginOptions": "allowInsecureHttp authStore authorizationUrl baseUrl clientId clientSecret defaultContextWindow defaultMaxTokens defaultModel fetch id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models projectId requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger routes signal streamIdleTimeoutMs tokenUrl userAgent userInfoUrl",
+      "auth-node/antigravity:AntigravityProviderOptions provider-antigravity:AntigravityProviderOptions": "allowInsecureHttp authStore authorizationUrl baseUrl clientId clientSecret defaultContextWindow defaultMaxTokens fetch maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models projectId requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger signal streamIdleTimeoutMs tokenUrl userAgent userInfoUrl"
+    }},
+  {"id": "http2", "title": "Configure reusable HTTP/2 connections", "area": "Providers and transport", "state": "missing",
+   "open": "Expose pooling and HTTP/2 transport settings where required.",
+   "exports": {"auth-node/http2": "NodeHttp2Fetch NodeHttp2FetchOptions createNodeHttp2Fetch"},
+   "fields": {"auth-node/http2:NodeHttp2FetchOptions": "bodyTimeoutMs connectTimeoutMs fallback fallbackTtlMs idleTimeoutMs maxStreamsPerSession tls"}},
+  {"id": "identity", "title": "Set application identity and attribution headers", "area": "Providers and transport", "state": "missing",
+   "open": "Missing attribution and user agent settings.",
+   "exports": {"core": "APP_IDENTITY AppIdentity attributionHeaders userAgent"}},
+  {"id": "embedding", "title": "Embed one or many inputs", "area": "Embeddings", "state": "partial",
+   "open": "Typed local providers exist. Add independent tests for normalization, batching and results.",
+   "rust": ["embedding::EmbeddingModel", "embedding::EmbeddingProvider", "embedding::Embedding", "embedding::EmbeddingMany"],
+   "exports": {
+      "core/embedding": "DEFAULT_EMBEDDING_TRUNCATION EMBEDDING_BATCH_DEFAULTS EMBEDDING_ERROR_CODES EmbedManyInput EmbedOneInput EmbeddingAdapter EmbeddingBatchRequest EmbeddingBatchResult EmbeddingCapability EmbeddingContentPart EmbeddingError EmbeddingErrorCode EmbeddingErrorOptions EmbeddingInputType EmbeddingItem EmbeddingManyResult EmbeddingModelHandle EmbeddingModelInfo EmbeddingModelOptions EmbeddingNormalization EmbeddingPostProcessing EmbeddingProfile EmbeddingProfileInput EmbeddingPurpose EmbeddingPurposeHandling EmbeddingRepresentation EmbeddingResult EmbeddingSpaceId EmbeddingTruncation EmbeddingVector EmbeddingWarning PrepareEmbeddingOptions PreparedEmbeddingCall ResolvedEmbeddingBatchLimits ResolvedEmbeddingModelInfo defaultEmbeddingProfile deriveSpaceId isSpaceCompatible resolveBatchLimits unknownEmbeddingModel validateBatchResult",
+      "core/provider": "ComposableEmbeddingProviderPlugin ComposableEmbeddingProviderRegistrar EMBEDDING_PROVIDER_PLUGIN_API_VERSION EmbeddingProviderPluginDefinition EmbeddingProviderRegistrar defineEmbeddingProviderPlugin",
+      "core": "EmbeddingManyResult EmbeddingModelHandle EmbeddingModelOptions EmbeddingResult"
+    },
+   "fields": {
+      "core/embedding:EmbedManyInput": "expectedSpace purpose signal values",
+      "core/embedding:EmbedOneInput": "expectedSpace purpose signal value",
+      "core/embedding:EmbeddingErrorOptions": "cause itemIndexes limit model provider providerRetryAfterMs requestId space status",
+      "core/embedding:EmbeddingModelOptions core:EmbeddingModelOptions": "batchLimits cache concurrency dimensions expectedSpace model provider truncation",
+      "core/embedding:EmbeddingProfileInput": "dimensions documentRecipeRevision profileRevision queryRecipeRevision",
+      "core/embedding:PrepareEmbeddingOptions": "dimensions documentRecipeRevision limits profileRevision queryRecipeRevision",
+      "core/embedding:ResolvedEmbeddingBatchLimits": "estimateTokens maxBytes maxItems maxTokens"
+    }},
+  {"id": "embed-cache", "title": "Cache embedding results", "area": "Embeddings", "state": "partial",
+   "open": "Add public-consumer hit, miss and invalidation fixtures.",
+   "rust": ["embedding::EmbeddingCache", "embedding::CacheEntry"],
+   "exports": {"core/embedding": "EmbeddingCacheEntry EmbeddingCacheOptions EmbeddingCacheStore"},
+   "fields": {"core/embedding:EmbeddingCacheOptions": "scope store"}},
+  {"id": "embed-usage", "title": "Bill embedding batches", "area": "Embeddings", "state": "partial",
+   "open": "No consumer tests of cost reporting and coverage.",
+   "rust": ["embedding::Usage", "embedding::Counters"],
+   "exports": {
+      "core/embedding": "EmbeddingCounterKey EmbeddingTokenUsage EmbeddingUsageReport EmbeddingUsageStatus classifyEmbeddingUsageStatus hasEmbeddingUsage validateEmbeddingUsage",
+      "core": "EmbeddingUsageReport"
+    }},
+  {"id": "embed-http", "title": "Call an embedding provider over HTTP", "area": "Embeddings", "state": "missing",
+   "open": "No equivalent of the OpenAI HTTP embedding adapter.",
+   "exports": {
+      "provider-copilot": "CopilotEmbeddingModel",
+      "provider-gemini": "GEMINI_EMBEDDING_BASE_URL GEMINI_EMBEDDING_MODELS GeminiEmbeddingProviderOptions geminiEmbeddingAdapter geminiEmbeddingPlugin",
+      "provider-http": "EmbeddingCatalogModel EmbeddingHttpConnection embeddingCatalogModelInfo resolvedEmbeddingCatalogModelInfo",
+      "provider-openai": "OpenAiEmbeddingProviderOptions openAiEmbeddingAdapter openAiEmbeddingPlugin"
+    },
+   "fields": {
+      "provider-gemini:GeminiEmbeddingProviderOptions": "allowInsecureHttp apiKey baseUrl defaultModel fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks models requestLoggerTimeoutMs requestTimeoutMs retryPolicy routes",
+      "provider-openai:OpenAiEmbeddingProviderOptions": "allowInsecureHttp apiKey baseUrl fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks models organization project requestLoggerTimeoutMs requestTimeoutMs retryPolicy routes"
+    }},
+  {"id": "mcp-client", "title": "Connect to an MCP server over HTTP", "area": "Protocols", "state": "missing",
+   "open": "Internal protocol support needs a typed public client and independent HTTP tests.",
+   "exports": {
+      "mcp/client mcp": "McpCallToolResult McpClientConnection McpClientLifecycleOptions McpClientRuntimeOptions McpClientState McpClientStatus McpCloseReport McpConnectionError McpConnectionPublicShape McpFetch McpHttpClientOptions McpProtocolClient McpProtocolState McpReconnectOptions McpRemoteToolDefinition McpRemoteToolError McpSseTransportOptions McpStreamableHttpReconnectionOptions McpStreamableHttpTransportOptions McpToolResultValue McpTransport McpTransportFactory McpTransportKind McpVersionNegotiationMode ResolvedMcpReconnectOptions connectMcpHttp createMcpHttpClient resolveMcpReconnectOptions"
+    },
+   "fields": {
+      "mcp/client:McpClientLifecycleOptions mcp:McpClientLifecycleOptions": "clientName clientVersion closeTimeoutMs logger maxCatalogBytes maxToolResultBytes maxTools onStateChange operationTimeoutMs prefixToolNames protocol reconnect serverName signal toolCallTimeoutMs toolFilter trustReadOnlyAnnotations",
+      "mcp/client:McpClientRuntimeOptions mcp:McpClientRuntimeOptions": "authenticationKind fallbackTransportFactory integrationFamily",
+      "mcp/client:McpHttpClientOptions mcp:McpHttpClientOptions": "allowPrivateNetwork allowRedirects allowedOrigins clientName clientVersion closeTimeoutMs fetch headers legacySse logger maxCatalogBytes maxToolResultBytes maxTools maxTransportBytes onStateChange operationTimeoutMs prefixToolNames protocol reconnect requireHttps serverName signal toolCallTimeoutMs toolFilter transport trustReadOnlyAnnotations url validateEndpoint",
+      "mcp/client:McpReconnectOptions mcp/client:ResolvedMcpReconnectOptions mcp:McpReconnectOptions mcp:ResolvedMcpReconnectOptions": "enabled initialDelayMs maxAttempts maxDelayMs",
+      "mcp/client:McpSseTransportOptions mcp:McpSseTransportOptions": "authProvider eventSourceInit fetch requestInit skipIssuerMetadataValidation",
+      "mcp/client:McpStreamableHttpReconnectionOptions mcp:McpStreamableHttpReconnectionOptions": "initialReconnectionDelay maxReconnectionDelay maxRetries reconnectionDelayGrowFactor",
+      "mcp/client:McpStreamableHttpTransportOptions mcp:McpStreamableHttpTransportOptions": "authProvider fetch maxStepUpRetries onInsufficientScope protocolVersion reconnectionOptions reconnectionScheduler requestInit sessionId skipIssuerMetadataValidation"
+    }},
+  {"id": "mcp-stdio", "title": "Use MCP over standard input and output", "area": "Protocols", "state": "missing",
+   "open": "No public subprocess transport.",
+   "exports": {"mcp-node": "McpCloseReport McpConnectionError McpStdioClientOptions McpStdioConnection connectMcpStdio createMcpStdioClient"},
+   "fields": {
+      "mcp-node:McpStdioClientOptions": "args clientName clientVersion closeTimeoutMs command cwd env logger maxBufferSize maxCatalogBytes maxToolResultBytes maxTools onStateChange operationTimeoutMs prefixToolNames protocol reconnect serverName signal stderr toolCallTimeoutMs toolFilter trustReadOnlyAnnotations"
+    }},
+  {"id": "mcp-server", "title": "Serve MCP tools and notifications", "area": "Protocols", "state": "missing",
+   "open": "Missing public MCP server and transport-neutral handler.",
+   "exports": {
+      "mcp-node-server": "McpNodeServerCloseReport McpNodeServerHandle McpServerDefinition McpWebServer NodeMcpRequestHandler ToNodeHandlerOptions createMcpServer hostHeaderValidation localhostHostValidation localhostOriginValidation originValidation serveMcpStdio serveSdkMcpStdio toNodeHandler toNodeMcpHandler",
+      "mcp-server mcp/server": "McpAgentSessionContext McpAgentTool McpServerDefinition McpServerErrorContext McpWebServer SdkMcpCallContext SdkMcpCallToolResult SdkMcpEventBus SdkMcpHandlerOptions SdkMcpHandlerRequestOptions SdkMcpHttpHandler SdkMcpNotifier SdkMcpRequestContext SdkMcpServer SdkMcpServerOptions createMcpServer createSdkMcpHandler createSdkMcpServer"
+    },
+   "fields": {
+      "mcp-node-server:ToNodeHandlerOptions": "maxRequestBodySize onerror",
+      "mcp-server:SdkMcpHandlerOptions mcp/server:SdkMcpHandlerOptions": "bus keepAliveMs legacy maxSubscriptions onerror responseMode",
+      "mcp-server:SdkMcpHandlerRequestOptions mcp/server:SdkMcpHandlerRequestOptions": "authInfo parsedBody",
+      "mcp-server:SdkMcpServerOptions mcp/server:SdkMcpServerOptions": "agents approvals exposeInternalErrors instructions integrationFamily interceptors logger maxDefinitionBytes maxExports maxInputBytes maxOutputBytes name observerTimeoutMs onError operationTimeoutMs teardownTimeoutMs tools version"
+    }},
+  {"id": "mcp-auth", "title": "Authenticate MCP calls and renew access", "area": "Protocols", "state": "missing",
+   "open": "Missing bearer and OAuth callbacks, session handling and public options.",
+   "exports": {
+      "mcp-server mcp/server": "McpRequestAuthInfo",
+      "mcp/client mcp": "McpAuthenticationKind McpAuthenticationProvider McpAuthorizationState McpBearerAuthProvider McpOAuthCallbackOptions"
+    },
+   "fields": {"mcp/client:McpOAuthCallbackOptions mcp:McpOAuthCallbackOptions": "expectedState signal"}},
+  {"id": "a2a-client", "title": "Connect an A2A peer and send work", "area": "Protocols", "state": "missing",
+   "open": "Client, remote discovery and agent linking require public Rust APIs.",
+   "exports": {
+      "a2a/client": "A2AAgentLink A2AAgentLinkOptions A2ALinkableTeam A2AUnlinkReport AgentCard Client ClientFactory DefaultAgentCardResolver JsonRpcTransportFactory LinkA2AAgentOptions Message Part RequestOptions RestTransportFactory SendMessageRequest StreamResponse Task createA2AAgentLink linkA2AAgent",
+      "a2a": "A2AAgentLink A2AAgentLinkOptions A2ALinkableTeam A2AUnlinkReport Client ClientFactory DefaultAgentCardResolver JsonRpcTransportFactory LinkA2AAgentOptions RequestOptions RestTransportFactory SendMessageRequest createA2AAgentLink linkA2AAgent"
+    },
+   "fields": {
+      "a2a/client:A2AAgentLinkOptions a2a:A2AAgentLinkOptions": "acceptedOutputModes agentCard agentId allowPrivateNetwork allowRedirects allowedOrigins baseUrl cardPath client clientFactory contextTtlMs fetch historyLength legacyCompat logger maxContexts maxRequestBytes maxResponseBytes maxStreamBytes maxStreamEvents maxTransportBytes onStreamEvent requireHttps serviceParameters streaming teardownTimeoutMs timeoutMs validateEndpoint",
+      "a2a/client:LinkA2AAgentOptions a2a:LinkA2AAgentOptions": "acceptedOutputModes agentCard agentId allowPrivateNetwork allowRedirects allowedOrigins baseUrl cardPath client clientFactory contextTtlMs description fetch historyLength legacyCompat logger maxContexts maxRequestBytes maxResponseBytes maxStreamBytes maxStreamEvents maxTransportBytes name onStreamEvent requireHttps serviceParameters streaming teardownTimeoutMs timeoutMs validateEndpoint",
+      "a2a/client:RequestOptions a2a:RequestOptions": "context serviceParameters signal"
+    }},
+  {"id": "a2a-server", "title": "Serve A2A tasks and agent cards", "area": "Protocols", "state": "missing",
+   "open": "Missing public server, execution event bus and task storage.",
+   "exports": {
+      "a2a/server": "A2ADisposeReport A2A_PROTOCOL_VERSION AgentCard AgentCardFromDefinitionOptions AgentEvent AgentExecutor DefaultExecutionEventBus DefaultExecutionEventBusManager DefaultRequestHandler DefinedAgentA2AExecutor DefinedAgentA2AExecutorOptions DefinedAgentA2AServer DefinedAgentA2AServerOptions ExecutionEventBus InMemoryTaskStore JsonRpcTransportHandler Message Part RequestContext Role ServerCallContext Task TaskState TaskStore createAgentCardFromDefinition createDefinedAgentA2AServer",
+      "a2a": "A2ADisposeReport A2A_PROTOCOL_VERSION AgentCardFromDefinitionOptions AgentEvent AgentExecutor DefaultExecutionEventBus DefaultExecutionEventBusManager DefaultRequestHandler DefinedAgentA2AExecutor DefinedAgentA2AExecutorOptions DefinedAgentA2AServer DefinedAgentA2AServerOptions ExecutionEventBus InMemoryTaskStore JsonRpcTransportHandler RequestContext Role ServerCallContext StreamResponse TaskState TaskStore createAgentCardFromDefinition createDefinedAgentA2AServer"
+    },
+   "fields": {
+      "a2a/server:AgentCardFromDefinitionOptions a2a:AgentCardFromDefinitionOptions": "documentationUrl examples iconUrl protocolBinding provider requireHttps securityRequirements securitySchemes tags url version",
+      "a2a/server:DefinedAgentA2AExecutorOptions a2a:DefinedAgentA2AExecutorOptions": "agent createSession disposeTimeoutMs exposeInternalErrors logger maxInputBytes maxOutputBytes maxRunningTasks maxSessions maxTasksPerSession observerTimeoutMs onError registry requireAuthenticated sessionOptions sessionOwner sessionTtlMs taskTimeoutMs",
+      "a2a/server:DefinedAgentA2AServerOptions a2a:DefinedAgentA2AServerOptions": "agent agentCard createSession disposeTimeoutMs exposeInternalErrors logger maxInputBytes maxOutputBytes maxRunningTasks maxSessions maxTasksPerSession observerTimeoutMs onError registry requireAuthenticated sessionOptions sessionOwner sessionTtlMs taskStore taskTimeoutMs"
+    }},
+  {"id": "observe", "title": "Observe calls and traces", "area": "Observation and recovery", "state": "partial",
+   "open": "Full tracing, resource attributes, projection and processor APIs remain open.",
+   "rust": ["runtime::Observer", "runtime::ObservationEvent", "runtime::CallSpan"],
+   "tests": ["consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill"],
+   "exports": {
+      "core/agent": "AgentProcessSpan AgentSpanKind AgentSpanStatus TraceEvent TraceRef TraceSpanEnd TraceSpanStart buildTraceTree",
+      "core/observability": "MetricProjection Observability ObservabilityOptions ObservationBoundary ObservationEvent ObservationHealthSnapshot ObservationPort ObservationProcessor ObservationResource ObservationResourceInput RuntimeObservationHealthSnapshot TraceProjection createObservability projectMetrics projectTrace",
+      "core/provider": "EndProviderAttemptInput ProviderAttemptHandle StartProviderAttemptInput",
+      "core": "CorrelationContext EndProviderAttemptInput ModelCallObservationError NOOP_OBSERVATION_PORT OBSERVATION_ERROR_CODES ObservationBoundary ObservationEvent ObservationEventName ObservationPhase ObservationPort ObservationPriority ObservationResource ObservationResourceInput ObservationRunScope ObservationSpan ObservationSpanName OpenObservationSpanInput ProviderAttemptHandle RuntimeObservationResourceInput RuntimeOwnerObservabilityOptions SpanId StartProviderAttemptInput TraceId createCoreSpan createObservationRunScope createSpanId createTraceId isSpanId isTraceId snapshotObservationSpan traceparent validObservationSpan"
+    },
+   "fields": {
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions": "observation observationResource trace",
+      "core/agent:AgentRuntimeOptions core:AgentRuntimeOptions": "observability resource",
+      "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions": "trace",
+      "core/agent:RuntimeAgentInvocationOptions core:RuntimeAgentInvocationOptions": "includeTraceEvents",
+      "core/observability:ObservabilityOptions core:RuntimeOwnerObservabilityOptions": "mode openSpan processors",
+      "core/observability:ObservationResourceInput core:ObservationResourceInput core:RuntimeObservationResourceInput": "attributes environment serviceName serviceVersion",
+      "core/provider:EndProviderAttemptInput core:EndProviderAttemptInput": "dispatchState error httpStatus providerRequestId reported status usageFinal",
+      "core/provider:StartProviderAttemptInput core:StartProviderAttemptInput": "method model origin provider",
+      "core:OpenObservationSpanInput": "correlation monotonicMs name parent runId startedAt"
+    }},
+  {"id": "export", "title": "Queue, deliver and flush observations", "area": "Observation and recovery", "state": "partial",
+   "open": "No pluggable exporter with queue, overflow, flush and shutdown parity.",
+   "rust": ["runtime::Runtime::lost_observations"],
+   "exports": {
+      "core/observability": "ExportAck FlushResult MemoryObservationExporter OBSERVATION_EXPORTER_API_VERSION ObservationBatch ObservationDeliveryAck ObservationDeliveryBatch ObservationDeliverySummary ObservationExportItem ObservationExporter ObservationExporterPlugin ObservationExporterPluginDefinition ObservationExporterRegistration RuntimeObservationExporterRegistration TestObservationExporter TestObservationExporterOptions defineObservationExporter",
+      "core": "OBSERVATION_EXPORTER_API_VERSION ObservationDeliveryAck ObservationDeliveryBatch ObservationDeliverySummary ObservationExportItem ObservationExporterPlugin ObservationExporterPluginDefinition RuntimeObservationExporterRegistration defineObservationExporter disabledDeliverySummary"
+    },
+   "fields": {
+      "core/observability:ObservabilityOptions": "exporters flushTimeoutMs maxBatchBytes maxBatchEvents maxQueueBytes maxQueueEvents onHealthChange resource shutdownTimeoutMs",
+      "core/observability:TestObservationExporterOptions": "failExports id rejectAck retryable supportedBoundaries",
+      "core:RuntimeOwnerObservabilityOptions": "exporters flushTimeoutMs maxBatchBytes maxBatchEvents maxQueueBytes maxQueueEvents shutdownTimeoutMs"
+    }},
+  {"id": "fetch-export", "title": "Export observations by HTTP", "area": "Observation and recovery", "state": "missing",
+   "open": "No public HTTP delivery adapter.",
+   "exports": {"observability-fetch": "FetchObservationExporter FetchObservationExporterOptions WaitUntil fetchObservationExporter flushObservabilityWithWaitUntil"},
+   "fields": {
+      "observability-fetch:FetchObservationExporterOptions": "allowInsecureHttp baseDelayMs delay endpoint fetch headers id maxAckBytes maxAckChunks maxAttempts maxBatchBytes maxBatchEvents maxDelayMs now random requestTimeoutMs"
+    }},
+  {"id": "otel", "title": "Export OpenTelemetry spans", "area": "Observation and recovery", "state": "missing",
+   "open": "No Rust OpenTelemetry bridge.",
+   "exports": {
+      "observability-otel": "OTEL_SEMANTIC_CONVENTIONS_COMMIT OpenTelemetryBridge OpenTelemetryBridgeError OpenTelemetryBridgeOptions OpenTelemetryLogEnabledOptions OpenTelemetryLogRecord OpenTelemetryLogger createOpenTelemetryBridge"
+    },
+   "fields": {"observability-otel:OpenTelemetryBridgeOptions": "content logger meter onDiagnostic tracer", "observability-otel:OpenTelemetryLogEnabledOptions": "context"}},
+  {"id": "journal", "title": "Write and recover a journal", "area": "Observation and recovery", "state": "missing",
+   "open": "Journal storage, repair, cursor and recovery are unavailable from the public crate.",
+   "exports": {
+      "observability-node/journal observability-node": "JournalDurabilityMode JournalRecoveryRecord JournalRecoveryResult JournalStats JsonlObservationJournalExporter JsonlObservationJournalOptions RuntimeJournalRecoveryRecord RuntimeJournalRecoveryResult jsonlObservationExporter recoverJournal recoverRuntimeObservationJournal"
+    },
+   "fields": {
+      "observability-node/journal:JsonlObservationJournalOptions observability-node:JsonlObservationJournalOptions": "acknowledgedRetentionMs id maxRetainedBytes maxSegmentBytes mode now rootDir segmentId syncIntervalMs syncRecordCount"
+    }},
+  {"id": "privacy", "title": "Control content capture and redaction", "area": "Observation and recovery", "state": "missing",
+   "open": "Missing public capture policy, redaction and safe diagnostic transformations.",
+   "exports": {"core/observability": "ContentRedactor ObservationContentPolicy", "provider-http": "redactHeaders"},
+   "fields": {"core/observability:ObservabilityOptions core:RuntimeOwnerObservabilityOptions": "content includeErrorStacks redactors"}},
+  {"id": "logger", "title": "Log calls and capture diagnostics", "area": "Observation and recovery", "state": "missing",
+   "open": "No configurable logger and diagnostic snapshots with bounded storage.",
+   "exports": {
+      "core/agent core/memory core/provider core/skills core/tools": "SdkLogger",
+      "core/observability": "DiagnosticSnapshot LogLevel LogProjection LoggerContext RuntimeLoggerContext SdkLogger projectLog",
+      "core": "DiagnosticSnapshot LogLevel ModelCatalogOptions ModelCatalogSnapshot ModelCatalogState RuntimeModelCatalogSnapshot SdkLogger",
+      "observability-node/diagnostic": "DailyJsonlRequestLogger DailyJsonlRequestLoggerOptions DiagnosticWireLoggerOptions ProviderRequestLogLike ProviderWireLogRecord ProviderWireLogger combineProviderRequestLoggers createDailyJsonlRequestLogger createDiagnosticWireLogger",
+      "observability-node/journal": "NODE_OBSERVATION_ERROR_CODES NodeLifecycleOptions NodeLifecycleTarget NodeObservationError NodeObservationErrorCode",
+      "observability-node": "DailyJsonlRequestLogger DailyJsonlRequestLoggerOptions DiagnosticWireLoggerOptions NODE_OBSERVATION_ERROR_CODES NodeLifecycleOptions NodeLifecycleTarget NodeObservationError NodeObservationErrorCode ProviderRequestLogLike ProviderWireLogRecord ProviderWireLogger combineProviderRequestLoggers createDailyJsonlRequestLogger createDiagnosticWireLogger",
+      "provider-http": "DEFAULT_REQUEST_LOGGER_TIMEOUT_MS ProviderRequestLogRecord ProviderRequestLogger ProviderResponseLogRecord ProviderResponseLogger"
+    },
+   "fields": {
+      "core/agent:AgentRuntimeOptions core:AgentRuntimeOptions": "diagnosticMaxBytes diagnosticMaxEvents",
+      "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:DispatchToolCallOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/tools:DispatchToolCallOptions": "logger",
+      "core/observability:ObservabilityOptions core:RuntimeOwnerObservabilityOptions": "minimumLogLevel",
+      "core:ModelCatalogOptions": "refresh signal",
+      "observability-node/diagnostic:DailyJsonlRequestLoggerOptions observability-node:DailyJsonlRequestLoggerOptions": "allowWireBodies calendar content now rootDir",
+      "observability-node/diagnostic:DiagnosticWireLoggerOptions observability-node:DiagnosticWireLoggerOptions": "allowWireBodies content now rootDir",
+      "observability-node/journal:NodeLifecycleOptions observability-node:NodeLifecycleOptions": "onFailure signals target"
+    }},
+  {"id": "sandbox", "title": "Apply confinement, file and network policy", "area": "Execution and extensions", "state": "missing",
+   "open": "Sandbox features exist internally without an independent typed public contract.",
+   "exports": {
+      "sandbox": "BASELINE_ACCESS CommandOutcome ConfinedArgv ConfinedSandboxMode DEFAULT_EXEC_OUTCOMES ExecCapability ExecClassification ExecOutcome FileSystemAccess FileSystemEntry FsFence GrantLayer GrantOrigin NETWORK_MODES NetworkEnforcement NetworkMode PROTECTED_SUBPATHS PathFlavor PathResolver ResourceBreach ResourceEnforcement ResourceLimits ResourceUsage RunnerFailureRule SANDBOX_MODES SandboxClassification SandboxClassificationInput SandboxDeniedError SandboxEnforcement SandboxExecutionPolicy SandboxMode SandboxOutcomeKind SandboxPolicy SandboxPolicyDefaults SandboxPolicyError SandboxPolicyRequest SandboxProvider SandboxUnavailableError SandboxViolation SandboxViolationBackend SandboxViolationReason WritableRootOptions WritableRootSet accessFor accessInLayers ancestorPaths annotateStderr breachedLimit classifyExec classifyOutcome confiningPolicy containsPath createFsFence dedupeRoots detectFlavor entriesWithin grantLayers hasResourceLimits isAbsolutePath isConfinedMode isNetworkMode isSandboxMode joinPath modeAuthority narrowNetwork narrowPolicy networkAuthority normalizePath orderEntries parentPath pathDepth pathSegments resolveSandboxPolicy samePath sandboxViolation splitCommands tokenizeScript unreadablePaths writableRoots"
+    },
+   "fields": {
+      "sandbox:ResourceLimits": "cpuMs memoryBytes processes wallClockMs",
+      "sandbox:SandboxClassificationInput": "denialSignatures runnerFailureRules",
+      "sandbox:WritableRootOptions": "allowAliasedWrites deniedPaths protectSubpaths tempRoots"
+    }},
+  {"id": "sandbox-run", "title": "Choose a sandbox backend and run locally", "area": "Execution and extensions", "state": "missing",
+   "open": "Expose backend discovery, platform selection, execution and supervision.",
+   "exports": {
+      "sandbox-node": "AliasScan AliasScanOptions BASELINE_ENV_NAMES BWRAP_STATUS_FD BwrapVariant ConfinedEnvOptions ConfinedOpenOptions LocalSandboxOptions MINIMUM_SAFE_BWRAP_VERSION PLATFORM_CHAINS RunnerDescriptor RunnerId SANDBOX_ENV_VAR SANDBOX_MODE_ENV_VAR SEATBELT_RUNNER_FAILURE_RULES SandboxDependencyReport SandboxSpawnInput SandboxSpawnOptions SuperviseOptions Supervision SupervisionResult TerminateOptions TerminateResult WINDOWS_UNAVAILABLE_REASON bwrapNetworkEnforcement checkSandboxDependencies confinedEnv defaultTempRoots descendantsOf findAliasedPaths hardenedDeniedPaths insideSandbox isSafeBubblewrapVersion isSecretEnvName localSandbox nodePathResolver openConfinedWrite parseCpuTime platformChain probeRunner resourceEnforcement runnerDescriptor sampleTree sandboxChildStarted sandboxEnv sandboxSpawnOptions sandboxUnavailableReason seatbeltNetworkEnforcement seatbeltProfileAccepted superviseConfined terminateConfined writeConfinedFile"
+    },
+   "fields": {
+      "sandbox-node:AliasScanOptions": "maxDepth maxEntries",
+      "sandbox-node:ConfinedEnvOptions": "allow env inherit",
+      "sandbox-node:ConfinedOpenOptions": "mode resolver truncate",
+      "sandbox-node:LocalSandboxOptions": "aliasScanOptions allowAliasedWrites hardenDefaults maskAliasedInodes platform probe probeTimeoutMs requireEnforcement resolver runnerCommand runnerFailureSignatures tempRoots",
+      "sandbox-node:SandboxSpawnInput": "allow detached env inherit stdin",
+      "sandbox-node:SandboxSpawnOptions": "detached env stdio",
+      "sandbox-node:SuperviseOptions": "cpuMs intervalMs memoryBytes platform processes wallClockMs",
+      "sandbox-node:TerminateOptions": "graceMs platform sweep"
+    }},
+  {"id": "sandbox-approval", "title": "Approve a sandbox escalation", "area": "Execution and extensions", "state": "missing",
+   "open": "Missing scoped grants, consumption and escalation checks.",
+   "exports": {"sandbox": "SandboxApproval SandboxApprovalGrant SandboxApprovalScope approveSandboxEscalation isSandboxApproval isSandboxApprovalSpent requireSandboxApproval"}},
+  {"id": "code", "title": "Execute code and nested programs", "area": "Execution and extensions", "state": "missing",
+   "open": "No public execution bridge, nested tool host, grants or limits.",
+   "exports": {
+      "code-mode": "CodeModeBridge CodeModeError CodeModeExecutor CodeModeLimits CodeModeRequest CodeModeRunResult CodeModeToolOptions DEFAULT_CODE_MODE_LIMITS DEFAULT_CODE_MODE_TOOL_NAME ExperimentalMcpCodeOptions codeMode createCodeModeTool experimentalMcpCodeTools normalizeCode renderCodeModeTypes resolveCodeModeLimits",
+      "core/agent": "EXPERIMENTAL_NESTED_TOOL_ERROR_CODES ExperimentalNestedCallOptions ExperimentalNestedLoadResult ExperimentalNestedToolDescriptor ExperimentalNestedToolPort ExperimentalNestedToolResult ExperimentalProgramGrant experimentalNestedToolPort",
+      "core/tools": "EXPERIMENTAL_NESTED_TOOL_ERROR_CODES ExperimentalNestedCallOptions ExperimentalNestedLoadResult ExperimentalNestedToolDescriptor ExperimentalNestedToolPort ExperimentalNestedToolResult ExperimentalProgramGrant ExperimentalProgramHostOptions experimentalCreateProgramHost experimentalNestedToolPort",
+      "core": "ExperimentalCodeModeConfig ExperimentalCodeModeProvider ExperimentalCodeModeScope"
+    },
+   "fields": {
+      "code-mode:CodeModeLimits": "cpuMs maxLogBytes maxResultBytes maxSourceBytes memoryBytes wallMs",
+      "code-mode:CodeModeToolOptions": "description executor limits name prelude types",
+      "code-mode:ExperimentalMcpCodeOptions": "allow approvals checkpoint description executor interceptors limits logger maxCalls name prelude toolSources tools",
+      "core/agent:AgentDefinitionInput core/agent:AgentRuntimeOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:AgentRuntimeOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "experimentalCodeMode",
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "experimentalCodeMode experimentalPrograms",
+      "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions": "experimentalPrograms",
+      "core/agent:ExperimentalNestedCallOptions core/tools:ExperimentalNestedCallOptions": "retain",
+      "core/tools:ExperimentalProgramHostOptions": "allow approvals checkpoint interceptors logger maxCalls toolSources tools",
+      "core:ExperimentalCodeModeConfig": "allow exposure limits maxCalls provider toolName"
+    }},
+  {"id": "quickjs", "title": "Run code with QuickJS", "area": "Execution and extensions", "state": "missing",
+   "open": "Missing equivalent local executor and supervision API.",
+   "exports": {"code-mode-quickjs": "QuickJsCodeExecutorOptions QuickJsExecutorObserver createQuickJsCodeExecutor"},
+   "fields": {"code-mode-quickjs:QuickJsCodeExecutorOptions": "maxReplyBytes mode observer quickjsEntry workerHeapMb"}},
+  {"id": "decisions", "title": "Evaluate constrained decisions", "area": "Execution and extensions", "state": "missing",
+   "open": "No typed decision provider, evaluation, gate or score validation.",
+   "exports": {
+      "decision-adapter/transport": "DecisionHttpHost DecisionHttpRequest abortable dispatchDecisionHttp throwIfAborted",
+      "decision-adapter": "BooleanAnswer BooleanGatePolicy BooleanQuestion ChoiceAnswer ChoiceGatePolicy ChoiceQuestion DECISION_PROVIDER_PLUGIN_API_VERSION DecisionAdapter DecisionAnswer DecisionAnswerFor DecisionAnswers DecisionBatchItem DecisionBatchOptions DecisionCallOptions DecisionCapabilities DecisionDescription DecisionEvidence DecisionEvidencePolicy DecisionGateResult DecisionInput DecisionJson DecisionModelHandle DecisionModelInfo DecisionModelTarget DecisionProbabilitySource DecisionProviderPlugin DecisionProviderRegistrar DecisionQuestion DecisionQuestions DecisionRegistrationHandle DecisionRequest DecisionResult DecisionRuntime DecisionRuntimeOptions DecisionTask DecisionTaskOptions LlmDecisionAdapterOptions LlmDecisionPluginOptions PreparedDecisionCall ScoreAnswer ScoreQuestion booleanQuestion choiceQuestion createDecisionRuntime createDecisionTask defineDecisionProviderPlugin evaluateDecisionBatch gateBoolean gateChoice llmDecisionAdapter llmDecisionPlugin scoreQuestion snapshotDecisionInput validateDecisionResult",
+      "provider-copilot": "CopilotEndpointDecision",
+      "provider-openai/decisions": "OPENAI_DECISION_REFUSED OpenAiDecisionAdapterOptions OpenAiDecisionPluginOptions openAiDecisionAdapter openAiDecisionPlugin"
+    },
+   "fields": {
+      "decision-adapter:DecisionBatchOptions": "concurrency context signal timeoutMs",
+      "decision-adapter:DecisionCallOptions": "signal timeoutMs",
+      "decision-adapter:DecisionInput": "questions signal state timeoutMs",
+      "decision-adapter:DecisionRuntimeOptions": "context providers retryPolicy timeoutMs",
+      "decision-adapter:DecisionTaskOptions": "context questions timeoutMs",
+      "decision-adapter:LlmDecisionAdapterOptions": "adapter evidence generation maxResponseBytes outputMode",
+      "decision-adapter:LlmDecisionPluginOptions": "adapter evidence generation id maxResponseBytes outputMode routes",
+      "provider-openai/decisions:OpenAiDecisionAdapterOptions": "allowInsecureHttp apiKey baseUrl fetch headers maxRequestBytes maxResponseBytes requestTimeoutMs retryPolicy safetyIdentifier",
+      "provider-openai/decisions:OpenAiDecisionPluginOptions": "allowInsecureHttp apiKey baseUrl fetch headers id maxRequestBytes maxResponseBytes requestTimeoutMs retryPolicy routes safetyIdentifier"
+    }},
+  {"id": "conformance", "title": "Test a provider implementation", "area": "Execution and extensions", "state": "missing",
+   "open": "No public provider-author conformance runner.",
+   "exports": {
+      "testkit": "COPILOT_CHAT_COMPLETIONS_FRAMES COPILOT_CONFORMANCE_API_TOKEN COPILOT_CONFORMANCE_GITHUB_TOKEN COPILOT_CONFORMANCE_MODEL COPILOT_CONFORMANCE_REGISTRY COPILOT_CONFORMANCE_TEXT COPILOT_GENERATION_RUNS COPILOT_RESPONSES_FRAMES COPILOT_TOKEN_EXCHANGE_PATH CopilotConformanceEndpoint CopilotConformanceFrames CopilotConformanceRegistry CopilotGenerationRun EMBEDDING_CONFORMANCE_CHECK_IDS EMBEDDING_CONFORMANCE_DEFAULTS EMBEDDING_CONFORMANCE_SCENARIOS EmbeddingConformanceCase EmbeddingConformanceCaseInput EmbeddingConformanceCheckId EmbeddingConformanceControl EmbeddingConformanceControlSnapshot EmbeddingConformanceDispatch EmbeddingConformanceFixture EmbeddingConformanceScenario PROVIDER_CONFORMANCE_REGISTRY ProviderConformanceCase ProviderConformanceCaseInput ProviderConformanceCheck ProviderConformanceCheckId ProviderConformanceControl ProviderConformanceControlSnapshot ProviderConformanceError ProviderConformanceFixture ProviderConformanceOptions ProviderConformanceRegistry ProviderConformanceReport ProviderConformanceScenario ProviderGenerationScenario collectEmbeddingConformanceChecks embeddingConformanceInputs runEmbeddingConformanceSuite runProviderConformanceSuite withCopilotTokenExchange"
+    },
+   "fields": {
+      "testkit:EmbeddingConformanceCaseInput": "id inputs privateSentinel purpose route scenario",
+      "testkit:ProviderConformanceCaseInput": "id privateSentinel route scenario",
+      "testkit:ProviderConformanceOptions": "caseTimeoutMs closeTimeoutMs embedding startupTimeoutMs"
+    }},
+  {"id": "carrier", "title": "Load native modules and package metadata", "area": "JavaScript host", "state": "binding",
+   "open": "Module resolution, binary carriers, package manifests and SDK version constants describe the npm binding.",
+   "exports": {
+      "a2a auth-node code-mode-quickjs code-mode decision-adapter hooks-node instructions-node mcp-node-server mcp-node mcp-server mcp observability-browser observability-fetch observability-node observability-otel protocol-anthropic-messages protocol-gemini-interactions protocol-openai-chat-completions protocol-responses provider-anthropic provider-antigravity provider-codex provider-copilot provider-gemini provider-http provider-openai provider-typesafe sandbox-node sandbox skill-filesystem testkit": "package.json",
+      "core": "SDK_VERSION package.json",
+      "native/darwin-arm64 native/darwin-x64 native/linux-arm64-gnu native/linux-arm64-musl native/linux-x64-gnu native/linux-x64-musl native/win32-arm64-msvc native/win32-x64-msvc": "sdk.node"
+    }},
+  {"id": "js", "title": "Preserve JavaScript values and identity", "area": "JavaScript host", "state": "binding",
+   "open": "JavaScript brands, object freezing and host promise identity apply to objects of the binding.",
+   "exports": {"core": "Branded assertNever deepFreeze detachedFrozen freezeCorrelation freezeMessage"}},
+  {"id": "browser", "title": "Store observations in IndexedDB", "area": "JavaScript host", "state": "binding",
+   "open": "IndexedDB is a browser-host database. Durable non-browser storage belongs to journal recovery.",
+   "exports": {
+      "observability-browser": "BROWSER_OBSERVATION_ERROR_CODES BrowserLifecycleOptions BrowserObservationError BrowserObservationErrorCode BrowserQueueStats IndexedDbObservationExporter IndexedDbObservationExporterOptions indexedDbObservationExporter installBrowserObservabilityLifecycle"
+    },
+   "fields": {
+      "observability-browser:BrowserLifecycleOptions": "document onFlushFailure page",
+      "observability-browser:IndexedDbObservationExporterOptions": "databaseName id indexedDB maxBytes maxEvents openTimeoutMs"
+    }},
+  {"id": "node-events", "title": "Attach Node process listeners", "area": "JavaScript host", "state": "binding",
+   "open": "Node process hooks belong to the JavaScript host. Rust runtime shutdown is tracked separately.",
+   "exports": {"observability-node/journal observability-node": "installNodeObservabilityLifecycle"}},
+  {"id": "approval-ext", "title": "Create interactive and fixed approval brokers", "area": "Tools and callbacks", "state": "partial",
+   "open": "Built-in broker factories, callbacks, request identity and pending state are missing.",
+   "rust": ["Approval"],
+   "exports": {"core/agent core/tools core": "InteractiveApprovalBroker InteractiveApprovalBrokerOptions createApprovalBroker createApprovalRequest fixedApprovalBroker"},
+   "fields": {"core/agent:InteractiveApprovalBrokerOptions core/tools:InteractiveApprovalBrokerOptions core:InteractiveApprovalBrokerOptions": "maxPending"}},
+  {"id": "counter-api", "title": "Inspect and validate arbitrary token counters", "area": "Budgets and accounting", "state": "partial",
+   "open": "Expose the standalone addition, validation, selection and coverage helpers.",
+   "rust": ["Usage"],
+   "exports": {
+      "core/agent": "UsageCoverageSummary UsageTotals authoritativeTokenUsage budgetTokenTotal getUsageTotals summarizeModelCallUsage",
+      "core/embedding": "EmbeddingUsageValidation",
+      "core/observability": "UsageCoverageSummary",
+      "core": "UsageAdditionResult UsageValidationResult addUsageCounters classifyUsageCoverage hasUsageCounters possiblyBilledAttemptsWithoutUsage validateUsageCounters"
+    }}
+]
