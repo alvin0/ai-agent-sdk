@@ -65,7 +65,11 @@ def verify(crate, args):
                for p in crate.glob(pattern)}
     listed = counts(cargo(args, "--list"), True)
     check(targets, listed)
-    executed = counts(cargo(args, "--format", "terse"), False)
+    lines = cargo(args, "--format", "terse")
+    for line in lines:
+        if SUMMARY.match(line):
+            print(line)
+    executed = counts(lines, False)
     check(targets | listed.keys(), executed)
     print(f"{crate.name} executed {sum(executed.values())} tests in {len(executed)} targets")
 

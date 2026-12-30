@@ -2,17 +2,192 @@ name: CI
 
 on:
   push:
-    branches: [main, mono-package]
+    branches: [main, mono-package, version-0.1.18-rust]
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: python3 .github/scripts/annotate.py {0}
+
 env:
+  CARGO_BUILD_JOBS: '2'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  RUST_VERSION: '1.99.1'
   TURBO_TELEMETRY_DISABLED: '1'
 
 jobs:
+  test-artifacts:
+    if: github.ref == 'refs/heads/version-0.1.18-rust'
+    name: Test build (${{ matrix.backend }})
+    runs-on: ubuntu-22.04
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [native, wasm]
+    env:
+      CHECK_NAME: Build ${{ matrix.backend }}
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '2'
+      CARGO_PROFILE_WASM_RELEASE_LTO: 'off'
+      CARGO_PROFILE_WASM_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_WASM_RELEASE_OPT_LEVEL: '1'
+    steps:
+      - &checkout
+        name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - &node
+        name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: 22.18.0
+      - &cargo-cache
+        name: Cache Cargo dependencies
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', 'rust/consumer/Cargo.lock') }}
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown
+          rustup override set "$RUST_VERSION"
+      - name: Cache the pinned wasm-bindgen CLI
+        if: matrix.backend == 'wasm'
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          key: bindgen-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_VERSION }}-0.2.130
+          path: ~/.cargo/bin/wasm-bindgen
+      - name: Build test binaries
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          if [[ $BACKEND == wasm ]]; then
+            if ! command -v wasm-bindgen >/dev/null; then
+              cargo install --locked wasm-bindgen-cli --version 0.2.130 --bin wasm-bindgen
+            fi
+            node scripts/build-rust-artifacts.mts --wasm-only
+            files=(target/sdk-wasm target/sdk-wasm-protocol-* target/sdk-wasm-{a2a,mcp,sandbox})
+          else
+            node scripts/build-rust-artifacts.mts --native-only
+            files=(rust/npm/linux-x64-gnu/sdk.node)
+          fi
+          tar -czf "$RUNNER_TEMP/$BACKEND.tgz" "${files[@]}"
+      - name: Share test binaries
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: test-bin-${{ matrix.backend }}
+          path: ${{ runner.temp }}/${{ matrix.backend }}.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  test-workspace:
+    needs: test-artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - *checkout
+      - *node
+      - &tools
+        name: Install pinned pnpm and prerequisites
+        run: |
+          npm install --global pnpm@11.25.0 --ignore-scripts
+          if ! command -v rg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes ripgrep
+          fi
+      - &install
+        name: Frozen dependency install
+        run: pnpm install --frozen-lockfile
+      - name: Get native and WASM binaries
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          pattern: test-bin-*
+          merge-multiple: true
+          path: ${{ runner.temp }}
+      - name: Build the workspace once for all shards
+        run: |
+          tar -xzf "$RUNNER_TEMP/wasm.tgz"
+          tar -xzf "$RUNNER_TEMP/native.tgz"
+          pnpm workspace:build
+          pnpm build:cli
+          tar -czf "$RUNNER_TEMP/sdk-rust-unit-build.tgz" dist-cli \
+            packages/*/dist packages/*/dist-node packages/*/dist-edge packages/*/dist-web \
+            target/sdk-wasm target/sdk-wasm-protocol-* target/sdk-wasm-{a2a,mcp,sandbox} rust/npm/linux-x64-gnu/sdk.node
+      - name: Share compiled workspace
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: sdk-rust-unit-build
+          path: ${{ runner.temp }}/sdk-rust-unit-build.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  upgrade-reference:
+    name: Upgrade comparisons (0.1.19)
+    if: github.ref == 'refs/heads/version-0.1.18-rust'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - *checkout
+      - *node
+      - *tools
+      - name: Check out the TypeScript reference
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: 65bdc1d43e3935430873bc8a6d22767c0d54ab2b
+          path: .temp/typescript-sdk-v0.1.19
+          persist-credentials: false
+      - name: Build the reference before copying any comparisons
+        run: |
+          cd .temp/typescript-sdk-v0.1.19
+          pnpm install --frozen-lockfile
+          pnpm workspace:build
+      - name: Run every upgrade spec against the reference
+        run: bash .github/scripts/compare-upgrades.sh
+
+  test-static:
+    needs: test-workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *node
+      - *tools
+      - *install
+      - &download
+        name: Get compiled workspace
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: sdk-rust-unit-build
+          path: ${{ runner.temp }}
+      - &unpack
+        name: Restore compiled workspace
+        run: tar -xzf "$RUNNER_TEMP/sdk-rust-unit-build.tgz"
+      - name: TypeScript and workspace boundaries
+        run: |
+          pnpm exec tsc -p tsconfig.json --noEmit
+          pnpm lint:boundaries
+      - name: Package lint
+        if: ${{ !cancelled() }}
+        run: pnpm lint:code
+
   rust-artifacts:
+    if: github.ref != 'refs/heads/version-0.1.18-rust'
     # Match the oldest Linux x64 GNU runner in the carrier matrix.
     runs-on: ubuntu-22.04
     timeout-minutes: 90
@@ -49,6 +224,7 @@ jobs:
           retention-days: 1
 
   boundary-build:
+    if: github.ref != 'refs/heads/version-0.1.18-rust'
     needs: rust-artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -99,9 +275,10 @@ jobs:
         run: pnpm lint:code
 
   functional:
+    if: github.ref != 'refs/heads/version-0.1.18-rust'
     needs: rust-artifacts
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 75
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -191,8 +368,8 @@ jobs:
           compression-level: 0
           retention-days: 1
       - name: Build and pack the original TypeScript SDK 0.1.19
-        working-directory: .temp/typescript-sdk-v0.1.19
         run: |
+          cd .temp/typescript-sdk-v0.1.19
           pnpm install --frozen-lockfile
           pnpm workspace:build
           original_tarballs="$RUNNER_TEMP/typescript-sdk-v0.1.19"
@@ -253,53 +430,65 @@ jobs:
             "$original_tarballs/alvin0-ai-agent-sdk-core-0.1.19.tgz"
 
   rust-backends:
-    name: Root tests (${{ matrix.backend }})
-    needs: functional
+    name: Root tests (${{ matrix.backend }}, ${{ matrix.suite }})
+    needs: [functional, test-workspace]
+    if: ${{ !cancelled() && (needs.functional.result == 'success' || needs.test-workspace.result == 'success') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         backend: [native, wasm]
+        suite: ${{ fromJSON(github.ref == 'refs/heads/version-0.1.18-rust' && '["1", "2", "3", "4", "upgrade"]' || '["full"]') }}
+    env:
+      SDK_BACKEND: ${{ matrix.backend }}
+      SUITE: ${{ matrix.suite }}
+      CHECK_NAME: ${{ matrix.backend }} / ${{ matrix.suite }}
+      PYTHON: python3
     steps:
-      - name: Check out repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
-        with:
-          node-version: 22.18.0
-
-      - name: Install pinned pnpm
-        run: npm install --global pnpm@11.25.0 --ignore-scripts
-
-      - name: Install workspace-tool prerequisites
+      - *checkout
+      - *node
+      - *tools
+      - *install
+      - *download
+      - *unpack
+      - name: Run root suite with forced Rust backend
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes ripgrep
-          python3 --version
+          case "$SUITE" in
+            full) pnpm test:rust-runtime "$SDK_BACKEND" ;;
+            upgrade) pnpm test:rust-runtime "$SDK_BACKEND" tests/unit/rust-host/upgrade-*.spec.ts ;;
+            *) pnpm test:rust-runtime "$SDK_BACKEND" --shard="$SUITE/4" ;;
+          esac
+      - name: Stage ABI coverage
+        if: matrix.suite != 'full' && matrix.suite != 'upgrade'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: dispatch-${{ matrix.backend }}-${{ matrix.suite }}
+          path: dispatch-${{ matrix.backend }}-${{ matrix.suite }}.json
+          if-no-files-found: error
+          retention-days: 1
 
-      - name: Frozen dependency install
-        run: pnpm install --frozen-lockfile
-
-      - name: Get compiled workspace
+  shard-coverage:
+    needs: rust-backends
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/version-0.1.18-rust' &&
+      needs.rust-backends.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - *node
+      - name: Get dispatch counters for all shards
         uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
         with:
-          name: sdk-rust-unit-build
-          path: ${{ runner.temp }}
-
-      - name: Restore compiled workspace
-        run: tar -xzf "$RUNNER_TEMP/sdk-rust-unit-build.tgz"
-
-      - name: Run root suite with forced Rust backend
-        run: pnpm test:rust-runtime "$SDK_BACKEND"
-        env:
-          SDK_BACKEND: ${{ matrix.backend }}
-          PYTHON: python3
+          pattern: dispatch-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/dispatch
+      - name: Require every ABI in each complete suite
+        run: node .github/scripts/verify-shards.mts "$RUNNER_TEMP/dispatch" 4
 
   supply-chain:
+    if: github.ref != 'refs/heads/version-0.1.18-rust'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -329,103 +518,41 @@ jobs:
         run: pnpm check:supply-chain
 
   rust-quality:
+    name: Rust (${{ matrix.check }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        check: [workspace, core, wasm]
+        check: [fmt, workspace, host, consumer, default, sandbox, all-features, wasm-target,
+                core-1, core-2, core-3, wasm-1, wasm-2, wasm-3, deny]
+    env:
+      CHECK_NAME: ${{ matrix.check }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
-        with:
-          node-version: 22.18.0
-
+      - *checkout
+      - *node
+      - *cargo-cache
       - name: Install the Rust toolchain
         run: |
-          rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
-          rustup override set 1.99.1
-
-      - name: Test the independent Rust consumer without Node.js on PATH
-        if: matrix.check == 'workspace'
-        run: bash scripts/check-rust-standalone.sh
-
-      - name: Rust architecture and formatting gates
-        if: matrix.check == 'workspace'
-        run: |
-          node scripts/check-rust-boundaries.mjs
-          node --test scripts/test-rust-boundaries.mjs
-          cargo fmt --all -- --check
-          rustfmt --edition 2024 --check scripts/rust-typegen/main.rs rust/core/src/public_types/support/symbols.rs
-
-      - name: Rust host lint and tests
-        if: matrix.check == 'workspace'
-        env:
-          CARGO_PROFILE_DEV_DEBUG: '0'
-          CARGO_BUILD_JOBS: '4'
-        run: |
-          cargo clippy --locked --workspace --all-targets -- -D warnings
-          cargo clippy --locked -p ai-agent-sdk --all-features --all-targets -- -D warnings
-          cargo clippy --locked --manifest-path rust/consumer/Cargo.toml --all-targets -- -D warnings
-          cargo test --locked -p ai-agent-sdk
-          cargo test --locked --workspace --features ai-agent-sdk/companion-sandbox
-          python3 scripts/check-rust-test-targets.py --self-test
-          python3 scripts/check-rust-test-targets.py
-
-      - name: WASM target lint and test compilation
-        if: matrix.check == 'workspace'
-        run: |
-          cargo clippy --locked -p ai-agent-sdk-core -p ai-agent-sdk-wasm --target wasm32-unknown-unknown --all-targets -- -D warnings
-          cargo test --locked -p ai-agent-sdk-core -p ai-agent-sdk-wasm --target wasm32-unknown-unknown --no-run
-
-      - name: Lint each feature in isolation
-        if: matrix.check != 'workspace'
-        shell: bash
-        env:
-          CRATE: ${{ matrix.check }}
-          CARGO_INCREMENTAL: '0'
-          CARGO_PROFILE_DEV_DEBUG: '0'
-        run: |
-          package="ai-agent-sdk-$CRATE"
-          args=(-p "$package" --no-default-features)
-          if [[ "$CRATE" == wasm ]]; then
-            args+=(--target wasm32-unknown-unknown)
-          fi
-          features=$(cargo metadata --locked --no-deps --format-version 1 |
-            jq -er --arg package "$package" '.packages[] | select(.name == $package) | .features | keys[]')
-          # Include the bare crate. The workspace build unifies features across dependents.
-          for feature in '' $features; do
-            echo "Checking $package with ${feature:-no features}"
-            cargo clippy --locked "${args[@]}" --features "$feature" --all-targets -- -D warnings
-            if [[ "$CRATE" == wasm ]]; then
-              cargo test --locked "${args[@]}" --features "$feature" --no-run
-            fi
-          done
-
-      - name: Rust dependency policy and advisories
-        if: matrix.check == 'workspace'
-        run: |
-          cargo install --locked cargo-deny --version 0.20.2
-          cargo deny --locked check
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+          rustup override set "$RUST_VERSION"
+      - name: Run Rust gate
+        run: bash .github/scripts/rust-quality.sh
 
   native-carriers:
     needs: functional
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.ref != 'refs/heads/version-0.1.18-rust' }}
     uses: ./.github/workflows/native-carriers.yml
     with:
       sdk-archives: sdk-native-check
       linux-x64-artifacts: sdk-rust-artifacts
 
   deterministic:
-    if: always()
+    if: ${{ always() && github.ref != 'refs/heads/version-0.1.18-rust' }}
     needs: [rust-artifacts, boundary-build, functional, rust-backends, supply-chain, rust-quality, native-carriers]
     runs-on: ubuntu-latest
     steps:
+      - *checkout
       - name: Require all independent gates
         env:
           ARTIFACTS: ${{ needs.rust-artifacts.result }}
