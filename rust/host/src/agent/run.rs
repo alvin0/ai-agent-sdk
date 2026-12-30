@@ -175,6 +175,7 @@ impl<'s> Run<'s> {
         if let Some(permit) = &mut self.permit {
             permit.dispatch(&packet);
         }
+        self.work.estimation.due = packet.estimate_usage;
         self.work.accept(packet.effects, packet.model_wait_ms);
         self.events = packet.events.into();
         self.result = packet.end.map(|end| end.result);
@@ -235,6 +236,7 @@ impl<'s> Run<'s> {
                 effects: Vec::new(),
                 end: None,
                 model_wait_ms: None,
+                estimate_usage: None,
             });
         };
         let mut packet = self.session.state.resume(receipts)?;

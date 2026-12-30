@@ -95,7 +95,10 @@ export function bindDispatch(state: object) {
     const scope = runAbortScope(controller, run.signal)
     const call = { ...input, ...input.tools && { tools: input.tools.map(requestTool) }, signal: scope.signal }
     Object.assign(run, { openedModel: true, report: undefined, accountingStop: undefined, timing: undefined })
-    if (run.direct?.usagePolicy !== undefined) run.lastRequest = call
+    // Accounting outlives the adapter cursor. Only the enclosing run can cancel the estimate.
+    if (run.direct?.usagePolicy !== undefined) {
+      run.lastRequest = run.signal ? { ...call, signal: run.signal } : input
+    }
     const route = source(run, input, plan)
     const opening = { first: route.first, controller, scope, input, call }
     if (route.action === routeCode.registry) {

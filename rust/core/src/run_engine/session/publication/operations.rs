@@ -123,6 +123,7 @@ pub(in crate::run_engine::session) fn owned(
 ) -> Result<super::super::agent::Packet, super::WireFault> {
     use super::super::agent;
     Ok(agent::Packet {
+        estimate_usage: value.estimate_usage.map(|request| request.owned()),
         effects: value.step.effects.to_vec(),
         events: value.typed,
         model_wait_ms: value.model_wait_ms,

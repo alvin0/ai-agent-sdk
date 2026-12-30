@@ -1,6 +1,7 @@
 //! The run owns accounting facts and renders its public terminal record once.
 mod delivery;
 mod ledger;
+pub use ledger::LedgerLimits;
 mod operations;
 mod projection;
 pub(super) mod transport;
@@ -131,9 +132,9 @@ struct CoverageCounts {
 pub(super) struct UsageReport<'a> {
     pub(super) reported: Cow<'a, UsageCounters>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    estimated: Option<UsageCounters>,
+    pub(super) estimated: Option<UsageCounters>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    budget_tokens: Option<f64>,
+    pub(super) budget_tokens: Option<f64>,
     coverage: CoverageCounts,
     pub(super) authoritative: bool,
 }

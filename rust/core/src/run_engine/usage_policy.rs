@@ -28,6 +28,10 @@ pub(super) enum Action {
 }
 
 impl Config {
+    pub(super) fn new(mode: Mode, milliseconds: Option<u32>) -> Self {
+        Self { mode, milliseconds }
+    }
+
     pub(super) fn action(&self, report: &ModelRecord) -> Action {
         if matches!(report.coverage, Coverage::Complete | Coverage::NotApplicable) {
             return Action::Preserve;

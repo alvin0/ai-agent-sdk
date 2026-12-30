@@ -2,16 +2,24 @@
 use super::{Key, next_count};
 use serde::Deserialize;
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
-pub(in crate::run_engine) struct Limits {
-    pub(super) error_warning: u64,
-    pub(super) repeat_warning: u64,
-    pub(super) cycle_warning: u64,
-    pub(super) maximum_cycle_length: u64,
-    pub(super) errors: Option<u64>,
-    pub(super) repeats: Option<u64>,
-    pub(super) cycles: Option<u64>,
+/// Repetition and failure thresholds. Defaults to warnings without stopping.
+pub struct Limits {
+    /// Warn after this many consecutive failures. Defaults to four.
+    pub error_warning: u64,
+    /// Warn after this many identical calls. Defaults to three.
+    pub repeat_warning: u64,
+    /// Warn after this many repetitions of an action sequence. Defaults to two.
+    pub cycle_warning: u64,
+    /// Longest sequence to test for cycles. Defaults to four actions.
+    pub maximum_cycle_length: u64,
+    /// Consecutive failures before requesting a final answer. Unbounded by default.
+    pub errors: Option<u64>,
+    /// Identical calls before requesting a final answer. Unbounded by default.
+    pub repeats: Option<u64>,
+    /// Repeated sequences before requesting a final answer. Unbounded by default.
+    pub cycles: Option<u64>,
 }
 
 impl Default for Limits {

@@ -153,6 +153,7 @@ impl<'a> Maintenance<'a> {
 
 fn receipt(id: EffectId, at: Moment, failed: bool) -> Receipts {
     Receipts {
+        estimate: None,
         replies: vec![Completion::MaintenanceComplete { id, failed }],
         at,
         model: None,

@@ -1,6 +1,6 @@
 //! Typed command construction and terminal history projection shared by agents and teams.
 use super::super::{Input, TraceDetails, commands::CutOff};
-use super::{AbortStep, Arc, CallTiming, JsonSession, Message, Moment, Packet, Receipts, RunInput, Stamp, Start};
+use super::{AbortStep, Arc, CallTiming, Message, Moment, Packet, RunInput, Stamp, Start};
 
 impl Start {
     pub(in crate::run_engine::session) fn typed(
@@ -51,19 +51,6 @@ impl AbortStep {
             message: Some(reason),
             performed,
             ..Self::default()
-        }
-    }
-}
-
-impl JsonSession {
-    pub(in crate::run_engine::session) fn charge_typed(&mut self, receipts: &Receipts) {
-        if let Some(call) = &receipts.model
-            && let Some(budget) = self
-                .active
-                .as_mut()
-                .and_then(|active| active.run.budget.tokens.as_mut())
-        {
-            budget.begin_charge(&call.id);
         }
     }
 }

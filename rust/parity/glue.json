@@ -1,4 +1,22 @@
 [
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/session/usage_policy",
+    "decision": "Bind the JavaScript host closures to the methods shared by each run.",
+    "modules": ["core/run_effects/engine/methods.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/session/usage_policy",
+    "decision": "Invoke the estimator, monitor the signal and clear timers for a promise result.",
+    "modules": ["core/run_effects/estimate.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/publication",
+    "decision": "Order publication effects and reconstitute hook, admission and abort errors around the shared receipt scope.",
+    "modules": ["core/run_effects/engine/publication.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "dead", "core": "run_engine/session/usage_policy",
+    "decision": "Legacy ledger estimator superseded by the session continuation and its post-response deadline.",
+    "modules": ["core/ledger_usage/estimate.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "dead", "core": "run_engine/loop_guard",
+    "decision": "Old turn dispatch projects guard counters for raw callers. The session already owns this state.",
+    "modules": ["core/dispatch_preparation.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "dead", "core": "run_engine/step_budget",
+    "decision": "Legacy budget reminders have no caller in the engine. Retain until the old turn surface is removed.",
+    "modules": ["core/agent/budget_reminders.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/session_stream",
     "decision": "Provide fixed JavaScript publication field names and error text for the direct entry points.",
     "modules": ["core/runtime_selection/run_profiles.rs"]},
@@ -232,6 +250,9 @@
     "modules": [
       "core/core_surface/usage.rs", "core/ledger_support.rs", "core/ledger_usage.rs", "core/usage.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "memory/optimizer_policy",
+    "decision": "Read options in order, collect tool IDs and create linked abort signals for turn hooks.",
+    "modules": ["core/agent/agent_helpers/optimizer.rs"]},
   {"audited": false, "kind": "compatibility", "core": "agent_definition", "decision": "Map JavaScript values and identity for the core operation. Match lifecycle hooks and interpret hook results and failure policy.",
     "modules": [
       "core/hook_adapters.rs", "core/hook_registry.rs"
@@ -242,7 +263,7 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "agent_loop", "decision": "Translate binding values, exceptions and identity. No product decision should remain here.",
     "modules": [
-      "core/agent/agent_helpers/catalog.rs", "core/agent/agent_helpers/optimizer.rs",
+      "core/agent/agent_helpers/catalog.rs",
       "core/agent/agent_helpers/retry.rs", "core/agent/agent_helpers/setup.rs", "core/agent/agent_helpers.rs", "core/agent/output_schema_tree.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "agent_mode", "decision": "Map JavaScript values and identity for the core operation. Control deep completion, fused steps and terminal answers.",
@@ -271,9 +292,12 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "tool_output/reduction",
     "decision": "Capture log authority, guard cancellation and invoke the generator. The core checks limits, lines and verdict.",
     "modules": ["core/evidence_reduce.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "memory/optimizer",
+    "decision": "Invoke store and reducer effects for the shared policy. Candidate extraction, record keys and exposure merging still use the binding.",
+    "modules": ["core/context_observations.rs"]},
   {"audited": false, "kind": "compatibility", "core": "context_section", "decision": "Map JavaScript values and identity for the core operation. Resolve context order, estimates and selected milestones.",
     "modules": [
-      "core/context_observations.rs", "core/context_sections/reconcile.rs", "core/context_sections.rs",
+      "core/context_sections/reconcile.rs", "core/context_sections.rs",
       "core/milestones.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "decision", "decision": "Map JavaScript values and identity for the core operation. Choose the decision backend, validate gates and recover malformed answers.",
@@ -324,7 +348,7 @@
   {"audited": false, "kind": "compatibility", "core": "io", "decision": "Translate binding values, exceptions and identity. No product decision should remain here.",
     "modules": [
       "core/js_glue.rs", "core/agent.rs", "core/binding.rs", "core/core_dispatch.rs", "core/core_leaf.rs", "core/core_surface.rs", "core/deep_freeze.rs",
-      "core/descriptor_graph.rs", "core/dispatch_preparation.rs", "core/host_helpers/definition.rs", "core/host_helpers/facts.rs",
+      "core/descriptor_graph.rs", "core/host_helpers/definition.rs", "core/host_helpers/facts.rs",
       "core/host_helpers/inspect.rs", "core/host_helpers/integration.rs", "core/host_helpers/program_sections.rs",
       "core/host_helpers/registry.rs", "core/host_helpers/schema.rs", "core/host_helpers/team.rs", "core/host_helpers/team_arguments.rs",
       "core/host_helpers/validation.rs", "core/host_helpers.rs", "core/identity.rs", "core/internal.rs", "core/leaf_effect.rs",
@@ -406,7 +430,7 @@
   {"audited": false, "kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Advance pending effects, enforce model deadlines and settle the run.",
     "modules": [
       "core/reply_packet.rs", "core/request_facts.rs", "core/run_effects/engine/catalog.rs", "core/run_effects/engine/cursor.rs",
-      "core/run_effects/engine/input.rs", "core/run_effects/engine/methods.rs", "core/run_effects/engine/packet.rs", "core/run_effects/engine/ports.rs",
+      "core/run_effects/engine/input.rs", "core/run_effects/engine/packet.rs", "core/run_effects/engine/ports.rs",
       "core/run_effects/engine/routing.rs", "core/run_effects/projection.rs", "core/run_effects/turn_ports.rs", "core/run_effects.rs", "core/terminal.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Select session options, grant admission and release session resources.",
@@ -441,8 +465,8 @@
     ]},
   {"audited": false, "kind": "dead", "core": "accounting", "decision": "Superseded ledger route. Preserve raw test assertions before removal.",
     "modules": [
-      "core/agent/budget_reminders.rs", "core/ledger/initialize.rs", "core/ledger/model.rs", "core/ledger/operation.rs", "core/ledger/terminal.rs",
-      "core/ledger.rs", "core/ledger_usage/estimate.rs"
+      "core/ledger/initialize.rs", "core/ledger/model.rs", "core/ledger/operation.rs", "core/ledger/terminal.rs",
+      "core/ledger.rs"
     ]},
   {"audited": false, "kind": "dead", "core": "agent_loop", "decision": "Superseded turn route. Preserve raw test assertions before removal.",
     "modules": [
@@ -660,7 +684,7 @@
     "modules": [
       "core/agent/stream_validation.rs", "core/event_buffer.rs", "core/run_effects/accounting.rs", "core/run_effects/control.rs", "core/run_effects/engine/effects.rs", "core/run_effects/engine/followup.rs", "core/run_effects/engine/lingering.rs",
       "core/run_effects/engine/logger.rs", "core/run_effects/engine/model.rs", "core/run_effects/engine/permits.rs",
-      "core/run_effects/engine/publication.rs", "core/run_effects/engine.rs", "core/run_effects/estimate.rs", "core/run_effects/live.rs",
+      "core/run_effects/engine.rs", "core/run_effects/live.rs",
       "core/run_effects/model/close.rs", "core/run_effects/observation.rs", "core/run_effects/receipts.rs",
       "core/run_effects/recovery.rs", "core/run_effects/resolver.rs", "core/run_effects/stream/delivery.rs", "core/run_effects/stream/pending.rs",
       "core/run_effects/stream.rs"

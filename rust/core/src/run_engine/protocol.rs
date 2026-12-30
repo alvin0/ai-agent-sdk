@@ -21,7 +21,8 @@ pub use effects::{Effect, Launch, ReviewPlan};
 pub use fault::Fault;
 pub use maintenance::Maintenance;
 pub use model_failure::ModelFailure;
-pub(super) use outcome::{BrokeOff, BudgetTrigger, Reason};
+pub use outcome::BudgetTrigger;
+pub(super) use outcome::{BrokeOff, Reason};
 pub use outcome::{Outcome, Proposed};
 pub(super) use pending::Pending;
 

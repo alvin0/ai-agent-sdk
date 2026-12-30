@@ -44,6 +44,13 @@ pub(super) struct Sample {
 }
 
 impl Sample {
+    pub(super) fn at(at: f64) -> Self {
+        Self {
+            at,
+            changes: Vec::new(),
+        }
+    }
+
     pub(super) fn prepend(&mut self, mut prior: Self) {
         prior.changes.append(&mut self.changes);
         self.changes = prior.changes;

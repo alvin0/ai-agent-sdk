@@ -86,6 +86,7 @@ fn typed_session_shares_history_and_event_order() -> Result<(), Error> {
     .map(StreamChunk::Known)
     .collect();
     let packet = session.resume(Receipts {
+        estimate: None,
         replies: vec![Completion::Model {
             id: *id,
             chunks,

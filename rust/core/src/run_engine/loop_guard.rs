@@ -8,7 +8,7 @@ use crate::{
     js_json_utf16,
     repetition::{ToolSuffixCycle, tool_argument_fingerprint},
 };
-pub(super) use limits::Limits;
+pub use limits::Limits;
 use recovery::{Prior, Recovery};
 use std::{
     collections::{HashSet, VecDeque},

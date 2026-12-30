@@ -41,6 +41,31 @@ pub(in crate::run_engine) struct Caps {
     max_serialized_bytes: Cap,
 }
 
+/// Per-run limits on retained operation records. Each omitted cap is unbounded.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LedgerLimits {
+    /// Logical model calls including failed calls.
+    pub max_model_calls: Option<u32>,
+    /// Physical attempts per logical model call.
+    pub max_attempts_per_call: Option<u32>,
+    /// Recorded tool calls including failures.
+    pub max_tool_calls: Option<u32>,
+    /// Serialized ledger size in bytes.
+    pub max_serialized_bytes: Option<u32>,
+}
+
+impl From<LedgerLimits> for Caps {
+    fn from(limits: LedgerLimits) -> Self {
+        let cap = |value: Option<u32>| value.map(|n| Cap(n.into())).unwrap_or_default();
+        Self {
+            max_model_calls: cap(limits.max_model_calls),
+            max_attempts_per_call: cap(limits.max_attempts_per_call),
+            max_tool_calls: cap(limits.max_tool_calls),
+            max_serialized_bytes: cap(limits.max_serialized_bytes),
+        }
+    }
+}
+
 /// The cap on tool calls, for a program that makes its own calls.
 #[derive(Clone, Copy)]
 pub(in crate::run_engine) struct ToolCap {

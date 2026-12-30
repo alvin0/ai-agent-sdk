@@ -63,7 +63,8 @@
   {"id": "runtime", "title": "Start, share and close a runtime", "area": "Agents and sessions", "state": "partial",
    "open": "Startup deadlines, default providers, resource ownership and shutdown diagnostics remain incomplete.",
    "rust": ["runtime::Runtime", "runtime::RuntimeBuilder", "runtime::Runtime::close", "runtime::CloseReport"],
-   "tests": ["consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill"],
+   "tests": ["consumer/usage_estimation::estimates_only_supply_missing_provider_fields", "consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill", "consumer/run_limits::the_same_ledger_and_step_limits_stop_at_the_same_request"],
+   "fixtures": ["upgrade-run-limits"],
    "exports": {
       "core/agent": "AgentRuntime AgentRuntimeOptions RuntimeCloseReport createAgentRuntime",
       "core": "AgentRuntime AgentRuntimeOptions RuntimeCloseReport RuntimeDefaults createAgentRuntime"
@@ -174,12 +175,16 @@
      "consumer/estimates::overflow_text_and_code_match_the_public_predicate"],
    "fixtures": ["upgrade-context-estimates"],
    "exports": {"core": "CONTEXT_WINDOW_EXCEEDED_CODE isContextWindowExceededError"}},
-  {"id": "optimize", "title": "Optimize retained context and milestones", "area": "Context", "state": "missing",
-   "open": "Expose archive, request and milestone policies and a typed optimizer.",
+  {"id": "optimize", "title": "Optimize retained context and milestones", "area": "Context", "state": "partial",
+   "open": "Archive projection, observation storage, controller lifetime and checkpoint integration remain.",
+   "rust": ["ContextOptimizerOptions", "ContextOptimizerOptions::validate", "ContextMilestone", "ContextMilestone::validate"],
+   "tests": ["consumer/optimizer_bounds::defaults_and_minimum_thresholds_match_the_reference",
+     "consumer/optimizer_bounds::milestone_costs_and_utf8_boundaries_match_the_reference"],
+   "fixtures": ["upgrade-optimizer-bounds"],
    "exports": {
-      "core/agent": "CheckpointContext ContextMilestone ContextOptimizationMetrics ContextOptimizerOptions createContextOptimizer",
+      "core/agent": "ContextMilestone ContextOptimizationMetrics ContextOptimizerOptions createContextOptimizer",
       "core/memory": "ContextMilestone ContextOptimizationMetrics ContextOptimizerOptions createContextOptimizer",
-      "core": "ContextMilestone ContextOptimizationMetrics ContextOptimizerOptions ContextToolTouch createContextOptimizer"
+      "core": "ContextMilestone ContextOptimizationMetrics ContextOptimizerOptions createContextOptimizer"
     },
    "fields": {
       "core/agent:ContextOptimizerOptions core/memory:ContextOptimizerOptions core:ContextOptimizerOptions": "archive fullRequests log maxMilestones maxObservations observationThresholdBytes reducer reductionThresholdBytes store summaryBytes"
@@ -406,9 +411,10 @@
    "fixtures": ["upgrade-http-route"],
    "fields": {"core/agent:AgentInvocationOptions core/agent:RuntimeAgentInvocationOptions core:RuntimeAgentInvocationOptions": "model"}},
   {"id": "limits", "title": "Bound execution and choose exhaustion behavior", "area": "Budgets and accounting", "state": "partial",
-   "open": "Finalize policy, reserves, stream limits and most independent deadlines remain unavailable.",
-   "rust": ["Budget", "Limits", "AgentBuilder::limits", "SessionBuilder::limits"],
-   "tests": ["consumer/scenarios::forced_final_step", "consumer/scenarios::call_budget"],
+   "open": "Request bytes, automatic budgets, finalization tool selection and independent teardown timeouts still lack public controls.",
+   "rust": ["Budget", "BudgetTrigger", "Limits", "ToolBudgetPolicy", "AgentBuilder::limits", "SessionBuilder::limits"],
+   "tests": ["consumer/scenarios::forced_final_step", "consumer/scenarios::call_budget", "consumer/run_limits::the_same_ledger_and_step_limits_stop_at_the_same_request"],
+   "fixtures": ["upgrade-run-limits"],
    "exports": {"core/agent": "AgentRuntimeLimits ExhaustedBudget RuntimeAgentLimits TurnBounds", "core": "RuntimeAgentLimits"},
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "maxToolCalls",
@@ -420,10 +426,10 @@
       "core/agent:RunToolCallsOptions": "maxDurationMs maxParallel maxResultBytes maxResultTokens teardownTimeoutMs",
       "core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "finalReportReserveTokens finalizeSteps maxModelRequestBytes maxModelResponseBytes maxModelStreamEvents maxToolCalls maxToolDurationMs maxTurnDurationMs memoryOperationTimeoutMs modelIdleTimeoutMs modelTimeoutMs observerTimeoutMs onExhausted teardownTimeoutMs toolTeardownTimeoutMs"
     }},
-  {"id": "steps", "title": "Bound the number of model steps", "area": "Budgets and accounting", "state": "partial",
-   "open": "Add a shared fixture for exhaustion at the configured boundary.",
+  {"id": "steps", "title": "Bound the number of model steps", "area": "Budgets and accounting", "state": "done",
    "rust": ["Limits", "AgentBuilder::max_steps"],
-   "tests": ["consumer/scenarios::multiple_steps"],
+   "tests": ["consumer/scenarios::multiple_steps", "consumer/run_limits::the_same_ledger_and_step_limits_stop_at_the_same_request"],
+   "fixtures": ["upgrade-run-limits"],
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "maxTurns",
       "core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "maxSteps"
@@ -442,16 +448,20 @@
       "core/provider": "UsageCounters",
       "core": "AttemptUsageReport TokenUsage UsageCounters UsageCoverage"
     }},
-  {"id": "estimation", "title": "Configure estimation for unreported usage", "area": "Budgets and accounting", "state": "missing",
-   "open": "The Rust API lacks a caller-supplied estimator and policy options.",
+  {"id": "estimation", "title": "Configure estimation for unreported usage", "area": "Budgets and accounting", "state": "partial",
+   "open": "Apply the same policy to unsuccessful reads and summary requests, and expose complete model-call reports.",
+   "rust": ["UsageEstimator", "UsagePolicy", "UsageEstimationInput", "SessionBuilder::usage_policy"],
+   "tests": ["consumer/usage_estimation::estimates_only_supply_missing_provider_fields",
+     "consumer/usage_estimation::estimator_survives_interrupted_next_and_stops_with_the_run"],
+   "fixtures": ["upgrade-usage-estimation"],
    "exports": {"core/agent core/observability": "UsageEstimationInput UsageEstimator UsagePolicy"},
    "fields": {
       "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "usagePolicy",
       "core/agent:UsageEstimationInput core/observability:UsageEstimationInput": "model modelCallId provider report request runId signal"
     }},
   {"id": "reports", "title": "Inspect a run report and cumulative usage", "area": "Budgets and accounting", "state": "partial",
-   "open": "Report limits, operation counts and delivery records lack complete public coverage.",
-   "rust": ["Report", "Session::last_report", "runtime::Runtime::usage", "runtime::RuntimeUsage"],
+   "open": "Operation counts and delivery records lack complete public coverage.",
+   "rust": ["LedgerLimits", "SessionBuilder::ledger_limits", "Report", "UsageEstimationReport", "Session::last_report", "runtime::Runtime::usage", "runtime::RuntimeUsage"],
    "tests": ["consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill"],
    "exports": {
       "core/agent": "AGENT_ACCOUNTING_ERROR_CODES ModelCallPolicyDecision RunAccountingPort RunLedgerLimits RunOperationCounts RunReport RunTerminalRecord RunUsageReport TrackedOperationKind",
@@ -463,8 +473,11 @@
       "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions": "accounting",
       "core/agent:RunLedgerLimits": "maxAttemptsPerCall maxModelCalls maxSerializedBytes maxToolCalls"
     }},
-  {"id": "repetition", "title": "Detect repeated calls, cycles and consecutive errors", "area": "Budgets and accounting", "state": "missing",
-   "open": "Expose warning thresholds, loop policies and recovery decisions.",
+  {"id": "repetition", "title": "Detect repeated calls, cycles and consecutive errors", "area": "Budgets and accounting", "state": "partial",
+   "open": "Tool-specific reuse and recovery are missing from the public tool definition.",
+   "rust": ["GuardLimits", "Limits", "SessionBuilder::limits"],
+   "tests": ["consumer/run_limits::the_same_ledger_and_step_limits_stop_at_the_same_request"],
+   "fixtures": ["upgrade-run-limits"],
    "fields": {
       "core/agent:AgentRuntimeLimits core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "consecutiveToolErrorWarningAt maxConsecutiveToolErrors maxToolCycleLength repeatToolLimit repeatToolWarningAt toolCycleLimit toolCycleWarningAt"
     }},
@@ -533,7 +546,7 @@
   {"id": "lifecycle", "title": "Register lifecycle events and matchers", "area": "Tools and callbacks", "state": "missing",
    "open": "Lifecycle registration, ordering, scoped matching and failure policies are absent.",
    "exports": {
-      "core/agent": "DEFAULT_HOOK_TIMEOUT_MS DEFAULT_STOP_HOOK_CONTINUATION_LIMIT HOOK_EVENT_NAMES HOOK_MATCH_FIELD HookBaseInput HookCommonOutput HookErrorInfo HookEventInputMap HookEventName HookEventOutputMap HookFailurePolicy HookHandler HookInput HookMessageEvent HookOutput HookRegistration LifecycleHooksConfig defineHooks",
+      "core/agent": "CheckpointContext DEFAULT_HOOK_TIMEOUT_MS DEFAULT_STOP_HOOK_CONTINUATION_LIMIT HOOK_EVENT_NAMES HOOK_MATCH_FIELD HookBaseInput HookCommonOutput HookErrorInfo HookEventInputMap HookEventName HookEventOutputMap HookFailurePolicy HookHandler HookInput HookMessageEvent HookOutput HookRegistration LifecycleHooksConfig defineHooks",
       "core": "LifecycleHooksConfig"
     },
    "fields": {
@@ -614,7 +627,7 @@
   {"id": "context", "title": "Resolve additional instructions and context sections", "area": "Knowledge and memory", "state": "missing",
    "open": "Missing named context sections, dynamic resolvers, scope and per-run additions.",
    "exports": {
-      "core": "CONTEXT_SECTION_ID_PATTERN CONTEXT_SECTION_INVALID ContextSection ContextSectionResolveInput ContextSectionScope ContextSectionState MAX_CONTEXT_SECTION_TEXT_BYTES defineContextSection"
+      "core": "CONTEXT_SECTION_ID_PATTERN CONTEXT_SECTION_INVALID ContextSection ContextSectionResolveInput ContextSectionScope ContextSectionState ContextToolTouch MAX_CONTEXT_SECTION_TEXT_BYTES defineContextSection"
     },
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentSessionOptions core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentSessionOptions": "contextSections",

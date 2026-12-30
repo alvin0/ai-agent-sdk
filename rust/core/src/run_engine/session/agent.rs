@@ -31,6 +31,8 @@ mod generation;
 mod image;
 pub use image::{Image, ImageDetail, ImageSource};
 mod error;
+mod estimation;
+pub use estimation::{EstimateUsage, UsageEstimationReport, UsageSettings};
 pub(crate) mod options;
 mod output;
 mod ports;
@@ -58,7 +60,11 @@ pub use crate::run_engine::report::{
     Coverage,
     transport::{AttemptLog, AttemptUsage},
 };
-pub use crate::run_engine::step_budget::Budget;
+pub use crate::run_engine::step_budget::{Budget, ToolBudgetPolicy};
+/// Loop guard thresholds. By default warnings do not stop the turn.
+pub type GuardLimits = crate::run_engine::loop_guard::Limits;
+pub use crate::run_engine::protocol::BudgetTrigger;
+pub use crate::run_engine::report::LedgerLimits;
 pub use chunk::{Chunk, Finish, ModelPoll};
 pub(in crate::run_engine) use definition::DEFAULT_PARALLEL;
 pub use definition::{Definition, Limits, ToolSchema};
@@ -90,7 +96,7 @@ impl From<Moment> for Stamp {
         Self {
             at: sample.at,
             monotonic_ms: sample.elapsed_ms,
-            work: None,
+            work: Some(crate::run_engine::work_clock::Sample::at(sample.elapsed_ms)),
         }
     }
 }
@@ -127,6 +133,8 @@ pub struct CallTiming {
 
 /// One ordered batch of completions for an engine step.
 pub struct Receipts {
+    /// Estimate for one model call. Absent for ordinary receipts.
+    pub estimate: Option<Box<(String, Option<Usage>)>>,
     /// The effects that finished.
     pub replies: Vec<Completion>,
     /// Timing only when a model stream ended or was closed.
@@ -168,6 +176,7 @@ impl From<Receipts> for Resume {
             model_timing: receipts.model.map(|call| call.end(stamp.clone())),
             stamp,
             replies: receipts.replies,
+            estimated_usage: receipts.estimate.map(|value| estimation::estimated(*value)),
             ..Self::default()
         }
     }
@@ -175,6 +184,8 @@ impl From<Receipts> for Resume {
 
 /// An owned publication. Deliver events before performing the next work.
 pub struct Packet {
+    /// A local estimate due before this model result is admitted. Usually absent.
+    pub estimate_usage: Option<Box<EstimateUsage>>,
     /// Dispatch in engine order.
     pub effects: Vec<Effect>,
     /// Events for this step only.
@@ -309,10 +320,10 @@ impl Session {
 
     /// Advance with exactly the receipts requested by the previous packet.
     pub fn resume(&mut self, receipts: Receipts) -> Result<Packet, Error> {
-        self.state.charge_typed(&receipts);
+        let input = self.state.typed_input(receipts)?;
         let packet = self
             .state
-            .advance(receipts.into(), false, |packet, _| publication::owned(packet))?;
+            .advance(input, false, |packet, _| publication::owned(packet))?;
         Ok(self.attach_history(packet))
     }
 

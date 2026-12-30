@@ -102,6 +102,8 @@ impl Reason {
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(in crate::run_engine) enum BudgetTrigger {
+/// Why an allowance ran out before the absolute ceiling.
+pub enum BudgetTrigger {
+    /// Further work would spend tokens reserved for the final answer.
     ReportReserve,
 }

@@ -18,6 +18,12 @@ impl<'de> Deserialize<'de> for BodyDeadline {
 #[serde(transparent)]
 pub(in crate::run_engine) struct PipelineDeadline(BodyDeadline);
 
+impl PipelineDeadline {
+    pub(super) fn timed(duration: std::time::Duration) -> Option<Self> {
+        BodyDeadline::new(duration.as_secs_f64() * 1000.0).map(Self)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolDeadline {

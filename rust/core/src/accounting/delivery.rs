@@ -23,6 +23,14 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
     }
 }
 
+pub(crate) fn estimator_id(id: &str) -> Result<(), &'static str> {
+    if js_trim(id).is_empty() {
+        Err("estimate usage policy requires an estimator with a non-empty id")
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn usage_policy(host: &mut Effect<'_>) -> Result<Value, Fault> {
     let supplied_mode = host("onMissing", Value::Null)?;
     let mode = if supplied_mode.is_null() {
@@ -34,10 +42,8 @@ pub(crate) fn usage_policy(host: &mut Effect<'_>) -> Result<Value, Fault> {
         return Err(Fault::new("TypeError", "usage policy onMissing is invalid"));
     }
     if mode == "estimate" {
-        let estimator_id = host("estimatorId", Value::Null)?;
-        if js_trim(estimator_id.as_str().unwrap_or_default()).is_empty()
-            || host("estimatorPresent", Value::Null)? != true
-        {
+        let id = host("estimatorId", Value::Null)?;
+        if estimator_id(id.as_str().unwrap_or_default()).is_err() || host("estimatorPresent", Value::Null)? != true {
             return Err(Fault::new(
                 "TypeError",
                 "estimate usage policy requires an estimator with a non-empty id",

@@ -64,12 +64,16 @@ pub(super) struct State {
     pub(super) warnings: Vec<super::loop_guard::Warning>,
 }
 
-#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
-pub(super) enum ToolBudgetPolicy {
+/// What to do when the tool budget runs out.
+pub enum ToolBudgetPolicy {
+    /// Disable tools and request an answer. This is the default.
     #[default]
     ForceFinalAnswer,
+    /// End the run immediately at the budget boundary.
     Stop,
+    /// Keep running without a hard tool-call cap.
     Continue,
 }
 

@@ -1,5 +1,7 @@
 //! Builders capture resources. The core validates definitions and selects all work.
 mod callbacks;
+mod estimation;
+pub use estimation::{UsageEstimationInput, UsageEstimator, UsagePolicy};
 mod cancellation;
 pub(crate) mod clock;
 mod compact;
@@ -54,6 +56,7 @@ impl Agent {
             providers: providers::Providers::default(),
             owner: None,
             on_error: None,
+            usage: UsagePolicy::default(),
             store: None,
             spill: None,
             handlers: callbacks::Handlers::default(),
@@ -176,6 +179,7 @@ pub struct SessionBuilder {
     owner: Option<Arc<Gate>>,
     agent: Agent,
     providers: providers::Providers,
+    usage: UsagePolicy,
     on_error: Option<retry::Handler>,
     store: Option<(crate::StoreOptions, Arc<dyn MemoryStore>)>,
     spill: Option<Arc<dyn crate::spill::SpillStore>>,
@@ -208,6 +212,12 @@ impl SessionBuilder {
     /// Register a provider by the route used in the definition.
     pub fn model_provider(mut self, provider: impl Into<String>, model: impl Model + 'static) -> Self {
         self.providers.register(provider.into(), Arc::new(model));
+        self
+    }
+
+    /// Bound the ledger for each run of this session. No caps are set by default.
+    pub fn ledger_limits(mut self, limits: crate::LedgerLimits) -> Self {
+        self.options.ledger_limits = Some(limits);
         self
     }
 
@@ -291,6 +301,7 @@ impl SessionBuilder {
         settings.on_request_error = self.on_error.is_some();
         let mut tools = self.agent.tools;
         spill::attach(&self.spill, &mut settings, &mut tools)?;
+        let estimator = self.usage.bind(&mut settings)?;
         let definition = Arc::new(settings);
         definition.validate()?;
         let resolve = |name: &str| self.providers.resolve(name);
@@ -298,6 +309,7 @@ impl SessionBuilder {
         let summary = definition.summary_provider(resolve)?.unwrap_or_else(|| model.clone());
         let (options, store) = self.store.unzip();
         let resources = Resources {
+            estimator,
             providers: self.providers,
             store,
             owner: self.owner,
@@ -326,6 +338,7 @@ struct Prepared {
 }
 
 struct Resources {
+    estimator: Option<UsageEstimator>,
     providers: providers::Providers,
     spill: Option<Arc<dyn crate::spill::SpillStore>>,
     store: Option<Arc<dyn MemoryStore>>,

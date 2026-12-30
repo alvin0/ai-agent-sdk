@@ -1,3 +1,4 @@
+pub mod archive;
 mod budget;
 mod capacity;
 mod compaction;

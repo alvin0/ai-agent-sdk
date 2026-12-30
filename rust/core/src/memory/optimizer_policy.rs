@@ -1,3 +1,6 @@
+//! Optimizer admission and visible ranges. Wire values are consumed only by the dispatch helpers.
+use super::archive::{ContextMilestone, ContextOptimizerOptions};
+use crate::run_engine::agent::Error;
 use crate::{
     accounting::is_safe_integer,
     io::bridge::policy::{Effect, Fault},
@@ -6,111 +9,181 @@ use crate::{
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 
+/// Evaluate one synchronous call from the binding.
 pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     match operation {
         "optimizerConfig" => config(host),
         "optimizerBegin" => begin(input, host),
         "optimizerMilestone" => milestone(input),
         "optimizerTargets" => Ok(targets(input)),
-        "optimizerBalanced" => Ok(balanced(input)),
+        "optimizerBalanced" => Ok(json!(balanced(
+            strings(input.get("calls")),
+            strings(input.get("results"))
+        ))),
         _ => Err(Fault::new("TypeError", "Unknown context optimizer operation")),
     }
 }
 
-fn positive(value: &Value, name: &str) -> Result<f64, Fault> {
-    value
-        .as_f64()
-        .filter(|value| *value >= 1.0 && is_safe_integer(*value))
-        .ok_or_else(|| Fault::new("RangeError", format!("{name} must be a positive safe integer")))
+fn positive(value: f64, name: &str) -> Result<(), Fault> {
+    if value < 1.0 || !is_safe_integer(value) {
+        return Err(Fault::new(
+            "RangeError",
+            format!("{name} must be a positive safe integer"),
+        ));
+    }
+    if name == "summaryBytes" && value < 256.0 {
+        return Err(Fault::new("RangeError", "summaryBytes must be at least 256"));
+    }
+    Ok(())
+}
+
+impl ContextOptimizerOptions {
+    /// Check positive bounds and the 256 byte summary minimum. Default values always pass.
+    pub fn validate(self) -> Result<(), Error> {
+        for (name, _, value) in self.limits() {
+            positive(f64::from(value), name).map_err(|e| Error::config(e.message))?;
+        }
+        Ok(())
+    }
 }
 
 fn config(host: &mut Effect<'_>) -> Result<Value, Fault> {
     let mut config = Map::new();
-    for (name, field, default) in [
-        ("observationThresholdBytes", "threshold", 10 * 1024),
-        ("summaryBytes", "summaryBytes", 1024),
-        ("fullRequests", "fullRequests", 2),
-        ("maxObservations", "maxObservations", 64),
-        ("maxMilestones", "maxMilestones", 128),
-        ("reductionThresholdBytes", "reductionThreshold", 4 * 1024),
-    ] {
+    for (name, field, default) in ContextOptimizerOptions::default().limits() {
         let supplied = host(name, Value::Null)?;
         let value = if supplied.is_null() {
             f64::from(default)
         } else {
-            positive(&supplied, name)?
+            supplied.as_f64().unwrap_or(f64::NAN)
         };
-        if name == "summaryBytes" && value < 256.0 {
-            return Err(Fault::new("RangeError", "summaryBytes must be at least 256"));
-        }
+        positive(value, name)?;
         config.insert(field.into(), json!(value));
     }
     Ok(Value::Object(config))
 }
 
-fn begin(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
-    if input.get("disposed").and_then(Value::as_bool) == Some(true) {
-        return Ok(json!({ "kind": "disposed" }));
+pub(super) fn admission<T: PartialEq, E>(
+    disposed: bool,
+    active: bool,
+    owner: Option<&T>,
+    identify: impl FnOnce() -> Result<T, E>,
+) -> Result<Result<Option<T>, &'static str>, E> {
+    if disposed {
+        return Ok(Ok(None));
     }
-    if input.get("active").and_then(Value::as_bool) == Some(true) {
-        return Ok(reject(
+    if active {
+        return Ok(Err(
             "Context optimizer already has a prepare in flight; use one controller per session.",
         ));
     }
-    let identity = host("identity", Value::Null)?;
-    if let Some(scope) = input.get("scope")
-        && *scope != identity
-    {
-        return Ok(reject(
+    let identity = identify()?;
+    if owner.is_some_and(|scope| *scope != identity) {
+        return Ok(Err(
             "Context optimizer belongs to a different history; create a fresh controller after reset/resume.",
         ));
     }
-    Ok(json!({ "kind": "begin", "scope": identity }))
+    Ok(Ok(Some(identity)))
 }
 
-fn reject(reason: &str) -> Value {
-    json!({ "kind": "reject", "reason": reason })
+fn flag(input: &Value, name: &str) -> bool {
+    input.get(name).and_then(Value::as_bool) == Some(true)
+}
+
+fn begin(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
+    let result = admission(
+        flag(input, "disposed"),
+        flag(input, "active"),
+        input.get("scope"),
+        || host("identity", Value::Null),
+    )?;
+    Ok(match result {
+        Ok(None) => json!({"kind":"disposed"}),
+        Ok(Some(id)) => json!({"kind":"begin","scope":id}),
+        Err(reason) => json!({"kind":"reject","reason":reason}),
+    })
+}
+
+struct Proposal<'a> {
+    id: &'a str,
+    summary: &'a str,
+    through: f64,
+    turns: f64,
+    cost: f64,
+    rate: f64,
+    bytes: fn(&str) -> usize,
+}
+
+impl Proposal<'_> {
+    fn check(&self, disposed: bool, full: bool, duplicate: bool) -> Result<(), Fault> {
+        if disposed {
+            return Err(Fault::new("Error", "context optimizer is disposed"));
+        }
+        if full {
+            return Err(Fault::new("RangeError", "context optimizer milestone capacity reached"));
+        }
+        if duplicate
+            || [self.id, self.summary]
+                .into_iter()
+                .any(|s| crate::provider_http::policy::js_trim(s).is_empty())
+        {
+            return Err(Fault::new(
+                "TypeError",
+                "milestone requires a unique id and non-empty summary",
+            ));
+        }
+        if (self.bytes)(self.id) > 128 || (self.bytes)(self.summary) > 8192 {
+            return Err(Fault::new("RangeError", "milestone id/summary exceeds 128/8192 bytes"));
+        }
+        positive(self.through, "throughSeq")?;
+        positive(self.turns, "remainingTurns")?;
+        if !self.cost.is_finite() || self.cost < 0.0 || !self.rate.is_finite() || self.rate <= 0.0 {
+            return Err(Fault::new(
+                "RangeError",
+                "milestone costs must be finite and non-negative; token cost must be positive",
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl ContextMilestone {
+    /// Validate this milestone in isolation. Uniqueness and capacity are checked at submission.
+    pub fn validate(&self) -> Result<(), Error> {
+        self.check(false, false, false).map_err(|e| Error::config(e.message))
+    }
+
+    pub(super) fn check(&self, disposed: bool, full: bool, duplicate: bool) -> Result<(), Fault> {
+        Proposal {
+            id: &self.id,
+            summary: &self.summary,
+            through: f64::from(self.through_seq),
+            turns: f64::from(self.remaining_turns),
+            cost: self.compaction_cost,
+            rate: self.history_token_cost.unwrap_or(1.0),
+            bytes: str::len,
+        }
+        .check(disposed, full, duplicate)
+    }
 }
 
 fn milestone(input: &Value) -> Result<Value, Fault> {
-    if input.get("disposed").and_then(Value::as_bool) == Some(true) {
-        return Err(Fault::new("Error", "context optimizer is disposed"));
+    let item = input.get("milestone").unwrap_or(&Value::Null);
+    let number = |key| item.get(key).and_then(Value::as_f64).unwrap_or(f64::NAN);
+    let rate = match item.get("historyTokenCost") {
+        Some(Value::Bool(false)) => f64::NAN,
+        other => other.and_then(Value::as_f64).unwrap_or(1.0),
+    };
+    let full = input.get("size").and_then(Value::as_u64) >= input.get("max").and_then(Value::as_u64);
+    Proposal {
+        id: text(item, "id"),
+        summary: text(item, "summary"),
+        through: number("throughSeq"),
+        turns: number("remainingTurns"),
+        cost: number("compactionCost"),
+        rate,
+        bytes: |s| text_size(s).1,
     }
-    if input.get("size").and_then(Value::as_u64) >= input.get("max").and_then(Value::as_u64) {
-        return Err(Fault::new("RangeError", "context optimizer milestone capacity reached"));
-    }
-    let details = input.get("milestone").unwrap_or(&Value::Null);
-    let id = text(details, "id");
-    let summary = text(details, "summary");
-    if crate::provider_http::policy::js_trim(id).is_empty()
-        || crate::provider_http::policy::js_trim(summary).is_empty()
-        || input.get("duplicate").and_then(Value::as_bool) == Some(true)
-    {
-        return Err(Fault::new(
-            "TypeError",
-            "milestone requires a unique id and non-empty summary",
-        ));
-    }
-    if text_size(id).1 > 128 || text_size(summary).1 > 8192 {
-        return Err(Fault::new("RangeError", "milestone id/summary exceeds 128/8192 bytes"));
-    }
-    for name in ["throughSeq", "remainingTurns"] {
-        positive(details.get(name).unwrap_or(&Value::Null), name)?;
-    }
-    if !details
-        .get("compactionCost")
-        .and_then(Value::as_f64)
-        .is_some_and(|cost| cost >= 0.0)
-        || details.get("historyTokenCost").and_then(Value::as_f64).unwrap_or(1.0) <= 0.0
-        || details
-            .get("historyTokenCost")
-            .is_some_and(|cost| cost == &Value::Bool(false))
-    {
-        return Err(Fault::new(
-            "RangeError",
-            "milestone costs must be finite and non-negative; token cost must be positive",
-        ));
-    }
+    .check(flag(input, "disposed"), full, flag(input, "duplicate"))?;
     Ok(Value::Null)
 }
 
@@ -149,10 +222,8 @@ pub(super) fn targets(input: &Value) -> Value {
     if chosen.is_empty() { Value::Null } else { json!(chosen) }
 }
 
-fn balanced(input: &Value) -> Value {
-    let calls = strings(input.get("calls"));
-    let results = strings(input.get("results"));
-    json!(calls == results)
+pub(super) fn balanced(calls: HashSet<&str>, results: HashSet<&str>) -> bool {
+    calls == results
 }
 
 fn strings(input: Option<&Value>) -> HashSet<&str> {

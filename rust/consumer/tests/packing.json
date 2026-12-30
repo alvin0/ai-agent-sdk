@@ -1,0 +1,36 @@
+{
+  "answers": [
+    [
+      "raw",
+      "raw"
+    ],
+    [
+      "raw",
+      "raw"
+    ],
+    [
+      "[Observation stored. ID: spill:dump:1; bytes: 5121]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\nbuild 📜\nbuild 📜\nbuild 📜\nbuil\n[Preview; omitted text is retrievable]\n300: build 📜\n301: FAIL file.ts:2\n302: exit 1",
+      "raw"
+    ],
+    [
+      "[Observation stored. ID: spill:dump:1; bytes: 5121]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\nbuild 📜\nbuild 📜\nbuild 📜\nbuil\n[Preview; omitted text is retrievable]\n300: build 📜\n301: FAIL file.ts:2\n302: exit 1",
+      "raw"
+    ],
+    [
+      "raw",
+      "raw"
+    ]
+  ],
+  "metrics": {
+    "packedObservations": 2,
+    "verifiedReductions": 0,
+    "rejectedReductions": 0,
+    "compactedMilestones": 0,
+    "skippedMilestones": 0,
+    "estimatedTokensSaved": 1524
+  },
+  "raw": [
+    "raw",
+    "raw"
+  ]
+}

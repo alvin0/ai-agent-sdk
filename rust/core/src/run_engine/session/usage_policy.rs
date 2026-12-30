@@ -14,8 +14,8 @@ use std::ops::ControlFlow::{self, Break, Continue};
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Request<'a> {
-    report: &'a ModelRecord,
-    milliseconds: u32,
+    pub(super) report: &'a ModelRecord,
+    pub(super) milliseconds: u32,
 }
 
 #[derive(Deserialize)]
@@ -52,6 +52,9 @@ impl JsonSession {
         };
         if active.pending_usage.is_some() {
             return Err(WireFault::Run(Fault::CompletionOrder));
+        }
+        if self.config.usage_policy.is_some() && input.model_timing.is_some() {
+            input.bill(active)?;
         }
         let Some((config, report)) = self.config.usage_policy.as_ref().zip(input.model_report.as_ref()) else {
             return Ok(Continue(input));

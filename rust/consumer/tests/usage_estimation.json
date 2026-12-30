@@ -1,0 +1,131 @@
+[
+  {
+    "kind": "warn",
+    "calls": [],
+    "reported": {},
+    "estimated": null,
+    "authoritative": false,
+    "budgetTokens": null
+  },
+  {
+    "kind": "fail",
+    "calls": [],
+    "error": "provider usage is required by the configured run policy"
+  },
+  {
+    "kind": "complete",
+    "calls": [],
+    "reported": {
+      "inputTokens": 5,
+      "outputTokens": 2,
+      "totalTokens": 7
+    },
+    "estimated": null,
+    "authoritative": true,
+    "budgetTokens": 7
+  },
+  {
+    "kind": "missing",
+    "calls": [
+      {
+        "requestAbort": false,
+        "model": "test",
+        "provider": "p",
+        "aborted": false,
+        "coverage": "missing",
+        "reported": {},
+        "request": "test",
+        "ids": true
+      }
+    ],
+    "reported": {},
+    "estimated": {
+      "inputTokens": 8,
+      "outputTokens": 4,
+      "cacheReadTokens": 7,
+      "reasoningTokens": 2
+    },
+    "authoritative": false,
+    "budgetTokens": 19
+  },
+  {
+    "kind": "partial",
+    "calls": [
+      {
+        "requestAbort": false,
+        "model": "test",
+        "provider": "p",
+        "aborted": false,
+        "coverage": "partial",
+        "reported": {
+          "inputTokens": 3,
+          "cacheReadTokens": 5
+        },
+        "request": "test",
+        "ids": true
+      }
+    ],
+    "reported": {
+      "inputTokens": 3,
+      "cacheReadTokens": 5
+    },
+    "estimated": {
+      "outputTokens": 4,
+      "reasoningTokens": 2
+    },
+    "authoritative": false,
+    "budgetTokens": 12,
+    "failure": {
+      "message": "model adapter emitted an invalid stream chunk: usage outputTokens must be a non-negative safe integer",
+      "code": "INVALID_MODEL_STREAM"
+    }
+  },
+  {
+    "kind": "empty",
+    "calls": [
+      {
+        "requestAbort": false,
+        "model": "test",
+        "provider": "p",
+        "aborted": false,
+        "coverage": "missing",
+        "reported": {},
+        "request": "test",
+        "ids": true
+      }
+    ],
+    "error": "provider usage is required by the configured run policy"
+  },
+  {
+    "kind": "throw",
+    "calls": [
+      {
+        "requestAbort": false,
+        "model": "test",
+        "provider": "p",
+        "aborted": false,
+        "coverage": "missing",
+        "reported": {},
+        "request": "test",
+        "ids": true
+      }
+    ],
+    "error": "provider usage is required by the configured run policy"
+  },
+  {
+    "kind": "timeout",
+    "calls": [
+      {
+        "requestAbort": false,
+        "model": "test",
+        "provider": "p",
+        "aborted": false,
+        "coverage": "missing",
+        "reported": {},
+        "request": "test",
+        "ids": true
+      }
+    ],
+    "error": "provider usage is required by the configured run policy"
+  }
+]

@@ -79,6 +79,10 @@ pub struct Report {
     pub duration_ms: f64,
     /// Number of model calls in the report.
     pub model_calls: usize,
+    /// Only contributions supplied by the estimator. Absent by default.
+    pub estimated: Option<Usage>,
+    /// Token subtotal used for budgeting, including estimates. Absent if unknown.
+    pub budget_tokens: Option<u64>,
     /// Physical provider attempts, in model-call and dispatch order.
     pub attempts: Vec<super::AttemptUsage>,
     /// Whether the engine has complete usage information.
@@ -95,6 +99,8 @@ pub struct Report {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Response {
+    /// Early budget boundary, absent for ordinary completion or a hard cap.
+    pub budget_trigger: Option<super::BudgetTrigger>,
     /// Text projected by the engine.
     pub text: String,
     /// Why the engine stopped.
@@ -132,6 +138,11 @@ impl End {
             trace_id: report.trace_id.into(),
             duration_ms: report.duration_ms,
             model_calls: report.model_calls.len(),
+            estimated: report.usage.estimated.as_ref().map(Usage::from),
+            budget_tokens: report
+                .usage
+                .budget_tokens
+                .and_then(|n| super::tokens::counter(&Value::from(n))),
             attempts: report.model_calls.iter().flat_map(|call| call.bills()).collect(),
             authoritative: report.usage.authoritative,
             steps: outcome.steps,
@@ -139,6 +150,10 @@ impl End {
             usage: Usage::from(report.usage.reported.as_ref()),
         });
         let result = EndReason::from_engine(&outcome.reason, fault).map(|reason| Response {
+            budget_trigger: match &outcome.reason {
+                Reason::BudgetExhausted { trigger, .. } => *trigger,
+                _ => None,
+            },
             text: outcome.text.to_string(),
             reason,
             steps: report.steps,

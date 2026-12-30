@@ -44,11 +44,13 @@ pub mod runtime;
 pub mod spill;
 pub use agent::{Agent, AgentBuilder, MemoryStore, RequestError, Run, Session, SessionBuilder, StoreFuture};
 pub use agent::{DirectRun, run_agent, run_turn};
+pub use agent::{UsageEstimationInput, UsageEstimator, UsagePolicy};
 pub use core::history::image_constants::{
     DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST, MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS,
 };
 pub use core::history::storage::HistoryLimits;
 pub use core::run_engine::agent::DirectEntry;
+pub use core::run_engine::agent::UsageEstimationReport;
 /// A journal event. Estimates and billed usage use integer token counts.
 pub type HistoryEvent = core::run_engine::HistoryEvent<u64, Usage>;
 /// Summary and source positions of a completed checkpoint.
@@ -57,6 +59,7 @@ pub type SummaryRecord = core::run_engine::SummaryRecord<u64, Usage>;
 pub type EndRecord = core::run_engine::EndRecord<u64>;
 pub use core::leaf::AppIdentity;
 pub use core::leaf::{CONTEXT_WINDOW_EXCEEDED_CODE, estimate_embedding_tokens, is_context_window_exceeded_error};
+pub use core::memory::archive::{ContextMilestone, ContextOptimizerOptions};
 pub use core::model::{ContentBlock, Message};
 pub use core::run_engine::ReasoningKind;
 pub use core::run_engine::agent::{
@@ -66,6 +69,7 @@ pub use core::run_engine::agent::{
     SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool, ToolBudget, ToolChoice, ToolContext, ToolDecision,
     ToolReview, ToolSchema, Usage, model_stream, tool,
 };
+pub use core::run_engine::agent::{BudgetTrigger, GuardLimits, LedgerLimits, ToolBudgetPolicy};
 pub use core::run_engine::agent::{
     Document, DocumentSource, Image, ImageDetail, ImageSource, InputModality, InputPolicy, MessageSource, UserInput,
     UserMessage,

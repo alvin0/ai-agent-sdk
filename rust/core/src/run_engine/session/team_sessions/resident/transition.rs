@@ -143,14 +143,15 @@ impl Team {
     /// Commit one ordered group of completed host effects.
     pub fn resume(&mut self, member: Member, receipts: Receipts) -> Result<Batch, Error> {
         self.check(member)?;
-        if let Some(session) = self.state.0.sessions.get_mut(&member.0) {
-            session.charge_typed(&receipts);
-        }
+        let input = match self.state.0.sessions.get_mut(&member.0) {
+            Some(session) => session.typed_input(receipts)?,
+            None => receipts.into(),
+        };
         self.step(
             member,
             Command::Resume {
                 member: member.0,
-                input: receipts.into(),
+                input,
             },
         )
     }

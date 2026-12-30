@@ -93,6 +93,7 @@ fn park_lead() -> Dispatch {
             effects: Vec::new(),
             events: Vec::new(),
             model_wait_ms: None,
+            estimate_usage: None,
             end: None,
         }),
         pause: Some(Pause {

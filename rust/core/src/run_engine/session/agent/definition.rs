@@ -57,12 +57,89 @@ pub struct Limits {
     pub model_idle: Option<Duration>,
     /// Maximum elapsed time of a run.
     pub timeout: Option<Duration>,
+    /// Hold these tokens back for the final answer. Defaults to zero.
+    pub final_report_reserve_tokens: Option<u32>,
+    /// Additional finalization steps in deep mode, from zero (default) to eight.
+    pub finalize_steps: Option<u8>,
+    /// Elapsed work time before requesting the final answer. Unbounded by default.
+    pub turn_duration: Option<Duration>,
+    /// Bytes accepted from a model response. Defaults to 32 MiB.
+    pub model_response_bytes: Option<u32>,
+    /// Stream events per response. Defaults to the engine limit.
+    pub model_stream_events: Option<u32>,
+    /// Maximum bytes in a tool result. Defaults to the engine limit.
+    pub tool_result_bytes: Option<u32>,
+    /// Time for the tool pipeline. No additional deadline by default.
+    pub tool_duration: Option<Duration>,
+    /// Maximum tokens in a tool result. No global token cap by default.
+    pub tool_result_tokens: Option<u32>,
+    /// Repetition and error thresholds. Defaults to warnings only.
+    pub guards: Option<super::GuardLimits>,
+    /// How to finish after using the tool budget. Defaults to forcing a final answer.
+    pub on_exhausted: Option<super::ToolBudgetPolicy>,
 }
 
 impl Limits {
+    fn apply(self, config: &mut SessionConfig) -> Result<(), Error> {
+        config.max_parallel = self.parallel.map_or(DEFAULT_PARALLEL, u64::from);
+        config.max_turns = self.steps.map(u64::from);
+        config.max_tool_calls = self.tool_calls.map(f64::from);
+        config.max_total_tokens = self
+            .total_tokens
+            .map(f64::from)
+            .map(TryInto::try_into)
+            .transpose()
+            .map_err(|_| Error::config("invalid token budget"))?;
+        config.final_report_reserve_tokens = self
+            .final_report_reserve_tokens
+            .map(f64::from)
+            .map(TryInto::try_into)
+            .transpose()
+            .map_err(|_| Error::config("invalid report reserve"))?;
+        config.max_turn_duration_ms = self
+            .turn_duration
+            .map(|duration| {
+                let ms = u64::try_from(duration.as_nanos().div_ceil(1_000_000))
+                    .map_err(|_| Error::config("turn duration outside the supported range"))?;
+                crate::run_engine::work_clock::Limit::try_from(ms).map_err(Error::config)
+            })
+            .transpose()?;
+        config.guard_limits = self.guards.unwrap_or_default();
+        config.finalize_steps = self.finalize_steps.unwrap_or_default();
+        config.max_tool_duration = self
+            .tool_duration
+            .map(|duration| {
+                crate::run_engine::tool_deadline::PipelineDeadline::timed(duration)
+                    .ok_or_else(|| Error::config("invalid tool duration"))
+            })
+            .transpose()?;
+        config.max_tool_result_bytes = Some(
+            self.tool_result_bytes
+                .map_or(crate::tool::result::RESULT_BYTES, u64::from),
+        );
+        config.max_tool_result_tokens = self.tool_result_tokens.map(Into::into);
+        config.tool_budget_policy = self.on_exhausted.unwrap_or_default();
+        Ok(())
+    }
+
     pub(super) fn check(self) -> Result<(), Error> {
-        let counts = [self.steps, self.parallel, self.tool_calls, self.total_tokens];
-        let times = [self.model_timeout, self.model_idle, self.timeout];
+        let counts = [
+            self.steps,
+            self.parallel,
+            self.tool_calls,
+            self.total_tokens,
+            self.tool_result_bytes,
+            self.tool_result_tokens,
+            self.model_response_bytes,
+            self.model_stream_events,
+        ];
+        let times = [
+            self.model_timeout,
+            self.model_idle,
+            self.timeout,
+            self.turn_duration,
+            self.tool_duration,
+        ];
         if counts.contains(&Some(0)) || times.into_iter().flatten().any(|d| d.is_zero()) {
             return Err(Error::config("limits must be positive"));
         }
@@ -70,8 +147,11 @@ impl Limits {
     }
 
     fn model_limits(self) -> Result<crate::run_engine::turn::ModelLimits, Error> {
-        crate::run_engine::turn::ModelLimits::timed(self.model_timeout, self.model_idle)
-            .ok_or_else(|| Error::config("model deadline outside the supported range"))
+        let mut result = crate::run_engine::turn::ModelLimits::timed(self.model_timeout, self.model_idle)
+            .ok_or_else(|| Error::config("model deadline outside the supported range"))?;
+        result.max_model_response_bytes = self.model_response_bytes.map(u64::from);
+        result.max_model_stream_events = self.model_stream_events.map(u64::from);
+        Ok(result)
     }
 }
 
@@ -118,6 +198,10 @@ pub struct Definition {
     pub compaction: Option<super::Compaction>,
     /// Definition defaults.
     pub limits: Limits,
+    /// Per-run ledger caps. None by default.
+    pub ledger_limits: Option<super::LedgerLimits>,
+    /// Missing model usage policy. Warn by default.
+    pub usage_policy: super::UsageSettings,
     /// Whether to include task memory. Defaults to enabled.
     pub memory: Option<bool>,
     /// The host provides a decision after an eligible failed model request.
@@ -212,17 +296,8 @@ impl Definition {
             provider: self.provider.clone(),
             model: self.model.clone(),
             model_limits: self.limits.model_limits()?,
-            max_parallel: self.limits.parallel.map_or(DEFAULT_PARALLEL, u64::from),
-            max_turns: self.limits.steps.map(u64::from),
-            max_tool_calls: self.limits.tool_calls.map(f64::from),
-            max_total_tokens: self
-                .limits
-                .total_tokens
-                .map(f64::from)
-                .map(TryInto::try_into)
-                .transpose()
-                .map_err(|_| Error::config("invalid token budget"))?,
-            max_tool_result_bytes: Some(crate::tool::result::RESULT_BYTES),
+            ledger_limits: self.ledger_limits.map(Into::into),
+            usage_policy: self.usage_policy.0,
             tools: self.tools.iter().map(|tool| tool.register(self.budget(tool))).collect(),
             spill_tool_output: self.spill_tool_output,
             history_limits: self.history_limits.clone(),
@@ -238,6 +313,7 @@ impl Definition {
             custom_tool_errors: profile.render_errors,
             ..SessionConfig::default()
         };
+        self.limits.apply(&mut config)?;
         config.automatic_compaction =
             self.compaction
                 .as_ref()
@@ -298,6 +374,7 @@ impl Definition {
             history_limits: options.history_limits.clone(),
             memory: options.selected_memory().enabled(self.memory),
             limits: options.limits.resolve(self.limits),
+            ledger_limits: options.ledger_limits.or(self.ledger_limits),
             ..self.clone()
         })
     }

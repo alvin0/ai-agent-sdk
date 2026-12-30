@@ -1,0 +1,27 @@
+{
+  "options": [
+    null,
+    null,
+    "summaryBytes must be at least 256",
+    "observationThresholdBytes must be a positive safe integer",
+    "fullRequests must be a positive safe integer",
+    "maxObservations must be a positive safe integer",
+    "maxMilestones must be a positive safe integer",
+    "reductionThresholdBytes must be a positive safe integer"
+  ],
+  "milestones": [
+    null,
+    null,
+    null,
+    "milestone id/summary exceeds 128/8192 bytes",
+    "milestone id/summary exceeds 128/8192 bytes",
+    "milestone requires a unique id and non-empty summary",
+    "milestone requires a unique id and non-empty summary",
+    "remainingTurns must be a positive safe integer",
+    "throughSeq must be a positive safe integer",
+    "milestone costs must be finite and non-negative; token cost must be positive",
+    "milestone costs must be finite and non-negative; token cost must be positive",
+    "milestone costs must be finite and non-negative; token cost must be positive",
+    null
+  ]
+}

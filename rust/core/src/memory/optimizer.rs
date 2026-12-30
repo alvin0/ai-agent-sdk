@@ -1,212 +1,160 @@
-use crate::{
-    io::{AbortSignal, Host, bridge::callback_error},
-    js_json_utf16::{from_units, text_size, units},
-};
+//! Pack only retrievable observations after enough full exposures to a model.
+mod bridge;
+use crate::js_json_utf16::{from_units, text_size, units};
+pub use bridge::project;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 
-type Output = Result<Value, Value>;
-
+/// Observation candidates collected by the binding. Missing options are resolved before admission.
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Request {
-    threshold: usize,
-    reduction_threshold: usize,
-    summary_bytes: usize,
-    full_requests: usize,
-    max_observations: usize,
-    has_reducer: bool,
+    #[serde(flatten)]
+    policy: Policy,
     observations: Vec<Candidate>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Candidate {
-    key: String,
-    text: String,
-    tool_name: String,
-    call_id: String,
+pub(super) struct Policy {
+    pub threshold: usize,
+    pub reduction_threshold: usize,
+    pub summary_bytes: usize,
+    pub full_requests: usize,
+    pub max_observations: usize,
+    pub has_reducer: bool,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Stored {
+pub(super) struct Candidate {
+    pub key: String,
+    pub text: String,
+    pub tool_name: String,
+    pub call_id: String,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Stored<L> {
     text: String,
     record: Record,
-    exposures: usize,
-    log: Option<Value>,
+    pub exposures: usize,
+    log: Option<L>,
     reduction_attempted: bool,
     reduced: Option<String>,
     packed: Option<String>,
 }
 
-#[derive(Deserialize, Serialize)]
-struct Record {
-    locator: String,
-    retrieval: String,
-    bytes: usize,
+#[derive(Clone, Deserialize, Serialize)]
+pub(super) struct Record {
+    pub locator: String,
+    pub retrieval: String,
+    pub bytes: usize,
 }
 
-pub async fn project(host: &impl Host, request: Request, signal: &AbortSignal) -> Output {
-    let mut patches = Vec::new();
-    for (index, candidate) in request.observations.iter().enumerate() {
-        let actor = Project {
-            host,
-            request: &request,
-            signal,
-        };
-        if let Some(text) = actor.project_candidate(candidate).await? {
-            patches.push(json!([index, text]));
-        }
-    }
-    Ok(json!(patches))
+pub(super) enum Metric {
+    Packed,
+    Verified,
+    Rejected,
 }
 
-struct Project<'a, H> {
-    host: &'a H,
-    request: &'a Request,
-    signal: &'a AbortSignal,
+pub(super) trait Port {
+    type Error;
+    type Log: Clone;
+    async fn read(&self, key: &str) -> Result<(Option<Stored<Self::Log>>, usize), Self::Error>;
+    async fn log(&self, item: &Candidate) -> Result<Option<Self::Log>, Self::Error>;
+    async fn save(&self, item: &Candidate) -> Option<Record>;
+    async fn retained(&self, locator: &str) -> bool;
+    async fn reduce(&self, text: &str, log: &Self::Log) -> Result<Option<String>, Self::Error>;
+    async fn persist(&self, key: &str, record: &Stored<Self::Log>) -> Result<(), Self::Error>;
+    async fn metric(&self, metric: Metric) -> Result<(), Self::Error>;
+    async fn lines(&self, text: &str) -> Result<Vec<u32>, Self::Error>;
 }
 
-impl<H: Host> Project<'_, H> {
-    async fn call(&self, effect: &str, input: Value) -> Output {
-        self.signal
-            .race(self.host.call(effect, input, self.signal))
-            .await
-            .map_err(callback_error)
-    }
-
-    async fn project_candidate(&self, candidate: &Candidate) -> Result<Option<String>, Value> {
-        let context = self.call("optimizer.readState", json!(candidate.key)).await?;
-        let stored: Option<Stored> = context
-            .get("record")
-            .cloned()
-            .and_then(|stored| serde_json::from_value(stored).ok());
-        if stored.as_ref().is_some_and(|stored| stored.text != candidate.text) {
+impl Policy {
+    pub(super) async fn project<P: Port>(&self, host: &P, item: &Candidate) -> Result<Option<String>, P::Error> {
+        let (stored, count) = host.read(&item.key).await?;
+        if stored.as_ref().is_some_and(|r| r.text != item.text) {
             return Ok(None);
         }
         let bytes = stored
             .as_ref()
-            .map_or_else(|| text_size(&candidate.text).1, |stored| stored.record.bytes);
-        let large = bytes > self.request.threshold;
-        let log = self.identify_log(candidate, stored.as_ref(), bytes).await?;
-        let reducible = self.request.has_reducer && log.is_some() && bytes > self.request.reduction_threshold;
+            .map_or_else(|| text_size(&item.text).1, |r| r.record.bytes);
+        let large = bytes > self.threshold;
+        let log = match &stored {
+            Some(r) => r.log.clone(),
+            None if bytes > self.reduction_threshold => host.log(item).await?,
+            None => None,
+        };
+        let reducible = self.has_reducer && log.is_some() && bytes > self.reduction_threshold;
         if !large && !reducible {
             return Ok(None);
         }
-        let count = context.get("size").and_then(Value::as_u64).unwrap_or_default();
-        let stored = if let Some(stored) = stored {
-            Some(stored)
-        } else if count < u64::try_from(self.request.max_observations).unwrap_or(u64::MAX) {
-            self.save(candidate, bytes, log).await?
-        } else {
-            None
+        let stored = match stored {
+            Some(record) => record,
+            None if count < self.max_observations => {
+                let Some(record) = host.save(item).await else {
+                    return Ok(None);
+                };
+                if record.bytes != bytes || record.locator.is_empty() || record.retrieval.is_empty() {
+                    return Ok(None);
+                }
+                let state = Stored {
+                    text: item.text.clone(),
+                    record,
+                    exposures: 0,
+                    log,
+                    reduction_attempted: false,
+                    reduced: None,
+                    packed: None,
+                };
+                host.persist(&item.key, &state).await?;
+                state
+            }
+            None => return Ok(None),
         };
-        let Some(stored) = stored else { return Ok(None) };
-        if large && stored.exposures < self.request.full_requests {
+        if large && stored.exposures < self.full_requests {
             return Ok(None);
         }
-        self.use_stored(candidate, stored, reducible).await
-    }
-
-    async fn identify_log(
-        &self,
-        candidate: &Candidate,
-        stored: Option<&Stored>,
-        bytes: usize,
-    ) -> Result<Option<Value>, Value> {
-        if let Some(stored) = stored {
-            return Ok(stored.log.clone());
-        }
-        if bytes <= self.request.reduction_threshold {
-            return Ok(None);
-        }
-        let log = self
-            .call("optimizer.identifyLog", json!([candidate.tool_name, candidate.text]))
-            .await?;
-        Ok((!log.is_null()).then_some(log))
-    }
-
-    async fn save(&self, candidate: &Candidate, bytes: usize, log: Option<Value>) -> Result<Option<Stored>, Value> {
-        let (Ok(record), None) = (
-            self.call(
-                "optimizer.save",
-                json!([candidate.text, candidate.tool_name, candidate.call_id]),
-            )
-            .await,
-            self.signal.reason(),
-        ) else {
-            return Ok(None);
-        };
-        let Ok(record) = serde_json::from_value::<Record>(record) else {
-            return Ok(None);
-        };
-        if record.bytes != bytes || record.locator.is_empty() || record.retrieval.is_empty() {
-            return Ok(None);
-        }
-        let stored = Stored {
-            text: candidate.text.clone(),
-            record,
-            exposures: 0,
-            log,
-            reduction_attempted: false,
-            reduced: None,
-            packed: None,
-        };
-        self.persist(candidate, &stored).await?;
-        Ok(Some(stored))
-    }
-
-    async fn use_stored(
-        &self,
-        candidate: &Candidate,
-        mut stored: Stored,
-        reducible: bool,
-    ) -> Result<Option<String>, Value> {
-        let retained = self.call("optimizer.retained", json!(stored.record.locator)).await;
-        if retained.ok().and_then(|retained| retained.as_bool()) != Some(true) {
+        if !host.retained(&stored.record.locator).await {
             return Ok(None);
         }
         if let Some(text) = stored.packed {
-            self.metric("packedObservations").await?;
+            host.metric(Metric::Packed).await?;
             return Ok(Some(text));
         }
-        if reducible && !stored.reduction_attempted {
+        if reducible {
+            return self.reduce(host, &item.key, stored).await;
+        }
+        self.pack(host, &item.key, stored).await
+    }
+
+    async fn reduce<P: Port>(
+        &self,
+        host: &P,
+        key: &str,
+        mut stored: Stored<P::Log>,
+    ) -> Result<Option<String>, P::Error> {
+        if !stored.reduction_attempted
+            && let Some(log) = &stored.log
+        {
             stored.reduction_attempted = true;
-            self.persist(candidate, &stored).await?;
-            let reduced = self.call("optimizer.reduce", json!([stored.text, stored.log])).await?;
-            stored.reduced = reduced.as_str().map(str::to_owned);
-            self.persist(candidate, &stored).await?;
-            self.metric(if stored.reduced.is_some() {
-                "verifiedReductions"
+            host.persist(key, &stored).await?;
+            stored.reduced = host.reduce(&stored.text, log).await?;
+            host.persist(key, &stored).await?;
+            host.metric(if stored.reduced.is_some() {
+                Metric::Verified
             } else {
-                "rejectedReductions"
+                Metric::Rejected
             })
             .await?;
         }
-        if reducible && stored.reduced.is_none() {
+        if stored.reduced.is_none() {
             return Ok(None);
         }
-        let Some(text) = self.pack(&stored).await? else {
-            return Ok(None);
-        };
-        stored.packed = Some(text.clone());
-        self.persist(candidate, &stored).await?;
-        self.metric("packedObservations").await?;
-        Ok(Some(text))
+        self.pack(host, key, stored).await
     }
 
-    async fn persist(&self, candidate: &Candidate, stored: &Stored) -> Result<(), Value> {
-        self.call("optimizer.storeState", json!([candidate.key, stored]))
-            .await
-            .map(|_| ())
-    }
-
-    async fn metric(&self, name: &str) -> Result<(), Value> {
-        self.call("optimizer.metric", json!(name)).await.map(|_| ())
-    }
-
-    async fn pack(&self, stored: &Stored) -> Result<Option<String>, Value> {
+    async fn pack<P: Port>(&self, host: &P, key: &str, mut stored: Stored<P::Log>) -> Result<Option<String>, P::Error> {
         let Record {
             locator,
             retrieval,
@@ -216,20 +164,17 @@ impl<H: Host> Project<'_, H> {
         let body = if let Some(reduced) = &stored.reduced {
             reduced.clone()
         } else {
-            let evidence = self.call("optimizer.diagnosticLines", json!(stored.text)).await?;
-            let lines = stored.text.split('\n').collect::<Vec<_>>();
-            let evidence = evidence
-                .as_array()
-                .into_iter()
-                .flatten()
+            let selected = host.lines(&stored.text).await?;
+            let lines: Vec<_> = stored.text.split('\n').collect();
+            let evidence = selected
+                .iter()
                 .filter_map(|line| {
-                    let line = usize::try_from(line.as_u64()?).ok()?;
+                    let line = usize::try_from(*line).ok()?;
                     Some(format!("{line}: {}", lines.get(line.checked_sub(1)?)?))
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
             let room = self
-                .request
                 .summary_bytes
                 .saturating_sub(text_size(&header).1 + text_size(&evidence).1 + 40);
             if room == 0 {
@@ -238,11 +183,16 @@ impl<H: Host> Project<'_, H> {
             let prefix = prefix(&stored.text, room);
             format!("{prefix}\n[Preview; omitted text is retrievable]\n{evidence}")
         };
-        let result = header + &body;
-        Ok((text_size(&result).1 < *bytes).then_some(result))
+        let text = header + &body;
+        if text_size(&text).1 >= *bytes {
+            return Ok(None);
+        }
+        stored.packed = Some(text.clone());
+        host.persist(key, &stored).await?;
+        host.metric(Metric::Packed).await?;
+        Ok(Some(text))
     }
 }
-
 fn prefix(text: &str, limit: usize) -> String {
     let units = units(text);
     let mut remaining = limit;

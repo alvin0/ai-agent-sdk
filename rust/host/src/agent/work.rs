@@ -13,6 +13,7 @@ use tokio::time::Instant;
 type Validator = Box<dyn Fn(&str) -> bool + Send + Sync>;
 #[derive(Default)]
 pub(super) struct Work {
+    pub(super) estimation: super::estimation::Estimation,
     pub(super) validator: Option<Validator>,
     pub(super) summary: Option<Box<super::compact::Summary>>,
     pub(super) selected: Option<std::sync::Arc<dyn crate::Model>>,
@@ -56,6 +57,9 @@ impl Work {
     }
 
     pub(super) async fn perform(&mut self, host: &Resources, signals: &Signals) -> Result<Receipts, Error> {
+        if self.estimation.active() {
+            return self.estimation.perform(host).await;
+        }
         loop {
             signals.check()?;
             if self.waiting.is_some() {
@@ -103,6 +107,7 @@ impl Work {
         }
         let model = if self.model.is_none() { self.timing.take() } else { None };
         Ok(Receipts {
+            estimate: None,
             replies: std::mem::take(&mut self.replies),
             model,
             at: host.clock.now(),
@@ -134,6 +139,7 @@ impl Work {
                 template.project(&mut request, self.selected.as_deref().unwrap_or(host.model.as_ref()))?;
                 self.timing = Some(host.timing(&mut request)?);
                 self.start_read(id, host)?;
+                self.estimation.capture(host, &request);
                 self.model = Some(self.selected.as_ref().unwrap_or(&host.model).stream(request));
             }
             effect @ Effect::SpillToolOutput { .. } => {

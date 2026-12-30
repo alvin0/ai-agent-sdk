@@ -1,0 +1,144 @@
+[
+  {
+    "finish": {
+      "kind": "completed"
+    },
+    "choices": [
+      null,
+      null,
+      null,
+      null
+    ],
+    "executed": 3
+  },
+  {
+    "finish": {
+      "kind": "budget-exhausted",
+      "budget": "tokens",
+      "forcedFinalAnswer": false,
+      "trigger": "report-reserve"
+    },
+    "choices": [
+      null,
+      "none",
+      "none"
+    ],
+    "executed": 1
+  },
+  {
+    "finish": {
+      "kind": "budget-exhausted",
+      "budget": "repeated-tool-call",
+      "forcedFinalAnswer": true
+    },
+    "choices": [
+      null,
+      null,
+      null,
+      "none"
+    ],
+    "executed": 1
+  },
+  {
+    "finish": "run exceeded 1 logical model calls",
+    "choices": [
+      null,
+      null
+    ],
+    "executed": 1
+  },
+  {
+    "finish": "run exceeded 1 tool calls",
+    "choices": [
+      null,
+      null
+    ],
+    "executed": 1
+  },
+  {
+    "finish": "run ledger exceeded 1 serialized bytes",
+    "choices": [],
+    "executed": 0
+  },
+  {
+    "finish": {
+      "kind": "budget-exhausted",
+      "budget": "steps",
+      "forcedFinalAnswer": false
+    },
+    "choices": [
+      null,
+      "none",
+      "none"
+    ],
+    "executed": 1
+  },
+  {
+    "finish": {
+      "kind": "budget-exhausted",
+      "budget": "tool-call-cycle",
+      "forcedFinalAnswer": true
+    },
+    "choices": [
+      null,
+      null,
+      null,
+      null,
+      "none",
+      "none"
+    ],
+    "executed": 3
+  },
+  {
+    "finish": {
+      "kind": "budget-exhausted",
+      "budget": "consecutive-tool-errors",
+      "forcedFinalAnswer": true
+    },
+    "choices": [
+      null,
+      null,
+      "none",
+      "none"
+    ],
+    "executed": 2
+  },
+  {
+    "finish": {
+      "kind": "budget-exhausted",
+      "budget": "tool-calls",
+      "forcedFinalAnswer": false
+    },
+    "choices": [
+      null,
+      null
+    ],
+    "executed": 1
+  },
+  {
+    "finish": {
+      "kind": "budget-exhausted",
+      "budget": "tool-calls",
+      "forcedFinalAnswer": true
+    },
+    "choices": [
+      null,
+      null,
+      "none",
+      "none"
+    ],
+    "executed": 1
+  },
+  {
+    "finish": {
+      "kind": "completed"
+    },
+    "choices": [
+      null,
+      null,
+      null,
+      null
+    ],
+    "executed": 3
+  }
+]
