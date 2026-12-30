@@ -11,7 +11,7 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) ->
                 serde_json::from_value(input.clone()).map_err(|_| Fault::new("TypeError", "invalid retry prefix"))?;
             Ok(json!(chunk.hold(held, cap)))
         }
-        "retryBuffer" if input == true => Ok(json!(4096)),
+        "retryBuffer" if input == true => Ok(json!(crate::retry_stream::DEFAULT_PREFIX)),
         "retryBuffer" if input.is_null() => Err(Fault::new(
             "RangeError",
             "bufferReasoningPrefix.maxChunks must be a positive safe integer",
@@ -21,7 +21,9 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) ->
         "retrySignal" => Ok(json!({
             "code":"INVALID_REQUEST", "message":"an always retry policy requires an AbortSignal or deadline"
         })),
-        "retryEmpty" => Ok(json!({"code":"UNKNOWN","message":"the adapter produced no chunks"})),
+        "retryEmpty" => {
+            Ok(json!({"code":crate::retry_stream::EMPTY_CODE,"message":crate::retry_stream::EMPTY_MESSAGE}))
+        }
         "retryBackoff" => backoff(read_number(input), host).map(number_fact),
         "retryRequestedDelay" => {
             let requested = read_number(input);

@@ -3,6 +3,10 @@ use serde_json::{Value, json};
 use crate::io::bridge::{PolicyEffect, PolicyResult, policy_fault};
 
 pub(crate) const DEFAULT_CODES: &[&str] = &["EMPTY_RESPONSE", "RATE_LIMIT", "SERVER", "TIMEOUT", "TRANSPORT"];
+pub(crate) const DEFAULT_RETRIES: u32 = 5;
+pub(crate) const INITIAL_MS: u32 = 500;
+pub(crate) const MAX_MS: u32 = 10_000;
+pub(crate) const JITTER: f64 = 0.1;
 const MAX_TIMER: f64 = 2_147_483_647.0;
 
 pub(super) fn retry(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
@@ -18,7 +22,7 @@ pub(super) fn retry(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult 
             _ => return Err(error(format!("{path}.mode must be \"normal\" or \"always\""))),
         }
     } else {
-        json!({"mode": "normal", "maxRetries": 5, "retryableCodes": DEFAULT_CODES})
+        json!({"mode": "normal", "maxRetries": DEFAULT_RETRIES, "retryableCodes": DEFAULT_CODES})
     };
     if let Some(policy) = policy.as_object_mut() {
         policy.extend(backoff(&format!("{path}.backoff"), present, host)?);
@@ -28,7 +32,7 @@ pub(super) fn retry(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult 
 
 fn normal(path: &str, host: &mut PolicyEffect<'_>) -> PolicyResult {
     keys(host, "keys", &["mode", "maxRetries", "retryableCodes", "backoff"], path)?;
-    let max = host("maxRetries", json!(5))?;
+    let max = host("maxRetries", json!(DEFAULT_RETRIES))?;
     let codes_present = host("captureCodes", Value::Null)? == Value::Bool(true);
     let valid_max = max
         .as_f64()
@@ -65,23 +69,17 @@ fn backoff(path: &str, present: bool, host: &mut PolicyEffect<'_>) -> Result<ser
             )?;
         }
         (
-            host("initialDelayMs", json!(500))?,
-            host("maxDelayMs", json!(10_000))?,
-            host("jitterRatio", json!(0.1))?,
+            host("initialDelayMs", json!(INITIAL_MS))?,
+            host("maxDelayMs", json!(MAX_MS))?,
+            host("jitterRatio", json!(JITTER))?,
         )
     } else {
-        (json!(500), json!(10_000), json!(0.1))
+        (json!(INITIAL_MS), json!(MAX_MS), json!(JITTER))
     };
     let initial = delay(initial, path, "initialDelayMs")?;
     let maximum = delay(maximum, path, "maxDelayMs")?;
-    if initial > maximum {
-        return Err(error(format!(
-            "{path}.initialDelayMs must be less than or equal to maxDelayMs"
-        )));
-    }
-    let Some(jitter) = jitter.as_f64().filter(|value| (0.0..=1.0).contains(value)) else {
-        return Err(error(format!("{path}.jitterRatio must be between 0 and 1")));
-    };
+    let jitter =
+        validate_backoff(initial, maximum, jitter.as_f64()).map_err(|message| error(format!("{path}.{message}")))?;
     Ok(serde_json::Map::from_iter([
         ("initialDelayMs".into(), json!(initial)),
         ("maxDelayMs".into(), json!(maximum)),
@@ -100,15 +98,28 @@ fn keys(host: &mut PolicyEffect<'_>, effect: &str, allowed: &[&str], path: &str)
     Ok(())
 }
 
+fn valid_delay(value: f64) -> bool {
+    value > 0.0 && value <= MAX_TIMER
+}
+
+pub(crate) fn validate_backoff(initial: f64, maximum: f64, jitter: Option<f64>) -> Result<f64, &'static str> {
+    if !valid_delay(initial) || !valid_delay(maximum) {
+        return Err("delay must be a positive finite number no greater than 2147483647");
+    }
+    if initial > maximum {
+        return Err("initialDelayMs must be less than or equal to maxDelayMs");
+    }
+    jitter
+        .filter(|value| (0.0..=1.0).contains(value))
+        .ok_or("jitterRatio must be between 0 and 1")
+}
+
 fn delay(value: Value, path: &str, key: &str) -> Result<f64, Value> {
-    value
-        .as_f64()
-        .filter(|value| *value > 0.0 && *value <= MAX_TIMER)
-        .ok_or_else(|| {
-            error(format!(
-                "{path}.{key} must be a positive finite number no greater than {MAX_TIMER}"
-            ))
-        })
+    value.as_f64().filter(|value| valid_delay(*value)).ok_or_else(|| {
+        error(format!(
+            "{path}.{key} must be a positive finite number no greater than {MAX_TIMER}"
+        ))
+    })
 }
 
 fn error(message: impl Into<String>) -> Value {

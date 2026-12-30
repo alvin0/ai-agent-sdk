@@ -1,7 +1,8 @@
 use crate::{
-    execution::retry::{ProviderRetryDelay, RetryAdmission, RetryBackoff, RetryFacts, provider_retry_delay},
+    composition::retry::Schedule,
+    execution::retry::{ProviderRetryDelay, RetryAdmission, RetryBackoff},
     io::{AbortSignal, Host, Value, bridge::callback_error},
-    retry_stream::{Fact, ReasoningPrefix},
+    retry_stream::{PrefixFacts, ReasoningPrefix},
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -61,16 +62,6 @@ enum Read {
     Chunk { id: u32, prefix: Option<PrefixFacts> },
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PrefixFacts {
-    delta: bool,
-    start: bool,
-    end: bool,
-    ends_reasoning: bool,
-    block: u32,
-}
-
 enum Attempt {
     Forward(Vec<u32>),
     Failed(Failure),
@@ -104,9 +95,9 @@ pub async fn run_stream(
             }
             effects
                 .retry(
-                    RetryConfig {
+                    cap,
+                    Schedule {
                         always,
-                        cap,
                         max_retries,
                         retryable_codes,
                         backoff: RetryBackoff {
@@ -172,10 +163,8 @@ impl<H: Host> Effects<'_, H> {
                     .read_failed(json!({ "message": "missing reasoning prefix facts" }))
                     .await;
             };
-            match hold(&mut prefix, &facts) {
-                Ok(true) => {}
-                Ok(false) => return Ok(Attempt::Forward(held)),
-                Err(error) => return self.read_failed(error).await,
+            if !prefix.hold_facts(facts) {
+                return Ok(Attempt::Forward(held));
             }
         }
     }
@@ -220,14 +209,19 @@ impl<H: Host> Effects<'_, H> {
         emit(terminal("error", failures.first())).await
     }
 
-    async fn retry(&self, config: RetryConfig, emit: &impl AsyncFn(Value) -> Result<(), Value>) -> Result<(), Value> {
+    async fn retry(
+        &self,
+        cap: f64,
+        config: Schedule,
+        emit: &impl AsyncFn(Value) -> Result<(), Value>,
+    ) -> Result<(), Value> {
         let mut retries = 0.0;
         loop {
-            let failure = match self.attempt(None, config.cap, emit).await? {
+            let failure = match self.attempt(None, cap, emit).await? {
                 Attempt::Forward(ids) => return emit(json!({ "kind": "forward", "ids": ids })).await,
                 Attempt::Failed(failure) => failure,
             };
-            match config.admission(&failure, retries) {
+            match config.admission(&failure.code, failure.aborted, retries) {
                 RetryAdmission::Aborted => return emit(terminal("aborted", Some(failure.id))).await,
                 RetryAdmission::GiveUp => return emit(terminal("error", Some(failure.id))).await,
                 RetryAdmission::Retry => {}
@@ -252,12 +246,8 @@ impl<H: Host> Effects<'_, H> {
         }
     }
 
-    async fn retry_delay(&self, config: &RetryConfig, failure: &Failure, retry: f64) -> Result<Option<f64>, Value> {
-        match provider_retry_delay(
-            config.always,
-            failure.provider_retry_after_ms.unwrap_or(0.0),
-            config.backoff.max_delay,
-        ) {
+    async fn retry_delay(&self, config: &Schedule, failure: &Failure, retry: f64) -> Result<Option<f64>, Value> {
+        match config.delay(failure.provider_retry_after_ms.unwrap_or(0.0)) {
             ProviderRetryDelay::GiveUp => Ok(None),
             ProviderRetryDelay::Requested(delay) => Ok(Some(delay)),
             ProviderRetryDelay::Local => {
@@ -269,39 +259,6 @@ impl<H: Host> Effects<'_, H> {
                     .map_err(|error| json!({ "message": error.to_string() }))
             }
         }
-    }
-}
-
-fn hold(prefix: &mut ReasoningPrefix, facts: &PrefixFacts) -> Result<bool, Value> {
-    prefix.hold(|fact| {
-        Ok(match fact {
-            Fact::ReasoningDelta => u32::from(facts.delta),
-            Fact::ReasoningStart => u32::from(facts.start),
-            Fact::BlockEnd => u32::from(facts.end),
-            Fact::EndsReasoning => u32::from(facts.ends_reasoning),
-            Fact::BlockId => facts.block,
-        })
-    })
-}
-
-struct RetryConfig {
-    always: bool,
-    cap: f64,
-    max_retries: f64,
-    retryable_codes: Vec<String>,
-    backoff: RetryBackoff,
-}
-
-impl RetryConfig {
-    fn admission(&self, failure: &Failure, retries: f64) -> RetryAdmission {
-        RetryFacts {
-            aborted: failure.aborted || failure.code == "ABORTED",
-            always: self.always,
-            allowed_code: self.retryable_codes.contains(&failure.code),
-            retries,
-            max_retries: self.max_retries,
-        }
-        .admission()
     }
 }
 

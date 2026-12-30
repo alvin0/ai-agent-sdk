@@ -1,0 +1,391 @@
+[
+  {
+    "mode": "limit",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      "random",
+      {
+        "attempt": 1,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "SERVER",
+        "delayMs": 3
+      },
+      {
+        "sent": 2,
+        "provider": "pool"
+      },
+      "random",
+      {
+        "attempt": 2,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "SERVER",
+        "delayMs": 6
+      },
+      {
+        "sent": 3,
+        "provider": "pool"
+      },
+      {
+        "error": "SERVER"
+      }
+    ]
+  },
+  {
+    "mode": "progress",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      "usage-progress",
+      "random",
+      {
+        "attempt": 1,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "SERVER",
+        "delayMs": 3
+      },
+      {
+        "sent": 2,
+        "provider": "pool"
+      },
+      "usage-progress",
+      "random",
+      {
+        "attempt": 2,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "SERVER",
+        "delayMs": 6
+      },
+      {
+        "sent": 3,
+        "provider": "pool"
+      },
+      "finish"
+    ]
+  },
+  {
+    "mode": "visible",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      "block-start",
+      {
+        "error": "SERVER"
+      }
+    ]
+  },
+  {
+    "mode": "requested",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      {
+        "attempt": 1,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "RATE_LIMIT",
+        "delayMs": 2
+      },
+      {
+        "sent": 2,
+        "provider": "pool"
+      },
+      {
+        "attempt": 2,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "RATE_LIMIT",
+        "delayMs": 2
+      },
+      {
+        "sent": 3,
+        "provider": "pool"
+      },
+      "finish"
+    ]
+  },
+  {
+    "mode": "excess",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      {
+        "error": "RATE_LIMIT"
+      }
+    ]
+  },
+  {
+    "mode": "always",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      "random",
+      {
+        "attempt": 1,
+        "provider": "pool",
+        "maxRetries": null,
+        "code": "AUTH",
+        "delayMs": 3
+      },
+      {
+        "sent": 2,
+        "provider": "pool"
+      },
+      "random",
+      {
+        "attempt": 2,
+        "provider": "pool",
+        "maxRetries": null,
+        "code": "AUTH",
+        "delayMs": 6
+      },
+      {
+        "sent": 3,
+        "provider": "pool"
+      },
+      "finish"
+    ]
+  },
+  {
+    "mode": "deny",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      {
+        "error": "AUTH"
+      }
+    ]
+  },
+  {
+    "mode": "allow",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      "random",
+      {
+        "attempt": 1,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "AUTH",
+        "delayMs": 3
+      },
+      {
+        "sent": 2,
+        "provider": "pool"
+      },
+      "random",
+      {
+        "attempt": 2,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "AUTH",
+        "delayMs": 6
+      },
+      {
+        "sent": 3,
+        "provider": "pool"
+      },
+      "finish"
+    ]
+  },
+  {
+    "mode": "observer",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      "random",
+      {
+        "attempt": 1,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "SERVER",
+        "delayMs": 3
+      },
+      {
+        "sent": 2,
+        "provider": "pool"
+      },
+      "random",
+      {
+        "attempt": 2,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "SERVER",
+        "delayMs": 6
+      },
+      {
+        "sent": 3,
+        "provider": "pool"
+      },
+      "finish"
+    ]
+  },
+  {
+    "mode": "empty",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      {
+        "error": "UNKNOWN"
+      }
+    ]
+  },
+  {
+    "mode": "thought-live",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      "block-start",
+      [
+        "reasoning-delta",
+        "step 1"
+      ],
+      "block-end",
+      {
+        "error": "SERVER"
+      }
+    ]
+  },
+  {
+    "mode": "thought-cap",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      "block-start",
+      [
+        "reasoning-delta",
+        "step 1"
+      ],
+      "block-end",
+      {
+        "error": "SERVER"
+      }
+    ]
+  },
+  {
+    "mode": "thought-exact",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      "random",
+      {
+        "attempt": 1,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "SERVER",
+        "delayMs": 3
+      },
+      {
+        "sent": 2,
+        "provider": "pool"
+      },
+      "random",
+      {
+        "attempt": 2,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "SERVER",
+        "delayMs": 6
+      },
+      {
+        "sent": 3,
+        "provider": "pool"
+      },
+      "block-start",
+      [
+        "reasoning-delta",
+        "step 3"
+      ],
+      "block-end",
+      "finish"
+    ]
+  },
+  {
+    "mode": "thought-usage",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      "usage-progress",
+      "random",
+      {
+        "attempt": 1,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "SERVER",
+        "delayMs": 3
+      },
+      {
+        "sent": 2,
+        "provider": "pool"
+      },
+      "usage-progress",
+      "random",
+      {
+        "attempt": 2,
+        "provider": "pool",
+        "maxRetries": 2,
+        "code": "SERVER",
+        "delayMs": 6
+      },
+      {
+        "sent": 3,
+        "provider": "pool"
+      },
+      "usage-progress",
+      "block-start",
+      [
+        "reasoning-delta",
+        "step 3"
+      ],
+      "block-end",
+      "finish"
+    ]
+  },
+  {
+    "mode": "thought-end",
+    "trace": [
+      {
+        "sent": 1,
+        "provider": "pool"
+      },
+      "block-start",
+      [
+        "reasoning-delta",
+        "step 1"
+      ],
+      "block-end"
+    ]
+  }
+]

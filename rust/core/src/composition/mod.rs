@@ -37,6 +37,7 @@ mod options;
 mod provider;
 mod queue;
 mod resource;
+pub mod retry;
 mod runtime;
 mod session;
 mod session_events;

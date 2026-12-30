@@ -1,5 +1,9 @@
 use std::{collections::HashSet, fmt};
 
+pub(crate) const DEFAULT_PREFIX: u32 = 4096;
+pub(crate) const EMPTY_CODE: &str = "UNKNOWN";
+pub(crate) const EMPTY_MESSAGE: &str = "the adapter produced no chunks";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidRetryInput;
 
@@ -71,6 +75,16 @@ impl PrefixChunk {
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PrefixFacts {
+    pub(crate) delta: bool,
+    pub(crate) start: bool,
+    pub(crate) end: bool,
+    pub(crate) ends_reasoning: bool,
+    pub(crate) block: u32,
+}
+
 /// Classify and account for an opt-in reasoning-only prefix. The host owns all
 /// chunk objects and interns its block identifiers into comparable IDs.
 pub struct ReasoningPrefix {
@@ -92,6 +106,20 @@ impl ReasoningPrefix {
         // Classification happens even at the cap, before committing the prefix.
         let chunk = self.reasoning(&mut read)?;
         Ok(self.push(chunk))
+    }
+
+    pub(crate) fn hold_facts(&mut self, facts: PrefixFacts) -> bool {
+        let result: Result<_, std::convert::Infallible> = self.hold(|fact| {
+            Ok(match fact {
+                Fact::ReasoningDelta => u32::from(facts.delta),
+                Fact::ReasoningStart => u32::from(facts.start),
+                Fact::BlockEnd => u32::from(facts.end),
+                Fact::EndsReasoning => u32::from(facts.ends_reasoning),
+                Fact::BlockId => facts.block,
+            })
+        });
+        let Ok(held) = result;
+        held
     }
 
     pub fn hold_reasoning(&mut self) -> bool {

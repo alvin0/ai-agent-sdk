@@ -10,6 +10,8 @@ mod gate;
 pub mod http;
 mod observer;
 mod provider;
+mod retry;
+pub use retry::{RetryAttempt, RetryModel, RetryPolicy};
 pub(crate) mod slot;
 /// OpenAI Responses model and its transport settings.
 #[cfg(feature = "wire-responses")]
