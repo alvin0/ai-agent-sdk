@@ -28,6 +28,13 @@ pub(crate) fn option_fields(operation: &str) -> Option<Vec<(&'static str, &'stat
     }
 }
 
+pub(super) fn malformed_origin(name: &str) -> Fault {
+    sdk(
+        "COPILOT_ENDPOINT_ORIGIN_INVALID",
+        format!("Copilot {name} is not an absolute URL"),
+    )
+}
+
 pub(super) fn origin(operation: &str, input: &Value) -> Result<Value, Fault> {
     let field = text(input.get("field"));
     let endpoint = text(input.get("operation"));
@@ -42,7 +49,7 @@ pub(super) fn origin(operation: &str, input: &Value) -> Result<Value, Fault> {
     }
     let Some(url) = url.filter(|url| !url.is_null()) else {
         let name = if operation == "copilot:issuer" { field } else { endpoint };
-        return Err(invalid(format!("Copilot {name} is not an absolute URL")));
+        return Err(malformed_origin(name));
     };
     let origin = text(url.get("origin"));
     let href = text(url.get("href"));

@@ -53,6 +53,19 @@ pub struct CopilotTokens {
 }
 
 impl CopilotTokens {
+    #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+    pub(crate) fn generation_headers(&self, api: &CopilotToken, id: String) -> Vec<(String, String)> {
+        crate::core::provider_copilot::selection::generation_headers(
+            format!("Bearer {}", api.token),
+            self.exchange.editor_version.clone(),
+            self.exchange.plugin_version.clone(),
+            id,
+        )
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect()
+    }
+
     /// Exchange at api.github.com with a five minute early refresh margin.
     pub fn new(file: LoginFile<CopilotFile>) -> Self {
         Self {
@@ -65,7 +78,7 @@ impl CopilotTokens {
 
     /// Override the GitHub API root. Only loopback may use HTTP.
     pub fn api_root(mut self, base: &str) -> Result<Self, LoginError> {
-        let url = Url::parse(base).map_err(|_| LoginError::host("Invalid GitHub API root"))?;
+        let url = Url::parse(base).map_err(|_| Exchange::invalid_url())?;
         let name = url.host_str().unwrap_or_default();
         let local = name == "localhost"
             || name

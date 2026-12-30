@@ -37,7 +37,7 @@ impl CopilotLogin {
 
     /// Override the GitHub issuer. Only loopback may use cleartext HTTP.
     pub fn issuer(mut self, issuer: &str) -> Result<Self, LoginError> {
-        let url = Url::parse(issuer).map_err(|_| LoginError::host("Invalid OAuth URL"))?;
+        let url = Url::parse(issuer).map_err(|_| Device::invalid_url())?;
         let local = url.host_str().is_some_and(|name| {
             name == "localhost"
                 || name

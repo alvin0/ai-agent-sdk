@@ -133,24 +133,24 @@ pub(super) fn exchange_headers<J: Js>(js: J, github: &J::Value, overrides: J::Va
 /// A first decision made before discovery must win over subsequent learns.
 pub(super) fn private<J: Js>(js: J) -> JsResult<J> {
     use crate::provider_copilot::routing;
-    use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+    use std::{cell::RefCell, rc::Rc};
     let settings = routing::router(&serde_json::Value::Null)
         .map_err(|_| js.error("Error", "Invalid built-in Copilot routing defaults"))?;
-    let catalog = Rc::new(RefCell::new(BTreeMap::<String, Option<String>>::new()));
+    let catalog = Rc::new(RefCell::new(crate::provider_copilot::selection::Declarations::default()));
     let learned = Rc::clone(&catalog);
     let learn = js.function(move |[models, _, _]| {
         for entry in js.elements(&models)? {
             let id = js.get_static(&js.get_static(&entry, "model")?, "id")?;
             let endpoint = js.text(&js.get_static(&entry, "declaredEndpoint")?);
             if let Some(key) = js.text(&id) {
-                learned.borrow_mut().entry(key).or_insert(endpoint);
+                learned.borrow_mut().learn(key, endpoint);
             }
         }
         Ok(js.undefined())
     })?;
     let decide = js.function(move |[model, _, _]| {
         let key = js.text(&model).unwrap_or_default();
-        let declared = catalog.borrow_mut().entry(key.clone()).or_default().clone();
+        let declared = catalog.borrow_mut().lookup(&key);
         let decision = routing::route(&serde_json::json!({"model":key,"settings":settings,"declared":declared}));
         super::values::js_value(js, &decision)
     })?;

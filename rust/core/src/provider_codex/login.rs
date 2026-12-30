@@ -170,8 +170,10 @@ impl Login {
 
     /// Validate the host's parsed URL facts before disclosing login data.
     pub fn issuer(&mut self, raw: &str, (scheme, credentials, loopback): (&str, bool, bool)) -> Result<(), LoginError> {
-        self.issuer =
-            decode(super::oauth_issuer(&json!([credentials, format!("{scheme}:"), loopback, raw])).map_err(fault)?)?;
+        self.issuer = decode(
+            super::oauth_issuer(&json!([credentials, format!("{scheme}:"), loopback, raw]))
+                .map_err(|error| LoginError::setting(error.task_value()))?,
+        )?;
         Ok(())
     }
 

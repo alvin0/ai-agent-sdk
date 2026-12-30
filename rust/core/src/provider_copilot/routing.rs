@@ -15,15 +15,11 @@ pub(crate) fn router(input: &Value) -> Result<Value, Fault> {
             }
         }
     }
-    let prefixes = input.get("prefixes").and_then(Value::as_array).map_or_else(
-        || vec!["codex-".to_owned(), "gpt-5".to_owned()],
-        |list| {
-            list.iter()
-                .filter_map(Value::as_str)
-                .filter(|prefix| !prefix.is_empty())
-                .map(str::to_lowercase)
-                .collect()
-        },
+    let prefixes = super::selection::prefixes(
+        input
+            .get("prefixes")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect()),
     );
     Ok(json!({ "prefixes": prefixes, "overrides": input.get("overrides") }))
 }
@@ -34,27 +30,25 @@ pub(crate) fn route(input: &Value) -> Value {
     let override_value = settings
         .and_then(|value| value.get("overrides"))
         .and_then(|value| value.get(model));
-    let (endpoint, source) = if let Some(endpoint) = override_value.and_then(Value::as_str) {
-        (endpoint, "override")
-    } else if let Some(endpoint) = input.get("declared").and_then(Value::as_str) {
-        (endpoint, "catalog")
-    } else if settings
-        .and_then(|value| value.get("prefixes"))
-        .and_then(Value::as_array)
-        .is_some_and(|list| {
-            let lower = model.to_lowercase();
-            list.iter()
-                .filter_map(Value::as_str)
-                .any(|prefix| lower.starts_with(prefix))
-        })
-    {
-        ("responses", "allowlist")
-    } else {
-        ("chat-completions", "default")
-    };
+    let (endpoint, source) = super::selection::choose(
+        override_value.and_then(Value::as_str),
+        input.get("declared").and_then(Value::as_str),
+        || {
+            super::selection::allowed(
+                model,
+                settings
+                    .and_then(|s| s.get("prefixes"))
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str),
+            )
+        },
+        ("responses", "chat-completions"),
+    );
     let protocol = match endpoint {
-        "responses" => Some("openai-responses"),
-        "chat-completions" => Some("openai-chat-completions"),
+        "responses" => Some(crate::protocol_ids::OPENAI_RESPONSES),
+        "chat-completions" => Some(crate::protocol_ids::OPENAI_CHAT_COMPLETIONS),
         _ => None,
     };
     json!({ "model": model, "endpoint": endpoint, "source": source, "protocolId": protocol })

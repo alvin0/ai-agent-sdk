@@ -364,10 +364,11 @@ fn direct_signal<J: Js>(js: J, input: J::Value) -> JsResult<J> {
 fn headers<J: Js>(js: J, state: J::Value, api: J::Value) -> JsResult<J> {
     let editor = js.get_static(&state, "editor")?;
     let auth = js.call_static(&js.string("Bearer "), "concat", &[js.get_static(&api, "token")?])?;
-    js.record_static(&[
-        ("authorization", auth),
-        ("editor-version", js.get_static(&editor, "editorVersion")?),
-        ("editor-plugin-version", js.get_static(&editor, "editorPluginVersion")?),
-        ("x-request-id", super::copilot_support::random_id(js)?),
-    ])
+    let fields = crate::provider_copilot::selection::generation_headers(
+        auth,
+        js.get_static(&editor, "editorVersion")?,
+        js.get_static(&editor, "editorPluginVersion")?,
+        super::copilot_support::random_id(js)?,
+    );
+    js.record_static(&fields)
 }

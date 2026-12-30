@@ -40,6 +40,25 @@ impl LoginError {
         }
     }
 
+    /// An invalid absolute URL, matching the URL constructor used by the Codex binding.
+    pub fn invalid_url() -> Self {
+        Self {
+            code: "ERR_INVALID_URL".into(),
+            message: "Invalid URL".into(),
+            reason: None,
+            kind: None,
+        }
+    }
+
+    pub(crate) fn setting(error: Value) -> Self {
+        let uncoded = error.get("code").is_none();
+        let mut result = Self::from_fault(error);
+        if uncoded {
+            result.code = "INVALID_REQUEST".into();
+        }
+        result
+    }
+
     fn invalid() -> Self {
         Self {
             reason: None,

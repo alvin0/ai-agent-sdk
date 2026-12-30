@@ -1,0 +1,47 @@
+[
+  {
+    "url": "://bad url",
+    "codex": {
+      "code": "ERR_INVALID_URL",
+      "message": "Invalid URL"
+    },
+    "device": {
+      "code": "COPILOT_ENDPOINT_ORIGIN_INVALID",
+      "message": "Copilot oauthIssuer is not an absolute URL"
+    },
+    "api": {
+      "code": "COPILOT_ENDPOINT_ORIGIN_INVALID",
+      "message": "Copilot githubApiBaseUrl is not an absolute URL"
+    }
+  },
+  {
+    "url": "https://sample:secret@offline.invalid",
+    "codex": {
+      "code": null,
+      "message": "Codex OAuth issuer must not contain credentials"
+    },
+    "device": {
+      "code": "COPILOT_ENDPOINT_ORIGIN_INVALID",
+      "message": "Copilot oauthIssuer must not contain credentials"
+    },
+    "api": {
+      "code": "COPILOT_ENDPOINT_ORIGIN_INVALID",
+      "message": "Copilot githubApiBaseUrl must not contain credentials"
+    }
+  },
+  {
+    "url": "http://insecure.invalid",
+    "codex": {
+      "code": null,
+      "message": "Codex OAuth issuer must use https"
+    },
+    "device": {
+      "code": "COPILOT_ENDPOINT_ORIGIN_INVALID",
+      "message": "Copilot oauthIssuer must use https unless allowInsecureIssuer is enabled"
+    },
+    "api": {
+      "code": "COPILOT_ENDPOINT_ORIGIN_INVALID",
+      "message": "Copilot githubApiBaseUrl must use https unless allowInsecureIssuer is enabled"
+    }
+  }
+]

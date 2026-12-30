@@ -10,6 +10,7 @@ pub(crate) use exchange::{editor_complaint, editor_diagnostic};
 mod http;
 mod oauth;
 pub(crate) mod routing;
+pub mod selection;
 pub mod tokens;
 
 #[cfg(feature = "js-glue")]

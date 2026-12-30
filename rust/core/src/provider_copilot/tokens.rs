@@ -89,6 +89,11 @@ impl Default for Exchange {
 }
 
 impl Exchange {
+    /// Report a malformed issuer before credentials are resolved.
+    pub fn invalid_url() -> LoginError {
+        LoginError::setting(config::malformed_origin("githubApiBaseUrl").task_value())
+    }
+
     /// Apply the same tenant refusal and URL admission as the token exchange binding.
     pub fn root(
         &mut self,

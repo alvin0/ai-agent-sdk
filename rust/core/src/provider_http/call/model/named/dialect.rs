@@ -93,6 +93,9 @@ impl From<Codex> for Dialect {
 #[derive(Clone)]
 #[non_exhaustive]
 pub enum Dialect {
+    /// Copilot wire endpoint and session cache key.
+    #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+    Copilot(super::CopilotEndpoint, String),
     /// OpenAI Responses.
     #[cfg(feature = "wire-responses")]
     OpenAi(OpenAi),
@@ -149,6 +152,8 @@ impl Dialect {
 
     pub(super) fn protocol(&self) -> ModelProtocol {
         match self {
+            #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+            Self::Copilot(endpoint, _) => endpoint.protocol(),
             #[cfg(feature = "wire-responses")]
             Self::OpenAi(_) | Self::Codex(_) => ModelProtocol::Responses,
             #[cfg(feature = "wire-openai-chat-completions")]
@@ -164,6 +169,8 @@ impl Dialect {
         #[cfg(any(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
         use crate::provider_openai::constants::OPENAI_BASE_URL;
         match self {
+            #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+            Self::Copilot(endpoint, _) => ("copilot", crate::provider_copilot::selection::BASE_URL, endpoint.path()),
             #[cfg(feature = "wire-responses")]
             Self::Codex(_) => ("codex", crate::provider_codex::BASE_URL, wire::responses::ENDPOINT_PATH),
             #[cfg(feature = "wire-responses")]
@@ -187,6 +194,8 @@ impl Dialect {
 
     pub(super) fn configure(&self, options: &mut Value) {
         match self {
+            #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+            Self::Copilot(_, key) => put(options, "promptCacheKey", json!(key)),
             #[cfg(feature = "wire-responses")]
             Self::Codex(config) => {
                 let overrides = crate::provider_codex::dialect(json!(config.prompt_cache_key));
@@ -231,6 +240,8 @@ impl Dialect {
 
     pub(super) fn bearer(&self) -> bool {
         match self {
+            #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+            Self::Copilot(..) => true,
             #[cfg(feature = "wire-responses")]
             Self::OpenAi(_) | Self::Codex(_) => true,
             #[cfg(feature = "wire-openai-chat-completions")]
@@ -244,6 +255,8 @@ impl Dialect {
 
     pub(super) fn account(&self) -> (Option<&str>, Option<&str>) {
         match self {
+            #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+            Self::Copilot(..) => (None, None),
             #[cfg(feature = "wire-responses")]
             Self::Codex(_) => (None, None),
             #[cfg(feature = "wire-responses")]

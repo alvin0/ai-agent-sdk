@@ -134,7 +134,7 @@ fn host() -> Result<TokioHost, LoginError> {
 }
 
 fn parse(url: &str) -> Result<Url, LoginError> {
-    Url::parse(url).map_err(|_| LoginError::host("Invalid OAuth URL"))
+    Url::parse(url).map_err(|_| LoginError::invalid_url())
 }
 
 fn now() -> Result<String, LoginError> {

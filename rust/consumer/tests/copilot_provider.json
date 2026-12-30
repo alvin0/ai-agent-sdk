@@ -1,0 +1,611 @@
+{
+  "login": {
+    "version": 1,
+    "github": {
+      "token": "offline",
+      "scope": "read:user"
+    },
+    "clientId": "offline"
+  },
+  "token": {
+    "token": "offline-api",
+    "expires_at": 2200000000
+  },
+  "data": {
+    "responses": "event: response.output_item.added\r\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\"}}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"A\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"é\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"🦋\"}\r\n\r\nevent: response.output_item.done\r\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}}\r\n\r\nevent: response.completed\r\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":2,\"total_tokens\":5}}}\r\n\r\n",
+    "chat": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"A\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"é\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"🦋\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\r\n\r\ndata: [DONE]\r\n\r\n"
+  },
+  "calls": [
+    {
+      "id": "gpt-6-luna",
+      "override": false,
+      "catalog": [
+        {
+          "provider": "copilot",
+          "id": "gpt-6-luna",
+          "name": "Example"
+        }
+      ],
+      "resolved": {
+        "provider": "copilot",
+        "id": "gpt-6-luna",
+        "name": "Example"
+      },
+      "decisions": [
+        {
+          "model": "gpt-6-luna",
+          "endpoint": "chat-completions",
+          "protocolId": "openai-chat-completions",
+          "source": "default"
+        },
+        {
+          "model": "gpt-6-luna",
+          "endpoint": "chat-completions",
+          "protocolId": "openai-chat-completions",
+          "source": "default"
+        },
+        {
+          "model": "gpt-6-luna",
+          "endpoint": "chat-completions",
+          "protocolId": "openai-chat-completions",
+          "source": "default"
+        }
+      ],
+      "sends": [
+        {
+          "url": "https://api.githubcopilot.com/chat/completions",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer offline-api",
+            "content-type": "application/json",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-request-id": "uuid-0"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Test"
+              },
+              {
+                "role": "user",
+                "content": "hello"
+              }
+            ],
+            "stream": true,
+            "stream_options": {
+              "include_usage": true
+            },
+            "prompt_cache_key": "uuid-1"
+          }
+        },
+        {
+          "url": "https://api.githubcopilot.com/chat/completions",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer offline-api",
+            "content-type": "application/json",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-request-id": "uuid-2"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Test"
+              },
+              {
+                "role": "user",
+                "content": "hello"
+              }
+            ],
+            "stream": true,
+            "stream_options": {
+              "include_usage": true
+            },
+            "prompt_cache_key": "uuid-1"
+          }
+        },
+        {
+          "url": "https://api.githubcopilot.com/chat/completions",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer offline-api",
+            "content-type": "application/json",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-request-id": "uuid-3"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Test"
+              },
+              {
+                "role": "user",
+                "content": "hello"
+              }
+            ],
+            "stream": true,
+            "stream_options": {
+              "include_usage": true
+            },
+            "prompt_cache_key": "uuid-1"
+          }
+        }
+      ],
+      "failures": [
+        {
+          "code": "AUTH",
+          "status": 401
+        },
+        {
+          "code": "AUTH",
+          "status": 401
+        }
+      ],
+      "success": [
+        {
+          "type": "block-start",
+          "index": 0,
+          "blockType": "text"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "A"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "é"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "🦋"
+        },
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "text",
+            "text": "Aé🦋"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 2,
+            "totalTokens": 5
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "stop"
+          }
+        }
+      ],
+      "exchanges": 1
+    },
+    {
+      "id": "codex-offline",
+      "override": false,
+      "catalog": [
+        {
+          "provider": "copilot",
+          "id": "codex-offline",
+          "name": "Example"
+        }
+      ],
+      "resolved": {
+        "provider": "copilot",
+        "id": "codex-offline",
+        "name": "Example"
+      },
+      "decisions": [
+        {
+          "model": "codex-offline",
+          "endpoint": "responses",
+          "protocolId": "openai-responses",
+          "source": "allowlist"
+        },
+        {
+          "model": "codex-offline",
+          "endpoint": "responses",
+          "protocolId": "openai-responses",
+          "source": "allowlist"
+        },
+        {
+          "model": "codex-offline",
+          "endpoint": "responses",
+          "protocolId": "openai-responses",
+          "source": "allowlist"
+        }
+      ],
+      "sends": [
+        {
+          "url": "https://api.githubcopilot.com/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer offline-api",
+            "content-type": "application/json",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-request-id": "uuid-0"
+          },
+          "body": {
+            "model": "codex-offline",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "uuid-1",
+            "stream": true
+          }
+        },
+        {
+          "url": "https://api.githubcopilot.com/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer offline-api",
+            "content-type": "application/json",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-request-id": "uuid-2"
+          },
+          "body": {
+            "model": "codex-offline",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "uuid-1",
+            "stream": true
+          }
+        },
+        {
+          "url": "https://api.githubcopilot.com/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer offline-api",
+            "content-type": "application/json",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-request-id": "uuid-3"
+          },
+          "body": {
+            "model": "codex-offline",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "uuid-1",
+            "stream": true
+          }
+        }
+      ],
+      "failures": [
+        {
+          "code": "AUTH",
+          "status": 401
+        },
+        {
+          "code": "AUTH",
+          "status": 401
+        }
+      ],
+      "success": [
+        {
+          "type": "block-start",
+          "index": 0,
+          "blockType": "text"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "A"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "é"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "🦋"
+        },
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "text",
+            "text": "Aé🦋"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 2,
+            "totalTokens": 5
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "stop"
+          }
+        }
+      ],
+      "exchanges": 1
+    },
+    {
+      "id": "gpt-6-luna",
+      "override": true,
+      "catalog": [
+        {
+          "provider": "copilot",
+          "id": "gpt-6-luna",
+          "name": "Example"
+        }
+      ],
+      "resolved": {
+        "provider": "copilot",
+        "id": "gpt-6-luna",
+        "name": "Example"
+      },
+      "decisions": [
+        {
+          "model": "gpt-6-luna",
+          "endpoint": "responses",
+          "protocolId": "openai-responses",
+          "source": "override"
+        },
+        {
+          "model": "gpt-6-luna",
+          "endpoint": "responses",
+          "protocolId": "openai-responses",
+          "source": "override"
+        },
+        {
+          "model": "gpt-6-luna",
+          "endpoint": "responses",
+          "protocolId": "openai-responses",
+          "source": "override"
+        }
+      ],
+      "sends": [
+        {
+          "url": "https://api.githubcopilot.com/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer offline-api",
+            "content-type": "application/json",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-request-id": "uuid-0"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "uuid-1",
+            "stream": true
+          }
+        },
+        {
+          "url": "https://api.githubcopilot.com/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer offline-api",
+            "content-type": "application/json",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-request-id": "uuid-2"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "uuid-1",
+            "stream": true
+          }
+        },
+        {
+          "url": "https://api.githubcopilot.com/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer offline-api",
+            "content-type": "application/json",
+            "editor-plugin-version": "copilot-chat/0.26.0",
+            "editor-version": "vscode/1.99.0",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-request-id": "uuid-3"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "uuid-1",
+            "stream": true
+          }
+        }
+      ],
+      "failures": [
+        {
+          "code": "AUTH",
+          "status": 401
+        },
+        {
+          "code": "AUTH",
+          "status": 401
+        }
+      ],
+      "success": [
+        {
+          "type": "block-start",
+          "index": 0,
+          "blockType": "text"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "A"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "é"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "🦋"
+        },
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "text",
+            "text": "Aé🦋"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 2,
+            "totalTokens": 5
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "stop"
+          }
+        }
+      ],
+      "exchanges": 1
+    }
+  ]
+}

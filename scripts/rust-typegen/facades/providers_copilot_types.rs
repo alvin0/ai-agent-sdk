@@ -1,5 +1,7 @@
 //! Copilot constant and type modules: identity, error codes and the four `*-types` leaves.
 
+#[path = "../../../rust/core/src/provider_copilot/selection/defaults.rs"]
+mod base;
 #[path = "../../../rust/core/src/provider_copilot/device/constants.rs"]
 mod defaults;
 use super::super::{Docs, Module, export_frozen_strings, field, named, quote};
@@ -263,7 +265,7 @@ pub(super) fn identity(module: &mut Module) {
         module,
         &["The Copilot API base. Documented on the re-export in `../adapter.ts`."],
         "COPILOT_BASE_URL",
-        Constant::Text("https://api.githubcopilot.com"),
+        Constant::Text(base::BASE_URL),
     );
     constant(
         module,

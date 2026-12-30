@@ -1,5 +1,9 @@
 //! Named HTTP providers. Configure once and reuse the same admitted settings on each request.
 mod catalog;
+#[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+mod copilot;
+#[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+pub use copilot::*;
 mod dialect;
 use super::ModelProtocol;
 use crate::{provider_http::policy, run_engine::agent::Error};

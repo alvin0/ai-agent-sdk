@@ -3,6 +3,10 @@
 //! carries typed output to sessions on any executor.
 #[cfg(feature = "wire-responses")]
 mod codex;
+#[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+mod copilot;
+#[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+pub use copilot::CopilotModel;
 mod effects;
 
 enum Material {

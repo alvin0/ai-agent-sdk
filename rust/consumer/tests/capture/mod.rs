@@ -1,5 +1,5 @@
 //! Capture events at the same level as a TypeScript prepared call.
-use ai_agent_sdk::{Chunk, Model, ModelRequest, ModelStream, runtime::http::HttpModel};
+use ai_agent_sdk::{Chunk, Model, ModelRequest, ModelStream};
 use futures_util::stream::unfold;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -15,9 +15,9 @@ fn event(chunk: &Chunk) -> Value {
     }
 }
 
-pub struct Capture(pub HttpModel, pub Arc<Mutex<Vec<Value>>>);
+pub struct Capture<M: Model>(pub M, pub Arc<Mutex<Vec<Value>>>);
 
-impl Model for Capture {
+impl<M: Model> Model for Capture<M> {
     fn stream(&self, mut request: ModelRequest) -> ModelStream {
         // Match the direct adapter call in the reference fixture. The session normally
         // appends an agent-mode instruction to the configured system prompt.

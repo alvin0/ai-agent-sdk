@@ -139,6 +139,11 @@ impl Approved {
 }
 
 impl Device {
+    /// Report a malformed issuer before credentials are resolved.
+    pub fn invalid_url() -> LoginError {
+        LoginError::setting(config::malformed_origin("oauthIssuer").task_value())
+    }
+
     /// Pin the OAuth issuer. HTTP requires a verified loopback host.
     pub fn issuer(&mut self, href: &str, scheme: &str, (credentials, local): (bool, bool)) -> Result<(), LoginError> {
         let url = json!({"href":href,"protocol":format!("{scheme}:"),"credentials":credentials});

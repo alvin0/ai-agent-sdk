@@ -101,7 +101,7 @@
     "modules": [
       "core/provider/codex_refresh.rs"
     ]},
-  {"audited": true, "kind": "business", "core": "provider_copilot/routing", "decision": "Preserve first route decisions and exchange editor overrides. Exchange header fields are shared.",
+  {"audited": true, "kind": "compatibility", "core": "provider_copilot/selection", "decision": "Cache frozen JS objects for repeated endpoint decisions. The private router and Rust use the same declarations.",
     "modules": [
       "core/provider/copilot_router.rs"
     ]},
@@ -297,8 +297,12 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "provider_copilot", "decision": "Map JavaScript values and identity for the core operation. Route Copilot exchanges, cache tokens and refresh device credentials.",
     "modules": [
-      "core/provider/copilot_adapter.rs", "core/provider/copilot_dual.rs", "core/provider/copilot_factory.rs", "core/provider/copilot_install.rs",
+      "core/provider/copilot_dual.rs", "core/provider/copilot_factory.rs", "core/provider/copilot_install.rs",
       "core/provider/copilot_surface.rs"
+    ]},
+  {"audited": true, "kind": "business", "core": "provider_copilot/selection", "decision": "Capture and select adapter hooks and discovery. Generation header order and endpoint choice are shared.",
+    "modules": [
+      "core/provider/copilot_adapter.rs"
     ]},
   {"audited": true, "kind": "compatibility", "core": "provider_copilot/device", "decision": "Construct JS errors, sanitize foreign causes and apply URL primitives to device prompts.",
     "modules": [
