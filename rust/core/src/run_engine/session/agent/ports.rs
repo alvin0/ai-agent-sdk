@@ -1,4 +1,5 @@
 //! Host capabilities for a migratable, single-owner session.
+use super::OutputFormat;
 use super::{Chunk, Error, Limits, Moment, ToolSchema};
 use crate::run_engine::{JsonSession, Messages, ModelStage};
 use futures_util::{Stream, StreamExt, task::AtomicWaker};
@@ -70,33 +71,51 @@ impl Cancel {
     }
 }
 
-/// The model's permitted use of tools for this request.
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
+/// The model's permitted use of tools. Omit to keep the provider's default.
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ToolChoice {
     /// The model chooses whether to call a tool.
     Auto,
     /// No tool calls are permitted.
     None,
+    /// The model must choose a tool.
+    Required,
+    /// Require this host tool by name.
+    Tool(String),
+    /// Require this provider operation.
+    Native(super::NativeToolName),
 }
 
 impl ToolChoice {
     /// Stable name for logs.
-    pub const fn kind(self) -> &'static str {
+    pub const fn kind(&self) -> &'static str {
         match self {
             Self::Auto => "auto",
             Self::None => "none",
+            Self::Required => "required",
+            Self::Tool(_) => "tool",
+            Self::Native(_) => "native",
         }
+    }
+
+    pub(crate) fn wire(&self) -> crate::model::ToolChoice {
+        let name = match self {
+            Self::Tool(name) => name.clone(),
+            Self::Native(tool) => tool.name().into(),
+            _ => return crate::model::ToolChoice::Mode(self.kind().into()),
+        };
+        crate::model::ToolChoice::Named(crate::model::ToolDefinition {
+            name,
+            fields: [("type".into(), self.kind().into())].into_iter().collect(),
+        })
     }
 }
 
-/// Output requested from a model.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum OutputFormat {
-    /// Plain text.
-    Text,
+impl Serialize for ToolChoice {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.wire().serialize(serializer)
+    }
 }
 
 /// Complete model input. The engine shares immutable messages and tool schemas.
@@ -122,6 +141,10 @@ pub struct ModelRequest {
     pub messages: Messages,
     /// Ordered catalog for this request.
     pub tools: Arc<[ToolSchema]>,
+    /// Tools run by the provider, empty by default.
+    pub native_tools: Arc<[super::NativeTool]>,
+    /// Provider headers and body fields, absent by default.
+    pub provider_options: Option<Arc<super::ProviderOptions>>,
     /// Tool selection, absent for the provider default.
     pub tool_choice: Option<ToolChoice>,
     /// Format override for this stage.
@@ -147,6 +170,8 @@ impl ModelRequest {
             system: Arc::default(),
             messages: Default::default(),
             tools: Arc::default(),
+            native_tools: Arc::default(),
+            provider_options: None,
             tool_choice: None,
             output_format: None,
             limits: Default::default(),
@@ -161,6 +186,7 @@ pub struct RequestTemplate {
     pub(in crate::run_engine::session) definition: Arc<super::Definition>,
     system: Arc<str>,
     requested_tokens: Option<u32>,
+    format: Option<OutputFormat>,
     pub(in crate::run_engine::session) session_id: Option<String>,
 }
 
@@ -169,11 +195,25 @@ impl RequestTemplate {
     pub fn new(definition: Arc<super::Definition>) -> Result<Self, Error> {
         let system = JsonSession::compose_system(definition.instructions.clone(), ("basic", false), "auto", None)?;
         Ok(Self {
+            format: definition.output_format.clone(),
             definition,
             system: system.into(),
             requested_tokens: None,
             session_id: None,
         })
+    }
+
+    /// Select a checked output format for one invocation. Defaults to the agent format.
+    pub fn with_output_format(&self, format: OutputFormat) -> Result<Self, Error> {
+        format.validate()?;
+        Ok(Self {
+            format: Some(format),
+            ..self.clone()
+        })
+    }
+
+    pub(super) fn structured(&self) -> bool {
+        self.format.as_ref().is_some_and(OutputFormat::structured)
     }
 
     /// Override the output ceiling for one invocation. Unset templates inherit the agent's limit.
@@ -201,7 +241,8 @@ impl RequestTemplate {
 
     /// Project a model effect to the current stage.
     pub fn request(&self, stage: ModelStage, messages: Messages, cancel: Cancel) -> ModelRequest {
-        let change = stage.request_change(!self.definition.tools.is_empty());
+        let tools = !self.definition.tools.is_empty() || !self.definition.native_tools.is_empty();
+        let change = stage.request_change(tools);
         let system = if change.force {
             crate::agent_loop::content::forced(&self.system).into()
         } else {
@@ -220,8 +261,18 @@ impl RequestTemplate {
             system,
             messages,
             tools: self.definition.tools.clone(),
-            tool_choice: change.disable_tools.then_some(ToolChoice::None),
-            output_format: change.text.then_some(OutputFormat::Text),
+            native_tools: self.definition.native_tools.clone(),
+            provider_options: self.definition.provider_options.clone(),
+            tool_choice: if change.disable_tools {
+                Some(ToolChoice::None)
+            } else {
+                self.definition.tool_choice.clone()
+            },
+            output_format: if change.text {
+                Some(OutputFormat::Text)
+            } else {
+                self.format.clone()
+            },
             limits: self.definition.limits,
             cancel,
         }

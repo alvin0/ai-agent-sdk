@@ -120,7 +120,12 @@ impl Team {
         if input.stream {
             self.state.0.streams.insert(member.0, RunEvents::typed());
         }
-        let mut start = Start::typed(input, None);
+        let settings = if member == Member::lead() {
+            self.lead_settings
+        } else {
+            self.worker_settings
+        };
+        let mut start = Start::typed(input, None, settings);
         if member == Member::lead() && self.join.wake.is_none() {
             self.state.reserve_lead()?;
         } else {

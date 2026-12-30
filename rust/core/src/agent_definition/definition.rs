@@ -1,9 +1,11 @@
+mod output;
 use super::instruction_constants::{RUN_ADDITIONAL_INSTRUCTIONS_INVALID, RUN_ADDITIONAL_INSTRUCTIONS_MAX_BYTES};
 use crate::{
     agent_mode,
     io::bridge::policy::{Effect, Fault},
     js_json_utf16::{text_size, units},
 };
+pub(crate) use output::output_name;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -353,7 +355,7 @@ fn merge(host: &mut Effect<'_>) -> Result<Value, Fault> {
 }
 
 fn output_format(host: &mut Effect<'_>) -> Result<Value, Fault> {
-    let error = || invalid("agent outputFormat must be text or a bounded JSON Schema with a valid name");
+    let error = || invalid(output::INVALID);
     match text(&host("kind", Value::Null)?) {
         "missing" => return Ok(Value::Null),
         "object" => {}
@@ -377,13 +379,7 @@ fn output_format(host: &mut Effect<'_>) -> Result<Value, Fault> {
         let name = host("descriptor", json!("name"))?;
         let value = optional_field(&name, "text");
         let name_text = text(&value);
-        if !(1..=64).contains(&name_text.len())
-            || !name_text
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-        {
-            return Err(error());
-        }
+        output_name(name_text).map_err(invalid)?;
         let descriptor = host("descriptor", json!("schema"))?;
         let schema = optional_field(&descriptor, "id");
         if schema.is_null() {

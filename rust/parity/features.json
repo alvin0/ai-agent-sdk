@@ -321,15 +321,21 @@
       "provider-http:ModelContextPolicyOptions": "baseUrl defaultContextWindow models"
     }},
   {"id": "tools-choice", "title": "Force or restrict model tool selection", "area": "Request and content", "state": "partial",
-   "open": "Wire tool choice through the public builder and invocation options.",
-   "rust": ["ToolChoice"],
+   "open": "Standalone turn and direct-run entry points still need to accept the same selection.",
+   "rust": ["ToolChoice", "AgentBuilder::tool_choice", "ModelRequest"],
+   "tests": ["consumer/provider_options::model_observes_all_tool_choice_modes",
+     "consumer/provider_options::native_tools_and_provider_overrides_on_each_wire"],
+   "fixtures": ["upgrade-agent-options", "upgrade-http-provider-options"],
    "exports": {"core/provider core": "ToolChoice"},
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/provider:GenerateOptions core:AgentDefinitionInput core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "toolChoice"
     }},
   {"id": "structured", "title": "Request and validate structured output", "area": "Request and content", "state": "partial",
-   "open": "No agent or invocation schema, validation callback or typed result path.",
-   "rust": ["OutputFormat"],
+   "open": "The standalone direct turn still needs to accept the same schema and output checker.",
+   "rust": ["AgentBuilder::output_format", "OutputFormat", "Run::with_output_format", "ModelRequest", "Response"],
+   "tests": ["consumer/structured::schemas_and_validators_only_apply_to_the_final_output",
+     "consumer/structured::checked_output_format_names_match_the_definition"],
+   "fixtures": ["upgrade-agent-structured"],
    "exports": {"core/agent core/tools": "RuntimeSchema", "core": "JsonSchemaOutputFormat ModelOutputFormat RuntimeSchema TextOutputFormat"},
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/provider:GenerateOptions core:AgentDefinitionInput core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "outputFormat",
@@ -355,8 +361,13 @@
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/provider:GenerateOptions core:AgentDefinitionInput core:CallConfig core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "inputModalities"
     }},
-  {"id": "native-tools", "title": "Configure provider-native tools", "area": "Request and content", "state": "missing",
-   "open": "Missing web search, image generation and native tool-call support on the agent.",
+  {"id": "native-tools", "title": "Configure provider-native tools", "area": "Request and content", "state": "partial",
+   "open": "Expose providers' native call results and generated images as typed stream events and retained blocks.",
+   "rust": ["NativeTool", "NativeToolName", "WebSearch", "WebSearchLocation", "SearchContent", "SearchSize",
+     "ImageGeneration", "ImageBackground", "ImageSize", "ImageQuality", "ImageFormat", "ModelRequest"],
+   "tests": ["consumer/provider_options::native_tools_and_provider_overrides_on_each_wire",
+     "consumer/provider_options::model_observes_all_tool_choice_modes"],
+   "fixtures": ["upgrade-http-provider-options", "upgrade-agent-options"],
    "exports": {
       "core/provider": "NativeImageGenerationTool NativeToolName NativeToolSchema NativeToolSchemaMap NativeWebSearchTool WebSearchLocation",
       "core": "NativeImageGenerationTool NativeToolCallBlock NativeToolName NativeToolSchema NativeToolSchemaMap NativeWebSearchTool WebSearchContentType WebSearchLocation isNativeToolSchema"
@@ -364,8 +375,11 @@
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "nativeTools"
     }},
-  {"id": "provider-options", "title": "Forward provider-specific request options", "area": "Request and content", "state": "missing",
-   "open": "Expose typed per-provider settings for agent and call scopes.",
+  {"id": "provider-options", "title": "Forward provider-specific request options", "area": "Request and content", "state": "partial",
+   "open": "Forward options in the standalone turn API and include them in the model observer context.",
+   "rust": ["AgentBuilder::provider_options", "ProviderOptions", "ModelRequest"],
+   "tests": ["consumer/provider_options::native_tools_and_provider_overrides_on_each_wire"],
+   "fixtures": ["upgrade-http-provider-options"],
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "providerOptions"
     }},

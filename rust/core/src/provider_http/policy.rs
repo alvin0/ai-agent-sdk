@@ -13,6 +13,13 @@ pub(crate) mod headers;
 #[cfg(feature = "js-glue")]
 pub(crate) mod installed;
 mod objects;
+#[cfg(any(
+    feature = "wire-responses",
+    feature = "wire-openai-chat-completions",
+    feature = "wire-gemini-interactions",
+    feature = "wire-anthropic-messages"
+))]
+pub(super) use objects::merge_json;
 mod observation;
 mod query;
 pub use query::{append_path, validate_root};

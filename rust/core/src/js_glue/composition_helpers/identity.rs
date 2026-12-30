@@ -35,7 +35,11 @@ pub(super) fn assert_snapshot<J: Js>(js: J, hooks: &J::Value, input: J::Value) -
             &[js.string(code), js.string(namespace), list],
         )
     };
-    assert("TOOL_NAME_CONFLICT", "tool-name", js.array(&names)?)?;
+    assert(
+        crate::agent_definition::capabilities::TOOL_CONFLICT,
+        "tool-name",
+        js.array(&names)?,
+    )?;
     assert("SKILL_ID_CONFLICT", "skill-id", ids_of(js, &skills, "skill")?)?;
     assert(
         "SKILL_PROVIDER_ID_CONFLICT",

@@ -1,16 +1,18 @@
 //! Adapt typed model input and wire output to a provider exchange.
 mod budget;
 mod cloud;
+mod extension;
 pub mod named;
 use super::{Credential, Generation, ProviderCall, Target};
 use crate::{
     model::{
-        ContentBlock, FinishReason, GenerateOptions, KnownStreamChunk, OutputFormat, ProtocolRequest, StreamChunk,
-        ToolChoice, ToolDefinition,
+        ContentBlock, FinishReason, GenerateOptions, KnownStreamChunk, ProtocolRequest, StreamChunk, ToolDefinition,
     },
     run_engine::{
         ReasoningKind,
-        agent::{Chunk, Error, Finish, ModelRequest, ModelStream, ReasoningBlock, ReplayState, ToolSchema},
+        agent::{
+            Chunk, Error, Finish, ModelRequest, ModelStream, ProviderOptions, ReasoningBlock, ReplayState, ToolSchema,
+        },
     },
 };
 use serde_json::{Value, json};
@@ -74,7 +76,12 @@ impl ModelProtocol {
         json!({})
     }
 
-    fn encode(self, input: &ProtocolRequest, dialect: &Value) -> Result<Encoding, Error> {
+    fn encode(
+        self,
+        input: &ProtocolRequest,
+        dialect: &Value,
+        options: Option<&ProviderOptions>,
+    ) -> Result<Encoding, Error> {
         use crate::protocol_ids;
         fn invalid(error: crate::model::WireError) -> Error {
             Error::model("INVALID_REQUEST", error.to_string())
@@ -90,7 +97,7 @@ impl ModelProtocol {
                     display_name: "OpenAI",
                     credential: Credential::Bearer,
                     headers: Vec::new(),
-                    body: responses::stringify(&body),
+                    body: responses::stringify(&extension::body(body, options)),
                 })
             }
             #[cfg(feature = "wire-openai-chat-completions")]
@@ -102,7 +109,7 @@ impl ModelProtocol {
                     display_name: "OpenAI",
                     credential: Credential::Bearer,
                     headers: Vec::new(),
-                    body: chat::stringify(&body),
+                    body: chat::stringify(&extension::body(body, options)),
                 })
             }
             #[cfg(feature = "wire-anthropic-messages")]
@@ -114,7 +121,7 @@ impl ModelProtocol {
                     display_name: "Anthropic",
                     credential: Credential::Header("x-api-key".into()),
                     headers: vec![("anthropic-version".into(), anthropic::VERSION.into())],
-                    body: anthropic::stringify(&body),
+                    body: anthropic::stringify(&extension::body(body, options)),
                 })
             }
             #[cfg(feature = "wire-gemini-interactions")]
@@ -126,7 +133,7 @@ impl ModelProtocol {
                     display_name: "Gemini",
                     credential: Credential::Header("x-goog-api-key".into()),
                     headers: Vec::new(),
-                    body: gemini::stringify(&body),
+                    body: gemini::stringify(&extension::body(body, options)),
                 })
             }
         }
@@ -149,13 +156,14 @@ impl ProviderCall {
     ) -> Result<Self, Error> {
         budget::Budget::default().apply(&mut request)?;
         let input = protocol_request(&request);
-        let mut wire = protocol.encode(&input, &protocol.defaults())?;
+        let mut wire = protocol.encode(&input, &protocol.defaults(), request.provider_options.as_deref())?;
         let mut headers = vec![
             ("content-type".into(), "application/json".into()),
             ("accept".into(), "text/event-stream".into()),
         ];
         headers.extend(wire.headers);
         wire.headers = headers;
+        wire.extend_headers(request.provider_options.as_deref())?;
         Ok(Self::encoded(wire, input, request, (url, origin)))
     }
 
@@ -168,11 +176,14 @@ impl ProviderCall {
     ) -> Result<Self, Error> {
         provider.budget(&request.model)?.apply(&mut request)?;
         let input = protocol_request(&request);
-        let mut wire = provider.protocol().encode(&input, &provider.options)?;
+        let mut wire = provider
+            .protocol()
+            .encode(&input, &provider.options, request.provider_options.as_deref())?;
         wire.headers = provider.headers.clone();
         if provider.bearer() {
             wire.credential = Credential::Bearer;
         }
+        wire.extend_headers(request.provider_options.as_deref())?;
         Ok(Self::encoded(wire, input, request, (url, origin)))
     }
 
@@ -200,12 +211,16 @@ fn protocol_request(input: &ModelRequest) -> ProtocolRequest {
         model: input.model.clone(),
         messages: input.messages.iter().map(|row| row.as_ref().clone()).collect(),
         system: Some(json!(input.system)),
-        tools: Some(input.tools.iter().map(tool).collect()),
-        tool_choice: input.tool_choice.map(|choice| ToolChoice::Mode(choice.kind().into())),
-        output_format: input.output_format.map(|_| OutputFormat {
-            kind: "text".into(),
-            fields: Default::default(),
-        }),
+        tools: Some(
+            input
+                .tools
+                .iter()
+                .map(tool)
+                .chain(input.native_tools.iter().map(|native| native.schema()))
+                .collect(),
+        ),
+        tool_choice: input.tool_choice.as_ref().map(|choice| choice.wire()),
+        output_format: input.output_format.as_ref().map(|format| format.wire()),
         reasoning_effort: input
             .reasoning_effort
             .as_ref()

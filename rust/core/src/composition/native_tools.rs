@@ -2,6 +2,56 @@ use serde_json::{Value, json};
 
 use crate::io::bridge::PolicyResult;
 
+use crate::run_engine::agent::{NativeTool, ToolChoice};
+
+pub(crate) const NATIVE_LIMIT: u16 = 128;
+pub(crate) const NATIVE_MESSAGE: &str = "Provider-native tool configuration is invalid";
+pub(crate) const NATIVE_CODE: &str = "NATIVE_TOOL_CONFIG_INVALID";
+
+const MAX_DOMAINS: usize = 128;
+const MAX_SEARCH_TYPES: usize = 2;
+
+fn valid_text(value: &str) -> bool {
+    super::string_is_bounded(value, 1024)
+}
+
+fn content_types<T: PartialEq>(types: &[T], allowed: impl Fn(&T) -> bool) -> bool {
+    match types {
+        [one] => allowed(one),
+        [one, two] => allowed(one) && allowed(two) && one != two,
+        _ => false,
+    }
+}
+
+pub(crate) fn valid_choice(choice: &ToolChoice) -> bool {
+    match choice {
+        ToolChoice::Tool(name) => valid_text(name),
+        _ => true,
+    }
+}
+
+// Enums already restrict choices and a u32 cannot exceed the wire's safe integer range.
+pub(crate) fn valid_tool(tool: &NativeTool) -> bool {
+    let NativeTool::WebSearch(search) = tool else {
+        return true;
+    };
+    for domains in [&search.allowed_domains, &search.blocked_domains].into_iter().flatten() {
+        if domains.len() > MAX_DOMAINS || !domains.iter().all(|domain| valid_text(domain)) {
+            return false;
+        }
+    }
+    if let Some(place) = &search.user_location {
+        let parts = [&place.city, &place.region, &place.country, &place.timezone];
+        if !parts.into_iter().flatten().all(|part| valid_text(part)) {
+            return false;
+        }
+    }
+    search
+        .search_content_types
+        .as_deref()
+        .is_none_or(|types| content_types(types, |_| true))
+}
+
 const SEARCH: &[(&str, Rule)] = &[
     ("searchContextSize", Rule::Choice(&["low", "medium", "high"])),
     ("allowedDomains", Rule::Domains),
@@ -34,8 +84,7 @@ enum Fault {
 impl Fault {
     fn payload(self) -> Value {
         match self {
-            Self::Invalid => json!({"message": "Provider-native tool configuration is invalid",
-                "code": "NATIVE_TOOL_CONFIG_INVALID"}),
+            Self::Invalid => json!({"message": NATIVE_MESSAGE, "code": NATIVE_CODE}),
             Self::Type(message) => json!({"name": "TypeError", "message": message}),
         }
     }
@@ -101,7 +150,7 @@ impl Rule {
             }
             Self::Count => Err(Fault::Invalid),
             Self::Domains => {
-                for domain in array(value, 128)? {
+                for domain in array(value, MAX_DOMAINS)? {
                     text(domain)?;
                 }
                 Ok(())
@@ -122,11 +171,9 @@ impl Rule {
                 }
                 Ok(())
             }
-            Self::ContentTypes => match array(value, 2)? {
-                [one] if content_type(one) => Ok(()),
-                [one, two] if content_type(one) && content_type(two) && one != two => Ok(()),
-                _ => Err(Fault::Invalid),
-            },
+            Self::ContentTypes => content_types(array(value, MAX_SEARCH_TYPES)?, content_type)
+                .then_some(())
+                .ok_or(Fault::Invalid),
         }
     }
 }
@@ -154,7 +201,10 @@ fn array(input: &Value, max: usize) -> Result<&[Value], Fault> {
 }
 
 fn text(input: &Value) -> Result<&str, Fault> {
-    super::bounded_text(input, 1024).ok_or(Fault::Type("Invalid bounded composition text"))
+    input
+        .as_str()
+        .filter(|value| valid_text(value))
+        .ok_or(Fault::Type("Invalid bounded composition text"))
 }
 
 fn content_type(value: &Value) -> bool {

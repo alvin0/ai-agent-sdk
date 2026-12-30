@@ -83,7 +83,7 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
     Ok(result)
 }
 
-fn merge_json(base: &Value, overrides: &Value) -> Value {
+pub(in crate::provider_http) fn merge_json(base: &Value, overrides: &Value) -> Value {
     let mut target = base.as_object().cloned().unwrap_or_default();
     for (key, value) in overrides.as_object().into_iter().flatten() {
         if value.is_null() {

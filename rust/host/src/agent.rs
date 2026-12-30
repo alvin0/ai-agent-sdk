@@ -68,6 +68,30 @@ pub struct AgentBuilder {
 }
 
 impl AgentBuilder {
+    /// Set the final answer format. No constraint by default.
+    pub fn output_format(mut self, format: crate::OutputFormat) -> Self {
+        self.definition.output_format = Some(format);
+        self
+    }
+
+    /// Add provider-executed tools such as web search. Empty by default.
+    pub fn native_tools(mut self, tools: impl Into<Arc<[crate::NativeTool]>>) -> Self {
+        self.definition.native_tools = tools.into();
+        self
+    }
+
+    /// Restrict model tool selection. By default let the provider decide.
+    pub fn tool_choice(mut self, choice: crate::ToolChoice) -> Self {
+        self.definition.tool_choice = Some(choice);
+        self
+    }
+
+    /// Supply public HTTP headers and JSON body overrides. No extensions by default.
+    pub fn provider_options(mut self, options: crate::ProviderOptions) -> Self {
+        self.definition.provider_options = Some(Arc::new(options));
+        self
+    }
+
     /// Configure summaries, or disable compaction with None. Automatic by default.
     /// Without a window or input budget only provider overflow triggers automatic compaction.
     pub fn compaction(mut self, policy: Option<crate::Compaction>) -> Self {

@@ -10,8 +10,10 @@ use crate::{
 use std::{collections::VecDeque, time::Duration};
 use tokio::time::Instant;
 
+type Validator = Box<dyn Fn(&str) -> bool + Send + Sync>;
 #[derive(Default)]
 pub(super) struct Work {
+    pub(super) validator: Option<Validator>,
     pub(super) summary: Option<Box<super::compact::Summary>>,
     pub(super) template: Option<super::RequestTemplate>,
     effects: VecDeque<Effect>,
@@ -120,6 +122,16 @@ impl Work {
             }
             effect @ Effect::MemoryStore { .. } => {
                 self.waiting = Some(super::store::dispatch(&host.store, effect.store_call()?)?);
+            }
+            Effect::ValidateOutput { id, text } => {
+                let validate = self
+                    .validator
+                    .as_ref()
+                    .ok_or_else(|| Error::host("missing output validator"))?;
+                self.replies.push(Completion::OutputValidated {
+                    id,
+                    valid: validate(&text),
+                });
             }
             Effect::Pull { id } => self.start_read(id, host)?,
             Effect::RequestError {

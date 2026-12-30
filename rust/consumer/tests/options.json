@@ -1,0 +1,413 @@
+[
+  {
+    "definition": {
+      "name": "a",
+      "model": "gpt-6-luna",
+      "maxTurns": "auto",
+      "maxToolCalls": "auto",
+      "commentary": "auto",
+      "mode": "basic",
+      "nativeTools": []
+    },
+    "requests": [
+      {
+        "model": "gpt-6-luna"
+      }
+    ],
+    "reason": "completed"
+  },
+  {
+    "definition": {
+      "name": "Runner",
+      "description": "description",
+      "model": "gpt-6-luna",
+      "effort": "high",
+      "maxTokens": 699,
+      "contextWindow": 12000,
+      "maxTurns": 5,
+      "maxToolCalls": 7,
+      "commentary": "off",
+      "providerOptions": {
+        "headers": {
+          "x-purpose": "local"
+        },
+        "body": {
+          "order": [
+            1,
+            2
+          ],
+          "cache": false
+        }
+      },
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "mode": "basic",
+      "outputFormat": {
+        "type": "json_schema",
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "required": [
+            "done"
+          ],
+          "properties": {
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "nativeTools": []
+    },
+    "requests": [
+      {
+        "contextWindow": 12000,
+        "model": "gpt-6-luna",
+        "inputModalities": [
+          "text",
+          "image"
+        ],
+        "maxTokens": 699,
+        "outputFormat": {
+          "type": "json_schema",
+          "name": "answer",
+          "schema": {
+            "type": "object",
+            "required": [
+              "done"
+            ],
+            "properties": {
+              "done": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "reasoningEffort": "high"
+      }
+    ],
+    "reason": "completed"
+  },
+  {
+    "definition": {
+      "name": "Runner",
+      "description": "description",
+      "model": "gpt-6-luna",
+      "effort": "high",
+      "maxTokens": 699,
+      "contextWindow": 12000,
+      "maxTurns": 5,
+      "maxToolCalls": 7,
+      "commentary": "off",
+      "providerOptions": {
+        "headers": {
+          "x-purpose": "local"
+        },
+        "body": {
+          "order": [
+            1,
+            2
+          ],
+          "cache": false
+        }
+      },
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "mode": "basic",
+      "toolChoice": "auto",
+      "nativeTools": []
+    },
+    "requests": [
+      {
+        "contextWindow": 12000,
+        "model": "gpt-6-luna",
+        "inputModalities": [
+          "text",
+          "image"
+        ],
+        "maxTokens": 699,
+        "reasoningEffort": "high",
+        "toolChoice": "auto",
+        "tools": [
+          "t"
+        ]
+      }
+    ],
+    "reason": "completed"
+  },
+  {
+    "definition": {
+      "name": "Runner",
+      "description": "description",
+      "model": "gpt-6-luna",
+      "effort": "high",
+      "maxTokens": 699,
+      "contextWindow": 12000,
+      "maxTurns": 5,
+      "maxToolCalls": 7,
+      "commentary": "off",
+      "providerOptions": {
+        "headers": {
+          "x-purpose": "local"
+        },
+        "body": {
+          "order": [
+            1,
+            2
+          ],
+          "cache": false
+        }
+      },
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "mode": "basic",
+      "toolChoice": "none",
+      "outputFormat": {
+        "type": "text"
+      },
+      "nativeTools": []
+    },
+    "requests": [
+      {
+        "contextWindow": 12000,
+        "model": "gpt-6-luna",
+        "inputModalities": [
+          "text",
+          "image"
+        ],
+        "maxTokens": 699,
+        "outputFormat": {
+          "type": "text"
+        },
+        "reasoningEffort": "high",
+        "toolChoice": "none",
+        "tools": [
+          "t"
+        ]
+      }
+    ],
+    "reason": "completed"
+  },
+  {
+    "definition": {
+      "name": "Runner",
+      "description": "description",
+      "model": "gpt-6-luna",
+      "effort": "high",
+      "maxTokens": 699,
+      "contextWindow": 12000,
+      "maxTurns": 5,
+      "maxToolCalls": 7,
+      "commentary": "off",
+      "providerOptions": {
+        "headers": {
+          "x-purpose": "local"
+        },
+        "body": {
+          "order": [
+            1,
+            2
+          ],
+          "cache": false
+        }
+      },
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "mode": "basic",
+      "toolChoice": "required",
+      "nativeTools": []
+    },
+    "requests": [
+      {
+        "contextWindow": 12000,
+        "model": "gpt-6-luna",
+        "inputModalities": [
+          "text",
+          "image"
+        ],
+        "maxTokens": 699,
+        "reasoningEffort": "high",
+        "toolChoice": "required",
+        "tools": [
+          "t"
+        ]
+      }
+    ],
+    "reason": "completed"
+  },
+  {
+    "definition": {
+      "name": "Runner",
+      "description": "description",
+      "model": "gpt-6-luna",
+      "effort": "high",
+      "maxTokens": 699,
+      "contextWindow": 12000,
+      "maxTurns": 5,
+      "maxToolCalls": 7,
+      "commentary": "off",
+      "providerOptions": {
+        "headers": {
+          "x-purpose": "local"
+        },
+        "body": {
+          "order": [
+            1,
+            2
+          ],
+          "cache": false
+        }
+      },
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "mode": "basic",
+      "toolChoice": {
+        "type": "tool",
+        "name": "t"
+      },
+      "nativeTools": []
+    },
+    "requests": [
+      {
+        "contextWindow": 12000,
+        "model": "gpt-6-luna",
+        "inputModalities": [
+          "text",
+          "image"
+        ],
+        "maxTokens": 699,
+        "reasoningEffort": "high",
+        "toolChoice": {
+          "type": "tool",
+          "name": "t"
+        },
+        "tools": [
+          "t"
+        ]
+      }
+    ],
+    "reason": "completed"
+  },
+  {
+    "definition": {
+      "name": "Runner",
+      "description": "description",
+      "model": "gpt-6-luna",
+      "effort": "high",
+      "maxTokens": 699,
+      "contextWindow": 12000,
+      "maxTurns": 5,
+      "maxToolCalls": 7,
+      "commentary": "off",
+      "providerOptions": {
+        "headers": {
+          "x-purpose": "local"
+        },
+        "body": {
+          "order": [
+            1,
+            2
+          ],
+          "cache": false
+        }
+      },
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "mode": "basic",
+      "toolChoice": {
+        "type": "native",
+        "name": "web-search"
+      },
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "web-search",
+          "allowedDomains": [
+            "example.org"
+          ],
+          "searchContextSize": "low",
+          "userLocation": {
+            "city": "Tokyo",
+            "country": "JP",
+            "timezone": "Asia/Tokyo"
+          },
+          "searchContentTypes": [
+            "text",
+            "image"
+          ],
+          "maxUses": 3
+        },
+        {
+          "type": "native",
+          "name": "image-generation",
+          "quality": "medium",
+          "size": "1536x1024",
+          "format": "webp",
+          "background": "transparent",
+          "partialImages": 2
+        }
+      ]
+    },
+    "requests": [
+      {
+        "contextWindow": 12000,
+        "model": "gpt-6-luna",
+        "inputModalities": [
+          "text",
+          "image"
+        ],
+        "maxTokens": 699,
+        "reasoningEffort": "high",
+        "toolChoice": {
+          "type": "native",
+          "name": "web-search"
+        },
+        "tools": [
+          "t",
+          {
+            "type": "native",
+            "name": "web-search",
+            "allowedDomains": [
+              "example.org"
+            ],
+            "searchContextSize": "low",
+            "userLocation": {
+              "city": "Tokyo",
+              "country": "JP",
+              "timezone": "Asia/Tokyo"
+            },
+            "searchContentTypes": [
+              "text",
+              "image"
+            ],
+            "maxUses": 3
+          },
+          {
+            "type": "native",
+            "name": "image-generation",
+            "quality": "medium",
+            "size": "1536x1024",
+            "format": "webp",
+            "background": "transparent",
+            "partialImages": 2
+          }
+        ]
+      }
+    ],
+    "reason": "completed"
+  }
+]

@@ -52,6 +52,44 @@ impl SchemaFact {
     }
 }
 
+/// Check an owned schema under the same limits as a captured JavaScript object.
+pub(crate) fn validate_schema(schema: &serde_json::Value) -> Result<(), &'static str> {
+    use SchemaFact::{ArrayItems, Bytes, Depth, KeyBytes, Nodes, ObjectFields};
+    fn check(fact: SchemaFact, count: usize) -> Result<(), &'static str> {
+        let (max, error) = fact.bound();
+        if u32::try_from(count).is_ok_and(|n| n <= max) {
+            Ok(())
+        } else {
+            Err(error)
+        }
+    }
+    let mut pending = vec![(schema, 0)];
+    let mut nodes = 0;
+    while let Some((item, depth)) = pending.pop() {
+        nodes += 1;
+        check(Nodes, nodes)?;
+        check(Depth, depth)?;
+        match item {
+            serde_json::Value::Array(items) => {
+                check(ArrayItems, items.len())?;
+                pending.extend(items.iter().map(|child| (child, depth + 1)));
+            }
+            serde_json::Value::Object(fields) => {
+                check(ObjectFields, fields.len())?;
+                for (key, child) in fields {
+                    check(KeyBytes, key.len())?;
+                    pending.push((child, depth + 1));
+                }
+            }
+            _ => {}
+        }
+    }
+    if !schema.is_object() {
+        return Err("Expected a JSON object");
+    }
+    check(Bytes, schema.to_string().len())
+}
+
 /// Host-side safety caps prevent unbounded descriptor enumeration.
 pub(super) fn capture() -> serde_json::Value {
     use SchemaFact::{ArrayItems, Bytes, Depth, KeyBytes, Nodes, ObjectFields};

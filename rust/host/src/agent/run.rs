@@ -66,6 +66,31 @@ impl<'s> Run<'s> {
         self
     }
 
+    /// Override the agent format for this invocation. Every new run inherits the definition again.
+    pub fn with_output_format(mut self, format: crate::OutputFormat) -> Result<Self, Error> {
+        if self.input.is_none() {
+            return Err(Error::config("cannot change outputFormat after a run has started"));
+        }
+        let base = self.work.template.as_ref().unwrap_or(&self.session.resources.requests);
+        self.work.template = Some(base.with_output_format(format)?);
+        Ok(self)
+    }
+
+    /// Check a structured answer after parsing it as T. Unset by default.
+    /// The validator runs only for valid final JSON that decodes as T. False rejects the answer.
+    pub fn with_output_validator<T: agent::DeserializeOwned>(
+        mut self,
+        validate: impl Fn(&T) -> bool + Send + Sync + 'static,
+    ) -> Result<Self, Error> {
+        if self.input.is_none() {
+            return Err(Error::config("cannot change validateOutput after a run has started"));
+        }
+        self.work.validator = Some(Box::new(move |text| {
+            serde_json::from_str::<T>(text).is_ok_and(|value| validate(&value))
+        }));
+        Ok(self)
+    }
+
     /// Set a positive output ceiling before polling. By default every step inherits the agent's ceiling.
     /// This affects only this run. Summaries keep their own output limits.
     pub fn with_max_tokens(mut self, tokens: u32) -> Result<Self, Error> {
@@ -139,7 +164,12 @@ impl<'s> Run<'s> {
                 self.signals.local = permit.signal();
                 permit.start_run(&input);
             }
-            return self.session.state.start_with_signal(input, self.signals.reason());
+            let template = self.work.template.as_ref().unwrap_or(&host.requests);
+            return self.session.state.start_request(
+                input,
+                self.signals.reason(),
+                (template, self.work.validator.is_some()),
+            );
         }
         self.signals.check()?;
         if let Some(id) = self.work.maintenance() {

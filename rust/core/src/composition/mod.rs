@@ -32,7 +32,7 @@ mod lifecycle;
 pub use lifecycle::{lease_transition, runtime_transition};
 pub(crate) mod logger;
 mod memory;
-mod native_tools;
+pub(crate) mod native_tools;
 pub(crate) mod observation;
 pub mod observation_port;
 mod options;

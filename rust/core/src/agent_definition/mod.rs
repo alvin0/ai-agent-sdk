@@ -1,3 +1,4 @@
+pub(crate) mod capabilities;
 mod context;
 pub mod context_constants;
 pub(crate) mod definition;

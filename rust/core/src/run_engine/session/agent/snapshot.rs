@@ -100,6 +100,7 @@ impl Session {
         Ok(Self {
             session_id,
             agent_id: definition.id.clone(),
+            request_settings: definition.into(),
             state: definition.create(now.at, snapshot, history)?,
             boundary: 0,
             last_report: None,

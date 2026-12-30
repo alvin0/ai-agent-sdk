@@ -1,0 +1,507 @@
+{
+  "cases": [
+    {
+      "format": {
+        "type": "json_schema",
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "replies": [
+        "{\"done\":true}"
+      ],
+      "expected": {
+        "requests": [
+          {
+            "outputFormat": {
+              "type": "json_schema",
+              "name": "answer",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "done"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        ],
+        "seen": [],
+        "text": "{\"done\":true}",
+        "reason": "completed"
+      }
+    },
+    {
+      "format": {
+        "type": "text"
+      },
+      "invocation": {
+        "type": "json_schema",
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "replies": [
+        "{\"done\":true}"
+      ],
+      "validation": "accept",
+      "expected": {
+        "requests": [
+          {
+            "outputFormat": {
+              "type": "json_schema",
+              "name": "answer",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "done"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        ],
+        "seen": [
+          {
+            "done": true
+          }
+        ],
+        "text": "{\"done\":true}",
+        "reason": "completed"
+      }
+    },
+    {
+      "format": {
+        "type": "json_schema",
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "invocation": {
+        "type": "text"
+      },
+      "replies": [
+        "text"
+      ],
+      "validation": "reject",
+      "expected": {
+        "requests": [
+          {
+            "outputFormat": {
+              "type": "text"
+            }
+          }
+        ],
+        "seen": [],
+        "text": "text",
+        "reason": "completed"
+      }
+    },
+    {
+      "format": {
+        "type": "json_schema",
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "tools": true,
+      "replies": [
+        "plan",
+        "{\"done\":true}"
+      ],
+      "validation": "accept",
+      "expected": {
+        "requests": [
+          {
+            "outputFormat": {
+              "type": "text"
+            }
+          },
+          {
+            "outputFormat": {
+              "type": "json_schema",
+              "name": "answer",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "done"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "toolChoice": "none"
+          }
+        ],
+        "seen": [
+          {
+            "done": true
+          }
+        ],
+        "text": "{\"done\":true}",
+        "reason": "completed"
+      }
+    },
+    {
+      "format": {
+        "type": "json_schema",
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "tools": true,
+      "disabled": true,
+      "replies": [
+        "{\"done\":true}"
+      ],
+      "expected": {
+        "requests": [
+          {
+            "outputFormat": {
+              "type": "json_schema",
+              "name": "answer",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "done"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "toolChoice": "none"
+          }
+        ],
+        "seen": [],
+        "text": "{\"done\":true}",
+        "reason": "completed"
+      }
+    },
+    {
+      "format": {
+        "type": "json_schema",
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "replies": [
+        "not JSON"
+      ],
+      "expected": {
+        "requests": [
+          {
+            "outputFormat": {
+              "type": "json_schema",
+              "name": "answer",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "done"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        ],
+        "seen": [],
+        "text": "not JSON",
+        "reason": "error",
+        "code": "MALFORMED_RESPONSE",
+        "message": "model returned invalid JSON or failed the structured output validator"
+      }
+    },
+    {
+      "invocation": {
+        "type": "json_schema",
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "replies": [
+        "{bad"
+      ],
+      "validation": "accept",
+      "expected": {
+        "requests": [
+          {
+            "outputFormat": {
+              "type": "json_schema",
+              "name": "answer",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "done"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        ],
+        "seen": [],
+        "text": "{bad",
+        "reason": "error",
+        "code": "MALFORMED_RESPONSE",
+        "message": "model returned invalid JSON or failed the structured output validator"
+      }
+    },
+    {
+      "format": {
+        "type": "json_schema",
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "replies": [
+        "{\"done\":true}"
+      ],
+      "validation": "reject",
+      "expected": {
+        "requests": [
+          {
+            "outputFormat": {
+              "type": "json_schema",
+              "name": "answer",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "done"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        ],
+        "seen": [
+          {
+            "done": true
+          }
+        ],
+        "text": "{\"done\":true}",
+        "reason": "error",
+        "code": "MALFORMED_RESPONSE",
+        "message": "model returned invalid JSON or failed the structured output validator"
+      }
+    },
+    {
+      "format": {
+        "type": "json_schema",
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "replies": [
+        "[1,2]"
+      ],
+      "validation": "accept",
+      "expected": {
+        "requests": [
+          {
+            "outputFormat": {
+              "type": "json_schema",
+              "name": "answer",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "done"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        ],
+        "seen": [
+          [
+            1,
+            2
+          ]
+        ],
+        "text": "[1,2]",
+        "reason": "completed"
+      }
+    },
+    {
+      "format": {
+        "type": "json_schema",
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "replies": [
+        "null"
+      ],
+      "validation": "accept",
+      "expected": {
+        "requests": [
+          {
+            "outputFormat": {
+              "type": "json_schema",
+              "name": "answer",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "done"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        ],
+        "seen": [
+          null
+        ],
+        "text": "null",
+        "reason": "completed"
+      }
+    }
+  ],
+  "names": [
+    "agent outputFormat must be text or a bounded JSON Schema with a valid name",
+    "agent outputFormat must be text or a bounded JSON Schema with a valid name",
+    "agent outputFormat must be text or a bounded JSON Schema with a valid name",
+    null,
+    null
+  ]
+}

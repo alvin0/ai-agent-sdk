@@ -7,7 +7,7 @@ use super::{Generation, JsonTeamSessions, ManagedFault, MemberId, coordinator};
 use crate::run_engine::{
     Fault, WireFault,
     session::{
-        agent::{Definition, Error, Moment},
+        agent::{Definition, Error, Moment, RequestSettings},
         managed_request::SpawnRequest,
     },
 };
@@ -89,6 +89,8 @@ pub struct Team {
     state: JsonTeamSessions,
     join: join::Lead,
     entries: BTreeMap<MemberId, Entry>,
+    lead_settings: RequestSettings,
+    worker_settings: RequestSettings,
 }
 
 impl From<ManagedFault> for Error {
@@ -121,6 +123,8 @@ impl Team {
             state,
             entries,
             join: join::Lead::default(),
+            lead_settings: definitions.0.into(),
+            worker_settings: definitions.1.into(),
         })
     }
 

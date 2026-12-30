@@ -1,4 +1,19 @@
 [
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "agent_definition",
+    "decision": "Keep descriptors, caller getter order and frozen snapshots while the core admits output format names and schema bounds.",
+    "modules": ["core/definition_host/capture.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "agent_definition",
+    "decision": "Capture own tool fields, preserve caller exceptions and attach conflict descriptions to host errors.",
+    "modules": ["core/composition/native_tools.rs", "core/identity_error.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "agent_definition",
+    "decision": "Combine identifiers from enabled skills, native tools, tools and additional names for conflict checks.",
+    "modules": ["core/composition_helpers/identity.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "agent_definition",
+    "decision": "Read invocation and definition fields in host order and project live tool schemas from the admitted layout.",
+    "modules": ["core/session/flow/carriers.rs", "core/session/run_options.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/session",
+    "decision": "Pass the native tool and program references to admission and rebind caller stores before callbacks.",
+    "modules": ["core/session/flow/share.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "model_limits",
     "decision": "Preserve live catalog getters and reference identity while applying the core's window and output decisions.",
     "modules": ["core/model_metadata/resolved.rs", "core/model_metadata/call.rs"]},
@@ -213,7 +228,7 @@
   {"audited": false, "kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Bind the runtime, providers, plugins and their lifecycle.",
     "modules": [
       "core/capability.rs", "core/capability_data.rs", "core/composition/author.rs", "core/composition/options.rs",
-      "core/composition.rs", "core/construction_error.rs", "core/definition_host/capture.rs", "core/definition_host/limits.rs",
+      "core/composition.rs", "core/construction_error.rs", "core/definition_host/limits.rs",
       "core/definition_host/scalar.rs", "core/definition_host.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Register routes, select models and plan failover.",
@@ -284,7 +299,7 @@
       "core/descriptor_graph.rs", "core/dispatch_preparation.rs", "core/host_helpers/definition.rs", "core/host_helpers/facts.rs",
       "core/host_helpers/inspect.rs", "core/host_helpers/integration.rs", "core/host_helpers/model_input.rs", "core/host_helpers/program_sections.rs",
       "core/host_helpers/registry.rs", "core/host_helpers/schema.rs", "core/host_helpers/team.rs", "core/host_helpers/team_arguments.rs",
-      "core/host_helpers/validation.rs", "core/host_helpers.rs", "core/identity.rs", "core/identity_error.rs", "core/internal.rs", "core/leaf_effect.rs",
+      "core/host_helpers/validation.rs", "core/host_helpers.rs", "core/identity.rs", "core/internal.rs", "core/leaf_effect.rs",
       "core/numeric_capabilities.rs", "core/primitives.rs", "core/sdk_dispatch.rs", "core/sync_policy.rs", "core/text_units.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "mcp", "decision": "Map JavaScript values and identity for the core operation. Negotiate MCP transport, guard requests and govern client shutdown.",
@@ -350,7 +365,7 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "provider_family", "decision": "Map JavaScript values and identity for the core operation. Resolve provider setup, defaults and wire capabilities.",
     "modules": [
-      "core/call_config.rs", "core/composition/credential_definition.rs", "core/composition/native_tools.rs",
+      "core/call_config.rs", "core/composition/credential_definition.rs",
       "core/provider/adapter.rs", "core/provider/anthropic.rs", "core/provider/configuration/adapter/owned.rs",
       "core/provider/configuration/adapter/request.rs", "core/provider/configuration/adapter.rs", "core/provider/configuration/snapshot.rs",
       "core/provider/configuration.rs", "core/provider/errors.rs", "core/provider/installed.rs", "core/provider/open.rs",
@@ -369,8 +384,8 @@
   {"audited": false, "kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Select session options, grant admission and release session resources.",
     "modules": [
       "core/agent/session_support/common.rs", "core/composition/session_events/projection.rs", "core/composition/session_results.rs",
-      "core/session/construction.rs", "core/session/flow/carriers.rs", "core/session/flow/catalog.rs", "core/session/flow.rs",
-      "core/session/options/snapshot.rs", "core/session/options.rs", "core/session/run_options.rs", "core/session/setup.rs", "core/session.rs"
+      "core/session/construction.rs", "core/session/flow/catalog.rs", "core/session/flow.rs",
+      "core/session/options/snapshot.rs", "core/session/options.rs", "core/session/setup.rs", "core/session.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "skill", "decision": "Map JavaScript values and identity for the core operation. Resolve discovery bounds, references, activation, revisions and skill tool limits.",
     "modules": [
@@ -456,7 +471,7 @@
   {"audited": false, "kind": "runtime", "core": "composition", "decision": "Run callbacks and manage handles for this core responsibility. Bind the runtime, providers, plugins and their lifecycle.",
     "modules": [
       "core/composition_helpers/batch.rs", "core/composition_helpers/definitions.rs", "core/composition_helpers/delivery.rs",
-      "core/composition_helpers/identity.rs", "core/composition_helpers/limiter.rs", "core/composition_helpers/model.rs",
+      "core/composition_helpers/limiter.rs", "core/composition_helpers/model.rs",
       "core/composition_helpers/native_event.rs", "core/composition_helpers/plugin.rs", "core/composition_helpers/preflight.rs",
       "core/composition_helpers/public_message.rs", "core/composition_helpers/team_options.rs", "core/composition_helpers.rs"
     ]},
@@ -628,7 +643,7 @@
       "core/agent/session_support/input.rs", "core/agent/session_support/lifecycle.rs", "core/agent/session_support.rs",
       "core/composition/session/consumer.rs", "core/composition/session/lifecycle.rs", "core/composition/session/run.rs",
       "core/composition/session_events.rs", "core/session/flow/admission.rs", "core/session/flow/callbacks.rs", "core/session/flow/failure.rs",
-      "core/session/flow/share.rs", "core/session/lifecycle.rs", "core/session/setup/code_mode.rs"
+      "core/session/lifecycle.rs", "core/session/setup/code_mode.rs"
     ]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/call_config",
     "decision": "Bind session methods, signals and waiters. Copy supplied model and limit fields for the core to resolve.",

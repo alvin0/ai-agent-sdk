@@ -17,6 +17,11 @@ pub use callbacks::{
     ToolReview,
 };
 mod definition;
+mod format;
+pub use format::OutputFormat;
+/// The decoding bound for validated answers and Response::output.
+pub use serde::de::DeserializeOwned;
+mod generation;
 mod image;
 pub use image::{Image, ImageDetail, ImageSource};
 mod error;
@@ -51,11 +56,14 @@ pub use chunk::{Chunk, Finish, ModelPoll};
 pub(in crate::run_engine) use definition::DEFAULT_PARALLEL;
 pub use definition::{Definition, Limits, ToolSchema};
 pub use error::{Error, TeamError};
+pub(in crate::run_engine::session) use generation::RequestSettings;
+pub use generation::{
+    ImageBackground, ImageFormat, ImageGeneration, ImageQuality, ImageSize, NativeTool, NativeToolName,
+    ProviderOptions, SearchContent, SearchSize, WebSearch, WebSearchLocation,
+};
 pub use options::SessionOptions;
 pub use output::{End, EndReason, Event, Report, Response};
-pub use ports::{
-    Cancel, Clock, Model, ModelRequest, ModelStream, OutputFormat, Random, RequestTemplate, ToolChoice, model_stream,
-};
+pub use ports::{Cancel, Clock, Model, ModelRequest, ModelStream, Random, RequestTemplate, ToolChoice, model_stream};
 pub use snapshot::SessionSnapshot;
 pub use tokens::Usage;
 pub use tools::{FunctionTool, PreparedTool, Tool, ToolContext, tool};
@@ -184,6 +192,7 @@ impl Packet {
 
 /// A single-owner state machine. History survives runs and interruptions.
 pub struct Session {
+    request_settings: RequestSettings,
     agent_id: String,
     session_id: Option<String>,
     pub(in crate::run_engine::session) state: JsonSession,
@@ -256,10 +265,32 @@ impl Session {
 
     /// Preserve a cancellation that happened before dispatch.
     pub fn start_with_signal(&mut self, input: RunInput, reason: Option<&str>) -> Result<Packet, Error> {
+        self.start_configured(input, reason, self.request_settings)
+    }
+
+    /// Admit a request using the template's output format and an optional host validator.
+    pub fn start_request(
+        &mut self,
+        input: RunInput,
+        reason: Option<&str>,
+        output: (&RequestTemplate, bool),
+    ) -> Result<Packet, Error> {
+        let mut settings = self.request_settings;
+        settings.structured = output.0.structured();
+        settings.validate = output.1;
+        self.start_configured(input, reason, settings)
+    }
+
+    fn start_configured(
+        &mut self,
+        input: RunInput,
+        reason: Option<&str>,
+        settings: RequestSettings,
+    ) -> Result<Packet, Error> {
         self.state.check_admission()?;
         self.boundary = self.state.history.len();
         let queue = input.stream.then(RunEvents::typed);
-        let command = Start::typed(input, reason);
+        let command = Start::typed(input, reason, settings);
         let mut packet = self.state.start_run(command, queue, publication::owned)?;
         if let Some(reason) = reason {
             packet.cancelled(reason.to_owned());

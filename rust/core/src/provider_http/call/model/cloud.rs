@@ -56,9 +56,10 @@ impl ProviderCall {
         settings.budget(&request.model)?.apply(&mut request)?;
         let input = protocol_request(&request);
         let session = session_id.as_deref().or(request.session_id.as_deref());
-        let payload = provider_antigravity::application_envelope(host, &json!(input), project, session)
+        let mut payload = provider_antigravity::application_envelope(host, &json!(input), project, session)
             .map_err(crate::provider_http::policy::Fault::configuration)?;
-        let wire = Encoding {
+        super::extension::cloud(&mut payload, request.provider_options.as_deref())?;
+        let mut wire = Encoding {
             id: "antigravity",
             display_name: "Antigravity",
             credential: Credential::Bearer,
@@ -67,6 +68,7 @@ impl ProviderCall {
                 .collect(),
             body: payload.to_string(),
         };
+        wire.extend_headers(request.provider_options.as_deref())?;
         Ok(Self::encoded(wire, input, request, destination))
     }
 }

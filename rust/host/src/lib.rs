@@ -59,6 +59,10 @@ pub use core::run_engine::agent::{
     ToolReview, ToolSchema, Usage, model_stream, tool,
 };
 pub use core::run_engine::agent::{Image, ImageDetail, ImageSource};
+pub use core::run_engine::agent::{
+    ImageBackground, ImageFormat, ImageGeneration, ImageQuality, ImageSize, NativeTool, NativeToolName,
+    ProviderOptions, SearchContent, SearchSize, WebSearch, WebSearchLocation,
+};
 pub use core::run_engine::agent::{ReasoningBlock, ReplayBlock, ReplayState};
 pub use core::run_engine::estimate::{
     TruncatedText, estimate_context_tokens, estimate_message_tokens, estimate_text_block_tokens, estimate_text_tokens,

@@ -1,0 +1,1185 @@
+[
+  {
+    "protocol": "responses",
+    "variant": "header",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "X-Notice": "from-agent"
+        }
+      }
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                  }
+                ]
+              },
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "max_output_tokens": 1111,
+            "stream": true
+          },
+          "caller": "from-agent"
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens"
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "body",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "X-Notice": "from-agent"
+        },
+        "body": {
+          "cache": false,
+          "order": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                  }
+                ]
+              },
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "max_output_tokens": 1111,
+            "stream": true,
+            "cache": false,
+            "order": [
+              1,
+              2
+            ]
+          },
+          "caller": "from-agent"
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens"
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "reserved",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "content-length": "4"
+        }
+      }
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "HTTP_HEADER_RESERVED"
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "search",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "web-search"
+        }
+      ]
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                  }
+                ]
+              },
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "tools": [
+              {
+                "type": "web_search"
+              }
+            ],
+            "parallel_tool_calls": true,
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "max_output_tokens": 1111,
+            "stream": true
+          },
+          "caller": null
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens"
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "image",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "image-generation",
+          "quality": "medium",
+          "size": "1536x1024",
+          "format": "webp",
+          "background": "transparent",
+          "partialImages": 2
+        }
+      ]
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                  }
+                ]
+              },
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "tools": [
+              {
+                "type": "image_generation",
+                "size": "1536x1024",
+                "quality": "medium",
+                "output_format": "webp",
+                "background": "transparent",
+                "partial_images": 2
+              }
+            ],
+            "parallel_tool_calls": true,
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "max_output_tokens": 1111,
+            "stream": true
+          },
+          "caller": null
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens"
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "details",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "web-search",
+          "allowedDomains": [
+            "example.org"
+          ],
+          "searchContextSize": "low",
+          "userLocation": {
+            "city": "Tokyo",
+            "country": "JP",
+            "timezone": "Asia/Tokyo"
+          },
+          "searchContentTypes": [
+            "text",
+            "image"
+          ],
+          "maxUses": 3
+        },
+        {
+          "type": "native",
+          "name": "image-generation",
+          "quality": "medium",
+          "size": "1536x1024",
+          "format": "webp",
+          "background": "transparent",
+          "partialImages": 2
+        }
+      ],
+      "toolChoice": {
+        "type": "native",
+        "name": "web-search"
+      }
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "INVALID_REQUEST"
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "header",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "X-Notice": "from-agent"
+        }
+      }
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+              },
+              {
+                "role": "user",
+                "content": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+              },
+              {
+                "role": "user",
+                "content": "hello"
+              }
+            ],
+            "stream": true,
+            "stream_options": {
+              "include_usage": true
+            },
+            "max_tokens": 1111
+          },
+          "caller": "from-agent"
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens"
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "body",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "X-Notice": "from-agent"
+        },
+        "body": {
+          "cache": false,
+          "order": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+              },
+              {
+                "role": "user",
+                "content": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+              },
+              {
+                "role": "user",
+                "content": "hello"
+              }
+            ],
+            "stream": true,
+            "stream_options": {
+              "include_usage": true
+            },
+            "max_tokens": 1111,
+            "cache": false,
+            "order": [
+              1,
+              2
+            ]
+          },
+          "caller": "from-agent"
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens"
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "reserved",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "content-length": "4"
+        }
+      }
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "HTTP_HEADER_RESERVED"
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "search",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "web-search"
+        }
+      ]
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "INVALID_REQUEST"
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "image",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "image-generation",
+          "quality": "medium",
+          "size": "1536x1024",
+          "format": "webp",
+          "background": "transparent",
+          "partialImages": 2
+        }
+      ]
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "INVALID_REQUEST"
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "details",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "web-search",
+          "allowedDomains": [
+            "example.org"
+          ],
+          "searchContextSize": "low",
+          "userLocation": {
+            "city": "Tokyo",
+            "country": "JP",
+            "timezone": "Asia/Tokyo"
+          },
+          "searchContentTypes": [
+            "text",
+            "image"
+          ],
+          "maxUses": 3
+        },
+        {
+          "type": "native",
+          "name": "image-generation",
+          "quality": "medium",
+          "size": "1536x1024",
+          "format": "webp",
+          "background": "transparent",
+          "partialImages": 2
+        }
+      ],
+      "toolChoice": {
+        "type": "native",
+        "name": "web-search"
+      }
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "INVALID_REQUEST"
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "header",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "X-Notice": "from-agent"
+        }
+      }
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "max_tokens": 1111,
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                  },
+                  {
+                    "type": "text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "system": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+            "stream": true
+          },
+          "caller": "from-agent"
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens"
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "body",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "X-Notice": "from-agent"
+        },
+        "body": {
+          "cache": false,
+          "order": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "max_tokens": 1111,
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                  },
+                  {
+                    "type": "text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "system": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+            "stream": true,
+            "cache": false,
+            "order": [
+              1,
+              2
+            ]
+          },
+          "caller": "from-agent"
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens"
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "reserved",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "content-length": "4"
+        }
+      }
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "HTTP_HEADER_RESERVED"
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "search",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "web-search"
+        }
+      ]
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "max_tokens": 1111,
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                  },
+                  {
+                    "type": "text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "system": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+            "tools": [
+              {
+                "type": "web_search_20250305",
+                "name": "web_search"
+              }
+            ],
+            "stream": true
+          },
+          "caller": null
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens"
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "image",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "image-generation",
+          "quality": "medium",
+          "size": "1536x1024",
+          "format": "webp",
+          "background": "transparent",
+          "partialImages": 2
+        }
+      ]
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "INVALID_REQUEST"
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "details",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "web-search",
+          "allowedDomains": [
+            "example.org"
+          ],
+          "searchContextSize": "low",
+          "userLocation": {
+            "city": "Tokyo",
+            "country": "JP",
+            "timezone": "Asia/Tokyo"
+          },
+          "searchContentTypes": [
+            "text",
+            "image"
+          ],
+          "maxUses": 3
+        },
+        {
+          "type": "native",
+          "name": "image-generation",
+          "quality": "medium",
+          "size": "1536x1024",
+          "format": "webp",
+          "background": "transparent",
+          "partialImages": 2
+        }
+      ],
+      "toolChoice": {
+        "type": "native",
+        "name": "web-search"
+      }
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "INVALID_REQUEST"
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "header",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "X-Notice": "from-agent"
+        }
+      }
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "input": [
+              {
+                "type": "user_input",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                  }
+                ]
+              },
+              {
+                "type": "user_input",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "system_instruction": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+            "stream": true,
+            "store": false,
+            "generation_config": {
+              "max_output_tokens": 1111
+            }
+          },
+          "caller": "from-agent"
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "completed"
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "body",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "X-Notice": "from-agent"
+        },
+        "body": {
+          "cache": false,
+          "order": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "input": [
+              {
+                "type": "user_input",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                  }
+                ]
+              },
+              {
+                "type": "user_input",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "system_instruction": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+            "stream": true,
+            "store": false,
+            "generation_config": {
+              "max_output_tokens": 1111
+            },
+            "cache": false,
+            "order": [
+              1,
+              2
+            ]
+          },
+          "caller": "from-agent"
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "completed"
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "reserved",
+    "agent": {
+      "providerOptions": {
+        "headers": {
+          "content-length": "4"
+        }
+      }
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "HTTP_HEADER_RESERVED"
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "search",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "web-search"
+        }
+      ]
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "input": [
+              {
+                "type": "user_input",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                  }
+                ]
+              },
+              {
+                "type": "user_input",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "system_instruction": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+            "tools": [
+              {
+                "type": "google_search",
+                "search_types": [
+                  "web_search"
+                ]
+              }
+            ],
+            "stream": true,
+            "store": false,
+            "generation_config": {
+              "max_output_tokens": 1111
+            }
+          },
+          "caller": null
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "completed"
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "image",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "image-generation",
+          "quality": "medium",
+          "size": "1536x1024",
+          "format": "webp",
+          "background": "transparent",
+          "partialImages": 2
+        }
+      ]
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "INVALID_REQUEST"
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "details",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "web-search",
+          "allowedDomains": [
+            "example.org"
+          ],
+          "searchContextSize": "low",
+          "userLocation": {
+            "city": "Tokyo",
+            "country": "JP",
+            "timezone": "Asia/Tokyo"
+          },
+          "searchContentTypes": [
+            "text",
+            "image"
+          ],
+          "maxUses": 3
+        },
+        {
+          "type": "native",
+          "name": "image-generation",
+          "quality": "medium",
+          "size": "1536x1024",
+          "format": "webp",
+          "background": "transparent",
+          "partialImages": 2
+        }
+      ],
+      "toolChoice": {
+        "type": "native",
+        "name": "web-search"
+      }
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Agent run did not complete",
+        "code": "INVALID_REQUEST"
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "duplicate",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "web-search"
+        },
+        {
+          "type": "native",
+          "name": "web-search"
+        }
+      ]
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Capability identity conflicts in this scope",
+        "code": "TOOL_NAME_CONFLICT"
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "search empty",
+    "agent": {
+      "nativeTools": [
+        {
+          "type": "native",
+          "name": "web-search",
+          "searchContentTypes": []
+        }
+      ]
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Provider-native tool configuration is invalid",
+        "code": "NATIVE_TOOL_CONFIG_INVALID"
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "empty choice",
+    "agent": {
+      "toolChoice": {
+        "type": "tool",
+        "name": ""
+      }
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "kind": "AgentSdkError",
+        "message": "Provider-native tool configuration is invalid",
+        "code": "NATIVE_TOOL_CONFIG_INVALID",
+        "cause": "Invalid bounded composition text"
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "body merge",
+    "agent": {
+      "providerOptions": {
+        "body": {
+          "instructions": null,
+          "metadata": {
+            "nested": {
+              "flag": false
+            }
+          },
+          "extra": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    "expected": {
+      "calls": [
+        {
+          "body": {
+            "model": "gpt-6-luna",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                  }
+                ]
+              },
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "max_output_tokens": 1111,
+            "stream": true,
+            "metadata": {
+              "nested": {
+                "flag": false
+              }
+            },
+            "extra": [
+              1,
+              2
+            ]
+          },
+          "caller": null
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens"
+      }
+    }
+  }
+]

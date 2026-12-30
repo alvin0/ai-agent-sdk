@@ -92,6 +92,14 @@ pub struct Definition {
     pub instructions: String,
     /// Ordered tool catalog.
     pub tools: Arc<[ToolSchema]>,
+    /// Tools run by the provider, empty by default.
+    pub native_tools: Arc<[super::NativeTool]>,
+    /// Provider headers and body fields, absent by default.
+    pub provider_options: Option<Arc<super::ProviderOptions>>,
+    /// Selection requested of the model. Absent by default.
+    pub tool_choice: Option<super::ToolChoice>,
+    /// Expected final answer format. Unconstrained by default.
+    pub output_format: Option<super::OutputFormat>,
     /// Non-default limits, keyed by tool name. Empty by default.
     pub tool_budgets: std::collections::BTreeMap<String, super::ToolBudget>,
     /// A store is mounted with its read tool. False by default.
@@ -146,6 +154,9 @@ impl Definition {
         {
             return Err(Error::config(crate::agent_definition::definition::MAX_TOKENS_ERROR));
         }
+        if let Some(format) = &self.output_format {
+            format.validate()?;
+        }
         if self.context_window == Some(0) {
             return Err(Error::config("context window must be positive"));
         }
@@ -162,11 +173,11 @@ impl Definition {
         let mut names = HashSet::new();
         for schema in self.tools.iter() {
             schema.check(self.budget(schema))?;
-            if !names.insert(&schema.name) {
+            if !names.insert(schema.name.as_str()) {
                 return Err(Error::config(format!("duplicate tool: {}", schema.name)));
             }
         }
-        Ok(())
+        self.check_selection(names)
     }
 
     pub(super) fn create(

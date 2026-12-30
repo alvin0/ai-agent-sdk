@@ -70,7 +70,7 @@ fn describe<J: Js>(js: J, namespace: J::Value, first: J::Value, second: J::Value
 }
 
 fn new_error<J: Js>(js: J, store: &J::Value, (class, code): (&J::Value, J::Value), conflict: J::Value) -> JsResult<J> {
-    let message = js.string("Capability identity conflicts in this scope");
+    let message = js.string(crate::agent_definition::capabilities::CONFLICT_MESSAGE);
     let error = js.construct(class, &[message, code])?;
     attach(js, store, error, conflict)
 }

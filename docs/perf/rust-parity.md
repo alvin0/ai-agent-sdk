@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest ac631bcd4e4de6f876afe3dc1df8549d0bfca5e60ebce496752573c702e90905 -->
+<!-- Source digest a73b93a0770f9c73de18bc8b877ff326c7369648ad2af35563dcbfb542d4eb39 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -63,13 +63,13 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Set a maximum output token count | done | AgentBuilder::max_tokens, Run::with_max_tokens, ModelRequest, EndReason::kind | consumer/generation::effort_limit_override_and_finish_reason_match_typescript, consumer/generation::chat_generation, consumer/generation::anthropic_generation, consumer/generation::gemini_generation, consumer/generation::named_chat_generation, consumer/generation::copilot_chat_generation, consumer/generation::invalid_generation_options_fail_before_the_model, consumer/generation::run_reserve_triggers_pressure_without_leaking_into_summaries, consumer/provider_limits::named_model_defaults_and_constraints_match_typescript, upgrade-http-generation, upgrade-generation-pressure, upgrade-http-provider-limits |  |
 | Declare the session context window | done | AgentBuilder::context_window, SessionBuilder::context_window | consumer/compaction::invalid_compaction_settings_are_rejected_before_opening_the_model, consumer/maintenance::pressure_uses_the_window_and_releases_a_timed_out_summary, upgrade-caller-pressure, upgrade-maintenance |  |
 | Apply provider context defaults and overrides | done | runtime::http::ContextPolicies::resolve, runtime::http::ModelContextPolicy, runtime::http::CatalogModel, runtime::http::ContextWindow, runtime::http::PricingWarning, runtime::http::ProviderConfig::resolve_model, AgentBuilder::context_window, ModelRequest | consumer/windows::resolve_technical_and_pricing_limits_without_losing_their_priority, consumer/provider_limits::named_model_defaults_and_constraints_match_typescript, upgrade-http-windows, upgrade-http-provider-limits |  |
-| Force or restrict model tool selection | partial | ToolChoice |  | Wire tool choice through the public builder and invocation options. |
-| Request and validate structured output | partial | OutputFormat |  | No agent or invocation schema, validation callback or typed result path. |
+| Force or restrict model tool selection | partial | ToolChoice, AgentBuilder::tool_choice, ModelRequest | consumer/provider_options::model_observes_all_tool_choice_modes, consumer/provider_options::native_tools_and_provider_overrides_on_each_wire, upgrade-agent-options, upgrade-http-provider-options | Standalone turn and direct-run entry points still need to accept the same selection. |
+| Request and validate structured output | partial | AgentBuilder::output_format, OutputFormat, Run::with_output_format, ModelRequest, Response | consumer/structured::schemas_and_validators_only_apply_to_the_final_output, consumer/structured::checked_output_format_names_match_the_definition, upgrade-agent-structured | The standalone direct turn still needs to accept the same schema and output checker. |
 | Supply images and choose a projection policy | partial | ContentBlock |  | User message attachments and projection options cannot be supplied to a run. |
 | Supply documents and choose a projection policy | missing |  |  | The text entry point cannot receive documents or select a fallback. |
 | Declare supported input modalities | missing |  |  | Provider and agent modality controls are unavailable. |
-| Configure provider-native tools | missing |  |  | Missing web search, image generation and native tool-call support on the agent. |
-| Forward provider-specific request options | missing |  |  | Expose typed per-provider settings for agent and call scopes. |
+| Configure provider-native tools | partial | NativeTool, NativeToolName, WebSearch, WebSearchLocation, SearchContent, SearchSize, ImageGeneration, ImageBackground, ImageSize, ImageQuality, ImageFormat, ModelRequest | consumer/provider_options::native_tools_and_provider_overrides_on_each_wire, consumer/provider_options::model_observes_all_tool_choice_modes, upgrade-http-provider-options, upgrade-agent-options | Expose providers' native call results and generated images as typed stream events and retained blocks. |
+| Forward provider-specific request options | partial | AgentBuilder::provider_options, ProviderOptions, ModelRequest | consumer/provider_options::native_tools_and_provider_overrides_on_each_wire, upgrade-http-provider-options | Forward options in the standalone turn API and include them in the model observer context. |
 | Override the model for one run | missing |  |  | No per-invocation model override. |
 
 ## Budgets and accounting

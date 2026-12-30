@@ -2,8 +2,7 @@ use super::{from_host, to_host};
 use crate::js_glue::{Js, JsResult, Type, session::freeze};
 use serde_json::{Value, json};
 
-const MESSAGE: &str = "Provider-native tool configuration is invalid";
-const CODE: &str = "NATIVE_TOOL_CONFIG_INVALID";
+use crate::composition::native_tools::{NATIVE_CODE, NATIVE_LIMIT, NATIVE_MESSAGE};
 
 pub(super) fn capture<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let input = js.get(args, "0")?;
@@ -20,7 +19,7 @@ pub(super) fn capture<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     result.or_else(|error| {
         let cause = js.caught(error)?;
         let ctor = js.get(&hooks, "AgentSdkError")?;
-        if !choice && js.is_instance(&cause, &ctor)? && js.equal(&js.get(&cause, "code")?, &js.string(CODE)) {
+        if !choice && js.is_instance(&cause, &ctor)? && js.equal(&js.get(&cause, "code")?, &js.string(NATIVE_CODE)) {
             return Err(js.throw(cause));
         }
         Err(invalid(js, &hooks, Some(cause))?)
@@ -28,7 +27,7 @@ pub(super) fn capture<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 }
 
 fn tools<J: Js>(js: J, hooks: &J::Value, input: J::Value) -> JsResult<J> {
-    let rows = invoke(js, hooks, "arrayData", &[input, js.number(128.0)])?;
+    let rows = invoke(js, hooks, "arrayData", &[input, js.number(f64::from(NATIVE_LIMIT))])?;
     let tools = js
         .elements(&rows)?
         .into_iter()
@@ -81,7 +80,7 @@ fn invalid<J: Js>(js: J, hooks: &J::Value, cause: Option<J::Value>) -> JsResult<
     };
     Ok(js.throw(js.construct(
         &js.get(hooks, "AgentSdkError")?,
-        &[js.string(MESSAGE), js.string(CODE), options],
+        &[js.string(NATIVE_MESSAGE), js.string(NATIVE_CODE), options],
     )?))
 }
 

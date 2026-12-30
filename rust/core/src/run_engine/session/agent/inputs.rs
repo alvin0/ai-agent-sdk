@@ -3,9 +3,17 @@ use super::super::{Input, TraceDetails, commands::CutOff};
 use super::{AbortStep, Arc, CallTiming, JsonSession, Message, Moment, Packet, Receipts, RunInput, Stamp, Start};
 
 impl Start {
-    pub(in crate::run_engine::session) fn typed(input: RunInput, reason: Option<&str>) -> Self {
+    pub(in crate::run_engine::session) fn typed(
+        input: RunInput,
+        reason: Option<&str>,
+        settings: super::RequestSettings,
+    ) -> Self {
         Self {
             run_id: input.run_id,
+            native_tools: settings.native,
+            structured_output: settings.structured,
+            validate_output: settings.validate,
+            tools_disabled: settings.disabled,
             trace_id: input.trace_id,
             span_id: Some(input.span_id),
             stamp: input.started.into(),
