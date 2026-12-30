@@ -19,13 +19,13 @@ pub(in crate::provider_http) struct Codec {
 
 pub(super) enum Translator {
     Custom(Box<dyn protocol::WireTranslator>),
-    Antigravity(provider_antigravity::Translator),
+    Antigravity(Box<provider_antigravity::Translator>),
     #[cfg(feature = "wire-responses")]
-    Responses(crate::wire::responses::Translator),
+    Responses(Box<crate::wire::responses::Translator>),
     #[cfg(feature = "wire-openai-chat-completions")]
-    Chat(crate::wire::chat::Translator),
+    Chat(Box<crate::wire::chat::Translator>),
     #[cfg(feature = "wire-anthropic-messages")]
-    Anthropic(crate::wire::anthropic::Translator),
+    Anthropic(Box<crate::wire::anthropic::Translator>),
     #[cfg(feature = "wire-gemini-interactions")]
     Gemini(crate::wire::gemini::Translator),
 }
@@ -64,7 +64,7 @@ impl Codec {
         let _ = &self.options;
         let name = &request.display_name;
         match self.id.as_str() {
-            "antigravity" => Ok(Translator::Antigravity(provider_antigravity::Translator::default())),
+            "antigravity" => Ok(Translator::Antigravity(Box::default())),
             #[cfg(feature = "wire-responses")]
             crate::protocol_ids::OPENAI_RESPONSES => {
                 let format = self
@@ -75,23 +75,25 @@ impl Codec {
                     .options
                     .get("tools")
                     .and_then(|value| serde_json::from_value(value.clone()).ok());
-                Ok(Translator::Responses(
+                Ok(Translator::Responses(Box::new(
                     crate::wire::responses::Translator::with_controls(name, format.as_ref(), tools.as_deref()),
-                ))
+                )))
             }
             #[cfg(feature = "wire-openai-chat-completions")]
-            crate::protocol_ids::OPENAI_CHAT_COMPLETIONS => Ok(Translator::Chat(crate::wire::chat::Translator::new(
-                name,
-                crate::wire::chat::StreamOptions {
-                    json_output: Some(self.json_output()),
-                    think_tags: self.options.get("thinkTags").and_then(Value::as_bool),
-                    model: Some(request.model.clone()),
-                },
-            ))),
+            crate::protocol_ids::OPENAI_CHAT_COMPLETIONS => {
+                Ok(Translator::Chat(Box::new(crate::wire::chat::Translator::new(
+                    name,
+                    crate::wire::chat::StreamOptions {
+                        json_output: Some(self.json_output()),
+                        think_tags: self.options.get("thinkTags").and_then(Value::as_bool),
+                        model: Some(request.model.clone()),
+                    },
+                ))))
+            }
             #[cfg(feature = "wire-anthropic-messages")]
-            crate::protocol_ids::ANTHROPIC_MESSAGES => Ok(Translator::Anthropic(
+            crate::protocol_ids::ANTHROPIC_MESSAGES => Ok(Translator::Anthropic(Box::new(
                 crate::wire::anthropic::Translator::with_json_output(name, self.json_output()),
-            )),
+            ))),
             #[cfg(feature = "wire-gemini-interactions")]
             crate::protocol_ids::GEMINI_INTERACTIONS => {
                 Ok(Translator::Gemini(crate::wire::gemini::Translator::new(name)))
