@@ -64,6 +64,14 @@ fn project(frame: &Frame<'_>) -> agent::Event {
     }
 }
 
+pub(in crate::run_engine) fn admission(events: &[Event], closing: bool) -> Delivery {
+    Delivery {
+        typed: events.iter().map(core_event).collect(),
+        ready: !events.is_empty() || closing,
+        ..Delivery::default()
+    }
+}
+
 fn core_event(event: &Event) -> agent::Event {
     use agent::Event::*;
     match event {

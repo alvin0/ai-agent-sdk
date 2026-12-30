@@ -1,22 +1,35 @@
 //! The outstanding future stays with Work when an event reader suspends a poll.
 mod checkpoint;
+mod interceptors;
+mod next;
+use crate::core::run_engine::agent::InvocationId;
+pub(super) use interceptors::AfterTool;
+pub use interceptors::ToolInterceptor;
+pub use next::NextDecision;
+use next::{Layer, Paused};
+mod turn;
 use super::{Resources, SessionBuilder, work::Pending};
 use crate::core::run_engine::{
     Completion, SlotId,
     agent::{Callback, Callbacks},
 };
 use crate::{Approval, ApprovalAnswer, BatchItem, BeforeStep, Error, StepAction, ToolDecision, ToolReview};
+use crate::{TurnEndContext, TurnEndDecision};
 use std::{collections::BTreeMap, future::Future, pin::Pin};
 
-type Task<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+pub(super) type Task<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 type Handler<I, O> = Box<dyn Fn(I) -> Task<O> + Send + Sync>;
 
 #[derive(Default)]
 pub(super) struct Handlers {
+    interceptors: Vec<ToolInterceptor>,
+    pub(super) lifecycle: super::lifecycle::Lifecycle,
     optimizer: Option<crate::ContextOptimizer>,
     checkpoint: Option<Handler<crate::ModelRequest, Result<(), Error>>>,
     pub(super) sections: super::context::Sections,
     step: Option<Handler<BeforeStep, StepAction>>,
+    before_completion: Option<Handler<TurnEndContext, TurnEndDecision>>,
+    on_turn_end: Option<Handler<TurnEndContext, TurnEndDecision>>,
     batch: Option<Handler<Vec<BatchItem>, ()>>,
     review: Option<Handler<ToolReview, ToolDecision>>,
     approve: Option<Handler<Approval, ApprovalAnswer>>,
@@ -28,8 +41,11 @@ impl Handlers {
             projection: self.projection(),
             before_model_request: self.checkpoint.is_some(),
             before_step: self.step.is_some(),
+            before_completion: self.before_completion.is_some(),
+            on_turn_end: self.on_turn_end.is_some(),
             after_tool_batch: self.batch.is_some(),
             before_tool: self.review.is_some(),
+            interceptors: self.interceptors.iter().map(ToolInterceptor::profile).collect(),
             approve: self.approve.is_some(),
         }
     }
@@ -86,6 +102,7 @@ fn call<I, O>(handler: &Option<Handler<I, O>>, input: I) -> Result<Task<O>, Erro
 
 #[derive(Default)]
 pub(super) struct Requests {
+    suspended: BTreeMap<(SlotId, InvocationId), Paused<ToolDecision>>,
     pub(super) calls: BTreeMap<SlotId, ToolReview>,
     brokers: BTreeMap<SlotId, Task<ApprovalAnswer>>,
 }
@@ -93,10 +110,19 @@ pub(super) struct Requests {
 pub(super) struct Review {
     pub(super) slot: SlotId,
     pub(super) request: crate::core::run_engine::agent::Interception,
-    pub(super) reply: Task<ToolDecision>,
+    reply: Layer<ToolDecision>,
 }
 
 impl Requests {
+    pub(super) async fn advance(&mut self, review: &mut Review) -> ToolDecision {
+        match review.reply.advance().await {
+            Ok(answer) => answer,
+            Err(paused) => {
+                self.suspended.insert((review.slot, review.request.key()), paused);
+                ToolDecision::Continue
+            }
+        }
+    }
     fn review(&self, slot: SlotId) -> Result<ToolReview, Error> {
         self.calls
             .get(&slot)
@@ -112,7 +138,9 @@ impl Requests {
     ) -> Result<Option<Pending>, Error> {
         let handlers = &host.handlers;
         let work: Task<Completion> = match callback {
+            Callback::Lifecycle(batch) => handlers.fire(batch)?,
             Callback::Step(id, step, projection) => handlers.before(id, step, (projection, cancel))?,
+            Callback::Turn(id, hook, candidate) => handlers.turn(id, hook, *candidate)?,
             Callback::Batch(id, batch) => {
                 let reply = call(&handlers.batch, batch)?;
                 Box::pin(async move {
@@ -120,8 +148,24 @@ impl Requests {
                     Completion::HookComplete { id, hook: None }
                 })
             }
+            Callback::Resume(slot, request, inner) => {
+                let reply = match self.suspended.remove(&(slot, request.key())) {
+                    Some(outer) => outer.resume(inner),
+                    None => Layer::plain(Box::pin(std::future::ready(inner))),
+                };
+                return Ok(Some(Pending::Intercept(Review { slot, request, reply })));
+            }
+            Callback::Forward(receipt) => Box::pin(async move { *receipt }),
+            Callback::After(slot, review) => {
+                let call = self
+                    .calls
+                    .remove(&slot)
+                    .ok_or_else(|| Error::host("missing reviewed tool"))?;
+                let task = AfterTool::new(call, review);
+                return Ok(Some(Pending::Post(Box::new(task))));
+            }
             Callback::Review(slot, request) => {
-                let reply = call(&handlers.review, self.review(slot)?)?;
+                let reply = handlers.pre_tool(request.index, self.review(slot)?)?;
                 return Ok(Some(Pending::Intercept(Review { slot, request, reply })));
             }
             Callback::Approve(id, slot, reason) => {

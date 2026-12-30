@@ -255,10 +255,12 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "memory/optimizer_policy",
     "decision": "Read options in order, collect tool IDs and create linked abort signals for turn hooks.",
     "modules": ["core/agent/agent_helpers/optimizer.rs"]},
-  {"audited": false, "kind": "compatibility", "core": "agent_definition", "decision": "Map JavaScript values and identity for the core operation. Match lifecycle hooks and interpret hook results and failure policy.",
-    "modules": [
-      "core/hook_adapters.rs", "core/hook_registry.rs"
-    ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "agent_definition",
+    "decision": "Own live scopes and weak references, issue lifecycle tasks and read application prompts and decisions.",
+    "modules": ["core/hook_adapters.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "agent_definition",
+    "decision": "The standalone registry excludes background matches and prioritizes a stop reason before cancellation.",
+    "modules": ["core/hook_registry.rs"]},
   {"audited": false, "kind": "compatibility", "core": "agent_loop", "decision": "Map JavaScript values and identity for the core operation. Advance model rounds, repeat recovery and terminal steps.",
     "modules": [
       "core/agent/turn_config.rs", "core/agent/turn_content/history.rs", "core/agent/turn_content.rs"

@@ -56,6 +56,9 @@ impl super::Pending {
                 step: None,
             })
             .collect();
+        if self.start.trace_details.typed {
+            return Ok(crate::run_engine::session_stream::typed::admission(&events, false));
+        }
         queue.publish_batch(&events, (false, self.start.trace_details.surface.batch_mode()), None)
     }
 }

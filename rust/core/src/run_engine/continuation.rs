@@ -12,6 +12,16 @@ pub struct InvocationId(u32);
 #[serde(transparent)]
 pub struct ContinuationId(u32);
 
+impl ContinuationId {
+    // A linear typed interceptor forwards at most once and returns the inner answer unchanged.
+    pub(super) fn forward(parent: InvocationId) -> Self {
+        Self(parent.0)
+    }
+    pub(super) fn forwarded(self) -> InvocationId {
+        InvocationId(self.0)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum Stage {

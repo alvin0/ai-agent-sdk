@@ -208,6 +208,8 @@ pub struct Definition {
     pub on_request_error: bool,
     /// Hook, interceptor and approval capabilities supplied by the host.
     pub callbacks: super::Callbacks,
+    /// Ordered foreground handlers. Empty by default.
+    pub lifecycle: Vec<super::Hook>,
     /// Registered resolver descriptions in callback order. Empty by default.
     pub context_sections: Vec<super::context::ContextRegistration>,
 }
@@ -293,7 +295,6 @@ impl Definition {
     }
     pub(in crate::run_engine::session) fn configuration(&self, at: String) -> Result<SessionConfig, Error> {
         self.validate()?;
-        let profile = Profile::standalone();
         let mut config = SessionConfig {
             provider: self.provider.clone(),
             model: self.model.clone(),
@@ -311,9 +312,9 @@ impl Definition {
                 on_request_error: self.on_request_error,
                 ..Default::default()
             },
-            use_tool_scheduler: profile.scheduled,
-            legacy_tool_errors: profile.legacy_errors,
-            custom_tool_errors: profile.render_errors,
+            use_tool_scheduler: true,
+            legacy_tool_errors: false,
+            custom_tool_errors: false,
             ..SessionConfig::default()
         };
         self.limits.apply(&mut config)?;
@@ -325,25 +326,9 @@ impl Definition {
                     pressure_retries: policy.compaction_retries,
                     overflow_retries: policy.max_overflow_retries,
                 });
-        self.callbacks.configure(&mut config);
+        self.callbacks.configure(&mut config)?;
+        config.lifecycle = super::Hook::registry(&self.lifecycle)?;
         Ok(config)
-    }
-}
-
-// Only the carrier selects compatibility and delivery behavior.
-struct Profile {
-    scheduled: bool,
-    legacy_errors: bool,
-    render_errors: bool,
-}
-
-impl Profile {
-    const fn standalone() -> Self {
-        Self {
-            scheduled: true,
-            legacy_errors: false,
-            render_errors: false,
-        }
     }
 }
 

@@ -51,7 +51,8 @@ impl Resources {
 impl Group {
     pub(super) async fn review(&mut self, host: &Resources, review: &mut super::callbacks::Review) -> Completion {
         let slot = review.slot;
-        review.request.answer(review.reply.as_mut().await, |args| {
+        let decision = self.requests.advance(review).await;
+        review.request.answer(decision, |args| {
             let Some(call) = self.requests.calls.get_mut(&slot) else {
                 return false;
             };
@@ -73,7 +74,7 @@ impl Group {
         (slot, call): (SlotId, ToolCall),
         (at, cancel): ((u32, u32), Cancel),
     ) -> Result<PreparedTool, Error> {
-        if !host.handlers.profile().before_tool {
+        if !host.handlers.reviews_tools() {
             return host.prepare(call, at, cancel);
         }
         let tool = host
@@ -122,9 +123,13 @@ impl Group {
                 id,
                 slot,
                 deadline,
+                retain,
                 settle,
                 ..
             } => {
+                if retain.is_none() {
+                    self.requests.calls.remove(&slot);
+                }
                 self.launch(slot, deadline.map(|time| time.duration()))?;
                 Ok(Some(match settle {
                     Some(slots) => Pending::Settle(id, slots),
@@ -141,7 +146,6 @@ impl Group {
             .prepared
             .remove(&slot)
             .ok_or_else(|| Error::host("unknown tool slot"))?;
-        self.requests.calls.remove(&slot);
         let timer = deadline.map(|delay| Box::pin(tokio::time::sleep(delay)));
         self.running.insert(
             slot,

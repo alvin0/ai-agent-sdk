@@ -1,7 +1,7 @@
 pub(super) mod handoff;
 mod program;
 mod spans;
-mod typed;
+pub(super) mod typed;
 pub(super) use program::ProgramTrace;
 
 use super::{

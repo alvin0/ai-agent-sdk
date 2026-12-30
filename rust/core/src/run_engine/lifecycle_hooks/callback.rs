@@ -25,7 +25,7 @@ impl From<CallbackReceipt> for Outcome {
     fn from(value: CallbackReceipt) -> Self {
         match value {
             CallbackReceipt::Returned { output } => Self {
-                output: Some(output),
+                output: Some(super::Returned::Captured(output)),
                 timed_out: false,
                 aborted: false,
                 window: None,
@@ -38,7 +38,9 @@ impl From<CallbackReceipt> for Outcome {
                 output,
                 window,
             } => Self {
-                output: output.filter(|_| returned && !threw && !timed_out && !aborted),
+                output: output
+                    .filter(|_| returned && !threw && !timed_out && !aborted)
+                    .map(super::Returned::Captured),
                 timed_out,
                 aborted,
                 window: window.and_then(|times| serde_json::from_value(times).ok()),

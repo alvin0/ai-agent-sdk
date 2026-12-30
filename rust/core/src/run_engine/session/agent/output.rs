@@ -39,7 +39,7 @@ impl EndReason {
         }
     }
 
-    fn from_engine(reason: &Reason, fault: Option<&response::TerminalFault<'_>>) -> Result<Self, Error> {
+    pub(super) fn from_engine(reason: &Reason, fault: Option<&response::TerminalFault<'_>>) -> Result<Self, Error> {
         if let Some(fault) = fault {
             return Err(fault.error());
         }
@@ -126,14 +126,13 @@ pub struct End {
     pub report: Arc<Report>,
 }
 
-impl End {
+impl Report {
     pub(in crate::run_engine::session) fn capture(
-        response: response::Response<'_>,
-        fault: Option<&response::TerminalFault<'_>>,
-    ) -> Self {
-        let outcome = response.outcome.turn.facts;
-        let report = response.report;
-        let report = Arc::new(Report {
+        report: &crate::run_engine::report::RunReport<'_>,
+        steps: u32,
+        tool_calls: u32,
+    ) -> Arc<Self> {
+        Arc::new(Report {
             run_id: report.run_id.into(),
             trace_id: report.trace_id.into(),
             duration_ms: report.duration_ms,
@@ -145,10 +144,20 @@ impl End {
                 .and_then(|n| super::tokens::counter(&Value::from(n))),
             attempts: report.model_calls.iter().flat_map(|call| call.bills()).collect(),
             authoritative: report.usage.authoritative,
-            steps: outcome.steps,
-            tool_calls: outcome.tool_calls,
+            steps,
+            tool_calls,
             usage: Usage::from(report.usage.reported.as_ref()),
-        });
+        })
+    }
+}
+
+impl End {
+    pub(in crate::run_engine::session) fn capture(
+        response: response::Response<'_>,
+        fault: Option<&response::TerminalFault<'_>>,
+    ) -> Self {
+        let outcome = response.outcome.turn.facts;
+        let report = Report::capture(&response.report, outcome.steps, outcome.tool_calls);
         let result = EndReason::from_engine(&outcome.reason, fault).map(|reason| Response {
             budget_trigger: match &outcome.reason {
                 Reason::BudgetExhausted { trigger, .. } => *trigger,

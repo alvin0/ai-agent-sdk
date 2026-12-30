@@ -13,6 +13,7 @@ pub(super) mod results;
 pub(super) mod session;
 pub(super) mod stop;
 pub(super) mod tools;
+pub(super) mod typed;
 mod value;
 pub(super) mod work;
 use super::{observation::record::Record, report::Status, session::Stamp};
@@ -53,8 +54,11 @@ pub(super) enum Event {
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum OnFailure {
+/// Failure policy for an invalid result, callback error or elapsed deadline.
+pub enum OnFailure {
+    /// Continue without this output. This is the default.
     Ignore,
+    /// Block the operation on events which support that decision.
     Block,
 }
 
@@ -84,10 +88,25 @@ enum Decision {
 #[serde(transparent)]
 struct HostValue(u32);
 
+#[derive(Debug)]
+enum Returned {
+    Captured(Value),
+    Typed(Box<Output>),
+}
+
+impl Returned {
+    fn into_output(self) -> Option<Output> {
+        match self {
+            Self::Captured(output) => serde_json::from_value(output).ok(),
+            Self::Typed(output) => Some(*output),
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(from = "CallbackReceipt")]
 struct Outcome {
-    output: Option<Value>,
+    output: Option<Returned>,
     timed_out: bool,
     aborted: bool,
     window: Option<Box<(Stamp, Stamp)>>,
@@ -281,7 +300,7 @@ pub(super) fn resolve(
         let output = result
             .output
             .take()
-            .and_then(|output| serde_json::from_value::<Output>(output).ok())
+            .and_then(Returned::into_output)
             .filter(|output| output.validate(event, item.background).is_ok());
         if outputs.insert(id, output).is_some() {
             return Err(Fault::DuplicateReceipt);

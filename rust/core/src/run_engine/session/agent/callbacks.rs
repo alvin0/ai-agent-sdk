@@ -7,18 +7,26 @@ use crate::run_engine::{
     continuation::InvocationId,
     tool_policy::{self, Epoch, Receipt, Verdict},
 };
+mod post;
+pub use post::{InterceptorProfile, NextReview, PostToolDecision, PostToolReview, ResultReview};
 use serde_json::Value;
 use std::sync::Arc;
 
 /// Callbacks bound by the embedding application.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Callbacks {
+    /// Additional pre- and post-tool handlers in registration order. Empty by default.
+    pub interceptors: Vec<InterceptorProfile>,
     /// Capture journal context for an optimizer. Disabled by default.
     pub projection: Projection,
     /// Checkpoint the final request before starting the stream. Off by default.
     pub before_model_request: bool,
     /// Run the pre-request hook.
     pub before_step: bool,
+    /// Inspect a candidate when another step is still possible. Off by default.
+    pub before_completion: bool,
+    /// Inspect a candidate as the turn is ending. Off by default.
+    pub on_turn_end: bool,
     /// Notify the application after each tool batch.
     pub after_tool_batch: bool,
     /// Intercept prepared calls before execution.
@@ -28,12 +36,14 @@ pub struct Callbacks {
 }
 
 impl Callbacks {
-    pub(super) fn configure(self, config: &mut SessionConfig) {
+    pub(super) fn configure(&self, config: &mut SessionConfig) -> Result<(), Error> {
         let optimize = self.projection != Projection::Disabled;
         config.hooks.projection = self.projection;
         config.hooks.before_step = self.before_step || optimize;
         config.hooks.before_model = self.before_model_request || optimize;
         config.hooks.after_tool_batch = self.after_tool_batch;
+        config.hooks.before_completion = self.before_completion;
+        config.hooks.on_turn_end = self.on_turn_end;
         config.approval_broker = self.approve;
         if self.before_tool {
             config.tool_policy.push(tool_policy::Callback {
@@ -45,6 +55,10 @@ impl Callbacks {
                 around: false,
             });
         }
+        for (index, entry) in self.interceptors.iter().enumerate() {
+            config.tool_policy.push(entry.policy(index)?);
+        }
+        Ok(())
     }
 }
 
@@ -95,6 +109,10 @@ pub struct ToolReview {
 
 /// Interceptor decision before running a tool body.
 pub enum ToolDecision {
+    /// Forward to the next interceptor, allowing the call at the end of the chain.
+    Continue,
+    /// Validate replacement arguments before forwarding to the next interceptor.
+    ContinueWith(Value),
     /// Admit the call unchanged.
     Allow,
     /// Decline the call with a reason visible to the model.
@@ -127,6 +145,16 @@ pub enum ApprovalAnswer {
 
 /// A single native callback, selected by the session continuation.
 pub enum Callback {
+    /// The receipt of a linear continuation. No application work remains at this layer.
+    Forward(Box<Completion>),
+    /// Resume the corresponding outer invocation with the inner decision.
+    Resume(SlotId, Interception, ToolDecision),
+    /// Review a settled body before publication.
+    After(SlotId, ResultReview),
+    /// A terminal decision at one of the two gates.
+    Turn(EffectId, crate::run_engine::TerminalHook, Box<super::TurnEndContext>),
+    /// Lifecycle handlers ready to run concurrently.
+    Lifecycle(super::HookBatch),
     /// Decide the next request.
     Step(EffectId, BeforeStep, Option<Arc<ProjectionInput>>),
     /// Notify the caller after the batch.
@@ -141,6 +169,8 @@ pub enum Callback {
 
 /// Correlates a review with its outstanding invocation.
 pub struct Interception {
+    /// The selected interceptor. None means the session's initial before_tool hook.
+    pub index: Option<usize>,
     slot: SlotId,
     id: EffectId,
     epoch: Epoch,
@@ -151,6 +181,24 @@ impl Effect {
     /// Project a scheduled callback into its native argument types.
     pub fn callback(self) -> Result<Callback, Error> {
         match self {
+            Self::LifecycleAdmission {
+                id,
+                request,
+                conversation_id,
+                run_id,
+                ..
+            } => Ok(Callback::Lifecycle(super::HookBatch::admission(
+                id,
+                *request,
+                conversation_id,
+                run_id,
+            )?)),
+            Self::TerminalHook {
+                id,
+                hook,
+                candidate: Some(candidate),
+                ..
+            } => Ok(Callback::Turn(id, hook, candidate)),
             Self::BeforeStep {
                 projection,
                 id,
@@ -169,46 +217,27 @@ impl Effect {
                 },
                 projection,
             )),
-            Self::AfterToolBatch {
-                id,
-                invoke: true,
-                calls,
-                ..
-            } => {
-                let batch = calls
-                    .into_iter()
-                    .map(|call| BatchItem {
-                        tool_name: call.tool_name,
-                        call_id: call.tool_call_id,
-                        is_error: call.is_error,
-                    })
-                    .collect();
-                Ok(Callback::Batch(id, batch))
-            }
-            Self::ToolPolicy { id, slot, mut actions } if actions.len() == 1 => match actions.pop() {
-                Some(tool_policy::Effect::Invoke { epoch, invocation, .. }) => Ok(Callback::Review(
-                    slot,
-                    Interception {
-                        slot,
-                        id,
-                        epoch,
-                        invocation,
-                    },
-                )),
-                Some(tool_policy::Effect::Broker { reason, .. }) => Ok(Callback::Approve(id, slot, reason)),
-                Some(tool_policy::Effect::AwaitBroker) => Ok(Callback::Await(id, slot)),
-                _ => Err(Error::host("unsupported tool callback")),
-            },
-            _ => Err(Error::host("unsupported session effect")),
+            _ => self.tool_callback(),
         }
     }
 }
 
 impl Interception {
+    /// The key of this suspended invocation inside its tool call.
+    pub fn key(&self) -> InvocationId {
+        self.invocation
+    }
     /// Resume the interceptor that requested this review.
     pub fn answer(&self, decision: ToolDecision, revise: impl FnOnce(Value) -> bool) -> Completion {
         let mut updated = None;
         let value = match decision {
+            ToolDecision::Continue => return self.forward(None),
+            ToolDecision::ContinueWith(args) => {
+                if !revise(args) {
+                    return self.reply(None, Verdict::InvalidArguments);
+                }
+                return self.forward(Some(self.slot.into()));
+            }
             ToolDecision::Replace(args) => {
                 if !revise(args) {
                     return self.reply(None, Verdict::InvalidArguments);
@@ -224,6 +253,18 @@ impl Interception {
             ToolDecision::Deny(reason) => Before::Deny { reason, by: None },
         };
         self.reply(updated, Verdict::Decision { value })
+    }
+
+    fn forward(&self, updated: Option<crate::run_engine::tool_batch::HostValueId>) -> Completion {
+        Completion::policy_reply(
+            self.id,
+            Receipt::Enter {
+                epoch: self.epoch,
+                invocation: self.invocation,
+                request: crate::run_engine::continuation::ContinuationId::forward(self.invocation),
+                updated,
+            },
+        )
     }
 
     fn reply(&self, updated: Option<crate::run_engine::tool_batch::HostValueId>, verdict: Verdict) -> Completion {

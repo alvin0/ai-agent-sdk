@@ -20,6 +20,7 @@ pub(super) struct AdmissionClock {
     trace_id: String,
     start: Stamp,
     pub(super) end: Stamp,
+    pub(super) typed: bool,
     surface: Surface,
     refused: Refused,
     cleanup: Option<(super::EffectId, Box<crate::run_engine::session::AbortStep>)>,
@@ -50,6 +51,7 @@ impl AdmissionClock {
             trace_id: input.report_trace_id.as_ref().unwrap_or(&input.trace_id).clone(),
             start: input.stamp.clone(),
             end: input.stamp.clone(),
+            typed: input.trace_details.typed,
             surface: input.trace_details.surface,
             refused: Refused::default(),
             cleanup: None,
@@ -126,15 +128,18 @@ impl AdmissionClock {
                 step: None,
             })
             .collect();
+        if self.typed {
+            return Ok(crate::run_engine::session_stream::typed::admission(&events, true));
+        }
         queue.publish_batch(&events, (true, self.surface.batch_mode()), None)
     }
 
-    pub(super) fn report(
+    pub(super) fn report<T>(
         &self,
-        status: Status,
-        code: &str,
+        (status, code): (Status, &str),
         delivery: Delivery,
-    ) -> Result<serde_json::Value, WireFault> {
+        project: impl FnOnce(RunReport<'_>) -> T,
+    ) -> T {
         let evidence = Usage::default().finish();
         let usage = UsageReport::new(&evidence, &[]);
         let mut hooks = OperationTally::default();
@@ -146,7 +151,7 @@ impl AdmissionClock {
             }
         }
         let errors = usage_diagnostics((&[], failures.failures()), &usage, &Reason::Aborted, &[Some(code)]);
-        serde_json::to_value(RunReport {
+        project(RunReport {
             kind: "run-terminal-record",
             run_id: &self.run_id,
             trace_id: &self.trace_id,
@@ -161,7 +166,6 @@ impl AdmissionClock {
             errors,
             delivery,
         })
-        .map_err(WireFault::Output)
     }
 }
 

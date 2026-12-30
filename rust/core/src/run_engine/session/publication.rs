@@ -97,17 +97,7 @@ pub(super) struct Publication<'a> {
     estimate_usage: Option<super::usage_policy::Request<'a>>,
 }
 
-#[derive(Serialize)]
-pub(super) struct AdmissionFailure {
-    pub(super) report: serde_json::Value,
-    pub(super) code: String,
-    pub(super) message: String,
-    /// The caller cut off the run. The host throws the reason.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub(super) aborted: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) error: Option<u32>,
-}
+pub(super) use admission::AdmissionFailure;
 
 type OpenDelivery<'a> = (Delivery, Option<(&'a Event, bool)>);
 

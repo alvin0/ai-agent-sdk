@@ -115,15 +115,15 @@ pub(in crate::run_engine) enum Fault {
 pub struct Wave {
     pub(super) event: Event,
     #[serde(skip_serializing_if = "Option::is_none")]
-    subject: Option<String>,
+    pub(super) subject: Option<String>,
     pub(super) handlers: Vec<Handler>,
 }
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Handler {
-    id: HookId,
-    timeout_ms: u32,
+    pub(super) id: HookId,
+    pub(super) timeout_ms: u32,
     pub(super) background: bool,
     match_regex: bool,
     fields: Vec<&'static str>,
@@ -140,6 +140,17 @@ pub struct Reply {
     background: Vec<HookId>,
     #[serde(default)]
     copy_failed: bool,
+}
+
+impl Reply {
+    pub(super) fn foreground(receipts: Vec<Receipt>) -> Self {
+        Self {
+            receipts,
+            background: Vec::new(),
+            unmatched: Vec::new(),
+            copy_failed: false,
+        }
+    }
 }
 
 impl Wave {

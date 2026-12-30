@@ -131,6 +131,7 @@ mod tests {
         packet.step.plan = Some(Plan::Cleanup);
         assert!(matches!(packet.dispatch(), Some(Dispatch::Resume)));
         let rejection = super::super::AdmissionFailure {
+            typed: None,
             report: serde_json::Value::Null,
             code: "STOP".into(),
             error: None,

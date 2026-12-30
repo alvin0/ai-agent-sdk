@@ -1,0 +1,233 @@
+//! Typed registrations and replies enter the same registry and resolution as captured bindings.
+use super::{Decision, Event, HookId, OnFailure, Outcome, Output, Receipt, dispatch};
+use crate::run_engine::{
+    Completion, EffectId,
+    agent::{Cancel, Error},
+};
+use std::time::Duration;
+
+/// Lifecycle points exposed by the typed driver. No hooks run by default.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum HookEvent {
+    /// First use of the session. Match "startup" or "resume".
+    SessionStart,
+    /// Inspect the original prompt before appending it to the journal.
+    UserPromptSubmit,
+    /// Inspect a successful answer before returning it.
+    Stop,
+}
+
+impl HookEvent {
+    const fn event(self) -> Event {
+        match self {
+            Self::SessionStart => Event::SessionStart,
+            Self::UserPromptSubmit => Event::UserPromptSubmit,
+            Self::Stop => Event::Stop,
+        }
+    }
+}
+
+/// One foreground registration. Matches every subject and ignores failures unless configured.
+#[derive(Clone, Debug)]
+pub struct Hook {
+    event: HookEvent,
+    matcher: Option<String>,
+    timeout: Option<Duration>,
+    failure: Option<OnFailure>,
+}
+
+impl Hook {
+    /// Subscribe to one event. By default the deadline is 60 seconds.
+    pub fn new(event: HookEvent) -> Self {
+        Self {
+            event,
+            matcher: None,
+            timeout: None,
+            failure: None,
+        }
+    }
+
+    /// Match one subject or a pipe-separated list. "*" and omission both match all.
+    pub fn matcher(mut self, matcher: impl Into<String>) -> Self {
+        self.matcher = Some(matcher.into());
+        self
+    }
+
+    /// Use a separate deadline for this handler. Defaults to 60 seconds.
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = Some(timeout);
+        self
+    }
+
+    /// Choose how to treat callback errors and timeouts. Defaults to Ignore.
+    pub fn on_failure(mut self, policy: OnFailure) -> Self {
+        self.failure = Some(policy);
+        self
+    }
+
+    pub(in crate::run_engine) fn registry(hooks: &[Self]) -> Result<Vec<dispatch::Hook>, Error> {
+        hooks.iter().map(Self::capture).collect()
+    }
+
+    fn capture(&self) -> Result<dispatch::Hook, Error> {
+        let timeout = self
+            .timeout
+            .map(|time| u32::try_from(time.as_nanos().div_ceil(1_000_000)))
+            .transpose()
+            .map_err(|_| Error::config("invalid hook timeout"))?;
+        Ok(dispatch::Hook::Capture(
+            self.event.event(),
+            self.failure,
+            false,
+            self.matcher.clone(),
+            false,
+            timeout,
+        ))
+    }
+}
+
+/// Input shared by the selected handlers, before applying any of their answers.
+#[non_exhaustive]
+pub struct HookInput {
+    /// The lifecycle point being processed.
+    pub event: HookEvent,
+    /// Session shared across turns. Absent for a manually constructed handler input.
+    pub conversation_id: Option<String>,
+    /// Run that requested the hook. Absent outside a run.
+    pub run_id: Option<String>,
+    /// The field used by the matcher. Absent for prompt and stop hooks.
+    pub subject: Option<String>,
+    /// Original submitted text, only for UserPromptSubmit.
+    pub prompt: Option<String>,
+    /// The most recent assistant text, only for Stop.
+    pub last_assistant_message: Option<String>,
+    /// A signal for work launched by the handler. Cancelled when its scope ends.
+    pub cancel: Cancel,
+}
+
+/// A handler result. By default the run continues without changes.
+#[derive(Default)]
+pub struct HookOutput(Output);
+
+impl HookOutput {
+    /// Publish one event to the application only. Defaults to no message.
+    pub fn system_message(mut self, text: impl Into<String>) -> Self {
+        self.0.system_message = Some(text.into());
+        self
+    }
+
+    /// Supply additional context to the model. Omitted by default.
+    pub fn additional_context(mut self, text: impl Into<String>) -> Self {
+        self.0.additional_context = Some(text.into());
+        self
+    }
+
+    /// Replace the submitted prompt. The original is preserved by default.
+    pub fn updated_prompt(mut self, text: impl Into<String>) -> Self {
+        self.0.updated_prompt = Some(text.into());
+        self
+    }
+
+    /// Block a prompt or request a continuation at Stop. Defaults to no decision.
+    pub fn block(mut self, reason: impl Into<String>) -> Self {
+        self.0.decision = Some(Decision::Block);
+        self.0.reason = Some(reason.into());
+        self
+    }
+
+    /// Terminate the run after this event. Defaults to continuing.
+    pub fn stop(mut self, reason: impl Into<String>) -> Self {
+        self.0.proceed = Some(false);
+        self.0.stop_reason = Some(reason.into());
+        self
+    }
+}
+
+/// One selected callback. The registry supplies its ordinal and deadline.
+pub struct HookCall {
+    /// Receipt key for this handler.
+    pub ticket: HookTicket,
+    /// Zero-based index in the registration list.
+    pub slot: usize,
+    /// Time allowed for this callback, 60 seconds by default.
+    pub timeout: Duration,
+    /// A fresh cancellation scope and the original event data.
+    pub input: HookInput,
+}
+
+/// A response associated with the registry that requested it.
+pub struct HookReply(Receipt);
+
+/// Binds one callback outcome to its registration.
+pub struct HookTicket(HookId);
+
+impl HookTicket {
+    /// Return the callback's result, or None if its timer elapsed.
+    pub fn resolve(self, result: Option<Result<HookOutput, Error>>) -> HookReply {
+        let timed_out = result.is_none();
+        let output = result
+            .and_then(Result::ok)
+            .map(|value| super::Returned::Typed(Box::new(value.0)));
+        HookReply(Receipt {
+            id: self.0,
+            result: Outcome {
+                output,
+                timed_out,
+                aborted: false,
+                window: None,
+            },
+        })
+    }
+}
+
+/// All handlers selected for one lifecycle point. Answers resolve in registration order.
+pub struct HookBatch {
+    id: EffectId,
+    /// Start each selected handler before waiting for the wave.
+    pub calls: Vec<HookCall>,
+}
+
+impl HookBatch {
+    pub(in crate::run_engine) fn admission(
+        id: EffectId,
+        request: super::admission::Request,
+        conversation_id: String,
+        run_id: String,
+    ) -> Result<Self, Error> {
+        let (wave, prompt, last_assistant_message) = request.typed();
+        let event = match wave.event {
+            Event::SessionStart => HookEvent::SessionStart,
+            Event::UserPromptSubmit => HookEvent::UserPromptSubmit,
+            Event::Stop => HookEvent::Stop,
+            _ => return Err(Error::host("unexpected admission hook")),
+        };
+        let mut calls = Vec::with_capacity(wave.handlers.len());
+        for handler in wave.handlers {
+            let id = handler.id;
+            let slot = usize::try_from(id.0).map_err(|_| Error::host("invalid hook slot"))?;
+            let input = HookInput {
+                conversation_id: Some(conversation_id.clone()),
+                run_id: Some(run_id.clone()),
+                event,
+                subject: wave.subject.clone(),
+                prompt: prompt.clone(),
+                last_assistant_message: last_assistant_message.clone(),
+                cancel: Cancel::new(),
+            };
+            calls.push(HookCall {
+                ticket: HookTicket(id),
+                slot,
+                timeout: Duration::from_millis(handler.timeout_ms.into()),
+                input,
+            });
+        }
+        Ok(Self { id, calls })
+    }
+
+    /// Return all foreground receipts to the requesting operation.
+    pub fn complete(self, answers: Vec<HookReply>) -> Completion {
+        let reply = dispatch::Reply::foreground(answers.into_iter().map(|answer| answer.0).collect());
+        Completion::LifecycleAdmission { id: self.id, reply }
+    }
+}

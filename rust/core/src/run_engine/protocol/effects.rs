@@ -222,6 +222,9 @@ pub enum Effect {
     TerminalHook {
         id: EffectId,
         hook: engine::TerminalHook,
+        /// Filled from the same published candidate when the consumer is a typed host.
+        #[serde(skip)]
+        candidate: Option<Box<engine::agent::TurnEndContext>>,
         can_continue: bool,
     },
     /// The consumer of the events reacts, or lets the run go on.

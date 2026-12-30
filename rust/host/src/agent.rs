@@ -1,6 +1,8 @@
 //! Builders capture resources. The core validates definitions and selects all work.
 mod callbacks;
+pub use callbacks::{NextDecision, ToolInterceptor};
 mod estimation;
+mod lifecycle;
 pub use estimation::{UsageEstimationInput, UsageEstimator, UsagePolicy};
 mod cancellation;
 pub(crate) mod clock;
@@ -301,6 +303,7 @@ impl SessionBuilder {
         }
         let mut settings = self.agent.definition.resolve_options(self.options)?;
         settings.callbacks = self.handlers.profile();
+        settings.lifecycle = self.handlers.registrations();
         settings.on_request_error = self.on_error.is_some();
         let mut tools = self.agent.tools;
         spill::attach(&self.spill, &mut settings, &mut tools)?;

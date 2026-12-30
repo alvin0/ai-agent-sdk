@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest d21f88e61792361aa213746b1dd7b059e0b7fae05d6af0f54219d27db3562928 -->
+<!-- Source digest 5e913d62377fdbea06c4a956ff7be72e6cd395dd57f527b0c0d311f4b836319f -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -94,9 +94,9 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Limit and render tool results | partial | ToolResult, FunctionTool::max_output_tokens, ToolBudget | consumer/spill_flow::save_retrieve_and_fallback_match_the_reference, upgrade-spill-flow | Per-tool result limits and store fallback are available. Turn-wide limits, overflow overrides and error rendering remain. |
 | Register dynamic tools and sources | partial | FunctionTool |  | Only static tools are public. Add catalog snapshots, filtering and sources. |
 | Use an execution backend or operation store | missing |  |  | No typed backend, claim and replay surface. |
-| Invoke step and batch hooks | partial | BeforeStep, StepAction | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, upgrade-rust-callbacks | Before-step and after-batch callbacks exist. Remaining turn hooks and timeout policy need parity. |
-| Register lifecycle events and matchers | missing |  |  | Lifecycle registration, ordering, scoped matching and failure policies are absent. |
-| Intercept and rewrite tool arguments | partial | ToolReview, ToolDecision | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, upgrade-rust-callbacks | The single review callback lacks the full chain and post-tool decisions. |
+| Invoke step and batch hooks | partial | BeforeStep, StepAction, TurnEndContext, TurnEndDecision, SessionBuilder | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, consumer/turn_decisions::completion_and_turn_end_observe_the_same_capacity_and_journal, upgrade-rust-callbacks, upgrade-turn-decisions | Expose the complete candidate snapshot, per-hook deadlines and retry and checkpoint failure policies. |
+| Register lifecycle events and matchers | partial | Hook, HookEvent, HookInput, HookOutput, HookFailurePolicy, SessionBuilder | consumer/lifecycle_admission::matched_handlers_resolve_in_registration_order, upgrade-lifecycle-admission | Extend foreground startup, submission and stop handlers to further events, background delivery and regex matching. |
+| Intercept and rewrite tool arguments | partial | ToolReview, ToolDecision, ToolInterceptor, SessionBuilder::interceptor, PostToolReview, PostToolDecision, NextDecision, ToolResult::content | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, consumer/review_chain::interceptor_chains_review_original_results_and_commit_replacements, upgrade-rust-callbacks, upgrade-review-chain | Support around-body handlers and permission callbacks. |
 | Ask an application to allow or deny a tool | done | Approval, ApprovalAnswer | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, consumer/agent::missing_approver_and_invalid_rewrite_never_execute_the_body, upgrade-rust-callbacks |  |
 | Remember approval decisions | missing |  |  | Missing approval state store, decision scope and persistence. |
 | Ask the user a question | missing |  |  | No typed input broker, response, deadline or nested question path. |

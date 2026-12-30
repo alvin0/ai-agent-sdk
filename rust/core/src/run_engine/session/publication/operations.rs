@@ -122,13 +122,34 @@ pub(in crate::run_engine::session) fn owned(
     value: Publication<'_>,
 ) -> Result<super::super::agent::Packet, super::WireFault> {
     use super::super::agent;
+    let mut effects = value.step.effects.to_vec();
+    if let Some(turn) = &value.turn_outcome {
+        for effect in &mut effects {
+            effect.supply_candidate(turn.facts);
+        }
+    }
+    let refusal = value.admission_failure.and_then(|failure| {
+        let report = failure.typed?;
+        let error = if failure.aborted {
+            agent::Error::Cancelled {
+                reason: failure.message,
+            }
+        } else {
+            agent::Error::model(failure.code, failure.message)
+        };
+        Some(agent::End {
+            report,
+            result: Err(error),
+        })
+    });
     Ok(agent::Packet {
         estimate_usage: value.estimate_usage.map(|request| request.owned()),
-        effects: value.step.effects.to_vec(),
+        effects,
         events: value.typed,
         model_wait_ms: value.model_wait_ms,
         end: value
             .response
-            .map(|response| agent::End::capture(response, value.failure.as_ref())),
+            .map(|response| agent::End::capture(response, value.failure.as_ref()))
+            .or(refusal),
     })
 }

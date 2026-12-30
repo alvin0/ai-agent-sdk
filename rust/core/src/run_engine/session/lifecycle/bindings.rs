@@ -15,6 +15,19 @@ pub(in crate::run_engine::session) struct Bindings {
     lifecycle: Option<Vec<Hook>>,
 }
 
+impl super::Identity {
+    pub(in crate::run_engine::session) fn typed(conversation_id: String) -> Self {
+        Self {
+            background: None,
+            worker: None,
+            conversation_id,
+            instructions: None,
+            overlay: false,
+            once: false,
+        }
+    }
+}
+
 impl Bindings {
     pub(in crate::run_engine::session) fn apply(self, session: &mut JsonSession) -> Result<(), WireFault> {
         if let Some((host, entries)) = session.lifecycle.as_mut().zip(self.lifecycle) {

@@ -15,6 +15,8 @@ pub enum Hook {
 
 #[derive(Debug)]
 pub enum Decision {
+    /// A typed continuation that already owns its messages.
+    Messages(Vec<std::sync::Arc<Message>>),
     Continue {
         messages: Value,
     },
@@ -227,7 +229,12 @@ impl AgentRun {
             previous_history: self.history.len(),
             can_continue,
         }));
-        step.effects.push(Effect::TerminalHook { id, hook, can_continue });
+        step.effects.push(Effect::TerminalHook {
+            id,
+            hook,
+            can_continue,
+            candidate: None,
+        });
         Ok(())
     }
 
@@ -286,8 +293,8 @@ impl AgentRun {
             }
             return Ok(());
         }
-        if let (true, Some(Decision::Continue { messages })) = (can_continue, decision) {
-            let Some(staged) = app_messages(messages) else {
+        if let (true, Some(choice @ (Decision::Continue { .. } | Decision::Messages(_)))) = (can_continue, decision) {
+            let Some(staged) = app_messages(choice) else {
                 let failure = super::ModelFailure::invalid_continuation();
                 self.finish(step, Reason::Error { failure });
                 return Ok(());
@@ -310,8 +317,12 @@ impl AgentRun {
     }
 }
 
-fn app_messages(messages: Value) -> Option<Vec<std::sync::Arc<Message>>> {
-    let messages: Vec<std::sync::Arc<Message>> = serde_json::from_value(messages).ok()?;
+fn app_messages(decision: Decision) -> Option<Vec<std::sync::Arc<Message>>> {
+    let messages = match decision {
+        Decision::Messages(items) => items,
+        Decision::Continue { messages } => serde_json::from_value(messages).ok()?,
+        _ => return None,
+    };
     messages
         .into_iter()
         .map(|message| {

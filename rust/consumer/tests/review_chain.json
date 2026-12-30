@@ -1,0 +1,617 @@
+[
+  {
+    "kind": "overrule",
+    "log": [
+      [
+        "first",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "second",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "outer",
+        {
+          "kind": "deny",
+          "reason": "private"
+        }
+      ],
+      [
+        "body"
+      ],
+      [
+        "check",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ],
+      [
+        "filter",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ]
+    ],
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ],
+        "isError": false
+      }
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "veto",
+    "log": [
+      [
+        "first",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "second",
+        {
+          "n": 1
+        }
+      ]
+    ],
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "[TOOL_DENIED] outer veto"
+          }
+        ],
+        "isError": true
+      }
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "replace-again",
+    "log": [
+      [
+        "first",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "second",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "body"
+      ],
+      [
+        "check",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ],
+      [
+        "filter",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ],
+      [
+        "outer after",
+        {
+          "kind": "replace",
+          "content": [
+            {
+              "type": "text",
+              "text": "filtered"
+            }
+          ]
+        }
+      ]
+    ],
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "final"
+          }
+        ],
+        "isError": false
+      }
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "pass",
+    "log": [
+      [
+        "first",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "second",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "body"
+      ],
+      [
+        "check",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ],
+      [
+        "filter",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ]
+    ],
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ],
+        "isError": false
+      }
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "short",
+    "log": [
+      [
+        "first",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "body"
+      ],
+      [
+        "check",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ],
+      [
+        "filter",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ]
+    ],
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ],
+        "isError": false
+      }
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "deny",
+    "log": [
+      [
+        "first",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "second",
+        {
+          "n": 1
+        }
+      ]
+    ],
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "[TOOL_DENIED] private"
+          }
+        ],
+        "isError": true
+      }
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "rewrite",
+    "log": [
+      [
+        "first",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "second",
+        {
+          "n": 2
+        }
+      ],
+      [
+        "body"
+      ],
+      [
+        "check",
+        {
+          "n": 2
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ],
+      [
+        "filter",
+        {
+          "n": 2
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ]
+    ],
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ],
+        "isError": false
+      }
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "replace",
+    "log": [
+      [
+        "first",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "second",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "body"
+      ],
+      [
+        "check",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ],
+      [
+        "filter",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ]
+    ],
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "filtered"
+          }
+        ],
+        "isError": false
+      }
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "block",
+    "log": [
+      [
+        "first",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "second",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "body"
+      ],
+      [
+        "check",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ],
+      [
+        "filter",
+        {
+          "n": 1
+        },
+        false,
+        [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ]
+      ]
+    ],
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "quiet"
+          }
+        ],
+        "isError": true
+      }
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "failed",
+    "log": [
+      [
+        "first",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "second",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "body"
+      ],
+      [
+        "check",
+        {
+          "n": 1
+        },
+        true,
+        [
+          {
+            "type": "text",
+            "text": "Error: bad"
+          }
+        ]
+      ],
+      [
+        "filter",
+        {
+          "n": 1
+        },
+        true,
+        [
+          {
+            "type": "text",
+            "text": "Error: bad"
+          }
+        ]
+      ]
+    ],
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "[TOOL_FAILED] bad"
+          }
+        ],
+        "isError": true
+      }
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "replace-failed",
+    "log": [
+      [
+        "first",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "second",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "body"
+      ],
+      [
+        "check",
+        {
+          "n": 1
+        },
+        true,
+        [
+          {
+            "type": "text",
+            "text": "Error: bad"
+          }
+        ]
+      ],
+      [
+        "filter",
+        {
+          "n": 1
+        },
+        true,
+        [
+          {
+            "type": "text",
+            "text": "Error: bad"
+          }
+        ]
+      ]
+    ],
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "filtered"
+          }
+        ],
+        "isError": true
+      }
+    ],
+    "text": "ok"
+  }
+]

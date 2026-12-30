@@ -545,10 +545,12 @@
       "core": "ToolExecutionBackend ToolExecutionCapabilities ToolExecutionRequest ToolExecutionStore ToolOperation ToolOperationClaim createOperationId localToolExecutionBackend"
     }},
   {"id": "hooks", "title": "Invoke step and batch hooks", "area": "Tools and callbacks", "state": "partial",
-   "open": "Before-step and after-batch callbacks exist. Remaining turn hooks and timeout policy need parity.",
-   "rust": ["BeforeStep", "StepAction"],
-   "tests": ["consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order"],
-   "fixtures": ["upgrade-rust-callbacks"],
+   "open": "Expose the complete candidate snapshot, per-hook deadlines and retry and checkpoint failure policies.",
+   "rust": ["BeforeStep", "StepAction", "TurnEndContext", "TurnEndDecision",
+     "SessionBuilder"],
+   "tests": ["consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order",
+     "consumer/turn_decisions::completion_and_turn_end_observe_the_same_capacity_and_journal"],
+   "fixtures": ["upgrade-rust-callbacks", "upgrade-turn-decisions"],
    "exports": {"core/agent": "BeforeStepContext HooksConfig StepDecision TurnEndContext TurnEndDecision TurnEndReason TurnHooks"},
    "fields": {
       "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "hooks",
@@ -556,8 +558,11 @@
       "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions": "hookTeardownTimeoutMs hookTimeoutMs hooks",
       "core/agent:HooksConfig": "InstructionsLoaded Notification PermissionDenied PermissionRequest PostCompact PostModelSwitch PostToolBatch PostToolUse PostToolUseFailure PreCompact PreModelSwitch PreToolUse SessionEnd SessionStart Stop StopFailure SubagentStart SubagentStop TaskCompleted TaskCreated UserPromptSubmit"
     }},
-  {"id": "lifecycle", "title": "Register lifecycle events and matchers", "area": "Tools and callbacks", "state": "missing",
-   "open": "Lifecycle registration, ordering, scoped matching and failure policies are absent.",
+  {"id": "lifecycle", "title": "Register lifecycle events and matchers", "area": "Tools and callbacks", "state": "partial",
+   "open": "Extend foreground startup, submission and stop handlers to further events, background delivery and regex matching.",
+   "rust": ["Hook", "HookEvent", "HookInput", "HookOutput", "HookFailurePolicy", "SessionBuilder"],
+   "tests": ["consumer/lifecycle_admission::matched_handlers_resolve_in_registration_order"],
+   "fixtures": ["upgrade-lifecycle-admission"],
    "exports": {
       "core/agent": "CheckpointContext DEFAULT_HOOK_TIMEOUT_MS DEFAULT_STOP_HOOK_CONTINUATION_LIMIT HOOK_EVENT_NAMES HOOK_MATCH_FIELD HookBaseInput HookCommonOutput HookErrorInfo HookEventInputMap HookEventName HookEventOutputMap HookFailurePolicy HookHandler HookInput HookMessageEvent HookOutput HookRegistration LifecycleHooksConfig defineHooks",
       "core": "LifecycleHooksConfig"
@@ -570,10 +575,12 @@
       "core/agent:RunTurnOptions": "lifecycleScope"
     }},
   {"id": "intercept", "title": "Intercept and rewrite tool arguments", "area": "Tools and callbacks", "state": "partial",
-   "open": "The single review callback lacks the full chain and post-tool decisions.",
-   "rust": ["ToolReview", "ToolDecision"],
-   "tests": ["consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order"],
-   "fixtures": ["upgrade-rust-callbacks"],
+   "open": "Support around-body handlers and permission callbacks.",
+   "rust": ["ToolReview", "ToolDecision", "ToolInterceptor", "SessionBuilder::interceptor",
+     "PostToolReview", "PostToolDecision", "NextDecision", "ToolResult::content"],
+   "tests": ["consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order",
+     "consumer/review_chain::interceptor_chains_review_original_results_and_commit_replacements"],
+   "fixtures": ["upgrade-rust-callbacks","upgrade-review-chain"],
    "exports": {
       "core/agent core/tools": "AuthorizationOutcome AuthorizedToolCall PostToolDecision PreToolDecision ToolInterceptor authorizeToolCall createToolExecutionInterceptor dispatchAuthorizedToolCall prepareToolCall",
       "core/embedding": "PreDispatchRequest validatePreDispatch",

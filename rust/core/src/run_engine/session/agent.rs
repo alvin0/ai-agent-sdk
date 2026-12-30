@@ -3,6 +3,13 @@
 mod budgets;
 pub use budgets::ToolBudget;
 mod callbacks;
+mod turn_hooks;
+pub use turn_hooks::{TurnEndContext, TurnEndDecision};
+/// How to treat a failed callback. Defaults to ignoring its result.
+pub type HookFailurePolicy = crate::run_engine::lifecycle_hooks::OnFailure;
+pub use crate::run_engine::lifecycle_hooks::typed::{
+    Hook, HookBatch, HookCall, HookEvent, HookInput, HookOutput, HookReply, HookTicket,
+};
 mod chunk;
 mod compaction;
 pub mod context;
@@ -19,10 +26,12 @@ pub use user::{DirectEntry, MessageSource, UserInput, UserMessage};
 pub type CompactionAction = crate::run_engine::maintenance_rounds::Next;
 pub use super::compaction::{Compacted, Maintenance, Summarizing, SummaryAction, SummaryRead};
 pub use super::compaction::{CompactionDecision, JournalLoan, select_compactable_prefix};
+pub use crate::run_engine::continuation::InvocationId;
 pub use callbacks::{
     Approval, ApprovalAnswer, BatchItem, BeforeStep, Callback, Callbacks, Interception, StepAction, ToolDecision,
     ToolReview,
 };
+pub use callbacks::{InterceptorProfile, NextReview, PostToolDecision, PostToolReview, ResultReview};
 mod definition;
 mod format;
 pub use format::OutputFormat;
@@ -325,6 +334,10 @@ impl Session {
         let queue = input.stream.then(RunEvents::typed);
         let mut command = Start::typed(input, reason, settings);
         command.route = route;
+        if self.state.lifecycle.is_some() {
+            let id = self.session_id.as_ref().unwrap_or(&self.agent_id);
+            command.lifecycle = Some(super::lifecycle::Identity::typed(id.clone()));
+        }
         let mut packet = self.state.start_run(command, queue, publication::owned)?;
         if let Some(reason) = reason {
             packet.cancelled(reason.to_owned());

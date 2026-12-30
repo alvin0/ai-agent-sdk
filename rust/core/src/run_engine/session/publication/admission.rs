@@ -1,5 +1,5 @@
 //! The packets of a run that has not begun.
-use super::{AdmissionFailure, Delivery, Effect, Effects, HookFailure, Publication};
+use super::{Delivery, Effect, Effects, HookFailure, Publication, Serialize};
 
 impl<'a> Publication<'a> {
     pub(in crate::run_engine::session) fn admission(effects: &'a [Effect]) -> Self {
@@ -16,6 +16,7 @@ impl<'a> Publication<'a> {
     pub(in crate::run_engine::session) fn between_hooks(effect: &'a Effect, events: Delivery) -> Self {
         Self {
             events_ready: events.ready,
+            typed: events.typed,
             events: events.batch,
             heard: events.ready.then_some(0),
             ..Self::admission(std::slice::from_ref(effect))
@@ -32,6 +33,7 @@ impl<'a> Publication<'a> {
             turn_pull: true,
             admission_failure: Some(failure),
             events_ready: events.ready,
+            typed: events.typed,
             events: events.batch,
             body: events.body,
             ..Self::control()
@@ -80,4 +82,18 @@ impl<'a> Publication<'a> {
             estimate_usage: None,
         }
     }
+}
+
+#[derive(Serialize)]
+pub(in crate::run_engine::session) struct AdmissionFailure {
+    #[serde(skip)]
+    pub(in crate::run_engine::session) typed: Option<std::sync::Arc<super::super::agent::Report>>,
+    pub(in crate::run_engine::session) report: serde_json::Value,
+    pub(in crate::run_engine::session) code: String,
+    pub(in crate::run_engine::session) message: String,
+    /// The caller cut off the run. The host throws the reason.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(in crate::run_engine::session) aborted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::run_engine::session) error: Option<u32>,
 }

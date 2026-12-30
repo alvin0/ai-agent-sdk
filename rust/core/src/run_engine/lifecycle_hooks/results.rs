@@ -201,7 +201,7 @@ fn review_decision(inner: Post, output: Resolution, mut replacements: Replacemen
 fn validate_replacements(reply: &mut Reply) -> Result<Replacements, Fault> {
     let mut replacements = Replacements::new();
     for receipt in &mut reply.receipts {
-        let Some(output) = &mut receipt.result.output else {
+        let Some(super::Returned::Captured(output)) = &mut receipt.result.output else {
             continue;
         };
         let Some(input) = output.get_mut("updatedResult").and_then(Value::as_object_mut) else {

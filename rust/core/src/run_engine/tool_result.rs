@@ -97,7 +97,7 @@ impl ToolOutcome {
     }
 }
 
-fn text_block(text: String) -> ContentBlock {
+pub(super) fn text_block(text: String) -> ContentBlock {
     ContentBlock {
         kind: "text".into(),
         fields: ExtraFields::from_iter([("text".into(), Value::String(text))]),

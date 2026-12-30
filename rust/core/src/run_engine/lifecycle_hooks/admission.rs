@@ -109,6 +109,16 @@ pub(in crate::run_engine) struct Admission {
 }
 
 impl Request {
+    pub(super) fn typed(self) -> (Wave, Option<String>, Option<String>) {
+        match self.payload {
+            Payload::UserPromptSubmit { prompt, .. } => (self.wave, Some(prompt), None),
+            Payload::Stop {
+                last_assistant_message, ..
+            } => (self.wave, None, Some(last_assistant_message)),
+            _ => (self.wave, None, None),
+        }
+    }
+
     pub(super) fn notification(wave: Wave, notification_type: &'static str, message: String) -> Self {
         Self {
             wave,

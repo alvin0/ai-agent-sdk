@@ -1,0 +1,139 @@
+[
+  {
+    "kind": "pass",
+    "callbacks": [
+      "start:startup",
+      "first:hi",
+      "second:hi",
+      "stop:ok"
+    ],
+    "messages": [
+      "ready",
+      "first",
+      "second",
+      "done"
+    ],
+    "prompts": [
+      "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"clean\"\n</task-memory>",
+      "clean"
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "deny",
+    "callbacks": [
+      "start:startup",
+      "first:hi",
+      "second:hi"
+    ],
+    "messages": [
+      "ready",
+      "first"
+    ],
+    "prompts": [],
+    "error": "no"
+  },
+  {
+    "kind": "conflict",
+    "callbacks": [
+      "start:startup",
+      "first:hi",
+      "second:hi",
+      "stop:ok"
+    ],
+    "messages": [
+      "ready",
+      "done"
+    ],
+    "prompts": [
+      "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>",
+      "hi"
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "throw",
+    "callbacks": [
+      "start:startup",
+      "first:hi",
+      "second:hi",
+      "stop:ok"
+    ],
+    "messages": [
+      "ready",
+      "first",
+      "done"
+    ],
+    "prompts": [
+      "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"clean\"\n</task-memory>",
+      "clean"
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "throw-block",
+    "callbacks": [
+      "start:startup",
+      "first:hi",
+      "second:hi"
+    ],
+    "messages": [
+      "ready",
+      "first"
+    ],
+    "prompts": [],
+    "error": "hook UserPromptSubmit#1 failed"
+  },
+  {
+    "kind": "timeout",
+    "callbacks": [
+      "start:startup",
+      "first:hi",
+      "second:hi",
+      "stop:ok"
+    ],
+    "messages": [
+      "ready",
+      "first",
+      "done"
+    ],
+    "prompts": [
+      "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"clean\"\n</task-memory>",
+      "clean"
+    ],
+    "text": "ok"
+  },
+  {
+    "kind": "timeout-block",
+    "callbacks": [
+      "start:startup",
+      "first:hi",
+      "second:hi"
+    ],
+    "messages": [
+      "ready",
+      "first"
+    ],
+    "prompts": [],
+    "error": "hook UserPromptSubmit#1 failed"
+  },
+  {
+    "kind": "stop",
+    "callbacks": [
+      "start:startup",
+      "first:hi",
+      "second:hi",
+      "stop:ok"
+    ],
+    "messages": [
+      "ready",
+      "first",
+      "second"
+    ],
+    "prompts": [
+      "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"clean\"\n</task-memory>",
+      "clean"
+    ],
+    "error": "halt"
+  }
+]

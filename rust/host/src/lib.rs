@@ -23,8 +23,12 @@ pub mod instructions;
 pub mod skills;
 pub use agent::ContextCompactor;
 pub use agent::ContextOptimizer;
+pub use agent::{NextDecision, ToolInterceptor};
 pub use core::memory::archive::LogInfo;
 pub use core::memory::archive::{ArchiveRequest, ContextOptimizationMetrics};
+pub use core::run_engine::agent::{Hook, HookEvent, HookFailurePolicy, HookInput, HookOutput};
+pub use core::run_engine::agent::{PostToolDecision, PostToolReview};
+pub use core::run_engine::agent::{TurnEndContext, TurnEndDecision};
 /// Validated settings and tool schemas shared by an agent's sessions.
 pub type AgentDefinition = core::run_engine::agent::Definition;
 pub use agent::team;

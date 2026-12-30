@@ -28,11 +28,22 @@ impl Rejected {
         delivery: Delivery,
         emit: impl FnOnce(publication::Publication<'_>) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
-        let report = self.clock.report(self.status, &self.code, delivery)?;
+        let (report, typed) = self.clock.report((self.status, &self.code), delivery, |report| {
+            if self.clock.typed {
+                return Ok((
+                    serde_json::Value::Null,
+                    Some(super::super::agent::Report::capture(&report, 0, 0)),
+                ));
+            }
+            serde_json::to_value(report)
+                .map(|value| (value, None))
+                .map_err(WireFault::Output)
+        })?;
         let events = self.clock.publish()?;
         let failures = self.clock.warnings();
         let failure = publication::AdmissionFailure {
             report,
+            typed,
             code: self.code,
             message: self.message,
             aborted: self.status == Status::Aborted,
@@ -53,7 +64,10 @@ impl JsonSession {
         };
         let report = rejected
             .clock
-            .report(rejected.status, &rejected.code, Delivery::disabled())?;
+            .report((rejected.status, &rejected.code), Delivery::disabled(), |report| {
+                serde_json::to_value(report)
+            })
+            .map_err(WireFault::Output)?;
         let ending = (rejected.status, observe::run_end(false, &report));
         let (start, hooks, skills) = rejected.clock.observed();
         let actions = run.refuse(

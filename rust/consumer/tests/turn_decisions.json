@@ -1,0 +1,214 @@
+[
+  {
+    "kind": "pass",
+    "calls": [
+      {
+        "name": "before",
+        "text": "first",
+        "steps": 1,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "name": "end",
+        "text": "first",
+        "steps": 1,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    ],
+    "prompts": [
+      [
+        "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>",
+        "hi"
+      ]
+    ],
+    "text": "first"
+  },
+  {
+    "kind": "before",
+    "calls": [
+      {
+        "name": "before",
+        "text": "first",
+        "steps": 1,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "name": "before",
+        "text": "last",
+        "steps": 2,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "name": "end",
+        "text": "last",
+        "steps": 2,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    ],
+    "prompts": [
+      [
+        "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>",
+        "hi"
+      ],
+      [
+        "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>",
+        "hi",
+        "more"
+      ]
+    ],
+    "text": "last"
+  },
+  {
+    "kind": "end",
+    "calls": [
+      {
+        "name": "before",
+        "text": "first",
+        "steps": 1,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "name": "end",
+        "text": "first",
+        "steps": 1,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "name": "before",
+        "text": "last",
+        "steps": 2,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "name": "end",
+        "text": "last",
+        "steps": 2,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    ],
+    "prompts": [
+      [
+        "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>",
+        "hi"
+      ],
+      [
+        "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>",
+        "hi",
+        "more"
+      ]
+    ],
+    "text": "last"
+  },
+  {
+    "kind": "yield",
+    "calls": [
+      {
+        "name": "before",
+        "text": "first",
+        "steps": 1,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    ],
+    "prompts": [
+      [
+        "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>",
+        "hi"
+      ]
+    ],
+    "text": "first"
+  },
+  {
+    "kind": "cap",
+    "calls": [
+      {
+        "name": "end",
+        "text": "first",
+        "steps": 1,
+        "toolCalls": 0,
+        "canContinue": false,
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    ],
+    "prompts": [
+      [
+        "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>",
+        "hi"
+      ]
+    ],
+    "text": "first"
+  },
+  {
+    "kind": "invalid",
+    "calls": [
+      {
+        "name": "before",
+        "text": "first",
+        "steps": 1,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "name": "end",
+        "text": "first",
+        "steps": 1,
+        "toolCalls": 0,
+        "canContinue": true,
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    ],
+    "prompts": [
+      [
+        "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>",
+        "hi"
+      ]
+    ],
+    "error": "Turn continuation requires app-sourced user messages"
+  }
+]
