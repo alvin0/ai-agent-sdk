@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 type Result<T> = std::result::Result<T, DeliveryError>;
-const SINK: &str = "exporter";
+pub mod drain;
+use crate::observability::delivery::ObservationBoundary;
+use drain::{DeliveryMode, Destination, ExportRequirement, Pass};
 
 /// Observation payload policy. Explicit secret fields are always redacted.
 #[derive(Default, Clone, Copy, Serialize)]
@@ -91,14 +93,19 @@ pub enum CaptureStatus {
 }
 
 /// Immediate capture status. Queue acceptance does not imply durable delivery.
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureReceipt {
     /// Stable event id.
     pub event_id: String,
     /// Whether the queue accepted the event.
     pub status: CaptureStatus,
+    /// Whether the checkpoint reached a durable boundary.
+    pub durable: bool,
+    /// Boundary reached. None for ordinary capture.
+    pub boundary: ObservationBoundary,
     /// Reason for rejection.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
 
@@ -120,6 +127,8 @@ pub struct ObservationHealth {
     pub critical_rejected: u64,
     /// Failed or invalid delivery attempts.
     pub exporter_failures: u64,
+    /// Foreground flush and shutdown deadlines reached.
+    pub flush_timeouts: u64,
 }
 
 /// A finite flush target. Captures after the snapshot belong to a future flush.
@@ -127,14 +136,18 @@ pub struct Targets(Value);
 
 /// A single delivery with queue identities private to the pipeline.
 pub struct Selection {
+    sink: Destination,
     keys: Vec<u64>,
     /// The batch to submit.
     pub batch: ObservationDeliveryBatch,
 }
 
-/// A single-sink queue with explicit bounded draining.
+/// A bounded queue with independent per-exporter acknowledgement.
 pub struct Queue {
     bus: Pipeline,
+    sinks: Vec<Destination>,
+    mode: DeliveryMode,
+    diagnostics: bool,
     minimum: LogLevel,
     /// Per-flush timeout in milliseconds.
     pub flush_ms: u64,
@@ -155,6 +168,13 @@ impl Queue {
         bus.content = json!(options.content).as_str().ok_or_else(invalid)?.to_owned();
         Ok(Self {
             bus,
+            mode: DeliveryMode::Operational,
+            diagnostics: false,
+            sinks: vec![Destination {
+                id: "exporter".into(),
+                requirement: ExportRequirement::Required,
+                boundary: ObservationBoundary::None,
+            }],
             minimum: options.minimum_log_level,
             flush_ms: limit("flushTimeoutMs", options.flush_timeout_ms)?,
             shutdown_ms: limit("shutdownTimeoutMs", options.shutdown_timeout_ms)?,
@@ -169,7 +189,7 @@ impl Queue {
     pub fn capture(&mut self, event: &ObservationEvent) -> Result<CaptureReceipt> {
         let reply = self
             .bus
-            .capture(&serde_json::to_value(event)?, json!([SINK]))
+            .capture(&serde_json::to_value(event)?, json!(self.ids()))
             .map_err(|e| DeliveryError::new(e.message))?;
         let receipt = reply
             .get("receipt")
@@ -217,42 +237,34 @@ impl Queue {
         Ok(serde_json::from_value(self.command("health", Value::Null)?)?)
     }
 
+    /// Whether shutdown has stopped capture.
+    pub fn closing(&self) -> bool {
+        self.bus.closing
+    }
+
     /// Stop admission and return a snapshot for shutdown, or snapshot a regular flush.
     pub fn targets(&mut self, closing: bool) -> Result<Targets> {
+        if !closing && self.closing() {
+            return Err(DeliveryError::new("observability is closed"));
+        }
         Ok(Targets(
             self.command(if closing { "closing" } else { "ids" }, Value::Null)?,
         ))
     }
 
     /// Select the next bounded batch in insertion order.
-    pub fn select(&mut self, targets: &Targets, id: String) -> Result<Option<Selection>> {
-        let keys: Vec<u64> = serde_json::from_value(self.command("select", json!([targets.0, SINK]))?)?;
+    pub fn select(&mut self, pass: &Pass, sink: &Destination, id: String) -> Result<Option<Selection>> {
+        let keys: Vec<u64> = serde_json::from_value(self.command("select", json!([pass.targets.0, sink.id]))?)?;
         if keys.is_empty() {
             return Ok(None);
         }
         let records = self.command("batch", json!({"keys":keys,"id":id}))?;
         let events = serde_json::from_value(field(&records, "events").clone())?;
         Ok(Some(Selection {
+            sink: sink.clone(),
             keys,
             batch: ObservationDeliveryBatch::new(id, events),
         }))
-    }
-
-    /// Retire only acknowledged event identities. Reject foreign or repeated identities.
-    pub fn settle(&mut self, selection: Selection, reply: Option<ExportAck>, at: String) -> Result<bool> {
-        let Some(reply) = reply.filter(|r| valid_ack(&selection.batch, r)) else {
-            self.bus.increment("exporterFailures").map_err(|_| invalid())?;
-            return Ok(false);
-        };
-        let accepted = reply.accepted_event_ids;
-        let keys: Vec<_> = selection
-            .keys
-            .iter()
-            .zip(&selection.batch.events)
-            .filter_map(|(key, event)| accepted.contains(&event.event_id).then_some(key))
-            .collect();
-        self.command("ack", json!({"keys":keys,"id":SINK,"at":at}))?;
-        Ok(keys.len() == selection.keys.len())
     }
 
     /// Finish shutdown and stop retaining queued payloads.

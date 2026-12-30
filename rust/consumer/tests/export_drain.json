@@ -1,0 +1,190 @@
+{
+  "flush": {
+    "result": {
+      "complete": false,
+      "exportedEvents": 1,
+      "pendingEvents": 1,
+      "rejectedCritical": 0,
+      "timedOut": true
+    },
+    "flushTimeouts": 1,
+    "exporterFailures": 1,
+    "close": {
+      "complete": true,
+      "exportedEvents": 2,
+      "pendingEvents": 0,
+      "rejectedCritical": 0,
+      "timedOut": false
+    },
+    "message": "observability is closed",
+    "calls": [
+      [
+        "slow",
+        [
+          1
+        ]
+      ],
+      [
+        "slow",
+        [
+          2
+        ]
+      ],
+      [
+        "slow",
+        [
+          2
+        ]
+      ],
+      [
+        "slow",
+        [
+          "error"
+        ]
+      ],
+      [
+        "shutdown",
+        "slow"
+      ]
+    ]
+  },
+  "shutdown": {
+    "result": {
+      "complete": false,
+      "exportedEvents": 1,
+      "pendingEvents": 1,
+      "rejectedCritical": 0,
+      "timedOut": true
+    },
+    "flushTimeouts": 1,
+    "exporterFailures": 2,
+    "close": {
+      "complete": false,
+      "exportedEvents": 1,
+      "pendingEvents": 1,
+      "rejectedCritical": 0,
+      "timedOut": true
+    },
+    "message": "observability is closed",
+    "calls": [
+      [
+        "slow",
+        [
+          1
+        ]
+      ],
+      [
+        "slow",
+        [
+          2
+        ]
+      ],
+      [
+        "shutdown",
+        "slow"
+      ]
+    ]
+  },
+  "multiple": {
+    "first": {
+      "eventId": "00000000000000000000000000000001",
+      "status": "rejected",
+      "durable": false,
+      "boundary": "none",
+      "reason": "exporter-unavailable"
+    },
+    "second": {
+      "eventId": "00000000000000000000000000000002",
+      "status": "accepted",
+      "durable": true,
+      "boundary": "local-durable"
+    },
+    "calls": [
+      [
+        "primary",
+        [
+          1
+        ]
+      ],
+      [
+        "mirror",
+        [
+          1
+        ]
+      ],
+      [
+        "primary",
+        [
+          1,
+          2
+        ]
+      ],
+      [
+        "mirror",
+        [
+          2
+        ]
+      ],
+      [
+        "primary",
+        [
+          "error",
+          "error"
+        ]
+      ],
+      [
+        "mirror",
+        [
+          "error",
+          "error"
+        ]
+      ],
+      [
+        "shutdown",
+        "mirror"
+      ],
+      [
+        "shutdown",
+        "primary"
+      ]
+    ],
+    "close": {
+      "complete": true,
+      "exportedEvents": 2,
+      "pendingEvents": 0,
+      "rejectedCritical": 0,
+      "timedOut": false
+    }
+  },
+  "background": {
+    "below": 0,
+    "tentative": 0,
+    "calls": [
+      [
+        "automatic",
+        [
+          1,
+          2
+        ]
+      ],
+      [
+        "automatic",
+        [
+          1,
+          2
+        ]
+      ],
+      [
+        "shutdown",
+        "automatic"
+      ]
+    ],
+    "close": {
+      "complete": true,
+      "exportedEvents": 0,
+      "pendingEvents": 0,
+      "rejectedCritical": 0,
+      "timedOut": false
+    }
+  }
+}

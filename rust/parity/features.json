@@ -1256,10 +1256,15 @@
       "core:OpenObservationSpanInput": "correlation monotonicMs name parent runId startedAt"
     }},
   {"id": "export", "title": "Queue, deliver and flush observations", "area": "Observation and recovery", "state": "partial",
-   "open": "Bounded single-sink flush and shutdown work. Add automatic drains, multi-sink checkpoints and processor hooks.",
-   "rust": ["runtime::Runtime::lost_observations", "observability::ObservationBus", "observability::BusOptions", "observability::ObservationHealth", "observability::MemoryObservationExporter", "observability::FlushResult"],
-   "tests": ["consumer/observation_bus::eviction_redaction_and_drain_match_typescript"],
-   "fixtures": ["upgrade-observation-bus"],
+   "open": "Add processor and staging hooks, external cancellation, and full exporter failure diagnostics.",
+   "rust": ["runtime::Runtime::lost_observations", "observability::ObservationBus", "observability::BusOptions", "observability::ObservationHealth", "observability::MemoryObservationExporter", "observability::FlushResult",
+     "observability::ObservationExporterRegistration", "observability::ExportRequirement", "observability::DeliveryMode",
+     "observability::ObservationBoundary", "observability::ObservationBus::checkpoint"],
+   "tests": ["consumer/observation_bus::eviction_redaction_and_drain_match_typescript",
+     "consumer/export_drain::checkpoints_retry_required_work_and_drop_failed_best_effort_batches",
+     "consumer/export_drain::full_batches_retry_in_the_background_and_pace_failures",
+     "consumer/export_drain::flush_and_shutdown_return_progress_at_the_deadline"],
+   "fixtures": ["upgrade-observation-bus", "upgrade-export-drain"],
    "exports": {
       "core/observability": "ExportAck FlushResult MemoryObservationExporter OBSERVATION_EXPORTER_API_VERSION ObservationBatch ObservationDeliveryAck ObservationDeliveryBatch ObservationDeliverySummary ObservationExportItem ObservationExporter ObservationExporterPlugin ObservationExporterPluginDefinition ObservationExporterRegistration RuntimeObservationExporterRegistration TestObservationExporter TestObservationExporterOptions defineObservationExporter",
       "core": "OBSERVATION_EXPORTER_API_VERSION ObservationDeliveryAck ObservationDeliveryBatch ObservationDeliverySummary ObservationExportItem ObservationExporterPlugin ObservationExporterPluginDefinition RuntimeObservationExporterRegistration defineObservationExporter disabledDeliverySummary"

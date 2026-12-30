@@ -52,13 +52,8 @@ fn registrations(mode: &str, host: &mut Host<'_>) -> Result<Value, Fault> {
     let mut seen = HashSet::new();
     while read(host, "next")? == Value::Bool(true) {
         let id = read(host, "id")?;
-        let id = id
-            .as_str()
-            .filter(|id| component_id(id))
-            .ok_or_else(|| Fault::invalid("observation exporter id must be a safe 1-64 character identifier"))?;
-        if !seen.insert(id.to_owned()) {
-            return Err(Fault::invalid(format!("duplicate observation exporter id: {id}")));
-        }
+        let id = id.as_str().unwrap_or_default();
+        reserve(&mut seen, id)?;
         exporter(mode, id, host)?;
     }
     if mode != "operational" {
@@ -70,11 +65,7 @@ fn registrations(mode: &str, host: &mut Host<'_>) -> Result<Value, Fault> {
                 break;
             }
         }
-        if !durable {
-            return Err(Fault::invalid(format!(
-                "{mode} observability requires a durable required exporter"
-            )));
-        }
+        durability(mode, durable)?;
     }
     Ok(Value::Null)
 }
@@ -106,7 +97,35 @@ fn exporter(mode: &str, id: &str, host: &mut Host<'_>) -> Result<(), Fault> {
             boundary.as_str().unwrap_or_default()
         )));
     }
-    if mode == "operational" && read(host, "requirement")? == "required" {
+    if mode == "operational" {
+        requirement(mode, read(host, "requirement")? == "required")?;
+    }
+    Ok(())
+}
+
+pub(super) fn durability(mode: &str, durable: bool) -> Result<(), Fault> {
+    if mode != "operational" && !durable {
+        return Err(Fault::invalid(format!(
+            "{mode} observability requires a durable required exporter"
+        )));
+    }
+    Ok(())
+}
+
+pub(super) fn reserve(seen: &mut HashSet<String>, id: &str) -> Result<(), Fault> {
+    if !component_id(id) {
+        return Err(Fault::invalid(
+            "observation exporter id must be a safe 1-64 character identifier",
+        ));
+    }
+    if !seen.insert(id.to_owned()) {
+        return Err(Fault::invalid(format!("duplicate observation exporter id: {id}")));
+    }
+    Ok(())
+}
+
+pub(super) fn requirement(mode: &str, required: bool) -> Result<(), Fault> {
+    if mode == "operational" && required {
         return Err(Fault::invalid("operational observation exporters must be best-effort"));
     }
     Ok(())

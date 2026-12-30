@@ -176,8 +176,25 @@ pub struct ExportAck {
     pub accepted_run_ids: Vec<String>,
 }
 
+/// Strongest storage guarantee reached by an acknowledged export.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ObservationBoundary {
+    /// No durability promise, the default.
+    #[default]
+    None,
+    /// Locally persisted across restarts.
+    LocalDurable,
+    /// Confirmed by a remote sink.
+    RemoteAcknowledged,
+}
+
 /// A runtime sink. Flush and shutdown are no-ops by default.
 pub trait ObservationExporter: Send + Sync + 'static {
+    /// Memory-only by default. Opt into a boundary only when it is guaranteed.
+    fn supports_boundary(&self, boundary: ObservationBoundary) -> bool {
+        boundary == ObservationBoundary::None
+    }
     /// Accept one batch or return an error.
     fn export(&self, batch: &ObservationDeliveryBatch)
     -> impl Future<Output = Result<ExportAck, DeliveryError>> + Send;

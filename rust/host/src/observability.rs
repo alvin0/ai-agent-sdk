@@ -4,8 +4,8 @@ pub use crate::core::observability::companion::trace::{
     OpenSpan, OpenTelemetryBridge, SpanContext, SpanKind, SpanStart, SpanStatus, Tracer,
 };
 pub use bus::{
-    BusOptions, CaptureReceipt, CaptureStatus, ContentPolicy, FlushResult, LogLevel, Logger, MemoryObservationExporter,
-    ObservationBus, ObservationHealth,
+    BusOptions, CaptureReceipt, CaptureStatus, ContentPolicy, DeliveryMode, ExportRequirement, FlushResult, LogLevel,
+    Logger, MemoryObservationExporter, ObservationBus, ObservationExporterRegistration, ObservationHealth,
 };
 mod fetch;
 mod journal;

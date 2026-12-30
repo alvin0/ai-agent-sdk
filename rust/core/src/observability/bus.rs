@@ -152,7 +152,7 @@ pub(super) fn component_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
-fn required_boundary(input: &Value) -> Value {
+pub(super) fn required_boundary(input: &Value) -> Value {
     let rank = input
         .as_array()
         .into_iter()
