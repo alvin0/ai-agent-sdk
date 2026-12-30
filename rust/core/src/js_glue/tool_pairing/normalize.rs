@@ -168,10 +168,7 @@ fn iterator<J: Js>(js: J, list: &J::Value) -> JsResult<J> {
 fn synthetic<J: Js>(js: J, freeze_message: &J::Value, owner: &J::Value, call: J::Value) -> JsResult<J> {
     let text = js.record(&[
         ("type", js.string("text")),
-        (
-            "text",
-            js.string("Error: the previous tool call was interrupted before a result was recorded"),
-        ),
+        ("text", js.string(crate::run_engine::history_pairing::INTERRUPTION)),
     ])?;
     let result = js.record(&[
         ("type", js.string("tool-result")),
@@ -180,7 +177,7 @@ fn synthetic<J: Js>(js: J, freeze_message: &J::Value, owner: &J::Value, call: J:
         ("isError", js.boolean(true)),
     ])?;
     let id = js.call_static(
-        &js.string("synthetic-tool-result:"),
+        &js.string(crate::run_engine::history_pairing::SYNTHETIC_PREFIX),
         "concat",
         &[js.get_static(owner, "id")?, js.string(":"), call.clone()],
     )?;

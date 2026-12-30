@@ -223,14 +223,7 @@ impl AgentRun {
         self.context_touch(&call, result.is_error);
         let additional_context = result.additional_context.clone();
         let result = Arc::new(result);
-        let block = ContentBlock {
-            kind: "tool-result".into(),
-            fields: ExtraFields::from_iter([
-                ("toolCallId".into(), json!(call.call_id)),
-                ("content".into(), json!(result.content)),
-                ("isError".into(), json!(result.is_error)),
-            ]),
-        };
+        let block = result.history_block(&call.call_id, true);
         let message = self.message("user", vec![block], json!({"kind": "tool", "callId": call.call_id}));
         if self.config.emit_events {
             self.recent_tool_results.push(call.call_id.clone());

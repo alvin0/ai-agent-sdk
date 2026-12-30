@@ -308,8 +308,8 @@ fn source(event: &HistoryEvent) -> u8 {
         | HistoryEvent::ToolResult { .. }
         | HistoryEvent::CompactionStart { .. }
         | HistoryEvent::CompactionPrune { .. }
-        | HistoryEvent::CompactionSummary { .. }
-        | HistoryEvent::CompactionEnd { .. } => 0,
+        | HistoryEvent::CompactionSummary(_)
+        | HistoryEvent::CompactionEnd(_) => 0,
     }
 }
 

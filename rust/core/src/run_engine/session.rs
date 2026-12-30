@@ -13,6 +13,7 @@ mod history_view;
 mod hook_timing;
 mod host_access;
 mod host_member_outcome;
+mod initial;
 mod injection;
 mod input;
 mod lifecycle;
@@ -136,22 +137,15 @@ impl JsonSession {
         Self::from_config(decode(config)?)
     }
 
-    fn initialize_log(
-        config: &mut SessionConfig,
-    ) -> Result<(HistoryLog, Vec<std::sync::Arc<crate::model::Message>>), WireFault> {
-        let mut log = HistoryLog::new(std::mem::take(&mut config.history_limits)).map_err(WireFault::Run)?;
-        log.configure_images(config.images.clone())?;
-        log.caller = config.caller_history;
-        let restored = config.restored_history.take();
-        let history = restored.map(|rows| log.restore(rows)).transpose()?.unwrap_or_default();
-        Ok((log, history))
+    fn from_config(config: SessionConfig) -> Result<Self, WireFault> {
+        Self::with_initial_history(config, None)
     }
 
-    fn from_config(mut config: SessionConfig) -> Result<Self, WireFault> {
+    fn with_initial_history(mut config: SessionConfig, supplied: Option<super::History>) -> Result<Self, WireFault> {
         let memory_policy = config.memory.as_ref().map(MemoryConfig::run_policy);
         let mut memory = memory_storage::initialize(&mut config)?;
         let lifecycle = lifecycle::Host::capture(std::mem::take(&mut config.lifecycle), config.lifecycle_resumed)?;
-        let (log, history) = Self::initialize_log(&mut config)?;
+        let (log, history) = Self::initialize_log(&mut config, supplied)?;
         if let Some((memory, first)) = memory.as_mut().zip(log.first_request()) {
             let at = config
                 .initialized_at

@@ -184,6 +184,16 @@ fn failure(error: Error) -> ToolFailure {
     }
 }
 
+impl crate::run_engine::ToolResult {
+    /// Render a successful text result with the same defaults as a completed tool call.
+    pub fn text(text: impl Into<String>) -> Result<Self, Error> {
+        outcome(Ok(Value::String(text.into())))
+            .project(false)
+            .map_err(crate::run_engine::WireFault::Run)
+            .map_err(Error::from)
+    }
+}
+
 fn outcome(result: Result<Value, Error>) -> ToolOutcome {
     match result {
         Ok(value) => ToolOutcome {

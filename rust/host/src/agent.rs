@@ -212,20 +212,33 @@ impl SessionBuilder {
         self.open_with(None)
     }
 
+    /// Attach a journal by value. Its own storage limits remain in effect.
+    /// An explicit image policy replaces the journal policy. The default leaves it in place.
+    pub fn open_with_history(self, history: crate::History) -> Result<Session, Error> {
+        self.initialize(|definition, now| agent::Session::with_history(definition, now, history))
+    }
+
     fn open_with(self, snapshot: Option<agent::SessionSnapshot>) -> Result<Session, Error> {
+        self.initialize(|definition, now| match snapshot {
+            Some(saved) => agent::Session::restore(definition, now, saved),
+            None => agent::Session::open(definition, now),
+        })
+    }
+
+    fn initialize(
+        self,
+        open: impl FnOnce(&Definition, agent::Moment) -> Result<agent::Session, Error>,
+    ) -> Result<Session, Error> {
         let Prepared {
-            resources,
+            mut resources,
             definition,
             store,
         } = self.prepare()?;
-        let now = resources.clock.now();
-        let mut state = match snapshot {
-            Some(saved) => agent::Session::restore(&definition, now, saved)?,
-            None => agent::Session::open(&definition, now)?,
-        };
+        let mut state = open(&definition, resources.clock.now())?;
         if let Some(options) = store {
             state.bind_store(options)?;
         }
+        state.bind_requests(&mut resources.requests, &clock::Entropy)?;
         Ok(Session { state, resources })
     }
 
@@ -291,6 +304,11 @@ struct Resources {
 }
 
 impl Session {
+    /// Finish using this session and recover the committed journal. Use a snapshot to keep task memory too.
+    pub fn into_history(self) -> crate::History {
+        self.state.into_history()
+    }
+
     /// Inspect all committed entries in sequence order. Hidden entries remain available.
     pub fn history_entries(&self) -> impl DoubleEndedIterator<Item = &crate::HistoryEntry> {
         self.state.history_entries()

@@ -145,14 +145,7 @@ impl Chunk {
             } => KnownStreamChunk::BlockEnd {
                 index,
                 extra,
-                block: ContentBlock {
-                    kind: "tool-call".into(),
-                    fields: ExtraFields::from_iter([
-                        ("id".into(), id.into()),
-                        ("name".into(), name.into()),
-                        ("arguments".into(), arguments.to_string().into()),
-                    ]),
-                },
+                block: ContentBlock::tool_call(id, name, arguments),
             },
             Self::UsageProgress(usage) => KnownStreamChunk::UsageProgress {
                 usage: Box::new(usage.into()),

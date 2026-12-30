@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 96458a839c08141d6db84efb78d294abfb96b46cdb4bef3d11f28d1aa98b6587 -->
+<!-- Source digest 71ffd5f8a157c6d6e7393e3b82e632195e348d1b60b54c9687f93ae5948c4fe2 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -29,7 +29,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
-| Append, project and trim conversation history | partial | Session::history, Message, SessionBuilder::history_limits, HistoryLimits, Session::history_entries, Session::history_surface, Session::history_generation, HistoryEntry, HistorySurfaceNode, HistorySequence, SurfaceOp, History, HistoryWrite, HistorySnapshot, History::append, History::from_snapshot, History::surface, History::messages, History::completed_prefix | consumer/ports::injectable_ports_and_history, consumer/history_limits::history_capacity_rejections_and_committed_surface_match_the_reference, consumer/history_transactions::atomic_replacement_and_restore_match_the_reference, consumer/history_transactions::rejected_batches_preserve_generation_and_next_sequence, consumer/history_prefix::a_partial_tool_group_stays_out_of_the_completed_prefix, upgrade-history-limits, upgrade-history-transactions | Attaching a caller journal to a session, the complete set of typed events and tool pairing remain. |
+| Append, project and trim conversation history | partial | Session::history, Message, SessionBuilder::history_limits, HistoryLimits, Session::history_entries, Session::history_surface, Session::history_generation, HistoryEntry, HistorySurfaceNode, HistorySequence, SurfaceOp, History, HistoryWrite, HistorySnapshot, History::append, History::from_snapshot, History::surface, History::messages, History::completed_prefix, SessionBuilder::open_with_history, Session::into_history, HistoryWrite::assistant, ToolResult, normalize_tool_pairing, HistoryEvent, SummaryRecord, EndRecord | consumer/ports::injectable_ports_and_history, consumer/history_limits::history_capacity_rejections_and_committed_surface_match_the_reference, consumer/history_transactions::atomic_replacement_and_restore_match_the_reference, consumer/history_transactions::rejected_batches_preserve_generation_and_next_sequence, consumer/history_prefix::a_partial_tool_group_stays_out_of_the_completed_prefix, consumer/attached::supplied_history_is_paired_only_for_the_model, upgrade-history-limits, upgrade-history-transactions, upgrade-history-attached | Constructing compaction metadata and validating event lifecycles in supplied journals remain. |
 | Compact session history on demand | done | Session::compact, Compacted, Compaction, AgentBuilder::compaction, SessionBuilder::compaction | consumer/snapshot::compacted_conversation_restores_the_checkpoint_and_retained_turns, consumer/compaction::manual_summary_uses_its_registered_route_and_generation_limits, consumer/compaction::summary_admission_counts_instructions_and_replay_together, consumer/compaction::runtime_override_uses_the_shorter_configured_summary_timeout, upgrade-summary-options, upgrade-compaction |  |
 | Run a standalone context compactor | partial | SessionBuilder::context_compactor, ContextCompactor, ContextCompactor::compact_now, CompactionDecision, ContextCompactor::before_step, ContextCompactor::on_request_error, CompactionEvent, CompactionStep, CompactionStatus, COMPACTION_INSTRUCTION, select_compactable_prefix | consumer/standalone::pins_are_included_in_the_cost_and_summary_but_never_shadowed, consumer/standalone::an_unstarted_summary_never_mutates_the_journal, consumer/standalone::drop_and_timeout_return_the_journal_and_cancel_the_summary, consumer/standalone::a_post_hook_error_leaves_the_checkpoint_committed, consumer/pressure::pressure_cooldown_and_per_turn_overflow_retries_match_the_reference, consumer/pressure::failed_and_stalled_observers_do_not_undo_the_summary, upgrade-standalone-compactor, upgrade-standalone-pressure | Per-call changes to provider, model, output reserve, system and tools remain with request overrides. |
 | Compact a session under pressure or after overflow | done | Compaction, CompactionTrigger, CompactionBackoff, AgentBuilder::compaction, SessionBuilder::compaction | consumer/maintenance::pressure_overflow_backoff_and_billing_match_the_reference, consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol, consumer/maintenance::interrupted_summary_retains_billed_progress_and_releases_its_provider, consumer/maintenance::a_shortened_prefix_does_not_hide_messages_of_the_current_turn, upgrade-maintenance, upgrade-compaction |  |
@@ -39,13 +39,25 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Store and retrieve oversized tool results | done | SessionBuilder, spill::SpillStore, spill::read_spill_tool, spill::ReadSpillTool, spill::ReadSpillTool::page_size, spill::SPILL_TOOL_NAME | consumer/spill_flow::save_retrieve_and_fallback_match_the_reference, consumer/spill_flow::reader_is_reserved_and_can_be_mounted_independently, consumer/spill_flow::the_run_deadline_releases_a_pending_search, consumer/spill_deadline::both_run_and_runtime_end_during_a_single_match, upgrade-spill-flow, upgrade-spill-store |  |
 | Retain or replace old images | done | SessionBuilder::image_retention, Session::image_retention_stats, ImageRetention, ImagePersistence, ImageRetentionInfo, ImageRetentionSnapshot, Image, ImageSource, ImageDetail, Chunk::image, DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST, MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS | consumer/image_retention::persisted_and_projected_retention_match_across_restore, consumer/image_retention::a_window_above_the_public_maximum_is_refused_at_open, upgrade-image-retention |  |
 | Estimate context and truncate text | done | estimate_context_tokens, estimate_message_tokens, estimate_embedding_tokens, estimate_text_tokens, estimate_text_block_tokens, truncate_middle_to_tokens, TruncatedText | consumer/estimates::counts_and_middle_cuts_follow_the_same_units_as_the_reference, upgrade-context-estimates |  |
+
+## Observation and recovery
+
+| Capability | State | Rust API | Tests and comparisons | Open |
+|---|---|---|---|---|
 | Reduce model evidence | missing |  |  | The application cannot select or run the evidence reducer. |
+| Observe calls and traces | partial | runtime::Observer, runtime::ObservationEvent, runtime::CallSpan | consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill | Full tracing, resource attributes, projection and processor APIs remain open. |
+| Queue, deliver and flush observations | partial | runtime::Runtime::lost_observations |  | No pluggable exporter with queue, overflow, flush and shutdown parity. |
+| Export observations by HTTP | missing |  |  | No public HTTP delivery adapter. |
+| Export OpenTelemetry spans | missing |  |  | No Rust OpenTelemetry bridge. |
+| Write and recover a journal | missing |  |  | Journal storage, repair, cursor and recovery are unavailable from the public crate. |
+| Control content capture and redaction | missing |  |  | Missing public capture policy, redaction and safe diagnostic transformations. |
+| Log calls and capture diagnostics | missing |  |  | No configurable logger and diagnostic snapshots with bounded storage. |
 
 ## Request and content
 
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
-| Supply a custom streaming model | partial | Model, ModelRequest, ModelStream, Chunk, Finish | consumer/agent::run_on_tokio | Full adapter configuration, preparation, middleware and stream chunk vocabulary remain open. |
+| Supply a custom streaming model | partial | Model, ModelRequest, ModelStream, Chunk, Finish | consumer/agent::run_on_tokio, consumer/correlation::session_identity_survives_streaming_and_restore, consumer/correlation::worker_and_lead_identities_are_distinct, upgrade-history-attached | Full adapter configuration, preparation, middleware and stream chunk vocabulary remain open. |
 | Construct and assemble message blocks | partial | Message, ContentBlock, Chunk | consumer/agent::parity | Message constructors, metadata, citations and assembly options lack complete coverage. |
 | Set reasoning effort and inspect reasoning | missing |  |  | No public reasoning effort selection on a Rust agent. |
 | Set a maximum output token count | missing |  |  | Missing per-agent and per-request output limits. |
@@ -164,18 +176,6 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Authenticate MCP calls and renew access | missing |  |  | Missing bearer and OAuth callbacks, session handling and public options. |
 | Connect an A2A peer and send work | missing |  |  | Client, remote discovery and agent linking require public Rust APIs. |
 | Serve A2A tasks and agent cards | missing |  |  | Missing public server, execution event bus and task storage. |
-
-## Observation and recovery
-
-| Capability | State | Rust API | Tests and comparisons | Open |
-|---|---|---|---|---|
-| Observe calls and traces | partial | runtime::Observer, runtime::ObservationEvent, runtime::CallSpan | consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill | Full tracing, resource attributes, projection and processor APIs remain open. |
-| Queue, deliver and flush observations | partial | runtime::Runtime::lost_observations |  | No pluggable exporter with queue, overflow, flush and shutdown parity. |
-| Export observations by HTTP | missing |  |  | No public HTTP delivery adapter. |
-| Export OpenTelemetry spans | missing |  |  | No Rust OpenTelemetry bridge. |
-| Write and recover a journal | missing |  |  | Journal storage, repair, cursor and recovery are unavailable from the public crate. |
-| Control content capture and redaction | missing |  |  | Missing public capture policy, redaction and safe diagnostic transformations. |
-| Log calls and capture diagnostics | missing |  |  | No configurable logger and diagnostic snapshots with bounded storage. |
 
 ## Execution and extensions
 

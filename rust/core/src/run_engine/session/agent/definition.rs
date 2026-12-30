@@ -154,12 +154,17 @@ impl Definition {
         Ok(())
     }
 
-    pub(super) fn create(&self, at: String, snapshot: Option<super::SessionSnapshot>) -> Result<JsonSession, Error> {
+    pub(super) fn create(
+        &self,
+        at: String,
+        snapshot: Option<super::SessionSnapshot>,
+        history: Option<crate::run_engine::History>,
+    ) -> Result<JsonSession, Error> {
         let mut config = self.configuration(at)?;
         if let Some(snapshot) = snapshot {
             snapshot.apply(&self.id, &mut config)?;
         }
-        JsonSession::from_config(config).map_err(|fault| Error::config(fault.to_string()))
+        JsonSession::with_initial_history(config, history).map_err(|fault| Error::config(fault.to_string()))
     }
     pub(in crate::run_engine::session) fn configuration(&self, at: String) -> Result<SessionConfig, Error> {
         self.validate()?;

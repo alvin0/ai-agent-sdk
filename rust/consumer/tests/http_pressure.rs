@@ -41,6 +41,14 @@ fn request(cancel: Cancel) -> Result<ModelRequest, Error> {
     Ok(template.request(ModelStage::Standard, Default::default(), cancel))
 }
 
+#[test]
+fn no_session_for_direct_request() -> Test {
+    let template = RequestTemplate::new(Arc::new(Definition::default()))?;
+    let direct = template.request(ModelStage::Standard, Default::default(), Cancel::new());
+    assert_eq!(direct.session_id, None);
+    Ok(())
+}
+
 struct Probe {
     model: HttpModel,
     peer: TcpListener,

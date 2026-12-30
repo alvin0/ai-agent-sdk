@@ -241,13 +241,15 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "history/replacement",
     "decision": "Replacement bounds and errors use the core. Snapshot shape, identity sets and admission order still use JS.",
     "modules": ["core/history_validation.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/history_pairing",
+    "decision": "Keep caller objects by reference. The shared plan orders repairs and provides missing result text and ID prefix.",
+    "modules": ["core/tool_pairing/normalize.rs", "core/tool_pairing.rs"]},
   {"audited": false, "kind": "compatibility", "core": "history", "decision": "Map JavaScript values and identity for the core operation. Validate message order, tool pairing and transaction boundaries.",
     "modules": [
       "core/history_host/linked.rs", "core/history_host/shared.rs",
       "core/history_host/transaction.rs", "core/history_metadata.rs", "core/history_validation/batch.rs",
       "core/history_validation/candidate.rs", "core/history_validation/content.rs", "core/history_validation/event.rs", "core/history_validation/index.rs",
-      "core/history_validation/text.rs", "core/history_validation/window.rs", "core/tool_pairing/normalize.rs",
-      "core/tool_pairing.rs"
+      "core/history_validation/text.rs", "core/history_validation/window.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "io", "decision": "Translate binding values, exceptions and identity. No product decision should remain here.",
     "modules": [

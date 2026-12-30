@@ -6,6 +6,18 @@ use crate::{
 use serde_json::{Value, json};
 use std::{borrow::Cow, collections::HashMap, sync::Arc};
 
+pub(crate) const INTERRUPTION: &str = "Error: the previous tool call was interrupted before a result was recorded";
+pub(crate) const SYNTHETIC_PREFIX: &str = "synthetic-tool-result:";
+
+/// Repair missing results and skip orphan replies in a request without changing the source messages.
+/// Messages that need no repair retain their shared identity.
+pub fn normalize_tool_pairing(messages: &[Arc<Message>]) -> Result<Vec<Arc<Message>>, super::agent::Error> {
+    let selected = messages.iter().collect::<Vec<_>>();
+    normalize(&selected)
+        .map(|items| items.into_iter().map(Cow::into_owned).collect())
+        .map_err(|_| super::agent::Error::config("invalid history tool pairing"))
+}
+
 const SKIP: u32 = u32::MAX;
 
 #[derive(Debug)]
@@ -103,14 +115,14 @@ fn interrupted(owner: &Message, call_id: &str) -> Result<Message, Fault> {
                     "content".into(),
                     json!([{
                         "type": "text",
-                        "text": "Error: the previous tool call was interrupted before a result was recorded"
+                        "text": INTERRUPTION
                     }]),
                 ),
                 ("isError".into(), json!(true)),
             ]),
         }],
         extra: ExtraFields::from_iter([
-            ("id".into(), json!(format!("synthetic-tool-result:{id}:{call_id}"))),
+            ("id".into(), json!(format!("{SYNTHETIC_PREFIX}{id}:{call_id}"))),
             ("source".into(), json!({"kind":"tool","callId":call_id})),
         ]),
     })

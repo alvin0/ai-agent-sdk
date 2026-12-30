@@ -50,8 +50,8 @@ impl HistoryIdentifiers {
                 HistoryEvent::ToolResult { message, .. } => self.message(message, &mut claims)?,
                 HistoryEvent::CompactionStart { .. }
                 | HistoryEvent::CompactionPrune { .. }
-                | HistoryEvent::CompactionSummary { .. }
-                | HistoryEvent::CompactionEnd { .. } => {}
+                | HistoryEvent::CompactionSummary(_)
+                | HistoryEvent::CompactionEnd(_) => {}
             }
         }
         Ok(Claims(claims))

@@ -329,16 +329,17 @@ impl JsonSession {
     }
 
     fn compaction_failed(&mut self, id: String, at: String, message: String) -> Result<(), WireFault> {
-        self.log.append(vec![HistoryEvent::CompactionEnd {
-            compaction_id: id,
-            status: CompactionStatus::Failed,
-            at,
-            threshold_tokens: None,
-            estimated_non_compactable_tokens: None,
-            backoff_reason: None,
-            cooldown_steps: None,
-            error: Some(message),
-        }])?;
+        self.log
+            .append(vec![HistoryEvent::CompactionEnd(crate::run_engine::EndRecord {
+                compaction_id: id,
+                status: CompactionStatus::Failed,
+                at,
+                threshold_tokens: None,
+                estimated_non_compactable_tokens: None,
+                backoff_reason: None,
+                cooldown_steps: None,
+                error: Some(message),
+            })])?;
         Ok(())
     }
 }

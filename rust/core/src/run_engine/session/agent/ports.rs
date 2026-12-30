@@ -104,6 +104,8 @@ pub enum OutputFormat {
 #[non_exhaustive]
 pub struct ModelRequest {
     pub(crate) attempts: super::AttemptLog,
+    /// Stable conversation identity. Absent for a direct request outside a session.
+    pub session_id: Option<String>,
     /// Provider route.
     pub provider: String,
     /// Model identity.
@@ -132,6 +134,7 @@ pub struct ModelRequest {
 pub struct RequestTemplate {
     pub(in crate::run_engine::session) definition: Arc<super::Definition>,
     system: Arc<str>,
+    pub(in crate::run_engine::session) session_id: Option<String>,
 }
 
 impl RequestTemplate {
@@ -141,6 +144,7 @@ impl RequestTemplate {
         Ok(Self {
             definition,
             system: system.into(),
+            session_id: None,
         })
     }
 
@@ -170,6 +174,7 @@ impl RequestTemplate {
             max_tokens: None,
             reasoning_effort: None,
             attempts: Default::default(),
+            session_id: self.session_id.clone(),
             provider: self.definition.provider.clone(),
             model: self.definition.model.clone(),
             system,

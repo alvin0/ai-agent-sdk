@@ -208,6 +208,7 @@ mod tests {
 
     fn request() -> ModelRequest {
         ModelRequest {
+            session_id: None,
             max_tokens: None,
             reasoning_effort: None,
             attempts: Default::default(),

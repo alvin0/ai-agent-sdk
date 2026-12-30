@@ -84,11 +84,8 @@ pub(in crate::run_engine) struct Construction {
     compaction: super::CompactionSource,
 }
 
-fn valid_id(value: &Value) -> bool {
-    value.as_str().is_some_and(|id| {
-        js_json_utf16::text_size(id).0 <= 256
-            && crate::agent_mode::definition::valid_text(&js_json_utf16::units(id), false)
-    })
+pub(in crate::run_engine::session::agent) fn valid_id(id: &str) -> bool {
+    js_json_utf16::text_size(id).0 <= 256 && crate::agent_mode::definition::valid_text(&js_json_utf16::units(id), false)
 }
 
 impl SessionOptions {
@@ -113,7 +110,7 @@ impl SessionOptions {
             },
             sections: self.sections || self.extra_sections,
             conversation_error: conversation
-                .filter(|id| !valid_id(id))
+                .filter(|id| !id.as_str().is_some_and(valid_id))
                 .map(|_| Fault::new("TypeError", INVALID_CONVERSATION)),
             history: self.history,
             images: self.images,

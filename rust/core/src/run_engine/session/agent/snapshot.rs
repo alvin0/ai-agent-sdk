@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 pub struct SessionSnapshot {
     version: u8,
     agent_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    session_id: Option<String>,
     history: history_log::Checkpoint,
     memory: Option<memory::Restored>,
 }
@@ -40,6 +42,22 @@ impl SessionSnapshot {
 }
 
 impl Session {
+    /// Reuse the snapshot identity, or draw one for a fresh session or a legacy snapshot.
+    /// Bind it once for all model and summary requests made from this template.
+    pub fn bind_requests(
+        &mut self,
+        template: &mut super::RequestTemplate,
+        random: &dyn super::Random,
+    ) -> Result<(), Error> {
+        if self.session_id.is_none() {
+            let mut bytes = [0; 16];
+            random.fill(&mut bytes)?;
+            self.session_id = Some(format!("{:032x}", u128::from_be_bytes(bytes)));
+        }
+        template.session_id.clone_from(&self.session_id);
+        Ok(())
+    }
+
     /// Capture a settled conversation. Immutable messages are shared until serialization.
     pub fn snapshot(&self) -> Result<SessionSnapshot, Error> {
         self.state.check_admission()?;
@@ -52,6 +70,7 @@ impl Session {
             .transpose()?;
         Ok(SessionSnapshot {
             version: 1,
+            session_id: self.session_id.clone(),
             agent_id: self.agent_id.clone(),
             history,
             memory,
@@ -60,17 +79,28 @@ impl Session {
 
     /// Check the snapshot and rebuild a session with the supplied definition's capabilities.
     pub fn restore(definition: &Definition, now: Moment, snapshot: SessionSnapshot) -> Result<Self, Error> {
-        Self::initialize(definition, now, Some(snapshot))
+        Self::initialize(definition, now, Some(snapshot), None)
     }
 
     pub(super) fn initialize(
         definition: &Definition,
         now: Moment,
         snapshot: Option<SessionSnapshot>,
+        history: Option<crate::run_engine::History>,
     ) -> Result<Self, Error> {
+        let session_id = snapshot.as_ref().and_then(|value| value.session_id.clone());
+        if session_id
+            .as_deref()
+            .is_some_and(|id| !super::options::creation::valid_id(id))
+        {
+            return Err(Error::config(
+                crate::agent_definition::session_options::INVALID_CONVERSATION,
+            ));
+        }
         Ok(Self {
+            session_id,
             agent_id: definition.id.clone(),
-            state: definition.create(now.at, snapshot)?,
+            state: definition.create(now.at, snapshot, history)?,
             boundary: 0,
             last_report: None,
         })

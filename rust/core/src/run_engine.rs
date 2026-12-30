@@ -26,7 +26,8 @@ pub use history_log::{Checkpoint as HistorySnapshot, History, HistoryEntry, Hist
 pub use history_surface::{
     Append as HistoryAppend, Operation as SurfaceOp, Replacement as HistoryReplacement, Sequence as HistorySequence,
 };
-mod history_pairing;
+pub(crate) mod history_pairing;
+pub use history_pairing::normalize_tool_pairing;
 mod history_surface;
 mod hook_count;
 pub(crate) mod hook_port;
@@ -99,8 +100,8 @@ pub use event_queue::RunEvents;
 pub use failure_span::Diagnostic as FailureDiagnostic;
 pub use protocol::{
     BatchCall, CallEnd, CompactionBackoff, CompactionStatus, CompactionTrigger, Completion, Config, Effect, EffectId,
-    Event, Fault, HistoryEvent, ModelEnd, Outcome, ReasoningKind, Step, StepDecision, TextPhase, ToolCall, ToolId,
-    ToolOutcome, ToolPreparation, ToolResult, ToolSettlement,
+    EndRecord, Event, Fault, HistoryEvent, ModelEnd, Outcome, ReasoningKind, Step, StepDecision, SummaryRecord,
+    TextPhase, ToolCall, ToolId, ToolOutcome, ToolPreparation, ToolResult, ToolSettlement,
 };
 use protocol::{BrokeOff, ModelFailure, Pending, Reason};
 pub use session::{JsonHistory, JsonMemory, JsonSession, JsonTeamSessions, ManagedFault, MemberSession, SharedTeam};

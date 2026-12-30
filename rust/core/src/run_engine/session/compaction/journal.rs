@@ -14,7 +14,7 @@ impl Checkpoint {
     ) -> Vec<Write<HistoryEvent>> {
         vec![
             Write {
-                event: HistoryEvent::CompactionSummary {
+                event: HistoryEvent::CompactionSummary(crate::run_engine::SummaryRecord {
                     compaction_id: self.compaction_id.clone(),
                     summary: self.summary.clone(),
                     shadowed_seqs: self.shadowed_seqs.iter().map(|seq| seq.value()).collect(),
@@ -23,7 +23,7 @@ impl Checkpoint {
                     provider: self.provider.clone(),
                     model: self.model.clone(),
                     usage: self.usage.clone(),
-                },
+                }),
                 surface_op: Operation::default(),
             },
             Write {
@@ -31,7 +31,7 @@ impl Checkpoint {
                 surface_op,
             },
             Write {
-                event: HistoryEvent::CompactionEnd {
+                event: HistoryEvent::CompactionEnd(crate::run_engine::EndRecord {
                     compaction_id: self.compaction_id.clone(),
                     status: CompactionStatus::Completed,
                     at: at.to_owned(),
@@ -40,7 +40,7 @@ impl Checkpoint {
                     backoff_reason: self.backoff_reason,
                     cooldown_steps: self.cooldown_steps,
                     error: None,
-                },
+                }),
                 surface_op: Operation::default(),
             },
         ]

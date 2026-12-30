@@ -84,7 +84,16 @@ impl Team {
             .collect::<Vec<_>>();
         catalog.extend(tools);
         definition.tools = catalog.into();
-        RequestTemplate::new(Arc::new(definition))
+        let id = self
+            .state
+            .0
+            .managed
+            .as_ref()
+            .and_then(|board| board.conversation(member.0))
+            .ok_or_else(|| Error::host("missing member conversation"))?;
+        let mut template = RequestTemplate::new(Arc::new(definition))?;
+        template.session_id = Some(id.to_owned());
+        Ok(template)
     }
 
     /// Time the host should allow for a worker, in addition to its session deadline.

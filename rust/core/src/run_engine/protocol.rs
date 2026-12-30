@@ -3,6 +3,7 @@ mod config;
 mod decisions;
 mod effects;
 mod fault;
+mod history_event;
 pub(super) mod host;
 pub(super) mod loose;
 pub(in crate::run_engine) mod maintenance;
@@ -26,9 +27,10 @@ pub(super) use pending::Pending;
 
 pub(super) use publications::HistoryTarget;
 
+pub use history_event::{EndRecord, HistoryEvent, SummaryRecord};
 pub use publications::{
-    AssistantContent, CallEnd, CompactionBackoff, CompactionStatus, CompactionTrigger, ContentTiming, Event,
-    HistoryEvent, ModelEnd, ReasoningKind, Step, TextPhase, ToolResult,
+    AssistantContent, CallEnd, CompactionBackoff, CompactionStatus, CompactionTrigger, ContentTiming, Event, ModelEnd,
+    ReasoningKind, Step, TextPhase, ToolResult,
 };
 
 use super::{

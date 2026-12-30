@@ -240,7 +240,7 @@ impl Payload {
                 chars_before: required(c.before, "charsBefore")?,
                 chars_after: required(c.after, "charsAfter")?,
             },
-            Kind::CompactionSummary => CompactionSummary {
+            Kind::CompactionSummary => CompactionSummary(crate::run_engine::SummaryRecord {
                 compaction_id: required(c.id, "compactionId")?,
                 summary: required(c.summary, "summary")?,
                 shadowed_seqs: required(c.shadowed, "shadowedSeqs")?,
@@ -249,8 +249,8 @@ impl Payload {
                 provider: required(c.provider, "provider")?,
                 model: required(c.model, "model")?,
                 usage: self.usage,
-            },
-            Kind::CompactionEnd => CompactionEnd {
+            }),
+            Kind::CompactionEnd => CompactionEnd(crate::run_engine::EndRecord {
                 compaction_id: required(c.id, "compactionId")?,
                 status: required(c.status, "status")?,
                 at: required(c.at, "at")?,
@@ -259,7 +259,7 @@ impl Payload {
                 backoff_reason: c.backoff,
                 cooldown_steps: c.cooldown,
                 error: c.error,
-            },
+            }),
             _ => return Err(E::custom("invalid compaction event")),
         })
     }

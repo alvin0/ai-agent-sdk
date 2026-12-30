@@ -19,6 +19,15 @@ struct Activity {
 }
 
 impl super::Coordinator {
+    pub(in crate::run_engine::session::team_sessions) fn conversation(&self, member: MemberId) -> Option<&str> {
+        if member == MemberId::LEAD {
+            return self.lead_conversation_id.as_deref();
+        }
+        self.members
+            .worker_identity(super::worker_id(member).ok()?)
+            .map(|(_, _, id)| id)
+    }
+
     pub(super) fn join_team(
         &mut self,
         (member, worker): (MemberId, super::WorkerId),

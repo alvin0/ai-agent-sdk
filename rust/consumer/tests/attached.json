@@ -1,0 +1,276 @@
+{
+  "raw": [
+    [
+      "user",
+      [
+        {
+          "type": "text",
+          "text": "remember"
+        }
+      ]
+    ],
+    [
+      "assistant",
+      [
+        {
+          "type": "tool-call",
+          "id": "a",
+          "name": "lookup",
+          "arguments": "{}"
+        },
+        {
+          "type": "tool-call",
+          "id": "b",
+          "name": "lookup",
+          "arguments": "{}"
+        }
+      ]
+    ],
+    [
+      "user",
+      [
+        {
+          "type": "tool-result",
+          "toolCallId": "b",
+          "content": [
+            {
+              "type": "text",
+              "text": "found"
+            }
+          ]
+        }
+      ]
+    ]
+  ],
+  "corrected": [
+    [
+      "user",
+      [
+        {
+          "type": "text",
+          "text": "remember"
+        }
+      ]
+    ],
+    [
+      "assistant",
+      [
+        {
+          "type": "tool-call",
+          "id": "a",
+          "name": "lookup",
+          "arguments": "{}"
+        },
+        {
+          "type": "tool-call",
+          "id": "b",
+          "name": "lookup",
+          "arguments": "{}"
+        }
+      ]
+    ],
+    [
+      "user",
+      [
+        {
+          "type": "tool-result",
+          "toolCallId": "a",
+          "content": [
+            {
+              "type": "text",
+              "text": "Error: the previous tool call was interrupted before a result was recorded"
+            }
+          ],
+          "isError": true
+        }
+      ]
+    ],
+    [
+      "user",
+      [
+        {
+          "type": "tool-result",
+          "toolCallId": "b",
+          "content": [
+            {
+              "type": "text",
+              "text": "found"
+            }
+          ]
+        }
+      ]
+    ]
+  ],
+  "text": "ok",
+  "requests": [
+    [
+      [
+        "user",
+        [
+          {
+            "type": "text",
+            "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"remember\"\n</task-memory>"
+          }
+        ]
+      ],
+      [
+        "user",
+        [
+          {
+            "type": "text",
+            "text": "remember"
+          }
+        ]
+      ],
+      [
+        "assistant",
+        [
+          {
+            "type": "tool-call",
+            "id": "a",
+            "name": "lookup",
+            "arguments": "{}"
+          },
+          {
+            "type": "tool-call",
+            "id": "b",
+            "name": "lookup",
+            "arguments": "{}"
+          }
+        ]
+      ],
+      [
+        "user",
+        [
+          {
+            "type": "tool-result",
+            "toolCallId": "a",
+            "content": [
+              {
+                "type": "text",
+                "text": "Error: the previous tool call was interrupted before a result was recorded"
+              }
+            ],
+            "isError": true
+          }
+        ]
+      ],
+      [
+        "user",
+        [
+          {
+            "type": "tool-result",
+            "toolCallId": "b",
+            "content": [
+              {
+                "type": "text",
+                "text": "found"
+              }
+            ]
+          }
+        ]
+      ],
+      [
+        "user",
+        [
+          {
+            "type": "text",
+            "text": "next"
+          }
+        ]
+      ]
+    ]
+  ],
+  "entries": [
+    [
+      1,
+      "user"
+    ],
+    [
+      2,
+      "assistant"
+    ],
+    [
+      3,
+      "tool-call"
+    ],
+    [
+      4,
+      "tool-call"
+    ],
+    [
+      5,
+      "tool-result"
+    ],
+    [
+      6,
+      "user"
+    ],
+    [
+      7,
+      "assistant"
+    ]
+  ],
+  "visible": [
+    [
+      "user",
+      [
+        {
+          "type": "text",
+          "text": "remember"
+        }
+      ]
+    ],
+    [
+      "assistant",
+      [
+        {
+          "type": "tool-call",
+          "id": "a",
+          "name": "lookup",
+          "arguments": "{}"
+        },
+        {
+          "type": "tool-call",
+          "id": "b",
+          "name": "lookup",
+          "arguments": "{}"
+        }
+      ]
+    ],
+    [
+      "user",
+      [
+        {
+          "type": "tool-result",
+          "toolCallId": "b",
+          "content": [
+            {
+              "type": "text",
+              "text": "found"
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      "user",
+      [
+        {
+          "type": "text",
+          "text": "next"
+        }
+      ]
+    ],
+    [
+      "assistant",
+      [
+        {
+          "type": "text",
+          "text": "ok",
+          "phase": "final-answer"
+        }
+      ]
+    ]
+  ]
+}

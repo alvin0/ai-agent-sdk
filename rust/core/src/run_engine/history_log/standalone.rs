@@ -1,4 +1,5 @@
 //! An application journal uses the same staging, indexing and projection as a running conversation.
+mod messages;
 use super::{Checkpoint, HistoryEntry, HistoryEvent, HistoryLog, HistorySurfaceNode, Write};
 use crate::{
     history::{replacement::Violation, storage::HistoryLimits},
@@ -14,6 +15,15 @@ use std::{ops::RangeInclusive, sync::Arc};
 
 /// An event and its operation on the visible projection. Appending is the default.
 pub struct HistoryWrite(Write<HistoryEvent>);
+
+impl HistoryEntry {
+    /// Read the recorded event, including optional counters. Message and tool payloads remain shared.
+    pub fn event(&self) -> HistoryEvent<u64, crate::run_engine::agent::Usage> {
+        self.event
+            .clone()
+            .convert(|n| crate::composition::observation_counter(n, 0.), |raw| (&raw).into())
+    }
+}
 
 impl HistoryWrite {
     /// Add a user text message with a distinct, non-empty ID.

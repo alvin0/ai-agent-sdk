@@ -12,8 +12,8 @@ impl HistoryEvent {
             ToolResult { .. } => "tool-result",
             CompactionStart { .. } => "compaction-start",
             CompactionPrune { .. } => "compaction-prune",
-            CompactionSummary { .. } => "compaction-summary",
-            CompactionEnd { .. } => "compaction-end",
+            CompactionSummary(_) => "compaction-summary",
+            CompactionEnd(_) => "compaction-end",
         }
     }
 }
@@ -35,7 +35,7 @@ pub(super) fn write_field<M: Output>(
         }
         (Field::Interrupted, Assistant { interrupted, .. }) => map.field("interrupted", interrupted),
         (Field::OmittedImages, Assistant { omitted_images, .. }) => map.field("omittedImages", omitted_images),
-        (Field::Usage, Assistant { usage, .. } | CompactionSummary { usage, .. }) => {
+        (Field::Usage, Assistant { usage, .. } | CompactionSummary(crate::run_engine::SummaryRecord { usage, .. })) => {
             map.field("usage", &usage.as_deref().map(|v| Ordered(v, &keys.usage)))
         }
         (Field::CallId, ToolCall { call_id, .. } | ToolResult { call_id, .. } | CompactionPrune { call_id, .. }) => {
@@ -60,45 +60,57 @@ fn write_compaction<M: Output>(event: &HistoryEvent, key: Field, map: &mut M) ->
         (
             Field::CompactionId,
             CompactionStart { compaction_id, .. }
-            | CompactionSummary { compaction_id, .. }
-            | CompactionEnd { compaction_id, .. },
+            | CompactionSummary(crate::run_engine::SummaryRecord { compaction_id, .. })
+            | CompactionEnd(crate::run_engine::EndRecord { compaction_id, .. }),
         ) => map.field("compactionId", compaction_id),
-        (Field::At, CompactionStart { at, .. } | CompactionEnd { at, .. }) => map.field("at", at),
+        (Field::At, CompactionStart { at, .. } | CompactionEnd(crate::run_engine::EndRecord { at, .. })) => {
+            map.field("at", at)
+        }
         (Field::Trigger, CompactionStart { trigger, .. }) => map.field("trigger", trigger),
         (Field::OriginalSeq, CompactionPrune { original_seq, .. }) => map.field("originalSeq", original_seq),
         (Field::CharsBefore, CompactionPrune { chars_before, .. }) => map.field("charsBefore", chars_before),
         (Field::CharsAfter, CompactionPrune { chars_after, .. }) => map.field("charsAfter", chars_after),
-        (Field::Summary, CompactionSummary { summary, .. }) => map.field("summary", summary),
-        (Field::ShadowedSeqs, CompactionSummary { shadowed_seqs, .. }) => map.field("shadowedSeqs", shadowed_seqs),
+        (Field::Summary, CompactionSummary(crate::run_engine::SummaryRecord { summary, .. })) => {
+            map.field("summary", summary)
+        }
+        (Field::ShadowedSeqs, CompactionSummary(crate::run_engine::SummaryRecord { shadowed_seqs, .. })) => {
+            map.field("shadowedSeqs", shadowed_seqs)
+        }
         (
             Field::EstimatedTokensBefore,
-            CompactionSummary {
+            CompactionSummary(crate::run_engine::SummaryRecord {
                 estimated_tokens_before,
                 ..
-            },
+            }),
         ) => map.field("estimatedTokensBefore", estimated_tokens_before),
         (
             Field::EstimatedTokensAfter,
-            CompactionSummary {
+            CompactionSummary(crate::run_engine::SummaryRecord {
                 estimated_tokens_after, ..
-            },
+            }),
         ) => map.field("estimatedTokensAfter", estimated_tokens_after),
-        (Field::Provider, CompactionSummary { provider, .. }) => map.field("provider", provider),
-        (Field::Model, CompactionSummary { model, .. }) => map.field("model", model),
-        (Field::Status, CompactionEnd { status, .. }) => map.field("status", status),
-        (Field::ThresholdTokens, CompactionEnd { threshold_tokens, .. }) => {
+        (Field::Provider, CompactionSummary(crate::run_engine::SummaryRecord { provider, .. })) => {
+            map.field("provider", provider)
+        }
+        (Field::Model, CompactionSummary(crate::run_engine::SummaryRecord { model, .. })) => map.field("model", model),
+        (Field::Status, CompactionEnd(crate::run_engine::EndRecord { status, .. })) => map.field("status", status),
+        (Field::ThresholdTokens, CompactionEnd(crate::run_engine::EndRecord { threshold_tokens, .. })) => {
             map.field("thresholdTokens", threshold_tokens)
         }
         (
             Field::EstimatedNonCompactableTokens,
-            CompactionEnd {
+            CompactionEnd(crate::run_engine::EndRecord {
                 estimated_non_compactable_tokens,
                 ..
-            },
+            }),
         ) => map.field("estimatedNonCompactableTokens", estimated_non_compactable_tokens),
-        (Field::BackoffReason, CompactionEnd { backoff_reason, .. }) => map.field("backoffReason", backoff_reason),
-        (Field::CooldownSteps, CompactionEnd { cooldown_steps, .. }) => map.field("cooldownSteps", cooldown_steps),
-        (Field::Error, CompactionEnd { error, .. }) => map.field("error", error),
+        (Field::BackoffReason, CompactionEnd(crate::run_engine::EndRecord { backoff_reason, .. })) => {
+            map.field("backoffReason", backoff_reason)
+        }
+        (Field::CooldownSteps, CompactionEnd(crate::run_engine::EndRecord { cooldown_steps, .. })) => {
+            map.field("cooldownSteps", cooldown_steps)
+        }
+        (Field::Error, CompactionEnd(crate::run_engine::EndRecord { error, .. })) => map.field("error", error),
         _ => Err(serde::ser::Error::custom("invalid history field order")),
     }
 }

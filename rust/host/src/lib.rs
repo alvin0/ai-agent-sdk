@@ -33,6 +33,12 @@ pub use core::history::image_constants::{
     DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST, MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS,
 };
 pub use core::history::storage::HistoryLimits;
+/// A journal event. Estimates and billed usage use integer token counts.
+pub type HistoryEvent = core::run_engine::HistoryEvent<u64, Usage>;
+/// Summary and source positions of a completed checkpoint.
+pub type SummaryRecord = core::run_engine::SummaryRecord<u64, Usage>;
+/// End of one compaction attempt. Optional metrics are absent on failure.
+pub type EndRecord = core::run_engine::EndRecord<u64>;
 pub use core::leaf::{CONTEXT_WINDOW_EXCEEDED_CODE, estimate_embedding_tokens, is_context_window_exceeded_error};
 pub use core::model::{ContentBlock, Message};
 pub use core::run_engine::agent::{
@@ -49,7 +55,7 @@ pub use core::run_engine::estimate::{
 };
 pub use core::run_engine::retention::{ImagePersistence, ImageRetention, ImageRetentionInfo, ImageRetentionSnapshot};
 pub use core::run_engine::{CompactionBackoff, CompactionTrigger, ToolMode, ToolResult};
-pub use core::run_engine::{History, HistorySnapshot, HistoryWrite};
+pub use core::run_engine::{History, HistorySnapshot, HistoryWrite, normalize_tool_pairing};
 pub use core::run_engine::{
     HistoryAppend, HistoryEntry, HistoryReplacement, HistorySequence, HistorySurfaceNode, SurfaceOp,
 };

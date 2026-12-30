@@ -183,6 +183,7 @@ impl Packet {
 /// A single-owner state machine. History survives runs and interruptions.
 pub struct Session {
     agent_id: String,
+    session_id: Option<String>,
     pub(in crate::run_engine::session) state: JsonSession,
     pub(in crate::run_engine::session) boundary: usize,
     last_report: Option<Arc<Report>>,
@@ -191,7 +192,21 @@ pub struct Session {
 impl Session {
     /// Validate a definition and initialize its journal.
     pub fn open(definition: &Definition, now: Moment) -> Result<Self, Error> {
-        Self::initialize(definition, now, None)
+        Self::initialize(definition, now, None, None)
+    }
+
+    /// Use an existing journal and its storage limits. Capture the first objective as for a fresh session.
+    pub fn with_history(
+        definition: &Definition,
+        now: Moment,
+        history: crate::run_engine::History,
+    ) -> Result<Self, Error> {
+        Self::initialize(definition, now, None, Some(history))
+    }
+
+    /// Consume the conversation and return the committed journal without the session's memory.
+    pub fn into_history(self) -> crate::run_engine::History {
+        crate::run_engine::History(*self.state.log)
     }
 
     /// Journal and request substitutions since open or restore. None without a retention policy.

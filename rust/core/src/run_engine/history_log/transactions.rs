@@ -353,8 +353,8 @@ impl HistoryEvent {
             Self::ToolCall { .. }
             | Self::CompactionStart { .. }
             | Self::CompactionPrune { .. }
-            | Self::CompactionSummary { .. }
-            | Self::CompactionEnd { .. } => None,
+            | Self::CompactionSummary(_)
+            | Self::CompactionEnd(_) => None,
         }
     }
 }

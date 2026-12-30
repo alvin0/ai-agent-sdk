@@ -266,76 +266,7 @@ impl ContentTiming {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "kebab-case",
-    rename_all_fields = "camelCase",
-    deny_unknown_fields
-)]
-pub enum HistoryEvent {
-    User {
-        message: std::sync::Arc<Message>,
-    },
-    Assistant {
-        message: std::sync::Arc<Message>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        interrupted: Option<bool>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        omitted_images: Option<u32>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        usage: Option<Box<UsageCounters>>,
-    },
-    CompactionStart {
-        compaction_id: String,
-        trigger: CompactionTrigger,
-        at: String,
-    },
-    CompactionPrune {
-        call_id: String,
-        original_seq: u32,
-        chars_before: u32,
-        chars_after: u32,
-    },
-    CompactionSummary {
-        compaction_id: String,
-        summary: String,
-        shadowed_seqs: Vec<u32>,
-        estimated_tokens_before: f64,
-        estimated_tokens_after: f64,
-        provider: String,
-        model: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        usage: Option<Box<UsageCounters>>,
-    },
-    CompactionEnd {
-        compaction_id: String,
-        status: CompactionStatus,
-        at: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        threshold_tokens: Option<f64>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        estimated_non_compactable_tokens: Option<f64>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        backoff_reason: Option<CompactionBackoff>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        cooldown_steps: Option<u32>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        error: Option<String>,
-    },
-    ToolCall {
-        call_id: String,
-        name: String,
-        raw_arguments: String,
-    },
-    ToolResult {
-        call_id: String,
-        message: std::sync::Arc<Message>,
-        result: std::sync::Arc<ToolResult>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        undefined_fields: Option<std::sync::Arc<Vec<Vec<String>>>>,
-    },
-}
+use super::HistoryEvent;
 
 /// Why a context summary started.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
