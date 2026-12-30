@@ -556,12 +556,15 @@
       "core/provider/http_surface_data.rs", "core/provider/http_surface_io.rs", "core/provider/json_transport/raw.rs", "core/provider/json_transport.rs",
       "core/provider/transport_config.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/turn",
+    "decision": "Read inherited chunk properties including replay state and handle JS iterator closure, promises and errors. Core assembly aligns retained blocks.",
+    "modules": ["core/run_effects/model.rs"]},
   {"audited": false, "kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Advance pending effects, enforce model deadlines and settle the run.",
     "modules": [
       "core/agent/stream_validation.rs", "core/event_buffer.rs", "core/run_effects/accounting.rs", "core/run_effects/control.rs", "core/run_effects/engine/effects.rs", "core/run_effects/engine/followup.rs", "core/run_effects/engine/lingering.rs",
       "core/run_effects/engine/logger.rs", "core/run_effects/engine/model.rs", "core/run_effects/engine/permits.rs",
       "core/run_effects/engine/publication.rs", "core/run_effects/engine.rs", "core/run_effects/estimate.rs", "core/run_effects/live.rs",
-      "core/run_effects/model/close.rs", "core/run_effects/model.rs", "core/run_effects/observation.rs", "core/run_effects/receipts.rs",
+      "core/run_effects/model/close.rs", "core/run_effects/observation.rs", "core/run_effects/receipts.rs",
       "core/run_effects/recovery.rs", "core/run_effects/resolver.rs", "core/run_effects/stream/delivery.rs", "core/run_effects/stream/pending.rs",
       "core/run_effects/stream.rs"
     ]},

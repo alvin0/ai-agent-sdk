@@ -1,6 +1,7 @@
 //! Typed model outputs converted directly to the engine's existing stream contract.
-use super::{Error, Usage};
+use super::{Error, ReasoningBlock, ReplayState, Usage};
 use crate::model::{ContentBlock, ExtraFields, FinishReason, KnownStreamChunk, StreamChunk};
+use crate::run_engine::ReasoningKind;
 use serde_json::{Value, json};
 
 /// How a model stopped generating.
@@ -39,6 +40,24 @@ pub enum Chunk {
     Delta { index: u32, text: String },
     /// Close a text block with its complete text.
     TextEnd { index: u32, text: String },
+    /// Begin reasoning at this index. No text or classification is implied.
+    ReasoningStart(u32),
+    /// Incremental reasoning text.
+    ReasoningDelta {
+        /// Response block index.
+        index: u32,
+        /// Additional text for this block.
+        text: String,
+        /// Defaults to unknown for unclassified reasoning.
+        kind: ReasoningKind,
+    },
+    /// Close a reasoning block with the authoritative text and its private provider state.
+    ReasoningEnd {
+        /// Response block index.
+        index: u32,
+        /// Complete block, with no provider state by default.
+        block: ReasoningBlock,
+    },
     /// A complete image block returned by the model.
     Image {
         /// Zero-based position within the response.
@@ -59,6 +78,13 @@ pub enum Chunk {
     UsageProgress(Usage),
     /// The provider stopped generating.
     Finish(Finish),
+    /// Successful response with adapter metadata. Use [Self::Finish] when none was supplied.
+    FinishWithReplay {
+        /// Provider stop reason.
+        reason: Finish,
+        /// Response and optional block metadata for subsequent requests.
+        replay: ReplayState,
+    },
 }
 
 impl Chunk {
@@ -106,29 +132,45 @@ impl Chunk {
     /// Stable chunk type.
     pub const fn kind(&self) -> &'static str {
         match self {
-            Self::TextStart(_) => "block-start",
+            Self::TextStart(_) | Self::ReasoningStart(_) => "block-start",
             Self::Delta { .. } => "text-delta",
-            Self::TextEnd { .. } | Self::Image { .. } | Self::ToolCall { .. } => "block-end",
+            Self::ReasoningDelta { .. } => "reasoning-delta",
+            Self::ReasoningEnd { .. } | Self::TextEnd { .. } | Self::Image { .. } | Self::ToolCall { .. } => {
+                "block-end"
+            }
             Self::Usage(_) => "usage",
             Self::UsageProgress(_) => "usage-progress",
-            Self::Finish(_) => "finish",
+            Self::Finish(_) | Self::FinishWithReplay { .. } => "finish",
         }
     }
 
     fn engine(self) -> KnownStreamChunk {
         let extra = ExtraFields::new();
+        let start = |index, kind: &str| KnownStreamChunk::BlockStart {
+            index,
+            block_type: kind.into(),
+            extra: ExtraFields::new(),
+        };
+        let end = |index, block| KnownStreamChunk::BlockEnd {
+            index,
+            block,
+            extra: ExtraFields::new(),
+        };
         match self {
-            Self::TextStart(index) => KnownStreamChunk::BlockStart {
+            Self::ReasoningStart(index) => start(index, "reasoning"),
+            Self::ReasoningDelta { index, text, kind } => KnownStreamChunk::ReasoningDelta {
                 index,
-                block_type: "text".into(),
-                extra,
+                text,
+                extra: kind.fields(),
             },
+            Self::ReasoningEnd { index, block } => end(index, block.into()),
+            Self::FinishWithReplay { reason, replay } => KnownStreamChunk::Finish {
+                reason: FinishReason::new(reason.kind()),
+                extra: replay.into_fields(),
+            },
+            Self::TextStart(index) => start(index, "text"),
             Self::Delta { index, text } => KnownStreamChunk::TextDelta { index, text, extra },
-            Self::Image { index, image } => KnownStreamChunk::BlockEnd {
-                index,
-                extra,
-                block: image.into(),
-            },
+            Self::Image { index, image } => end(index, image.into()),
             Self::TextEnd { index, text } => KnownStreamChunk::BlockEnd {
                 index,
                 extra,
@@ -142,11 +184,7 @@ impl Chunk {
                 id,
                 name,
                 arguments,
-            } => KnownStreamChunk::BlockEnd {
-                index,
-                extra,
-                block: ContentBlock::tool_call(id, name, arguments),
-            },
+            } => end(index, ContentBlock::tool_call(id, name, arguments)),
             Self::UsageProgress(usage) => KnownStreamChunk::UsageProgress {
                 usage: Box::new(usage.into()),
                 extra,

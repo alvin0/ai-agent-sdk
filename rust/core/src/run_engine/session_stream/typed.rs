@@ -98,7 +98,8 @@ fn core_event(event: &Event) -> agent::Event {
         Event::UserInputResponse { .. } => UserInputResponse,
         Event::ApprovalRequest { .. } => ApprovalRequest,
         Event::UsageProgress { usage, .. } => UsageProgress(agent::Usage::from(usage.as_ref())),
-        Event::ReasoningDelta { index, text, .. } => ReasoningDelta {
+        Event::ReasoningDelta { index, text, kind } => ReasoningDelta {
+            kind: *kind,
             index: *index,
             text: text.clone(),
         },
@@ -113,7 +114,10 @@ fn core_event(event: &Event) -> agent::Event {
             data: data.clone(),
         },
         Event::AssistantReplacement { message, .. } => AssistantReplacement(message.clone().into()),
-        Event::AssistantReasoning { body, .. } => AssistantReasoning(body.text.to_string()),
+        Event::AssistantReasoning { body, reasoning_kind } => AssistantReasoning {
+            text: body.text.to_string(),
+            kind: *reasoning_kind,
+        },
         Event::AssistantNativeTool { call, .. } => AssistantNativeTool(call.clone()),
     }
 }

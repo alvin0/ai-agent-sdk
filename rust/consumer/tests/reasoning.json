@@ -1,0 +1,134 @@
+[
+  {
+    "events": [
+      [
+        "reasoning-delta",
+        "check",
+        "content"
+      ],
+      [
+        "assistant-reasoning",
+        "check",
+        "content"
+      ]
+    ],
+    "requests": [
+      {
+        "replay": {
+          "response": {
+            "protocol": "antigravity"
+          },
+          "blocks": [
+            {
+              "thoughtSignature": "one"
+            },
+            {
+              "thoughtSignature": "two"
+            }
+          ]
+        },
+        "blocks": [
+          {
+            "type": "reasoning",
+            "text": "check",
+            "kind": "content",
+            "providerState": {
+              "thoughtSignature": "one"
+            }
+          },
+          {
+            "type": "tool-call",
+            "id": "ask",
+            "name": "t",
+            "arguments": "{}"
+          }
+        ]
+      },
+      {
+        "replay": {
+          "response": {
+            "protocol": "antigravity"
+          },
+          "blocks": [
+            {
+              "thoughtSignature": "one"
+            },
+            {
+              "thoughtSignature": "two"
+            }
+          ]
+        },
+        "blocks": [
+          {
+            "type": "reasoning",
+            "text": "check",
+            "kind": "content",
+            "providerState": {
+              "thoughtSignature": "one"
+            }
+          },
+          {
+            "type": "tool-call",
+            "id": "ask",
+            "name": "t",
+            "arguments": "{}"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "events": [
+      [
+        "reasoning-delta",
+        "check",
+        "content"
+      ],
+      [
+        "assistant-reasoning",
+        "check",
+        "content"
+      ]
+    ],
+    "requests": [
+      {
+        "replay": null,
+        "blocks": [
+          {
+            "type": "reasoning",
+            "text": "check",
+            "kind": "content",
+            "providerState": {
+              "thoughtSignature": "one"
+            }
+          },
+          {
+            "type": "tool-call",
+            "id": "ask",
+            "name": "t",
+            "arguments": "{}"
+          }
+        ]
+      },
+      {
+        "replay": null,
+        "blocks": [
+          {
+            "type": "reasoning",
+            "text": "check",
+            "kind": "content",
+            "providerState": {
+              "thoughtSignature": "one"
+            }
+          },
+          {
+            "type": "tool-call",
+            "id": "ask",
+            "name": "t",
+            "arguments": "{}"
+          }
+        ]
+      }
+    ]
+  }
+]

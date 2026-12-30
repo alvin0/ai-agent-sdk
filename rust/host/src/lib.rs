@@ -41,6 +41,7 @@ pub type SummaryRecord = core::run_engine::SummaryRecord<u64, Usage>;
 pub type EndRecord = core::run_engine::EndRecord<u64>;
 pub use core::leaf::{CONTEXT_WINDOW_EXCEEDED_CODE, estimate_embedding_tokens, is_context_window_exceeded_error};
 pub use core::model::{ContentBlock, Message};
+pub use core::run_engine::ReasoningKind;
 pub use core::run_engine::agent::{
     Approval, ApprovalAnswer, AttemptUsage, BatchItem, BeforeStep, Budget, Cancel, Chunk, Clock, Compacted, Compaction,
     Content, Coverage, EndReason, Error, Event, Finish, FunctionTool, Limits, MemorySnapshot, MemoryWrite, Model,
@@ -49,6 +50,7 @@ pub use core::run_engine::agent::{
     ToolReview, ToolSchema, Usage, model_stream, tool,
 };
 pub use core::run_engine::agent::{Image, ImageDetail, ImageSource};
+pub use core::run_engine::agent::{ReasoningBlock, ReplayBlock, ReplayState};
 pub use core::run_engine::estimate::{
     TruncatedText, estimate_context_tokens, estimate_message_tokens, estimate_text_block_tokens, estimate_text_tokens,
     truncate_middle_to_tokens,

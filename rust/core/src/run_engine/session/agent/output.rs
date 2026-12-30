@@ -166,7 +166,14 @@ pub enum Event {
     /// Interim token counts.
     UsageProgress(Usage),
     /// Partial reasoning.
-    ReasoningDelta { index: u32, text: String },
+    ReasoningDelta {
+        /// Index of the block in this response.
+        index: u32,
+        /// Incremental text.
+        text: String,
+        /// Defaults to unknown for unclassified reasoning.
+        kind: crate::run_engine::ReasoningKind,
+    },
     /// Image fragment.
     ImageDelta {
         item_id: String,
@@ -176,7 +183,12 @@ pub enum Event {
     /// Replacement assistant message.
     AssistantReplacement(Arc<Message>),
     /// Completed reasoning.
-    AssistantReasoning(String),
+    AssistantReasoning {
+        /// Completed text.
+        text: String,
+        /// Defaults to unknown for unclassified reasoning.
+        kind: crate::run_engine::ReasoningKind,
+    },
     /// Provider tool call.
     AssistantNativeTool(crate::model::ContentBlock),
     /// Compaction started.
@@ -249,7 +261,7 @@ impl Event {
             Self::ReasoningDelta { .. } => "reasoning-delta",
             Self::ImageDelta { .. } => "image-delta",
             Self::AssistantReplacement(_) => "assistant-replacement",
-            Self::AssistantReasoning(_) => "assistant-reasoning",
+            Self::AssistantReasoning { .. } => "assistant-reasoning",
             Self::AssistantNativeTool(_) => "assistant-native-tool",
             Self::CompactionStart { .. } => "compaction-start",
             Self::CompactionEnd { .. } => "compaction-end",

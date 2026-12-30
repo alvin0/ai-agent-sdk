@@ -1,0 +1,43 @@
+{
+  "first": "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"Checking.\"},\"finish_reason\":null}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"type\":\"function\",\"id\":\"ask\",\"function\":{\"name\":\"t\",\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\r\n\r\ndata: [DONE]\r\n\r\n",
+  "done": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"OK\"},\"finish_reason\":null}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: [DONE]\r\n\r\n",
+  "inputs": [
+    [],
+    [
+      {
+        "role": "assistant",
+        "reasoning_content": "Checking.",
+        "tool_calls": [
+          {
+            "id": "ask",
+            "type": "function",
+            "function": {
+              "name": "t",
+              "arguments": "{}"
+            }
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "ask",
+            "type": "function",
+            "function": {
+              "name": "t",
+              "arguments": "{}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": "OK"
+      }
+    ]
+  ],
+  "text": "OK"
+}

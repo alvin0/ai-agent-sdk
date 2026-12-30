@@ -23,6 +23,8 @@ mod error;
 pub(crate) mod options;
 mod output;
 mod ports;
+mod replay;
+pub use replay::{ReasoningBlock, ReplayBlock, ReplayState};
 mod snapshot;
 mod store;
 pub use store::{MemorySnapshot, MemoryWrite, StoreCall, StoreFailure, StoreOperation, StoreOptions, StoredMemory};

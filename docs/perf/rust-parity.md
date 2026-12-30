@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 921f7663483f2aeb76d403a6166314cfc3dfb53927b996fe2704830d7de84e45 -->
+<!-- Source digest 8eac1f6b3ca047ed6af6d554630472c10714a0c29b0cbe07bd98d4d03060fbc8 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -57,8 +57,8 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
-| Supply a custom streaming model | partial | Model, ModelRequest, ModelStream, Chunk, Finish | consumer/agent::run_on_tokio, consumer/correlation::session_identity_survives_streaming_and_restore, consumer/correlation::worker_and_lead_identities_are_distinct, upgrade-history-attached | Full adapter configuration, preparation, middleware and stream chunk vocabulary remain open. |
-| Construct and assemble message blocks | partial | Message, ContentBlock, Chunk | consumer/agent::parity | Message constructors, metadata, citations and assembly options lack complete coverage. |
+| Supply a custom streaming model | partial | Model, ModelRequest, ModelStream, Chunk, Finish, ReplayState, ReplayBlock, ReasoningKind, ReasoningBlock, Message::replay_state | consumer/agent::run_on_tokio, consumer/correlation::session_identity_survives_streaming_and_restore, consumer/correlation::worker_and_lead_identities_are_distinct, consumer/replay::gemini_replays_signed_thought_before_tool_and_after_restore, consumer/replay::chat_replays_reasoning_only_in_the_current_turn, consumer/reasoning::envelope_alignment_and_streamed_reasoning_match_the_binding, consumer/finishes::direct_run_settles_normally, consumer/finishes::lead_and_worker_settle_normally, consumer/finishes::session_summary_commits, consumer/finishes::standalone_summary_commits, upgrade-history-attached, upgrade-model-replay, upgrade-model-chat-replay, upgrade-model-reasoning, upgrade-model-finishes | Full adapter configuration, preparation, middleware and stream chunk vocabulary remain open. |
+| Construct and assemble message blocks | partial | Message, ContentBlock, Chunk, ReasoningBlock, ReasoningKind, ReplayState, ReplayBlock, Message::replay_state | consumer/agent::parity, consumer/attached::supplied_history_is_paired_only_for_the_model, consumer/reasoning::envelope_alignment_and_streamed_reasoning_match_the_binding, consumer/replay::gemini_replays_signed_thought_before_tool_and_after_restore, upgrade-history-attached, upgrade-model-reasoning, upgrade-model-replay | Message constructors, metadata, citations and assembly options lack complete coverage. |
 | Set reasoning effort and inspect reasoning | missing |  |  | No public reasoning effort selection on a Rust agent. |
 | Set a maximum output token count | missing |  |  | Missing per-agent and per-request output limits. |
 | Declare the session context window | done | AgentBuilder::context_window, SessionBuilder::context_window | consumer/compaction::invalid_compaction_settings_are_rejected_before_opening_the_model, consumer/maintenance::pressure_uses_the_window_and_releases_a_timed_out_summary, upgrade-caller-pressure, upgrade-maintenance |  |

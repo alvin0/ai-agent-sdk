@@ -1,0 +1,141 @@
+{
+  "first": "event: step.start\r\ndata: {\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"thought\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"thought_signature\",\"signature\":\"signed-🦋\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"thought_summary\",\"content\":{\"type\":\"text\",\"text\":\"Checking.\"}}}\r\n\r\nevent: step.stop\r\ndata: {\"event_type\":\"step.stop\",\"index\":0}\r\n\r\nevent: step.start\r\ndata: {\"event_type\":\"step.start\",\"index\":1,\"step\":{\"type\":\"function_call\",\"name\":\"t\",\"id\":\"ask\",\"arguments\":{}}}\r\n\r\nevent: step.stop\r\ndata: {\"event_type\":\"step.stop\",\"index\":1}\r\n\r\nevent: interaction.completed\r\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"requires_action\"}}\r\n\r\n",
+  "done": "event: step.start\r\ndata: {\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"model_output\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"OK\"}}\r\n\r\nevent: step.stop\r\ndata: {\"event_type\":\"step.stop\",\"index\":0}\r\n\r\nevent: interaction.completed\r\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"completed\"}}\r\n\r\n",
+  "inputs": [
+    [
+      {
+        "type": "user_input",
+        "content": [
+          {
+            "type": "text",
+            "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"lookup\"\n</task-memory>"
+          }
+        ]
+      },
+      {
+        "type": "user_input",
+        "content": [
+          {
+            "type": "text",
+            "text": "lookup"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "type": "user_input",
+        "content": [
+          {
+            "type": "text",
+            "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"lookup\"\n</task-memory>"
+          }
+        ]
+      },
+      {
+        "type": "user_input",
+        "content": [
+          {
+            "type": "text",
+            "text": "lookup"
+          }
+        ]
+      },
+      {
+        "type": "thought",
+        "signature": "signed-🦋",
+        "summary": [
+          {
+            "type": "text",
+            "text": "Checking."
+          }
+        ]
+      },
+      {
+        "type": "function_call",
+        "id": "ask",
+        "name": "t",
+        "arguments": {}
+      },
+      {
+        "type": "function_result",
+        "call_id": "ask",
+        "name": "t",
+        "result": [
+          {
+            "type": "text",
+            "text": "1"
+          }
+        ],
+        "is_error": false
+      }
+    ],
+    [
+      {
+        "type": "user_input",
+        "content": [
+          {
+            "type": "text",
+            "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"lookup\"\n</task-memory>"
+          }
+        ]
+      },
+      {
+        "type": "user_input",
+        "content": [
+          {
+            "type": "text",
+            "text": "lookup"
+          }
+        ]
+      },
+      {
+        "type": "thought",
+        "signature": "signed-🦋",
+        "summary": [
+          {
+            "type": "text",
+            "text": "Checking."
+          }
+        ]
+      },
+      {
+        "type": "function_call",
+        "id": "ask",
+        "name": "t",
+        "arguments": {}
+      },
+      {
+        "type": "function_result",
+        "call_id": "ask",
+        "name": "t",
+        "result": [
+          {
+            "type": "text",
+            "text": "1"
+          }
+        ],
+        "is_error": false
+      },
+      {
+        "type": "model_output",
+        "content": [
+          {
+            "type": "text",
+            "text": "OK"
+          }
+        ]
+      },
+      {
+        "type": "user_input",
+        "content": [
+          {
+            "type": "text",
+            "text": "again"
+          }
+        ]
+      }
+    ]
+  ],
+  "text": "OK"
+}

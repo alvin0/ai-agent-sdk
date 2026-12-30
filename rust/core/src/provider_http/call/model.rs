@@ -7,7 +7,10 @@ use crate::{
         ContentBlock, FinishReason, GenerateOptions, KnownStreamChunk, OutputFormat, ProtocolRequest, StreamChunk,
         ToolChoice, ToolDefinition,
     },
-    run_engine::agent::{Chunk, Error, Finish, ModelRequest, ModelStream, ToolSchema},
+    run_engine::{
+        ReasoningKind,
+        agent::{Chunk, Error, Finish, ModelRequest, ModelStream, ReasoningBlock, ReplayState, ToolSchema},
+    },
 };
 use serde_json::{Value, json};
 use std::task::{Context, Poll};
@@ -239,11 +242,25 @@ fn convert(item: StreamChunk) -> Option<Result<Chunk, Error>> {
     let StreamChunk::Known(chunk) = item else { return None };
     Some(match chunk {
         KnownStreamChunk::BlockStart { index, block_type, .. } if block_type == "text" => Ok(Chunk::text_start(index)),
+        KnownStreamChunk::BlockStart { index, block_type, .. } if block_type == "reasoning" => {
+            Ok(Chunk::ReasoningStart(index))
+        }
+        KnownStreamChunk::ReasoningDelta { index, text, extra } => Ok(Chunk::ReasoningDelta {
+            index,
+            text,
+            kind: ReasoningKind::from_chunk(extra.get("kind")),
+        }),
         KnownStreamChunk::TextDelta { index, text, .. } => Ok(Chunk::delta(index, text)),
         KnownStreamChunk::BlockEnd { index, block, .. } => return end(index, block),
         KnownStreamChunk::UsageProgress { usage, .. } => Ok(Chunk::UsageProgress(usage.as_ref().into())),
         KnownStreamChunk::Usage { usage, .. } => Ok(Chunk::Usage(usage.as_ref().into())),
-        KnownStreamChunk::Finish { reason, .. } => finish(reason),
+        KnownStreamChunk::Finish { reason, mut extra } => finish(reason).and_then(|reason| {
+            let Some(raw) = extra.remove("replayState") else {
+                return Ok(Chunk::Finish(reason));
+            };
+            let replay = serde_json::from_value::<ReplayState>(raw).map_err(|_| malformed())?;
+            Ok(Chunk::FinishWithReplay { reason, replay })
+        }),
         _ => return None,
     })
 }
@@ -261,16 +278,21 @@ fn end(index: u32, block: ContentBlock) -> Option<Result<Chunk, Error>> {
     match block.kind.as_str() {
         "text" => Some(field("text").map(|text| Chunk::text_end(index, text))),
         "tool-call" => Some(call()),
+        "reasoning" => Some(
+            ReasoningBlock::from_block(block)
+                .map(|block| Chunk::ReasoningEnd { index, block })
+                .ok_or_else(malformed),
+        ),
         _ => None,
     }
 }
 
-fn finish(reason: FinishReason) -> Result<Chunk, Error> {
+fn finish(reason: FinishReason) -> Result<Finish, Error> {
     match reason.kind.as_str() {
-        "stop" => Ok(Chunk::Finish(Finish::Stop)),
-        "tool-calls" => Ok(Chunk::Finish(Finish::ToolCalls)),
-        "max-tokens" => Ok(Chunk::Finish(Finish::MaxTokens)),
-        "aborted" => Ok(Chunk::Finish(Finish::Aborted)),
+        "stop" => Ok(Finish::Stop),
+        "tool-calls" => Ok(Finish::ToolCalls),
+        "max-tokens" => Ok(Finish::MaxTokens),
+        "aborted" => Ok(Finish::Aborted),
         "content-filter" | "content_filter" => Err(Error::model("CONTENT_FILTER", "Provider filtered the output")),
         "refusal" => Err(Error::model("REFUSAL", "Provider refused the request")),
         "pause" | "pause-turn" | "pause_turn" => Err(Error::model("PAUSE_TURN", "Provider paused the turn")),
