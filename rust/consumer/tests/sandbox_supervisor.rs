@@ -69,6 +69,10 @@ mod process {
     };
     use tokio::time::{sleep, timeout};
 
+    // A concurrent fork can inherit an open writer until exec. Keep runner installation
+    // and all process creation in this test binary mutually exclusive.
+    static PROCESSES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
     const RUNNER: &str = r#"#!/bin/sh
 set -eu
 test -z "${SDK_TEST_TOKEN-}"
@@ -120,6 +124,7 @@ exec "$@"
 
     #[tokio::test]
     async fn inherited_secret_is_removed_from_both_probes_and_commands() -> Test {
+        let _guard = PROCESSES.lock().await;
         const CHILD: &str = "SDK_FIXTURE_ENVIRONMENT_CHILD";
         if std::env::var_os(CHILD).is_none() {
             let home = Home::create()?;
@@ -156,6 +161,7 @@ exec "$@"
 
     #[tokio::test]
     async fn refuses_missing_or_outdated_bubblewrap_before_any_command() -> Test {
+        let _guard = PROCESSES.lock().await;
         let dir = Home::create()?;
         if !installed(&dir.0) {
             let (service, policy) = sandbox(&dir.0, true)?;
@@ -173,6 +179,7 @@ exec "$@"
 
     #[tokio::test]
     async fn sends_argv_verbatim_and_closes_the_status_pipe_in_the_guest() -> Test {
+        let _guard = PROCESSES.lock().await;
         let dir = Home::create()?;
         let real = installed(&dir.0);
         let (runner, policy) = sandbox(&dir.0, real)?;
@@ -213,8 +220,15 @@ printf '%s' "$1"
 
     async fn stop_group(limited: bool) -> Test {
         let home = Home::create()?;
-        let file = home.0.join("ids");
-        let (runner, policy) = sandbox(&home.0, false)?;
+        stop_job(&home.0, sandbox(&home.0, false)?, limited).await
+    }
+
+    async fn stop_job(
+        dir: &Path,
+        (runner, policy): (LocalSandbox<ProcessSupervisor>, SandboxExecutionPolicy),
+        limited: bool,
+    ) -> Test {
+        let file = dir.join("ids");
         let body = r#"sleep 30 & echo "$$ $!" >"$HOME/ids"; wait"#;
         let argv = ["/bin/sh", "-c", body].map(str::to_owned).to_vec();
         let limits = ResourceLimits {
@@ -223,8 +237,20 @@ printf '%s' "$1"
         };
         let cancel = Cancel::new();
         let input = cancel.clone();
-        let job = tokio::spawn(async move { runner.run(policy, (argv, limits), input).await });
-        let ids = started(&file).await?;
+        let mut job = tokio::spawn(async move { runner.run(policy, (argv, limits), input).await });
+        let ids = tokio::select! {
+            biased;
+            ready = started(&file) => ready?,
+            ended = &mut job => {
+                let output = ended??;
+                return Err(format!(
+                    "guest exited before reporting process ids (status {:?}, stdout {:?}, stderr {:?})",
+                    output.status,
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr),
+                ).into());
+            }
+        };
         if !limited {
             cancel.cancel("test canceled");
         }
@@ -244,7 +270,30 @@ printf '%s' "$1"
     }
 
     #[tokio::test]
+    async fn reports_probe_error_when_a_sibling_holds_the_executable_open_for_writing() -> Test {
+        let _guard = PROCESSES.lock().await;
+        let home = Home::create()?;
+        let service = sandbox(&home.0, false)?;
+        let runner = home.0.join("fake bwrap");
+        let writer = fs::OpenOptions::new().write(true).open(&runner)?;
+        // Only the sibling retains the write descriptor. Its stdin stays open until wait().
+        let mut sibling = Command::new("/bin/cat")
+            .stdin(std::process::Stdio::piped())
+            .stdout(writer)
+            .spawn()?;
+        let probe = Command::new(runner).env_clear().arg("--version").output();
+        let result = timeout(Duration::from_secs(6), stop_job(&home.0, service, false)).await;
+        assert!(sibling.wait()?.success());
+        let message = result?.err().ok_or("ran an executable open for writing")?.to_string();
+        let busy = probe.err().ok_or("direct probe unexpectedly succeeded")?;
+        assert_eq!(busy.kind(), std::io::ErrorKind::ExecutableFileBusy);
+        assert_eq!(message, format!("Sandbox supervisor: {busy}"));
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn cancel_and_wall_deadline_reap_the_entire_process_group() -> Test {
+        let _guard = PROCESSES.lock().await;
         for limited in [false, true] {
             timeout(Duration::from_secs(6), stop_group(limited)).await??;
         }
