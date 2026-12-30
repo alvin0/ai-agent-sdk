@@ -1,0 +1,123 @@
+[
+  {
+    "id": "gpt-6-luna",
+    "name": "Test",
+    "provider": "openai"
+  },
+  {
+    "id": "gpt-6-luna",
+    "name": "Test",
+    "provider": "openai",
+    "context": {
+      "contextWindow": 1500,
+      "defaultContextWindow": 1500,
+      "maxContextWindow": 8000
+    }
+  },
+  {
+    "id": "gpt-6-luna",
+    "name": "Test",
+    "provider": "openai"
+  },
+  {
+    "id": "gpt-6-luna",
+    "name": "Test",
+    "provider": "openai",
+    "context": {
+      "contextWindow": 3000,
+      "defaultContextWindow": 3000,
+      "maxContextWindow": 7000,
+      "standardPriceInputTokens": 4000
+    }
+  },
+  {
+    "id": "gpt-6-luna",
+    "name": "Test",
+    "provider": "openai",
+    "context": {
+      "contextWindow": 4000,
+      "defaultContextWindow": 3000,
+      "maxContextWindow": 7000,
+      "standardPriceInputTokens": 4000
+    }
+  },
+  {
+    "id": "gpt-6-luna",
+    "name": "Test",
+    "provider": "openai",
+    "context": {
+      "contextWindow": 4001,
+      "defaultContextWindow": 3000,
+      "maxContextWindow": 7000,
+      "standardPriceInputTokens": 4000,
+      "pricingWarning": "extended-context-may-cost-more"
+    }
+  },
+  {
+    "id": "gpt-6-luna",
+    "name": "Test",
+    "provider": "openai",
+    "context": {
+      "contextWindow": 5000,
+      "defaultContextWindow": 3500,
+      "maxContextWindow": 6000,
+      "standardPriceInputTokens": 4000,
+      "pricingWarning": "extended-context-may-cost-more"
+    }
+  },
+  {
+    "id": "gpt-6-luna",
+    "name": "Test",
+    "provider": "openai",
+    "context": {
+      "contextWindow": 5000,
+      "defaultContextWindow": 3000,
+      "maxContextWindow": 7000,
+      "standardPriceInputTokens": 5000
+    }
+  },
+  {
+    "name": "TypeError",
+    "message": "contextWindow must be a positive safe integer"
+  },
+  {
+    "name": "TypeError",
+    "message": "contextWindow must be a positive safe integer"
+  },
+  {
+    "name": "TypeError",
+    "message": "maxContextWindow must be a positive safe integer"
+  },
+  {
+    "name": "TypeError",
+    "message": "standardPriceInputTokens must be a positive safe integer"
+  },
+  {
+    "name": "RangeError",
+    "message": "contextWindow exceeds maxContextWindow"
+  },
+  {
+    "name": "RangeError",
+    "message": "contextWindow exceeds maxContextWindow"
+  },
+  {
+    "id": "gpt-6-luna",
+    "name": "Test",
+    "provider": "openai",
+    "context": {
+      "contextWindow": 6500,
+      "defaultContextWindow": 3000,
+      "maxContextWindow": 7000,
+      "standardPriceInputTokens": 4000,
+      "pricingWarning": "extended-context-may-cost-more"
+    }
+  },
+  {
+    "id": "other",
+    "name": "Test",
+    "provider": "openai",
+    "context": {
+      "contextWindow": 4100
+    }
+  }
+]

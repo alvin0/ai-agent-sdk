@@ -1,6 +1,8 @@
 //! Resolve provider catalog entries with the same context and output limits as prepared calls.
+mod windows;
 use crate::{provider_http::policy, run_engine::agent::Error};
 use serde::{Deserialize, Serialize};
+pub use windows::{ContextPolicies, ModelContextPolicy, PricingWarning};
 
 /// An advertised generation model. All limits are in tokens. Absent fields
 /// inherit the route defaults where available.
@@ -24,6 +26,9 @@ pub struct CatalogModel {
     /// Hard combined capacity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_context_window: Option<u32>,
+    /// Standard input price threshold. Unknown by default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub standard_price_input_tokens: Option<u32>,
     /// Maximum output capacity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_tokens: Option<u32>,
@@ -68,6 +73,12 @@ pub struct ContextWindow {
     /// Hard combined capacity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_context_window: Option<u32>,
+    /// Standard input price threshold. Unknown by default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub standard_price_input_tokens: Option<u32>,
+    /// Indicates an extended context price, absent at or below the threshold.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pricing_warning: Option<PricingWarning>,
 }
 
 /// Available thinking budgets in display order.

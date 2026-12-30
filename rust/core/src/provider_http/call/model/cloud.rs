@@ -53,9 +53,7 @@ impl ProviderCall {
         let super::named::Dialect::Antigravity { session_id, user_agent } = settings.dialect() else {
             return Err(Error::config("Antigravity requires a Cloud Code login"));
         };
-        if request.max_tokens.is_none() {
-            request.max_tokens = settings.resolve_model(&request.model)?.default_max_tokens;
-        }
+        settings.budget(&request.model)?.apply(&mut request)?;
         let input = protocol_request(&request);
         let session = session_id.as_deref().or(request.session_id.as_deref());
         let payload = provider_antigravity::application_envelope(host, &json!(input), project, session)

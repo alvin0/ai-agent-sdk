@@ -11,7 +11,6 @@ pub(super) use values::{array_copy, compare, number};
 
 const INVALID_CATALOG: &str = "INVALID_CATALOG";
 const INVALID_INFO: &str = "INVALID_MODEL_INFO";
-const INVALID_OUTPUT: &str = "OUTPUT_TOKEN_LIMIT_EXCEEDED";
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let operation = js.text(&js.get_static(args, "0")?).unwrap_or_default();

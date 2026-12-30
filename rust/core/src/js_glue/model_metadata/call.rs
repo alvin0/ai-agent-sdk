@@ -1,10 +1,10 @@
 use super::{
-    INVALID_INFO, INVALID_OUTPUT, Metadata,
+    Metadata,
     values::{array_copy, nullish, number},
 };
 use crate::{
     js_glue::{Js, JsResult},
-    model_limits::{default_output, token_limit_exceeded},
+    model_limits::{default_output, reservation::Ceiling},
 };
 
 impl<J: Js> Metadata<J> {
@@ -124,24 +124,17 @@ impl<J: Js> Metadata<J> {
         if js.is_undefined(context) || js.is_undefined(&js.get_static(context, "maxContextWindow")?) {
             return Ok(());
         }
-        if self.exceeds_token_limit(
-            js.get_static(context, "contextWindow")?,
-            js.get_static(context, "maxContextWindow")?,
-            false,
-        )? {
+        let requested = js.get_static(context, "contextWindow")?;
+        let limit = js.get_static(context, "maxContextWindow")?;
+        if Ceiling::Context.exceeded(number(js, requested)?, number(js, limit)?) {
             let prefix = self.model_label(info)?;
-            let message = js.call(
-                &prefix,
-                "concat",
-                &[
-                    js.string(" was asked for a "),
-                    js.get_static(context, "contextWindow")?,
-                    js.string("-token context window, above its "),
-                    js.get_static(context, "maxContextWindow")?,
-                    js.string("-token technical ceiling"),
-                ],
-            )?;
-            return Err(self.error(message, INVALID_INFO, None)?);
+            let detail = Ceiling::Context.detail(
+                js.get_static(context, "contextWindow")?,
+                js.get_static(context, "maxContextWindow")?,
+                |part| js.string(part),
+            );
+            let message = js.call(&prefix, "concat", &detail)?;
+            return Err(self.error(message, Ceiling::Context.code(), None)?);
         }
         Ok(())
     }
@@ -151,48 +144,28 @@ impl<J: Js> Metadata<J> {
         if js.is_undefined(max_tokens) {
             return Ok(());
         }
-        if !js.is_undefined(&js.get_static(info, "maxOutputTokens")?)
-            && self.exceeds_token_limit(max_tokens.clone(), js.get_static(info, "maxOutputTokens")?, false)?
-        {
+        let limit = |kind| match kind {
+            Ceiling::Output => js.get_static(info, "maxOutputTokens"),
+            _ => js.get_static(context, "contextWindow"),
+        };
+        let invalid = Ceiling::output(|kind| -> JsResult<J, bool> {
+            let absent = match kind {
+                Ceiling::Output => js.is_undefined(&limit(kind)?),
+                _ => js.is_undefined(context),
+            };
+            if absent {
+                return Ok(false);
+            }
+            let value = limit(kind)?;
+            Ok(kind.exceeded(number(js, max_tokens.clone())?, number(js, value)?))
+        })?;
+        if let Some(kind) = invalid {
             let prefix = self.model_label(info)?;
-            let message = js.call(
-                &prefix,
-                "concat",
-                &[
-                    js.string(" supports at most "),
-                    js.get_static(info, "maxOutputTokens")?,
-                    js.string(" output tokens, received "),
-                    max_tokens.clone(),
-                ],
-            )?;
-            return Err(self.error(message, INVALID_OUTPUT, None)?);
-        }
-        if !js.is_undefined(context)
-            && self.exceeds_token_limit(max_tokens.clone(), js.get_static(context, "contextWindow")?, true)?
-        {
-            let prefix = self.model_label(info)?;
-            let message = js.call(
-                &prefix,
-                "concat",
-                &[
-                    js.string(" cannot reserve "),
-                    max_tokens.clone(),
-                    js.string(" output tokens inside its "),
-                    js.get_static(context, "contextWindow")?,
-                    js.string("-token combined context window"),
-                ],
-            )?;
-            return Err(self.error(message, INVALID_OUTPUT, None)?);
+            let detail = kind.detail(max_tokens.clone(), limit(kind)?, |part| js.string(part));
+            let message = js.call(&prefix, "concat", &detail)?;
+            return Err(self.error(message, kind.code(), None)?);
         }
         Ok(())
-    }
-
-    fn exceeds_token_limit(&self, requested: J::Value, limit: J::Value, reserve_input: bool) -> JsResult<J, bool> {
-        Ok(token_limit_exceeded(
-            number(self.js, requested)?,
-            number(self.js, limit)?,
-            reserve_input,
-        ))
     }
 
     fn model_label(&self, info: &J::Value) -> JsResult<J> {

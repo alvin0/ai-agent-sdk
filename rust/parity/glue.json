@@ -1,4 +1,13 @@
 [
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "model_limits",
+    "decision": "Preserve live catalog getters and reference identity while applying the core's window and output decisions.",
+    "modules": ["core/model_metadata/resolved.rs", "core/model_metadata/call.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "model_limits",
+    "decision": "Normalize modalities and trim replay metadata across adapter identities. Wrap core errors in ModelError.",
+    "modules": ["core/model_metadata.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "provider_http",
+    "decision": "Forward captured model context to catalog policy. Set wire body bounds and detect native image tools for SSE.",
+    "modules": ["core/provider/http_surface_data.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/session/compaction",
     "decision": "Forward the engine, model memo, signal and live context to the summary stream performer.",
     "modules": ["core/run_effects/compact.rs"]},
@@ -209,8 +218,8 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Register routes, select models and plan failover.",
     "modules": [
-      "core/model_metadata/call.rs", "core/model_metadata/catalog.rs", "core/model_metadata/facts.rs", "core/model_metadata/resolved.rs",
-      "core/model_metadata/values.rs", "core/model_metadata.rs", "core/model_registry.rs", "core/registry_routes.rs",
+      "core/model_metadata/catalog.rs", "core/model_metadata/facts.rs",
+      "core/model_metadata/values.rs", "core/model_registry.rs", "core/registry_routes.rs",
       "core/runtime_selection/run_profiles.rs", "core/runtime_selection.rs"
     ]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "memory/token_cost",
@@ -587,7 +596,7 @@
       "core/http2_default.rs", "core/http2_fetch/exchange.rs", "core/http2_fetch/request.rs", "core/http2_fetch.rs", "core/http2_pool/connect.rs",
       "core/http2_pool/lease.rs", "core/http2_pool.rs", "core/http2_request.rs", "core/http2_response/body.rs", "core/http2_response.rs",
       "core/provider/c1s_stream_fault.rs", "core/provider/http_boundary/guard.rs", "core/provider/http_boundary.rs", "core/provider/http_surface.rs",
-      "core/provider/http_surface_data.rs", "core/provider/http_surface_io.rs", "core/provider/json_transport/raw.rs", "core/provider/json_transport.rs",
+      "core/provider/http_surface_io.rs", "core/provider/json_transport/raw.rs", "core/provider/json_transport.rs",
       "core/provider/transport_config.rs"
     ]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/turn",

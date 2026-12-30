@@ -1,3 +1,4 @@
+pub(in crate::provider_http) mod window;
 use super::{Fault, Host};
 use serde_json::{Map, Value, json};
 
@@ -5,7 +6,8 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
     let arg = |index: usize| input.get(index).unwrap_or(&Value::Null);
     if operation == "contextPolicy" {
         let mut info = arg(0).as_object().cloned().unwrap_or_default();
-        return context(&mut info, arg(1), arg(2), input.get(3).filter(|v| !v.is_null()));
+        context(&mut info, arg(1), arg(2), input.get(3).filter(|v| !v.is_null()))?;
+        return Ok(Value::Object(info));
     }
     let resolved = matches!(operation, "resolvedModel" | "resolvedEmbedding");
     let selected = if resolved && arg(2).is_number() {
@@ -127,12 +129,12 @@ fn resolve(
     if let Some(window) = &window {
         info.insert("context".into(), json!({ "defaultContextWindow": window }));
     }
-    let resolved = context(info, &Value::Null, model, None)?;
+    context(info, &Value::Null, model, None)?;
     let own_ceiling = model.get("maxTokens");
     let window = if window.is_none() && route_window.is_some() {
         own_ceiling
     } else {
-        resolved.get("context").and_then(|ctx| ctx.get("contextWindow"))
+        info.get("context").and_then(|ctx| ctx.get("contextWindow"))
     };
     let fits = |value: &&Value| window.is_none() || less(value, window.unwrap_or(&Value::Null));
     let max_tokens = present(model, "defaultMaxTokens")
@@ -193,57 +195,42 @@ fn context(
     policy: &Value,
     model: &Value,
     provider_override: Option<&Value>,
-) -> Result<Value, Fault> {
+) -> Result<(), Fault> {
     let initial = info.remove("context").unwrap_or_default();
-    let default = present(model, "defaultContextWindow")
-        .or_else(|| present(policy, "defaultContextWindow"))
-        .or_else(|| initial.get("defaultContextWindow"));
-    let known_max = present(policy, "maxContextWindow").or_else(|| initial.get("maxContextWindow"));
-    let model_max = model.get("maxContextWindow");
-    let max = match (known_max, model_max) {
-        (Some(known), Some(model)) if !model.is_null() => Some(minimum(known, model)),
-        (Some(known), _) => Some(known.clone()),
-        (_, model) => model.cloned(),
+    let raw = window::Facts {
+        window: initial.get("contextWindow").cloned(),
+        default: initial.get("defaultContextWindow").cloned(),
+        maximum: initial.get("maxContextWindow").cloned(),
+        standard: initial.get("standardPriceInputTokens").cloned(),
     };
-    let standard = present(model, "standardPriceInputTokens")
-        .or_else(|| present(policy, "standardPriceInputTokens"))
-        .or_else(|| initial.get("standardPriceInputTokens"));
-    let window = present(model, "contextWindow")
-        .or(provider_override)
-        .or(default)
-        .or_else(|| initial.get("contextWindow"));
-    let fields = [
-        ("contextWindow", window),
-        ("defaultContextWindow", default),
-        ("maxContextWindow", max.as_ref()),
-        ("standardPriceInputTokens", standard),
-    ];
-    validate(&fields, [window, default], max.as_ref())?;
-    if let Some(window) = window {
-        let mut result = fields
-            .into_iter()
-            .filter_map(|(key, value)| Some((key.to_owned(), value?.clone())))
-            .collect::<Map<_, _>>();
-        if standard.is_some_and(|standard| less(standard, window)) {
+    let declared = window::Facts {
+        window: None,
+        default: present(policy, "defaultContextWindow").cloned(),
+        maximum: present(policy, "maxContextWindow").cloned(),
+        standard: present(policy, "standardPriceInputTokens").cloned(),
+    };
+    let configured = window::Facts {
+        window: present(model, "contextWindow").cloned(),
+        default: present(model, "defaultContextWindow").cloned(),
+        maximum: model.get("maxContextWindow").cloned(),
+        standard: present(model, "standardPriceInputTokens").cloned(),
+    };
+    if let Some(selected) = raw.resolve(declared, configured, provider_override.cloned())? {
+        let mut result = Map::new();
+        result.insert("contextWindow".into(), selected.window);
+        for (key, value) in [
+            ("defaultContextWindow", selected.default),
+            ("maxContextWindow", selected.maximum),
+            ("standardPriceInputTokens", selected.standard),
+        ] {
+            if let Some(value) = value {
+                result.insert(key.into(), value);
+            }
+        }
+        if selected.warning {
             result.insert("pricingWarning".into(), json!("extended-context-may-cost-more"));
         }
         info.insert("context".into(), Value::Object(result));
-    }
-    Ok(Value::Object(info.clone()))
-}
-
-fn validate(fields: &[(&str, Option<&Value>)], windows: [Option<&Value>; 2], max: Option<&Value>) -> Result<(), Fault> {
-    for (name, field) in fields {
-        if field.is_some_and(|field| {
-            !field
-                .as_f64()
-                .is_some_and(|n| n.fract() == 0.0 && n > 0.0 && n <= 9_007_199_254_740_991.0)
-        }) {
-            return Err(Fault::type_error(format!("{name} must be a positive safe integer")));
-        }
-    }
-    if max.is_some_and(|max| windows.into_iter().flatten().any(|window| less(max, window))) {
-        return Err(Fault::range("contextWindow exceeds maxContextWindow"));
     }
     Ok(())
 }

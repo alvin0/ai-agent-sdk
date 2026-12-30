@@ -110,6 +110,8 @@ pub struct ModelRequest {
     pub provider: String,
     /// Model identity.
     pub model: String,
+    /// Combined token window selected by the caller. The provider supplies the default.
+    pub context_window: Option<u32>,
     /// Generation ceiling, absent for the provider default.
     pub max_tokens: Option<u32>,
     /// Provider-specific reasoning effort, absent by default.
@@ -128,6 +130,29 @@ pub struct ModelRequest {
     pub limits: Limits,
     /// Cancellation of the active run.
     pub cancel: Cancel,
+}
+
+impl ModelRequest {
+    /// Start a direct request with no messages, system instructions, tools or generation overrides.
+    /// Uses the default limits and a fresh cancellation signal.
+    pub fn new(provider: impl Into<String>, model: impl Into<String>) -> Self {
+        Self {
+            provider: provider.into(),
+            model: model.into(),
+            session_id: None,
+            attempts: Default::default(),
+            context_window: None,
+            max_tokens: None,
+            reasoning_effort: None,
+            system: Arc::default(),
+            messages: Default::default(),
+            tools: Arc::default(),
+            tool_choice: None,
+            output_format: None,
+            limits: Default::default(),
+            cancel: Default::default(),
+        }
+    }
 }
 
 /// Stable parts of an agent's requests. Resolution does not touch the host.
@@ -185,6 +210,7 @@ impl RequestTemplate {
         let (max_tokens, reasoning_effort) =
             crate::run_engine::call_config::generation(&self.definition, self.requested_tokens, true);
         ModelRequest {
+            context_window: self.definition.context_window,
             max_tokens,
             reasoning_effort,
             attempts: Default::default(),

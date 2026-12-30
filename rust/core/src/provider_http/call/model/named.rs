@@ -8,7 +8,10 @@ pub use copilot::*;
 mod dialect;
 use super::ModelProtocol;
 use crate::{provider_http::policy, run_engine::agent::Error};
-pub use catalog::{CatalogModel, ContextWindow, ModelInfo, Reasoning, ResolvedModel};
+pub use catalog::{
+    CatalogModel, ContextPolicies, ContextWindow, ModelContextPolicy, ModelInfo, PricingWarning, Reasoning,
+    ResolvedModel,
+};
 pub use dialect::*;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -88,6 +91,7 @@ impl ProviderConfig {
             headers,
             models,
             catalog,
+            fallback: std::sync::OnceLock::new(),
             config: self,
         })
     }
@@ -121,6 +125,7 @@ pub struct PreparedProvider {
     config: ProviderConfig,
     catalog: Vec<ModelInfo>,
     models: Vec<ResolvedModel>,
+    fallback: std::sync::OnceLock<Result<super::budget::Budget, Error>>,
     pub(super) options: Value,
     pub(super) headers: Vec<(String, String)>,
 }
@@ -146,6 +151,16 @@ impl PreparedProvider {
             return Ok(entry.clone());
         }
         self.config.resolve_model(id)
+    }
+
+    pub(super) fn budget(&self, id: &str) -> Result<super::budget::Budget, Error> {
+        if let Some(entry) = self.models.iter().find(|entry| entry.model.id == id) {
+            return Ok(entry.into());
+        }
+        // Unlisted models all inherit the same route limits, independent of the id.
+        self.fallback
+            .get_or_init(|| catalog::resolve(&self.config, &CatalogModel::new(id)).map(|entry| (&entry).into()))
+            .clone()
     }
 
     pub(super) fn bearer(&self) -> bool {

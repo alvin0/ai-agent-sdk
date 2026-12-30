@@ -1,4 +1,5 @@
 //! Adapt typed model input and wire output to a provider exchange.
+mod budget;
 mod cloud;
 pub mod named;
 use super::{Credential, Generation, ProviderCall, Target};
@@ -140,7 +141,13 @@ impl ProviderCall {
     }
 
     /// Encode the model request once and use the corresponding decoder for every attempt.
-    pub fn model(protocol: ModelProtocol, request: ModelRequest, url: String, origin: String) -> Result<Self, Error> {
+    pub fn model(
+        protocol: ModelProtocol,
+        mut request: ModelRequest,
+        url: String,
+        origin: String,
+    ) -> Result<Self, Error> {
+        budget::Budget::default().apply(&mut request)?;
         let input = protocol_request(&request);
         let mut wire = protocol.encode(&input, &protocol.defaults())?;
         let mut headers = vec![
@@ -159,9 +166,7 @@ impl ProviderCall {
         url: String,
         origin: String,
     ) -> Result<Self, Error> {
-        if request.max_tokens.is_none() {
-            request.max_tokens = provider.resolve_model(&request.model)?.default_max_tokens;
-        }
+        provider.budget(&request.model)?.apply(&mut request)?;
         let input = protocol_request(&request);
         let mut wire = provider.protocol().encode(&input, &provider.options)?;
         wire.headers = provider.headers.clone();

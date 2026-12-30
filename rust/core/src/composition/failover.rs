@@ -242,21 +242,7 @@ mod tests {
     use futures_util::FutureExt;
 
     fn request() -> ModelRequest {
-        ModelRequest {
-            session_id: None,
-            max_tokens: None,
-            reasoning_effort: None,
-            attempts: Default::default(),
-            provider: "logical".into(),
-            model: "auto".into(),
-            system: "".into(),
-            messages: Default::default(),
-            tools: Arc::from([]),
-            tool_choice: None,
-            output_format: None,
-            limits: Default::default(),
-            cancel: Default::default(),
-        }
+        ModelRequest::new("logical", "auto")
     }
 
     fn candidate(model: &'static str, client: impl Model + 'static) -> Candidate {

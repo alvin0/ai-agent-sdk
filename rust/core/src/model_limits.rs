@@ -1,6 +1,7 @@
 //! Output reservation and model ceiling policy shared by the native and WASM hosts.
 
 pub mod metadata;
+pub mod reservation;
 pub mod window;
 
 /// Reserve output before measuring pressure. Read defaults only when needed, then fall back
