@@ -6,7 +6,7 @@ pub(super) const MAX_REQUEST_BYTES: u32 = 33_554_432;
 pub(super) const MAX_ERROR_BYTES: u32 = 1_048_576;
 
 mod auth;
-mod catalog;
+pub(super) mod catalog;
 mod configuration;
 mod failure;
 pub(crate) mod headers;
@@ -15,6 +15,7 @@ pub(crate) mod installed;
 mod objects;
 mod observation;
 mod query;
+pub use query::{append_path, validate_root};
 mod request;
 pub(crate) mod runtime;
 pub use auth::credential_allowed;
@@ -43,6 +44,20 @@ pub struct Fault {
 }
 
 impl Fault {
+    #[cfg(any(
+        feature = "wire-responses",
+        feature = "wire-openai-chat-completions",
+        feature = "wire-anthropic-messages",
+        feature = "wire-gemini-interactions"
+    ))]
+    pub(in crate::provider_http) fn configuration(self) -> crate::run_engine::agent::Error {
+        use crate::run_engine::agent::Error;
+        match self.code {
+            Some(code) => Error::model(code, self.message),
+            None => Error::config(self.message),
+        }
+    }
+
     pub(crate) fn thrown(handle: u32) -> Self {
         Self {
             handle: Some(handle),

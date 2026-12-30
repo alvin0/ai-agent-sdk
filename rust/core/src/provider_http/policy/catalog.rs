@@ -23,18 +23,12 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
     };
     let model = &selected;
     let id = model.get("id").unwrap_or(arg(1));
-    let mut info = Map::new();
-    info.insert("provider".into(), arg(0).clone());
-    info.insert("id".into(), id.clone());
-    info.insert("name".into(), present(model, "name").unwrap_or(id).clone());
-    copy(&mut info, model, "description", "description");
+    let mut info = metadata(arg(0), id, model);
     if matches!(operation, "embedding" | "resolvedEmbedding") {
         embedding(&mut info, model);
         return Ok(Value::Object(info));
     }
-    for key in ["inputModalities", "outputModalities", "nativeTools"] {
-        copy(&mut info, model, key, key);
-    }
+    modalities(&mut info, model);
     if !resolved {
         return Ok(Value::Object(info));
     }
@@ -43,6 +37,43 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
         model,
         input.get(3).filter(|v| !v.is_null()),
         input.get(4).filter(|v| !v.is_null()),
+    )
+}
+
+fn metadata(provider: &Value, id: &Value, model: &Value) -> Map<String, Value> {
+    let mut info = Map::new();
+    info.insert("provider".into(), provider.clone());
+    info.insert("id".into(), id.clone());
+    info.insert("name".into(), present(model, "name").unwrap_or(id).clone());
+    copy(&mut info, model, "description", "description");
+    info
+}
+
+fn modalities(info: &mut Map<String, Value>, model: &Value) {
+    for key in ["inputModalities", "outputModalities", "nativeTools"] {
+        copy(info, model, key, key);
+    }
+}
+
+#[cfg(any(
+    feature = "wire-responses",
+    feature = "wire-openai-chat-completions",
+    feature = "wire-anthropic-messages",
+    feature = "wire-gemini-interactions"
+))]
+pub(in crate::provider_http) fn resolve_model(
+    provider: &str,
+    model: &Value,
+    tokens: Option<u32>,
+    window: Option<u32>,
+) -> Result<Value, Fault> {
+    let mut info = metadata(&json!(provider), model.get("id").unwrap_or(&Value::Null), model);
+    modalities(&mut info, model);
+    resolve(
+        &mut info,
+        model,
+        tokens.map(Value::from).as_ref(),
+        window.map(Value::from).as_ref(),
     )
 }
 

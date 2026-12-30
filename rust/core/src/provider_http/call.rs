@@ -18,7 +18,7 @@ mod model;
     feature = "wire-anthropic-messages",
     feature = "wire-gemini-interactions"
 ))]
-pub use model::{ModelProtocol, model_stream};
+pub use model::{ModelProtocol, model_stream, named};
 mod retry;
 #[cfg(all(test, feature = "wire-responses"))]
 mod tests;

@@ -1,0 +1,872 @@
+[
+  {
+    "protocol": "responses",
+    "custom": false,
+    "provider": "openai",
+    "catalog": [
+      {
+        "provider": "openai",
+        "id": "gpt-6-luna",
+        "name": "Sample"
+      }
+    ],
+    "resolved": {
+      "provider": "openai",
+      "id": "gpt-6-luna",
+      "name": "Sample",
+      "context": {
+        "contextWindow": 8192
+      },
+      "defaultMaxTokens": 333
+    },
+    "sends": [
+      {
+        "url": "https://api.openai.com/v1/responses",
+        "headers": {
+          "accept": "text/event-stream",
+          "authorization": "Bearer fixture",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "instructions": "Test",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 333,
+          "stream": true
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "data": "event: response.output_item.added\r\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\"}}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"A\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"é\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"🦋\"}\r\n\r\nevent: response.output_item.done\r\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}}\r\n\r\nevent: response.completed\r\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":2,\"total_tokens\":5}}}\r\n\r\n"
+  },
+  {
+    "protocol": "responses",
+    "custom": true,
+    "provider": "openai",
+    "catalog": [
+      {
+        "provider": "openai",
+        "id": "gpt-6-luna",
+        "name": "Sample"
+      }
+    ],
+    "resolved": {
+      "provider": "openai",
+      "id": "gpt-6-luna",
+      "name": "Sample",
+      "context": {
+        "contextWindow": 8192
+      },
+      "defaultMaxTokens": 333
+    },
+    "sends": [
+      {
+        "url": "https://offline.invalid/edge/responses",
+        "headers": {
+          "accept": "text/event-stream",
+          "authorization": "Bearer fixture",
+          "content-type": "application/json",
+          "openai-organization": "org-test",
+          "openai-project": "proj-test",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-fixture": "tag"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "instructions": "Test",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": true,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 333,
+          "stream": true
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "data": "event: response.output_item.added\r\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\"}}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"A\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"é\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"🦋\"}\r\n\r\nevent: response.output_item.done\r\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}}\r\n\r\nevent: response.completed\r\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":2,\"total_tokens\":5}}}\r\n\r\n"
+  },
+  {
+    "protocol": "chat",
+    "custom": false,
+    "provider": "openai",
+    "catalog": [
+      {
+        "provider": "openai",
+        "id": "gpt-6-luna",
+        "name": "Sample"
+      }
+    ],
+    "resolved": {
+      "provider": "openai",
+      "id": "gpt-6-luna",
+      "name": "Sample",
+      "context": {
+        "contextWindow": 8192
+      },
+      "defaultMaxTokens": 333
+    },
+    "sends": [
+      {
+        "url": "https://api.openai.com/v1/chat/completions",
+        "headers": {
+          "accept": "text/event-stream",
+          "authorization": "Bearer fixture",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "messages": [
+            {
+              "role": "system",
+              "content": "Test"
+            },
+            {
+              "role": "user",
+              "content": "hello"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "max_tokens": 333
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "data": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"A\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"é\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"🦋\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\r\n\r\ndata: [DONE]\r\n\r\n"
+  },
+  {
+    "protocol": "chat",
+    "custom": true,
+    "provider": "openai",
+    "catalog": [
+      {
+        "provider": "openai",
+        "id": "gpt-6-luna",
+        "name": "Sample"
+      }
+    ],
+    "resolved": {
+      "provider": "openai",
+      "id": "gpt-6-luna",
+      "name": "Sample",
+      "context": {
+        "contextWindow": 8192
+      },
+      "defaultMaxTokens": 333
+    },
+    "sends": [
+      {
+        "url": "https://offline.invalid/edge/chat/completions",
+        "headers": {
+          "accept": "text/event-stream",
+          "authorization": "Bearer fixture",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-fixture": "tag"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "messages": [
+            {
+              "role": "system",
+              "content": "Test"
+            },
+            {
+              "role": "user",
+              "content": "hello"
+            }
+          ],
+          "stream": true,
+          "max_completion_tokens": 333
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "data": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"A\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"é\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"🦋\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\r\n\r\ndata: [DONE]\r\n\r\n"
+  },
+  {
+    "protocol": "anthropic",
+    "custom": false,
+    "provider": "anthropic",
+    "catalog": [
+      {
+        "provider": "anthropic",
+        "id": "gpt-6-luna",
+        "name": "Sample"
+      }
+    ],
+    "resolved": {
+      "provider": "anthropic",
+      "id": "gpt-6-luna",
+      "name": "Sample",
+      "context": {
+        "contextWindow": 8192
+      },
+      "defaultMaxTokens": 333,
+      "reasoning": {
+        "efforts": [
+          {
+            "id": "off",
+            "name": "Off",
+            "description": "No extended thinking."
+          },
+          {
+            "id": "low",
+            "name": "Low",
+            "description": "Up to 2,048 thinking tokens."
+          },
+          {
+            "id": "medium",
+            "name": "Medium",
+            "description": "Up to 8,192 thinking tokens."
+          },
+          {
+            "id": "high",
+            "name": "High",
+            "description": "Up to 24,576 thinking tokens."
+          }
+        ]
+      }
+    },
+    "sends": [
+      {
+        "url": "https://api.anthropic.com/v1/messages",
+        "headers": {
+          "accept": "text/event-stream",
+          "anthropic-version": "2023-06-01",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-api-key": "fixture"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "max_tokens": 333,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "system": "Test",
+          "stream": true
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "usage-progress",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 0,
+          "totalTokens": 3
+        }
+      },
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage-progress",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "data": "event: message_start\r\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"i\",\"role\":\"assistant\",\"usage\":{\"input_tokens\":3,\"output_tokens\":0}}}\r\n\r\nevent: content_block_start\r\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"A\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"é\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"🦋\"}}\r\n\r\nevent: content_block_stop\r\ndata: {\"type\":\"content_block_stop\",\"index\":0}\r\n\r\nevent: message_delta\r\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":2}}\r\n\r\nevent: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n"
+  },
+  {
+    "protocol": "anthropic",
+    "custom": true,
+    "provider": "anthropic",
+    "catalog": [
+      {
+        "provider": "anthropic",
+        "id": "gpt-6-luna",
+        "name": "Sample"
+      }
+    ],
+    "resolved": {
+      "provider": "anthropic",
+      "id": "gpt-6-luna",
+      "name": "Sample",
+      "context": {
+        "contextWindow": 8192
+      },
+      "defaultMaxTokens": 333,
+      "reasoning": {
+        "efforts": [
+          {
+            "id": "off",
+            "name": "Off",
+            "description": "No extended thinking."
+          },
+          {
+            "id": "low",
+            "name": "Low",
+            "description": "Up to 2,048 thinking tokens."
+          },
+          {
+            "id": "medium",
+            "name": "Medium",
+            "description": "Up to 8,192 thinking tokens."
+          },
+          {
+            "id": "high",
+            "name": "High",
+            "description": "Up to 24,576 thinking tokens."
+          }
+        ]
+      }
+    },
+    "sends": [
+      {
+        "url": "https://offline.invalid/edge/v1/messages",
+        "headers": {
+          "accept": "text/event-stream",
+          "anthropic-beta": "one,two",
+          "anthropic-version": "2023-06-01",
+          "authorization": "Bearer fixture",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-fixture": "tag"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "max_tokens": 333,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "system": [
+            {
+              "type": "text",
+              "text": "Test",
+              "cache_control": {
+                "type": "ephemeral"
+              }
+            }
+          ],
+          "stream": true
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "usage-progress",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 0,
+          "totalTokens": 3
+        }
+      },
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage-progress",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "data": "event: message_start\r\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"i\",\"role\":\"assistant\",\"usage\":{\"input_tokens\":3,\"output_tokens\":0}}}\r\n\r\nevent: content_block_start\r\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"A\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"é\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"🦋\"}}\r\n\r\nevent: content_block_stop\r\ndata: {\"type\":\"content_block_stop\",\"index\":0}\r\n\r\nevent: message_delta\r\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":2}}\r\n\r\nevent: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n"
+  },
+  {
+    "protocol": "gemini",
+    "custom": false,
+    "provider": "gemini",
+    "catalog": [
+      {
+        "provider": "gemini",
+        "id": "gpt-6-luna",
+        "name": "Sample"
+      }
+    ],
+    "resolved": {
+      "provider": "gemini",
+      "id": "gpt-6-luna",
+      "name": "Sample",
+      "context": {
+        "contextWindow": 8192
+      },
+      "defaultMaxTokens": 333
+    },
+    "sends": [
+      {
+        "url": "https://generativelanguage.googleapis.com/v1beta/interactions",
+        "headers": {
+          "accept": "text/event-stream",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-goog-api-key": "fixture"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "input": [
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "system_instruction": "Test",
+          "stream": true,
+          "store": false,
+          "generation_config": {
+            "max_output_tokens": 333
+          }
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "data": "event: step.start\r\ndata: {\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"model_output\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"A\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"é\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"🦋\"}}\r\n\r\nevent: step.stop\r\ndata: {\"event_type\":\"step.stop\",\"index\":0}\r\n\r\nevent: interaction.completed\r\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"completed\",\"usage\":{\"total_input_tokens\":3,\"total_output_tokens\":2,\"total_tokens\":5}}}\r\n\r\n"
+  },
+  {
+    "protocol": "gemini",
+    "custom": true,
+    "provider": "gemini",
+    "catalog": [
+      {
+        "provider": "gemini",
+        "id": "gpt-6-luna",
+        "name": "Sample"
+      }
+    ],
+    "resolved": {
+      "provider": "gemini",
+      "id": "gpt-6-luna",
+      "name": "Sample",
+      "context": {
+        "contextWindow": 8192
+      },
+      "defaultMaxTokens": 333
+    },
+    "sends": [
+      {
+        "url": "https://offline.invalid/edge/interactions",
+        "headers": {
+          "accept": "text/event-stream",
+          "authorization": "Bearer fixture",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-fixture": "tag"
+        },
+        "body": {
+          "model": "gpt-6-luna",
+          "input": [
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "system_instruction": "Test",
+          "stream": true,
+          "store": true,
+          "generation_config": {
+            "max_output_tokens": 333
+          }
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ],
+    "data": "event: step.start\r\ndata: {\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"model_output\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"A\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"é\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"🦋\"}}\r\n\r\nevent: step.stop\r\ndata: {\"event_type\":\"step.stop\",\"index\":0}\r\n\r\nevent: interaction.completed\r\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"completed\",\"usage\":{\"total_input_tokens\":3,\"total_output_tokens\":2,\"total_tokens\":5}}}\r\n\r\n"
+  }
+]

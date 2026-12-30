@@ -1,4 +1,5 @@
 //! Adapt typed model input and wire output to a provider exchange.
+pub mod named;
 use super::{Credential, Generation, ProviderCall, Target};
 use crate::{
     model::{
@@ -37,7 +38,29 @@ struct Encoding {
 }
 
 impl ModelProtocol {
-    fn encode(self, input: &ProtocolRequest) -> Result<Encoding, Error> {
+    fn defaults(self) -> Value {
+        match self {
+            #[cfg(feature = "wire-responses")]
+            Self::Responses => crate::wire::responses::default_dialect(),
+            #[cfg(feature = "wire-openai-chat-completions")]
+            Self::ChatCompletions => crate::wire::chat::default_dialect(),
+            #[cfg(feature = "wire-anthropic-messages")]
+            Self::AnthropicMessages => crate::wire::anthropic::default_dialect(),
+            #[cfg(feature = "wire-gemini-interactions")]
+            Self::GeminiInteractions => crate::wire::gemini::default_dialect(),
+        }
+    }
+
+    fn headers(self, options: &Value) -> Value {
+        #[cfg(feature = "wire-anthropic-messages")]
+        if self == Self::AnthropicMessages {
+            return crate::wire::anthropic::headers(options);
+        }
+        let _ = options;
+        json!({})
+    }
+
+    fn encode(self, input: &ProtocolRequest, dialect: &Value) -> Result<Encoding, Error> {
         use crate::protocol_ids;
         fn invalid(error: crate::model::WireError) -> Error {
             Error::model("INVALID_REQUEST", error.to_string())
@@ -46,7 +69,7 @@ impl ModelProtocol {
             #[cfg(feature = "wire-responses")]
             Self::Responses => {
                 use crate::wire::responses;
-                let body = responses::serialize(input, &responses::default_dialect()).map_err(invalid)?;
+                let body = responses::serialize(input, dialect).map_err(invalid)?;
                 Ok(Encoding {
                     id: protocol_ids::OPENAI_RESPONSES,
                     display_name: "OpenAI",
@@ -58,7 +81,7 @@ impl ModelProtocol {
             #[cfg(feature = "wire-openai-chat-completions")]
             Self::ChatCompletions => {
                 use crate::wire::chat;
-                let body = chat::serialize(input, &chat::default_dialect()).map_err(invalid)?;
+                let body = chat::serialize(input, dialect).map_err(invalid)?;
                 Ok(Encoding {
                     id: protocol_ids::OPENAI_CHAT_COMPLETIONS,
                     display_name: "OpenAI",
@@ -70,8 +93,7 @@ impl ModelProtocol {
             #[cfg(feature = "wire-anthropic-messages")]
             Self::AnthropicMessages => {
                 use crate::wire::anthropic;
-                let dialect = anthropic::default_dialect();
-                let body = anthropic::serialize(input, &dialect).map_err(invalid)?;
+                let body = anthropic::serialize(input, dialect).map_err(invalid)?;
                 Ok(Encoding {
                     id: protocol_ids::ANTHROPIC_MESSAGES,
                     display_name: "Anthropic",
@@ -83,7 +105,7 @@ impl ModelProtocol {
             #[cfg(feature = "wire-gemini-interactions")]
             Self::GeminiInteractions => {
                 use crate::wire::gemini;
-                let body = gemini::serialize(input, &gemini::default_dialect()).map_err(invalid)?;
+                let body = gemini::serialize(input, dialect).map_err(invalid)?;
                 Ok(Encoding {
                     id: protocol_ids::GEMINI_INTERACTIONS,
                     display_name: "Gemini",
@@ -106,7 +128,36 @@ impl ProviderCall {
     /// Encode the model request once and use the corresponding decoder for every attempt.
     pub fn model(protocol: ModelProtocol, request: ModelRequest, url: String, origin: String) -> Result<Self, Error> {
         let input = protocol_request(&request);
-        let wire = protocol.encode(&input)?;
+        let mut wire = protocol.encode(&input, &protocol.defaults())?;
+        let mut headers = vec![
+            ("content-type".into(), "application/json".into()),
+            ("accept".into(), "text/event-stream".into()),
+        ];
+        headers.extend(wire.headers);
+        wire.headers = headers;
+        Ok(Self::encoded(wire, input, request, (url, origin)))
+    }
+
+    /// Use the catalog and admitted endpoint settings of a named provider.
+    pub fn named(
+        provider: &named::PreparedProvider,
+        mut request: ModelRequest,
+        url: String,
+        origin: String,
+    ) -> Result<Self, Error> {
+        if request.max_tokens.is_none() {
+            request.max_tokens = provider.resolve_model(&request.model)?.default_max_tokens;
+        }
+        let input = protocol_request(&request);
+        let mut wire = provider.protocol().encode(&input, &provider.options)?;
+        wire.headers = provider.headers.clone();
+        if provider.bearer() {
+            wire.credential = Credential::Bearer;
+        }
+        Ok(Self::encoded(wire, input, request, (url, origin)))
+    }
+
+    fn encoded(wire: Encoding, input: ProtocolRequest, request: ModelRequest, (url, origin): (String, String)) -> Self {
         let generation = Generation {
             provider: request.provider,
             display_name: wire.display_name.into(),
@@ -114,20 +165,15 @@ impl ProviderCall {
             protocol: wire.id.into(),
             options: json!({"tools": input.options.tools, "outputFormat":input.options.output_format}),
         };
-        let mut headers = vec![
-            ("content-type".into(), "application/json".into()),
-            ("accept".into(), "text/event-stream".into()),
-        ];
-        headers.extend(wire.headers);
         let target = Target {
             url,
             origin,
-            headers,
+            headers: wire.headers,
             credential: Some(wire.credential),
         };
         let mut call = Self::new(generation, target, wire.body);
         call.attempts = request.attempts;
-        Ok(call)
+        call
     }
 }
 fn protocol_request(input: &ModelRequest) -> ProtocolRequest {

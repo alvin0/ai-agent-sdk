@@ -72,9 +72,15 @@ pub(super) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
         let (name, headers) = capture(layer)?;
         return Ok(json!({ "layer": name, "headers": headers }));
     }
+    let layers = input.get(0).and_then(Value::as_array).into_iter().flatten();
+    let (headers, sensitive_names) = merge(layers)?;
+    Ok(json!({ "headers": headers, "sensitiveHeaderNames": sensitive_names }))
+}
+
+fn merge<'a>(layers: impl IntoIterator<Item = &'a Value>) -> Result<(Map<String, Value>, Vec<String>), Fault> {
     let mut headers = Map::new();
     let mut sensitive_names = Vec::new();
-    for layer in input.get(0).and_then(Value::as_array).into_iter().flatten() {
+    for layer in layers {
         let (name, captured) = capture(layer)?;
         for (key, value) in captured {
             ownership(&key, &name)?;
@@ -86,7 +92,27 @@ pub(super) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
             }
         }
     }
-    Ok(json!({ "headers": headers, "sensitiveHeaderNames": sensitive_names }))
+    Ok((headers, sensitive_names))
+}
+
+#[cfg(any(
+    feature = "wire-responses",
+    feature = "wire-openai-chat-completions",
+    feature = "wire-anthropic-messages",
+    feature = "wire-gemini-interactions"
+))]
+pub(in crate::provider_http) fn public_layers<'a>(
+    sources: impl IntoIterator<Item = (&'a str, Value)>,
+) -> Result<std::collections::BTreeMap<String, String>, Fault> {
+    let layers = sources
+        .into_iter()
+        .map(|(layer, headers)| json!({"layer":layer,"headers":headers}))
+        .collect::<Vec<_>>();
+    let (headers, _) = merge(&layers)?;
+    Ok(headers
+        .into_iter()
+        .filter_map(|(key, value)| Some((key, value.as_str()?.to_owned())))
+        .collect())
 }
 
 pub(crate) const SOURCES: [(&str, &str); 6] = [

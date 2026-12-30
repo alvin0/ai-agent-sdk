@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest ee954c759f4f807522b59883a643c503806726d9979b3b41142d8f6e055e821a -->
+<!-- Source digest db4ca0ce9a63002e8c67f4ff3b288436a2fbfb6d8e0003140e7fad69c915bf18 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -135,9 +135,9 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Use Chat Completions | partial | runtime::http::ModelProtocol, runtime::http::HttpModel | consumer/http::standalone_http_round_trip, consumer/http_usage::http_usage_matches_typescript, upgrade-http-usage | Dialect settings, multimodal options and request parity remain open. |
 | Use Anthropic Messages | partial | runtime::http::ModelProtocol, runtime::http::HttpModel | consumer/http_usage::http_usage_matches_typescript, upgrade-http-usage | Missing protocol configuration and independent content and tool fixtures. |
 | Use Gemini Interactions | partial | runtime::http::ModelProtocol, runtime::http::HttpModel | consumer/http_usage::http_usage_matches_typescript, upgrade-http-usage | Missing protocol configuration and independent content and tool fixtures. |
-| Configure OpenAI as a named provider | missing |  |  | No named provider, catalog, model defaults and selectable dialect settings. |
-| Configure Anthropic as a named provider | missing |  |  | No named provider, catalog, credential and model defaults. |
-| Configure Gemini as a named provider | missing |  |  | No named provider, catalog, credential and model defaults. |
+| Configure OpenAI as a named provider | partial | runtime::http::OpenAi, runtime::http::OpenAiChat, runtime::http::ProviderConfig, runtime::http::CatalogModel, runtime::http::HttpModel::catalog, runtime::http::HttpModel::resolve_model | consumer/providers::named_providers_match_typescript, consumer/providers::concurrent_refusals_do_not_replay, consumer/providers::header_and_endpoint_refusals_match_typescript, upgrade-named-providers | Add route aliases, complete dialect overrides, transforms, discovery and runtime plugin defaults. Support mixed Responses and Chat catalogs. |
+| Configure Anthropic as a named provider | partial | runtime::http::Anthropic, runtime::http::ProviderConfig, runtime::http::CatalogModel, runtime::http::HttpModel::catalog, runtime::http::HttpModel::resolve_model | consumer/providers::named_providers_match_typescript, consumer/providers::concurrent_refusals_do_not_replay, upgrade-named-providers | Add route aliases, complete dialect overrides, transforms, discovery and runtime plugin defaults. |
+| Configure Gemini as a named provider | partial | runtime::http::Gemini, runtime::http::ProviderConfig, runtime::http::CatalogModel, runtime::http::HttpModel::catalog, runtime::http::HttpModel::resolve_model | consumer/providers::named_providers_match_typescript, consumer/providers::concurrent_refusals_do_not_replay, upgrade-named-providers | Add route aliases, complete dialect overrides, transforms, discovery and runtime plugin defaults. |
 | Configure the Typesafe provider | missing |  |  | Missing provider registration and adapter options. |
 | Use Codex with a stored login | missing |  |  | Missing authorization, persistence, refresh and provider configuration. |
 | Use Copilot with a stored login | missing |  |  | Missing device flow, persistence, token cache and provider routing. |

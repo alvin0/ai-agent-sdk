@@ -58,18 +58,42 @@ fn reasoning(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
     if let Some(budgets) = input.as_array() {
         for budget in budgets {
             let id = budget.get(0).and_then(Value::as_str).unwrap_or_default();
-            let description = if budget.get(1).and_then(Value::as_f64) == Some(0.0) {
-                "No extended thinking.".into()
-            } else {
-                let formatted = host.call("format", json!(id))?;
-                format!("Up to {} thinking tokens.", formatted.as_str().unwrap_or("?"))
-            };
-            let mut chars = id.chars();
-            let name = chars.next().map_or_else(String::new, |first| {
-                format!("{}{}", first.to_uppercase(), chars.as_str())
-            });
-            efforts.push(json!({ "id": id, "name": name, "description": description }));
+            efforts.push(effort(id, budget.get(1).and_then(Value::as_f64), || {
+                Ok(host.call("format", json!(id))?.as_str().unwrap_or("?").to_owned())
+            })?);
         }
     }
     Ok(json!({ "efforts": efforts }))
+}
+
+/// An available reasoning setting and the thinking budget shown to the user.
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+pub struct Effort {
+    /// Wire effort identifier.
+    pub id: String,
+    /// Label of this setting.
+    pub name: String,
+    /// Human-readable token budget.
+    pub description: String,
+}
+
+pub(crate) fn effort(
+    id: &str,
+    budget: Option<f64>,
+    formatted: impl FnOnce() -> Result<String, Fault>,
+) -> Result<Effort, Fault> {
+    let description = if budget == Some(0.0) {
+        "No extended thinking.".into()
+    } else {
+        format!("Up to {} thinking tokens.", formatted()?)
+    };
+    let mut chars = id.chars();
+    let name = chars.next().map_or_else(String::new, |first| {
+        format!("{}{}", first.to_uppercase(), chars.as_str())
+    });
+    Ok(Effort {
+        id: id.to_owned(),
+        name,
+        description,
+    })
 }

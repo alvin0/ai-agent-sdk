@@ -1,0 +1,136 @@
+//! Named HTTP providers. Configure once and reuse the same admitted settings on each request.
+mod catalog;
+mod dialect;
+use super::ModelProtocol;
+use crate::{provider_http::policy, run_engine::agent::Error};
+pub use catalog::{CatalogModel, ContextWindow, ModelInfo, Reasoning, ResolvedModel};
+pub use dialect::*;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+/// Shared settings for a named provider. A connection requires an explicit
+/// credential in the host. No files or environment variables are consulted.
+pub struct ProviderConfig {
+    /// Provider and wire settings.
+    pub dialect: Dialect,
+    /// Use a custom API root. By default use the provider's official root.
+    pub base_url: Option<String>,
+    /// Additional public endpoint headers, empty by default.
+    pub headers: BTreeMap<String, String>,
+    /// Advertised models, empty by default. Other model ids remain usable.
+    pub models: Vec<CatalogModel>,
+    /// Output budget if neither call nor model sets one. No default override.
+    pub default_max_tokens: Option<u32>,
+    /// Context capacity when the model omits it. No default override.
+    pub default_context_window: Option<u32>,
+}
+
+impl ProviderConfig {
+    /// Start with the provider's official root, no extra headers and an empty catalog.
+    pub fn new(dialect: impl Into<Dialect>) -> Self {
+        Self {
+            dialect: dialect.into(),
+            base_url: None,
+            headers: BTreeMap::new(),
+            models: Vec::new(),
+            default_max_tokens: None,
+            default_context_window: None,
+        }
+    }
+
+    /// Conventional route identifier. An application can also register its own alias.
+    pub fn provider(&self) -> &'static str {
+        self.dialect.properties().0
+    }
+
+    /// Resolve the protocol path relative to the configured API root.
+    pub fn endpoint(&self) -> String {
+        let (_, base, path) = self.dialect.properties();
+        policy::append_path(self.base_url.as_deref().unwrap_or(base), path)
+    }
+
+    /// Resolve context and output budgets. Unknown ids inherit provider defaults.
+    pub fn resolve_model(&self, id: &str) -> Result<ResolvedModel, Error> {
+        if let Some(entry) = self.models.iter().find(|row| row.id == id) {
+            return catalog::resolve(self, entry);
+        }
+        catalog::resolve(self, &CatalogModel::new(id))
+    }
+
+    /// Freeze a provider's public settings and validate the advertised catalog.
+    pub fn prepare(self) -> Result<PreparedProvider, Error> {
+        let protocol = self.dialect.protocol();
+        let mut options = protocol.defaults();
+        self.dialect.configure(&mut options);
+        let headers = self.headers(&options)?;
+        let models = self
+            .models
+            .iter()
+            .map(|entry| catalog::resolve(&self, entry))
+            .collect::<Result<Vec<_>, _>>()?;
+        let catalog = models.iter().map(|entry| entry.model.clone()).collect();
+        Ok(PreparedProvider {
+            options,
+            headers,
+            models,
+            catalog,
+            config: self,
+        })
+    }
+
+    fn headers(&self, options: &Value) -> Result<Vec<(String, String)>, Error> {
+        let protocol = self.dialect.protocol().headers(options);
+        let (org, project) = self.dialect.account();
+        let mut account = BTreeMap::new();
+        if let Some(value) = org {
+            account.insert("openai-organization", value);
+        }
+        if let Some(value) = project {
+            account.insert("openai-project", value);
+        }
+        let transport = json!({"content-type":"application/json","accept":"text/event-stream"});
+        let attribution = json!({"user-agent":crate::leaf::user_agent()});
+        let sources = [
+            ("transport", transport),
+            ("sdk-attribution", attribution),
+            ("wire-protocol", protocol),
+            ("endpoint", json!(account)),
+            ("endpoint", json!(self.headers)),
+        ];
+        let headers = policy::headers::public_layers(sources).map_err(policy::Fault::configuration)?;
+        Ok(headers.into_iter().collect())
+    }
+}
+
+/// A provider plan with admitted header layers and precomputed model metadata.
+pub struct PreparedProvider {
+    config: ProviderConfig,
+    catalog: Vec<ModelInfo>,
+    models: Vec<ResolvedModel>,
+    pub(super) options: Value,
+    pub(super) headers: Vec<(String, String)>,
+}
+
+impl PreparedProvider {
+    /// Selected codec and default credential scheme.
+    pub fn protocol(&self) -> ModelProtocol {
+        self.config.dialect.protocol()
+    }
+
+    /// Public model labels in provider order.
+    pub fn catalog(&self) -> &[ModelInfo] {
+        &self.catalog
+    }
+
+    /// Resolve the exact model and its limits before requesting a credential.
+    pub fn resolve_model(&self, id: &str) -> Result<ResolvedModel, Error> {
+        if let Some(entry) = self.models.iter().find(|entry| entry.model.id == id) {
+            return Ok(entry.clone());
+        }
+        self.config.resolve_model(id)
+    }
+
+    pub(super) fn bearer(&self) -> bool {
+        self.config.dialect.bearer()
+    }
+}

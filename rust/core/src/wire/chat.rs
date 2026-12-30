@@ -179,6 +179,9 @@ fn wire_number(number: &serde_json::Number) -> String {
 
 pub const PROTOCOL_ID: &str = super::protocol_constants::OPENAI_CHAT_COMPLETIONS;
 
+/// Default relative path for OpenAI Chat Completions.
+pub const ENDPOINT_PATH: &str = "/chat/completions";
+
 pub fn default_dialect() -> Value {
     json!({
         "sampling": true,
@@ -192,7 +195,7 @@ pub fn default_dialect() -> Value {
         "seed": false,
         "reasoningFormat": false,
         "reasoningReplay": "auto",
-        "path": "/chat/completions"
+        "path": ENDPOINT_PATH
     })
 }
 

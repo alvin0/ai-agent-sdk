@@ -761,8 +761,11 @@
       "protocol-gemini-interactions": "GEMINI_INTERACTIONS_PROTOCOL_ID GeminiInteractionsDialect GeminiInteractionsProtocolDefinition GeminiThoughtState ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk WireAnnotation WireContent WireDelta WireDocumentContent WireError WireFunctionTool WireGenerationConfig WireGoogleSearchTool WireImageContent WireInteraction WireRequest WireResponseFormat WireStep WireStepData WireStreamEvent WireTextContent WireTool WireToolChoice WireUsage geminiInteractionsProtocol serializeGeminiInteractionsRequest translateGeminiInteractionsStream"
     },
    "fields": {"protocol-gemini-interactions:WireGenerationConfig": "max_output_tokens stop_sequences temperature thinking_level thinking_summaries tool_choice top_p"}},
-  {"id": "openai", "title": "Configure OpenAI as a named provider", "area": "Providers and transport", "state": "missing",
-   "open": "No named provider, catalog, model defaults and selectable dialect settings.",
+  {"id": "openai", "title": "Configure OpenAI as a named provider", "area": "Providers and transport", "state": "partial",
+   "open": "Add route aliases, complete dialect overrides, transforms, discovery and runtime plugin defaults. Support mixed Responses and Chat catalogs.",
+   "rust": ["runtime::http::OpenAi", "runtime::http::OpenAiChat", "runtime::http::ProviderConfig", "runtime::http::CatalogModel", "runtime::http::HttpModel::catalog", "runtime::http::HttpModel::resolve_model"],
+   "tests": ["consumer/providers::named_providers_match_typescript", "consumer/providers::concurrent_refusals_do_not_replay", "consumer/providers::header_and_endpoint_refusals_match_typescript"],
+   "fixtures": ["upgrade-named-providers"],
    "exports": {
       "provider-openai": "ChatCompletionsDialect OPENAI_BASE_URL OpenAiAdapterOptions OpenAiApi OpenAiCatalogModel OpenAiChatCompletionsCompat OpenAiCredential OpenAiPluginOptions OpenAiProviderOptions ResponsesDialect openAiAdapter openAiChatCompletionsProtocol openAiPlugin openAiResponsesProtocol"
     },
@@ -771,8 +774,11 @@
       "provider-openai:OpenAiPluginOptions": "allowInsecureHttp api apiKey baseUrl body compat defaultContextWindow defaultMaxTokens displayName fetch headers maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models organization path project promptCacheKey promptCaching query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes store streamIdleTimeoutMs transformRequest",
       "provider-openai:OpenAiProviderOptions": "allowInsecureHttp api apiKey baseUrl body compat defaultContextWindow defaultMaxTokens defaultModel displayName fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models organization path project promptCacheKey promptCaching query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes store streamIdleTimeoutMs transformRequest"
     }},
-  {"id": "anthropic", "title": "Configure Anthropic as a named provider", "area": "Providers and transport", "state": "missing",
-   "open": "No named provider, catalog, credential and model defaults.",
+  {"id": "anthropic", "title": "Configure Anthropic as a named provider", "area": "Providers and transport", "state": "partial",
+   "open": "Add route aliases, complete dialect overrides, transforms, discovery and runtime plugin defaults.",
+   "rust": ["runtime::http::Anthropic", "runtime::http::ProviderConfig", "runtime::http::CatalogModel", "runtime::http::HttpModel::catalog", "runtime::http::HttpModel::resolve_model"],
+   "tests": ["consumer/providers::named_providers_match_typescript", "consumer/providers::concurrent_refusals_do_not_replay"],
+   "fixtures": ["upgrade-named-providers"],
    "exports": {
       "provider-anthropic": "ANTHROPIC_BASE_URL ANTHROPIC_VERSION AnthropicAdapterOptions AnthropicCredential AnthropicDialect AnthropicPluginOptions AnthropicProviderOptions AnthropicReasoningState DEFAULT_THINKING_BUDGETS ThinkingBudgets anthropicAdapter anthropicMessagesProtocol anthropicPlugin"
     },
@@ -781,8 +787,11 @@
       "provider-anthropic:AnthropicPluginOptions": "allowInsecureHttp apiKey authHeader baseUrl beta body defaultContextWindow defaultMaxTokens displayName fetch headers maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path promptCaching promptCachingTtl query reasoningFormat requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes streamIdleTimeoutMs thinking thinkingBudgets transformRequest version",
       "provider-anthropic:AnthropicProviderOptions": "allowInsecureHttp apiKey authHeader baseUrl beta body defaultContextWindow defaultMaxTokens defaultModel displayName fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path promptCaching promptCachingTtl query reasoningFormat requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes streamIdleTimeoutMs thinking thinkingBudgets transformRequest version"
     }},
-  {"id": "gemini", "title": "Configure Gemini as a named provider", "area": "Providers and transport", "state": "missing",
-   "open": "No named provider, catalog, credential and model defaults.",
+  {"id": "gemini", "title": "Configure Gemini as a named provider", "area": "Providers and transport", "state": "partial",
+   "open": "Add route aliases, complete dialect overrides, transforms, discovery and runtime plugin defaults.",
+   "rust": ["runtime::http::Gemini", "runtime::http::ProviderConfig", "runtime::http::CatalogModel", "runtime::http::HttpModel::catalog", "runtime::http::HttpModel::resolve_model"],
+   "tests": ["consumer/providers::named_providers_match_typescript", "consumer/providers::concurrent_refusals_do_not_replay"],
+   "fixtures": ["upgrade-named-providers"],
    "exports": {
       "provider-gemini": "GEMINI_BASE_URL GeminiAdapterOptions GeminiCredential GeminiInteractionsDialect GeminiPluginOptions GeminiProviderOptions geminiAdapter geminiInteractionsProtocol geminiPlugin"
     },

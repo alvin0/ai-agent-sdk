@@ -161,22 +161,42 @@ fn endpoint(base: &str, path: &str, insecure: bool, host: &mut Host<'_>) -> Resu
         ..Fault::new("ModelError", message)
     };
     let base = host.call("baseUrl", json!(base))?;
-    if base.get("credentials").and_then(Value::as_bool) == Some(true) {
-        return Err(invalid("provider baseUrl must not contain credentials"));
-    }
-    if base.get("queryOrFragment").and_then(Value::as_bool) == Some(true) {
-        return Err(invalid("provider baseUrl must not contain a query or fragment"));
-    }
-    let protocol = string(base.get("protocol"));
-    if !(protocol == "https:" || insecure && protocol == "http:") {
-        return Err(invalid(
-            "provider baseUrl must use HTTPS unless allowInsecureHttp is explicitly enabled",
-        ));
-    }
-    let href = string(base.get("href")).trim_end_matches('/');
-    let endpoint = host.call("endpointUrl", json!(format!("{href}{path}")))?;
+    validate_root(
+        base.get("credentials").and_then(Value::as_bool) == Some(true),
+        base.get("queryOrFragment").and_then(Value::as_bool) == Some(true),
+        string(base.get("protocol")),
+        insecure,
+    )
+    .map_err(invalid)?;
+    let href = append_path(string(base.get("href")), path);
+    let endpoint = host.call("endpointUrl", json!(href))?;
     if endpoint.get("origin") != base.get("origin") {
         return Err(invalid("provider endpoint path must remain on the configured origin"));
     }
     Ok(endpoint)
+}
+
+/// Decide whether a parsed API root may receive a credential and generation request.
+/// Protocol includes the trailing colon. Plain HTTP requires explicit permission.
+pub fn validate_root(
+    credentials: bool,
+    query_or_fragment: bool,
+    protocol: &str,
+    insecure: bool,
+) -> Result<(), &'static str> {
+    if credentials {
+        return Err("provider baseUrl must not contain credentials");
+    }
+    if query_or_fragment {
+        return Err("provider baseUrl must not contain a query or fragment");
+    }
+    if !(protocol == "https:" || insecure && protocol == "http:") {
+        return Err("provider baseUrl must use HTTPS unless allowInsecureHttp is explicitly enabled");
+    }
+    Ok(())
+}
+
+/// Append a protocol path to the API root, removing trailing slashes.
+pub fn append_path(root: &str, path: &str) -> String {
+    format!("{}{path}", root.trim_end_matches('/'))
 }

@@ -3,6 +3,7 @@
 //! carries typed output to sessions on any executor.
 mod effects;
 
+pub use crate::core::provider_http::call::named::*;
 use crate::{
     Error, Model, ModelRequest, ModelStream, TokioHost,
     core::{
@@ -47,9 +48,9 @@ struct Job {
 }
 
 struct Provider {
+    plan: Option<Arc<PreparedProvider>>,
     protocol: ModelProtocol,
-    url: String,
-    origin: String,
+    target: Result<Url, Error>,
     credential: Arc<Resolve>,
     host: Rc<TokioHost>,
 }
@@ -73,6 +74,7 @@ struct Provider {
 /// raw protocol events.
 #[derive(Clone)]
 pub struct HttpModel {
+    plan: Option<Arc<PreparedProvider>>,
     jobs: mpsc::UnboundedSender<Job>,
     retry: Retry,
     limits: Limits,
@@ -108,7 +110,46 @@ impl HttpModel {
         F: Fn() -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<String, Error>> + Send + 'static,
     {
-        let target = validate(protocol, endpoint)?;
+        Self::connect(protocol, Ok(validate(protocol, endpoint)?), None, credential)
+    }
+
+    /// Connect a named provider with its official base URL by default.
+    /// Credentials are resolved once per logical call, including retries.
+    pub fn named<F, Fut>(config: ProviderConfig, credential: F) -> Result<Self, Error>
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<String, Error>> + Send + 'static,
+    {
+        let endpoint = config.endpoint();
+        let plan = Arc::new(config.prepare()?);
+        Self::connect(plan.protocol(), named_target(&endpoint), Some(plan), credential)
+    }
+
+    /// List the advertised generation models. Empty for a raw endpoint.
+    pub fn catalog(&self) -> &[ModelInfo] {
+        self.plan.as_ref().map_or(&[], |plan| plan.catalog())
+    }
+
+    /// Read the catalog entry and effective limits for a named provider.
+    /// A raw endpoint carries no named catalog.
+    pub fn resolve_model(&self, id: &str) -> Result<ResolvedModel, Error> {
+        self.plan
+            .as_ref()
+            .ok_or_else(|| Error::config("A named provider is required to resolve model metadata"))?
+            .resolve_model(id)
+    }
+
+    fn connect<F, Fut>(
+        protocol: ModelProtocol,
+        target: Result<Url, Error>,
+        plan: Option<Arc<PreparedProvider>>,
+        credential: F,
+    ) -> Result<Self, Error>
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<String, Error>> + Send + 'static,
+    {
+        let settings = plan.clone();
         let client = crate::client::new().map_err(|_| Error::host("Unable to initialize the HTTP client"))?;
         let runtime = Builder::new_current_thread()
             .enable_all()
@@ -120,8 +161,8 @@ impl HttpModel {
             .spawn(move || {
                 let provider = Rc::new(Provider {
                     protocol,
-                    origin: target.origin().ascii_serialization(),
-                    url: target.into(),
+                    plan: settings,
+                    target,
                     credential: Arc::new(move || Box::pin(credential())),
                     host: Rc::new(TokioHost::from_client(client)),
                 });
@@ -131,6 +172,7 @@ impl HttpModel {
             })
             .map_err(|error| Error::host(error.to_string()))?;
         Ok(Self {
+            plan,
             jobs,
             retry: Retry::default(),
             limits: Limits::default(),
@@ -166,6 +208,19 @@ impl HttpModel {
         self.retry = retry;
         self
     }
+}
+
+fn named_target(endpoint: &str) -> Result<Url, Error> {
+    let target = Url::parse(endpoint).map_err(|_| Error::model("INVALID_REQUEST", "Invalid URL"))?;
+    let local = matches!(target.host_str(), Some("127.0.0.1" | "[::1]"));
+    crate::core::provider_http::policy::validate_root(
+        !target.username().is_empty() || target.password().is_some(),
+        target.query().is_some() || target.fragment().is_some(),
+        &format!("{}:", target.scheme()),
+        local,
+    )
+    .map_err(|message| Error::model("INVALID_REQUEST", message))?;
+    Ok(target)
 }
 
 fn validate(protocol: ModelProtocol, endpoint: &str) -> Result<Url, Error> {
@@ -270,9 +325,23 @@ async fn serve(provider: Rc<Provider>, mut jobs: mpsc::UnboundedReceiver<Job>) {
 
 impl Provider {
     async fn run(&self, request: ModelRequest, output: &Output, (retry, limits): (Retry, Limits)) -> Result<(), Error> {
-        let mut call = ProviderCall::model(self.protocol, request, self.url.clone(), self.origin.clone())?
-            .retry(retry)
-            .limits(limits.stream, limits.attempt_ms);
+        // Public header admission precedes credential resolution. Endpoint errors
+        // are visible after the credential callback but before any send.
+        let target = match &self.target {
+            Ok(url) => url,
+            Err(error) => {
+                (self.credential)().await?;
+                return Err(error.clone());
+            }
+        };
+        let url = target.to_string();
+        let origin = target.origin().ascii_serialization();
+        let mut call = match self.plan.as_ref() {
+            Some(plan) => ProviderCall::named(plan, request, url, origin),
+            None => ProviderCall::model(self.protocol, request, url, origin),
+        }?
+        .retry(retry)
+        .limits(limits.stream, limits.attempt_ms);
         if let Some((request, error)) = limits.body {
             call = call.body_limits(request, error);
         }
