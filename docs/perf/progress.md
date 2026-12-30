@@ -2,6 +2,19 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## First partial rows: permission handlers, turn hooks, A2A server and clients (2026-12-31)
+
+- **Range:** `2bcd1055` to `3ecef45c`, six parts of two lanes. Core ABI stays 1038.
+- **Matrix:** 122 capabilities: 30 done, 88 partial, 0 missing, 4 only for JavaScript. The numbers are the same as before this batch, but the rule is stricter: `4e28cac3` compares every public name and option of the TypeScript SDK with a documented path in Rust. Three rows that were marked as done did not pass (`intercept`, `auto-compact`, `a2a-client`). The last two are closed now, `intercept` follows with the tools.
+- **`js_glue`:** 85 modules still take business decisions, 89 before this batch.
+- **Interceptors:** a handler can decide about the permission of a tool call and see a denial.
+- **Turn hooks:** each hook sees the journal of its turn, can fail with a code, and has a deadline with a bounded time to stop. A checkpoint covers model requests and tool calls. An incomplete run can be formatted by the application.
+- **A2A:** the server streams task updates, accepts subscriptions and releases its work on disposal. The client can be supplied by the application, and removing a link twice reports the first outcome.
+- **Fixed on the way:** with `onTerminalRecovery` a failed hook ended with `OPERATION_FAILED` instead of its own code, and recovery also ran after an abort. Both differed from 0.1.19 since `223ad99f` and are fixed in `3627bcbb`.
+- **Known cost, not measured:** each hook gets a copy of the journal of its turn, also when it does not read it. The rows will be shared with the work on snapshots.
+- **CI:** the run of `a5f83576` failed because a test used a sentinel that a generated id can contain. `3d008383` is green, packages too. The run of `3627bcbb` has not finished yet.
+- **Not measured yet:** the effect on speed and memory of all parity parts since `3b7e32cb`.
+
 ## No capability is missing any more: remote members, durable tools, QuickJS (2026-12-31)
 
 - **Range:** `f0be55bc` to `2bcd1055`, five parts of two lanes. Core ABI 1038 (1037 linked members, 1038 QuickJS).
