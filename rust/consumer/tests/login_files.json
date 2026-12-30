@@ -1,0 +1,58 @@
+[
+  {
+    "id": "codex",
+    "record": {
+      "value": {
+        "auth_mode": "chatgpt",
+        "loginId": "fixture-login",
+        "OPENAI_API_KEY": null,
+        "tokens": {
+          "id_token": "fixture-id",
+          "access_token": "fixture-access",
+          "refresh_token": "fixture-refresh",
+          "account_id": null
+        },
+        "last_refresh": "2026-01-01T00:00:00.000Z"
+      },
+      "revision": "9dd82826e7f568fb0abc1f58ce36fece3be6fa3c12d838ee43bcd79aaf90bcff"
+    },
+    "text": "{\n  \"auth_mode\": \"chatgpt\",\n  \"loginId\": \"fixture-login\",\n  \"OPENAI_API_KEY\": null,\n  \"tokens\": {\n    \"id_token\": \"fixture-id\",\n    \"access_token\": \"fixture-access\",\n    \"refresh_token\": \"fixture-refresh\",\n    \"account_id\": null\n  },\n  \"last_refresh\": \"2026-01-01T00:00:00.000Z\"\n}\n",
+    "conflict": "CODEX_CREDENTIAL_REVISION_CONFLICT"
+  },
+  {
+    "id": "copilot",
+    "record": {
+      "value": {
+        "version": 1,
+        "github": {
+          "token": "fixture-grant",
+          "scope": "read:user"
+        },
+        "clientId": "fixture",
+        "obtainedAt": "2026-01-01T00:00:00.000Z"
+      },
+      "revision": "ccad2b3b66998f5efc710a404e70a39c16cdfd8da2f67500f0995970fb551f84"
+    },
+    "text": "{\n  \"version\": 1,\n  \"github\": {\n    \"token\": \"fixture-grant\",\n    \"scope\": \"read:user\"\n  },\n  \"clientId\": \"fixture\",\n  \"obtainedAt\": \"2026-01-01T00:00:00.000Z\"\n}\n",
+    "conflict": "COPILOT_CREDENTIAL_REVISION_CONFLICT"
+  },
+  {
+    "id": "antigravity",
+    "record": {
+      "value": {
+        "version": 1,
+        "clientId": "fixture",
+        "projectId": "offline",
+        "obtainedAt": "2026-01-01T00:00:00.000Z",
+        "tokens": {
+          "access_token": "fixture-token",
+          "refresh_token": "fixture-refresh",
+          "expires_at": 2010000000000
+        }
+      },
+      "revision": "279bf25a067a299d314d84058c56394fb074cfa04ba2ae6894e24d0ef74da6aa"
+    },
+    "text": "{\n  \"version\": 1,\n  \"clientId\": \"fixture\",\n  \"projectId\": \"offline\",\n  \"obtainedAt\": \"2026-01-01T00:00:00.000Z\",\n  \"tokens\": {\n    \"access_token\": \"fixture-token\",\n    \"refresh_token\": \"fixture-refresh\",\n    \"expires_at\": 2010000000000\n  }\n}\n",
+    "conflict": "ANTIGRAVITY_CREDENTIAL_REVISION_CONFLICT"
+  }
+]

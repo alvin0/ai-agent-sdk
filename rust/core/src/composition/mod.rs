@@ -22,6 +22,7 @@ mod embedding_state;
 mod embedding_usage;
 mod exporter;
 mod failover;
+pub mod login;
 pub use failover::{Candidate, Failover};
 pub mod facade_constants;
 mod integration;

@@ -1,0 +1,55 @@
+[
+  {
+    "id": "codex",
+    "text": "{\n  \"auth_mode\": \"chatgpt\",\n  \"loginId\": \"fixture-login\",\n  \"OPENAI_API_KEY\": null,\n  \"tokens\": {\n    \"id_token\": \"fixture-id\",\n    \"access_token\": \"fixture-access\",\n    \"refresh_token\": \"rotation-from-rust\",\n    \"account_id\": null\n  },\n  \"last_refresh\": \"2026-01-01T00:00:00.000Z\"\n}\n",
+    "record": {
+      "value": {
+        "auth_mode": "chatgpt",
+        "loginId": "fixture-login",
+        "OPENAI_API_KEY": null,
+        "tokens": {
+          "id_token": "fixture-id",
+          "access_token": "fixture-access",
+          "refresh_token": "rotation-from-rust",
+          "account_id": null
+        },
+        "last_refresh": "2026-01-01T00:00:00.000Z"
+      },
+      "revision": "815e21fe8a92c2ed089281461e26c03cd4e345493ebb1e4edaf33f0fce25a927"
+    }
+  },
+  {
+    "id": "copilot",
+    "text": "{\n  \"version\": 1,\n  \"github\": {\n    \"token\": \"rotation-from-rust\",\n    \"scope\": \"read:user\"\n  },\n  \"clientId\": \"fixture\",\n  \"obtainedAt\": \"2026-01-01T00:00:00.000Z\"\n}\n",
+    "record": {
+      "value": {
+        "version": 1,
+        "github": {
+          "token": "rotation-from-rust",
+          "scope": "read:user"
+        },
+        "clientId": "fixture",
+        "obtainedAt": "2026-01-01T00:00:00.000Z"
+      },
+      "revision": "04150cab8fc62eab38295c9d400962b991dfd58955de0e281a41b5b4994ab973"
+    }
+  },
+  {
+    "id": "antigravity",
+    "text": "{\n  \"version\": 1,\n  \"clientId\": \"fixture\",\n  \"projectId\": \"offline\",\n  \"obtainedAt\": \"2026-01-01T00:00:00.000Z\",\n  \"tokens\": {\n    \"access_token\": \"fixture-token\",\n    \"refresh_token\": \"rotation-from-rust\",\n    \"expires_at\": 2010000000000\n  }\n}\n",
+    "record": {
+      "value": {
+        "version": 1,
+        "clientId": "fixture",
+        "projectId": "offline",
+        "obtainedAt": "2026-01-01T00:00:00.000Z",
+        "tokens": {
+          "access_token": "fixture-token",
+          "refresh_token": "rotation-from-rust",
+          "expires_at": 2010000000000
+        }
+      },
+      "revision": "514c30b139ff46d26a38d5e025184711940eadf0c9bb32a0a40b772fb3985b1a"
+    }
+  }
+]

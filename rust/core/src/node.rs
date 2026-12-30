@@ -1,11 +1,13 @@
 //! Portable policies and effects for the SDK's Node packages.
 
+pub(crate) mod antigravity_paths;
 pub mod auth;
 mod auth_browser;
 mod auth_cli;
 mod auth_http2;
 mod auth_http2_defaults;
 pub mod auth_oauth_environment;
+pub(crate) mod auth_paths;
 pub mod hooks;
 pub mod instructions;
 mod instructions_defaults;

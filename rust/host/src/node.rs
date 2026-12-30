@@ -18,7 +18,7 @@ fn path(value: &Value) -> &Path {
     Path::new(value.as_str().unwrap_or_default())
 }
 
-fn normalize(path: &Path) -> PathBuf {
+pub(crate) fn normalize(path: &Path) -> PathBuf {
     let mut normalized = PathBuf::new();
     for part in path.components() {
         match part {

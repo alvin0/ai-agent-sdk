@@ -35,28 +35,43 @@ fn provider(input: &Value) -> &'static str {
 }
 
 fn auth_path(input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
-    let explicit = field(input, "explicit").as_str().filter(|s| !trim(s).is_empty());
-    let chosen = if let Some(path) = explicit {
-        json!(path)
+    let explicit = field(input, "explicit").as_str();
+    let environment = if explicit.is_some_and(usable_path) {
+        Value::Null
     } else {
         effect("env", Value::Null)?
     };
-    let selected = chosen
-        .as_str()
-        .filter(|s| !trim(s).is_empty())
-        .unwrap_or_else(|| text(input, "defaultPath"));
-    let selected = if provider(input) == "Antigravity" {
-        trim(selected)
-    } else {
-        selected
-    };
+    let selected = select_path(
+        explicit,
+        environment.as_str(),
+        text(input, "defaultPath"),
+        provider(input),
+    )?;
+    effect("resolve", json!(selected))
+}
+
+fn usable_path(path: &str) -> bool {
+    !trim(path).is_empty()
+}
+
+pub(crate) fn select_path<'a>(
+    explicit: Option<&'a str>,
+    environment: Option<&'a str>,
+    fallback: &'a str,
+    provider: &str,
+) -> Result<&'a str, Value> {
+    let path = explicit
+        .filter(|path| usable_path(path))
+        .or_else(|| environment.filter(|path| usable_path(path)))
+        .unwrap_or(fallback);
+    let selected = if provider == "Antigravity" { trim(path) } else { path };
     if selected.contains('\0') {
         return Err(policy_fault(
             "TypeError",
-            format!("{} credential path must not contain NUL", provider(input)),
+            format!("{provider} credential path must not contain NUL"),
         ));
     }
-    effect("resolve", json!(selected))
+    Ok(selected)
 }
 
 fn account(input: &Value) -> PolicyResult {
@@ -78,7 +93,11 @@ fn account(input: &Value) -> PolicyResult {
         }
         _ => {}
     }
-    let name = text(input, "name");
+    let path = account_path(text(input, "provider"), text(input, "name"), field(input, "name"))?;
+    Ok(json!(path))
+}
+
+pub(crate) fn account_path(provider: &str, name: &str, original: &Value) -> Result<String, Value> {
     let valid = (1..=64).contains(&name.len())
         && !name.contains("..")
         && name.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
@@ -88,14 +107,11 @@ fn account(input: &Value) -> PolicyResult {
             "TypeError",
             format!(
                 "account name {} must be 1-64 letters, digits, '.', '_' or '-'",
-                crate::js_json_utf16::escape_embedded_json(field(input, "name").to_string())
+                crate::js_json_utf16::escape_embedded_json(original.to_string())
             ),
         ));
     }
-    Ok(json!(format!(
-        ".providers/.{}/accounts/{name}.json",
-        text(input, "provider")
-    )))
+    Ok(format!(".providers/.{provider}/accounts/{name}.json"))
 }
 
 pub fn policy(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
