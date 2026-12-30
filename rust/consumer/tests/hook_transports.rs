@@ -87,7 +87,10 @@ async fn capture(hook: CommandHook) -> Value {
 async fn command_hooks_map_status_drain_pipes_and_stop_at_the_deadline() -> Test {
     let log = Arc::new(Mutex::new(Vec::new()));
     let events = log.clone();
-    let context = capture(script("grep -q startup && echo startup")).await;
+    let context = capture(script(
+        r#"IFS= read -r row; case "$row" in *startup*) echo startup;; *) exit 1;; esac"#,
+    ))
+    .await;
     let message = capture(
         script(r#"echo '{"systemMessage":"ready","unknown":1}'"#).on_diagnostic(move |d| {
             if let Ok(mut values) = events.lock() {
@@ -99,7 +102,7 @@ async fn command_hooks_map_status_drain_pipes_and_stop_at_the_deadline() -> Test
     let failure = capture(script("echo failed >&2; exit 7")).await;
     let overflow = capture(script("echo abcdef").max_output_bytes(4)).await;
     let blocked = capture(script("echo stop >&2; exit 2")).await;
-    let timer = capture(script("exec sleep 3").timeout(Duration::from_millis(50))).await;
+    let timer = capture(script("exec /bin/sleep 3").timeout(Duration::from_millis(50))).await;
     let actual = json!({"context":context,"message":message,"failure":failure,"overflow":overflow,
         "blocked":blocked,"timeout":timer,"log":*log.lock().map_err(|_|"diagnostics")?});
     assert_eq!(actual, reference("commands")?);
