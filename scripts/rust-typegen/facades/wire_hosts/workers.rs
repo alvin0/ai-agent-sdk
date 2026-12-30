@@ -13,29 +13,23 @@ enum Field {
 }
 struct Method {
     binding: &'static str,
-    name: &'static str,
     packet: &'static str,
     fields: &'static [(&'static str, Field)],
-    project_value: bool,
 }
 const METHODS: &[Method] = &[
     Method {
         binding: "callTool",
-        name: "callToolResult",
         packet: "call",
         fields: &[
             ("tool", Field::Text),
             ("args", Field::Arguments),
             ("retain", Field::Retain),
         ],
-        project_value: false,
     },
     Method {
         binding: "loadResult",
-        name: "loadResult",
         packet: "load",
         fields: &[("handle", Field::Text)],
-        project_value: true,
     },
 ];
 const REQUIRED: &[&str] = &[
@@ -45,7 +39,6 @@ const REQUIRED: &[&str] = &[
     "maxProjectionBytes",
     "maxSourceBytes",
 ];
-const STACK_BYTES: usize = 256 * 1024;
 
 pub(super) fn blocking(m: &mut Module) {
     emit(m, Mode::Blocking)
@@ -79,48 +72,6 @@ impl Method {
         m.line("})");
         install(m, name);
     }
-
-    fn guest(&self, m: &mut Module, prefix: &str, wait: &str) {
-        let mut params = vec![];
-        let mut args = vec![];
-        let mut encoders = vec![];
-        for (key, kind) in self.fields {
-            match kind {
-                Field::Retain => {
-                    params.push("options");
-                    args.push(format!("!!(options && options.{key})"));
-                }
-                Field::Text => {
-                    params.push(*key);
-                    args.push(format!("String({key})"));
-                }
-                Field::Arguments => {
-                    params.push(*key);
-                    encoders.push(format!(
-                        "  const _{key} = __encodeArguments({key} === undefined ? {{}} : {key});"
-                    ));
-                    args.push(format!("_{key}"));
-                }
-            }
-        }
-        m.line(&format!("{prefix}function {}({}) {{", self.name, params.join(", ")));
-        for encoder in encoders {
-            m.line(&encoder);
-        }
-        let suffix = if self.project_value { ".value" } else { "" };
-        m.line(&format!(
-            "  return JSON.parse({wait}__{}({})){suffix};",
-            self.binding,
-            args.join(", ")
-        ));
-        m.line("}");
-        if !self.project_value {
-            m.line(&format!(
-                "{prefix}function {}(name, args) {{ return ({wait}{}(name, args)).value; }}",
-                self.binding, self.name
-            ));
-        }
-    }
 }
 
 fn install(m: &mut Module, name: &str) {
@@ -130,15 +81,15 @@ fn install(m: &mut Module, name: &str) {
 
 fn emit(m: &mut Module, mode: Mode) {
     let queued = matches!(mode, Mode::Queued);
-    let (port, prefix, wait) = if queued {
-        ("queuedPort", "async ", "await ")
+    let (port, wait) = if queued {
+        ("queuedPort", "await ")
     } else {
-        ("blockingPort", "", "")
+        ("blockingPort", "")
     };
     for (path, bindings) in [
         ("node:worker_threads", &["parentPort", "workerData"][..]),
-        ("./guest-json.mjs", &["GUEST_JSON_PRELUDE", "projectionFailureCode"]),
-        ("./console.mjs", &["CONSOLE_PRELUDE", "installConsole"]),
+        ("./guest-json.mjs", &["projectionFailureCode"]),
+        ("./console.mjs", &["installConsole"]),
         ("./guest-cpu.mjs", &["guestCpuBudget"]),
         ("./worker-evaluation.mjs", &["evaluator", "fail"]),
         ("./worker-port.mjs", &["encode", port]),
@@ -161,7 +112,7 @@ fn emit(m: &mut Module, mode: Mode) {
         m.line("const runtime = vm.runtime");
     }
     m.line("runtime.setMemoryLimit(limits.heapBytes)");
-    m.line(&format!("runtime.setMaxStackSize({STACK_BYTES})"));
+    m.line("runtime.setMaxStackSize(limits.stackBytes)");
     if queued {
         m.line("const vm = runtime.newContext()");
     }
@@ -176,19 +127,7 @@ fn emit(m: &mut Module, mode: Mode) {
     m.line("const catalog = vm.newString(encode(workerData.catalog))");
     install(m, "catalog");
     m.line("installConsole(vm, parentPort, { limit: limits.maxLogBytes, dropped: workerData.dropped, projecting: closed })");
-    m.line("const prelude = `");
-    m.line("${CONSOLE_PRELUDE}");
-    m.line("${GUEST_JSON_PRELUDE}");
-    m.line("const TOOLS = JSON.parse(__catalog);");
-    m.line("const tools = new Proxy(Object.create(null), {");
-    m.line(
-        "  get: (_, name) => typeof name === 'string' && name !== 'then' ? args => callTool(name, args) : undefined,",
-    );
-    m.line("});");
-    for method in METHODS {
-        method.guest(m, prefix, wait);
-    }
-    m.line("`");
+    m.line("const prelude = workerData.guestApi");
     m.line("const evaluate = evaluator(vm, cpu, port, () => { projecting = true })");
     m.line("try {");
     m.line(&format!(

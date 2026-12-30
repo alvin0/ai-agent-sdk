@@ -1,0 +1,1130 @@
+[
+  {
+    "mode": "async",
+    "input": {
+      "code": "return [twice(8), typeof process, typeof fetch, typeof require, typeof global]",
+      "prelude": "function twice(n) { return 2 * n }"
+    },
+    "output": {
+      "logs": [],
+      "result": [
+        16,
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined"
+      ]
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "let n = 3\n++n"
+    },
+    "output": {
+      "logs": [],
+      "result": 4
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "console.warn(\"a\", 2); console.log(\"é\", {}); console.error(\"bye\"); return false",
+      "limits": {
+        "maxLogBytes": 11
+      }
+    },
+    "output": {
+      "logs": [
+        "warn: a 2"
+      ],
+      "result": false,
+      "logsDropped": {
+        "entries": 2,
+        "bytes": 15
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "throw new Error(\"guest failure\")"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "guest failure"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return 1",
+      "prelude": "throw new Error(\"setup\")"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PRELUDE_FAILED",
+        "message": "setup"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return {bad: NaN}"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "NON_JSON_VALUE",
+        "message": "NON_JSON_VALUE: value must be bounded lossless JSON"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return undefined"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_NO_RESULT",
+        "message": "PROGRAM_NO_RESULT: End with return <json>"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return \"oversize\"",
+      "limits": {
+        "maxResultBytes": 4
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_PROJECTION_TOO_LARGE",
+        "message": "result exceeds 4 bytes"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "import(\"no-module\")"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_MODULES_UNSUPPORTED",
+        "message": "Modules are unavailable in code mode"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return new Promise(() => {})"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_PENDING",
+        "message": "waiting on a promise nothing will settle"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return 1",
+      "abort": true
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "the program was cancelled"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "while (true) {}",
+      "limits": {
+        "cpuMs": 100
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "interrupted"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "while (true) {}",
+      "limits": {
+        "wallMs": 10
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_DEADLINE",
+        "message": "the program exceeded 10ms"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return new ArrayBuffer(8388608).byteLength",
+      "limits": {
+        "memoryBytes": 2097152
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "out of memory"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "async () => Promise.all([tools.echo({n:1}),tools.echo({n:2})])"
+    },
+    "output": {
+      "logs": [],
+      "result": [
+        {
+          "n": 1
+        },
+        {
+          "n": 2
+        }
+      ]
+    },
+    "calls": [
+      "start",
+      [
+        "echo",
+        {
+          "n": 1
+        },
+        false
+      ],
+      [
+        "echo",
+        {
+          "n": 2
+        },
+        false
+      ],
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "async () => { const saved = await callToolResult(\"echo\", {n:5}, {retain:true}); return [saved.value, await loadResult(saved.handle)] }"
+    },
+    "output": {
+      "logs": [],
+      "result": [
+        {
+          "n": 5
+        },
+        {
+          "n": 5
+        }
+      ]
+    },
+    "calls": [
+      "start",
+      [
+        "echo",
+        {
+          "n": 5
+        },
+        true
+      ],
+      [
+        "load",
+        true
+      ],
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "async () => await tools.echo({n:42})",
+      "maxReplyBytes": 15
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "PROGRAM_REPLY_TOO_LARGE: the reply exceeds the byte limit"
+      }
+    },
+    "calls": [
+      "start",
+      [
+        "echo",
+        {
+          "n": 42
+        },
+        false
+      ],
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return tools.echo({n:6})"
+    },
+    "output": {
+      "logs": [],
+      "result": {
+        "n": 6
+      }
+    },
+    "calls": [
+      "start",
+      [
+        "echo",
+        {
+          "n": 6
+        },
+        false
+      ],
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return (await tools.echo({n:7})).n"
+    },
+    "output": {
+      "logs": [],
+      "result": 7
+    },
+    "calls": [
+      "start",
+      [
+        "echo",
+        {
+          "n": 7
+        },
+        false
+      ],
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "throw Object.assign(new Error(\"guest\"), {code:\"PROGRAM_DEADLINE\"})"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "guest"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return \"ééé\"",
+      "limits": {
+        "maxResultBytes": 6
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_PROJECTION_TOO_LARGE",
+        "message": "result exceeds 6 bytes"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return \"text\"",
+      "limits": {
+        "maxSourceBytes": 2
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_SOURCE_TOO_LARGE",
+        "message": "program source exceeds the byte limit"
+      }
+    },
+    "calls": []
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return ({ get field() { console.log(\"should stay silent\"); return 5 } })"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "NON_JSON_VALUE",
+        "message": "NON_JSON_VALUE: value must be bounded lossless JSON"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "const held = []; for (;;) held.push(new ArrayBuffer(65536))",
+      "limits": {
+        "memoryBytes": 2097152
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "out of memory"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "function dive() { return 1 + dive() } return dive()"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "stack overflow"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return /^(a+)+$/.test(\"a\".repeat(35) + \"!\")",
+      "limits": {
+        "cpuMs": 100,
+        "wallMs": 2000
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "interrupted"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "return [typeof std, typeof os, typeof module, typeof exports, typeof XMLHttpRequest, typeof Deno, typeof WebAssembly, typeof importScripts, typeof globalThis.Worker, typeof globalThis.Buffer]"
+    },
+    "output": {
+      "logs": [],
+      "result": [
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined"
+      ]
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "input": {
+      "code": "throw new RangeError(\"Maximum call stack size exceeded\")"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "Maximum call stack size exceeded"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return [twice(8), typeof process, typeof fetch, typeof require, typeof global]",
+      "prelude": "function twice(n) { return 2 * n }"
+    },
+    "output": {
+      "logs": [],
+      "result": [
+        16,
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined"
+      ]
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "let n = 3\n++n"
+    },
+    "output": {
+      "logs": [],
+      "result": 4
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "console.warn(\"a\", 2); console.log(\"é\", {}); console.error(\"bye\"); return false",
+      "limits": {
+        "maxLogBytes": 11
+      }
+    },
+    "output": {
+      "logs": [
+        "warn: a 2"
+      ],
+      "result": false,
+      "logsDropped": {
+        "entries": 2,
+        "bytes": 15
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "throw new Error(\"guest failure\")"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "guest failure"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return 1",
+      "prelude": "throw new Error(\"setup\")"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PRELUDE_FAILED",
+        "message": "setup"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return {bad: NaN}"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "NON_JSON_VALUE",
+        "message": "NON_JSON_VALUE: value must be bounded lossless JSON"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return undefined"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_NO_RESULT",
+        "message": "PROGRAM_NO_RESULT: End with return <json>"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return \"oversize\"",
+      "limits": {
+        "maxResultBytes": 4
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_PROJECTION_TOO_LARGE",
+        "message": "result exceeds 4 bytes"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "import(\"no-module\")"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_MODULES_UNSUPPORTED",
+        "message": "Modules are unavailable in code mode"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return new Promise(() => {})"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_PENDING",
+        "message": "waiting on a promise nothing will settle"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return 1",
+      "abort": true
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "the program was cancelled"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "while (true) {}",
+      "limits": {
+        "cpuMs": 100
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "interrupted"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "while (true) {}",
+      "limits": {
+        "wallMs": 10
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_DEADLINE",
+        "message": "the program exceeded 10ms"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return new ArrayBuffer(8388608).byteLength",
+      "limits": {
+        "memoryBytes": 2097152
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "out of memory"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "async () => Promise.all([tools.echo({n:1}),tools.echo({n:2})])"
+    },
+    "output": {
+      "logs": [],
+      "result": [
+        {
+          "n": 1
+        },
+        {
+          "n": 2
+        }
+      ]
+    },
+    "calls": [
+      "start",
+      [
+        "echo",
+        {
+          "n": 1
+        },
+        false
+      ],
+      [
+        "echo",
+        {
+          "n": 2
+        },
+        false
+      ],
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "async () => { const saved = await callToolResult(\"echo\", {n:5}, {retain:true}); return [saved.value, await loadResult(saved.handle)] }"
+    },
+    "output": {
+      "logs": [],
+      "result": [
+        {
+          "n": 5
+        },
+        {
+          "n": 5
+        }
+      ]
+    },
+    "calls": [
+      "start",
+      [
+        "echo",
+        {
+          "n": 5
+        },
+        true
+      ],
+      [
+        "load",
+        true
+      ],
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "async () => await tools.echo({n:42})",
+      "maxReplyBytes": 15
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "PROGRAM_REPLY_TOO_LARGE"
+      }
+    },
+    "calls": [
+      "start",
+      [
+        "echo",
+        {
+          "n": 42
+        },
+        false
+      ],
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return tools.echo({n:6})"
+    },
+    "output": {
+      "logs": [],
+      "result": {
+        "n": 6
+      }
+    },
+    "calls": [
+      "start",
+      [
+        "echo",
+        {
+          "n": 6
+        },
+        false
+      ],
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return (await tools.echo({n:7})).n"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_ASYNC_UNSUPPORTED",
+        "message": "Use synchronous tool calls in sync mode"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "throw Object.assign(new Error(\"guest\"), {code:\"PROGRAM_DEADLINE\"})"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "guest"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return \"ééé\"",
+      "limits": {
+        "maxResultBytes": 6
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_PROJECTION_TOO_LARGE",
+        "message": "result exceeds 6 bytes"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return \"text\"",
+      "limits": {
+        "maxSourceBytes": 2
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_SOURCE_TOO_LARGE",
+        "message": "program source exceeds the byte limit"
+      }
+    },
+    "calls": []
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return ({ get field() { console.log(\"should stay silent\"); return 5 } })"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "NON_JSON_VALUE",
+        "message": "NON_JSON_VALUE: value must be bounded lossless JSON"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "const held = []; for (;;) held.push(new ArrayBuffer(65536))",
+      "limits": {
+        "memoryBytes": 2097152
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "out of memory"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "function dive() { return 1 + dive() } return dive()"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "stack overflow"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return /^(a+)+$/.test(\"a\".repeat(35) + \"!\")",
+      "limits": {
+        "cpuMs": 100,
+        "wallMs": 2000
+      }
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "interrupted"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "return [typeof std, typeof os, typeof module, typeof exports, typeof XMLHttpRequest, typeof Deno, typeof WebAssembly, typeof importScripts, typeof globalThis.Worker, typeof globalThis.Buffer]"
+    },
+    "output": {
+      "logs": [],
+      "result": [
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined",
+        "undefined"
+      ]
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "input": {
+      "code": "throw new RangeError(\"Maximum call stack size exceeded\")"
+    },
+    "output": {
+      "logs": [],
+      "error": {
+        "code": "PROGRAM_FAILED",
+        "message": "Maximum call stack size exceeded"
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  }
+]

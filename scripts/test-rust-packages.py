@@ -55,6 +55,11 @@ def graph(path, *flags):
         cwd=path, text=True)
     require(not BINDINGS.search(output), f'Unexpected JS binding in {path}\n{output}')
     require(str(ROOT) not in output, f'Found repository dependency in {path}\n{output}')
+    if path.name == 'app':
+        engine = 'code-mode-quickjs' in flags
+        for name in ['rquickjs', 'rquickjs-core', 'rquickjs-sys']:
+            included = any(line.startswith(name + ' v') for line in output.splitlines())
+            require(included == engine, f'Unexpected {name} selection for {flags}\n{output}')
     for name, directory in [(HOST, 'host'), (CORE, 'core')]:
         if path.name == 'core' and name == HOST:
             continue
@@ -83,10 +88,17 @@ name = "sdk-smoke"
 version = "0.0.0"
 edition = "2024"
 publish = false
+[features]
+code-mode-quickjs = ["ai-agent-sdk/code-mode-quickjs"]
 [dependencies]
 ai-agent-sdk = { path = "../host" }
 """ + VENDOR)
-    (app / 'src/main.rs').write_text("""fn main() -> Result<(), ai_agent_sdk::Error> {
+    (app / 'src/main.rs').write_text("""fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(feature = "code-mode-quickjs")]
+    {
+        use ai_agent_sdk::code_mode::{CodeModeTool, QuickJsCodeExecutor};
+        let _tool = CodeModeTool::builder(QuickJsCodeExecutor::default(), 1).build()?;
+    }
     let agent = ai_agent_sdk::Agent::builder("offline").model("local", "demo").build()?;
     assert_eq!(agent.definition().id, "offline");
     Ok(())
@@ -97,7 +109,8 @@ ai-agent-sdk = { path = "../host" }
     subprocess.run(['cargo', 'tree', '--offline', '--depth', '0'], cwd=app, check=True)
     for feature in ['default', *sorted(features.keys() - {'default'})]:
         print(f'Application with {feature}', flush=True)
-        flags = [] if feature == 'default' else ['--no-default-features', '--features', f'{HOST}/{feature}']
+        selected = feature if feature == 'code-mode-quickjs' else f'{HOST}/{feature}'
+        flags = [] if feature == 'default' else ['--no-default-features', '--features', selected]
         graph(app, *flags)
         command = 'run' if feature == 'default' else 'check'
         subprocess.run(['cargo', command, '--locked', *flags], cwd=app, check=True)
@@ -125,6 +138,8 @@ def main():
     host = unpack(HOST, rust / 'host')
     require('path' not in host['dependencies'][CORE], 'Published host still depends on the repository core')
     require(not host['features']['default'], 'Isolate defaults before testing host features individually')
+    require(host['dependencies']['rquickjs']['optional'], 'Published QuickJS dependency must be optional')
+    require('dep:rquickjs' in host['features']['code-mode-quickjs'], 'Published engine feature missing')
     consumer(stage)
     application(stage, host['features'])
     portable(rust / 'core', core['features'])

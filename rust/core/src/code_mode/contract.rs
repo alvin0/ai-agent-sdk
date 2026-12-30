@@ -84,6 +84,10 @@ impl CodeModeError {
             message: message.into(),
         }
     }
+    /// Cancellation reported by an executor. The outer program and later bridge calls report a closed port.
+    pub fn aborted() -> Self {
+        Self::new("TOOL_ABORTED", super::cancelled().message)
+    }
     pub(crate) fn internal() -> Self {
         Self::new("PROGRAM_CLOSED", "program state unavailable")
     }

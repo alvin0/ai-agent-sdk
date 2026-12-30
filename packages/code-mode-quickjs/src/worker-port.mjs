@@ -35,7 +35,7 @@ export function blockingPort(vm, cpu, projecting) {
     const answer = cpu.outside(() => ask(message))
     if (!answer.ok) throw new Error(`${answer.code}: ${answer.message}`)
     const encoded = encode(answer.body)
-    if (Buffer.byteLength(encoded) > LIMITS.maxReplyBytes) throw new Error('PROGRAM_REPLY_TOO_LARGE')
+    if (Buffer.byteLength(encoded) > LIMITS.maxReplyBytes) throw new Error(LIMITS.replyLimitError)
     return vm.newString(encoded)
   }
 
@@ -49,7 +49,7 @@ function readAnswer(answer) {
     return { failure: 'NON_JSON_VALUE: the host reply is not lossless JSON' }
   }
   if (Buffer.byteLength(encoded) > LIMITS.maxReplyBytes) {
-    return { failure: 'PROGRAM_REPLY_TOO_LARGE: the reply exceeds the byte limit' }
+    return { failure: LIMITS.replyLimitError }
   }
   return { encoded }
 }

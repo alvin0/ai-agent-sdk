@@ -1,11 +1,16 @@
 //! Run an isolated executor with an explicit set of application-granted child tools.
-//! No interpreter, inherited agent privileges or approval broker is installed.
+//! Enable `code-mode-quickjs` for `QuickJsCodeExecutor`. Building the engine requires a C compiler.
+//! No executor is installed by default.
+#[cfg(feature = "code-mode-quickjs")]
+mod quickjs;
 pub use crate::core::code_mode::{
     ChildAccess, CodeModeBridge, CodeModeError, CodeModeExecutor, CodeModeLimits, CodeModeRequest, CodeModeRunResult,
     DEFAULT_TOOL_NAME, DroppedLogs, NestedLoadResult, NestedSchema, NestedToolResult, ProgramInvocation, ProgramOutput,
     ProgramTool, Provenance, RetainRefused, ToolUsage, UsageKey,
 };
 use crate::{Tool, core::code_mode::ProgramGrant};
+#[cfg(feature = "code-mode-quickjs")]
+pub use quickjs::{QuickJsCodeExecutor, QuickJsMode, QuickJsWorkerEvent};
 use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},

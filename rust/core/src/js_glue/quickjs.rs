@@ -114,11 +114,8 @@ impl<J: Js> Executor<J> {
             &[js.get(&request, "code")?, limits.clone(), self.mode.clone()],
         )?;
         if js.nullish(&plan) {
-            return failure(
-                js,
-                "PROGRAM_SOURCE_TOO_LARGE",
-                js.string("program source exceeds the byte limit"),
-            );
+            let error = crate::code_mode::quickjs::source_failure();
+            return failure(js, &error.code, js.string(&error.message));
         }
         let program = Program {
             request,
@@ -219,10 +216,11 @@ impl<J: Js> Executor<J> {
     fn worker(&self, program: &Program<J>, channels: &Channels<J>) -> JsResult<J> {
         let js = self.js;
         let limits = js.object()?;
-        js.copy_except(&limits, &program.plan, &["code"])?;
+        js.copy_except(&limits, &program.plan, &["code", "guestApi"])?;
         js.set(&limits, "maxReplyBytes", &js.get(&self.config, "maxReplyBytes")?)?;
         let data = js.record(&[
             ("code", js.get(&program.plan, "code")?),
+            ("guestApi", js.get(&program.plan, "guestApi")?),
             ("wake", channels.wake.clone()),
             ("prelude", js.get(&program.request, "prelude")?),
             ("dropped", channels.dropped.clone()),

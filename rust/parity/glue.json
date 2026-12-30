@@ -569,9 +569,12 @@
     "modules": [
       "core/agent/answer/messages.rs", "core/agent/answer.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "code_mode/quickjs",
+    "decision": "Operate Node workers, timers, borrowed callbacks and postMessage. QuickJsMode supplies guest setup and source admission.",
+    "modules": ["core/quickjs/settlement.rs", "core/quickjs/timer.rs", "core/quickjs.rs"]},
   {"audited": false, "kind": "runtime", "core": "code_mode", "decision": "Run callbacks and manage handles for this core responsibility. Restrict program grants, nested calls, waits and code exposure.",
     "modules": [
-      "core/agent/program_results.rs", "core/quickjs/settlement.rs", "core/quickjs/timer.rs", "core/quickjs.rs", "core/run_effects/engine/program.rs",
+      "core/agent/program_results.rs", "core/run_effects/engine/program.rs",
       "core/session/flow/program_catalog.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "composition", "decision": "Run callbacks and manage handles for this core responsibility. Bind the runtime, providers, plugins and their lifecycle.",

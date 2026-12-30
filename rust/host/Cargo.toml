@@ -30,8 +30,10 @@ provider-http-codecs = [
 
 companion-mcp = ["ai-agent-sdk-core/companion-mcp"]
 companion-sandbox = ["ai-agent-sdk-core/companion-sandbox"]
+code-mode-quickjs = ["dep:rquickjs"]
 
 [dependencies]
+rquickjs = { version = "=0.15.0", optional = true }
 base64 = { version = "=0.22.1", default-features = false, features = ["alloc"] }
 ai-agent-sdk-core = { path = "../core", version = "=0.1.19", features = ["decision"] }
 getrandom = { version = "=0.4.3", default-features = false }

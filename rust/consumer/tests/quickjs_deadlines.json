@@ -1,0 +1,250 @@
+[
+  {
+    "mode": "async",
+    "method": "indexOf",
+    "cancel": false,
+    "code": "console.log(\"entered\"); console.warn(\"over limit\"); return 'a'.repeat(1<<23).indexOf('a'.repeat(1<<22)+'b')",
+    "limits": {
+      "wallMs": 300,
+      "cpuMs": 5000,
+      "memoryBytes": 67108864,
+      "maxSourceBytes": 32768,
+      "maxLogBytes": 10,
+      "maxResultBytes": 16384
+    },
+    "output": {
+      "logs": [
+        "entered"
+      ],
+      "error": {
+        "code": "PROGRAM_DEADLINE",
+        "message": "the program exceeded 300ms"
+      },
+      "logsDropped": {
+        "entries": 1,
+        "bytes": 16
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "method": "indexOf",
+    "cancel": true,
+    "code": "console.log(\"entered\"); console.warn(\"over limit\"); return 'a'.repeat(1<<23).indexOf('a'.repeat(1<<22)+'b')",
+    "limits": {
+      "wallMs": 300,
+      "cpuMs": 5000,
+      "memoryBytes": 67108864,
+      "maxSourceBytes": 32768,
+      "maxLogBytes": 10,
+      "maxResultBytes": 16384
+    },
+    "output": {
+      "logs": [
+        "entered"
+      ],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "the program was cancelled"
+      },
+      "logsDropped": {
+        "entries": 1,
+        "bytes": 16
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "method": "replaceAll",
+    "cancel": false,
+    "code": "console.log(\"entered\"); console.warn(\"over limit\"); return 'a'.repeat(1<<23).replaceAll('a'.repeat(1<<22)+'b','')",
+    "limits": {
+      "wallMs": 300,
+      "cpuMs": 5000,
+      "memoryBytes": 67108864,
+      "maxSourceBytes": 32768,
+      "maxLogBytes": 10,
+      "maxResultBytes": 16384
+    },
+    "output": {
+      "logs": [
+        "entered"
+      ],
+      "error": {
+        "code": "PROGRAM_DEADLINE",
+        "message": "the program exceeded 300ms"
+      },
+      "logsDropped": {
+        "entries": 1,
+        "bytes": 16
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "async",
+    "method": "replaceAll",
+    "cancel": true,
+    "code": "console.log(\"entered\"); console.warn(\"over limit\"); return 'a'.repeat(1<<23).replaceAll('a'.repeat(1<<22)+'b','')",
+    "limits": {
+      "wallMs": 300,
+      "cpuMs": 5000,
+      "memoryBytes": 67108864,
+      "maxSourceBytes": 32768,
+      "maxLogBytes": 10,
+      "maxResultBytes": 16384
+    },
+    "output": {
+      "logs": [
+        "entered"
+      ],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "the program was cancelled"
+      },
+      "logsDropped": {
+        "entries": 1,
+        "bytes": 16
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "method": "indexOf",
+    "cancel": false,
+    "code": "console.log(\"entered\"); console.warn(\"over limit\"); return 'a'.repeat(1<<23).indexOf('a'.repeat(1<<22)+'b')",
+    "limits": {
+      "wallMs": 300,
+      "cpuMs": 5000,
+      "memoryBytes": 67108864,
+      "maxSourceBytes": 32768,
+      "maxLogBytes": 10,
+      "maxResultBytes": 16384
+    },
+    "output": {
+      "logs": [
+        "entered"
+      ],
+      "error": {
+        "code": "PROGRAM_DEADLINE",
+        "message": "the program exceeded 300ms"
+      },
+      "logsDropped": {
+        "entries": 1,
+        "bytes": 16
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "method": "indexOf",
+    "cancel": true,
+    "code": "console.log(\"entered\"); console.warn(\"over limit\"); return 'a'.repeat(1<<23).indexOf('a'.repeat(1<<22)+'b')",
+    "limits": {
+      "wallMs": 300,
+      "cpuMs": 5000,
+      "memoryBytes": 67108864,
+      "maxSourceBytes": 32768,
+      "maxLogBytes": 10,
+      "maxResultBytes": 16384
+    },
+    "output": {
+      "logs": [
+        "entered"
+      ],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "the program was cancelled"
+      },
+      "logsDropped": {
+        "entries": 1,
+        "bytes": 16
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "method": "replaceAll",
+    "cancel": false,
+    "code": "console.log(\"entered\"); console.warn(\"over limit\"); return 'a'.repeat(1<<23).replaceAll('a'.repeat(1<<22)+'b','')",
+    "limits": {
+      "wallMs": 300,
+      "cpuMs": 5000,
+      "memoryBytes": 67108864,
+      "maxSourceBytes": 32768,
+      "maxLogBytes": 10,
+      "maxResultBytes": 16384
+    },
+    "output": {
+      "logs": [
+        "entered"
+      ],
+      "error": {
+        "code": "PROGRAM_DEADLINE",
+        "message": "the program exceeded 300ms"
+      },
+      "logsDropped": {
+        "entries": 1,
+        "bytes": 16
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  },
+  {
+    "mode": "sync",
+    "method": "replaceAll",
+    "cancel": true,
+    "code": "console.log(\"entered\"); console.warn(\"over limit\"); return 'a'.repeat(1<<23).replaceAll('a'.repeat(1<<22)+'b','')",
+    "limits": {
+      "wallMs": 300,
+      "cpuMs": 5000,
+      "memoryBytes": 67108864,
+      "maxSourceBytes": 32768,
+      "maxLogBytes": 10,
+      "maxResultBytes": 16384
+    },
+    "output": {
+      "logs": [
+        "entered"
+      ],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "the program was cancelled"
+      },
+      "logsDropped": {
+        "entries": 1,
+        "bytes": 16
+      }
+    },
+    "calls": [
+      "start",
+      "exit"
+    ]
+  }
+]

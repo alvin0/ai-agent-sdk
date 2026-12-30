@@ -52,24 +52,30 @@ impl<J: Js> Run<J> {
         Ok((run, promise))
     }
 
+    fn abort_program(&self) -> JsResult<J, ()> {
+        let error = crate::code_mode::CodeModeError::aborted();
+        self.fail(&error.code, &error.message)
+    }
+
     fn listen(self: &Rc<Self>, request: &J::Value, limits: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         let delay = js.numeric(&js.get(limits, "wallMs")?).unwrap_or_default();
         let weak = Rc::downgrade(self);
         let expire = js.function(move |_| {
             if let Some(run) = weak.upgrade() {
-                run.fail("PROGRAM_DEADLINE", &format!("the program exceeded {delay}ms"))?;
+                let deadline = crate::code_mode::quickjs::deadline(&delay.to_string());
+                run.fail(&deadline.code, &deadline.message)?;
             }
             Ok(js.undefined())
         })?;
         self.timer.replace(Some(Timer::start(js, request, delay, expire)?));
         if js.truthy(&js.get(&self.signal, "aborted")?) {
-            return self.fail("TOOL_ABORTED", "the program was cancelled");
+            return self.abort_program();
         }
         let weak = Rc::downgrade(self);
         let abort = js.function(move |_| {
             if let Some(run) = weak.upgrade() {
-                run.fail("TOOL_ABORTED", "the program was cancelled")?;
+                run.abort_program()?;
             }
             Ok(js.undefined())
         })?;
@@ -177,17 +183,7 @@ impl<J: Js> Run<J> {
             Some("result") => {
                 self.finish(js.record(&[("logs", js.array(&[])?), ("result", js.get(message, "value")?)])?)?
             }
-            Some("error") => {
-                let code = string(js, js.get(message, "code")?)?;
-                let output = js.record(&[
-                    ("logs", js.array(&[])?),
-                    (
-                        "error",
-                        js.record(&[("code", code), ("message", string(js, js.get(message, "message")?)?)])?,
-                    ),
-                ])?;
-                self.finish(output)?;
-            }
+            Some("error") => self.guest_error(message)?,
             Some("load") => {
                 let id = js.get(message, "id")?;
                 if !js.is_undefined(&id) {
@@ -200,6 +196,22 @@ impl<J: Js> Run<J> {
             _ => (),
         }
         Ok(())
+    }
+
+    fn guest_error(&self, message: &J::Value) -> JsResult<J, ()> {
+        use crate::code_mode::quickjs::GuestStage;
+        let js = self.js;
+        let stage = match js.text(&js.get(message, "stage")?).as_deref() {
+            Some("setup") => GuestStage::Setup,
+            Some("projection") => GuestStage::Projection,
+            _ => GuestStage::Program,
+        };
+        if js.truthy(&js.get(message, "pending")?) {
+            let error = stage.pending();
+            return self.fail(&error.code, &error.message);
+        }
+        let reported = js.text(&js.get(message, "reported")?).unwrap_or_default();
+        self.fail_value(stage.code(&reported), string(js, js.get(message, "message")?)?)
     }
 
     fn call(self: &Rc<Self>, message: &J::Value) -> JsResult<J, ()> {

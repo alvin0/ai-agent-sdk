@@ -48,6 +48,30 @@ test('workspace lint inheritance and reviewed exceptions pass', (context) => {
   assert.equal(result.status, 0, result.stderr)
 })
 
+test('the host must keep QuickJS optional', (context) => {
+  const root = fixture(context)
+  const path = join(root, 'rust/host/Cargo.toml')
+  const manifest = readFileSync(path, 'utf8')
+    .replace('rquickjs = { version = "=0.15.0", optional = true }', 'rquickjs = { version = "=0.15.0" }')
+    .replace('code-mode-quickjs = ["dep:rquickjs"]', 'code-mode-quickjs = []')
+  writeFileSync(path, manifest)
+  const result = check(root)
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /needs optional rquickjs/)
+})
+
+test('the default host must not enable QuickJS directly or transitively', (context) => {
+  const root = fixture(context)
+  const path = join(root, 'rust/host/Cargo.toml')
+  const manifest = readFileSync(path, 'utf8')
+  for (const features of ['["code-mode-quickjs"]', '["bridge"]\nbridge = ["code-mode-quickjs"]', '["dep:rquickjs"]']) {
+    writeFileSync(path, manifest.replace('default = []', 'default = ' + features))
+    const result = check(root)
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /must not enable QuickJS by default/)
+  }
+})
+
 test('Cargo members cannot opt out of workspace lint policy', (context) => {
   const root = fixture(context)
   const path = join(root, 'rust/native/Cargo.toml')

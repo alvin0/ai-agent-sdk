@@ -12,6 +12,7 @@ mod declarations;
 mod default_limits;
 mod output;
 mod program;
+pub mod quickjs;
 
 pub(crate) use program::js_space;
 pub use program::{run, task};
@@ -124,7 +125,7 @@ fn quickjs_options(mode: &Value, heap: &Value, reply: &Value) -> Result<Value, S
     };
     Ok(json!({
         "mode": mode, "workerHeapMb": positive(heap, "workerHeapMb", 64.0)?,
-        "maxReplyBytes": positive(reply, "maxReplyBytes", 262_144.0)?
+        "maxReplyBytes": positive(reply, "maxReplyBytes", f64::from(quickjs::REPLY_BYTES))?
     }))
 }
 
@@ -133,10 +134,16 @@ fn quickjs_plan(source: &Value, limits: &Value, mode: &Value, encoded_source: bo
     if !fits(source, limit, encoded_source) {
         return Value::Null;
     }
+    let api = if mode == "sync" {
+        quickjs::QuickJsMode::Sync
+    } else {
+        quickjs::QuickJsMode::Async
+    };
     let code = program::normalize(source.as_str().unwrap_or_default(), mode == "sync", encoded_source);
     json!({
-        "code": code, "maxSourceBytes": code.len(), "maxLogBytes": limits.get("maxLogBytes"),
+        "guestApi":api.prelude(), "replyLimitError":api.oversized_reply(), "code":code,
+        "maxSourceBytes": code.len(), "maxLogBytes": limits.get("maxLogBytes"),
         "cpuMs": limits.get("cpuMs"), "heapBytes": limits.get("memoryBytes"),
-        "maxProjectionBytes": limits.get("maxResultBytes")
+        "stackBytes": quickjs::STACK_BYTES, "maxProjectionBytes": limits.get("maxResultBytes")
     })
 }

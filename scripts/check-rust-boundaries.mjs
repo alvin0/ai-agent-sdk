@@ -30,8 +30,10 @@ const policies = new Map([
   }],
   ['ai-agent-sdk', {
     directory: 'host',
-    dependencies: new Map([[core, null], ['getrandom', null], ['reqwest', null], ['serde', 'dev'], ['serde_json', null], ['tokio', [null, 'dev']],
+    dependencies: new Map([[core, null], ['getrandom', null], ['reqwest', null], ['serde', 'dev'],
+      ['serde_json', null], ['tokio', [null, 'dev']],
       ['base64', null], ['libc', null], ['rustls-native-certs', null], ['rustix', null],
+      ['rquickjs', null], // Isolated model-authored programs, only with code-mode-quickjs.
       ['regress', null], // ECMAScript matching for the host's spill store.
     ]),
   }],
@@ -39,7 +41,8 @@ const policies = new Map([
     directory: 'native',
     // Reuse napi-sys's loader for the optional Node-API 10 property-key symbol on ABI 8.
     // mimalloc serves the addon's own allocations. Most of them are small and end with the call.
-    dependencies: new Map([[core, null], ['libloading', null], ['mimalloc', null], ['napi', null], ['napi-derive', null], ['napi-build', 'build']]),
+    dependencies: new Map([[core, null], ['libloading', null], ['mimalloc', null], ['napi', null],
+      ['napi-derive', null], ['napi-build', 'build']]),
   }],
   [wasm, {
     directory: 'wasm',
@@ -67,17 +70,43 @@ function checkDependency(pkg, dependency, allowed) {
   }
 }
 
-function checkPackage(pkg, policy) {
-  const expectedManifest = join(root, 'rust', policy.directory, 'Cargo.toml')
-  if (pkg.manifest_path !== expectedManifest) errors.push(`${pkg.name} must have its manifest at ${expectedManifest}`)
+function defaultFeatures(pkg) {
+  const enabled = new Set(['default'])
+  for (const feature of enabled) {
+    for (const edge of pkg.features[feature] ?? []) enabled.add(edge)
+  }
+  return enabled
+}
+
+function checkQuickJs(pkg) {
+  const dependency = pkg.dependencies.find(item => item.name === 'rquickjs')
+  const engine = pkg.features['code-mode-quickjs'] ?? []
+  if (!dependency?.optional || dependency.req !== '=0.15.0' || !engine.includes('dep:rquickjs')) {
+    errors.push('ai-agent-sdk needs optional rquickjs =0.15.0 behind code-mode-quickjs')
+  }
+  const enabled = defaultFeatures(pkg)
+  if (enabled.has('code-mode-quickjs') || enabled.has('dep:rquickjs')
+    || [...enabled].some(edge => edge.startsWith('rquickjs/'))) {
+    errors.push('ai-agent-sdk must not enable QuickJS by default')
+  }
+}
+
+function checkCargoLints(pkg) {
   const manifest = readFileSync(pkg.manifest_path, 'utf8')
   const lintSettings = /^\s*\[lints\][^\S\n]*(?:#.*)?\r?\n([^[]*)/m.exec(manifest)?.[1]
   if (!lintSettings || !/^\s*workspace\s*=\s*true[^\S\n]*(?:#.*)?$/m.test(lintSettings)) {
     errors.push(`${pkg.name} must inherit workspace lints in Cargo.toml`)
   }
+}
+
+function checkPackage(pkg, policy) {
+  const expectedManifest = join(root, 'rust', policy.directory, 'Cargo.toml')
+  if (pkg.manifest_path !== expectedManifest) errors.push(`${pkg.name} must have its manifest at ${expectedManifest}`)
+  checkCargoLints(pkg)
   if (pkg.version !== sdkVersion) {
     errors.push(`${pkg.name}@${pkg.version} must match the core SDK version ${sdkVersion}`)
   }
+  if (pkg.name === 'ai-agent-sdk') checkQuickJs(pkg)
   for (const dependency of pkg.dependencies) checkDependency(pkg, dependency, policy.dependencies)
   for (const [name, kinds] of policy.dependencies) {
     for (const kind of [kinds].flat()) {
@@ -113,11 +142,15 @@ function invalidExpectation(body, display, next) {
   const match = /^(.*?)\breason\s*=\s*"([^"\r\n]+)"\s*,?\s*$/s.exec(body)
   if (!match || !match[2].trim()) return true
   const lints = match[1].trim().replace(/,$/, '').split(',').map(lint => lint.trim())
-  if (display === nativeJsGlue && lints.length === 1 && lints[0] === 'unsafe_code') return false
-  if (display === nativeTypedArray && lints.length === 1 && lints[0] === 'deprecated') return false
-  if (display === portableHost && lints.length === 1 && lints[0] === 'async_fn_in_trait'
-    && /^\s*pub trait (Host|ByteStream) \{/.test(next)) return false
+  if (lints.length === 1 && reviewedExpectation(display, lints[0], next)) return false
   return lints.some(lint => !checkedCasts.has(lint))
+}
+
+function reviewedExpectation(display, lint, next) {
+  if (display === nativeJsGlue) return lint === 'unsafe_code'
+  if (display === nativeTypedArray) return lint === 'deprecated'
+  return display === portableHost && lint === 'async_fn_in_trait'
+    && /^\s*pub trait (Host|ByteStream) \{/.test(next)
 }
 
 function checkSource(path) {

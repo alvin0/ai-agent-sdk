@@ -1,11 +1,11 @@
 // A QuickJS handle belongs to the worker. Keep ownership through settlement
 // and dispose each result (including a distinct promise value) exactly once.
 import { parentPort, workerData } from 'node:worker_threads'
-import { encodeGuestProjection, programErrorCode, settledState } from './guest-json.mjs'
+import { encodeGuestProjection, settledState } from './guest-json.mjs'
 
 const LIMITS = workerData.limits
-export const fail = (code, message) => parentPort.postMessage({
-  type: 'error', code, message: String(message).slice(0, 512),
+export const fail = (failure, message) => parentPort.postMessage({
+  type: 'error', ...failure, message: String(message).slice(0, 512),
 })
 
 export function evaluator(vm, cpu, port, project) {
@@ -13,7 +13,8 @@ export function evaluator(vm, cpu, port, project) {
     if (!setup) project()
     const error = vm.dump(handle)
     handle.dispose()
-    fail(setup ? 'PRELUDE_FAILED' : programErrorCode(error), error?.message ?? error)
+    const reported = typeof error?.code === 'string' ? error.code.slice(0, 64) : ''
+    fail({ stage: setup ? 'setup' : 'program', reported }, error?.message ?? error)
   }
 
   function report(state, program) {
@@ -22,7 +23,8 @@ export function evaluator(vm, cpu, port, project) {
     try { encoded = charged(() => encodeGuestProjection(vm, state.value, LIMITS.maxProjectionBytes)) }
     finally { if (state.value !== program) state.value.dispose() }
     if (Buffer.byteLength(encoded) > LIMITS.maxProjectionBytes) {
-      fail('PROGRAM_PROJECTION_TOO_LARGE', `result exceeds ${LIMITS.maxProjectionBytes} bytes`)
+      fail({ stage: 'projection', reported: 'PROGRAM_PROJECTION_TOO_LARGE' },
+        `result exceeds ${LIMITS.maxProjectionBytes} bytes`)
     } else parentPort.postMessage({ type: 'result', value: JSON.parse(encoded) })
   }
 
@@ -43,7 +45,7 @@ export function evaluator(vm, cpu, port, project) {
     }
     if (state.type === 'rejected') { failWith(state.error, setup); return false }
     if (!port.ready?.()) {
-      fail(setup ? 'PRELUDE_FAILED' : 'PROGRAM_PENDING', 'waiting on a promise nothing will settle')
+      fail({ stage: setup ? 'setup' : 'program', pending: true }, '')
       return false
     }
   }
