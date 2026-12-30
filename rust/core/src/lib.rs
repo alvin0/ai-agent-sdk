@@ -99,5 +99,8 @@ pub mod provider_gemini;
 pub mod provider_http;
 pub mod provider_openai;
 
-#[cfg(feature = "js-glue")]
+#[cfg(all(feature = "js-glue", not(sdk_has_js_glue)))]
+compile_error!("The js-glue feature is only available in the ai-agent-sdk source repository.");
+
+#[cfg(all(feature = "js-glue", sdk_has_js_glue))]
 pub mod js_glue;

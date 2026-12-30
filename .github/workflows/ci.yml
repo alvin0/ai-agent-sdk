@@ -551,7 +551,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [fmt, workspace, host, consumer, default, sandbox, all-features, wasm-target,
+        check: [fmt, workspace, host, consumer, packages, default, sandbox, all-features, wasm-target,
                 core-1, core-2, core-3, wasm-1, wasm-2, wasm-3, deny]
     env:
       CHECK_NAME: ${{ matrix.check }}

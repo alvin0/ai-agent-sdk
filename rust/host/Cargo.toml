@@ -6,6 +6,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+readme = "README.md"
+keywords = ["ai", "agents", "llm", "tools"]
+include = ["/src/**/*.rs", "/LICENSE", "/README.md"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 companion-a2a = ["ai-agent-sdk-core/companion-a2a"]

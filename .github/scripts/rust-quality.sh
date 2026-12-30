@@ -15,6 +15,7 @@ case "$CHECK_NAME" in
     bash scripts/check-rust-standalone.sh
     node scripts/check-rust-parity.mjs --rust
     ;;
+  packages) bash scripts/check-rust-packages.sh ;;
   default) cargo test --locked -p ai-agent-sdk ;;
   sandbox) cargo test --locked --workspace --features ai-agent-sdk/companion-sandbox ;;
   all-features)

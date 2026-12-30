@@ -71,7 +71,15 @@ pub(super) fn configured(configure: &Configure<'_>) -> Result<Client, HostError>
 #[derive(Clone)]
 pub(super) enum Transport {
     Direct(Client),
-    #[cfg(feature = "http2")]
+    #[cfg(all(
+        feature = "http2",
+        any(
+            feature = "wire-responses",
+            feature = "wire-openai-chat-completions",
+            feature = "wire-anthropic-messages",
+            feature = "wire-gemini-interactions"
+        )
+    ))]
     Pooled(crate::http2::Http2Client),
 }
 
@@ -88,7 +96,15 @@ impl Transport {
     ) -> Result<HttpResponse<Option<reqwest::Response>>, HostError> {
         match self {
             Self::Direct(client) => exchange(client, request).await,
-            #[cfg(feature = "http2")]
+            #[cfg(all(
+                feature = "http2",
+                any(
+                    feature = "wire-responses",
+                    feature = "wire-openai-chat-completions",
+                    feature = "wire-anthropic-messages",
+                    feature = "wire-gemini-interactions"
+                )
+            ))]
             Self::Pooled(pool) => pool.exchange(request).await,
         }
     }
