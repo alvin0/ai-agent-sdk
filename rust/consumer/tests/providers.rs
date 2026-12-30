@@ -1,12 +1,13 @@
 //! Compare all four named provider dialects against the recorded TypeScript calls.
 mod provider_peer;
 use ai_agent_sdk::{
-    Agent, Chunk, Model, ModelRequest, ModelStream, Runtime,
+    Agent, Runtime,
     runtime::http::{Anthropic, CatalogModel, Gemini, HttpModel, OpenAi, OpenAiChat, ProviderConfig},
 };
-use futures_util::stream::unfold;
+mod capture;
+use capture::Capture;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -80,40 +81,6 @@ fn config(row: &Case) -> Result<ProviderConfig, String> {
     model.default_max_tokens = Some(333);
     config.models.push(model);
     Ok(config)
-}
-
-fn event(chunk: &Chunk) -> Value {
-    match chunk {
-        Chunk::TextStart(index) => json!({"type":"block-start","index":index,"blockType":"text"}),
-        Chunk::Delta { index, text } => json!({"type":"text-delta","index":index,"text":text}),
-        Chunk::TextEnd { index, text } => json!({"type":"block-end","index":index,"block":{"type":"text","text":text}}),
-        Chunk::Usage(usage) => json!({"type":"usage","usage":usage}),
-        Chunk::UsageProgress(usage) => json!({"type":"usage-progress","usage":usage}),
-        Chunk::Finish(finish) => json!({"type":"finish","reason":{"kind":finish.kind()}}),
-        other => json!(format!("{other:?}")),
-    }
-}
-
-struct Capture(HttpModel, Arc<Mutex<Vec<Value>>>);
-
-impl Model for Capture {
-    fn stream(&self, mut request: ModelRequest) -> ModelStream {
-        // Match the direct adapter call in the reference fixture. The session normally
-        // appends an agent-mode instruction to the configured system prompt.
-        request.system = "Test".into();
-        let events = self.1.clone();
-        let state = (self.0.stream(request), events);
-        ModelStream::new(unfold(state, |(mut stream, events)| async move {
-            let item = stream.next().await?;
-            if let Ok(chunk) = &item {
-                events
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .push(event(chunk));
-            }
-            Some((item, (stream, events)))
-        }))
-    }
 }
 
 async fn verify(row: Case) -> Test {
@@ -207,14 +174,9 @@ async fn header_and_endpoint_refusals_match_typescript() -> Test {
     let mut headers = ProviderConfig::new(OpenAi::default());
     headers.base_url = Some(endpoint.clone());
     headers.headers.insert("authorization".into(), "forbidden".into());
-    let mut query = ProviderConfig::new(OpenAi::default());
-    query.base_url = Some(format!("{endpoint}?test=1"));
     tokio::select! {
         _=server.accept()=>Err("sent a refused request".into()),
-        result=async {
-            refused(headers,("HTTP_HEADER_RESERVED","Credential headers must be supplied by auth",0)).await?;
-            refused(query,("INVALID_REQUEST","provider baseUrl must not contain a query or fragment",1)).await
-        }=>result
+        result=refused(headers,("HTTP_HEADER_RESERVED","Credential headers must be supplied by auth",0))=>result
     }
 }
 
@@ -271,4 +233,48 @@ fn verify_request(request: provider_peer::Request, path: &str, send: &Send) {
     headers.remove("content-length");
     assert_eq!(headers, send.headers);
     assert_eq!(request.body, send.body);
+}
+
+#[test]
+fn named_root_is_validated_before_resolving_a_credential() -> Test {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let connect = |url: &str, insecure: bool| {
+        let mut config = ProviderConfig::new(OpenAi::default());
+        config.base_url = Some(url.to_owned());
+        config.allow_insecure_http = insecure;
+        let count = attempts.clone();
+        HttpModel::named(config, move || {
+            count.fetch_add(1, Ordering::SeqCst);
+            async { Ok("fixture".into()) }
+        })
+    };
+    let https = "provider baseUrl must use HTTPS unless allowInsecureHttp is explicitly enabled";
+    for (root, allow, reason) in [
+        (
+            "https://offline.invalid/edge?test=1",
+            false,
+            "provider baseUrl must not contain a query or fragment",
+        ),
+        (
+            "https://offline.invalid/#part",
+            false,
+            "provider baseUrl must not contain a query or fragment",
+        ),
+        (
+            "https://bad@offline.invalid",
+            true,
+            "provider baseUrl must not contain credentials",
+        ),
+        ("http://internal.invalid", false, https),
+        ("ftp://internal.invalid", true, https),
+        ("invalid", true, "Invalid URL"),
+    ] {
+        assert_eq!(connect(root, allow).err(), Some(ai_agent_sdk::Error::config(reason)));
+    }
+    connect("http://internal.invalid", true)?;
+    connect("http://127.0.0.1:9000", false)?;
+    connect("http://[::1]:9000", false)?;
+    assert_eq!(attempts.load(Ordering::SeqCst), 0);
+    Ok(())
 }

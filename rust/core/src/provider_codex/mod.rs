@@ -19,6 +19,10 @@ use crate::provider_http::policy::{Fault, Host, string};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+/// Default combined capacity of a Codex model.
+pub const CONTEXT_WINDOW: u32 = 272_000;
+/// Fallback output budget for a Codex call.
+pub const MAX_TOKENS: u32 = 32_000;
 pub const BASE_URL: &str = "https://chatgpt.com/backend-api/codex";
 pub const ORIGINATOR: &str = "codex_cli_rs";
 
@@ -113,13 +117,7 @@ fn adapter(host: &mut Host<'_>) -> Result<Value, Fault> {
         key
     };
     options.insert("promptCacheKey".into(), key.clone());
-    options.insert(
-        "dialect".into(),
-        json!({
-            "sampling": false, "maxOutputTokens": false, "structuredOutputs": true,
-            "store": false, "messagePhase": true, "promptCacheKey": key,
-        }),
-    );
+    options.insert("dialect".into(), dialect(key));
     let version = host.call("option", json!("clientVersion"))?;
     options.insert(
         "clientVersion".into(),
@@ -188,8 +186,8 @@ fn adapter_defaults(host: &mut Host<'_>) -> Result<Value, Fault> {
     let mut options = Map::new();
     for (field, default) in [
         ("baseUrl", json!(BASE_URL)),
-        ("defaultMaxTokens", json!(32_000)),
-        ("defaultContextWindow", json!(272_000)),
+        ("defaultMaxTokens", json!(MAX_TOKENS)),
+        ("defaultContextWindow", json!(CONTEXT_WINDOW)),
     ] {
         let value = host.call("option", json!(field))?;
         options.insert(field.into(), if value.is_null() { default } else { value });
@@ -258,4 +256,30 @@ pub fn response_dialect(overrides: &Value) -> Value {
         dialect.extend(overrides.clone());
     }
     dialect
+}
+
+pub(crate) fn dialect(key: Value) -> Value {
+    json!({
+        "sampling": false, "maxOutputTokens": false, "structuredOutputs": true,
+        "store": false, "messagePhase": true, "promptCacheKey": key,
+    })
+}
+
+/// Resolve login-owned headers for a Codex generation, including the
+/// account selected by the grant and its FedRAMP routing requirement.
+pub fn generation_headers(
+    tokens: &crate::composition::login::CodexTokens,
+    originator: Option<&str>,
+    key: &str,
+) -> Result<Vec<(String, String)>, crate::composition::login::LoginError> {
+    let fedramp = auth::read_fedramp(&json!(tokens.id_token)).map_err(login::fault)? == true;
+    let headers = auth::generation_headers(
+        &json!(key),
+        (json!(tokens.access_token), json!(originator)),
+        auth::account(&json!(tokens)),
+        fedramp,
+    );
+    let pairs: std::collections::BTreeMap<String, String> = serde_json::from_value(headers)
+        .map_err(|_| crate::composition::login::LoginError::host("Invalid Codex authentication headers"))?;
+    Ok(pairs.into_iter().collect())
 }

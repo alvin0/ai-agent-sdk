@@ -1,7 +1,21 @@
 //! A reusable streaming model backed by the SDK's Tokio HTTP client.
 //! Local exchanges share one I/O thread per provider. A bounded channel
 //! carries typed output to sessions on any executor.
+#[cfg(feature = "wire-responses")]
+mod codex;
 mod effects;
+
+enum Material {
+    Token(String),
+    #[cfg(feature = "wire-responses")]
+    Headers(Vec<(String, String)>),
+}
+
+impl From<String> for Material {
+    fn from(token: String) -> Self {
+        Self::Token(token)
+    }
+}
 
 pub use crate::core::provider_http::call::named::*;
 use crate::{
@@ -35,7 +49,7 @@ struct Limits {
     stream: SseLimits,
 }
 
-type Resolve = dyn Fn() -> Pin<Box<dyn Future<Output = Result<String, Error>> + Send>> + Send + Sync;
+type Resolve = dyn Fn() -> Pin<Box<dyn Future<Output = Result<Material, Error>> + Send>> + Send + Sync;
 type Output = mpsc::Sender<(Vec<StreamChunk>, oneshot::Sender<()>)>;
 type End = oneshot::Sender<Result<(), Error>>;
 
@@ -50,7 +64,7 @@ struct Job {
 struct Provider {
     plan: Option<Arc<PreparedProvider>>,
     protocol: ModelProtocol,
-    target: Result<Url, Error>,
+    target: Url,
     credential: Arc<Resolve>,
     host: Rc<TokioHost>,
 }
@@ -110,7 +124,7 @@ impl HttpModel {
         F: Fn() -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<String, Error>> + Send + 'static,
     {
-        Self::connect(protocol, Ok(validate(protocol, endpoint)?), None, credential)
+        Self::connect(protocol, validate(protocol, endpoint)?, None, credential)
     }
 
     /// Connect a named provider with its official base URL by default.
@@ -120,9 +134,13 @@ impl HttpModel {
         F: Fn() -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<String, Error>> + Send + 'static,
     {
-        let endpoint = config.endpoint();
+        #[cfg(feature = "wire-responses")]
+        if matches!(&config.dialect, Dialect::Codex(_)) {
+            return Err(Error::config("A Codex provider requires HttpModel::codex"));
+        }
+        let endpoint = named_target(&config)?;
         let plan = Arc::new(config.prepare()?);
-        Self::connect(plan.protocol(), named_target(&endpoint), Some(plan), credential)
+        Self::connect(plan.protocol(), endpoint, Some(plan), credential)
     }
 
     /// List the advertised generation models. Empty for a raw endpoint.
@@ -139,16 +157,20 @@ impl HttpModel {
             .resolve_model(id)
     }
 
-    fn connect<F, Fut>(
+    fn connect<F, Fut, C: Into<Material> + Send + 'static>(
         protocol: ModelProtocol,
-        target: Result<Url, Error>,
+        target: Url,
         plan: Option<Arc<PreparedProvider>>,
         credential: F,
     ) -> Result<Self, Error>
     where
         F: Fn() -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<String, Error>> + Send + 'static,
+        Fut: Future<Output = Result<C, Error>> + Send + 'static,
     {
+        let credential: Arc<Resolve> = Arc::new(move || {
+            let pending = credential();
+            Box::pin(async move { pending.await.map(Into::into) })
+        });
         let settings = plan.clone();
         let client = crate::client::new().map_err(|_| Error::host("Unable to initialize the HTTP client"))?;
         let runtime = Builder::new_current_thread()
@@ -163,7 +185,7 @@ impl HttpModel {
                     protocol,
                     plan: settings,
                     target,
-                    credential: Arc::new(move || Box::pin(credential())),
+                    credential,
                     host: Rc::new(TokioHost::from_client(client)),
                 });
                 let tasks = LocalSet::new();
@@ -210,16 +232,16 @@ impl HttpModel {
     }
 }
 
-fn named_target(endpoint: &str) -> Result<Url, Error> {
-    let target = Url::parse(endpoint).map_err(|_| Error::model("INVALID_REQUEST", "Invalid URL"))?;
+fn named_target(config: &ProviderConfig) -> Result<Url, Error> {
+    let target = Url::parse(&config.endpoint()).map_err(|_| Error::config("Invalid URL"))?;
     let local = matches!(target.host_str(), Some("127.0.0.1" | "[::1]"));
     crate::core::provider_http::policy::validate_root(
         !target.username().is_empty() || target.password().is_some(),
         target.query().is_some() || target.fragment().is_some(),
         &format!("{}:", target.scheme()),
-        local,
+        local || config.allow_insecure_http,
     )
-    .map_err(|message| Error::model("INVALID_REQUEST", message))?;
+    .map_err(Error::config)?;
     Ok(target)
 }
 
@@ -325,15 +347,7 @@ async fn serve(provider: Rc<Provider>, mut jobs: mpsc::UnboundedReceiver<Job>) {
 
 impl Provider {
     async fn run(&self, request: ModelRequest, output: &Output, (retry, limits): (Retry, Limits)) -> Result<(), Error> {
-        // Public header admission precedes credential resolution. Endpoint errors
-        // are visible after the credential callback but before any send.
-        let target = match &self.target {
-            Ok(url) => url,
-            Err(error) => {
-                (self.credential)().await?;
-                return Err(error.clone());
-            }
-        };
+        let target = &self.target;
         let url = target.to_string();
         let origin = target.origin().ascii_serialization();
         let mut call = match self.plan.as_ref() {

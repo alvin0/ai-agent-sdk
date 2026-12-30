@@ -54,7 +54,7 @@ it('records model metadata, provider defaults, dialect overrides, headers and st
   expect(rows).toEqual(JSON.parse(readFileSync(fixture, 'utf8')))
 })
 
-async function refused(options: { baseUrl?: string, headers?: Record<string,string> }) {
+async function refused(options: { baseUrl?: string, headers?: Record<string,string>, allowInsecureHttp?: boolean }) {
   let credentials = 0
   let sends = 0
   try {
@@ -104,4 +104,15 @@ it.each(protocols)('surfaces concurrent 401s without replay for %s', async proto
   await Promise.all([denied(), denied()])
   const token = provider === 'openai' ? 'Bearer fixture' : 'fixture'
   expect(sends).toEqual([token, token])
+})
+
+it('requires an explicit opt-in to send to an internal HTTP gateway', async () => {
+  const baseUrl = 'http://internal.invalid'
+  const blocked = await refused({ baseUrl })
+  expect(blocked).toEqual({
+    code: 'INVALID_REQUEST', credentials: 1, sends: 0,
+    message: 'provider baseUrl must use HTTPS unless allowInsecureHttp is explicitly enabled',
+  })
+  const admitted = await refused({ baseUrl, allowInsecureHttp: true })
+  expect(admitted).toMatchObject({ code: 'AUTH', credentials: 1, sends: 1 })
 })

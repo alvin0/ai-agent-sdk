@@ -1,3 +1,4 @@
+use super::Material;
 use super::{Error, Output, Provider, StreamChunk, TokioHost};
 use crate::{
     TokioBody,
@@ -32,7 +33,7 @@ pub(super) struct Effects {
     tasks: JoinSet<Reply>,
     handles: BTreeMap<Ticket, AbortHandle>,
     body: Option<TokioBody>,
-    credential: Option<(Credential, String)>,
+    credential: Vec<(String, String)>,
     head: Option<Duration>,
 }
 
@@ -44,7 +45,7 @@ impl Effects {
             tasks: JoinSet::new(),
             handles: BTreeMap::new(),
             body: None,
-            credential: None,
+            credential: Vec::new(),
             head,
         }
     }
@@ -53,17 +54,15 @@ impl Effects {
     pub(super) async fn issue(&mut self, action: Action, provider: &Provider, output: &Output) -> Result<(), Error> {
         match action {
             Action::Credential(ticket, scheme) => {
-                let token = (provider.credential)().await?;
-                self.credential = Some((scheme.clone(), validate(&scheme, &token)?));
+                self.credential = match (provider.credential)().await? {
+                    Material::Token(token) => vec![token_header(scheme, &token)?],
+                    #[cfg(feature = "wire-responses")]
+                    Material::Headers(headers) => headers,
+                };
                 self.complete(ticket, Receipt::Ready);
             }
             Action::Send(ticket, mut request) => {
-                if let Some((scheme, token)) = &self.credential {
-                    request.headers.push(match scheme {
-                        Credential::Bearer => ("authorization".into(), format!("Bearer {token}")),
-                        Credential::Header(name) => (name.clone(), token.clone()),
-                    });
-                }
+                request.headers.extend(self.credential.iter().cloned());
                 self.start(ticket, send(self.host.clone(), ticket, request, self.head));
             }
             Action::Read(ticket, _) => {
@@ -91,8 +90,12 @@ impl Effects {
 
     /// Remove a token echoed by a provider before exposing its diagnostic.
     pub(super) fn failure(&self, mut failure: CallFailure) -> Error {
-        if let Some((_, token)) = &self.credential {
-            failure.message = failure.message.replace(token, "[redacted]");
+        for (name, value) in &self.credential {
+            let secret = self.credential.len() == 1 || matches!(name.as_str(), "authorization" | "chatgpt-account-id");
+            let token = value.strip_prefix("Bearer ").unwrap_or(value);
+            if secret && !token.is_empty() {
+                failure.message = failure.message.replace(token, "[redacted]");
+            }
         }
         failure.into()
     }
@@ -185,4 +188,12 @@ fn validate(scheme: &Credential, token: &str) -> Result<String, Error> {
         Credential::Header(_) => "Invalid API key",
     };
     Err(Error::model("INVALID_CREDENTIAL", message))
+}
+
+fn token_header(scheme: Credential, value: &str) -> Result<(String, String), Error> {
+    let token = validate(&scheme, value)?;
+    Ok(match scheme {
+        Credential::Bearer => ("authorization".into(), format!("Bearer {token}")),
+        Credential::Header(name) => (name, token),
+    })
 }

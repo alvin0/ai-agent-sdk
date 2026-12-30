@@ -72,6 +72,23 @@ pub struct Gemini {
     pub disable_summaries: bool,
 }
 
+/// Responses dialect for Codex. The same cache key identifies a session on the wire.
+#[cfg(feature = "wire-responses")]
+#[derive(Clone)]
+pub struct Codex {
+    /// Client identity. Defaults to the Codex CLI originator.
+    pub originator: Option<String>,
+    /// Stable, non-secret cache key. Use a distinct value for each provider instance.
+    pub prompt_cache_key: String,
+}
+
+#[cfg(feature = "wire-responses")]
+impl From<Codex> for Dialect {
+    fn from(value: Codex) -> Self {
+        Self::Codex(value)
+    }
+}
+
 /// Protocol choices available with the enabled wire features.
 #[derive(Clone)]
 #[non_exhaustive]
@@ -79,6 +96,9 @@ pub enum Dialect {
     /// OpenAI Responses.
     #[cfg(feature = "wire-responses")]
     OpenAi(OpenAi),
+    /// ChatGPT-backed Codex generation.
+    #[cfg(feature = "wire-responses")]
+    Codex(Codex),
     /// OpenAI Chat Completions.
     #[cfg(feature = "wire-openai-chat-completions")]
     OpenAiChat(OpenAiChat),
@@ -116,10 +136,21 @@ impl From<Gemini> for Dialect {
 }
 
 impl Dialect {
+    pub(super) fn budgets(&self) -> (Option<u32>, Option<u32>) {
+        #[cfg(feature = "wire-responses")]
+        if matches!(self, Self::Codex(_)) {
+            return (
+                Some(crate::provider_codex::MAX_TOKENS),
+                Some(crate::provider_codex::CONTEXT_WINDOW),
+            );
+        }
+        (None, None)
+    }
+
     pub(super) fn protocol(&self) -> ModelProtocol {
         match self {
             #[cfg(feature = "wire-responses")]
-            Self::OpenAi(_) => ModelProtocol::Responses,
+            Self::OpenAi(_) | Self::Codex(_) => ModelProtocol::Responses,
             #[cfg(feature = "wire-openai-chat-completions")]
             Self::OpenAiChat(_) => ModelProtocol::ChatCompletions,
             #[cfg(feature = "wire-anthropic-messages")]
@@ -133,6 +164,8 @@ impl Dialect {
         #[cfg(any(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
         use crate::provider_openai::constants::OPENAI_BASE_URL;
         match self {
+            #[cfg(feature = "wire-responses")]
+            Self::Codex(_) => ("codex", crate::provider_codex::BASE_URL, wire::responses::ENDPOINT_PATH),
             #[cfg(feature = "wire-responses")]
             Self::OpenAi(_) => ("openai", OPENAI_BASE_URL, wire::responses::ENDPOINT_PATH),
             #[cfg(feature = "wire-openai-chat-completions")]
@@ -154,6 +187,13 @@ impl Dialect {
 
     pub(super) fn configure(&self, options: &mut Value) {
         match self {
+            #[cfg(feature = "wire-responses")]
+            Self::Codex(config) => {
+                let overrides = crate::provider_codex::dialect(json!(config.prompt_cache_key));
+                if let (Some(options), Some(fields)) = (options.as_object_mut(), overrides.as_object()) {
+                    options.extend(fields.clone());
+                }
+            }
             #[cfg(feature = "wire-responses")]
             Self::OpenAi(openai) => {
                 put(options, "store", json!(openai.store));
@@ -192,7 +232,7 @@ impl Dialect {
     pub(super) fn bearer(&self) -> bool {
         match self {
             #[cfg(feature = "wire-responses")]
-            Self::OpenAi(_) => true,
+            Self::OpenAi(_) | Self::Codex(_) => true,
             #[cfg(feature = "wire-openai-chat-completions")]
             Self::OpenAiChat(_) => true,
             #[cfg(feature = "wire-anthropic-messages")]
@@ -204,6 +244,8 @@ impl Dialect {
 
     pub(super) fn account(&self) -> (Option<&str>, Option<&str>) {
         match self {
+            #[cfg(feature = "wire-responses")]
+            Self::Codex(_) => (None, None),
             #[cfg(feature = "wire-responses")]
             Self::OpenAi(openai) => (openai.organization.as_deref(), openai.project.as_deref()),
             #[cfg(feature = "wire-openai-chat-completions")]

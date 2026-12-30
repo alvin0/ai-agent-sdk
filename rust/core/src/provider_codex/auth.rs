@@ -133,6 +133,16 @@ pub(super) fn headers(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault
     let account = read_account(host)?;
     let token = host.call("field", json!("access_token"))?;
     let originator = host.call("originator", Value::Null)?;
+    let fedramp = read_fedramp(&host.call("field", json!("id_token"))?)? == true;
+    Ok(generation_headers(input, (token, originator), account, fedramp))
+}
+
+pub(super) fn generation_headers(
+    input: &Value,
+    (token, originator): (Value, Value),
+    account: Value,
+    fedramp: bool,
+) -> Value {
     let mut result = Map::new();
     result.insert(
         "authorization".into(),
@@ -142,13 +152,13 @@ pub(super) fn headers(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault
     if !account.is_null() {
         result.insert("chatgpt-account-id".into(), account);
     }
-    if read_fedramp(&host.call("field", json!("id_token"))?)? == true {
+    if fedramp {
         result.insert("x-openai-fedramp".into(), json!("true"));
     }
     if !input.is_null() {
         result.insert("session-id".into(), input.clone());
     }
-    Ok(Value::Object(result))
+    Value::Object(result)
 }
 
 pub(super) fn standalone_headers(image: bool, host: &mut Host<'_>) -> Result<Value, Fault> {

@@ -1,0 +1,391 @@
+{
+  "data": "event: response.output_item.added\r\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\"}}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"A\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"é\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"🦋\"}\r\n\r\nevent: response.output_item.done\r\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}}\r\n\r\nevent: response.completed\r\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":2,\"total_tokens\":5}}}\r\n\r\n",
+  "calls": [
+    {
+      "scoped": false,
+      "tokens": {
+        "id_token": "fake",
+        "access_token": "fixture-token",
+        "refresh_token": "offline-refresh"
+      },
+      "catalog": [
+        {
+          "provider": "codex",
+          "id": "gpt-6-luna",
+          "name": "Example"
+        }
+      ],
+      "resolved": {
+        "provider": "codex",
+        "id": "gpt-6-luna",
+        "name": "Example",
+        "context": {
+          "contextWindow": 272000,
+          "defaultContextWindow": 272000
+        },
+        "defaultMaxTokens": 32000
+      },
+      "sends": [
+        {
+          "url": "https://chatgpt.com/backend-api/codex/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer fixture-token",
+            "content-type": "application/json",
+            "originator": "codex_cli_rs",
+            "session-id": "fixture-key",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "fixture-key",
+            "stream": true
+          }
+        },
+        {
+          "url": "https://chatgpt.com/backend-api/codex/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer fixture-token",
+            "content-type": "application/json",
+            "originator": "codex_cli_rs",
+            "session-id": "fixture-key",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "fixture-key",
+            "stream": true
+          }
+        },
+        {
+          "url": "https://chatgpt.com/backend-api/codex/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer fixture-token",
+            "content-type": "application/json",
+            "originator": "codex_cli_rs",
+            "session-id": "fixture-key",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "fixture-key",
+            "stream": true
+          }
+        }
+      ],
+      "failures": [
+        {
+          "code": "AUTH",
+          "status": 401
+        },
+        {
+          "code": "AUTH",
+          "status": 401
+        }
+      ],
+      "success": [
+        {
+          "type": "block-start",
+          "index": 0,
+          "blockType": "text"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "A"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "é"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "🦋"
+        },
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "text",
+            "text": "Aé🦋"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 2,
+            "totalTokens": 5
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "stop"
+          }
+        }
+      ],
+      "rotations": 0
+    },
+    {
+      "scoped": true,
+      "tokens": {
+        "id_token": "header.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiZml4dHVyZS1pZCIsImNoYXRncHRfYWNjb3VudF9pc19mZWRyYW1wIjp0cnVlfX0.fixture",
+        "access_token": "fixture-token",
+        "refresh_token": "offline-refresh"
+      },
+      "catalog": [
+        {
+          "provider": "codex",
+          "id": "gpt-6-luna",
+          "name": "Example"
+        }
+      ],
+      "resolved": {
+        "provider": "codex",
+        "id": "gpt-6-luna",
+        "name": "Example",
+        "context": {
+          "contextWindow": 272000,
+          "defaultContextWindow": 272000
+        },
+        "defaultMaxTokens": 32000
+      },
+      "sends": [
+        {
+          "url": "https://chatgpt.com/backend-api/codex/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer fixture-token",
+            "chatgpt-account-id": "fixture-id",
+            "content-type": "application/json",
+            "originator": "custom",
+            "session-id": "fixture-key",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-openai-fedramp": "true"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "fixture-key",
+            "stream": true
+          }
+        },
+        {
+          "url": "https://chatgpt.com/backend-api/codex/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer fixture-token",
+            "chatgpt-account-id": "fixture-id",
+            "content-type": "application/json",
+            "originator": "custom",
+            "session-id": "fixture-key",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-openai-fedramp": "true"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "fixture-key",
+            "stream": true
+          }
+        },
+        {
+          "url": "https://chatgpt.com/backend-api/codex/responses",
+          "headers": {
+            "accept": "text/event-stream",
+            "authorization": "Bearer fixture-token",
+            "chatgpt-account-id": "fixture-id",
+            "content-type": "application/json",
+            "originator": "custom",
+            "session-id": "fixture-key",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-openai-fedramp": "true"
+          },
+          "body": {
+            "model": "gpt-6-luna",
+            "instructions": "Test",
+            "input": [
+              {
+                "type": "message",
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_text",
+                    "text": "hello"
+                  }
+                ]
+              }
+            ],
+            "reasoning": {
+              "summary": "auto"
+            },
+            "store": false,
+            "include": [
+              "reasoning.encrypted_content"
+            ],
+            "prompt_cache_key": "fixture-key",
+            "stream": true
+          }
+        }
+      ],
+      "failures": [
+        {
+          "code": "AUTH",
+          "status": 401
+        },
+        {
+          "code": "AUTH",
+          "status": 401
+        }
+      ],
+      "success": [
+        {
+          "type": "block-start",
+          "index": 0,
+          "blockType": "text"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "A"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "é"
+        },
+        {
+          "type": "text-delta",
+          "index": 0,
+          "text": "🦋"
+        },
+        {
+          "type": "block-end",
+          "index": 0,
+          "block": {
+            "type": "text",
+            "text": "Aé🦋"
+          }
+        },
+        {
+          "type": "usage",
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 2,
+            "totalTokens": 5
+          }
+        },
+        {
+          "type": "finish",
+          "reason": {
+            "kind": "stop"
+          }
+        }
+      ],
+      "rotations": 0
+    }
+  ]
+}

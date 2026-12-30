@@ -15,6 +15,9 @@ pub struct ProviderConfig {
     pub dialect: Dialect,
     /// Use a custom API root. By default use the provider's official root.
     pub base_url: Option<String>,
+    /// Permit cleartext HTTP for an explicitly trusted internal gateway. Off by
+    /// default. Loopback test endpoints are always allowed by the Rust host.
+    pub allow_insecure_http: bool,
     /// Additional public endpoint headers, empty by default.
     pub headers: BTreeMap<String, String>,
     /// Advertised models, empty by default. Other model ids remain usable.
@@ -28,13 +31,16 @@ pub struct ProviderConfig {
 impl ProviderConfig {
     /// Start with the provider's official root, no extra headers and an empty catalog.
     pub fn new(dialect: impl Into<Dialect>) -> Self {
+        let dialect = dialect.into();
+        let (default_max_tokens, default_context_window) = dialect.budgets();
         Self {
-            dialect: dialect.into(),
+            dialect,
             base_url: None,
+            allow_insecure_http: false,
             headers: BTreeMap::new(),
             models: Vec::new(),
-            default_max_tokens: None,
-            default_context_window: None,
+            default_max_tokens,
+            default_context_window,
         }
     }
 
