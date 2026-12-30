@@ -125,6 +125,23 @@
       "core/agent:HistoryLimits": "maxBytes maxEntries maxEntryBytes"
     }},
   {"id": "manual-compact", "title": "Compact session history on demand", "area": "Context", "state": "done",
+   "for": {
+     "CompactionResult": "Compacted",
+     "maxSummaryInputChars": "Compaction::max_summary_input_chars",
+     "maxSummaryRequestBytes": "Compaction::max_summary_request_bytes",
+     "maxSummaryRequestChars": "Compaction::max_summary_request_chars",
+     "maxSummaryResponseBytes": "Compaction::max_summary_response_bytes",
+     "maxSummaryStreamEvents": "Compaction::max_summary_stream_events",
+     "maxSummaryTokens": "Compaction::max_summary_tokens",
+     "maxToolResultChars": "Compaction::max_tool_result_chars",
+     "retainRatio": "Compaction::retain_ratio",
+     "retainTokens": "Compaction::retain_tokens",
+     "summarizationEffort": "Compaction::summarization_effort",
+     "summarizationModel": "Compaction::summarization_model",
+     "summarizationProvider": "Compaction::summarization_provider",
+     "summaryTimeoutMs": "Compaction::summary_timeout",
+     "teardownTimeoutMs": "Compaction::teardown_timeout"
+   },
    "rust": ["Session::compact", "Compacted", "Compaction", "AgentBuilder::compaction", "SessionBuilder::compaction"],
    "tests": ["consumer/snapshot::compacted_conversation_restores_the_checkpoint_and_retained_turns",
      "consumer/compaction::manual_summary_uses_its_registered_route_and_generation_limits",
@@ -153,7 +170,19 @@
    "fields": {
       "core/agent:ContextCompactorOptions core/memory:ContextCompactorOptions core:ContextCompactorOptions": "config history lifecycle pinnedMessages policy registry system tools"
     }},
-  {"id": "auto-compact", "title": "Compact a session under pressure or after overflow", "area": "Context", "state": "done",
+  {"id": "auto-compact", "title": "Compact a session under pressure or after overflow", "area": "Context", "state": "partial",
+   "open": "Expose resolveCompactionConfig for validating and resolving settings outside a session.",
+   "for": {
+     "AgentCompactionConfig": "Compaction",
+     "AgentCompactionOptions": "Compaction",
+     "CompactionBackoffReason": "CompactionBackoff",
+     "auto": "Compaction::auto",
+     "compactionRetries": "Compaction::compaction_retries",
+     "maxInputTokens": "Compaction::max_input_tokens",
+     "maxOverflowRetries": "Compaction::max_overflow_retries",
+     "thresholdRatio": "Compaction::threshold_ratio",
+     "compaction": ["AgentBuilder::compaction", "SessionBuilder::compaction"]
+   },
    "rust": ["Compaction", "CompactionTrigger", "CompactionBackoff", "AgentBuilder::compaction", "SessionBuilder::compaction"],
    "tests": ["consumer/maintenance::pressure_overflow_backoff_and_billing_match_the_reference",
      "consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol",
@@ -170,6 +199,10 @@
       "core/agent:AgentDefinitionInput core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentSessionOptions core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentSessionOptions": "compaction"
     }},
   {"id": "context-error", "title": "Classify a context-window error from provider text", "area": "Context", "state": "done",
+   "for": {
+     "CONTEXT_WINDOW_EXCEEDED_CODE": "CONTEXT_WINDOW_EXCEEDED_CODE",
+     "isContextWindowExceededError": "is_context_window_exceeded_error"
+   },
    "rust": ["is_context_window_exceeded_error", "CONTEXT_WINDOW_EXCEEDED_CODE"],
    "tests": ["consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol",
      "consumer/estimates::overflow_text_and_code_match_the_public_predicate"],
@@ -203,6 +236,16 @@
       "core/agent:ContextOptimizerOptions core/memory:ContextOptimizerOptions core:ContextOptimizerOptions": "archive fullRequests log maxMilestones maxObservations observationThresholdBytes reducer reductionThresholdBytes store summaryBytes"
     }},
   {"id": "spill-store", "title": "Retain, page and search tool output", "area": "Context", "state": "done",
+   "for": {
+     "MemorySpillStoreLimits": "spill::MemorySpillStoreLimits",
+     "SpillRecord": "spill::SpillRecord",
+     "SpillSlice": "spill::SpillSlice",
+     "SpillStore": "spill::SpillStore",
+     "createMemorySpillStore": "spill::MemorySpillStore::new",
+     "previewForSpill": "spill::preview_for_spill",
+     "maxChars": "spill::MemorySpillStoreLimits::max_chars",
+     "maxEntries": "spill::MemorySpillStoreLimits::max_entries"
+   },
    "rust": ["spill::MemorySpillStore", "spill::MemorySpillStoreLimits", "spill::SpillStore", "spill::preview_for_spill"],
    "tests": ["consumer/spill_store::unicode_pages_and_ecmascript_search_match_the_reference",
      "consumer/spill_store::invalid_pattern_errors_match_the_reference",
@@ -212,6 +255,11 @@
    "exports": {"core/agent core/tools": "MemorySpillStoreLimits SpillRecord SpillSlice SpillStore createMemorySpillStore previewForSpill"},
    "fields": {"core/agent:MemorySpillStoreLimits core/tools:MemorySpillStoreLimits": "maxChars maxEntries"}},
   {"id": "spill", "title": "Store and retrieve oversized tool results", "area": "Context", "state": "done",
+   "for": {
+     "SPILL_TOOL_NAME": "spill::SPILL_TOOL_NAME",
+     "readSpillTool": "spill::read_spill_tool",
+     "spillStore": "SessionBuilder::spill_store"
+   },
    "rust": ["SessionBuilder", "spill::SpillStore", "spill::read_spill_tool", "spill::ReadSpillTool",
      "spill::ReadSpillTool::page_size", "spill::SPILL_TOOL_NAME"],
    "tests": ["consumer/spill_flow::save_retrieve_and_fallback_match_the_reference",
@@ -224,6 +272,21 @@
       "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "spillStore"
     }},
   {"id": "retention", "title": "Retain or replace old images", "area": "Context", "state": "done",
+   "for": {
+     "DEFAULT_IMAGE_RETENTION_PLACEHOLDER": "DEFAULT_IMAGE_RETENTION_PLACEHOLDER",
+     "ImageRetentionInfo": "ImageRetentionInfo",
+     "ImageRetentionMetrics": "ImageRetentionMetrics",
+     "ImageRetentionOptions": "ImageRetention",
+     "ImageRetentionPlaceholder": "ImageRetention::placeholder",
+     "ImageRetentionPlaceholderFactory": "ImageRetention::placeholder",
+     "ImageRetentionSnapshot": "ImageRetentionSnapshot",
+     "MAX_IMAGE_RETENTION_KEEP_LATEST": "MAX_IMAGE_RETENTION_KEEP_LATEST",
+     "MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS": "MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS",
+     "imageRetention": "SessionBuilder::image_retention",
+     "keepLatest": "ImageRetention::new",
+     "persist": "ImageRetention::persist",
+     "placeholder": "ImageRetention::placeholder"
+   },
    "rust": ["SessionBuilder::image_retention", "Session::image_retention_stats", "ImageRetention", "ImagePersistence",
      "ImageRetentionInfo", "ImageRetentionSnapshot", "Image", "ImageSource", "ImageDetail", "Chunk::image",
      "DEFAULT_IMAGE_RETENTION_PLACEHOLDER", "MAX_IMAGE_RETENTION_KEEP_LATEST", "MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS"],
@@ -238,6 +301,15 @@
       "core/agent:ImageRetentionOptions": "keepLatest persist placeholder"
     }},
   {"id": "estimate", "title": "Estimate context and truncate text", "area": "Context", "state": "done",
+   "for": {
+     "TruncatedText": "TruncatedText",
+     "estimateContextTokens": "estimate_context_tokens",
+     "estimateMessageTokens": "estimate_message_tokens",
+     "estimateTextBlockTokens": "estimate_text_block_tokens",
+     "estimateTextTokens": "estimate_text_tokens",
+     "truncateMiddleToTokens": "truncate_middle_to_tokens",
+     "estimateTokens": "estimate_embedding_tokens"
+   },
    "rust": ["estimate_context_tokens", "estimate_message_tokens", "estimate_embedding_tokens", "estimate_text_tokens",
      "estimate_text_block_tokens", "truncate_middle_to_tokens", "TruncatedText"],
    "tests": ["consumer/estimates::counts_and_middle_cuts_follow_the_same_units_as_the_reference"],
@@ -249,6 +321,20 @@
       "core/tools": "TruncatedText estimateTextBlockTokens estimateTextTokens truncateMiddleToTokens"
     }},
   {"id": "evidence", "title": "Reduce model evidence", "area": "Observation and recovery", "state": "done",
+   "for": {
+     "EvidenceLine": "EvidenceLine",
+     "EvidenceReducer": "EvidenceReducer",
+     "EvidenceReductionInput": "EvidenceInput",
+     "EvidenceReductionResult": "EvidenceReduction",
+     "createModelEvidenceReducer": "EvidenceReducer::model",
+     "diagnosticLineNumbers": "diagnostic_line_numbers",
+     "reduceEvidence": "reduce_evidence",
+     "IntegrationOperationEvidenceFields": "OperationEvidence",
+     "requiredLines": "EvidenceInput::required_lines",
+     "signal": "EvidenceInput::cancel",
+     "status": "EvidenceInput::status",
+     "text": "EvidenceInput::text"
+   },
    "rust": ["EvidenceReducer", "EvidenceModelLimits", "EvidenceInput", "EvidenceLine", "EvidenceStatus",
      "ProposedEvidence", "EvidenceReduction", "EvidenceRequest", "EvidenceReason",
      "diagnostic_line_numbers", "reduce_evidence",
@@ -317,6 +403,9 @@
       "core/provider:GenerateOptions core:CallConfig core:GenerateOptions": "reasoningEffort"
     }},
   {"id": "max-output", "title": "Set a maximum output token count", "area": "Request and content", "state": "done",
+   "for": {
+     "maxTokens": ["AgentBuilder::max_tokens", "Run::with_max_tokens", "ModelRequest::max_tokens"]
+   },
    "rust": ["AgentBuilder::max_tokens", "Run::with_max_tokens", "ModelRequest", "EndReason::kind"],
    "tests": ["consumer/generation::effort_limit_override_and_finish_reason_match_typescript",
      "consumer/generation::chat_generation", "consumer/generation::anthropic_generation", "consumer/generation::gemini_generation",
@@ -329,12 +418,25 @@
       "core/agent:AgentDefinitionInput core/agent:AgentInvocationOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/agent:RuntimeAgentInvocationOptions core/provider:GenerateOptions core:AgentDefinitionInput core:CallConfig core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput core:RuntimeAgentInvocationOptions": "maxTokens"
     }},
   {"id": "window", "title": "Declare the session context window", "area": "Request and content", "state": "done",
+   "for": {
+     "contextWindow": ["AgentBuilder::context_window", "SessionBuilder::context_window"]
+   },
    "rust": ["AgentBuilder::context_window", "SessionBuilder::context_window"],
    "tests": ["consumer/compaction::invalid_compaction_settings_are_rejected_before_opening_the_model",
      "consumer/maintenance::pressure_uses_the_window_and_releases_a_timed_out_summary"],
    "fixtures": ["upgrade-caller-pressure", "upgrade-maintenance"],
    "fields": {"core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "contextWindow"}},
   {"id": "provider-window", "title": "Apply provider context defaults and overrides", "area": "Request and content", "state": "done",
+   "for": {
+     "ModelContextPolicy": "runtime::http::ModelContextPolicy",
+     "ModelContextPolicyOptions": ["runtime::http::ContextPolicies", "runtime::http::ProviderConfig"],
+     "applyModelContextPolicy": "runtime::http::ContextPolicies::resolve",
+     "createModelContextPolicy": "runtime::http::ContextPolicies",
+     "contextWindow": "ModelRequest::context_window",
+     "baseUrl": "runtime::http::ProviderConfig::base_url",
+     "defaultContextWindow": "runtime::http::ProviderConfig::default_context_window",
+     "models": ["runtime::http::ContextPolicies::models", "runtime::http::ProviderConfig::models"]
+   },
    "rust": ["runtime::http::ContextPolicies::resolve", "runtime::http::ModelContextPolicy",
      "runtime::http::CatalogModel", "runtime::http::ContextWindow", "runtime::http::PricingWarning",
      "runtime::http::ProviderConfig::resolve_model", "AgentBuilder::context_window", "ModelRequest"],
@@ -440,6 +542,10 @@
       "core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "finalReportReserveTokens finalizeSteps maxModelRequestBytes maxModelResponseBytes maxModelStreamEvents maxToolCalls maxToolDurationMs maxTurnDurationMs memoryOperationTimeoutMs modelIdleTimeoutMs modelTimeoutMs observerTimeoutMs onExhausted teardownTimeoutMs toolTeardownTimeoutMs"
     }},
   {"id": "steps", "title": "Bound the number of model steps", "area": "Budgets and accounting", "state": "done",
+   "for": {
+     "maxTurns": "Limits::steps",
+     "maxSteps": ["Limits::steps", "AgentBuilder::max_steps"]
+   },
    "rust": ["Limits", "AgentBuilder::max_steps"],
    "tests": ["consumer/scenarios::multiple_steps", "consumer/run_limits::the_same_ledger_and_step_limits_stop_at_the_same_request"],
    "fixtures": ["upgrade-run-limits"],
@@ -448,11 +554,20 @@
       "core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "maxSteps"
     }},
   {"id": "tokens", "title": "Enforce a token budget on cached requests", "area": "Budgets and accounting", "state": "done",
+   "for": {
+     "maxTotalTokens": "Limits::total_tokens"
+   },
    "rust": ["Usage", "Limits"],
    "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/scenarios::token_budget"],
    "fixtures": ["upgrade-http-usage"],
    "fields": {"core/agent:AgentRuntimeLimits core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "maxTotalTokens"}},
   {"id": "usage", "title": "Keep reported, partial and retried provider usage", "area": "Budgets and accounting", "state": "done",
+   "for": {
+     "AttemptUsageReport": "AttemptUsage",
+     "UsageCounters": "Usage",
+     "UsageCoverage": "Coverage",
+     "TokenUsage": "Usage"
+   },
    "rust": ["Usage", "AttemptUsage", "Coverage", "Report"],
    "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/http_attempts::broken_retried_and_timed_out_bills"],
    "fixtures": ["upgrade-http-usage", "upgrade-http-attempts"],
@@ -514,6 +629,9 @@
       "core/agent:RunToolCallsOptions": "calls catalog checkpoint declineReason dispatchLimit emit parentTrace position publicErrorsOnly recover resultOverflow"
     }},
   {"id": "parallel", "title": "Run parallel and exclusive tool groups", "area": "Tools and callbacks", "state": "done",
+   "for": {
+     "maxParallelToolCalls": "Limits::parallel"
+   },
    "rust": ["ToolMode", "Limits", "FunctionTool::parallel", "SessionBuilder::limits"],
    "tests": ["consumer/scenarios::concurrent_and_exclusive",
      "consumer/tool_execution::bounds_and_grouped_failure_match_typescript"],
@@ -544,6 +662,19 @@
       "core/tools:ToolSourceSnapshotOptions": "logger signal"
     }},
   {"id": "execution", "title": "Use an execution backend or operation store", "area": "Tools and callbacks", "state": "done",
+   "for": {
+     "ToolExecutionBackend": "execution::ToolExecutionBackend",
+     "ToolExecutionCapabilities": "execution::ToolExecutionCapabilities",
+     "ToolExecutionMode": "ToolMode",
+     "ToolExecutionRequest": "execution::ToolExecutionRequest",
+     "ToolExecutionResult": "ToolResult",
+     "ToolExecutionStore": "execution::ToolExecutionStore",
+     "ToolOperation": "execution::ToolOperation",
+     "ToolOperationClaim": "execution::ToolOperationClaim",
+     "executionModeOf": "execution::execution_mode_of",
+     "localToolExecutionBackend": "execution::LocalToolExecutionBackend",
+     "createOperationId": "execution::create_operation_id"
+   },
    "rust": ["execution::ToolExecution", "execution::ToolExecutionBackend", "execution::LocalToolExecutionBackend",
      "execution::ToolExecutionRequest", "execution::LocalTool", "execution::ToolExecutionCapabilities",
      "execution::ToolOperation", "execution::ToolOperationClaim", "execution::ToolExecutionStore",
@@ -593,7 +724,13 @@
       "core/agent:RunTurnOptions": "lifecycleScope"
     }},
   {"id": "intercept", "title": "Intercept and rewrite tool arguments", "area": "Tools and callbacks", "state": "partial",
-   "open": "Preparing, authorizing and dispatching one call outside a session, and the check of an embedding batch before dispatch, have no Rust form.",
+   "open": "Expose standalone prepare, authorize, execute and dispatch with authorization (S2), plus embedding pre-dispatch validation (T6).",
+   "for": {
+     "PostToolDecision": "PostToolDecision",
+     "PreToolDecision": "ToolDecision",
+     "ToolInterceptor": "ToolInterceptor",
+     "interceptors": "SessionBuilder::interceptor"
+   },
    "rust": ["ToolReview", "ToolDecision", "ToolInterceptor", "SessionBuilder::interceptor",
      "PermissionRequest", "PermissionDecision", "PermissionDenied", "DenialSource",
      "PostToolReview", "PostToolDecision", "NextDecision", "ToolResult::content", "Chunk"],
@@ -613,6 +750,12 @@
       "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:DispatchToolCallOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core/tools:DispatchToolCallOptions core:RuntimeAgentSessionOptions": "interceptors"
     }},
   {"id": "approval", "title": "Ask an application to allow or deny a tool", "area": "Tools and callbacks", "state": "done",
+   "for": {
+     "ApprovalBroker": "ApprovalBroker",
+     "ApprovalDecision": "ApprovalDecision",
+     "ApprovalRequest": "ApprovalRequest",
+     "approvals": "SessionBuilder::approvals"
+   },
    "rust": ["Approval", "ApprovalAnswer"],
    "tests": ["consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order", "consumer/agent::missing_approver_and_invalid_rewrite_never_execute_the_body"],
    "fixtures": ["upgrade-rust-callbacks"],
@@ -621,6 +764,10 @@
       "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:DispatchToolCallOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core/tools:DispatchToolCallOptions core:RuntimeAgentSessionOptions": "approvals"
     }},
   {"id": "persist-approval", "title": "Remember approval decisions", "area": "Tools and callbacks", "state": "done",
+   "for": {
+     "ApprovalStateStore": "ApprovalStateStore",
+     "withApprovalPersistence": "ApprovalBroker::with_persistence"
+   },
    "rust": ["ApprovalBroker", "ApprovalDecision", "ApprovalStateStore"],
    "tests": ["consumer/approval_journal::wrap_an_application_broker_and_record_its_decision",
       "consumer/approval_journal::broker_installs_waiter_before_journaling_and_drops_failed_requests"],
@@ -756,6 +903,9 @@
       "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions": "config mode"
     }},
   {"id": "commentary", "title": "Control intermediate commentary", "area": "Modes and teams", "state": "done",
+   "for": {
+     "commentary": "AgentBuilder::commentary"
+   },
    "rust": ["Commentary","AgentBuilder::commentary"],
    "tests": ["consumer/deep_control::modes_share_question_admission_and_submission_with_the_binding"],
    "fixtures": ["upgrade-deep-control"],
@@ -801,6 +951,21 @@
       "core/agent:ManagedAgentTeamOptions": "allowModelWorkerCancellation autoLeadCoordination defaultSpawnContext delegationMode depth inheritLeadTools lead leadDescription leadName leadOnlyTools leadSessionOptions lifecycleHooks maxDependencyReportBytes maxDepth maxPendingInputs maxQueued maxRetainedWorkers maxSpecialtyBytes maxTaskBytes maxWorkers modelToolSurface observerTimeoutMs registry requireWorkerText roles spawnTimeoutMs team workerFactory workerSessionOptions workerSessionOptionsFactory workerTeamTools workerTemplate workerTimeoutMs writeScopePolicy"
     }},
   {"id": "mail", "title": "Send messages and wait for workers", "area": "Modes and teams", "state": "done",
+   "for": {
+     "AgentMessageDelivery": "team::Delivery",
+     "AgentMessageRecord": "team::AgentMessageRecord",
+     "DEFAULT_MIN_WAIT_TIMEOUT_MS": "team::DEFAULT_MIN_WAIT_TIMEOUT_MS",
+     "SendAgentMessageRequest": ["Team::send_message_with_options", "team::AgentMessage", "team::SendMessageOptions"],
+     "SendAgentMessageResult": "team::SendAgentMessageResult",
+     "TeamWakeReason": "team::TeamWakeReason",
+     "DeliveryMode": "observability::DeliveryMode",
+     "mailboxOverflow": "team::MailboxOptions::overflow",
+     "maxMailboxBytes": "team::MailboxOptions::max_mailbox_bytes",
+     "maxMessageBytes": "team::MailboxOptions::max_message_bytes",
+     "maxMessages": "team::MailboxOptions::max_messages",
+     "minWaitTimeoutMs": "team::MailboxOptions::min_wait_timeout_ms",
+     "waitTimeoutMs": "team::MailboxOptions::wait_timeout_ms"
+   },
    "rust": ["Team::worker", "team::Delivery", "team::Worker::result",
      "Team::messages", "team::TeamWakeReason", "team::Worker::wake",
      "team::Worker::wake_for", "Team::wake", "Team::wake_for", "team::AgentMessage", "team::AgentMessageRecord",
@@ -823,6 +988,9 @@
    "exports": {"core/agent": "DEFAULT_WORKER_CLOSE_TIMEOUT_MS TeamSettlementStatus"},
    "fields": {"core/agent:AgentTeamOptions": "disposeTimeoutMs", "core/agent:ManagedAgentTeamOptions": "closeTimeoutMs"}},
   {"id": "team-bills", "title": "Inspect per-worker and total usage", "area": "Modes and teams", "state": "done",
+   "for": {
+     "TeamSettlementUsage": "team::TeamSettlementUsage"
+   },
    "rust": ["Team::usage", "Team::total_usage", "team::MemberUsage", "team::TeamUsage",
      "team::TeamSettlementUsage", "team::RunUsageReport", "team::UsageCoverage", "Team::snapshot", "Team::subscribe"],
    "tests": ["consumer/delegation::delegates_over_loopback_http",
@@ -852,6 +1020,33 @@
    "exports": {"core/agent": "ManagedMemoryEntry ManagedMemoryNote ManagedTeamMemoryOptions"},
    "fields": {"core/agent:ManagedAgentTeamOptions": "memory", "core/agent:ManagedTeamMemoryOptions": "binding maxInjectedChars maxItemChars maxItems maxStoredChars seed"}},
   {"id": "team-progress", "title": "Observe progress and wake order", "area": "Modes and teams", "state": "done",
+   "for": {
+     "AgentTeamEvent": "team::AgentTeamEvent",
+     "RuntimeAgentTeamEvent": "team::RuntimeAgentTeamEvent",
+     "TeamActivation": "team::TeamActivation",
+     "TeamMemberSnapshot": "team::TeamMemberSnapshot",
+     "TeamProgressEvent": "team::TeamProgressEvent",
+     "TeamProgressHostStopReason": "team::TeamProgressHostStopReason",
+     "TeamProgressMember": "team::TeamProgressMember",
+     "TeamProgressOptions": "team::TeamProgressOptions",
+     "TeamProgressState": "team::TeamProgressState",
+     "TeamProgressStopReason": "team::TeamProgressStopReason",
+     "TeamSnapshot": "team::TeamSnapshot",
+     "TeamTimelineData": "team::TeamTimelineData",
+     "TeamTimelineEvent": "team::TeamTimelineEvent",
+     "onAgentEvent": "team::TeamBuilder::on_agent_event",
+     "onEvent": "team::TeamBuilder::on_event",
+     "onWorkerEvent": "team::TeamBuilder::on_worker_event",
+     "progressUpdates": "team::TeamBuilder::progress_updates",
+     "progressiveToolDisclosure": "team::TeamOptions::progressive_tool_disclosure",
+     "maxConsecutiveFailures": "team::TeamProgressOptions::max_consecutive_failures",
+     "maxDurationMs": "team::TeamProgressOptions::max_duration_ms",
+     "maxIntervalMs": "team::TeamProgressOptions::max_interval_ms",
+     "maxReports": "team::TeamProgressOptions::max_reports",
+     "minIntervalMs": "team::TeamProgressOptions::min_interval_ms",
+     "stallFloorMs": "team::TeamProgressOptions::stall_floor_ms",
+     "stalledIntervals": "team::TeamProgressOptions::stalled_intervals"
+   },
    "rust": ["Team::snapshot", "Team::subscribe", "team::TeamSnapshot", "team::TeamMemberSnapshot",
      "team::TeamTimelineEvent", "team::TeamTimelineData", "team::TeamActivation", "team::TeamSubscription",
      "team::TeamBuilder",
@@ -877,6 +1072,22 @@
       "core/agent:TeamProgressOptions": "maxConsecutiveFailures maxDurationMs maxIntervalMs maxReports minIntervalMs stallFloorMs stalledIntervals"
     }},
   {"id": "peers", "title": "Link remote peers to a team", "area": "Modes and teams", "state": "done",
+   "for": {
+     "LinkAgentOptions": "team::LinkAgentOptions",
+     "LinkedAgentResult": "team::LinkedAgentResult",
+     "LinkedAgentSendInput": "team::LinkedAgentSendInput",
+     "LinkedAgentTransport": "team::LinkedAgentTransport",
+     "description": "team::LinkAgentOptions::description",
+     "name": "team::LinkAgentOptions::name",
+     "transport": "team::LinkAgentOptions::transport",
+     "content": "team::LinkedAgentSendInput::content",
+     "logger": "team::LinkedAgentSendInput::logger",
+     "messageId": "team::LinkedAgentSendInput::message_id",
+     "sender": "team::LinkedAgentSendInput::sender",
+     "senderAgentId": "team::LinkedAgentSendInput::sender_agent_id",
+     "signal": "team::LinkedAgentSendInput::signal",
+     "teamId": "team::LinkedAgentSendInput::team_id"
+   },
    "rust": ["Team", "team::LinkedAgent::unlink", "team::LinkedAgent::view",
      "team::LinkedAgentMember", "team::LinkedAgentOutcome", "team::LinkAgentOptions", "team::LinkedAgentTransport", "team::SendMessageOptions",
      "team::LinkedAgentSendInput", "team::LinkedAgentResult", "runtime::RuntimeBuilder::logger"],
@@ -945,6 +1156,11 @@
       "provider-http:ResolvedTransportLimits": "maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks requestLoggerTimeoutMs requestTimeoutMs"
     }},
   {"id": "sse", "title": "Decode bounded event streams", "area": "Providers and transport", "state": "done",
+   "for": {
+     "DEFAULT_STREAM_IDLE_TIMEOUT_MS": ["runtime::http::SseLimits::default", "runtime::http::SseLimits::idle_timeout_ms"],
+     "SseEvent": "runtime::http::SseEvent",
+     "parseSse": ["runtime::http::SseReader::new", "runtime::http::SseReader::next_event"]
+   },
    "rust": ["runtime::http::SseLimits", "runtime::http::SseEvent", "runtime::http::SseReader", "runtime::http::HttpModel::with_stream_limits"],
    "tests": ["consumer/sse_reader::pull_order_and_activity_match_parse_sse", "consumer/sse_reader::activity_error_and_event_limit_terminate_the_body", "consumer/http_attempts::broken_retried_and_timed_out_bills"],
    "fixtures": ["upgrade-sse-reader", "upgrade-http-attempts"],
@@ -1175,6 +1391,12 @@
    "exports": {"auth-node/http2": "NodeHttp2Fetch NodeHttp2FetchOptions createNodeHttp2Fetch"},
    "fields": {"auth-node/http2:NodeHttp2FetchOptions": "bodyTimeoutMs connectTimeoutMs fallback fallbackTtlMs idleTimeoutMs maxStreamsPerSession tls"}},
   {"id": "identity", "title": "Set application identity and attribution headers", "area": "Providers and transport", "state": "done",
+   "for": {
+     "APP_IDENTITY": "AppIdentity::default",
+     "AppIdentity": "AppIdentity",
+     "attributionHeaders": "AppIdentity::attribution_headers",
+     "userAgent": "AppIdentity::user_agent"
+   },
    "rust": ["AppIdentity", "AppIdentity::user_agent", "AppIdentity::attribution_headers"],
    "tests": ["consumer/identity::application_headers_match_typescript"],
    "fixtures": ["upgrade-http-pool"],
@@ -1199,12 +1421,28 @@
       "core/embedding:ResolvedEmbeddingBatchLimits": "estimateTokens maxBytes maxItems maxTokens"
     }},
   {"id": "embed-cache", "title": "Cache embedding results", "area": "Embeddings", "state": "done",
+   "for": {
+     "EmbeddingCacheEntry": "embedding::CacheEntry",
+     "EmbeddingCacheOptions": "embedding::EmbeddingBuilder::cache",
+     "EmbeddingCacheStore": "embedding::EmbeddingCache",
+     "scope": "embedding::EmbeddingBuilder::cache",
+     "store": "embedding::EmbeddingBuilder::cache"
+   },
    "rust": ["embedding::EmbeddingCache", "embedding::CacheEntry", "embedding::EmbeddingProfile", "embedding::EmbeddingBuilder"],
    "tests": ["consumer/embedding_billing::cache_hits_prepare_credentials_without_sending_or_billing", "consumer/embedding_billing::cache_invalidation_and_usage_match_typescript"],
    "fixtures": ["upgrade-embedding-billing"],
    "exports": {"core/embedding": "EmbeddingCacheEntry EmbeddingCacheOptions EmbeddingCacheStore"},
    "fields": {"core/embedding:EmbeddingCacheOptions": "scope store"}},
   {"id": "embed-usage", "title": "Bill embedding batches", "area": "Embeddings", "state": "done",
+   "for": {
+     "EmbeddingCounterKey": "embedding::CounterKey",
+     "EmbeddingTokenUsage": "embedding::Counters",
+     "EmbeddingUsageReport": "embedding::Usage",
+     "EmbeddingUsageStatus": "embedding::Coverage",
+     "classifyEmbeddingUsageStatus": "embedding::Coverage::classify",
+     "hasEmbeddingUsage": "embedding::Counters::is_reported",
+     "validateEmbeddingUsage": "embedding::Counters::validate"
+   },
    "rust": ["embedding::Usage", "embedding::Counters", "embedding::Counters::validate", "embedding::UsageValidation", "embedding::Coverage", "embedding::CounterKey"],
    "tests": ["consumer/embedding_billing::cache_hits_prepare_credentials_without_sending_or_billing", "consumer/embedding_billing::cache_invalidation_and_usage_match_typescript", "consumer/embedding_billing::counter_presence_and_validation_match_typescript"],
    "fixtures": ["upgrade-embedding-billing"],
@@ -1278,7 +1516,54 @@
       "mcp/client mcp": "McpAuthenticationKind McpAuthenticationProvider McpAuthorizationState McpBearerAuthProvider McpOAuthCallbackOptions"
     },
    "fields": {"mcp/client:McpOAuthCallbackOptions mcp:McpOAuthCallbackOptions": "expectedState signal"}},
-  {"id": "a2a-client", "title": "Connect an A2A peer and send work (inject fetch for JavaScript Client or ClientFactory instances)", "area": "Protocols", "state": "done",
+  {"id": "a2a-client", "title": "Connect an A2A peer and send work (inject fetch for JavaScript Client or ClientFactory instances)", "area": "Protocols", "state": "partial",
+   "open": "Report repeated unlink, support per-request context, logger and client or factory injection independently of team sends.",
+   "for": {
+     "A2AAgentLink": "a2a::AgentLink",
+     "A2AAgentLinkOptions": "a2a::LinkOptions",
+     "A2ALinkableTeam": "Team::link_agent",
+     "AgentCard": "a2a::AgentCard",
+     "Client": "a2a::AgentLink",
+     "DefaultAgentCardResolver": "a2a::LinkBuilder::connect",
+     "JsonRpcTransportFactory": ["a2a::Binding", "a2a::Binding::select"],
+     "LinkA2AAgentOptions": ["a2a::LinkOptions", "team::LinkAgentOptions"],
+     "Message": ["a2a::SendMessage", "a2a::AgentReply"],
+     "Part": "a2a::TaskPart",
+     "RestTransportFactory": ["a2a::Binding", "a2a::Binding::select"],
+     "SendMessageRequest": "a2a::SendMessage",
+     "StreamResponse": "a2a::StreamResponse",
+     "Task": "a2a::Task",
+     "createA2AAgentLink": "a2a::AgentLink::connect",
+     "linkA2AAgent": ["Team::link_agent", "a2a::AgentLink::connect"],
+     "acceptedOutputModes": "a2a::LinkOptions::accepted_output_modes",
+     "agentCard": "a2a::LinkBuilder::agent_card",
+     "agentId": "a2a::LinkOptions::agent_id",
+     "allowPrivateNetwork": "a2a::LinkOptions::allow_private_network",
+     "allowRedirects": "a2a::LinkOptions::allow_redirects",
+     "allowedOrigins": "a2a::LinkOptions::allowed_origins",
+     "baseUrl": "a2a::LinkOptions::base_url",
+     "cardPath": "a2a::LinkOptions::card_path",
+     "contextTtlMs": "a2a::LinkOptions::context_ttl_ms",
+     "fetch": "a2a::LinkBuilder::fetch",
+     "historyLength": "a2a::LinkOptions::history_length",
+     "legacyCompat": "a2a::LinkOptions::legacy_compat",
+     "maxContexts": "a2a::LinkOptions::max_contexts",
+     "maxRequestBytes": "a2a::LinkOptions::max_request_bytes",
+     "maxResponseBytes": "a2a::LinkOptions::max_response_bytes",
+     "maxStreamBytes": "a2a::LinkOptions::max_stream_bytes",
+     "maxStreamEvents": "a2a::LinkOptions::max_stream_events",
+     "maxTransportBytes": "a2a::LinkOptions::max_transport_bytes",
+     "onStreamEvent": "a2a::LinkBuilder::on_stream_event",
+     "requireHttps": "a2a::LinkOptions::require_https",
+     "serviceParameters": "a2a::LinkOptions::service_parameters",
+     "streaming": "a2a::LinkOptions::streaming",
+     "teardownTimeoutMs": "a2a::LinkOptions::teardown_timeout_ms",
+     "timeoutMs": "a2a::LinkOptions::timeout_ms",
+     "validateEndpoint": "a2a::LinkBuilder::validate_endpoint",
+     "description": "team::LinkAgentOptions::description",
+     "name": "team::LinkAgentOptions::name",
+     "signal": "a2a::AgentLink::send_with_signal"
+   },
    "rust": ["a2a::AgentLink", "a2a::LinkOptions", "a2a::SendMessage", "a2a::AgentReply", "a2a::TaskState",
      "a2a::LinkBuilder", "a2a::ResponseBody", "a2a::StreamResponse", "team::LinkedAgentTransport", "team::LinkedAgentSendInput",
      "a2a::AgentLink::send_with_signal"],
@@ -1481,6 +1766,16 @@
       "core:ExperimentalCodeModeConfig": "allow exposure limits maxCalls provider toolName"
     }},
   {"id": "quickjs", "title": "Run code with QuickJS (quickjsEntry and workerHeapMb apply only to Node workers)", "area": "Execution and extensions", "state": "done",
+   "for": {
+     "QuickJsCodeExecutorOptions": "code_mode::QuickJsCodeExecutor",
+     "QuickJsExecutorObserver": ["code_mode::QuickJsWorkerEvent", "code_mode::QuickJsCodeExecutor::observer"],
+     "createQuickJsCodeExecutor": "code_mode::QuickJsCodeExecutor::default",
+     "maxReplyBytes": "code_mode::QuickJsCodeExecutor::max_reply_bytes",
+     "mode": "code_mode::QuickJsCodeExecutor::mode",
+     "observer": "code_mode::QuickJsCodeExecutor::observer",
+     "quickjsEntry": {"js": "ES module URL for quickjs-emscripten in the Node worker."},
+     "workerHeapMb": {"js": "V8 old-generation limit for the Node worker hosting the guest."}
+   },
    "rust": ["code_mode::QuickJsCodeExecutor", "code_mode::QuickJsMode", "code_mode::QuickJsWorkerEvent"],
    "tests": ["consumer/quickjs::sync_and_async_guests_match_typescript_with_limits_and_tool_calls",
      "consumer/quickjs::cpu_interrupts_endless_loops_and_wall_deadlines_win_independently",
@@ -1554,6 +1849,14 @@
    "open": "Node process hooks belong to the JavaScript host. Rust runtime shutdown is tracked separately.",
    "exports": {"observability-node/journal observability-node": "installNodeObservabilityLifecycle"}},
   {"id": "approval-ext", "title": "Create interactive and fixed approval brokers", "area": "Tools and callbacks", "state": "done",
+   "for": {
+     "InteractiveApprovalBroker": "InteractiveApprovalBroker",
+     "InteractiveApprovalBrokerOptions": "InteractiveApprovalBroker::with_max_pending",
+     "createApprovalBroker": "InteractiveApprovalBroker::new",
+     "createApprovalRequest": "ApprovalRequest::new",
+     "fixedApprovalBroker": "ApprovalBroker::fixed",
+     "maxPending": "InteractiveApprovalBroker::with_max_pending"
+   },
    "rust": ["Approval", "ApprovalBroker", "ApprovalDecision", "InteractiveApprovalBroker",
       "InteractiveApprovalBroker::resolve", "InteractiveApprovalBroker::abort_session", "ApprovalSubscription", "ApprovalBroker::request",
       "ApprovalRequest", "ApprovalRequest::new", "ToolContext"],

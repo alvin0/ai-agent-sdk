@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { checkPublic, compile, consumer } from './rust-parity/evidence.mjs'
+import { checkDocumented, checkPublic, compile, consumer } from './rust-parity/evidence.mjs'
+import { counterparts } from './rust-parity/counterparts.mjs'
 import { render, validate } from './rust-parity/matrix.mjs'
 
 const { values } = parseArgs({ options: {
@@ -43,7 +44,10 @@ if (!values.surface) {
   const { library, passed } = consumer()
   validate(rows, glue, { ...inventory, passed })
   const items = [...new Set(rows.flatMap(row => row.rust ?? []))]
-  checkPublic(library, items)
+  const mapped = [...new Set(rows.flatMap(row => counterparts(row).paths))]
+  const root = checkPublic(library, items, mapped)
+  assert.throws(() => checkDocumented(root, ['Compaction::parity_removed_field']), /hidden member/)
+  assert.throws(() => checkDocumented(root, ['Compaction::fact']), /hidden member/)
   // Negative control against the same compiled SDK used for the real references.
   assert.throws(() => compile(library, ['ParityDeliberatelyRemovedItem']),
     /unresolved import[^\n]*ParityDeliberatelyRemovedItem/)

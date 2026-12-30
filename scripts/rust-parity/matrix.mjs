@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { counterparts } from './counterparts.mjs'
 
 function requireValue(value, message) {
   if (!value) throw new Error(message)
@@ -32,7 +33,7 @@ function checkEvidence(row, inventory) {
     requireValue(tests.length, `${id} needs an independent test`)
     requireValue(fixtures.length, `${id} needs a comparison fixture`)
   } else requireValue(row.open?.trim(), `${id} needs a gap or binding reason`)
-  verifyReferences({ id, rust, tests, fixtures }, inventory)
+  verifyReferences({ id, rust: [...rust, ...counterparts(row).paths], tests, fixtures }, inventory)
 }
 
 function verifyReferences({ id, rust, tests, fixtures }, inventory) {
@@ -56,7 +57,24 @@ function validateGlue(glue, modules) {
   cover('glue module', modules, glue.flatMap(row => row.modules))
 }
 
+// 2026-12-31 name-by-name audit. Remove each exception as soon as the row closes.
+// Only an older summary without the new evidence can move from done to partial.
+const reopened = new Set(['auto-compact', 'intercept', 'a2a-client'])
+
+export function checkProgress(rows, previous, exceptions = reopened) {
+  const current = new Map(rows.map(row => [row.id, row.state]))
+  for (const id of exceptions) {
+    requireValue(!current.has(id) || current.get(id) === 'partial', `Remove the audit exception for ${id}`)
+  }
+  for (const row of previous) {
+    if (row.state !== 'done' || current.get(row.id) === 'done') continue
+    const audited = exceptions.has(row.id) && !Object.hasOwn(row, 'for') && current.get(row.id) === 'partial'
+    requireValue(audited, `Completion regression for ${row.id}`)
+  }
+}
+
 export function validate(rows, glue, inventory) {
+  if (inventory.api) cover('public API', inventory.api, rows.flatMap(surface))
   const ids = new Set()
   for (const row of rows) {
     requireValue(row.id && row.area && row.title && !ids.has(row.id), `Invalid or duplicate row ${row.id}`)
@@ -65,11 +83,7 @@ export function validate(rows, glue, inventory) {
     requireValue(surface(row).length, `No declaration assigned to ${row.id}`)
     checkEvidence(row, inventory)
   }
-  const done = new Set(rows.filter(row => row.state === 'done').map(row => row.id))
-  for (const row of inventory.previous) {
-    requireValue(row.state !== 'done' || done.has(row.id), `Completion regression for ${row.id}`)
-  }
-  if (inventory.api) cover('public API', inventory.api, rows.flatMap(surface))
+  checkProgress(rows, inventory.previous)
   validateGlue(glue, inventory.modules)
 }
 
@@ -89,13 +103,15 @@ export function render(rows, glue) {
     'Glue module paths start at the crate’s src/js_glue directory. A class describes its main responsibility.',
     'Partial rows may cite tests for the implemented subset. A binding row explains its JavaScript dependency.',
     'Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration target and test.',
+    'The Names column counts distinct exports and fields with a Rust counterpart or an explicit JavaScript reason.',
   ]
   for (const area of new Set(rows.map(row => row.area))) {
-    lines.push('', `## ${area}`, '', '| Capability | State | Rust API | Tests and comparisons | Open |',
-      '|---|---|---|---|---|')
+    lines.push('', `## ${area}`, '', '| Capability | State | Names | Rust API | Tests and comparisons | Open |',
+      '|---|---|---|---|---|---|')
     for (const row of rows.filter(item => item.area === area)) {
       const evidence = [...(row.tests ?? []), ...(row.fixtures ?? [])].join(', ')
-      const cells = [row.title, row.state, (row.rust ?? []).join(', '), evidence, row.open ?? '']
+      const cells = [row.title, row.state, counterparts(row).summary,
+        (row.rust ?? []).join(', '), evidence, row.open ?? '']
       lines.push('| ' + cells.map(cell).join(' | ') + ' |')
     }
   }

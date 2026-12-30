@@ -41,22 +41,42 @@ export function compile(library, items) {
   if (result.status !== 0) throw new Error(result.stderr)
 }
 
-// Rust visibility alone admits #[doc(hidden)]. Verify the consumer-facing documentation as well.
-export function checkPublic(library, items) {
-  compile(library, items)
-  const target = resolve(dirname(library), '../..')
-  execFileSync('cargo', ['doc', '--locked', '--no-deps', '--target-dir', target,
-    '-p', 'ai-agent-sdk', '--features', 'provider-http-codecs,http2,companion-mcp,companion-a2a,companion-sandbox,code-mode-quickjs'],
-  { stdio: 'inherit' })
+// Compile imports of the declaring types as well as free functions and constants.
+// A field is not an associated function, and callbacks using impl Fn have no single
+// function-pointer type. Check their exact member anchors in the public rustdoc.
+function declaration(item) {
+  const parts = item.split('::')
+  const member = /[A-Z]\w*::[a-z]\w*$/.test(item) ? parts.pop() : undefined
+  return { owner: parts.join('::'), member }
+}
+
+export function checkDocumented(root, items) {
+  const pages = new Map()
   for (const item of items) {
-    const path = item.split('::')
-    const member = /[A-Z]\w*::[a-z]/.test(item) ? path.pop() : undefined
-    const name = path.pop()
-    const dir = resolve(target, 'doc/ai_agent_sdk', ...path)
-    const page = readdirSync(dir).find(file => file.endsWith(`.${name}.html`))
-    if (!page) throw new Error(`Undocumented or hidden item ${item}`)
-    if (member && !readFileSync(resolve(dir, page), 'utf8').includes(`id="method.${member}"`)) {
-      throw new Error(`Undocumented or hidden method ${item}`)
+    const { owner, member } = declaration(item)
+    if (!pages.has(owner)) {
+      const path = owner.split('::')
+      const name = path.pop()
+      const dir = resolve(root, ...path)
+      const page = readdirSync(dir).find(file => file.endsWith(`.${name}.html`))
+      if (!page) throw new Error(`Undocumented or hidden item ${item}`)
+      pages.set(owner, readFileSync(resolve(dir, page), 'utf8'))
+    }
+    const page = pages.get(owner)
+    if (member && !['method', 'structfield'].some(kind => page.includes(`id="${kind}.${member}"`))) {
+      throw new Error(`Undocumented or hidden member ${item}`)
     }
   }
+}
+
+export function checkPublic(library, items, mapped) {
+  compile(library, [...new Set([...items, ...mapped.map(item => declaration(item).owner)])])
+  const target = resolve(dirname(library), '../..')
+  const features = ['provider-http-codecs', 'http2', 'companion-mcp', 'companion-a2a',
+    'companion-sandbox', 'code-mode-quickjs']
+  execFileSync('cargo', ['doc', '--locked', '--no-deps', '--target-dir', target,
+    '-p', 'ai-agent-sdk', '--features', features.join(',')], { stdio: 'inherit' })
+  const root = resolve(target, 'doc/ai_agent_sdk')
+  checkDocumented(root, new Set([...items, ...mapped]))
+  return root
 }
