@@ -114,6 +114,19 @@ async fn check(case: Case) -> Test {
         collect(event, &mut trace);
     }
     let result = run.finish().await;
+    verify_trace(&case, &session, calls, trace)?;
+    if case.status == "aborted" {
+        assert!(matches!(result, Err(Error::Cancelled { .. })));
+    } else {
+        assert_eq!(result?.text, "ok");
+    }
+    if case.name == "unreachable" {
+        check_restore(session, case).await?;
+    }
+    Ok(())
+}
+
+fn verify_trace(case: &Case, session: &Session, calls: Calls, trace: Vec<String>) -> Test {
     let report = session.last_report().ok_or("missing report")?;
     let dispatched = calls.lock().map_err(|_| "lock")?.clone();
     assert_eq!(
@@ -125,14 +138,6 @@ async fn check(case: Case) -> Test {
     assert_eq!(trace, case.events, "{}", case.name);
     assert_eq!(report.usage.total_tokens, case.bill, "{}", case.name);
     assert_eq!(report.model_calls, case.count, "{}", case.name);
-    if case.status == "aborted" {
-        assert!(matches!(result, Err(Error::Cancelled { .. })));
-    } else {
-        assert_eq!(result?.text, "ok");
-    }
-    if case.name == "unreachable" {
-        check_restore(session, case).await?;
-    }
     Ok(())
 }
 
@@ -171,9 +176,21 @@ struct Wire {
     reported: Value,
 }
 
+async fn reject(mut socket: tokio::net::TcpStream) -> std::io::Result<()> {
+    use tokio::io::AsyncWriteExt;
+    let error = r#"{"error":{"message":"input exceeds the model context window"}}"#;
+    let head = format!(
+        "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        error.len()
+    );
+    socket.write_all(head.as_bytes()).await?;
+    socket.write_all(error.as_bytes()).await?;
+    socket.shutdown().await
+}
+
 async fn http_overflow(wire: Wire) -> Test {
     use ai_agent_sdk::runtime::http::{HttpModel, ModelProtocol};
-    use tokio::{io::AsyncWriteExt, net::TcpListener};
+    use tokio::net::TcpListener;
     let protocol = match wire.protocol.as_str() {
         "responses" => ModelProtocol::Responses,
         "chat" => ModelProtocol::ChatCompletions,
@@ -196,20 +213,13 @@ async fn http_overflow(wire: Wire) -> Test {
             let (mut socket, _) = server.accept().await?;
             let body = loopback::request(&mut socket, "/call").await?;
             if i == 1 {
-                let error = r#"{"error":{"message":"input exceeds the model context window"}}"#;
-                let head = format!(
-                    "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
-                    error.len()
-                );
-                socket.write_all(head.as_bytes()).await?;
-                socket.write_all(error.as_bytes()).await?;
-                socket.shutdown().await?;
-            } else {
-                if i == 2 {
-                    assert!(body.to_string().contains("4096"));
-                }
-                loopback::reply(socket, &wire.data).await?;
+                reject(socket).await?;
+                continue;
             }
+            if i == 2 {
+                assert!(body.to_string().contains("4096"));
+            }
+            loopback::reply(socket, &wire.data).await?;
         }
         Ok::<_, std::io::Error>(())
     });
@@ -285,59 +295,72 @@ async fn pressure_uses_the_window_and_releases_a_timed_out_summary() -> Test {
 
 #[tokio::test(start_paused = true)]
 async fn interrupted_summary_retains_billed_progress_and_releases_its_provider() -> Test {
-    use futures_util::{StreamExt, stream};
-    use std::time::Duration;
     for drop_run in [false, true] {
-        let signal = Cancel::new();
-        let observed = Arc::new(Mutex::new(None));
-        let current = observed.clone();
-        let mut session = Agent::builder("a")
-            .model("p", "gpt-6-luna")
-            .memory(false)
-            .context_window(2_000)
-            .build()?
-            .session()
-            .model_provider("p", move |request: ModelRequest| {
-                if request.max_tokens.is_some() {
-                    let mut open = current.lock().unwrap_or_else(|e| e.into_inner());
-                    *open = Some(request.cancel);
-                    stream::iter([Ok(Chunk::UsageProgress(ai_agent_sdk::Usage::new(6, 1)))])
-                        .chain(stream::pending())
-                        .left_stream()
-                } else {
-                    stream::iter(text("ok")).right_stream()
-                }
-            })
-            .open()?;
-        session.run(long()).await?;
-        let mut run = session.stream("again").with_cancel(signal.clone());
-        loop {
-            if matches!(run.next().await.ok_or("missing start")??, Event::CompactionStart { .. }) {
-                break;
-            }
-        }
-        assert!(observed.lock().map_err(|_| "lock")?.is_none());
-        assert!(
-            tokio::time::timeout(Duration::from_millis(10), run.next())
-                .await
-                .is_err()
-        );
-        let local = observed.lock().map_err(|_| "lock")?.take().ok_or("not opened")?;
-        if drop_run {
-            drop(run);
-        } else {
-            signal.cancel("halt");
-            let notice = run.next().await;
-            assert!(matches!(notice, Some(Ok(Event::CompactionEnd { error: Some(reason), .. })) if reason == "halt"));
-            assert!(matches!(run.finish().await, Err(Error::Cancelled { .. })));
-        }
-        assert!(local.reason().is_some());
-        let report = session.last_report().ok_or("missing cancelled report")?;
-        assert_eq!(report.model_calls, 1);
-        assert_eq!(report.usage.total_tokens, Some(7));
-        assert!(!report.authoritative);
-        session.snapshot()?;
+        interrupt_summary(drop_run).await?;
     }
+    Ok(())
+}
+
+fn blocked_summary(current: Arc<Mutex<Option<Cancel>>>) -> Result<Session, Error> {
+    use futures_util::{StreamExt, stream};
+    Agent::builder("a")
+        .model("p", "gpt-6-luna")
+        .memory(false)
+        .context_window(2_000)
+        .build()?
+        .session()
+        .model_provider("p", move |request: ModelRequest| {
+            if request.max_tokens.is_some() {
+                let mut open = current.lock().unwrap_or_else(|e| e.into_inner());
+                *open = Some(request.cancel);
+                stream::iter([Ok(Chunk::UsageProgress(ai_agent_sdk::Usage::new(6, 1)))])
+                    .chain(stream::pending())
+                    .left_stream()
+            } else {
+                stream::iter(text("ok")).right_stream()
+            }
+        })
+        .open()
+}
+
+async fn await_summary(run: &mut ai_agent_sdk::Run<'_>, observed: &Mutex<Option<Cancel>>) -> Test {
+    use std::time::Duration;
+    loop {
+        if matches!(run.next().await.ok_or("missing start")??, Event::CompactionStart { .. }) {
+            break;
+        }
+    }
+    assert!(observed.lock().map_err(|_| "lock")?.is_none());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(10), run.next())
+            .await
+            .is_err()
+    );
+    Ok(())
+}
+
+async fn interrupt_summary(drop_run: bool) -> Test {
+    let signal = Cancel::new();
+    let observed = Arc::new(Mutex::new(None));
+    let mut session = blocked_summary(observed.clone())?;
+    session.run(long()).await?;
+    let mut run = session.stream("again").with_cancel(signal.clone());
+    await_summary(&mut run, &observed).await?;
+    let local = observed.lock().map_err(|_| "lock")?.take().ok_or("not opened")?;
+    if drop_run {
+        drop(run);
+    } else {
+        signal.cancel("halt");
+        let notice = run.next().await;
+        assert!(matches!(notice, Some(Ok(Event::CompactionEnd { error: Some(reason), .. })) if reason == "halt"));
+        assert!(matches!(run.finish().await, Err(Error::Cancelled { .. })));
+    }
+    assert!(local.reason().is_some());
+    let report = session.last_report().ok_or("missing cancelled report")?;
+    assert_eq!(report.model_calls, 1);
+    assert_eq!(report.usage.total_tokens, Some(7));
+    assert!(!report.authoritative);
+    session.snapshot()?;
     Ok(())
 }
 

@@ -64,6 +64,17 @@ fn task() -> Task {
     }
 }
 
+async fn run_twice(team: &Team, member: &str) -> Result<ai_agent_sdk::Response, Error> {
+    if member == "lead" {
+        team.run("read").await?;
+        return team.run("again").await;
+    }
+    let worker = team.spawn(task()).await?;
+    worker.result().await?;
+    worker.send("again", Delivery::Wake).await?;
+    worker.result().await
+}
+
 async fn compare(case: Case) -> Test {
     let routes = Arc::new(Mutex::new(Vec::new()));
     let setup = |id: &str| -> Result<SessionBuilder, Error> {
@@ -76,15 +87,7 @@ async fn compare(case: Case) -> Test {
         )
     };
     let team = Team::builder(setup("lead")?, setup("worker")?).open()?;
-    let response = if case.member == "lead" {
-        team.run("read").await?;
-        team.run("again").await?
-    } else {
-        let worker = team.spawn(task()).await?;
-        worker.result().await?;
-        worker.send("again", Delivery::Wake).await?;
-        worker.result().await?
-    };
+    let response = run_twice(&team, &case.member).await?;
     assert_eq!(response.text, "ok");
     let usage = team
         .usage()
