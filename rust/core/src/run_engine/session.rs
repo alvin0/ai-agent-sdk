@@ -182,7 +182,7 @@ impl JsonSession {
             context_catalog,
             memory: memory.map(|memory| memory_storage::Storage::Owned(Box::new(memory))),
             memory_policy,
-            history_needs_pairing: super::history_pairing::has_call(&history),
+            history_needs_pairing: super::history_pairing::needs_pairing(&history),
             history: history.into(),
             log: Box::new(log),
             shared_history: None,

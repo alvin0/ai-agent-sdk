@@ -172,6 +172,10 @@ impl Runtime {
         agent.session().managed(self.inner.gate.clone(), self.clone())
     }
 
+    pub(crate) fn model_routes(&self) -> Vec<&str> {
+        self.inner.models.names()
+    }
+
     pub(crate) fn resolve_model(&self, route: &str) -> Option<Arc<dyn Model>> {
         self.inner
             .models

@@ -77,6 +77,10 @@ impl Retrying {
 }
 
 impl Model for Retrying {
+    fn input_modalities(&self, model: &str) -> Option<&[crate::run_engine::agent::InputModality]> {
+        self.model.input_modalities(model)
+    }
+
     fn stream(&self, request: ModelRequest) -> ModelStream {
         let probe = Probe {
             owner: self.clone(),

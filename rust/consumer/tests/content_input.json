@@ -1,0 +1,1960 @@
+[
+  {
+    "protocol": "responses",
+    "variant": "image and PDF",
+    "content": "both",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                },
+                {
+                  "type": "input_image",
+                  "image_url": "data:image/png;base64,YQ==",
+                  "detail": "high"
+                },
+                {
+                  "type": "input_file",
+                  "filename": "brief.pdf",
+                  "file_data": "data:application/pdf;base64,JVBERi0="
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 1111,
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "project both",
+    "content": "both",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "imagePolicy": "project",
+      "documentPolicy": "project"
+    },
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                },
+                {
+                  "type": "input_text",
+                  "text": "[image omitted: the selected model does not accept image input (image/png)]"
+                },
+                {
+                  "type": "input_text",
+                  "text": "[document omitted: the selected model does not accept document input (brief.pdf)]"
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 1111,
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "strict image",
+    "content": "image",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "imagePolicy": "strict"
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "name": "AgentRunError",
+        "message": "Agent run did not complete",
+        "code": "UNSUPPORTED_IMAGE_INPUT",
+        "cause": "Agent operation failed"
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "strict document",
+    "content": "document",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "documentPolicy": "strict"
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "name": "AgentRunError",
+        "message": "Agent run did not complete",
+        "code": "UNSUPPORTED_DOCUMENT_INPUT",
+        "cause": "Agent operation failed"
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "PDF URL",
+    "content": "url",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                },
+                {
+                  "type": "input_file",
+                  "file_url": "https://offline.invalid/brief.pdf"
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 1111,
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "url",
+              "url": "https://offline.invalid/brief.pdf"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "file id",
+    "content": "file",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                },
+                {
+                  "type": "input_file",
+                  "file_id": "file-9"
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 1111,
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "file",
+              "fileId": "file-9"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "image and PDF",
+    "content": "both",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "messages": [
+            {
+              "role": "system",
+              "content": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+            },
+            {
+              "role": "user",
+              "content": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                },
+                {
+                  "type": "image_url",
+                  "image_url": {
+                    "url": "data:image/png;base64,YQ==",
+                    "detail": "high"
+                  }
+                }
+              ]
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "max_tokens": 1111
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "project both",
+    "content": "both",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "imagePolicy": "project",
+      "documentPolicy": "project"
+    },
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "messages": [
+            {
+              "role": "system",
+              "content": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+            },
+            {
+              "role": "user",
+              "content": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+            },
+            {
+              "role": "user",
+              "content": "hello\n[image omitted: the selected model does not accept image input (image/png)]\n[document omitted: the selected model does not accept document input (brief.pdf)]"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "max_tokens": 1111
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "strict image",
+    "content": "image",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "imagePolicy": "strict"
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "name": "AgentRunError",
+        "message": "Agent run did not complete",
+        "code": "UNSUPPORTED_IMAGE_INPUT",
+        "cause": "Agent operation failed"
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "strict document",
+    "content": "document",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "documentPolicy": "strict"
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "name": "AgentRunError",
+        "message": "Agent run did not complete",
+        "code": "UNSUPPORTED_DOCUMENT_INPUT",
+        "cause": "Agent operation failed"
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "PDF URL",
+    "content": "url",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "messages": [
+            {
+              "role": "system",
+              "content": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+            },
+            {
+              "role": "user",
+              "content": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+            },
+            {
+              "role": "user",
+              "content": "hello"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "max_tokens": 1111
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "url",
+              "url": "https://offline.invalid/brief.pdf"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "chat",
+    "variant": "file id",
+    "content": "file",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "messages": [
+            {
+              "role": "system",
+              "content": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+            },
+            {
+              "role": "user",
+              "content": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+            },
+            {
+              "role": "user",
+              "content": "hello"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "max_tokens": 1111
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "file",
+              "fileId": "file-9"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "image and PDF",
+    "content": "both",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "max_tokens": 1111,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                },
+                {
+                  "type": "text",
+                  "text": "hello"
+                },
+                {
+                  "type": "image",
+                  "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": "YQ=="
+                  }
+                },
+                {
+                  "type": "document",
+                  "source": {
+                    "type": "base64",
+                    "media_type": "application/pdf",
+                    "data": "JVBERi0="
+                  },
+                  "title": "Title",
+                  "context": "facts"
+                }
+              ]
+            }
+          ],
+          "system": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "project both",
+    "content": "both",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "imagePolicy": "project",
+      "documentPolicy": "project"
+    },
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "max_tokens": 1111,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                },
+                {
+                  "type": "text",
+                  "text": "hello"
+                },
+                {
+                  "type": "text",
+                  "text": "[image omitted: the selected model does not accept image input (image/png)]"
+                },
+                {
+                  "type": "text",
+                  "text": "[document omitted: the selected model does not accept document input (brief.pdf)]"
+                }
+              ]
+            }
+          ],
+          "system": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "strict image",
+    "content": "image",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "imagePolicy": "strict"
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "name": "AgentRunError",
+        "message": "Agent run did not complete",
+        "code": "UNSUPPORTED_IMAGE_INPUT",
+        "cause": "Agent operation failed"
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "strict document",
+    "content": "document",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "documentPolicy": "strict"
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "name": "AgentRunError",
+        "message": "Agent run did not complete",
+        "code": "UNSUPPORTED_DOCUMENT_INPUT",
+        "cause": "Agent operation failed"
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "PDF URL",
+    "content": "url",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "max_tokens": 1111,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                },
+                {
+                  "type": "text",
+                  "text": "hello"
+                },
+                {
+                  "type": "document",
+                  "source": {
+                    "type": "url",
+                    "url": "https://offline.invalid/brief.pdf"
+                  },
+                  "title": "Title",
+                  "context": "facts"
+                }
+              ]
+            }
+          ],
+          "system": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "url",
+              "url": "https://offline.invalid/brief.pdf"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "variant": "file id",
+    "content": "file",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "max_tokens": 1111,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                },
+                {
+                  "type": "text",
+                  "text": "hello"
+                },
+                {
+                  "type": "document",
+                  "source": {
+                    "type": "file",
+                    "file_id": "file-9"
+                  },
+                  "title": "Title",
+                  "context": "facts"
+                }
+              ]
+            }
+          ],
+          "system": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "file",
+              "fileId": "file-9"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "image and PDF",
+    "content": "both",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "input": [
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                },
+                {
+                  "type": "image",
+                  "data": "YQ==",
+                  "mime_type": "image/png",
+                  "resolution": "high"
+                },
+                {
+                  "type": "document",
+                  "data": "JVBERi0=",
+                  "mime_type": "application/pdf"
+                }
+              ]
+            }
+          ],
+          "system_instruction": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "stream": true,
+          "store": false,
+          "generation_config": {
+            "max_output_tokens": 1111
+          }
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "completed",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "project both",
+    "content": "both",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "imagePolicy": "project",
+      "documentPolicy": "project"
+    },
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "input": [
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                },
+                {
+                  "type": "text",
+                  "text": "[image omitted: the selected model does not accept image input (image/png)]"
+                },
+                {
+                  "type": "text",
+                  "text": "[document omitted: the selected model does not accept document input (brief.pdf)]"
+                }
+              ]
+            }
+          ],
+          "system_instruction": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "stream": true,
+          "store": false,
+          "generation_config": {
+            "max_output_tokens": 1111
+          }
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "completed",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "strict image",
+    "content": "image",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "imagePolicy": "strict"
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "name": "AgentRunError",
+        "message": "Agent run did not complete",
+        "code": "UNSUPPORTED_IMAGE_INPUT",
+        "cause": "Agent operation failed"
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "strict document",
+    "content": "document",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "documentPolicy": "strict"
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "name": "AgentRunError",
+        "message": "Agent run did not complete",
+        "code": "UNSUPPORTED_DOCUMENT_INPUT",
+        "cause": "Agent operation failed"
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "PDF URL",
+    "content": "url",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "input": [
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                },
+                {
+                  "type": "document",
+                  "uri": "https://offline.invalid/brief.pdf",
+                  "mime_type": "application/pdf"
+                }
+              ]
+            }
+          ],
+          "system_instruction": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "stream": true,
+          "store": false,
+          "generation_config": {
+            "max_output_tokens": 1111
+          }
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "completed",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "url",
+              "url": "https://offline.invalid/brief.pdf"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "gemini",
+    "variant": "file id",
+    "content": "file",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "input": [
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                },
+                {
+                  "type": "document",
+                  "uri": "file-9",
+                  "mime_type": "application/pdf"
+                }
+              ]
+            }
+          ],
+          "system_instruction": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "stream": true,
+          "store": false,
+          "generation_config": {
+            "max_output_tokens": 1111
+          }
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "completed",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "file",
+              "fileId": "file-9"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "app",
+    "source": {
+      "kind": "app",
+      "producer": "notebook"
+    },
+    "content": "both",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                },
+                {
+                  "type": "input_image",
+                  "image_url": "data:image/png;base64,YQ==",
+                  "detail": "high"
+                },
+                {
+                  "type": "input_file",
+                  "filename": "brief.pdf",
+                  "file_data": "data:application/pdf;base64,JVBERi0="
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 1111,
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "app",
+          "producer": "notebook"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "agent-message",
+    "source": {
+      "kind": "agent-message",
+      "teamId": "pair",
+      "messageId": "m",
+      "sender": "peer",
+      "senderAgentId": "helper"
+    },
+    "content": "both",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                },
+                {
+                  "type": "input_image",
+                  "image_url": "data:image/png;base64,YQ==",
+                  "detail": "high"
+                },
+                {
+                  "type": "input_file",
+                  "filename": "brief.pdf",
+                  "file_data": "data:application/pdf;base64,JVBERi0="
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 1111,
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "agent-message",
+          "teamId": "pair",
+          "messageId": "m",
+          "sender": "peer",
+          "senderAgentId": "helper"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "a2a-message",
+    "source": {
+      "kind": "a2a-message",
+      "contextId": "room",
+      "messageId": "a",
+      "taskId": "task"
+    },
+    "content": "both",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                },
+                {
+                  "type": "input_image",
+                  "image_url": "data:image/png;base64,YQ==",
+                  "detail": "high"
+                },
+                {
+                  "type": "input_file",
+                  "filename": "brief.pdf",
+                  "file_data": "data:application/pdf;base64,JVBERi0="
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 1111,
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "a2a-message",
+          "contextId": "room",
+          "messageId": "a",
+          "taskId": "task"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "tool",
+    "source": {
+      "kind": "tool",
+      "callId": "call-1"
+    },
+    "content": "both",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 1111,
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "tool",
+          "callId": "call-1"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "model",
+    "source": {
+      "kind": "model",
+      "provider": "openai",
+      "model": "gpt-6-luna"
+    },
+    "content": "both",
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                },
+                {
+                  "type": "input_image",
+                  "image_url": "data:image/png;base64,YQ==",
+                  "detail": "high"
+                },
+                {
+                  "type": "input_file",
+                  "filename": "brief.pdf",
+                  "file_data": "data:application/pdf;base64,JVBERi0="
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 1111,
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "model",
+          "provider": "openai",
+          "model": "gpt-6-luna"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "protocol": "responses",
+    "variant": "override project both",
+    "content": "both",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "imagePolicy": "project",
+      "documentPolicy": "project"
+    },
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                },
+                {
+                  "type": "input_text",
+                  "text": "[image omitted: the selected model does not accept image input (image/png)]"
+                },
+                {
+                  "type": "input_text",
+                  "text": "[document omitted: the selected model does not accept document input (brief.pdf)]"
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 1111,
+          "stream": true
+        }
+      ],
+      "result": {
+        "text": "Aé🦋",
+        "end": "max-tokens",
+        "source": {
+          "kind": "user"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "hello"
+          },
+          {
+            "type": "image",
+            "detail": "high",
+            "source": {
+              "kind": "base64",
+              "mediaType": "image/png",
+              "data": "YQ=="
+            }
+          },
+          {
+            "type": "document",
+            "filename": "brief.pdf",
+            "title": "Title",
+            "pages": 2,
+            "context": "facts",
+            "source": {
+              "kind": "base64",
+              "mediaType": "application/pdf",
+              "data": "JVBERi0="
+            }
+          }
+        ]
+      }
+    },
+    "override": true
+  },
+  {
+    "protocol": "responses",
+    "variant": "override strict image",
+    "content": "image",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "imagePolicy": "strict"
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "name": "AgentRunError",
+        "message": "Agent run did not complete",
+        "code": "UNSUPPORTED_IMAGE_INPUT",
+        "cause": "Agent operation failed"
+      }
+    },
+    "override": true
+  },
+  {
+    "protocol": "responses",
+    "variant": "override strict document",
+    "content": "document",
+    "model": {
+      "inputModalities": [
+        "text"
+      ]
+    },
+    "options": {
+      "documentPolicy": "strict"
+    },
+    "expected": {
+      "calls": [],
+      "error": {
+        "name": "AgentRunError",
+        "message": "Agent run did not complete",
+        "code": "UNSUPPORTED_DOCUMENT_INPUT",
+        "cause": "Agent operation failed"
+      }
+    },
+    "override": true
+  }
+]

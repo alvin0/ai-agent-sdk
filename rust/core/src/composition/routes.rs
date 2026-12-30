@@ -21,6 +21,13 @@ pub struct RouteMap {
 }
 
 impl RouteMap {
+    /// Route names in registration order, without a lookup table copy on successful calls.
+    pub fn ordered(&self) -> Vec<&str> {
+        let mut routes: Vec<_> = self.routes.iter().collect();
+        routes.sort_unstable_by_key(|entry| entry.1);
+        routes.into_iter().map(|(name, _)| name.as_str()).collect()
+    }
+
     /// Register one provider. Slots match registration order, starting at zero.
     pub fn register(&mut self, route: String) -> Result<(), RegistrationError> {
         if !string_is_bounded(&route, 256) {

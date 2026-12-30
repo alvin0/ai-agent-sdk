@@ -9,9 +9,9 @@ pub(super) fn project<J: Js>(js: J, hooks: &J::Value, config: J::Value, model: J
     if js.nullish(&effective) {
         effective = js.get_static(&model, "inputModalities")?;
     }
-    let bits = crate::model_limits::model_input_plan(|fact| input_fact(js, &config, &effective, fact))? as u32;
-    if bits >= 4 {
-        let plan = js.number(f64::from(bits));
+    let plan = crate::model_limits::model_input_plan(|fact| input_fact(js, &config, &effective, fact))?;
+    if let Some(fault) = plan.refusal() {
+        let plan = js.number(f64::from(fault));
         let id = bind_callback(js, &model, move |[model, _, _]| js.get_static(&model, "id"))?;
         let rehydrate = bind_callback(js, hooks, move |[hooks, fault, _]| {
             js.construct(
@@ -25,12 +25,13 @@ pub(super) fn project<J: Js>(js: J, hooks: &J::Value, config: J::Value, model: J
             &[js.string("modelInputError"), plan, id, rehydrate],
         )?;
     }
-    let projected = if bits & 1 != 0 {
+    let (image, document) = plan.projection().unwrap_or_default();
+    let projected = if image {
         with_messages(js, hooks, &config, "projectImagesForTextModel")?
     } else {
         config
     };
-    if bits & 2 != 0 {
+    if document {
         with_messages(js, hooks, &projected, "projectDocumentsForTextModel")
     } else {
         Ok(projected)

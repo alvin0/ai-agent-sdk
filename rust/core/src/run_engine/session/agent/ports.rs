@@ -185,6 +185,9 @@ impl ModelRequest {
 pub struct RequestTemplate {
     pub(in crate::run_engine::session) definition: Arc<super::Definition>,
     system: Arc<str>,
+    pub(super) image_policy: super::InputPolicy,
+    pub(super) document_policy: super::InputPolicy,
+    pub(super) target: Option<super::super::commands::Route>,
     requested_tokens: Option<u32>,
     format: Option<OutputFormat>,
     pub(in crate::run_engine::session) session_id: Option<String>,
@@ -198,6 +201,9 @@ impl RequestTemplate {
             format: definition.output_format.clone(),
             definition,
             system: system.into(),
+            image_policy: Default::default(),
+            document_policy: Default::default(),
+            target: None,
             requested_tokens: None,
             session_id: None,
         })
@@ -249,15 +255,15 @@ impl RequestTemplate {
             self.system.clone()
         };
         let (max_tokens, reasoning_effort) =
-            crate::run_engine::call_config::generation(&self.definition, self.requested_tokens, true);
+            crate::run_engine::call_config::generation(&self.definition, self.requested_tokens, self.target.is_none());
         ModelRequest {
             context_window: self.definition.context_window,
             max_tokens,
             reasoning_effort,
             attempts: Default::default(),
             session_id: self.session_id.clone(),
-            provider: self.definition.provider.clone(),
-            model: self.definition.model.clone(),
+            provider: self.provider().to_owned(),
+            model: self.model().to_owned(),
             system,
             messages,
             tools: self.definition.tools.clone(),
@@ -296,6 +302,11 @@ impl ModelStream {
 
 /// A model provider. Streams are owned by their individual runs.
 pub trait Model: Send + Sync {
+    /// Advertised inputs for this model. The default accepts all types.
+    fn input_modalities(&self, _model: &str) -> Option<&[super::InputModality]> {
+        None
+    }
+
     /// Start a call, returning its independent stream.
     fn stream(&self, request: ModelRequest) -> ModelStream;
 }

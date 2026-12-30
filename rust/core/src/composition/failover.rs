@@ -75,6 +75,13 @@ impl Failover {
 }
 
 impl Model for Failover {
+    fn input_modalities(&self, _model: &str) -> Option<&[crate::run_engine::agent::InputModality]> {
+        let now = self.0.now();
+        let index = self.0.routes().order(now).into_iter().next()?;
+        let candidate = self.0.candidates.get(usize::try_from(index).ok()?)?;
+        candidate.client.input_modalities(&candidate.model)
+    }
+
     fn stream(&self, request: ModelRequest) -> ModelStream {
         let start = Selection::Probing(Box::new(Probe {
             group: self.0.clone(),

@@ -3,7 +3,7 @@ use super::{Input, Stamp, TraceDetails, observe, usage_policy};
 use crate::run_engine::{self as engine, Completion, report::ModelRecord};
 use serde::Deserialize;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Route {
     pub(super) provider: String,

@@ -17,6 +17,9 @@ pub struct CatalogModel {
     /// Optional detail for similar variants.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Accepted input types. Missing means the model can read all inputs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_modalities: Option<Vec<crate::run_engine::agent::InputModality>>,
     /// Combined input and output capacity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context_window: Option<u32>,

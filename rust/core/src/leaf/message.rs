@@ -101,20 +101,26 @@ fn placeholder(input: &Value, kind: &str, host: &mut Effect<'_>) -> Result<Value
     }
     if detail.is_null() {
         let source = field(host, input, "source")?;
-        let key = if tag(host, &source, "kind")?.as_str() == Some("url") {
-            "url"
-        } else if tag(host, &source, "kind")?.as_str() == Some("file") {
-            "fileId"
-        } else {
-            "mediaType"
-        };
+        let key = source_detail(|kind| Ok::<_, Fault>(tag(host, &source, "kind")?.as_str() == Some(kind)))?;
         let handle = field(host, &source, key)?;
         detail = host("string", handle)?;
     }
-    let detail = detail.as_str().unwrap_or("undefined");
-    Ok(json!(format!(
-        "[{kind} omitted: the selected model does not accept {kind} input ({detail})]"
-    )))
+    Ok(Value::String(omitted(kind, detail.as_str())))
+}
+
+pub(crate) fn source_detail<E>(mut is: impl FnMut(&str) -> Result<bool, E>) -> Result<&'static str, E> {
+    if is("url")? {
+        Ok("url")
+    } else if is("file")? {
+        Ok("fileId")
+    } else {
+        Ok("mediaType")
+    }
+}
+
+pub(crate) fn omitted(kind: &str, detail: Option<&str>) -> String {
+    let detail = detail.unwrap_or("undefined");
+    format!("[{kind} omitted: the selected model does not accept {kind} input ({detail})]")
 }
 
 fn host_patch(base: &Value, fields: Value, host: &mut Effect<'_>) -> Result<Value, Fault> {

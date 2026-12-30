@@ -140,6 +140,16 @@ impl PreparedProvider {
         self.config.dialect.protocol()
     }
 
+    /// Return the modalities advertised for this entry. Unknown models have no restrictions.
+    pub fn input_modalities(&self, id: &str) -> Option<&[crate::run_engine::agent::InputModality]> {
+        self.config
+            .models
+            .iter()
+            .find(|model| model.id == id)?
+            .input_modalities
+            .as_deref()
+    }
+
     /// Public model labels in provider order.
     pub fn catalog(&self) -> &[ModelInfo] {
         &self.catalog

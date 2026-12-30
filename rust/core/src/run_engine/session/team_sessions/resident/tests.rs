@@ -10,7 +10,7 @@ fn now() -> Moment {
 
 fn input() -> RunInput {
     RunInput {
-        text: String::new(),
+        input: String::new().into(),
         run_id: "r1".into(),
         trace_id: "t1".into(),
         span_id: "1234567890abcdef".into(),

@@ -15,17 +15,21 @@ pub struct Session {
 
 impl Session {
     /// Run to completion. Dropping the future interrupts active work.
-    pub async fn run(&mut self, input: impl Into<String>) -> Result<Response, Error> {
+    pub async fn run(&mut self, input: impl Into<crate::UserInput>) -> Result<Response, Error> {
         Run::new(self, input.into(), false).finish().await
     }
 
     /// Run to completion or until the supplied signal is cancelled.
-    pub async fn run_with_cancel(&mut self, input: impl Into<String>, cancel: Cancel) -> Result<Response, Error> {
+    pub async fn run_with_cancel(
+        &mut self,
+        input: impl Into<crate::UserInput>,
+        cancel: Cancel,
+    ) -> Result<Response, Error> {
         Run::new(self, input.into(), false).with_cancel(cancel).finish().await
     }
 
     /// Start a lazy event reader. Dropping it interrupts the run.
-    pub fn stream(&mut self, input: impl Into<String>) -> Run<'_> {
+    pub fn stream(&mut self, input: impl Into<crate::UserInput>) -> Run<'_> {
         Run::new(self, input.into(), true)
     }
 }
@@ -33,7 +37,7 @@ impl Session {
 /// One lazy invocation. Delivery is paced by calls to next or finish.
 pub struct Run<'s> {
     session: &'s mut Session,
-    input: Option<String>,
+    input: Option<crate::UserInput>,
     streaming: bool,
     active: bool,
     signals: Signals,
@@ -45,7 +49,7 @@ pub struct Run<'s> {
 }
 
 impl<'s> Run<'s> {
-    fn new(session: &'s mut Session, input: String, streaming: bool) -> Self {
+    fn new(session: &'s mut Session, input: crate::UserInput, streaming: bool) -> Self {
         Self {
             session,
             input: Some(input),
@@ -73,6 +77,36 @@ impl<'s> Run<'s> {
         }
         let base = self.work.template.as_ref().unwrap_or(&self.session.resources.requests);
         self.work.template = Some(base.with_output_format(format)?);
+        Ok(self)
+    }
+
+    /// Select a model for this invocation only. Defaults to the model bound by the agent.
+    pub fn with_model(mut self, provider: impl Into<String>, model: impl Into<String>) -> Result<Self, Error> {
+        if self.input.is_none() {
+            return Err(Error::config("cannot change model after a run has started"));
+        }
+        self.work
+            .select(&self.session.resources, provider.into(), model.into())?;
+        Ok(self)
+    }
+
+    /// Select the image fallback before reading events. Defaults to projection.
+    pub fn with_image_policy(mut self, policy: crate::InputPolicy) -> Result<Self, Error> {
+        if self.input.is_none() {
+            return Err(Error::config("cannot change imagePolicy after a run has started"));
+        }
+        let base = self.work.template.as_ref().unwrap_or(&self.session.resources.requests);
+        self.work.template = Some(base.with_image_policy(policy));
+        Ok(self)
+    }
+
+    /// Select the document fallback before reading events. Defaults to projection.
+    pub fn with_document_policy(mut self, policy: crate::InputPolicy) -> Result<Self, Error> {
+        if self.input.is_none() {
+            return Err(Error::config("cannot change documentPolicy after a run has started"));
+        }
+        let base = self.work.template.as_ref().unwrap_or(&self.session.resources.requests);
+        self.work.template = Some(base.with_document_policy(policy));
         Ok(self)
     }
 
@@ -149,10 +183,10 @@ impl<'s> Run<'s> {
 
     async fn advance(&mut self) -> Result<Packet, Error> {
         let host = &self.session.resources;
-        if let Some(text) = self.input.take() {
+        if let Some(input) = self.input.take() {
             self.permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
             let input = RunInput {
-                text,
+                input,
                 run_id: host.identity::<16>()?,
                 trace_id: host.identity::<16>()?,
                 span_id: host.identity::<8>()?,

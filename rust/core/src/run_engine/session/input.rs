@@ -112,8 +112,11 @@ impl JsonSession {
 }
 
 fn input_message(input: String, run_id: &str) -> Message {
-    let id = crate::run_engine::trace::message_id(b"agent-sdk user input\0", run_id.as_bytes(), 0);
-    Message::user_text(id, input)
+    Message::user_text(prompt_id(run_id), input)
+}
+
+pub(super) fn prompt_id(run_id: &str) -> String {
+    crate::run_engine::trace::message_id(b"agent-sdk user input\0", run_id.as_bytes(), 0)
 }
 
 impl Message {

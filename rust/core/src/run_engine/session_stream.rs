@@ -30,6 +30,13 @@ pub(in crate::run_engine) enum Surface {
 }
 
 impl Surface {
+    pub(super) fn direct(entry: super::agent::DirectEntry) -> Self {
+        match entry {
+            super::agent::DirectEntry::Turn => Self::Turn,
+            super::agent::DirectEntry::Agent => Self::AgentInline,
+        }
+    }
+
     pub(super) const fn batch_mode(self) -> BatchMode {
         match self {
             Self::Agent => BatchMode::Buffered,

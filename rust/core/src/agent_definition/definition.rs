@@ -117,6 +117,10 @@ fn optional_field(value: &Value, field: &str) -> Value {
     value.get(field).cloned().unwrap_or_default()
 }
 
+pub(crate) fn invalid_label(key: &str) -> String {
+    format!("agent {key} must be a non-empty string")
+}
+
 fn validate_identity(host: &mut Effect<'_>) -> Result<(), Fault> {
     let id = read(host, "id")?;
     if !yes(&id) && !agent_mode::definition::valid_text(&units(text(&id)), true) {
@@ -132,7 +136,7 @@ fn validate_identity(host: &mut Effect<'_>) -> Result<(), Fault> {
         if fields.get(index).is_some_and(yes) {
             let field = host("identityRead", json!(index))?;
             if !yes(&field) && !nonempty(&field) {
-                return Err(invalid(format!("agent {name} must be a non-empty string")));
+                return Err(invalid(invalid_label(name)));
             }
         }
     }

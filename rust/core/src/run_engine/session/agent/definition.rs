@@ -80,6 +80,10 @@ impl Limits {
 pub struct Definition {
     /// Application's stable name for this agent.
     pub id: String,
+    /// Display name. Defaults to the agent's initial identifier.
+    pub name: Option<String>,
+    /// Description for other participants. Omitted by default.
+    pub description: Option<String>,
     /// Provider identity used for model resolution.
     pub provider: String,
     /// Requested model ID.
@@ -126,6 +130,7 @@ impl Definition {
     /// Start an agent with automatic context maintenance enabled.
     pub fn new(id: String) -> Self {
         Self {
+            name: Some(id.clone()),
             id,
             compaction: Some(super::Compaction::default()),
             ..Self::default()
@@ -141,6 +146,14 @@ impl Definition {
         ] {
             if value.is_empty() || value.trim() != value {
                 return Err(Error::config(format!("invalid {field} identifier")));
+            }
+        }
+        for (key, label) in [("name", &self.name), ("description", &self.description)] {
+            if label
+                .as_ref()
+                .is_some_and(|text| !crate::agent_mode::definition::valid_units(text.encode_utf16(), false))
+            {
+                return Err(Error::config(crate::agent_definition::definition::invalid_label(key)));
             }
         }
         if let Some(effort) = &self.effort

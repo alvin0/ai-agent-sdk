@@ -29,6 +29,10 @@ impl RetryModel {
 }
 
 impl Model for RetryModel {
+    fn input_modalities(&self, model: &str) -> Option<&[crate::InputModality]> {
+        self.0.input_modalities(model)
+    }
+
     fn stream(&self, request: ModelRequest) -> ModelStream {
         self.0.stream(request)
     }

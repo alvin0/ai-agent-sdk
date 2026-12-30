@@ -15,6 +15,7 @@ type Validator = Box<dyn Fn(&str) -> bool + Send + Sync>;
 pub(super) struct Work {
     pub(super) validator: Option<Validator>,
     pub(super) summary: Option<Box<super::compact::Summary>>,
+    pub(super) selected: Option<std::sync::Arc<dyn crate::Model>>,
     pub(super) template: Option<super::RequestTemplate>,
     effects: VecDeque<Effect>,
     replies: Vec<Completion>,
@@ -108,14 +109,32 @@ impl Work {
         })
     }
 
+    fn validate_output(&mut self, id: EffectId, text: &str) -> Result<(), Error> {
+        let validate = self
+            .validator
+            .as_ref()
+            .ok_or_else(|| Error::host("missing output validator"))?;
+        self.replies.push(Completion::OutputValidated {
+            id,
+            valid: validate(text),
+        });
+        Ok(())
+    }
+
     fn dispatch(&mut self, effect: Effect, host: &Resources, cancel: Cancel) -> Result<(), Error> {
         match effect {
+            Effect::ResolveModelInput { id } => {
+                let template = self.template.as_ref().unwrap_or(&host.requests);
+                self.replies
+                    .push(template.resolve_input(id, self.selected.as_deref().unwrap_or(host.model.as_ref())));
+            }
             Effect::Model { id, stage, messages } => {
                 let template = self.template.as_ref().unwrap_or(&host.requests);
                 let mut request = template.request(stage, messages, cancel);
+                template.project(&mut request, self.selected.as_deref().unwrap_or(host.model.as_ref()))?;
                 self.timing = Some(host.timing(&mut request)?);
                 self.start_read(id, host)?;
-                self.model = Some(host.model.stream(request));
+                self.model = Some(self.selected.as_ref().unwrap_or(&host.model).stream(request));
             }
             effect @ Effect::SpillToolOutput { .. } => {
                 self.waiting = Some(host.save_spill(effect)?);
@@ -123,16 +142,7 @@ impl Work {
             effect @ Effect::MemoryStore { .. } => {
                 self.waiting = Some(super::store::dispatch(&host.store, effect.store_call()?)?);
             }
-            Effect::ValidateOutput { id, text } => {
-                let validate = self
-                    .validator
-                    .as_ref()
-                    .ok_or_else(|| Error::host("missing output validator"))?;
-                self.replies.push(Completion::OutputValidated {
-                    id,
-                    valid: validate(&text),
-                });
-            }
+            Effect::ValidateOutput { id, text } => self.validate_output(id, &text)?,
             Effect::Pull { id } => self.start_read(id, host)?,
             Effect::RequestError {
                 id,

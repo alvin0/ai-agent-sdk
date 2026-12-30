@@ -218,6 +218,7 @@ pub enum ImageBackground {
 /// Tool availability facts consumed by the same admission step as a binding start.
 #[derive(Clone, Copy)]
 pub(in crate::run_engine::session) struct RequestSettings {
+    pub(super) strict: crate::run_engine::model_modality::StrictInput,
     pub(super) structured: bool,
     pub(super) validate: bool,
     pub(super) native: bool,
@@ -231,6 +232,7 @@ impl From<&super::Definition> for RequestSettings {
                 .output_format
                 .as_ref()
                 .is_some_and(super::OutputFormat::structured),
+            strict: Default::default(),
             validate: false,
             native: !definition.native_tools.is_empty(),
             disabled: matches!(definition.tool_choice, Some(super::ToolChoice::None)),

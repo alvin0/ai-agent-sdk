@@ -43,6 +43,7 @@ impl JsonSession {
         let previous = run.history.len();
         run.recent_tool_results = self.log.recent_tool_results();
         if let Some(message) = message {
+            run.history_needs_pairing |= crate::run_engine::history_pairing::tool_source(&message);
             run.history.push(message);
         }
         run.context = self.context_catalog.open(&run.history).map(Box::new);

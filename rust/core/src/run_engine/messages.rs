@@ -19,6 +19,7 @@ struct Transcript {
     rows: Vec<Arc<Message>>,
     prefix: (usize, u64),
     width: OnceLock<u64>,
+    attachments: OnceLock<Attachments>,
 }
 
 fn message_width(message: &Message) -> Result<u64, super::Fault> {
@@ -26,10 +27,48 @@ fn message_width(message: &Message) -> Result<u64, super::Fault> {
     u64::try_from(size).map_err(|_| super::Fault::InvalidModelOutput)
 }
 
+/// Media kinds present in this projection. Text-only histories skip provider lookup.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Attachments {
+    pub(super) image: bool,
+    pub(super) document: bool,
+}
+
+impl Attachments {
+    fn include(&mut self, message: &Message) {
+        for block in &message.content {
+            match block.kind.as_str() {
+                "image" => self.image = true,
+                "document" => self.document = true,
+                _ => (),
+            }
+        }
+    }
+}
+
+impl Messages {
+    pub(super) fn attachments(&self) -> Attachments {
+        let mut kinds = *self.0.attachments.get_or_init(|| {
+            let mut found = Attachments::default();
+            for row in &self.0.rows {
+                found.include(row);
+            }
+            found
+        });
+        if let Some(head) = &self.2 {
+            kinds.include(&head.message);
+        }
+        kinds
+    }
+}
+
 impl Transcript {
     fn push(&mut self, message: Arc<Message>) {
         if let Some(width) = self.width.take() {
             self.prefix = (self.rows.len(), width);
+        }
+        if let Some(kinds) = self.attachments.get_mut() {
+            kinds.include(&message);
         }
         self.rows.push(message);
     }
@@ -111,6 +150,7 @@ impl DerefMut for Messages {
         let transcript = Arc::make_mut(&mut self.0);
         transcript.prefix = (0, 0);
         transcript.width.take();
+        transcript.attachments.take();
         &mut transcript.rows
     }
 }
@@ -257,6 +297,26 @@ mod tests {
         history.pop();
         assert_eq!(history.0.prefix, (0, 0));
         verify(&history)?;
+        Ok(())
+    }
+
+    #[test]
+    fn media_flags_follow_append_edit_and_request_specific_prefixes() -> serde_json::Result<()> {
+        let text = json!({"role":"user","content":[{"type":"text","text":"hi"}],"id":"a"});
+        let mut rows = Messages::from(vec![serde_json::from_value(text)?]);
+        assert!(!rows.attachments().image);
+        let original = rows.clone();
+        let image = json!({"role":"user","content":[{"type":"image"}],"id":"img"});
+        rows.push(serde_json::from_value(image)?);
+        assert!(rows.attachments().image);
+        assert!(!original.attachments().image);
+        let document = json!({"role":"user","content":[{"type":"document"}],"id":"doc"});
+        let with_prompt = rows.clone().with_prompt(Some(&serde_json::from_value(document)?));
+        assert!(with_prompt.attachments().document);
+        assert!(!rows.attachments().document);
+        rows.pop();
+        assert!(!rows.attachments().image);
+        assert!(with_prompt.attachments().image);
         Ok(())
     }
 

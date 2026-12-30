@@ -1,37 +1,54 @@
 //! Strict input coverage checks precede provider and tool effects.
+use super::Messages;
 use super::{AgentRun, Effect, Fault, Phase, Step, report::Status};
-use crate::model::Message;
 use serde::{Deserialize, Serialize};
 
+/// Input types declared by a model catalog. Missing capabilities permit all inputs.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
+    /// Text content.
+    Text,
+    /// An image or a provider image reference.
     Image,
+    /// A document or a provider document reference.
     Document,
+    /// A modality that does not affect image or document support.
     #[serde(other)]
     Other,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct StrictInput {
     #[serde(default)]
     image: bool,
     #[serde(default)]
     document: bool,
+    #[serde(skip)]
+    typed: bool,
 }
 
 impl StrictInput {
-    fn required(&self, history: &[std::sync::Arc<Message>]) -> Option<Self> {
+    pub(super) fn typed(image: bool, document: bool) -> Self {
+        Self {
+            image,
+            document,
+            typed: true,
+        }
+    }
+    fn required(&self, history: &Messages) -> Option<Self> {
         if !self.image && !self.document {
             return None;
         }
-        let kinds = history
-            .iter()
-            .flat_map(|message| message.content.iter().map(|block| block.kind.as_str()));
-        let image = self.image && kinds.clone().any(|kind| kind == "image");
-        let document = self.document && kinds.clone().any(|kind| kind == "document");
-        (image || document).then_some(Self { image, document })
+        let kinds = history.attachments();
+        let image = self.image && kinds.image;
+        let document = self.document && kinds.document;
+        (image || document).then_some(Self {
+            image,
+            document,
+            ..*self
+        })
     }
 
     fn unsupported(&self, catalog: &[Kind]) -> Option<Kind> {
@@ -68,16 +85,23 @@ impl AgentRun {
             return Err(Fault::CompletionKind);
         };
         if let Some(kind) = input.as_deref().and_then(|kinds| required.unsupported(kinds)) {
-            let (name, code) = match kind {
-                Kind::Image => ("image", "UNSUPPORTED_IMAGE_INPUT"),
-                Kind::Document => ("document", "UNSUPPORTED_DOCUMENT_INPUT"),
-                Kind::Other => return Err(Fault::CompletionKind),
+            use crate::model_limits::ModelInputPlan;
+            let refusal = match kind {
+                Kind::Image => ModelInputPlan::RequireImage,
+                Kind::Document => ModelInputPlan::RequireDocument,
+                _ => return Err(Fault::CompletionKind),
             };
-            step.effects.push(Effect::RejectModelInput {
-                id: self.next_id()?,
-                code,
-                message: format!("model {model} does not support required {name} input"),
-            });
+            let (code, message) = refusal.failure(&model);
+            if required.typed {
+                let failure = super::ModelFailure::local(code, message);
+                self.finish(step, super::Reason::Error { failure });
+            } else {
+                step.effects.push(Effect::RejectModelInput {
+                    id: self.next_id()?,
+                    code,
+                    message,
+                });
+            }
             return Ok(());
         }
         self.begin_turn(step)

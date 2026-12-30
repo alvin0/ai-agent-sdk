@@ -62,6 +62,13 @@ impl CopilotModel {
 }
 
 impl Model for CopilotModel {
+    fn input_modalities(&self, model: &str) -> Option<&[crate::InputModality]> {
+        match self.router().decide(model).endpoint {
+            CopilotEndpoint::ChatCompletions => self.chat.input_modalities(model),
+            CopilotEndpoint::Responses => self.responses.input_modalities(model),
+        }
+    }
+
     fn stream(&self, request: ModelRequest) -> ModelStream {
         let decision = self.router().decide(&request.model);
         if let Some(observer) = &self.observer {

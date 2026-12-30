@@ -19,6 +19,8 @@ pub use ai_agent_sdk_core as core;
 
 mod agent;
 pub use agent::ContextCompactor;
+/// Validated settings and tool schemas shared by an agent's sessions.
+pub type AgentDefinition = core::run_engine::agent::Definition;
 pub use agent::team;
 pub use agent::{EvidenceReducer, reduce_evidence};
 pub use core::composition::{IntegrationOperation, IntegrationStatus, InvalidIntegrationEvidence, OperationEvidence};
@@ -39,10 +41,12 @@ pub mod mcp;
 pub mod runtime;
 pub mod spill;
 pub use agent::{Agent, AgentBuilder, MemoryStore, RequestError, Run, Session, SessionBuilder, StoreFuture};
+pub use agent::{DirectRun, run_agent, run_turn};
 pub use core::history::image_constants::{
     DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST, MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS,
 };
 pub use core::history::storage::HistoryLimits;
+pub use core::run_engine::agent::DirectEntry;
 /// A journal event. Estimates and billed usage use integer token counts.
 pub type HistoryEvent = core::run_engine::HistoryEvent<u64, Usage>;
 /// Summary and source positions of a completed checkpoint.
@@ -60,7 +64,10 @@ pub use core::run_engine::agent::{
     SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool, ToolBudget, ToolChoice, ToolContext, ToolDecision,
     ToolReview, ToolSchema, Usage, model_stream, tool,
 };
-pub use core::run_engine::agent::{Image, ImageDetail, ImageSource};
+pub use core::run_engine::agent::{
+    Document, DocumentSource, Image, ImageDetail, ImageSource, InputModality, InputPolicy, MessageSource, UserInput,
+    UserMessage,
+};
 pub use core::run_engine::agent::{
     ImageBackground, ImageFormat, ImageGeneration, ImageQuality, ImageSize, NativeTool, NativeToolName,
     ProviderOptions, SearchContent, SearchSize, WebSearch, WebSearchLocation,

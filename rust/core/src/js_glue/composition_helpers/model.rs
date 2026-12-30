@@ -57,7 +57,7 @@ pub(super) fn resolve<J: Js>(js: J, hooks: &J::Value, selection: J::Value, input
             Err(error) => {
                 js.caught(error)?;
                 let code = js.get(&js.get(hooks, "MODEL_BINDING_ERROR_CODES")?, "INVALID")?;
-                let message = js.string("Agent model target is invalid");
+                let message = js.string(crate::run_engine::agent::Error::INVALID_TARGET);
                 return Err(js.throw(js.construct(&js.get(hooks, "AgentSdkError")?, &[message, code])?));
             }
         }

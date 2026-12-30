@@ -1,4 +1,3 @@
-use super::super::bounded_text;
 use crate::composition::RouteMap;
 use crate::io::bridge::{PolicyEffect, PolicyResult, policy_fault};
 use crate::leaf::capability_constants::{MODEL_DEFAULT_AMBIGUOUS, MODEL_DEFAULT_MISSING, MODEL_ROUTE_UNAVAILABLE};
@@ -15,12 +14,18 @@ pub(in crate::composition) fn capture_target(input: &Value, effect: &mut PolicyE
     }
     let route = effect("provider", Value::Null)?;
     let invalid = || policy_fault("TypeError", "Invalid bounded composition text");
-    let provider = bounded_text(&route, 256).ok_or_else(invalid)?;
+    let provider = route
+        .as_str()
+        .filter(|value| target_provider(value))
+        .ok_or_else(invalid)?;
     let descriptor = effect("id", Value::Null)?;
     if descriptor.is_null() && input == true {
         return Ok(json!({"provider": provider}));
     }
-    let id = bounded_text(&descriptor, 1024).ok_or_else(invalid)?;
+    let id = descriptor
+        .as_str()
+        .filter(|value| target_id(value))
+        .ok_or_else(invalid)?;
     Ok(json!({"provider": provider, "id": id}))
 }
 
@@ -94,20 +99,63 @@ fn routes(effect: &mut PolicyEffect<'_>, providers: &[Value]) -> Result<String, 
         .flat_map(|provider| array(provider.get("routes")))
         .map(|route| quote(effect, Some(route)))
         .collect::<Result<_, _>>()?;
-    Ok(if routes.is_empty() {
+    Ok(route_list(&routes))
+}
+
+fn route_list(routes: &[String]) -> String {
+    if routes.is_empty() {
         "<none>".into()
     } else {
         routes.join(", ")
-    })
+    }
+}
+
+fn unavailable(route: &str, routes: &str) -> String {
+    format!("Agent model route {route} is unavailable; configured routes: {routes}")
+}
+
+fn target_provider(route: &str) -> bool {
+    crate::composition::string_is_bounded(route, 256)
+}
+
+fn target_id(id: &str) -> bool {
+    crate::composition::string_is_bounded(id, 1024)
+}
+
+impl crate::run_engine::agent::RequestTemplate {
+    pub(crate) fn check_target(route: &str, id: &str) -> Result<(), crate::run_engine::agent::Error> {
+        if target_provider(route) && target_id(id) {
+            Ok(())
+        } else {
+            Err(crate::run_engine::agent::Error::invalid_target())
+        }
+    }
+}
+
+impl crate::run_engine::agent::Error {
+    /// Report a missing explicit route in the order in which the host registered its providers.
+    pub fn unavailable_model(route: &str, configured: Vec<&str>) -> Self {
+        let quote = |text: &str| Value::from(text).to_string();
+        let names: Vec<_> = configured.into_iter().map(quote).collect();
+        Self::model(MODEL_ROUTE_UNAVAILABLE, unavailable(&quote(route), &route_list(&names)))
+    }
+}
+
+impl crate::run_engine::agent::Error {
+    pub(crate) const INVALID_TARGET: &str = "Agent model target is invalid";
+
+    fn invalid_target() -> Self {
+        Self::model(
+            crate::leaf::capability_constants::MODEL_TARGET_INVALID,
+            Self::INVALID_TARGET,
+        )
+    }
 }
 
 fn unknown_route(effect: &mut PolicyEffect<'_>, route: Option<&Value>, providers: &[Value]) -> PolicyResult {
     let route = quote(effect, route)?;
     let routes = routes(effect, providers)?;
-    fault(
-        MODEL_ROUTE_UNAVAILABLE,
-        format!("Agent model route {route} is unavailable; configured routes: {routes}"),
-    )
+    fault(MODEL_ROUTE_UNAVAILABLE, unavailable(&route, &routes))
 }
 
 fn missing_default(effect: &mut PolicyEffect<'_>, route: Option<&Value>, providers: &[Value]) -> PolicyResult {

@@ -23,10 +23,19 @@ const SKIP: u32 = u32::MAX;
 #[derive(Debug)]
 pub(super) struct Fault;
 
-pub(super) fn has_call<'a>(messages: impl IntoIterator<Item = &'a Arc<Message>>) -> bool {
+pub(super) fn tool_source(message: &Message) -> bool {
+    message
+        .extra
+        .get("source")
+        .and_then(|source| source.get("kind"))
+        .and_then(Value::as_str)
+        == Some("tool")
+}
+
+pub(super) fn needs_pairing<'a>(messages: impl IntoIterator<Item = &'a Arc<Message>>) -> bool {
     messages
         .into_iter()
-        .any(|message| message.content.iter().any(|block| block.kind == "tool-call"))
+        .any(|message| tool_source(message) || message.content.iter().any(|block| block.kind == "tool-call"))
 }
 
 pub(super) fn normalize<'a>(messages: &[&'a Arc<Message>]) -> Result<Vec<Cow<'a, Arc<Message>>>, Fault> {
@@ -58,7 +67,7 @@ fn describe(messages: &[&Arc<Message>]) -> Result<Vec<u32>, Fault> {
     let mut ids = CallIds::default();
     for (row, message) in messages.iter().enumerate() {
         let source = message.extra.get("source");
-        let tool_source = source.and_then(|source| source.get("kind")).and_then(Value::as_str) == Some("tool");
+        let tool_source = tool_source(message);
         let source_id = if tool_source {
             ids.get(
                 source

@@ -30,6 +30,10 @@ impl<T> Providers<T> {
         Ok(())
     }
 
+    pub(super) fn names(&self) -> Vec<&str> {
+        self.routes.ordered()
+    }
+
     pub(super) fn resolve(&self, route: &str) -> Option<&T> {
         self.members.get(self.routes.slot(route)?)
     }

@@ -45,6 +45,11 @@ pub struct SessionOptions {
 }
 
 impl SessionOptions {
+    /// Apply direct-entry defaults before opening the journal. Task memory is opt-in on a direct invocation.
+    pub fn for_direct(&mut self, definition: &super::Definition) {
+        self.memory = self.memory.or(definition.memory).or(Some(false));
+    }
+
     pub(super) fn selected_memory(&self) -> MemorySelection {
         MemorySelection::select(self.memory)
     }

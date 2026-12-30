@@ -1,5 +1,6 @@
 //! Output reservation and model ceiling policy shared by the native and WASM hosts.
 
+mod action;
 pub mod metadata;
 pub mod reservation;
 pub mod window;
@@ -95,8 +96,8 @@ pub enum ModelInputPlan {
 }
 
 const MISSING: u32 = 0;
-const STRICT: u32 = 1;
-const PROJECT: u32 = 2;
+pub(crate) const STRICT: u32 = 1;
+pub(crate) const PROJECT: u32 = 2;
 
 fn validate_input_policy<E>(
     fact: ModelInputFact,

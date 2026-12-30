@@ -48,13 +48,17 @@ pub(super) fn generation(
     (tokens, effort)
 }
 
+pub(super) fn same_model(base: (&str, &str), selected: (Option<&str>, Option<&str>)) -> bool {
+    selected.0 == Some(base.0) && selected.1 == Some(base.1)
+}
+
 /// Project route-dependent defaults for one session call.
 pub fn call_config_projection(provider: &str, model: &str, encoded: &str) -> Result<u8, WireFault> {
     let requested: Override = decode(encoded)?;
     let same_model = requested
         .route
         .as_ref()
-        .is_none_or(|target| target.provider.as_deref() == Some(provider) && target.model.as_deref() == Some(model));
+        .is_none_or(|target| same_model((provider, model), (target.provider.as_deref(), target.model.as_deref())));
     let token_source = match TokenSource::select(same_model, requested.max_tokens) {
         TokenSource::Omitted => 0,
         TokenSource::Default => CallGrant::DEFAULT_TOKENS,

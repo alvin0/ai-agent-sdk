@@ -1,4 +1,19 @@
 [
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/session_stream",
+    "decision": "Provide fixed JavaScript publication field names and error text for the direct entry points.",
+    "modules": ["core/runtime_selection/run_profiles.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "composition/provider/model",
+    "decision": "Inspect own property descriptors, rehydrate invalid model targets and preserve frozen topology objects.",
+    "modules": ["core/composition_helpers/model.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "agent_definition",
+    "decision": "Select non-null overrides and merge inherited compaction fields while preserving live tool identities.",
+    "modules": ["core/definition_host.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "model_limits",
+    "decision": "Preserve user getters, Array.some, spread order and exception classes during input projection.",
+    "modules": ["core/host_helpers/model_input.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "leaf/message",
+    "decision": "Own original content handles, invoke message factories, freeze projections and preserve array methods.",
+    "modules": ["core/message.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "agent_definition",
     "decision": "Keep descriptors, caller getter order and frozen snapshots while the core admits output format names and schema bounds.",
     "modules": ["core/definition_host/capture.rs"]},
@@ -241,13 +256,13 @@
     "modules": [
       "core/capability.rs", "core/capability_data.rs", "core/composition/author.rs", "core/composition/options.rs",
       "core/composition.rs", "core/construction_error.rs", "core/definition_host/limits.rs",
-      "core/definition_host/scalar.rs", "core/definition_host.rs"
+      "core/definition_host/scalar.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Register routes, select models and plan failover.",
     "modules": [
       "core/model_metadata/catalog.rs", "core/model_metadata/facts.rs",
       "core/model_metadata/values.rs", "core/model_registry.rs", "core/registry_routes.rs",
-      "core/runtime_selection/run_profiles.rs", "core/runtime_selection.rs"
+      "core/runtime_selection.rs"
     ]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "memory/token_cost",
     "decision": "Measure JavaScript strings and JSON values, preserve custom reducers and capture indexed array lengths.",
@@ -309,7 +324,7 @@
     "modules": [
       "core/js_glue.rs", "core/agent.rs", "core/binding.rs", "core/core_dispatch.rs", "core/core_leaf.rs", "core/core_surface.rs", "core/deep_freeze.rs",
       "core/descriptor_graph.rs", "core/dispatch_preparation.rs", "core/host_helpers/definition.rs", "core/host_helpers/facts.rs",
-      "core/host_helpers/inspect.rs", "core/host_helpers/integration.rs", "core/host_helpers/model_input.rs", "core/host_helpers/program_sections.rs",
+      "core/host_helpers/inspect.rs", "core/host_helpers/integration.rs", "core/host_helpers/program_sections.rs",
       "core/host_helpers/registry.rs", "core/host_helpers/schema.rs", "core/host_helpers/team.rs", "core/host_helpers/team_arguments.rs",
       "core/host_helpers/validation.rs", "core/host_helpers.rs", "core/identity.rs", "core/internal.rs", "core/leaf_effect.rs",
       "core/numeric_capabilities.rs", "core/primitives.rs", "core/sdk_dispatch.rs", "core/sync_policy.rs", "core/text_units.rs"
@@ -328,7 +343,7 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "model", "decision": "Map JavaScript values and identity for the core operation. Assemble content blocks and preserve message and tool-call identity.",
     "modules": [
-      "core/assembler.rs", "core/assistant_ids.rs", "core/block_projection.rs", "core/message.rs"
+      "core/assembler.rs", "core/assistant_ids.rs", "core/block_projection.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "observability", "decision": "Map JavaScript values and identity for the core operation. Restrict exposed error fields, diagnostics and captured content.",
     "modules": [
@@ -483,7 +498,7 @@
   {"audited": false, "kind": "runtime", "core": "composition", "decision": "Run callbacks and manage handles for this core responsibility. Bind the runtime, providers, plugins and their lifecycle.",
     "modules": [
       "core/composition_helpers/batch.rs", "core/composition_helpers/definitions.rs", "core/composition_helpers/delivery.rs",
-      "core/composition_helpers/limiter.rs", "core/composition_helpers/model.rs",
+      "core/composition_helpers/limiter.rs",
       "core/composition_helpers/native_event.rs", "core/composition_helpers/plugin.rs", "core/composition_helpers/preflight.rs",
       "core/composition_helpers/public_message.rs", "core/composition_helpers/team_options.rs", "core/composition_helpers.rs"
     ]},

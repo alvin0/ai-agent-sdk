@@ -127,7 +127,7 @@ impl Driver {
         let host = &self.port(member).host;
         let mut permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
         let input = RunInput {
-            text,
+            input: text.into(),
             run_id: host.identity::<16>()?,
             trace_id: host.identity::<16>()?,
             span_id: host.identity::<8>()?,

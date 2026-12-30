@@ -256,11 +256,13 @@ impl JsonSession {
         match (&mut self.active, delta) {
             (_, Transcript::Current) => {}
             (None, Transcript::Appended(messages)) => {
-                self.history_needs_pairing |= crate::run_engine::history_pairing::has_call(messages.iter().copied());
+                self.history_needs_pairing |=
+                    crate::run_engine::history_pairing::needs_pairing(messages.iter().copied());
                 self.history.extend(messages.into_iter().cloned());
             }
             (None, Transcript::Replaced { messages, .. }) => {
-                self.history_needs_pairing = crate::run_engine::history_pairing::has_call(messages.iter().copied());
+                self.history_needs_pairing =
+                    crate::run_engine::history_pairing::needs_pairing(messages.iter().copied());
                 self.history = messages.into_iter().cloned().collect();
             }
             (Some(active), Transcript::Appended(messages)) => {
@@ -269,7 +271,7 @@ impl JsonSession {
                     .reconcile_objective(messages.iter().copied())
                     .map_err(WireFault::Run)?;
                 active.run.history_needs_pairing |=
-                    crate::run_engine::history_pairing::has_call(messages.iter().copied());
+                    crate::run_engine::history_pairing::needs_pairing(messages.iter().copied());
                 let position = active.committed_messages;
                 active.committed_messages = position
                     .checked_add(messages.len())
@@ -286,7 +288,7 @@ impl JsonSession {
                     active.run.note_pending_objective().map_err(WireFault::Run)?;
                 }
                 active.run.history_needs_pairing |=
-                    crate::run_engine::history_pairing::has_call(messages.iter().copied());
+                    crate::run_engine::history_pairing::needs_pairing(messages.iter().copied());
                 let previous = std::mem::replace(&mut active.committed_messages, messages.len());
                 drop(active.run.history.splice(..previous, messages.into_iter().cloned()));
                 active.run.hide_calls(self.log.hidden_calls());

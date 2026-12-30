@@ -1,0 +1,359 @@
+[
+  {
+    "entry": "runTurn",
+    "kind": "simple",
+    "result": {
+      "reason": {
+        "kind": "completed"
+      },
+      "text": "ok",
+      "toolCalls": 0,
+      "steps": 1,
+      "usage": {
+        "inputTokens": 5,
+        "outputTokens": 2,
+        "totalTokens": 7
+      }
+    },
+    "events": [
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end"
+    ],
+    "requests": [
+      [
+        "user"
+      ]
+    ],
+    "journal": [
+      "user",
+      "assistant"
+    ]
+  },
+  {
+    "entry": "runTurn",
+    "kind": "marker",
+    "result": {
+      "reason": {
+        "kind": "completed"
+      },
+      "text": "<<deep-mode:answer-unchanged>>",
+      "toolCalls": 0,
+      "steps": 1,
+      "usage": {
+        "inputTokens": 5,
+        "outputTokens": 2,
+        "totalTokens": 7
+      }
+    },
+    "events": [
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end"
+    ],
+    "requests": [
+      [
+        "user"
+      ]
+    ],
+    "journal": [
+      "user",
+      "assistant"
+    ]
+  },
+  {
+    "entry": "runTurn",
+    "kind": "tool",
+    "result": {
+      "reason": {
+        "kind": "completed"
+      },
+      "text": "done",
+      "toolCalls": 1,
+      "steps": 2,
+      "usage": {
+        "inputTokens": 10,
+        "outputTokens": 4,
+        "totalTokens": 14
+      }
+    },
+    "events": [
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "assistant-message",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "step-end",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end"
+    ],
+    "requests": [
+      [
+        "user"
+      ],
+      [
+        "user",
+        "assistant",
+        "user"
+      ]
+    ],
+    "journal": [
+      "user",
+      "assistant",
+      "user",
+      "assistant"
+    ]
+  },
+  {
+    "entry": "runTurn",
+    "kind": "missing",
+    "result": {
+      "reason": {
+        "kind": "completed"
+      },
+      "text": "ok",
+      "toolCalls": 0,
+      "steps": 1,
+      "usage": {}
+    },
+    "events": [
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end"
+    ],
+    "requests": [
+      [
+        "user"
+      ]
+    ],
+    "journal": [
+      "user",
+      "assistant"
+    ]
+  },
+  {
+    "entry": "runAgent",
+    "kind": "simple",
+    "result": {
+      "reason": {
+        "kind": "completed"
+      },
+      "text": "ok",
+      "toolCalls": 0,
+      "steps": 1,
+      "usage": {
+        "inputTokens": 5,
+        "outputTokens": 2,
+        "totalTokens": 7
+      }
+    },
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      [
+        "user"
+      ]
+    ],
+    "journal": [
+      "user",
+      "assistant"
+    ]
+  },
+  {
+    "entry": "runAgent",
+    "kind": "marker",
+    "result": {
+      "reason": {
+        "kind": "completed"
+      },
+      "text": "",
+      "toolCalls": 0,
+      "steps": 1,
+      "usage": {
+        "inputTokens": 5,
+        "outputTokens": 2,
+        "totalTokens": 7
+      }
+    },
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      [
+        "user"
+      ]
+    ],
+    "journal": [
+      "user",
+      "assistant"
+    ]
+  },
+  {
+    "entry": "runAgent",
+    "kind": "tool",
+    "result": {
+      "reason": {
+        "kind": "completed"
+      },
+      "text": "done",
+      "toolCalls": 1,
+      "steps": 2,
+      "usage": {
+        "inputTokens": 10,
+        "outputTokens": 4,
+        "totalTokens": 14
+      }
+    },
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "usage",
+      "span-end",
+      "assistant-message",
+      "span-start",
+      "tool-call",
+      "tool-result",
+      "span-end",
+      "step-end",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      [
+        "user"
+      ],
+      [
+        "user",
+        "assistant",
+        "user"
+      ]
+    ],
+    "journal": [
+      "user",
+      "assistant",
+      "user",
+      "assistant"
+    ]
+  },
+  {
+    "entry": "runAgent",
+    "kind": "missing",
+    "result": {
+      "reason": {
+        "kind": "completed"
+      },
+      "text": "ok",
+      "toolCalls": 0,
+      "steps": 1,
+      "usage": {}
+    },
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "requests": [
+      [
+        "user"
+      ]
+    ],
+    "journal": [
+      "user",
+      "assistant"
+    ]
+  }
+]

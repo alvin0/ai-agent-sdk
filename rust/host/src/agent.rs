@@ -3,7 +3,11 @@ mod callbacks;
 mod cancellation;
 pub(crate) mod clock;
 mod compact;
+mod direct;
+pub use direct::{DirectRun, run_agent, run_turn};
+mod definitions;
 mod evidence;
+mod providers;
 pub use evidence::{EvidenceReducer, reduce_evidence};
 mod standalone;
 pub use standalone::ContextCompactor;
@@ -47,8 +51,7 @@ impl Agent {
     pub fn session(&self) -> SessionBuilder {
         SessionBuilder {
             agent: self.clone(),
-            providers: HashMap::new(),
-            runtime: None,
+            providers: providers::Providers::default(),
             owner: None,
             on_error: None,
             store: None,
@@ -172,8 +175,7 @@ impl AgentBuilder {
 pub struct SessionBuilder {
     owner: Option<Arc<Gate>>,
     agent: Agent,
-    runtime: Option<crate::runtime::Runtime>,
-    providers: HashMap<String, Arc<dyn Model>>,
+    providers: providers::Providers,
     on_error: Option<retry::Handler>,
     store: Option<(crate::StoreOptions, Arc<dyn MemoryStore>)>,
     spill: Option<Arc<dyn crate::spill::SpillStore>>,
@@ -199,13 +201,13 @@ impl SessionBuilder {
 
     pub(crate) fn managed(mut self, owner: Arc<Gate>, runtime: crate::runtime::Runtime) -> Self {
         self.owner = Some(owner);
-        self.runtime = Some(runtime);
+        self.providers.runtime = Some(runtime);
         self
     }
 
     /// Register a provider by the route used in the definition.
     pub fn model_provider(mut self, provider: impl Into<String>, model: impl Model + 'static) -> Self {
-        self.providers.insert(provider.into(), Arc::new(model));
+        self.providers.register(provider.into(), Arc::new(model));
         self
     }
 
@@ -291,16 +293,12 @@ impl SessionBuilder {
         spill::attach(&self.spill, &mut settings, &mut tools)?;
         let definition = Arc::new(settings);
         definition.validate()?;
-        let resolve = |name: &str| {
-            self.providers
-                .get(name)
-                .cloned()
-                .or_else(|| self.runtime.as_ref()?.resolve_model(name))
-        };
+        let resolve = |name: &str| self.providers.resolve(name);
         let model = definition.require_provider(resolve(&definition.provider))?;
         let summary = definition.summary_provider(resolve)?.unwrap_or_else(|| model.clone());
         let (options, store) = self.store.unzip();
         let resources = Resources {
+            providers: self.providers,
             store,
             owner: self.owner,
             tools,
@@ -328,6 +326,7 @@ struct Prepared {
 }
 
 struct Resources {
+    providers: providers::Providers,
     spill: Option<Arc<dyn crate::spill::SpillStore>>,
     store: Option<Arc<dyn MemoryStore>>,
     owner: Option<Arc<Gate>>,

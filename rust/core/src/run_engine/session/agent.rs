@@ -6,8 +6,14 @@ mod callbacks;
 mod chunk;
 mod compaction;
 pub use compaction::Compaction;
+mod document;
 mod inputs;
+mod projection;
+mod user;
 pub use super::compaction::{CompactionEvent, CompactionStep};
+pub use document::{Document, DocumentSource};
+pub use projection::{InputModality, InputPolicy};
+pub use user::{DirectEntry, MessageSource, UserInput, UserMessage};
 /// What the host should perform next during foreground maintenance.
 pub type CompactionAction = crate::run_engine::maintenance_rounds::Next;
 pub use super::compaction::{Compacted, Maintenance, Summarizing, SummaryAction, SummaryRead};
@@ -32,6 +38,7 @@ mod replay;
 pub use replay::{ReasoningBlock, ReplayBlock, ReplayState};
 mod snapshot;
 mod store;
+mod target;
 pub use store::{MemorySnapshot, MemoryWrite, StoreCall, StoreFailure, StoreOperation, StoreOptions, StoredMemory};
 mod tokens;
 mod tools;
@@ -91,7 +98,7 @@ impl From<Moment> for Stamp {
 /// Input to a fresh run. Identity and timestamps come from the host.
 pub struct RunInput {
     /// Application prompt.
-    pub text: String,
+    pub input: UserInput,
     /// Unique run identity.
     pub run_id: String,
     /// Trace identity.
@@ -265,7 +272,7 @@ impl Session {
 
     /// Preserve a cancellation that happened before dispatch.
     pub fn start_with_signal(&mut self, input: RunInput, reason: Option<&str>) -> Result<Packet, Error> {
-        self.start_configured(input, reason, self.request_settings)
+        self.start_configured(input, reason, (self.request_settings, None))
     }
 
     /// Admit a request using the template's output format and an optional host validator.
@@ -278,19 +285,21 @@ impl Session {
         let mut settings = self.request_settings;
         settings.structured = output.0.structured();
         settings.validate = output.1;
-        self.start_configured(input, reason, settings)
+        settings.strict = output.0.strict();
+        self.start_configured(input, reason, (settings, output.0.target.clone()))
     }
 
     fn start_configured(
         &mut self,
         input: RunInput,
         reason: Option<&str>,
-        settings: RequestSettings,
+        (settings, route): (RequestSettings, Option<super::commands::Route>),
     ) -> Result<Packet, Error> {
         self.state.check_admission()?;
         self.boundary = self.state.history.len();
         let queue = input.stream.then(RunEvents::typed);
-        let command = Start::typed(input, reason, settings);
+        let mut command = Start::typed(input, reason, settings);
+        command.route = route;
         let mut packet = self.state.start_run(command, queue, publication::owned)?;
         if let Some(reason) = reason {
             packet.cancelled(reason.to_owned());

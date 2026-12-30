@@ -15,6 +15,10 @@ impl HttpModel {
 }
 
 impl Model for HttpModel {
+    fn input_modalities(&self, model: &str) -> Option<&[crate::InputModality]> {
+        self.plan.as_ref()?.input_modalities(model)
+    }
+
     fn stream(&self, request: ModelRequest) -> ModelStream {
         let (output, mut input) = mpsc::channel(1);
         let (end, mut terminal) = oneshot::channel();

@@ -1,0 +1,294 @@
+{
+  "calls": [
+    {
+      "protocol": "responses",
+      "body": {
+        "model": "gpt-6-luna",
+        "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "input": [
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "hello"
+              }
+            ]
+          }
+        ],
+        "reasoning": {
+          "effort": "high",
+          "summary": "auto"
+        },
+        "store": false,
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "max_output_tokens": 8192,
+        "stream": true
+      }
+    },
+    {
+      "protocol": "anthropic",
+      "body": {
+        "model": "gpt-6-luna",
+        "max_tokens": 500,
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+              },
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Aé🦋"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ]
+          }
+        ],
+        "system": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "stream": true
+      }
+    },
+    {
+      "protocol": "gemini",
+      "body": {
+        "model": "gpt-6-luna",
+        "input": [
+          {
+            "type": "user_input",
+            "content": [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+              }
+            ]
+          },
+          {
+            "type": "user_input",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ]
+          },
+          {
+            "type": "model_output",
+            "content": [
+              {
+                "type": "text",
+                "text": "Aé🦋"
+              }
+            ]
+          },
+          {
+            "type": "user_input",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ]
+          },
+          {
+            "type": "model_output",
+            "content": [
+              {
+                "type": "text",
+                "text": "Aé🦋"
+              }
+            ]
+          },
+          {
+            "type": "user_input",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ]
+          }
+        ],
+        "system_instruction": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "stream": true,
+        "store": false,
+        "generation_config": {
+          "max_output_tokens": 777
+        }
+      }
+    },
+    {
+      "protocol": "responses",
+      "body": {
+        "model": "gpt-6-luna",
+        "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "input": [
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "hello"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Aé🦋"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "hello"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Aé🦋"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "hello"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Aé🦋"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "hello"
+              }
+            ]
+          }
+        ],
+        "reasoning": {
+          "effort": "high",
+          "summary": "auto"
+        },
+        "store": false,
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "max_output_tokens": 8192,
+        "stream": true
+      }
+    }
+  ],
+  "results": [
+    {
+      "text": "Aé🦋",
+      "end": "max-tokens"
+    },
+    {
+      "text": "Aé🦋",
+      "end": "max-tokens"
+    },
+    {
+      "text": "Aé🦋",
+      "end": "completed"
+    },
+    {
+      "error": "Agent model route \"absent\" is unavailable; configured routes: \"openai\", \"anthropic\", \"gemini\"",
+      "code": "MODEL_ROUTE_UNAVAILABLE"
+    },
+    {
+      "text": "Aé🦋",
+      "end": "max-tokens"
+    }
+  ],
+  "definitions": [
+    {
+      "id": "original",
+      "name": "Analyst",
+      "description": "Brief",
+      "instructions": "Explain.",
+      "provider": "openai",
+      "model": "gpt-6-luna",
+      "maxTokens": 1024
+    },
+    {
+      "id": "a",
+      "name": "Reviewer",
+      "description": "Brief",
+      "instructions": "Reply.",
+      "provider": "openai",
+      "model": "gpt-6-luna",
+      "maxTokens": 8192
+    }
+  ]
+}
