@@ -72,6 +72,17 @@ pub enum Chunk {
         name: String,
         arguments: Value,
     },
+    /// Original argument text retained for validation and replay.
+    RawToolCall {
+        /// Position in this response.
+        index: u32,
+        /// The provider's invocation ID.
+        id: String,
+        /// The tool name emitted by the model.
+        name: String,
+        /// Exact argument bytes as UTF-8. May be incomplete or invalid JSON.
+        arguments: String,
+    },
     /// The provider's token counts for this call.
     Usage(Usage),
     /// Cumulative provisional usage for the current attempt.
@@ -124,6 +135,16 @@ impl Chunk {
         }
     }
 
+    /// Supply original JSON text. Invalid arguments reach normal tool validation.
+    pub fn raw_call(index: u32, id: impl Into<String>, name: impl Into<String>, arguments: impl Into<String>) -> Self {
+        Self::RawToolCall {
+            index,
+            id: id.into(),
+            name: name.into(),
+            arguments: arguments.into(),
+        }
+    }
+
     /// Report tokens used.
     pub const fn usage(input: u64, output: u64) -> Self {
         Self::Usage(Usage::new(input, output))
@@ -135,9 +156,11 @@ impl Chunk {
             Self::TextStart(_) | Self::ReasoningStart(_) => "block-start",
             Self::Delta { .. } => "text-delta",
             Self::ReasoningDelta { .. } => "reasoning-delta",
-            Self::ReasoningEnd { .. } | Self::TextEnd { .. } | Self::Image { .. } | Self::ToolCall { .. } => {
-                "block-end"
-            }
+            Self::ReasoningEnd { .. }
+            | Self::TextEnd { .. }
+            | Self::Image { .. }
+            | Self::ToolCall { .. }
+            | Self::RawToolCall { .. } => "block-end",
             Self::Usage(_) => "usage",
             Self::UsageProgress(_) => "usage-progress",
             Self::Finish(_) | Self::FinishWithReplay { .. } => "finish",
@@ -179,6 +202,12 @@ impl Chunk {
                     fields: ExtraFields::from_iter([("text".into(), text.into())]),
                 },
             },
+            Self::RawToolCall {
+                index,
+                id,
+                name,
+                arguments,
+            } => end(index, ContentBlock::raw_tool_call(id, name, arguments)),
             Self::ToolCall {
                 index,
                 id,

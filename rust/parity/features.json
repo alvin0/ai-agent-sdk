@@ -577,10 +577,11 @@
   {"id": "intercept", "title": "Intercept and rewrite tool arguments", "area": "Tools and callbacks", "state": "partial",
    "open": "Support around-body handlers and permission callbacks.",
    "rust": ["ToolReview", "ToolDecision", "ToolInterceptor", "SessionBuilder::interceptor",
-     "PostToolReview", "PostToolDecision", "NextDecision", "ToolResult::content"],
+     "PostToolReview", "PostToolDecision", "NextDecision", "ToolResult::content", "Chunk"],
    "tests": ["consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order",
-     "consumer/review_chain::interceptor_chains_review_original_results_and_commit_replacements"],
-   "fixtures": ["upgrade-rust-callbacks","upgrade-review-chain"],
+     "consumer/review_chain::interceptor_chains_review_original_results_and_commit_replacements",
+     "consumer/streamed_arguments::streamed_arguments_reach_the_same_hooks_and_follow_up_request"],
+   "fixtures": ["upgrade-rust-callbacks","upgrade-review-chain","upgrade-streamed-arguments"],
    "exports": {
       "core/agent core/tools": "AuthorizationOutcome AuthorizedToolCall PostToolDecision PreToolDecision ToolInterceptor authorizeToolCall createToolExecutionInterceptor dispatchAuthorizedToolCall prepareToolCall",
       "core/embedding": "PreDispatchRequest validatePreDispatch",
@@ -603,8 +604,14 @@
       "consumer/approval_journal::broker_installs_waiter_before_journaling_and_drops_failed_requests"],
    "fixtures": ["upgrade-approval-journal"],
    "exports": {"core/agent core/tools core": "ApprovalStateStore withApprovalPersistence"}},
-  {"id": "questions", "title": "Ask the user a question", "area": "Tools and callbacks", "state": "missing",
-   "open": "No typed input broker, response, deadline or nested question path.",
+  {"id": "questions", "title": "Ask the user a question", "area": "Tools and callbacks", "state": "partial",
+   "open": "Route nested program questions through the same typed waiter.",
+   "rust": ["UserInputRequest","UserInputResponse","UserInputDecision","SessionBuilder::user_input_timeout",
+     "InteractiveUserInputBroker", "InteractiveUserInputBroker::pending", "SessionBuilder::user_input_broker",
+     "UserInputSubscription", "UserInputRequestId"],
+   "tests": ["consumer/deep_control::interactive_broker_holds_invalid_replies_and_settles_once",
+     "consumer/deep_control::modes_share_question_admission_and_submission_with_the_binding"],
+   "fixtures": ["upgrade-deep-control"],
    "exports": {
       "core/agent core": "InteractiveUserInputBroker InteractiveUserInputBrokerOptions UserInputAnswer UserInputBroker UserInputDecision UserInputOption UserInputQuestion UserInputRequest UserInputResponse createUserInputBroker fixedUserInputBroker"
     },
@@ -700,8 +707,11 @@
       "skill-filesystem": "FileSystemSkillIoEvent FileSystemSkillIoPhase FileSystemSkillRoot FileSystemSkillsOptions discoverFileSystemSkills fileSystemSkillProviderPlugin fileSystemSkills"
     },
    "fields": {"skill-filesystem:FileSystemSkillsOptions": "cwd id includeProjectAgents includeProjectDsh includeUserAgents maxCandidates maxRootEntries onIo roots"}},
-  {"id": "deep", "title": "Run in deep or human-in-the-loop mode", "area": "Modes and teams", "state": "missing",
-   "open": "Public agent mode, final-answer control, completion markers and action fusion remain open.",
+  {"id": "deep", "title": "Run in deep or human-in-the-loop mode", "area": "Modes and teams", "state": "partial",
+   "open": "Expose completion markers, exemption of sibling tools and action fusion.",
+   "rust": ["AgentMode","AgentBuilder::mode"],
+   "tests": ["consumer/deep_control::modes_share_question_admission_and_submission_with_the_binding"],
+   "fixtures": ["upgrade-deep-control"],
    "exports": {
       "core/agent": "AGENT_CONTROL_TOOLS ActionFusionStep AgentMode BasicAgentOptions CompletionSubmission DeepAgentOptions HumanInLoopAgentOptions UNCHANGED_ANSWER_MARKER createTerminalRecoveryMessage defineActionFusion",
       "core/tools": "ActionFusionStep defineActionFusion"
@@ -710,8 +720,10 @@
       "core/agent:AgentDefinitionInput core/agent:RunAgentOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "mode",
       "core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions": "config mode"
     }},
-  {"id": "commentary", "title": "Control intermediate commentary", "area": "Modes and teams", "state": "missing",
-   "open": "The Rust builder cannot configure commentary.",
+  {"id": "commentary", "title": "Control intermediate commentary", "area": "Modes and teams", "state": "done",
+   "rust": ["Commentary","AgentBuilder::commentary"],
+   "tests": ["consumer/deep_control::modes_share_question_admission_and_submission_with_the_binding"],
+   "fixtures": ["upgrade-deep-control"],
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "commentary"
     }},

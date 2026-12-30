@@ -204,3 +204,39 @@ impl super::Completion {
             })
     }
 }
+
+use super::super::controls::{UserInputDecision, UserInputRequest};
+
+impl Request for UserInputRequest {
+    fn id(&self) -> &str {
+        self.request_id.as_str()
+    }
+    fn run_id(&self) -> Option<&str> {
+        None
+    }
+    fn conversation_id(&self) -> Option<&str> {
+        None
+    }
+    fn cancelled(&self) -> bool {
+        false
+    }
+}
+
+impl<Wake> Waiting<UserInputRequest, Wake> {
+    /// Detach one question only if its answer matches every requested id. Invalid replies leave it open.
+    pub fn take_answer(&mut self, id: &str, reply: &UserInputDecision) -> Option<Wake> {
+        let slot = self.find(id)?;
+        if let UserInputDecision::Answered(answer) = reply {
+            let (request, _) = self.entries.get(slot)?;
+            let ids = request
+                .questions
+                .iter()
+                .map(|question| question.id.as_str())
+                .collect::<Vec<_>>();
+            if crate::mode::user_input::response_problem(&ids, &serde_json::json!(answer)).is_some() {
+                return None;
+            }
+        }
+        Some(self.entries.remove(slot).1)
+    }
+}

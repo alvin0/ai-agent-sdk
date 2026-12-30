@@ -1,6 +1,7 @@
 //! Builders capture resources. The core validates definitions and selects all work.
 pub mod approval;
 mod callbacks;
+pub use callbacks::inbox::{InteractiveUserInputBroker, UserInputSubscription};
 pub use callbacks::{NextDecision, ToolInterceptor};
 mod estimation;
 mod lifecycle;
@@ -302,7 +303,8 @@ impl SessionBuilder {
         if let Some(owner) = &self.owner {
             owner.check()?;
         }
-        let mut settings = self.agent.definition.resolve_options(self.options)?;
+        let options = self.options.with_user_input(self.handlers.ask.is_some());
+        let mut settings = self.agent.definition.resolve_options(options)?;
         settings.callbacks = self.handlers.profile();
         settings.lifecycle = self.handlers.registrations();
         settings.on_request_error = self.on_error.is_some();

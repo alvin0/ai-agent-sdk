@@ -1,0 +1,215 @@
+[
+  {
+    "chat": true,
+    "args": "{\"n\":",
+    "data": [
+      "data: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"test\",\"type\":\"function\",\"function\":{\"name\":\"t\",\"arguments\":\"{\\\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"n\\\":\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "data: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"done\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+    ],
+    "text": {
+      "code": "MALFORMED_RESPONSE",
+      "message": "Agent run did not complete",
+      "cause": "undefined"
+    },
+    "log": [],
+    "messages": [
+      []
+    ]
+  },
+  {
+    "chat": false,
+    "args": "{\"n\":",
+    "data": [
+      "event: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"id\":\"fn\",\"type\":\"function_call\",\"call_id\":\"test\",\"name\":\"t\",\"arguments\":\"\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fn\",\"output_index\":0,\"delta\":\"{\\\"\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fn\",\"output_index\":0,\"delta\":\"n\\\":\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"fn\",\"type\":\"function_call\",\"call_id\":\"test\",\"name\":\"t\",\"arguments\":\"{\\\"n\\\":\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"id\":\"fn\",\"type\":\"function_call\",\"call_id\":\"test\",\"name\":\"t\",\"arguments\":\"{\\\"n\\\":\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":8,\"output_tokens\":1}}}\n\n",
+      "event: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"id\":\"msg\",\"type\":\"message\",\"role\":\"assistant\"}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg\",\"output_index\":0,\"content_index\":0,\"delta\":\"done\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"msg\",\"type\":\"message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"done\",\"annotations\":[]}]}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"id\":\"msg\",\"type\":\"message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"done\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":8,\"output_tokens\":1}}}\n\n"
+    ],
+    "text": "done",
+    "log": [
+      [
+        "batch",
+        [
+          [
+            "test",
+            "t",
+            true
+          ]
+        ]
+      ]
+    ],
+    "messages": [
+      [],
+      [
+        {
+          "type": "function_call",
+          "call_id": "test",
+          "name": "t",
+          "arguments": "{\"n\":"
+        },
+        {
+          "type": "function_call_output",
+          "call_id": "test",
+          "output": "[MALFORMED_ARGUMENTS] arguments were not valid JSON: Unexpected end of JSON input"
+        }
+      ]
+    ]
+  },
+  {
+    "chat": true,
+    "args": "{\"n\": 1}",
+    "data": [
+      "data: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"test\",\"type\":\"function\",\"function\":{\"name\":\"t\",\"arguments\":\"{\\\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"n\\\": 1}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "data: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"done\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+    ],
+    "text": "done",
+    "log": [
+      [
+        "review",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "execute",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "batch",
+        [
+          [
+            "test",
+            "t",
+            false
+          ]
+        ]
+      ]
+    ],
+    "messages": [
+      [],
+      [
+        {
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "id": "test",
+              "type": "function",
+              "function": {
+                "name": "t",
+                "arguments": "{\"n\": 1}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "test",
+          "content": "7"
+        }
+      ]
+    ]
+  },
+  {
+    "chat": false,
+    "args": "{\"n\": 1}",
+    "data": [
+      "event: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"id\":\"fn\",\"type\":\"function_call\",\"call_id\":\"test\",\"name\":\"t\",\"arguments\":\"\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fn\",\"output_index\":0,\"delta\":\"{\\\"\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fn\",\"output_index\":0,\"delta\":\"n\\\": 1}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"fn\",\"type\":\"function_call\",\"call_id\":\"test\",\"name\":\"t\",\"arguments\":\"{\\\"n\\\": 1}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"id\":\"fn\",\"type\":\"function_call\",\"call_id\":\"test\",\"name\":\"t\",\"arguments\":\"{\\\"n\\\": 1}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":8,\"output_tokens\":1}}}\n\n",
+      "event: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"id\":\"msg\",\"type\":\"message\",\"role\":\"assistant\"}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg\",\"output_index\":0,\"content_index\":0,\"delta\":\"done\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"msg\",\"type\":\"message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"done\",\"annotations\":[]}]}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"id\":\"msg\",\"type\":\"message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"done\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":8,\"output_tokens\":1}}}\n\n"
+    ],
+    "text": "done",
+    "log": [
+      [
+        "review",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "execute",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "batch",
+        [
+          [
+            "test",
+            "t",
+            false
+          ]
+        ]
+      ]
+    ],
+    "messages": [
+      [],
+      [
+        {
+          "type": "function_call",
+          "call_id": "test",
+          "name": "t",
+          "arguments": "{\"n\": 1}"
+        },
+        {
+          "type": "function_call_output",
+          "call_id": "test",
+          "output": "7"
+        }
+      ]
+    ]
+  },
+  {
+    "chat": true,
+    "args": "{\"n\":1} trailing",
+    "data": [
+      "data: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"test\",\"type\":\"function\",\"function\":{\"name\":\"t\",\"arguments\":\"{\\\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"n\\\":1} trailing\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n",
+      "data: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"done\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"completion\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+    ],
+    "text": {
+      "code": "MALFORMED_RESPONSE",
+      "message": "Agent run did not complete",
+      "cause": "undefined"
+    },
+    "log": [],
+    "messages": [
+      []
+    ]
+  },
+  {
+    "chat": false,
+    "args": "{\"n\":1} trailing",
+    "data": [
+      "event: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"id\":\"fn\",\"type\":\"function_call\",\"call_id\":\"test\",\"name\":\"t\",\"arguments\":\"\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fn\",\"output_index\":0,\"delta\":\"{\\\"\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fn\",\"output_index\":0,\"delta\":\"n\\\":1} trailing\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"fn\",\"type\":\"function_call\",\"call_id\":\"test\",\"name\":\"t\",\"arguments\":\"{\\\"n\\\":1} trailing\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"id\":\"fn\",\"type\":\"function_call\",\"call_id\":\"test\",\"name\":\"t\",\"arguments\":\"{\\\"n\\\":1} trailing\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":8,\"output_tokens\":1}}}\n\n",
+      "event: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"id\":\"msg\",\"type\":\"message\",\"role\":\"assistant\"}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg\",\"output_index\":0,\"content_index\":0,\"delta\":\"done\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"msg\",\"type\":\"message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"done\",\"annotations\":[]}]}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"id\":\"msg\",\"type\":\"message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"done\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":8,\"output_tokens\":1}}}\n\n"
+    ],
+    "text": "done",
+    "log": [
+      [
+        "batch",
+        [
+          [
+            "test",
+            "t",
+            true
+          ]
+        ]
+      ]
+    ],
+    "messages": [
+      [],
+      [
+        {
+          "type": "function_call",
+          "call_id": "test",
+          "name": "t",
+          "arguments": "{\"n\":1} trailing"
+        },
+        {
+          "type": "function_call_output",
+          "call_id": "test",
+          "output": "[MALFORMED_ARGUMENTS] arguments were not valid JSON: Unexpected non-whitespace character after JSON at position 8 (line 1 column 9)"
+        }
+      ]
+    ]
+  }
+]

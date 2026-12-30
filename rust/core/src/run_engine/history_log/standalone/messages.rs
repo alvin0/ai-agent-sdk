@@ -10,12 +10,16 @@ use std::sync::Arc;
 impl ContentBlock {
     /// A complete call with structured arguments. The model transcript holds their JSON text.
     pub fn tool_call(id: impl Into<String>, name: impl Into<String>, arguments: Value) -> Self {
+        Self::raw_tool_call(id.into(), name.into(), arguments.to_string())
+    }
+
+    pub(in crate::run_engine) fn raw_tool_call(id: String, name: String, arguments: String) -> Self {
         Self {
             kind: "tool-call".into(),
             fields: ExtraFields::from_iter([
-                ("id".into(), Value::String(id.into())),
-                ("name".into(), Value::String(name.into())),
-                ("arguments".into(), arguments.to_string().into()),
+                ("id".into(), Value::String(id)),
+                ("name".into(), Value::String(name)),
+                ("arguments".into(), arguments.into()),
             ]),
         }
     }

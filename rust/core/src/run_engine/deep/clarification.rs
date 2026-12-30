@@ -35,9 +35,10 @@ pub enum PublicResponse {
     Abort(Abort),
 }
 
-/// Read the immutable schema through an explicit carrier entry once per mode.
-pub fn tool_schema(interactive: bool) -> Result<String, crate::run_engine::WireFault> {
-    let description = if interactive {
+pub mod answers;
+pub(in crate::run_engine) const PARAMETERS: &str = include_str!("../../mode/user_input_schema.json");
+pub(in crate::run_engine) fn description(interactive: bool) -> &'static str {
+    if interactive {
         concat!(
             "Ask the user one to three short questions when a material choice or missing fact requires human input, ",
             "then wait for the response. Provide 2-3 mutually exclusive suggestions; ",
@@ -48,10 +49,14 @@ pub fn tool_schema(interactive: bool) -> Result<String, crate::run_engine::WireF
             "Ask the user one to three short clarification questions only when blocked, then wait for the response. ",
             "Provide suggested choices; free-form input is added by the client."
         )
-    };
+    }
+}
+
+/// Read the immutable schema through an explicit carrier entry once per mode.
+pub fn tool_schema(interactive: bool) -> Result<String, crate::run_engine::WireFault> {
+    let description = description(interactive);
     let parameters: &serde_json::value::RawValue =
-        serde_json::from_str(include_str!("../../mode/user_input_schema.json"))
-            .map_err(crate::run_engine::WireFault::Input)?;
+        serde_json::from_str(PARAMETERS).map_err(crate::run_engine::WireFault::Input)?;
     #[derive(Serialize)]
     struct Schema<'a> {
         name: &'static str,
@@ -67,33 +72,50 @@ pub fn tool_schema(interactive: bool) -> Result<String, crate::run_engine::WireF
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(transparent)]
+/// Correlates an open question with its answer.
 pub struct RequestId(String);
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+/// A blocking question batch from the model.
 pub struct Request {
-    request_id: RequestId,
-    call_id: RequestId,
-    turn: u32,
-    step: u32,
-    questions: Vec<Question>,
-    is_blocking: bool,
+    /// Stable identifier supplied to the application.
+    pub request_id: RequestId,
+    /// ID of the question tool call.
+    pub call_id: RequestId,
+    /// One-based turn number.
+    pub turn: u32,
+    /// Step inside the turn.
+    pub step: u32,
+    /// Questions in model order.
+    pub questions: Vec<Question>,
+    /// Whether the turn waits for this reply.
+    pub is_blocking: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Question {
-    id: String,
-    header: String,
-    question: String,
-    options: Vec<Choice>,
-    allow_free_form: bool,
+/// One question with its suggested replies.
+pub struct Question {
+    /// Key for the corresponding answer.
+    pub id: String,
+    /// Brief title.
+    pub header: String,
+    /// Text of this question.
+    pub question: String,
+    /// Suggested choices.
+    pub options: Vec<Choice>,
+    /// Whether the client accepts text in addition to suggestions.
+    pub allow_free_form: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
-struct Choice {
-    label: String,
-    description: String,
+/// One suggested reply.
+pub struct Choice {
+    /// Suggested answer text.
+    pub label: String,
+    /// Explanation of the option.
+    pub description: String,
 }
 
 #[derive(Deserialize)]

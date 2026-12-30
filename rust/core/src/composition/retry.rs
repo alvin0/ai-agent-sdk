@@ -119,6 +119,7 @@ fn end_index(chunk: &Chunk) -> Option<u32> {
         Chunk::ReasoningEnd { index, .. }
         | Chunk::TextEnd { index, .. }
         | Chunk::ToolCall { index, .. }
+        | Chunk::RawToolCall { index, .. }
         | Chunk::Image { index, .. } => Some(*index),
         _ => None,
     }

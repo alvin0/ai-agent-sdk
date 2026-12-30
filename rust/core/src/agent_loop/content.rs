@@ -107,20 +107,24 @@ fn deduplicate(input: &Value, fx: &mut Effect<'_>) -> Result<Value, Fault> {
 
 /// The system text of a request that must not use tools any more.
 pub(crate) fn forced(system: &str) -> String {
-    let text = self::system(&json!({"system":system,"forced":true}));
-    text.as_str().unwrap_or_default().to_owned()
+    with_commentary(system, None, true)
 }
 
 pub(crate) fn system(input: &Value) -> Value {
+    Value::String(with_commentary(
+        input.get("system").and_then(Value::as_str).unwrap_or_default(),
+        input.get("commentary").and_then(Value::as_str),
+        input.get("forced") == Some(&Value::Bool(true)),
+    ))
+}
+
+/// Append the shared progress and tool shutdown instructions to a system message.
+pub(crate) fn with_commentary(system: &str, commentary: Option<&str>, forced: bool) -> String {
     let mut parts = Vec::new();
-    if let Some(system) = input
-        .get("system")
-        .and_then(Value::as_str)
-        .filter(|text| !text.is_empty())
-    {
+    if !system.is_empty() {
         parts.push(system);
     }
-    match input.get("commentary").and_then(Value::as_str) {
+    match commentary {
         Some("concise") => parts.push(concat!(
             "Before calling tools, give a brief user-visible progress update about what you are ",
             "about to do. After tool results, briefly summarize what changed before another ",
@@ -132,7 +136,7 @@ pub(crate) fn system(input: &Value) -> Value {
         ),
         _ => {}
     }
-    if input.get("forced") == Some(&Value::Bool(true)) {
+    if forced {
         parts.push(concat!(
             "Tool use is now disabled. Write the final report from the information already ",
             "gathered: findings or changes, supporting evidence and verification, and what ",
@@ -141,7 +145,7 @@ pub(crate) fn system(input: &Value) -> Value {
             "report is the final response.",
         ));
     }
-    json!(parts.join("\n\n"))
+    parts.join("\n\n")
 }
 
 fn invalid(input: &Value, fx: &mut Effect<'_>) -> Result<Value, Fault> {

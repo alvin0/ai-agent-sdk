@@ -16,6 +16,10 @@ use std::sync::Arc;
 /// Callbacks bound by the embedding application.
 #[derive(Clone, Debug, Default)]
 pub struct Callbacks {
+    /// A question handler is installed. Disabled by default.
+    pub user_input: bool,
+    /// Broker timeout. No deadline when omitted.
+    pub user_input_timeout: Option<std::time::Duration>,
     /// Additional pre- and post-tool handlers in registration order. Empty by default.
     pub interceptors: Vec<InterceptorProfile>,
     /// Capture journal context for an optimizer. Disabled by default.
@@ -128,6 +132,10 @@ pub use pending::{Approval, ApprovalAnswer};
 
 /// A single native callback, selected by the session continuation.
 pub enum Callback {
+    /// Register a prompt before the request event.
+    Ask(EffectId, SlotId, Box<super::controls::UserInputRequest>, Option<u32>),
+    /// Wait for a reply after publishing the request.
+    Answer(EffectId, SlotId),
     /// The receipt of a linear continuation. No application work remains at this layer.
     Forward(Box<Completion>),
     /// Resume the corresponding outer invocation with the inner decision.
@@ -164,6 +172,13 @@ impl Effect {
     /// Project a scheduled callback into its native argument types.
     pub fn callback(self) -> Result<Callback, Error> {
         match self {
+            Self::UserInput {
+                id,
+                slot,
+                request,
+                timeout_ms,
+            } => Ok(Callback::Ask(id, slot, request, timeout_ms)),
+            Self::UserInputWait { id, slot } => Ok(Callback::Answer(id, slot)),
             Self::LifecycleAdmission {
                 id,
                 request,

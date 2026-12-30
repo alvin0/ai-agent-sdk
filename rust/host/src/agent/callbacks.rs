@@ -1,7 +1,9 @@
 //! The outstanding future stays with Work when an event reader suspends a poll.
 mod checkpoint;
+pub mod inbox;
 mod interceptors;
 mod next;
+mod questions;
 use crate::core::run_engine::agent::InvocationId;
 pub(super) use interceptors::AfterTool;
 pub use interceptors::ToolInterceptor;
@@ -22,6 +24,8 @@ type Handler<I, O> = Box<dyn Fn(I) -> Task<O> + Send + Sync>;
 
 #[derive(Default)]
 pub(super) struct Handlers {
+    pub(super) ask: Option<questions::Ask>,
+    input_timeout: Option<std::time::Duration>,
     interceptors: Vec<ToolInterceptor>,
     pub(super) lifecycle: super::lifecycle::Lifecycle,
     optimizer: Option<crate::ContextOptimizer>,
@@ -38,6 +42,8 @@ pub(super) struct Handlers {
 impl Handlers {
     pub(super) fn profile(&self) -> Callbacks {
         Callbacks {
+            user_input: self.ask.is_some(),
+            user_input_timeout: self.input_timeout,
             projection: self.projection(),
             before_model_request: self.checkpoint.is_some(),
             before_step: self.step.is_some(),
@@ -105,6 +111,7 @@ fn call<I, O>(handler: &Option<Handler<I, O>>, input: I) -> Result<Task<O>, Erro
 
 #[derive(Default)]
 pub(super) struct Requests {
+    questions: BTreeMap<SlotId, questions::Prompt>,
     suspended: BTreeMap<(SlotId, InvocationId), Paused<ToolDecision>>,
     pub(super) calls: BTreeMap<SlotId, ToolReview>,
     brokers: BTreeMap<SlotId, Task<Result<ApprovalAnswer, Error>>>,
@@ -134,6 +141,19 @@ impl Requests {
             .ok_or_else(|| Error::host("unknown tool review"))
     }
 
+    fn resume(
+        &mut self,
+        slot: SlotId,
+        request: crate::core::run_engine::agent::Interception,
+        inner: ToolDecision,
+    ) -> Pending {
+        let reply = match self.suspended.remove(&(slot, request.key())) {
+            Some(outer) => outer.resume(inner),
+            None => Layer::plain(Box::pin(std::future::ready(inner))),
+        };
+        Pending::Intercept(Review { slot, request, reply })
+    }
+
     pub(super) fn dispatch(
         &mut self,
         host: &Resources,
@@ -142,6 +162,8 @@ impl Requests {
     ) -> Result<Option<Pending>, Error> {
         let handlers = &host.handlers;
         let work: Task<Completion> = match callback {
+            Callback::Ask(id, slot, request, timeout) => self.ask(handlers, (id, slot), (request.into(), timeout))?,
+            Callback::Answer(id, slot) => self.answer(id, slot)?,
             Callback::Lifecycle(batch) => handlers.fire(batch)?,
             Callback::Step(id, step, projection) => handlers.before(id, step, (projection, cancel))?,
             Callback::Turn(id, hook, candidate) => handlers.turn(id, hook, *candidate)?,
@@ -153,11 +175,7 @@ impl Requests {
                 })
             }
             Callback::Resume(slot, request, inner) => {
-                let reply = match self.suspended.remove(&(slot, request.key())) {
-                    Some(outer) => outer.resume(inner),
-                    None => Layer::plain(Box::pin(std::future::ready(inner))),
-                };
-                return Ok(Some(Pending::Intercept(Review { slot, request, reply })));
+                return Ok(Some(self.resume(slot, request, inner)));
             }
             Callback::Forward(receipt) => Box::pin(async move { *receipt }),
             Callback::After(slot, review) => {

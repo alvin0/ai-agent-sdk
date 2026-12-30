@@ -158,6 +158,10 @@ impl Limits {
 /// Immutable agent settings. A session receives its own copy before applying overrides.
 #[derive(Clone, Debug, Default)]
 pub struct Definition {
+    /// How the agent completes a turn. Basic by default.
+    pub mode: super::controls::AgentMode,
+    /// Progress commentary policy. Automatic by default.
+    pub commentary: super::controls::Commentary,
     /// Application's stable name for this agent.
     pub id: String,
     /// Display name. Defaults to the agent's initial identifier.
@@ -326,6 +330,7 @@ impl Definition {
                     pressure_retries: policy.compaction_retries,
                     overflow_retries: policy.max_overflow_retries,
                 });
+        self.enable_controls(&mut config)?;
         self.callbacks.configure(&mut config)?;
         config.lifecycle = super::Hook::registry(&self.lifecycle)?;
         Ok(config)
@@ -345,7 +350,7 @@ impl Definition {
     pub fn session_options(&self) -> super::SessionOptions {
         super::SessionOptions {
             id: self.id.clone(),
-            mode: "basic".to_owned(),
+            mode: self.mode.name().to_owned(),
             tools: !self.tools.is_empty(),
             ..Default::default()
         }

@@ -31,18 +31,11 @@ impl JsonSession {
         if commentary == "auto" {
             return Ok(base);
         }
-        // Reuse the public turn policy's exact commentary strings.
-        let input = serde_json::json!({"system":base,"commentary":commentary,"forced":false});
-        let reply = crate::agent_loop::content::dispatch("turnContentSystem", &input, &mut |_, _| {
-            Err(crate::io::bridge::policy::Fault::new(
-                "Error",
-                "Unexpected session instruction effect",
-            ))
-        });
-        match reply {
-            Ok(serde_json::Value::String(system)) => Ok(system),
-            _ => Err(WireFault::Run(Fault::InvalidConfig)),
-        }
+        Ok(crate::agent_loop::content::with_commentary(
+            &base,
+            Some(commentary),
+            false,
+        ))
     }
 
     /// Validate the capture before reading the next group of caller options.

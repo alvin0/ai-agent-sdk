@@ -26,9 +26,14 @@ pub use agent::ContextOptimizer;
 pub use agent::approval::{
     ApprovalBroker, ApprovalRequest, ApprovalStateStore, ApprovalSubscription, InteractiveApprovalBroker,
 };
+pub use agent::{InteractiveUserInputBroker, UserInputSubscription};
 pub use agent::{NextDecision, ToolInterceptor};
 pub use core::memory::archive::LogInfo;
 pub use core::memory::archive::{ArchiveRequest, ContextOptimizationMetrics};
+pub use core::run_engine::agent::controls::{
+    AgentMode, Commentary, UserInputAnswer, UserInputChoice, UserInputDecision, UserInputQuestion, UserInputRequest,
+    UserInputRequestId, UserInputResponse,
+};
 pub use core::run_engine::agent::pending::ApprovalDecision;
 pub use core::run_engine::agent::{Hook, HookEvent, HookFailurePolicy, HookInput, HookOutput};
 pub use core::run_engine::agent::{PostToolDecision, PostToolReview};

@@ -37,10 +37,14 @@ const LIMIT: u32 = crate::agent_mode::answer_limit::UNVERIFIED_ANSWER_LIMIT;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(super) enum Mode {
+/// Task policy. Basic is the default, with no model-facing control tools.
+pub enum Mode {
+    /// Ordinary request and tool loop.
     #[default]
     Basic,
+    /// Require a self-check before the final answer. May ask if a broker is present.
     Deep,
+    /// Require a user input broker and include interactive instructions.
     DeepHumanInLoop,
 }
 

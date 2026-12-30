@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 707e3328183daa53ce08b58bda22353ddb775f662b04489c836c963e3fe7806a -->
+<!-- Source digest e1f28bde230e24308c1a626c305bbca32ed1b96bfe1c6814b1042f2a1314378e -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -96,10 +96,10 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Use an execution backend or operation store | missing |  |  | No typed backend, claim and replay surface. |
 | Invoke step and batch hooks | partial | BeforeStep, StepAction, TurnEndContext, TurnEndDecision, SessionBuilder | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, consumer/turn_decisions::completion_and_turn_end_observe_the_same_capacity_and_journal, upgrade-rust-callbacks, upgrade-turn-decisions | Expose the complete candidate snapshot, per-hook deadlines and retry and checkpoint failure policies. |
 | Register lifecycle events and matchers | partial | Hook, HookEvent, HookInput, HookOutput, HookFailurePolicy, SessionBuilder | consumer/lifecycle_admission::matched_handlers_resolve_in_registration_order, upgrade-lifecycle-admission | Extend foreground startup, submission and stop handlers to further events, background delivery and regex matching. |
-| Intercept and rewrite tool arguments | partial | ToolReview, ToolDecision, ToolInterceptor, SessionBuilder::interceptor, PostToolReview, PostToolDecision, NextDecision, ToolResult::content | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, consumer/review_chain::interceptor_chains_review_original_results_and_commit_replacements, upgrade-rust-callbacks, upgrade-review-chain | Support around-body handlers and permission callbacks. |
+| Intercept and rewrite tool arguments | partial | ToolReview, ToolDecision, ToolInterceptor, SessionBuilder::interceptor, PostToolReview, PostToolDecision, NextDecision, ToolResult::content, Chunk | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, consumer/review_chain::interceptor_chains_review_original_results_and_commit_replacements, consumer/streamed_arguments::streamed_arguments_reach_the_same_hooks_and_follow_up_request, upgrade-rust-callbacks, upgrade-review-chain, upgrade-streamed-arguments | Support around-body handlers and permission callbacks. |
 | Ask an application to allow or deny a tool | done | Approval, ApprovalAnswer | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, consumer/agent::missing_approver_and_invalid_rewrite_never_execute_the_body, upgrade-rust-callbacks |  |
 | Remember approval decisions | done | ApprovalBroker, ApprovalDecision, ApprovalStateStore | consumer/approval_journal::wrap_an_application_broker_and_record_its_decision, consumer/approval_journal::broker_installs_waiter_before_journaling_and_drops_failed_requests, upgrade-approval-journal |  |
-| Ask the user a question | missing |  |  | No typed input broker, response, deadline or nested question path. |
+| Ask the user a question | partial | UserInputRequest, UserInputResponse, UserInputDecision, SessionBuilder::user_input_timeout, InteractiveUserInputBroker, InteractiveUserInputBroker::pending, SessionBuilder::user_input_broker, UserInputSubscription, UserInputRequestId | consumer/deep_control::interactive_broker_holds_invalid_replies_and_settles_once, consumer/deep_control::modes_share_question_admission_and_submission_with_the_binding, upgrade-deep-control | Route nested program questions through the same typed waiter. |
 | Execute command hooks | missing |  |  | No public command hook adapter. |
 | Execute HTTP hooks | missing |  |  | No public HTTP hook adapter. |
 | Load hooks from settings files | missing |  |  | Missing settings loader, diagnostics and validation options. |
@@ -120,8 +120,8 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
-| Run in deep or human-in-the-loop mode | missing |  |  | Public agent mode, final-answer control, completion markers and action fusion remain open. |
-| Control intermediate commentary | missing |  |  | The Rust builder cannot configure commentary. |
+| Run in deep or human-in-the-loop mode | partial | AgentMode, AgentBuilder::mode | consumer/deep_control::modes_share_question_admission_and_submission_with_the_binding, upgrade-deep-control | Expose completion markers, exemption of sibling tools and action fusion. |
+| Control intermediate commentary | done | Commentary, AgentBuilder::commentary | consumer/deep_control::modes_share_question_admission_and_submission_with_the_binding, upgrade-deep-control |  |
 | Build a team of named agents | partial | Team, TeamBuilder, team::Task, team::Worker | consumer/team::parallel_mail_and_failure, upgrade-managed-rust | A single worker template is supported. Heterogeneous definitions, identities and role configuration remain open. |
 | Delegate work from the lead | partial | Team, team::Task, team::Worker | consumer/delegation::delegates_with_a_mock_model, consumer/delegation::delegates_over_loopback_http, upgrade-managed-tools | Automatic delegation works for a template. Strategies, roles and tool inheritance remain incomplete. |
 | Send messages and wait for workers | partial | Team::worker, team::Delivery, team::Worker::result | consumer/team::parallel_mail_and_failure, consumer/team::lead_runs_through_a_parked_wait, upgrade-managed-rust | Missing mailbox bounds, overflow selection and public message history. |

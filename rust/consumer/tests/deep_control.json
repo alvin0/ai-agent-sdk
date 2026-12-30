@@ -1,0 +1,1792 @@
+[
+  {
+    "kind": "basic",
+    "log": [],
+    "outcome": "",
+    "model": [
+      {
+        "tools": [],
+        "system": "x\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "deep",
+    "log": [],
+    "outcome": "done",
+    "model": [
+      {
+        "tools": [
+          "submit_result"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If blocked by missing user input, state that limitation plainly in the final response. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If blocked by missing user input, state that limitation plainly in the final response. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "submit",
+                "name": "submit_result",
+                "arguments": "{\"summary\":\"done\",\"evidence\":[\"checked\"]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "submit",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"accepted\": true,\n  \"summary\": \"done\",\n  \"evidence\": [\n    \"checked\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. Now deliver the answer or artifact requested by the current user or assigned task, preserving its requested content and format. For exact text, only JSON, only a number, or another constrained format, return only the requested output. The summary and evidence in this tool result are verification metadata; keep them out of the final answer unless the task requests them. If the task requests a report, provide the substantive findings or changes, supporting evidence or sources, and relevant limitations. Do not merely say the self-check passed or refer to an earlier message. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "missing",
+    "log": [],
+    "outcome": [
+      null,
+      "agent 'a' requires a userInput broker in deep-human-in-loop mode"
+    ],
+    "model": []
+  },
+  {
+    "kind": "ask",
+    "log": [
+      {
+        "requestId": "question",
+        "callId": "question",
+        "turn": 1,
+        "step": 1,
+        "questions": [
+          {
+            "id": "color",
+            "header": "Color",
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Red option"
+              },
+              {
+                "label": "Blue",
+                "description": "Blue option"
+              }
+            ],
+            "allowFreeForm": true
+          }
+        ],
+        "isBlocking": true
+      }
+    ],
+    "outcome": "done",
+    "model": [
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answers\": {\n    \"color\": {\n      \"answers\": [\n        \"Red\"\n      ]\n    }\n  }\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answers\": {\n    \"color\": {\n      \"answers\": [\n        \"Red\"\n      ]\n    }\n  }\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "submit",
+                "name": "submit_result",
+                "arguments": "{\"summary\":\"done\",\"evidence\":[\"checked\"]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "submit",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"accepted\": true,\n  \"summary\": \"done\",\n  \"evidence\": [\n    \"checked\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. Now deliver the answer or artifact requested by the current user or assigned task, preserving its requested content and format. For exact text, only JSON, only a number, or another constrained format, return only the requested output. The summary and evidence in this tool result are verification metadata; keep them out of the final answer unless the task requests them. If the task requests a report, provide the substantive findings or changes, supporting evidence or sources, and relevant limitations. Do not merely say the self-check passed or refer to an earlier message. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "interactive",
+    "log": [
+      {
+        "requestId": "question",
+        "callId": "question",
+        "turn": 1,
+        "step": 1,
+        "questions": [
+          {
+            "id": "color",
+            "header": "Color",
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Red option"
+              },
+              {
+                "label": "Blue",
+                "description": "Blue option"
+              }
+            ],
+            "allowFreeForm": true
+          }
+        ],
+        "isBlocking": true
+      }
+    ],
+    "outcome": "done",
+    "model": [
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. For material choices, surface 2-3 concise options with the recommended option first; the UI also permits free-form feedback. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. For material choices, surface 2-3 concise options with the recommended option first; the UI also permits free-form feedback. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answers\": {\n    \"color\": {\n      \"answers\": [\n        \"Red\"\n      ]\n    }\n  }\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. For material choices, surface 2-3 concise options with the recommended option first; the UI also permits free-form feedback. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answers\": {\n    \"color\": {\n      \"answers\": [\n        \"Red\"\n      ]\n    }\n  }\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "submit",
+                "name": "submit_result",
+                "arguments": "{\"summary\":\"done\",\"evidence\":[\"checked\"]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "submit",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"accepted\": true,\n  \"summary\": \"done\",\n  \"evidence\": [\n    \"checked\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. Now deliver the answer or artifact requested by the current user or assigned task, preserving its requested content and format. For exact text, only JSON, only a number, or another constrained format, return only the requested output. The summary and evidence in this tool result are verification metadata; keep them out of the final answer unless the task requests them. If the task requests a report, provide the substantive findings or changes, supporting evidence or sources, and relevant limitations. Do not merely say the self-check passed or refer to an earlier message. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "free",
+    "log": [
+      {
+        "requestId": "question",
+        "callId": "question",
+        "turn": 1,
+        "step": 1,
+        "questions": [
+          {
+            "id": "color",
+            "header": "Color",
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Red option"
+              },
+              {
+                "label": "Blue",
+                "description": "Blue option"
+              }
+            ],
+            "allowFreeForm": true
+          }
+        ],
+        "isBlocking": true
+      }
+    ],
+    "outcome": "done",
+    "model": [
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answers\": {\n    \"color\": {\n      \"answers\": [\n        \"purple\"\n      ]\n    }\n  }\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answers\": {\n    \"color\": {\n      \"answers\": [\n        \"purple\"\n      ]\n    }\n  }\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "submit",
+                "name": "submit_result",
+                "arguments": "{\"summary\":\"done\",\"evidence\":[\"checked\"]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "submit",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"accepted\": true,\n  \"summary\": \"done\",\n  \"evidence\": [\n    \"checked\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. Now deliver the answer or artifact requested by the current user or assigned task, preserving its requested content and format. For exact text, only JSON, only a number, or another constrained format, return only the requested output. The summary and evidence in this tool result are verification metadata; keep them out of the final answer unless the task requests them. If the task requests a report, provide the substantive findings or changes, supporting evidence or sources, and relevant limitations. Do not merely say the self-check passed or refer to an earlier message. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "invalid",
+    "log": [],
+    "outcome": "done",
+    "model": [
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "[INVALID_ARGUMENTS] invalid arguments: questions must contain one to three items"
+                  }
+                ],
+                "isError": true
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "[INVALID_ARGUMENTS] invalid arguments: questions must contain one to three items"
+                  }
+                ],
+                "isError": true
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "submit",
+                "name": "submit_result",
+                "arguments": "{\"summary\":\"done\",\"evidence\":[\"checked\"]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "submit",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"accepted\": true,\n  \"summary\": \"done\",\n  \"evidence\": [\n    \"checked\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. Now deliver the answer or artifact requested by the current user or assigned task, preserving its requested content and format. For exact text, only JSON, only a number, or another constrained format, return only the requested output. The summary and evidence in this tool result are verification metadata; keep them out of the final answer unless the task requests them. If the task requests a report, provide the substantive findings or changes, supporting evidence or sources, and relevant limitations. Do not merely say the self-check passed or refer to an earlier message. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "broken",
+    "log": [],
+    "outcome": "done",
+    "model": [
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "[MALFORMED_ARGUMENTS] arguments were not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+                  }
+                ],
+                "isError": true
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "[MALFORMED_ARGUMENTS] arguments were not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+                  }
+                ],
+                "isError": true
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "submit",
+                "name": "submit_result",
+                "arguments": "{\"summary\":\"done\",\"evidence\":[\"checked\"]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "submit",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"accepted\": true,\n  \"summary\": \"done\",\n  \"evidence\": [\n    \"checked\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. Now deliver the answer or artifact requested by the current user or assigned task, preserving its requested content and format. For exact text, only JSON, only a number, or another constrained format, return only the requested output. The summary and evidence in this tool result are verification metadata; keep them out of the final answer unless the task requests them. If the task requests a report, provide the substantive findings or changes, supporting evidence or sources, and relevant limitations. Do not merely say the self-check passed or refer to an earlier message. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "abort",
+    "log": [
+      {
+        "requestId": "question",
+        "callId": "question",
+        "turn": 1,
+        "step": 1,
+        "questions": [
+          {
+            "id": "color",
+            "header": "Color",
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Red option"
+              },
+              {
+                "label": "Blue",
+                "description": "Blue option"
+              }
+            ],
+            "allowFreeForm": true
+          }
+        ],
+        "isBlocking": true
+      }
+    ],
+    "outcome": "",
+    "model": [
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "timeout",
+    "log": [
+      {
+        "requestId": "question",
+        "callId": "question",
+        "turn": 1,
+        "step": 1,
+        "questions": [
+          {
+            "id": "color",
+            "header": "Color",
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Red option"
+              },
+              {
+                "label": "Blue",
+                "description": "Blue option"
+              }
+            ],
+            "allowFreeForm": true
+          }
+        ],
+        "isBlocking": true
+      }
+    ],
+    "outcome": "done",
+    "model": [
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answered\": false,\n  \"reason\": \"The user did not answer within 0 seconds. Continue without their answer: state the assumption you make for each open question, and do not ask the same questions again in this run.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answered\": false,\n  \"reason\": \"The user did not answer within 0 seconds. Continue without their answer: state the assumption you make for each open question, and do not ask the same questions again in this run.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "submit",
+                "name": "submit_result",
+                "arguments": "{\"summary\":\"done\",\"evidence\":[\"checked\"]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "submit",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"accepted\": true,\n  \"summary\": \"done\",\n  \"evidence\": [\n    \"checked\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. Now deliver the answer or artifact requested by the current user or assigned task, preserving its requested content and format. For exact text, only JSON, only a number, or another constrained format, return only the requested output. The summary and evidence in this tool result are verification metadata; keep them out of the final answer unless the task requests them. If the task requests a report, provide the substantive findings or changes, supporting evidence or sources, and relevant limitations. Do not merely say the self-check passed or refer to an earlier message. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "concise",
+    "log": [
+      {
+        "requestId": "question",
+        "callId": "question",
+        "turn": 1,
+        "step": 1,
+        "questions": [
+          {
+            "id": "color",
+            "header": "Color",
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Red option"
+              },
+              {
+                "label": "Blue",
+                "description": "Blue option"
+              }
+            ],
+            "allowFreeForm": true
+          }
+        ],
+        "isBlocking": true
+      }
+    ],
+    "outcome": "done",
+    "model": [
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.\n\nBefore calling tools, give a brief user-visible progress update about what you are about to do. After tool results, briefly summarize what changed before another action. Do not reveal private chain-of-thought; communicate only intent and observed outcomes.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.\n\nBefore calling tools, give a brief user-visible progress update about what you are about to do. After tool results, briefly summarize what changed before another action. Do not reveal private chain-of-thought; communicate only intent and observed outcomes.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answers\": {\n    \"color\": {\n      \"answers\": [\n        \"Red\"\n      ]\n    }\n  }\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.\n\nBefore calling tools, give a brief user-visible progress update about what you are about to do. After tool results, briefly summarize what changed before another action. Do not reveal private chain-of-thought; communicate only intent and observed outcomes.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answers\": {\n    \"color\": {\n      \"answers\": [\n        \"Red\"\n      ]\n    }\n  }\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "submit",
+                "name": "submit_result",
+                "arguments": "{\"summary\":\"done\",\"evidence\":[\"checked\"]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "submit",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"accepted\": true,\n  \"summary\": \"done\",\n  \"evidence\": [\n    \"checked\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. Now deliver the answer or artifact requested by the current user or assigned task, preserving its requested content and format. For exact text, only JSON, only a number, or another constrained format, return only the requested output. The summary and evidence in this tool result are verification metadata; keep them out of the final answer unless the task requests them. If the task requests a report, provide the substantive findings or changes, supporting evidence or sources, and relevant limitations. Do not merely say the self-check passed or refer to an earlier message. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "off",
+    "log": [
+      {
+        "requestId": "question",
+        "callId": "question",
+        "turn": 1,
+        "step": 1,
+        "questions": [
+          {
+            "id": "color",
+            "header": "Color",
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Red option"
+              },
+              {
+                "label": "Blue",
+                "description": "Blue option"
+              }
+            ],
+            "allowFreeForm": true
+          }
+        ],
+        "isBlocking": true
+      }
+    ],
+    "outcome": "done",
+    "model": [
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.\n\nDo not emit progress commentary around tool calls; call tools directly and provide only the final answer.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.\n\nDo not emit progress commentary around tool calls; call tools directly and provide only the final answer.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answers\": {\n    \"color\": {\n      \"answers\": [\n        \"Red\"\n      ]\n    }\n  }\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ]
+        ]
+      },
+      {
+        "tools": [
+          "submit_result",
+          "request_user_input"
+        ],
+        "system": "x\n\nWork autonomously in deep mode. After every tool result, compare the evidence against the user objective and all constraints; continue until gaps are closed. Do not treat a plausible draft as completion. When the work is actually complete, call submit_result with a summary and concrete evidence, then provide the final answer. Put verification summaries and evidence in the self-check tool call. Deliver the current user or assigned task's requested answer or artifact in its requested format, including exact text or JSON. Add verification commentary only when that format permits it. If a missing fact or material user choice blocks correct progress, call request_user_input and continue after the answer. Never reveal private chain-of-thought. Use concise user-visible commentary for intent, progress, observations, and decisions.\n\nDo not emit progress commentary around tool calls; call tools directly and provide only the final answer.",
+        "messages": [
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hi\"\n</task-memory>"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "question",
+                "name": "request_user_input",
+                "arguments": "{\"questions\":[{\"header\":\"Color\",\"question\":\"Which?\",\"id\":\"color\",\"options\":[{\"label\":\"Red\",\"description\":\"Red option\"},{\"label\":\"Blue\",\"description\":\"Blue option\"}]}]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "question",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"answers\": {\n    \"color\": {\n      \"answers\": [\n        \"Red\"\n      ]\n    }\n  }\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "assistant",
+            [
+              {
+                "type": "tool-call",
+                "id": "submit",
+                "name": "submit_result",
+                "arguments": "{\"summary\":\"done\",\"evidence\":[\"checked\"]}"
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "tool-result",
+                "toolCallId": "submit",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"accepted\": true,\n  \"summary\": \"done\",\n  \"evidence\": [\n    \"checked\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. Now deliver the answer or artifact requested by the current user or assigned task, preserving its requested content and format. For exact text, only JSON, only a number, or another constrained format, return only the requested output. The summary and evidence in this tool result are verification metadata; keep them out of the final answer unless the task requests them. If the task requests a report, provide the substantive findings or changes, supporting evidence or sources, and relevant limitations. Do not merely say the self-check passed or refer to an earlier message. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+                  }
+                ],
+                "isError": false
+              }
+            ]
+          ],
+          [
+            "user",
+            [
+              {
+                "type": "text",
+                "text": "2 work steps remain. Finish essential verification, update any task list honestly, and submit the result if required. Summarize findings, evidence, and unfinished work; do not start new exploration."
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "queue",
+    "opened": [
+      "first"
+    ],
+    "duplicate": "user-input request 'first' is already pending",
+    "full": "user-input broker reached its 1-request limit",
+    "malformed": false,
+    "open": [
+      "first"
+    ],
+    "sent": true,
+    "again": false,
+    "reply": {
+      "answers": {
+        "color": {
+          "answers": [
+            "Blue"
+          ]
+        }
+      }
+    },
+    "last": "abort"
+  }
+]

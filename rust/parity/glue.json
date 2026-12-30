@@ -86,9 +86,15 @@
     "modules": [
       "core/hook_decision.rs", "core/hook_settings.rs"
     ]},
+  {"audited": true, "kind": "business", "core": "agent_mode",
+    "decision": "The standalone completion tool still selects instructions and checks sibling tool exemptions.",
+    "modules": ["core/agent/mode_completion.rs"]},
+  {"audited": true, "kind": "business", "core": "run_engine",
+    "decision": "Standalone user input resets drafts, concludes aborted turns and accounts for the outcome.",
+    "modules": ["core/agent/user_input_tool.rs"]},
   {"audited": false, "kind": "business", "core": "agent_mode", "decision": "Control deep completion, fused steps and terminal answers.",
     "modules": [
-      "core/agent/action_fusion.rs", "core/agent/mode_completion.rs", "core/agent/mode_marker.rs"
+      "core/agent/action_fusion.rs", "core/agent/mode_marker.rs"
     ]},
   {"audited": false, "kind": "business", "core": "code_mode", "decision": "Restrict program grants, nested calls, waits and code exposure.",
     "modules": [
@@ -697,7 +703,7 @@
     ]},
   {"audited": false, "kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Select outstanding questions and resolve user input.",
     "modules": [
-      "core/agent/user_input_tool.rs", "core/outstanding_input.rs", "core/session_input.rs"
+      "core/outstanding_input.rs", "core/session_input.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Select session options, grant admission and release session resources.",
     "modules": [

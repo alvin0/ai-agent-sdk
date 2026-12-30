@@ -297,13 +297,9 @@ fn malformed() -> Error {
 
 fn end(index: u32, block: ContentBlock) -> Option<Result<Chunk, Error>> {
     let field = |name: &str| block.fields.get(name).and_then(Value::as_str).ok_or_else(malformed);
-    let call = || {
-        let args = serde_json::from_str(field("arguments")?).map_err(|_| malformed())?;
-        Ok(Chunk::tool_call(index, field("id")?, field("name")?, args))
-    };
     match block.kind.as_str() {
         "text" => Some(field("text").map(|text| Chunk::text_end(index, text))),
-        "tool-call" => Some(call()),
+        "tool-call" => Some(raw_call(index, block)),
         "reasoning" => Some(
             ReasoningBlock::from_block(block)
                 .map(|block| Chunk::ReasoningEnd { index, block })
@@ -311,6 +307,14 @@ fn end(index: u32, block: ContentBlock) -> Option<Result<Chunk, Error>> {
         ),
         _ => None,
     }
+}
+
+fn raw_call(index: u32, mut block: ContentBlock) -> Result<Chunk, Error> {
+    let mut take = |key: &str| match block.fields.remove(key) {
+        Some(Value::String(value)) => Ok(value),
+        _ => Err(malformed()),
+    };
+    Ok(Chunk::raw_call(index, take("id")?, take("name")?, take("arguments")?))
 }
 
 fn finish(reason: FinishReason) -> Result<Finish, Error> {

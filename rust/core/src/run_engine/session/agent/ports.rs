@@ -183,6 +183,7 @@ impl ModelRequest {
 /// Stable parts of an agent's requests. Resolution does not touch the host.
 #[derive(Clone)]
 pub struct RequestTemplate {
+    tools: Arc<[ToolSchema]>,
     pub(in crate::run_engine::session) definition: Arc<super::Definition>,
     system: Arc<str>,
     pub(super) image_policy: super::InputPolicy,
@@ -196,8 +197,14 @@ pub struct RequestTemplate {
 impl RequestTemplate {
     /// Prepare fixed instructions once.
     pub fn new(definition: Arc<super::Definition>) -> Result<Self, Error> {
-        let system = JsonSession::compose_system(definition.instructions.clone(), ("basic", false), "auto", None)?;
+        let system = JsonSession::compose_system(
+            definition.instructions.clone(),
+            (definition.mode.name(), definition.can_ask()),
+            definition.commentary.name(),
+            None,
+        )?;
         Ok(Self {
+            tools: definition.advertised()?,
             format: definition.output_format.clone(),
             definition,
             system: system.into(),
@@ -247,7 +254,7 @@ impl RequestTemplate {
 
     /// Project a model effect to the current stage.
     pub fn request(&self, stage: ModelStage, messages: Messages, cancel: Cancel) -> ModelRequest {
-        let tools = !self.definition.tools.is_empty() || !self.definition.native_tools.is_empty();
+        let tools = !self.tools.is_empty() || !self.definition.native_tools.is_empty();
         let change = stage.request_change(tools);
         let system = if change.force {
             crate::agent_loop::content::forced(&self.system).into()
@@ -266,7 +273,7 @@ impl RequestTemplate {
             model: self.model().to_owned(),
             system,
             messages,
-            tools: self.definition.tools.clone(),
+            tools: self.tools.clone(),
             native_tools: self.definition.native_tools.clone(),
             provider_options: self.definition.provider_options.clone(),
             tool_choice: if change.disable_tools {
