@@ -1,0 +1,107 @@
+[
+  {
+    "mode": "fail",
+    "first": "",
+    "failure": {
+      "message": "history checkpoint failed: store unavailable",
+      "code": "CHECKPOINT_FAILED"
+    },
+    "requests": [
+      [],
+      [
+        "raw"
+      ],
+      [
+        "[Observation stored. ID: spill:dump:1; bytes: 1500]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n[Preview; omitted text is retrievable]\n",
+        "ok"
+      ]
+    ],
+    "effects": [
+      [
+        "before"
+      ],
+      [
+        "checkpoint"
+      ],
+      [
+        "before",
+        "raw"
+      ],
+      [
+        "checkpoint",
+        "raw"
+      ],
+      [
+        "before",
+        "raw"
+      ],
+      [
+        "checkpoint",
+        "raw"
+      ],
+      [
+        "before",
+        "raw",
+        "ok"
+      ],
+      [
+        "checkpoint",
+        "[Observation stored. ID: spill:dump:1; bytes: 1500]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n[Preview; omitted text is retrievable]\n",
+        "ok"
+      ]
+    ],
+    "metrics": {
+      "packedObservations": 1,
+      "verifiedReductions": 0,
+      "rejectedReductions": 0,
+      "compactedMilestones": 0,
+      "skippedMilestones": 0,
+      "estimatedTokensSaved": 300
+    }
+  },
+  {
+    "mode": "edit",
+    "first": "ok",
+    "requests": [
+      [],
+      [],
+      [
+        "raw",
+        "ok"
+      ]
+    ],
+    "effects": [
+      [
+        "before"
+      ],
+      [
+        "checkpoint"
+      ],
+      [
+        "before",
+        "raw"
+      ],
+      [
+        "checkpoint"
+      ],
+      [
+        "before",
+        "raw",
+        "ok"
+      ],
+      [
+        "checkpoint",
+        "raw",
+        "ok"
+      ]
+    ],
+    "metrics": {
+      "packedObservations": 0,
+      "verifiedReductions": 0,
+      "rejectedReductions": 0,
+      "compactedMilestones": 0,
+      "skippedMilestones": 0,
+      "estimatedTokensSaved": 0
+    }
+  }
+]

@@ -22,6 +22,9 @@ pub use agent::context;
 pub mod instructions;
 pub mod skills;
 pub use agent::ContextCompactor;
+pub use agent::ContextOptimizer;
+pub use core::memory::archive::LogInfo;
+pub use core::memory::archive::{ArchiveRequest, ContextOptimizationMetrics};
 /// Validated settings and tool schemas shared by an agent's sessions.
 pub type AgentDefinition = core::run_engine::agent::Definition;
 pub use agent::team;

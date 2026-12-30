@@ -1,5 +1,6 @@
 //! Native views of the same hook and policy requests used by the wire carrier.
 use super::{Error, Message, SessionConfig, ToolContext};
+use crate::memory::archive::{Projection, ProjectionInput};
 use crate::run_engine::{
     Completion, Effect, EffectId, SlotId, StepDecision,
     authorization::{Before, BrokerAnswer, PolicyId},
@@ -12,6 +13,10 @@ use std::sync::Arc;
 /// Callbacks bound by the embedding application.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Callbacks {
+    /// Capture journal context for an optimizer. Disabled by default.
+    pub projection: Projection,
+    /// Checkpoint the final request before starting the stream. Off by default.
+    pub before_model_request: bool,
     /// Run the pre-request hook.
     pub before_step: bool,
     /// Notify the application after each tool batch.
@@ -24,7 +29,10 @@ pub struct Callbacks {
 
 impl Callbacks {
     pub(super) fn configure(self, config: &mut SessionConfig) {
-        config.hooks.before_step = self.before_step;
+        let optimize = self.projection != Projection::Disabled;
+        config.hooks.projection = self.projection;
+        config.hooks.before_step = self.before_step || optimize;
+        config.hooks.before_model = self.before_model_request || optimize;
         config.hooks.after_tool_batch = self.after_tool_batch;
         config.approval_broker = self.approve;
         if self.before_tool {
@@ -120,7 +128,7 @@ pub enum ApprovalAnswer {
 /// A single native callback, selected by the session continuation.
 pub enum Callback {
     /// Decide the next request.
-    Step(EffectId, BeforeStep),
+    Step(EffectId, BeforeStep, Option<Arc<ProjectionInput>>),
     /// Notify the caller after the batch.
     Batch(EffectId, Vec<BatchItem>),
     /// Review an invocation.
@@ -144,6 +152,7 @@ impl Effect {
     pub fn callback(self) -> Result<Callback, Error> {
         match self {
             Self::BeforeStep {
+                projection,
                 id,
                 turn,
                 step,
@@ -158,6 +167,7 @@ impl Effect {
                     work_step,
                     messages,
                 },
+                projection,
             )),
             Self::AfterToolBatch {
                 id,
@@ -268,5 +278,49 @@ impl Completion {
             ApprovalAnswer::Abort(reason) => (BrokerAnswer::Abort, Some(reason)),
         };
         Self::policy_reply(id, Receipt::Broker { answer, reason })
+    }
+}
+
+impl StepAction {
+    /// Continue a successful application hook using the edited messages when supplied.
+    pub async fn projected<F, Fut>(self, id: EffectId, original: Vec<Arc<Message>>, optimize: F) -> Completion
+    where
+        F: FnOnce(Vec<Arc<Message>>) -> Fut,
+        Fut: Future<Output = Result<Vec<Arc<Message>>, Error>>,
+    {
+        let result = crate::memory::optimizer_policy::after_application(
+            Ok(self),
+            |answer| Ok(matches!(answer, Self::Reject(_))),
+            move |answer| async move {
+                let messages = if let Self::Replace(list) = answer {
+                    list
+                } else {
+                    original
+                };
+                optimize(messages).await.map(Self::Replace)
+            },
+        )
+        .await;
+        Completion::step_answer(id, result.unwrap_or_else(|error| Self::Reject(error.to_string())))
+    }
+}
+
+impl Completion {
+    /// Acknowledge only persisted requests. A failed checkpoint is reported before dispatch.
+    pub async fn model_checkpoint(id: EffectId, result: Result<(), Error>, expose: impl FnOnce()) -> Self {
+        let answer = crate::memory::optimizer_policy::after_application(
+            result,
+            |_| Ok(false),
+            |()| async move {
+                expose();
+                Ok(())
+            },
+        )
+        .await;
+        Self::CheckpointModel {
+            id,
+            failure: answer.err().map(|error| error.to_string()),
+            diagnostic: None,
+        }
     }
 }

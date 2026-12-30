@@ -3,7 +3,7 @@ use super::{Resources, cancellation::Signals, retry, tools::Group};
 use crate::{
     Cancel, Error, ModelStream, PreparedTool,
     core::run_engine::{
-        Completion, Effect, EffectId, SlotId,
+        Completion, Effect, EffectId, Messages, ModelStage, SlotId,
         agent::{CallTiming, ModelPoll, Receipts},
     },
 };
@@ -22,6 +22,7 @@ pub(super) struct Work {
     replies: Vec<Completion>,
     waiting: Option<Pending>,
     model: Option<ModelStream>,
+    checkpoint: Option<Box<(EffectId, crate::ModelRequest)>>,
     timing: Option<CallTiming>,
     tools: Group,
     wait_ms: Option<f64>,
@@ -126,6 +127,34 @@ impl Work {
         Ok(())
     }
 
+    fn request(
+        &self,
+        host: &Resources,
+        (stage, messages): (ModelStage, Messages),
+        cancel: Cancel,
+    ) -> Result<crate::ModelRequest, Error> {
+        let template = self.template.as_ref().unwrap_or(&host.requests);
+        let mut request = template.request(stage, messages, cancel);
+        template.project(&mut request, self.selected.as_deref().unwrap_or(host.model.as_ref()))?;
+        Ok(request)
+    }
+
+    fn model(&mut self, id: EffectId, mut request: crate::ModelRequest, host: &Resources) -> Result<(), Error> {
+        self.timing = Some(host.timing(&mut request)?);
+        self.start_read(id, host)?;
+        self.estimation.capture(host, &request);
+        self.model = Some(self.selected.as_ref().unwrap_or(&host.model).stream(request));
+        Ok(())
+    }
+
+    fn take_checkpoint(&mut self, request: EffectId) -> Result<crate::ModelRequest, Error> {
+        self.checkpoint
+            .take()
+            .filter(|pair| pair.0 == request)
+            .map(|pair| pair.1)
+            .ok_or_else(|| Error::host("missing model checkpoint"))
+    }
+
     fn dispatch(&mut self, effect: Effect, host: &Resources, cancel: Cancel) -> Result<(), Error> {
         match effect {
             Effect::ResolveModelInput { id } => {
@@ -134,13 +163,17 @@ impl Work {
                     .push(template.resolve_input(id, self.selected.as_deref().unwrap_or(host.model.as_ref())));
             }
             Effect::Model { id, stage, messages } => {
-                let template = self.template.as_ref().unwrap_or(&host.requests);
-                let mut request = template.request(stage, messages, cancel);
-                template.project(&mut request, self.selected.as_deref().unwrap_or(host.model.as_ref()))?;
-                self.timing = Some(host.timing(&mut request)?);
-                self.start_read(id, host)?;
-                self.estimation.capture(host, &request);
-                self.model = Some(self.selected.as_ref().unwrap_or(&host.model).stream(request));
+                let request = self.request(host, (stage, messages), cancel)?;
+                self.model(id, request, host)?;
+            }
+            Effect::CheckpointModel { id, stage, messages } => {
+                let request = self.request(host, (stage, messages), cancel)?;
+                self.waiting = Some(Pending::Callback(host.handlers.persist(id, &request)));
+                self.checkpoint = Some(Box::new((id, request)));
+            }
+            Effect::DispatchModel { id, request, .. } => {
+                let saved = self.take_checkpoint(request)?;
+                self.model(id, saved, host)?;
             }
             effect @ Effect::SpillToolOutput { .. } => {
                 self.waiting = Some(host.save_spill(effect)?);
@@ -166,19 +199,15 @@ impl Work {
                 consecutive_failures,
                 retries,
             } => {
-                let handler = host
-                    .on_error
-                    .as_ref()
-                    .ok_or_else(|| Error::host("missing request error handler"))?;
-                let review = handler(retry::RequestError {
+                let request = retry::RequestError {
                     step,
                     turn,
                     failure: failure.into(),
                     consecutive_failures,
                     retries,
                     cancel,
-                });
-                self.waiting = Some(Pending::Review(id, review));
+                };
+                self.review(host, id, request)?;
             }
             Effect::CloseModel { id, .. } => {
                 self.model = None;
@@ -186,6 +215,15 @@ impl Work {
             }
             effect => self.waiting = self.tools.dispatch(host, effect, (cancel, &mut self.replies))?,
         }
+        Ok(())
+    }
+
+    fn review(&mut self, host: &Resources, id: EffectId, request: retry::RequestError) -> Result<(), Error> {
+        let handler = host
+            .on_error
+            .as_ref()
+            .ok_or_else(|| Error::host("missing request error handler"))?;
+        self.waiting = Some(Pending::Review(id, handler(request)));
         Ok(())
     }
 

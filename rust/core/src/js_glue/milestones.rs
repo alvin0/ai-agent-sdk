@@ -4,6 +4,7 @@ use super::{
     iterable,
     promise::{Scope, promise},
 };
+use crate::memory::milestones::{Replay, splice};
 
 pub(super) fn open<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let state = js.record(&[
@@ -294,17 +295,17 @@ impl<J: Js> Projection<J> {
         }
         let inputs = js.get_static(&group, "inputs")?;
         let fingerprints = self.work("fingerprints")?;
-        let mut matches = true;
+        let mut replay = Replay::default();
         iterable::for_each_until(js, &js.get_static(&group, "targets")?, |id| {
             let key = std::slice::from_ref(&id);
-            matches = js.truthy(&js.call_static(&visible, "has", key)?)
-                && js.equal(
+            replay.visit(js.truthy(&js.call_static(&visible, "has", key)?), || {
+                Ok(js.equal(
                     &js.call_static(&fingerprints, "get", key)?,
                     &js.call_static(&inputs, "get", key)?,
-                );
-            Ok(matches)
+                ))
+            })
         })?;
-        Ok(js.boolean(matches))
+        Ok(js.boolean(replay.valid()))
     }
 
     fn replace(&self, slot: J::Value) -> JsResult<J> {
@@ -314,20 +315,31 @@ impl<J: Js> Projection<J> {
             return Ok(js.undefined());
         }
         let targets = js.get_static(&group, "targets")?;
-        let messages = self.work("messages")?;
-        let contains =
-            js.function(move |[message, _, _]| js.call_static(&targets, "has", &[js.get_static(&message, "id")?]))?;
-        let first = js.call_static(&messages, "findIndex", &[contains])?;
-        let targets = js.get_static(&group, "targets")?;
-        let keep = js.function(move |[message, _, _]| {
-            Ok(js.boolean(!js.truthy(&js.call_static(&targets, "has", &[js.get_static(&message, "id")?])?)))
-        })?;
-        let messages = js.call_static(&messages, "filter", &[keep])?;
-        self.put("messages", messages.clone())?;
-        js.call_static(
-            &messages,
-            "splice",
-            &[first, js.number(0.0), js.get_static(&group, "message")?],
+        let mut messages = self.work("messages")?;
+        splice(
+            &mut messages,
+            |rows| {
+                let contains = js.function(move |[message, _, _]| {
+                    js.call_static(&targets, "has", &[js.get_static(&message, "id")?])
+                })?;
+                js.call_static(rows, "findIndex", &[contains]).map(Some)
+            },
+            |rows| {
+                let targets = js.get_static(&group, "targets")?;
+                let keep = js.function(move |[message, _, _]| {
+                    Ok(js.boolean(!js.truthy(&js.call_static(&targets, "has", &[js.get_static(&message, "id")?])?)))
+                })?;
+                *rows = js.call_static(rows, "filter", &[keep])?;
+                self.put("messages", rows.clone())
+            },
+            |rows, first| {
+                js.call_static(
+                    rows,
+                    "splice",
+                    &[first, js.number(0.0), js.get_static(&group, "message")?],
+                )?;
+                Ok(())
+            },
         )?;
         Ok(js.undefined())
     }

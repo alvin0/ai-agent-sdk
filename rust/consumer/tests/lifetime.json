@@ -1,0 +1,32 @@
+[
+  {
+    "concurrent": "Context optimizer already has a prepare in flight; use one controller per session.",
+    "result": "cancelled by caller",
+    "aborted": true,
+    "again": 3,
+    "different": "Context optimizer belongs to a different history; create a fresh controller after reset/resume.",
+    "metrics": {
+      "packedObservations": 0,
+      "verifiedReductions": 0,
+      "rejectedReductions": 0,
+      "compactedMilestones": 0,
+      "skippedMilestones": 0,
+      "estimatedTokensSaved": 0
+    }
+  },
+  {
+    "concurrent": "Context optimizer already has a prepare in flight; use one controller per session.",
+    "result": 3,
+    "aborted": true,
+    "again": 3,
+    "different": 3,
+    "metrics": {
+      "packedObservations": 0,
+      "verifiedReductions": 0,
+      "rejectedReductions": 0,
+      "compactedMilestones": 0,
+      "skippedMilestones": 0,
+      "estimatedTokensSaved": 0
+    }
+  }
+]

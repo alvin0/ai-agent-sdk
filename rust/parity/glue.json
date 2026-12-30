@@ -103,10 +103,12 @@
     "modules": [
       "core/composition/failover.rs", "core/failover/discovery.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "context_section", "decision": "Resolve context order, estimates and selected milestones.",
-    "modules": [
-      "core/context_optimizer.rs"
-    ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "memory/optimizer_policy",
+    "decision": "Bind abort signals and getters and hand projections back as frozen messages. The core orders step edits, observations, milestones and model checkpoints.",
+    "modules": ["core/context_optimizer.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "memory/milestones",
+    "decision": "Capture JS fingerprints and run archive callbacks. The core selects, invalidates and replaces groups.",
+    "modules": ["core/milestones.rs"]},
   {"audited": false, "kind": "business", "core": "decision", "decision": "Choose the decision backend, validate gates and recover malformed answers.",
     "modules": [
       "core/decision/runtime/evaluate.rs", "core/decision/runtime.rs"
@@ -292,13 +294,12 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "tool_output/reduction",
     "decision": "Capture log authority, guard cancellation and invoke the generator. The core checks limits, lines and verdict.",
     "modules": ["core/evidence_reduce.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "memory/optimizer",
-    "decision": "Invoke store and reducer effects for the shared policy. Candidate extraction, record keys and exposure merging still use the binding.",
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "memory/optimizer",
+    "decision": "Read JS tool results, invoke spill and reduction callbacks, apply verified text patches. The core owns retrieval exclusion, record keys and exposure merging.",
     "modules": ["core/context_observations.rs"]},
   {"audited": false, "kind": "compatibility", "core": "context_section", "decision": "Map JavaScript values and identity for the core operation. Resolve context order, estimates and selected milestones.",
     "modules": [
-      "core/context_sections/reconcile.rs", "core/context_sections.rs",
-      "core/milestones.rs"
+      "core/context_sections/reconcile.rs", "core/context_sections.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "decision", "decision": "Map JavaScript values and identity for the core operation. Choose the decision backend, validate gates and recover malformed answers.",
     "modules": [

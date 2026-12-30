@@ -174,6 +174,7 @@ impl Team {
             && let Some(entry) = self.entries.get(&row.id)
             && let Some(session) = self.state.0.sessions.get(&row.id)
         {
+            packet.attach_projection(session);
             packet.attach_messages(&session.history, entry.boundary);
         }
         let pause = row.waiting.map(|wait| {

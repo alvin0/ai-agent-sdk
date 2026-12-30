@@ -1,6 +1,6 @@
 //! Pack only retrievable observations after enough full exposures to a model.
 mod bridge;
-use crate::js_json_utf16::{from_units, text_size, units};
+use crate::js_json_utf16::{from_units, units};
 pub use bridge::project;
 use serde::{Deserialize, Serialize};
 
@@ -58,6 +58,14 @@ pub(super) enum Metric {
 }
 
 pub(super) trait Port {
+    fn bytes(text: &str) -> usize {
+        text.len()
+    }
+    fn prefix(text: &str, limit: usize) -> String {
+        text.get(..text.floor_char_boundary(limit))
+            .unwrap_or_default()
+            .to_owned()
+    }
     type Error;
     type Log: Clone;
     async fn read(&self, key: &str) -> Result<(Option<Stored<Self::Log>>, usize), Self::Error>;
@@ -76,9 +84,7 @@ impl Policy {
         if stored.as_ref().is_some_and(|r| r.text != item.text) {
             return Ok(None);
         }
-        let bytes = stored
-            .as_ref()
-            .map_or_else(|| text_size(&item.text).1, |r| r.record.bytes);
+        let bytes = stored.as_ref().map_or_else(|| P::bytes(&item.text), |r| r.record.bytes);
         let large = bytes > self.threshold;
         let log = match &stored {
             Some(r) => r.log.clone(),
@@ -176,15 +182,15 @@ impl Policy {
                 .join("\n");
             let room = self
                 .summary_bytes
-                .saturating_sub(text_size(&header).1 + text_size(&evidence).1 + 40);
+                .saturating_sub(P::bytes(&header) + P::bytes(&evidence) + 40);
             if room == 0 {
                 return Ok(None);
             }
-            let prefix = prefix(&stored.text, room);
+            let prefix = P::prefix(&stored.text, room);
             format!("{prefix}\n[Preview; omitted text is retrievable]\n{evidence}")
         };
         let text = header + &body;
-        if text_size(&text).1 >= *bytes {
+        if P::bytes(&text) >= *bytes {
             return Ok(None);
         }
         stored.packed = Some(text.clone());
@@ -193,7 +199,7 @@ impl Policy {
         Ok(Some(text))
     }
 }
-fn prefix(text: &str, limit: usize) -> String {
+fn wire_prefix(text: &str, limit: usize) -> String {
     let units = units(text);
     let mut remaining = limit;
     let mut end = 0;
@@ -206,4 +212,25 @@ fn prefix(text: &str, limit: usize) -> String {
         end += width;
     }
     from_units(units.into_iter().take(end))
+}
+
+/// Distinguish the nested position even when a single invocation returns several text blocks.
+/// The binding joins these segments natively so isolated UTF-16 units survive unchanged.
+pub(crate) fn address<T: Clone>(message: T, call: T, index: T, separator: T) -> [T; 5] {
+    [message, separator.clone(), call, separator, index]
+}
+
+/// Unnamed calls remain eligible. The retrieval tool's own answers must never be packed.
+pub(crate) fn candidate_tool<T>(
+    name: Option<T>,
+    empty: impl FnOnce() -> T,
+    reader: impl FnOnce(&T) -> bool,
+) -> Option<T> {
+    let name = name.unwrap_or_else(empty);
+    (!reader(&name)).then_some(name)
+}
+
+/// A checkpoint may arrive while the store or reducer is in flight. Never roll back its count.
+pub(crate) fn exposures<T, E>(current: Option<T>, initial: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+    current.map_or_else(initial, Ok)
 }

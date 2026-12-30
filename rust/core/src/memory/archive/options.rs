@@ -1,4 +1,6 @@
 //! Public optimizer settings and archive requests.
+use crate::run_engine::{HistorySnapshot, agent::Cancel};
+use serde::Serialize;
 
 /// Limits for one optimizer. Capacities and byte limits are positive. No callbacks are installed by default.
 #[derive(Clone, Copy, Debug)]
@@ -66,4 +68,32 @@ pub struct ContextMilestone {
     pub compaction_cost: f64,
     /// Cost per historical token per turn. Defaults to one.
     pub history_token_cost: Option<f64>,
+}
+
+/// Persist the original journal before a milestone changes the model projection.
+pub struct ArchiveRequest {
+    /// A snapshot containing the original application messages, including hidden rows.
+    pub snapshot: HistorySnapshot,
+    /// Summary and inclusive upper sequence bound chosen by the application.
+    pub milestone: ContextMilestone,
+    /// Cancels on disposal, caller cancellation or a dropped request.
+    pub cancel: Cancel,
+}
+
+/// Cumulative counts for the optimizer lifetime. All start at zero and survive disposal.
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextOptimizationMetrics {
+    /// Saved tool outputs replaced by a compact preview.
+    pub packed_observations: u64,
+    /// Evidence reductions accepted after verification.
+    pub verified_reductions: u64,
+    /// Evidence reductions that could not be verified.
+    pub rejected_reductions: u64,
+    /// Archived ranges with an admitted summary.
+    pub compacted_milestones: u64,
+    /// Unavailable, unbalanced, uneconomic or unarchived spans.
+    pub skipped_milestones: u64,
+    /// Cumulative estimated savings over all prepared requests.
+    pub estimated_tokens_saved: u64,
 }

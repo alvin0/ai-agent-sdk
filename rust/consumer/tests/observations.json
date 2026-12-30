@@ -1,0 +1,308 @@
+[
+  {
+    "mode": "preview",
+    "effects": [
+      [
+        "before"
+      ],
+      [
+        "checkpoint"
+      ],
+      [
+        "before",
+        "raw"
+      ],
+      [
+        "log",
+        "dump",
+        true
+      ],
+      [
+        "checkpoint",
+        "raw"
+      ],
+      [
+        "before",
+        "raw",
+        "ok"
+      ],
+      [
+        "checkpoint",
+        "raw",
+        "ok"
+      ],
+      [
+        "before",
+        "raw",
+        "ok",
+        "ok"
+      ],
+      [
+        "checkpoint",
+        "[Observation stored. ID: spill:dump:1; bytes: 2674]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\nbuild 🌏\nbuild 🌏\nbuild 🌏\nbuild 🌏\n[Preview; omitted text is retrievable]\n240: build 🌏\n241: FAIL demo.ts:3\n242: line missing\n243: exit 1",
+        "ok",
+        "ok"
+      ],
+      [
+        "before",
+        "raw",
+        "ok",
+        "ok",
+        "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+      ],
+      [
+        "checkpoint",
+        "[Observation stored. ID: spill:dump:1; bytes: 2674]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\nbuild 🌏\nbuild 🌏\nbuild 🌏\nbuild 🌏\n[Preview; omitted text is retrievable]\n240: build 🌏\n241: FAIL demo.ts:3\n242: line missing\n243: exit 1",
+        "ok",
+        "ok",
+        "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+      ]
+    ],
+    "requests": [
+      [],
+      [
+        "raw"
+      ],
+      [
+        "raw",
+        "ok"
+      ],
+      [
+        "[Observation stored. ID: spill:dump:1; bytes: 2674]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\nbuild 🌏\nbuild 🌏\nbuild 🌏\nbuild 🌏\n[Preview; omitted text is retrievable]\n240: build 🌏\n241: FAIL demo.ts:3\n242: line missing\n243: exit 1",
+        "ok",
+        "ok"
+      ],
+      [
+        "[Observation stored. ID: spill:dump:1; bytes: 2674]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\nbuild 🌏\nbuild 🌏\nbuild 🌏\nbuild 🌏\n[Preview; omitted text is retrievable]\n240: build 🌏\n241: FAIL demo.ts:3\n242: line missing\n243: exit 1",
+        "ok",
+        "ok",
+        "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+      ]
+    ],
+    "raw": [
+      "raw",
+      "ok",
+      "ok",
+      "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+    ],
+    "metrics": {
+      "packedObservations": 2,
+      "verifiedReductions": 0,
+      "rejectedReductions": 0,
+      "compactedMilestones": 0,
+      "skippedMilestones": 0,
+      "estimatedTokensSaved": 952
+    },
+    "text": "ok"
+  },
+  {
+    "mode": "verified",
+    "effects": [
+      [
+        "before"
+      ],
+      [
+        "checkpoint"
+      ],
+      [
+        "before",
+        "raw"
+      ],
+      [
+        "log",
+        "dump",
+        true
+      ],
+      [
+        "checkpoint",
+        "raw"
+      ],
+      [
+        "before",
+        "raw",
+        "ok"
+      ],
+      [
+        "checkpoint",
+        "raw",
+        "ok"
+      ],
+      [
+        "before",
+        "raw",
+        "ok",
+        "ok"
+      ],
+      [
+        "reduce",
+        "fail",
+        [
+          1
+        ],
+        false,
+        true
+      ],
+      [
+        "checkpoint",
+        "[Observation stored. ID: spill:dump:1; bytes: 2674]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\n[Extractive log; status: fail; original line numbers]\n1: build 🌏\n240: build 🌏\n241: FAIL demo.ts:3\n242: line missing\n243: exit 1",
+        "ok",
+        "ok"
+      ],
+      [
+        "before",
+        "raw",
+        "ok",
+        "ok",
+        "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+      ],
+      [
+        "checkpoint",
+        "[Observation stored. ID: spill:dump:1; bytes: 2674]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\n[Extractive log; status: fail; original line numbers]\n1: build 🌏\n240: build 🌏\n241: FAIL demo.ts:3\n242: line missing\n243: exit 1",
+        "ok",
+        "ok",
+        "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+      ]
+    ],
+    "requests": [
+      [],
+      [
+        "raw"
+      ],
+      [
+        "raw",
+        "ok"
+      ],
+      [
+        "[Observation stored. ID: spill:dump:1; bytes: 2674]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\n[Extractive log; status: fail; original line numbers]\n1: build 🌏\n240: build 🌏\n241: FAIL demo.ts:3\n242: line missing\n243: exit 1",
+        "ok",
+        "ok"
+      ],
+      [
+        "[Observation stored. ID: spill:dump:1; bytes: 2674]\nCall read_tool_output with locator \"spill:dump:1\" to read the rest, or with a pattern to search it.\n[Extractive log; status: fail; original line numbers]\n1: build 🌏\n240: build 🌏\n241: FAIL demo.ts:3\n242: line missing\n243: exit 1",
+        "ok",
+        "ok",
+        "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+      ]
+    ],
+    "raw": [
+      "raw",
+      "ok",
+      "ok",
+      "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+    ],
+    "metrics": {
+      "packedObservations": 2,
+      "verifiedReductions": 1,
+      "rejectedReductions": 0,
+      "compactedMilestones": 0,
+      "skippedMilestones": 0,
+      "estimatedTokensSaved": 956
+    },
+    "text": "ok"
+  },
+  {
+    "mode": "wrong",
+    "effects": [
+      [
+        "before"
+      ],
+      [
+        "checkpoint"
+      ],
+      [
+        "before",
+        "raw"
+      ],
+      [
+        "log",
+        "dump",
+        true
+      ],
+      [
+        "checkpoint",
+        "raw"
+      ],
+      [
+        "before",
+        "raw",
+        "ok"
+      ],
+      [
+        "checkpoint",
+        "raw",
+        "ok"
+      ],
+      [
+        "before",
+        "raw",
+        "ok",
+        "ok"
+      ],
+      [
+        "reduce",
+        "fail",
+        [
+          1
+        ],
+        false,
+        true
+      ],
+      [
+        "checkpoint",
+        "raw",
+        "ok",
+        "ok"
+      ],
+      [
+        "before",
+        "raw",
+        "ok",
+        "ok",
+        "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+      ],
+      [
+        "checkpoint",
+        "raw",
+        "ok",
+        "ok",
+        "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+      ]
+    ],
+    "requests": [
+      [],
+      [
+        "raw"
+      ],
+      [
+        "raw",
+        "ok"
+      ],
+      [
+        "raw",
+        "ok",
+        "ok"
+      ],
+      [
+        "raw",
+        "ok",
+        "ok",
+        "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+      ]
+    ],
+    "raw": [
+      "raw",
+      "ok",
+      "ok",
+      "{\n  \"locator\": \"spill:dump:1\",\n  \"offset\": 6,\n  \"nextOffset\": 10,\n  \"totalChars\": 1954,\n  \"text\": \"🌏\\nbu\"\n}"
+    ],
+    "metrics": {
+      "packedObservations": 0,
+      "verifiedReductions": 0,
+      "rejectedReductions": 1,
+      "compactedMilestones": 0,
+      "skippedMilestones": 0,
+      "estimatedTokensSaved": 0
+    },
+    "text": "ok"
+  }
+]

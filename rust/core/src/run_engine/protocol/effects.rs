@@ -197,6 +197,8 @@ pub enum Effect {
         id: EffectId,
     },
     BeforeStep {
+        #[serde(skip)]
+        projection: Option<std::sync::Arc<crate::memory::archive::ProjectionInput>>,
         id: EffectId,
         #[serde(skip_serializing_if = "ModelStage::is_standard")]
         stage: ModelStage,

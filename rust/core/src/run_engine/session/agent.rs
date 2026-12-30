@@ -198,6 +198,19 @@ pub struct Packet {
 }
 
 impl Packet {
+    pub(in crate::run_engine::session) fn attach_projection(&mut self, session: &JsonSession) {
+        use crate::memory::archive::Projection;
+        let mode = session.config.hooks.projection;
+        if mode == Projection::Disabled {
+            return;
+        }
+        for effect in &mut self.effects {
+            if let Effect::BeforeStep { projection, .. } = effect {
+                *projection = Some(Arc::new(session.log.projection_input(mode == Projection::Archive)));
+            }
+        }
+    }
+
     pub(super) fn cancelled(&mut self, reason: String) {
         if let Some(End {
             result: Err(Error::Cancelled { reason: cause }),
@@ -362,6 +375,7 @@ impl Session {
         if let Some(end) = &packet.end {
             self.last_report = Some(end.report.clone());
         }
+        packet.attach_projection(&self.state);
         packet.attach_messages(self.history(), self.boundary);
         packet
     }

@@ -80,6 +80,7 @@ impl AgentRun {
             let messages = self.project_model_messages(vec![])?;
             self.phase = Phase::BeforeStep(InitialProjection::capture(&messages));
             step.effects.push(Effect::BeforeStep {
+                projection: None,
                 id: self.next_id()?,
                 turn: self.config.turn,
                 step: self.steps,

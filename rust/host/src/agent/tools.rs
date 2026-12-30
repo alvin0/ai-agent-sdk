@@ -132,7 +132,7 @@ impl Group {
                 }))
             }
             Effect::SettleTools { id, slots, .. } => Ok(Some(Pending::Settle(id, slots))),
-            effect => self.requests.dispatch(host, effect.callback()?),
+            effect => self.requests.dispatch(host, effect.callback()?, cancel),
         }
     }
 

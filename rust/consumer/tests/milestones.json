@@ -1,0 +1,106 @@
+{
+  "archives": [
+    [
+      "lost",
+      4,
+      false
+    ],
+    [
+      "first",
+      4,
+      false
+    ],
+    [
+      "second",
+      4,
+      false
+    ]
+  ],
+  "first": [
+    [
+      "goal"
+    ],
+    [
+      "[Completed first: resolved]"
+    ],
+    [
+      "[Completed second: resolved]"
+    ],
+    [
+      "keep"
+    ]
+  ],
+  "repeated": [
+    [
+      "goal"
+    ],
+    [
+      "[Completed first: resolved]"
+    ],
+    [
+      "[Completed second: resolved]"
+    ],
+    [
+      "keep"
+    ]
+  ],
+  "changed": [
+    [
+      "goal"
+    ],
+    [
+      "redacted"
+    ],
+    [
+      "[Completed second: resolved]"
+    ],
+    [
+      "keep"
+    ]
+  ],
+  "again": [
+    [
+      "goal"
+    ],
+    [
+      "datadatadatadatadatadatadatadatadatadata"
+    ],
+    [
+      "[Completed second: resolved]"
+    ],
+    [
+      "keep"
+    ]
+  ],
+  "other": "Context optimizer belongs to a different history; create a fresh controller after reset/resume.",
+  "errors": [
+    "milestone requires a unique id and non-empty summary",
+    "milestone requires a unique id and non-empty summary",
+    "milestone costs must be finite and non-negative; token cost must be positive",
+    "throughSeq must be a positive safe integer",
+    "context optimizer milestone capacity reached",
+    "context optimizer is disposed"
+  ],
+  "disposed": [
+    [
+      "goal"
+    ],
+    [
+      "datadatadatadatadatadatadatadatadatadata"
+    ],
+    [
+      "tasktasktasktasktasktasktasktasktasktask"
+    ],
+    [
+      "keep"
+    ]
+  ],
+  "metrics": {
+    "packedObservations": 0,
+    "verifiedReductions": 0,
+    "rejectedReductions": 0,
+    "compactedMilestones": 2,
+    "skippedMilestones": 4,
+    "estimatedTokensSaved": 1458
+  }
+}

@@ -175,3 +175,34 @@ impl<H: Host> Projector for Projection<'_, H> {
         self.call("invalidate", json!(slot)).await.map(drop)
     }
 }
+
+/// Validity is monotone. Stop reading at the first omitted or changed target.
+#[derive(Default)]
+pub(crate) struct Replay {
+    invalid: bool,
+}
+
+impl Replay {
+    pub(crate) fn visit<E>(&mut self, visible: bool, unchanged: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
+        self.invalid = self.invalid || !visible || !unchanged()?;
+        Ok(self.valid())
+    }
+
+    pub(crate) fn valid(&self) -> bool {
+        !self.invalid
+    }
+}
+
+/// Preserve the first target's position, even when a group is noncontiguous.
+pub(crate) fn splice<C, I, E>(
+    rows: &mut C,
+    first: impl FnOnce(&C) -> Result<Option<I>, E>,
+    omit: impl FnOnce(&mut C) -> Result<(), E>,
+    insert: impl FnOnce(&mut C, I) -> Result<(), E>,
+) -> Result<(), E> {
+    if let Some(index) = first(rows)? {
+        omit(rows)?;
+        insert(rows, index)?;
+    }
+    Ok(())
+}

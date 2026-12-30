@@ -5,6 +5,8 @@ pub use estimation::{UsageEstimationInput, UsageEstimator, UsagePolicy};
 mod cancellation;
 pub(crate) mod clock;
 mod compact;
+mod optimizer;
+pub use optimizer::ContextOptimizer;
 pub mod context;
 mod direct;
 pub use direct::{DirectRun, run_agent, run_turn};

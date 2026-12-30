@@ -35,6 +35,14 @@ impl<H: Host> Port for Bridge<'_, H> {
     type Error = Value;
     type Log = Value;
 
+    fn bytes(text: &str) -> usize {
+        crate::js_json_utf16::text_size(text).1
+    }
+
+    fn prefix(text: &str, limit: usize) -> String {
+        super::wire_prefix(text, limit)
+    }
+
     async fn read(&self, key: &str) -> Result<(Option<Stored<Value>>, usize), Value> {
         let state = self.call("optimizer.readState", json!(key)).await?;
         let stored = state

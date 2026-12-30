@@ -19,6 +19,13 @@ use std::{ops::RangeInclusive, sync::Arc};
 pub struct HistoryWrite(Write<HistoryEvent>);
 
 impl HistoryEntry {
+    pub(crate) fn invocation(&self) -> Option<(&str, &str)> {
+        match &self.event {
+            HistoryEvent::ToolCall { call_id, name, .. } => Some((call_id, name)),
+            _ => None,
+        }
+    }
+
     /// Read the recorded event, including optional counters. Message and tool payloads remain shared.
     pub fn event(&self) -> HistoryEvent<u64, crate::run_engine::agent::Usage> {
         self.event
@@ -265,4 +272,20 @@ fn validate(op: &Replacement, next: f64, message: bool) -> Result<(), Violation>
         }
     }
     carries_message(message)
+}
+
+impl HistoryLog {
+    pub(in crate::run_engine) fn projection_input(&self, archive: bool) -> crate::memory::archive::ProjectionInput {
+        let checkpoint = archive
+            .then(|| self.owned_checkpoint(&Default::default()).ok())
+            .flatten();
+        crate::memory::archive::ProjectionInput::capture(self.views(), self.surface(), checkpoint)
+    }
+}
+
+impl crate::memory::archive::ProjectionInput {
+    /// Capture the current messages and invocation names for a projector. Include a snapshot only for archiving.
+    pub fn from_history(history: &History, archive: bool) -> Self {
+        history.0.projection_input(archive)
+    }
 }

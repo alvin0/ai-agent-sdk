@@ -187,39 +187,56 @@ fn milestone(input: &Value) -> Result<Value, Fault> {
     Ok(Value::Null)
 }
 
-pub(super) fn targets(input: &Value) -> Value {
-    let through = input.get("through").and_then(Value::as_u64).unwrap_or_default();
-    let completed = input
-        .get("completedThrough")
-        .and_then(Value::as_u64)
-        .unwrap_or_default();
-    if through > input.get("last").and_then(Value::as_u64).unwrap_or_default() {
-        return Value::Null;
+pub(super) struct Range {
+    pub through: u64,
+    pub completed: u64,
+    pub last: u64,
+}
+
+impl Range {
+    pub(super) fn pick<'a>(
+        &self,
+        surface: impl Iterator<Item = Option<(u64, &'a str, bool)>>,
+        visible: &HashSet<&str>,
+        covered: &HashSet<&str>,
+    ) -> Option<Vec<&'a str>> {
+        if self.through > self.last {
+            return None;
+        }
+        let mut chosen = Vec::new();
+        for (seq, id, app) in surface.skip(1).flatten() {
+            if seq <= self.completed || seq > self.through || app || !visible.contains(id) {
+                continue;
+            }
+            if covered.contains(id) {
+                return None;
+            }
+            chosen.push(id);
+        }
+        (!chosen.is_empty()).then_some(chosen)
     }
-    let visible = strings(input.get("visible"));
-    let covered = strings(input.get("covered"));
-    let mut chosen = Vec::new();
-    for row in input
+}
+
+pub(super) fn targets(input: &Value) -> Value {
+    let field = |key: &str| input.get(key).and_then(Value::as_u64).unwrap_or_default();
+    let range = Range {
+        through: field("through"),
+        completed: field("completedThrough"),
+        last: field("last"),
+    };
+    let surface = input
         .get("surface")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .skip(1)
-    {
-        let seq = row.get(0).and_then(Value::as_u64).unwrap_or_default();
-        let Some(id) = row.get(1).and_then(Value::as_str) else {
-            continue;
-        };
-        let app = row.get(2).and_then(Value::as_bool) == Some(true);
-        if seq <= completed || seq > through || app || !visible.contains(id) {
-            continue;
-        }
-        if covered.contains(id) {
-            return Value::Null;
-        }
-        chosen.push(id);
-    }
-    if chosen.is_empty() { Value::Null } else { json!(chosen) }
+        .map(|row| {
+            Some((
+                row.get(0).and_then(Value::as_u64).unwrap_or_default(),
+                row.get(1)?.as_str()?,
+                row.get(2).and_then(Value::as_bool) == Some(true),
+            ))
+        });
+    json!(range.pick(surface, &strings(input.get("visible")), &strings(input.get("covered"))))
 }
 
 pub(super) fn balanced(calls: HashSet<&str>, results: HashSet<&str>) -> bool {
@@ -237,4 +254,44 @@ fn strings(input: Option<&Value>) -> HashSet<&str> {
 
 fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// The application always runs first. A rejected step skips projection and failed persistence skips exposure.
+pub(crate) async fn after_application<T, E, O, Fut>(
+    result: Result<T, E>,
+    skip: impl FnOnce(&T) -> Result<bool, E>,
+    proceed: O,
+) -> Result<T, E>
+where
+    O: FnOnce(T) -> Fut,
+    Fut: Future<Output = Result<T, E>>,
+{
+    let decision = result?;
+    if skip(&decision)? {
+        return Ok(decision);
+    }
+    proceed(decision).await
+}
+
+/// Observe before archiving. Disposal restores the original request, abort propagates a failure.
+pub(crate) async fn prepare<T, E, Fut>(
+    observations: impl Future<Output = Result<T, E>>,
+    milestones: impl FnOnce(T) -> Fut,
+    disposed: impl Fn() -> Result<bool, E>,
+    signal: impl Fn() -> Result<(), E>,
+) -> Result<Option<T>, E>
+where
+    Fut: Future<Output = Result<T, E>>,
+{
+    let observed = observations.await?;
+    if disposed()? {
+        return Ok(None);
+    }
+    signal()?;
+    let projected = milestones(observed).await?;
+    if disposed()? {
+        return Ok(None);
+    }
+    signal()?;
+    Ok(Some(projected))
 }

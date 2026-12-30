@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write;
 
 /// The same owner and part always give the same id. The owner is unique, so the id is too.
-pub(super) fn message_id(owner: &str, part: &str) -> String {
+pub(crate) fn message_id(owner: &str, part: &str) -> String {
     let digest = Sha256::new()
         .chain_update(owner.as_bytes())
         .chain_update([0])

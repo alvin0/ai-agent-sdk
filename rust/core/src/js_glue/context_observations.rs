@@ -4,6 +4,7 @@ use super::{
     callback::CallbackScope,
     promise::{Scope, promise},
 };
+use crate::memory::optimizer::{address, candidate_tool, exposures};
 use std::cell::RefCell;
 
 pub(super) fn project<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
@@ -117,10 +118,14 @@ impl<J: Js> Projection<J> {
         }
         let id = js.global_call("String", &[js.get_static(&block, "toolCallId")?])?;
         let name = js.call_static(names, "get", std::slice::from_ref(&id))?;
-        let name = if js.nullish(&name) { js.string("") } else { name };
-        if js.equal(&name, &self.get("retrieval")?) {
+        let retrieval = self.get("retrieval")?;
+        let Some(name) = candidate_tool(
+            (!js.nullish(&name)).then_some(name),
+            || js.string(""),
+            |name| js.equal(name, &retrieval),
+        ) else {
             return Ok(block);
-        }
+        };
         let copy = overlay(js, block.clone(), &[])?;
         let array = js.call_static(&js.global_value("Array")?, "from", &[js.get_static(&block, "content")?])?;
         js.set(&copy, "content", &array)?;
@@ -223,12 +228,10 @@ impl<J: Js> Projection<J> {
         let key = js.get_static(value, "0")?;
         let record = js.get_static(value, "1")?;
         let previous = js.call_static(&records, "get", std::slice::from_ref(&key))?;
-        let exposures = js.opt_get_static(&previous, "exposures")?;
-        let exposures = if js.nullish(&exposures) {
-            js.get_static(&record, "exposures")?
-        } else {
-            exposures
-        };
+        let previous = js.opt_get_static(&previous, "exposures")?;
+        let exposures = exposures((!js.nullish(&previous)).then_some(previous), || {
+            js.get_static(&record, "exposures")
+        })?;
         js.set(&record, "exposures", &exposures)?;
         js.call_static(&records, "set", &[key, record])?;
         Ok(js.undefined())
@@ -332,12 +335,11 @@ pub(super) fn key<J: Js>(js: J, message: &J::Value, id: &J::Value, index: &str) 
     js.call_static(
         &js.string(""),
         "concat",
-        &[
+        &address(
             js.get_static(message, "id")?,
-            js.string(":"),
             id.clone(),
-            js.string(":"),
             js.string(index),
-        ],
+            js.string(":"),
+        ),
     )
 }

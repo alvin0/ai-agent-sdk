@@ -153,22 +153,24 @@ impl<J: Js> Optimizer<J> {
         js.set(&copied, "signal", &signal)?;
         let context = copied;
         let observations = self.get("observations")?;
-        let messages = scope
-            .wait_result(js.call_static(&observations, "project", std::slice::from_ref(&context)))
-            .await?;
-        if self.disposed()? {
+        let source = &context;
+        let observed = scope.wait_result(js.call_static(&observations, "project", std::slice::from_ref(source)));
+        let Some(messages) = crate::memory::optimizer_policy::prepare(
+            observed,
+            |messages| async move {
+                let milestones = self.get("milestones")?;
+                let next = overlay(js, source.clone(), &[("messages", messages)])?;
+                scope
+                    .wait_result(js.call_static(&milestones, "project", &[next, js.get_static(source, "messages")?]))
+                    .await
+            },
+            || self.disposed(),
+            || js.call_static(&signal, "throwIfAborted", &[]).map(drop),
+        )
+        .await?
+        else {
             return proceed(js, js.get_static(&context, "messages")?);
-        }
-        js.call_static(&signal, "throwIfAborted", &[])?;
-        let milestones = self.get("milestones")?;
-        let next = overlay(js, context.clone(), &[("messages", messages)])?;
-        let messages = scope
-            .wait_result(js.call_static(&milestones, "project", &[next, js.get_static(&context, "messages")?]))
-            .await?;
-        if self.disposed()? {
-            return proceed(js, js.get_static(&context, "messages")?);
-        }
-        js.call_static(&signal, "throwIfAborted", &[])?;
+        };
         let before = self.cost(&js.get_static(&context, "messages")?)?;
         let after = self.cost(&messages)?;
         let metrics = self.get("metrics")?;
@@ -296,27 +298,32 @@ async fn wrapped<J: Js>(
         .wait_result(js.opt_call(&application, key, std::slice::from_ref(&context)))
         .await?;
     let hooks = js.get_static(data, "hooks")?;
-    if key == "checkpoint" {
-        scope.wait_result(js.call_static(&hooks, key, &[context])).await?;
-        return Ok(js.undefined());
-    }
-    if js.equal(&js.opt_get_static(&decision, "kind")?, &js.string("reject")) {
-        return Ok(decision);
-    }
-    let next = overlay(js, context.clone(), &[])?;
-    let messages = js.opt_get_static(&decision, "messages")?;
-    let messages = if js.nullish(&messages) {
-        js.get_static(&context, "messages")?
-    } else {
-        messages
-    };
-    js.set(&next, "messages", &messages)?;
-    let optimized = scope.wait_result(js.call_static(&hooks, key, &[next])).await?;
-    let result = overlay(js, optimized, &[])?;
-    if !js.is_undefined(&js.opt_get_static(&decision, "prepend")?) {
-        js.set(&result, "prepend", &js.get_static(&decision, "prepend")?)?;
-    }
-    Ok(result)
+    crate::memory::optimizer_policy::after_application(
+        Ok(decision),
+        |answer| Ok(key != "checkpoint" && js.equal(&js.opt_get_static(answer, "kind")?, &js.string("reject"))),
+        |decision| async move {
+            if key == "checkpoint" {
+                scope.wait_result(js.call_static(&hooks, key, &[context])).await?;
+                return Ok(js.undefined());
+            }
+
+            let next = overlay(js, context.clone(), &[])?;
+            let messages = js.opt_get_static(&decision, "messages")?;
+            let messages = if js.nullish(&messages) {
+                js.get_static(&context, "messages")?
+            } else {
+                messages
+            };
+            js.set(&next, "messages", &messages)?;
+            let optimized = scope.wait_result(js.call_static(&hooks, key, &[next])).await?;
+            let result = overlay(js, optimized, &[])?;
+            if !js.is_undefined(&js.opt_get_static(&decision, "prepend")?) {
+                js.set(&result, "prepend", &js.get_static(&decision, "prepend")?)?;
+            }
+            Ok(result)
+        },
+    )
+    .await
 }
 
 fn exposure<J: Js>(js: J, records: &J::Value, message: &J::Value, block: &J::Value) -> JsResult<J, ()> {

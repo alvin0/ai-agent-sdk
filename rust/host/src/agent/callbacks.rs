@@ -1,4 +1,5 @@
 //! The outstanding future stays with Work when an event reader suspends a poll.
+mod checkpoint;
 use super::{Resources, SessionBuilder, work::Pending};
 use crate::core::run_engine::{
     Completion, SlotId,
@@ -12,6 +13,8 @@ type Handler<I, O> = Box<dyn Fn(I) -> Task<O> + Send + Sync>;
 
 #[derive(Default)]
 pub(super) struct Handlers {
+    optimizer: Option<crate::ContextOptimizer>,
+    checkpoint: Option<Handler<crate::ModelRequest, Result<(), Error>>>,
     pub(super) sections: super::context::Sections,
     step: Option<Handler<BeforeStep, StepAction>>,
     batch: Option<Handler<Vec<BatchItem>, ()>>,
@@ -22,6 +25,8 @@ pub(super) struct Handlers {
 impl Handlers {
     pub(super) fn profile(&self) -> Callbacks {
         Callbacks {
+            projection: self.projection(),
+            before_model_request: self.checkpoint.is_some(),
             before_step: self.step.is_some(),
             after_tool_batch: self.batch.is_some(),
             before_tool: self.review.is_some(),
@@ -99,13 +104,15 @@ impl Requests {
             .ok_or_else(|| Error::host("unknown tool review"))
     }
 
-    pub(super) fn dispatch(&mut self, host: &Resources, callback: Callback) -> Result<Option<Pending>, Error> {
+    pub(super) fn dispatch(
+        &mut self,
+        host: &Resources,
+        callback: Callback,
+        cancel: crate::Cancel,
+    ) -> Result<Option<Pending>, Error> {
         let handlers = &host.handlers;
         let work: Task<Completion> = match callback {
-            Callback::Step(id, step) => {
-                let reply = call(&handlers.step, step)?;
-                Box::pin(async move { Completion::step_answer(id, reply.await) })
-            }
+            Callback::Step(id, step, projection) => handlers.before(id, step, (projection, cancel))?,
             Callback::Batch(id, batch) => {
                 let reply = call(&handlers.batch, batch)?;
                 Box::pin(async move {

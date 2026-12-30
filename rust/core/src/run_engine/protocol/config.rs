@@ -74,6 +74,10 @@ impl Config {
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::run_engine) struct HookConfig {
+    #[serde(skip)]
+    pub(in crate::run_engine) projection: crate::memory::archive::Projection,
+    #[serde(skip)]
+    pub(in crate::run_engine) before_model: bool,
     #[serde(default)]
     pub(in crate::run_engine) after_tool_batch: bool,
     #[serde(default)]
@@ -94,7 +98,7 @@ pub(in crate::run_engine) struct HookConfig {
 
 impl HookConfig {
     pub(in crate::run_engine) fn checkpoints_model(self) -> bool {
-        self.checkpoint || self.caller_snapshot
+        self.checkpoint || self.caller_snapshot || self.before_model
     }
 
     // Caller journals observe these snapshots even without optional user hooks.

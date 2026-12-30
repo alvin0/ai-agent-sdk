@@ -41,7 +41,7 @@ mod listening;
 mod loop_guard;
 mod maintenance_rounds;
 mod memory;
-mod message_id;
+pub(crate) mod message_id;
 mod model_assembly;
 mod model_catalog;
 mod model_dispatch;
