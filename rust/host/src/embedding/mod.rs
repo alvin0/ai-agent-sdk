@@ -1,6 +1,8 @@
 //! Typed embeddings on Tokio. Each call has its own concurrency budget.
 //! An optional shared semaphore caps simultaneous sends across models and calls.
 mod builder;
+mod http;
+pub use http::{EmbeddingEndpoint, EmbeddingSpec, HttpEmbedding, HttpReply, Service};
 mod counts;
 mod ports;
 pub use crate::Cancel;

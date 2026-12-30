@@ -11,6 +11,7 @@ pub(crate) mod copilot;
 
 pub use auxiliary::run_operation;
 mod decode;
+pub mod embedding;
 pub(crate) mod failure;
 mod idle;
 mod logs;

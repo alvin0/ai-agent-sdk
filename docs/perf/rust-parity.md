@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 3346a075cf1c5d14334c6fbd25abd293557b07982f047e972abe7cf188375a0c -->
+<!-- Source digest ecc34b16ac6c2bdfa970743023a780125bc4f7a4a2cd029b8057df1bef894d59 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -164,7 +164,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Embed one or many inputs | partial | embedding::EmbeddingModel, embedding::EmbeddingProvider, embedding::Embedding, embedding::EmbeddingMany |  | Typed local providers exist. Add independent tests for normalization, batching and results. |
 | Cache embedding results | partial | embedding::EmbeddingCache, embedding::CacheEntry |  | Add public-consumer hit, miss and invalidation fixtures. |
 | Bill embedding batches | partial | embedding::Usage, embedding::Counters |  | No consumer tests of cost reporting and coverage. |
-| Call an embedding provider over HTTP | missing |  |  | No equivalent of the OpenAI HTTP embedding adapter. |
+| Call an embedding provider over HTTP | partial | embedding::HttpEmbedding, embedding::EmbeddingEndpoint, embedding::EmbeddingSpec, embedding::HttpReply | consumer/embedding_http::batches_match_the_typescript_adapters, consumer/embedding_http::runtime_reorders_http_vectors_and_accounts_once, upgrade-embedding-http | OpenAI and Gemini support direct batches and engine dispatch. Add catalog discovery, plugin routing and request logs. |
 
 ## Protocols
 

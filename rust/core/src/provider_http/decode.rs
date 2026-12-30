@@ -40,6 +40,10 @@ pub(super) async fn json_response<H: Host>(
         "providerRequestId": session.evidence.provider_request_id, "attemptId": session.attempt_id
     });
     crate::provider_http::put(&mut payload, "body", parsed);
+    if session.portable {
+        session.evidence.status = "success";
+        return Ok(payload);
+    }
     let result = signal
         .race(session.host.call("decodeJson", payload, signal))
         .await

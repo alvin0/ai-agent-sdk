@@ -129,7 +129,7 @@ pub fn decode(input: &Value) -> Result<Value, Fault> {
     Ok(json!({ "positions": positions, "usage": usage }))
 }
 
-pub(super) fn credential(input: &Value) -> Result<Value, Fault> {
+pub(crate) fn credential(input: &Value) -> Result<Value, Fault> {
     let key = input.as_str().filter(|key| !js_trim(key).is_empty()).ok_or_else(|| {
         fault(
             "CONFIGURATION_INVALID",

@@ -44,6 +44,19 @@ pub struct Fault {
 }
 
 impl Fault {
+    pub(in crate::provider_http) fn embedding(self) -> crate::embedding::engine::ProviderError {
+        use crate::embedding::{engine::ProviderError, errors};
+        let code = self.code.unwrap_or(errors::CONFIGURATION_INVALID);
+        let code = errors::CODES
+            .iter()
+            .find(|(key, _, _)| *key == code)
+            .map_or(code, |(_, value, _)| *value);
+        let mut error = ProviderError::new(code, self.message);
+        if let Some(items) = self.details.and_then(|details| details.get("itemIndexes").cloned()) {
+            error.item_indexes = serde_json::from_value(items).unwrap_or_default();
+        }
+        error
+    }
     #[cfg(any(
         feature = "wire-responses",
         feature = "wire-openai-chat-completions",

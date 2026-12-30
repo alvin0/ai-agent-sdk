@@ -1,6 +1,6 @@
 //! Gemini generation policy and the batch embedding endpoint.
 
-mod embedding;
+pub(crate) mod embedding;
 
 use crate::{
     provider_family,

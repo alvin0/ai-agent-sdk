@@ -87,16 +87,15 @@ pub struct ProviderCall {
     before_read: Option<ReadSlot>,
 }
 
-impl ProviderCall {
-    /// Start with an encoded JSON body. Attempts reuse its exact bytes.
-    pub fn new(generation: Generation, mut target: Target, encoded: String) -> Self {
-        let request = Request {
-            display_name: generation.display_name,
-            provider: generation.provider,
-            model: generation.model,
-            headers: std::mem::take(&mut target.headers),
+impl Request {
+    pub(super) fn portable(display_name: String, provider: String, headers: Vec<(String, String)>) -> Self {
+        Self {
+            display_name,
+            provider,
+            model: String::new(),
+            headers,
             sensitive_header_names: Vec::new(),
-            codec: Some(Codec::new(generation.protocol, generation.options)),
+            codec: None,
             json: false,
             raw: false,
             log_request: false,
@@ -110,7 +109,20 @@ impl ProviderCall {
             max_request_bytes: usize::try_from(super::policy::MAX_REQUEST_BYTES).unwrap_or(usize::MAX),
             max_error_body_bytes: usize::try_from(super::policy::MAX_ERROR_BYTES).unwrap_or(usize::MAX),
             limits: SseLimits::default(),
-        };
+        }
+    }
+}
+
+impl ProviderCall {
+    /// Start with an encoded JSON body. Attempts reuse its exact bytes.
+    pub fn new(generation: Generation, mut target: Target, encoded: String) -> Self {
+        let mut request = Request::portable(
+            generation.display_name,
+            generation.provider,
+            std::mem::take(&mut target.headers),
+        );
+        request.model = generation.model;
+        request.codec = Some(Codec::new(generation.protocol, generation.options));
         let mut call = Self::bound(request, Some(PreparedBody::encoded(encoded)));
         call.target = Some(target);
         call

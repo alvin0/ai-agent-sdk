@@ -95,12 +95,6 @@ fn merge<'a>(layers: impl IntoIterator<Item = &'a Value>) -> Result<(Map<String,
     Ok((headers, sensitive_names))
 }
 
-#[cfg(any(
-    feature = "wire-responses",
-    feature = "wire-openai-chat-completions",
-    feature = "wire-anthropic-messages",
-    feature = "wire-gemini-interactions"
-))]
 pub(in crate::provider_http) fn public_layers<'a>(
     sources: impl IntoIterator<Item = (&'a str, Value)>,
 ) -> Result<std::collections::BTreeMap<String, String>, Fault> {

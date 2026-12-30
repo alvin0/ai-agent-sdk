@@ -1,7 +1,7 @@
 use crate::provider_http::policy::Fault;
 use serde_json::{Map, Value, json};
 
-pub(super) fn policy(operation: &str, input: &Value) -> Result<Value, Fault> {
+pub(crate) fn policy(operation: &str, input: &Value) -> Result<Value, Fault> {
     match operation {
         "embeddingRequest" => request(input),
         "embeddingResponse" => response(input),

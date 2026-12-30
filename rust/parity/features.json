@@ -999,8 +999,11 @@
       "core/embedding": "EmbeddingCounterKey EmbeddingTokenUsage EmbeddingUsageReport EmbeddingUsageStatus classifyEmbeddingUsageStatus hasEmbeddingUsage validateEmbeddingUsage",
       "core": "EmbeddingUsageReport"
     }},
-  {"id": "embed-http", "title": "Call an embedding provider over HTTP", "area": "Embeddings", "state": "missing",
-   "open": "No equivalent of the OpenAI HTTP embedding adapter.",
+  {"id": "embed-http", "title": "Call an embedding provider over HTTP", "area": "Embeddings", "state": "partial",
+   "open": "OpenAI and Gemini support direct batches and engine dispatch. Add catalog discovery, plugin routing and request logs.",
+   "rust": ["embedding::HttpEmbedding", "embedding::EmbeddingEndpoint", "embedding::EmbeddingSpec", "embedding::HttpReply"],
+   "tests": ["consumer/embedding_http::batches_match_the_typescript_adapters", "consumer/embedding_http::runtime_reorders_http_vectors_and_accounts_once"],
+   "fixtures": ["upgrade-embedding-http"],
    "exports": {
       "provider-copilot": "CopilotEmbeddingModel",
       "provider-gemini": "GEMINI_EMBEDDING_BASE_URL GEMINI_EMBEDDING_MODELS GeminiEmbeddingProviderOptions geminiEmbeddingAdapter geminiEmbeddingPlugin",

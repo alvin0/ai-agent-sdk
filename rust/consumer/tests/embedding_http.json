@@ -1,0 +1,262 @@
+{
+  "items": [
+    {
+      "index": 7,
+      "contentParts": [
+        {
+          "type": "text",
+          "text": "hello"
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "contentParts": [
+        {
+          "type": "text",
+          "text": "é🦋"
+        }
+      ]
+    }
+  ],
+  "openai": {
+    "provider": "openai",
+    "model": "text-embedding-3-small",
+    "sends": [
+      {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer offline",
+          "content-type": "application/json",
+          "openai-organization": "offline-org",
+          "openai-project": "offline-project",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-test": "fixture"
+        },
+        "body": "{\"model\":\"text-embedding-3-small\",\"input\":[\"hello\",\"é🦋\"],\"encoding_format\":\"float\"}"
+      },
+      {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer offline",
+          "content-type": "application/json",
+          "openai-organization": "offline-org",
+          "openai-project": "offline-project",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-test": "fixture"
+        },
+        "body": "{\"model\":\"text-embedding-3-small\",\"input\":[\"hello\",\"é🦋\"],\"encoding_format\":\"float\"}"
+      },
+      {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer offline",
+          "content-type": "application/json",
+          "openai-organization": "offline-org",
+          "openai-project": "offline-project",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-test": "fixture"
+        },
+        "body": "{\"model\":\"text-embedding-3-small\",\"input\":[\"hello\",\"é🦋\"],\"encoding_format\":\"float\"}"
+      }
+    ],
+    "resolutions": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "replies": [
+      {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "embedding": [
+                5,
+                12
+              ],
+              "index": 1
+            },
+            {
+              "embedding": [
+                3,
+                4
+              ],
+              "index": 0
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 13,
+            "total_tokens": 13
+          }
+        }
+      },
+      {
+        "status": 401,
+        "body": {}
+      },
+      {
+        "status": 200,
+        "body": {
+          "data": []
+        }
+      }
+    ],
+    "responses": [
+      {
+        "vectors": [
+          {
+            "index": 8,
+            "values": [
+              5,
+              12
+            ]
+          },
+          {
+            "index": 7,
+            "values": [
+              3,
+              4
+            ]
+          }
+        ],
+        "usage": {
+          "inputTokens": 13,
+          "totalTokens": 13
+        },
+        "providerRequestId": "offline-42"
+      },
+      {
+        "code": "AUTH",
+        "message": "OpenAI error (HTTP 401) from https://api.openai.com"
+      },
+      {
+        "code": "EMBEDDING_VECTOR_COUNT_MISMATCH",
+        "message": "OpenAI returned 0 vectors for 2 inputs"
+      }
+    ],
+    "truncation": {
+      "code": "EMBEDDING_TRUNCATION_UNSUPPORTED",
+      "message": "OpenAI embeddings exposes no truncation parameter"
+    }
+  },
+  "gemini": {
+    "provider": "gemini-embedding",
+    "model": "gemini-embedding-001",
+    "sends": [
+      {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-goog-api-key": "offline",
+          "x-test": "fixture"
+        },
+        "body": "{\"requests\":[{\"model\":\"models/gemini-embedding-001\",\"content\":{\"parts\":[{\"text\":\"hello\"}]},\"taskType\":\"RETRIEVAL_DOCUMENT\",\"outputDimensionality\":2},{\"model\":\"models/gemini-embedding-001\",\"content\":{\"parts\":[{\"text\":\"é🦋\"}]},\"taskType\":\"RETRIEVAL_DOCUMENT\",\"outputDimensionality\":2}]}"
+      },
+      {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-goog-api-key": "offline",
+          "x-test": "fixture"
+        },
+        "body": "{\"requests\":[{\"model\":\"models/gemini-embedding-001\",\"content\":{\"parts\":[{\"text\":\"hello\"}]},\"taskType\":\"RETRIEVAL_QUERY\",\"outputDimensionality\":2},{\"model\":\"models/gemini-embedding-001\",\"content\":{\"parts\":[{\"text\":\"é🦋\"}]},\"taskType\":\"RETRIEVAL_QUERY\",\"outputDimensionality\":2}]}"
+      },
+      {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+          "x-goog-api-key": "offline",
+          "x-test": "fixture"
+        },
+        "body": "{\"requests\":[{\"model\":\"models/gemini-embedding-001\",\"content\":{\"parts\":[{\"text\":\"hello\"}]},\"taskType\":\"RETRIEVAL_DOCUMENT\",\"outputDimensionality\":2},{\"model\":\"models/gemini-embedding-001\",\"content\":{\"parts\":[{\"text\":\"é🦋\"}]},\"taskType\":\"RETRIEVAL_DOCUMENT\",\"outputDimensionality\":2}]}"
+      }
+    ],
+    "resolutions": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "replies": [
+      {
+        "status": 200,
+        "body": {
+          "embeddings": [
+            {
+              "values": [
+                3,
+                4
+              ]
+            },
+            {
+              "values": [
+                5,
+                12
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "status": 401,
+        "body": {}
+      },
+      {
+        "status": 200,
+        "body": {
+          "embeddings": []
+        }
+      }
+    ],
+    "responses": [
+      {
+        "vectors": [
+          {
+            "index": 7,
+            "values": [
+              0.6,
+              0.8
+            ]
+          },
+          {
+            "index": 8,
+            "values": [
+              0.38461538461538464,
+              0.9230769230769231
+            ]
+          }
+        ],
+        "providerRequestId": "offline-42"
+      },
+      {
+        "code": "AUTH",
+        "message": "Gemini error (HTTP 401) from https://generativelanguage.googleapis.com"
+      },
+      {
+        "code": "EMBEDDING_VECTOR_COUNT_MISMATCH",
+        "message": "Gemini returned 0 embeddings for 2 inputs"
+      }
+    ],
+    "truncation": {
+      "code": "EMBEDDING_TRUNCATION_UNSUPPORTED",
+      "message": "Gemini batchEmbedContents exposes no truncation parameter"
+    }
+  }
+}
