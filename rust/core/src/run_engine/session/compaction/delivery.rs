@@ -163,8 +163,16 @@ impl JsonSession {
     }
 
     pub fn commit_host_compaction(&mut self, encoded: &str) -> Result<String, WireFault> {
+        self.commit_member_compaction(encoded, None)
+    }
+
+    pub(in crate::run_engine::session) fn commit_member_compaction(
+        &mut self,
+        encoded: &str,
+        owner: Option<super::SummaryOwner<'_>>,
+    ) -> Result<String, WireFault> {
         let reply: WireReply<Ports, &RawValue> = serde_json::from_str(encoded).map_err(WireFault::Input)?;
-        let packet = self.commit_compaction(reply.value.get())?;
+        let packet = self.commit_summary_packet(reply.value.get(), owner)?;
         publish(self.compaction_stage, &packet, reply.key)
     }
 }

@@ -11,7 +11,7 @@ use crate::run_engine::{
     RunEvents, WireFault,
     session::{
         AbortStep, Start,
-        agent::{CallTiming, Definition, Moment, Receipts, RequestTemplate, RunInput, ToolSchema},
+        agent::{CallTiming, Definition, Maintenance, Moment, Receipts, RequestTemplate, RunInput, ToolSchema},
     },
 };
 use std::sync::Arc;
@@ -31,6 +31,31 @@ impl Incoming for IncomingCommand {
 }
 
 impl Team {
+    /// Borrow the selected member's maintenance continuation without transferring its inbox.
+    pub fn maintenance(&mut self, member: Member) -> Result<Maintenance<'_>, Error> {
+        self.check(member)?;
+        let entry = self
+            .entries
+            .get_mut(&member.0)
+            .ok_or_else(|| Error::host("missing member"))?;
+        let (session, owner) = self.state.summary_scope(member.0)?;
+        Ok(Maintenance::new(session, &mut entry.boundary, Some(owner)))
+    }
+
+    fn abort_work(
+        &mut self,
+        member: Member,
+        (now, reason): (Moment, String),
+        work: (Option<CallTiming>, bool),
+    ) -> Result<AbortStep, Error> {
+        self.check(member)?;
+        let (_, timing) = self
+            .state
+            .session_mut(member.0)?
+            .interrupt_summary(work.0, &now, &reason)?;
+        Ok(AbortStep::typed(now, reason, (timing, work.1)))
+    }
+
     /// Prepare the model view with the tool surface offered on this step.
     pub fn template(
         &self,
@@ -118,7 +143,7 @@ impl Team {
 
     /// A worker timer expired. Its terminal status is decided by the coordinator.
     pub fn expire(&mut self, member: Member, now: Moment, work: (Option<CallTiming>, bool)) -> Result<Batch, Error> {
-        let mut input = AbortStep::typed(now, super::WORKER_TIMEOUT_TEXT.into(), work);
+        let mut input = self.abort_work(member, (now, super::WORKER_TIMEOUT_TEXT.into()), work)?;
         input.code = Some(super::WORKER_TIMEOUT_CODE.into());
         self.step(
             member,
@@ -144,7 +169,7 @@ impl Team {
             batch.finish_lead(end, self.cancel_delegation(&now.into(), true)?);
             return Ok(batch);
         }
-        let input = AbortStep::typed(now, reason.clone(), work);
+        let input = self.abort_work(member, (now, reason.clone()), work)?;
         let mut batch = self.step(
             member,
             Command::Abort {

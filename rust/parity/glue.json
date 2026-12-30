@@ -1,190 +1,208 @@
 [
-  {"kind": "business", "core": "a2a", "decision": "Admit, cancel and finish A2A tasks.",
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/session/compaction",
+    "decision": "Forward the engine, model memo, signal and live context to the summary stream performer.",
+    "modules": ["core/run_effects/compact.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/compaction",
+    "decision": "Order skill discovery before a manual summary and route a refused discovery through the runtime when attached.",
+    "modules": ["core/session/flow/compaction.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/team_sessions",
+    "decision": "Choose the fallback observer and worker prompt source, then bind tools, compaction and discovery to the worker.",
+    "modules": ["core/session/flow/member.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/team_sessions",
+    "decision": "Prefer caller tools over managed controls. Pass the worker summary request to the same compaction host as a session.",
+    "modules": ["core/session/flow/member/callbacks.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/team_sessions",
+    "decision": "Validate delegation mode and default worker tools, progress and write policy before team admission.",
+    "modules": ["core/session/managed/configuration.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/team_sessions",
+    "decision": "Keep the first position and last implementation for duplicate worker tool names while applying worker option layers.",
+    "modules": ["core/session/managed/setup/session.rs"]},
+  {"audited": false, "kind": "business", "core": "a2a", "decision": "Admit, cancel and finish A2A tasks.",
     "modules": [
       "core/a2a_executor/execution.rs", "core/a2a_executor/sessions.rs"
     ]},
-  {"kind": "business", "core": "accounting", "decision": "Accumulate usage, commit ledger records and enforce report budgets.",
+  {"audited": false, "kind": "business", "core": "accounting", "decision": "Accumulate usage, commit ledger records and enforce report budgets.",
     "modules": [
       "core/report_budget.rs"
     ]},
-  {"kind": "business", "core": "agent_definition", "decision": "Match lifecycle hooks and interpret hook results and failure policy.",
+  {"audited": false, "kind": "business", "core": "agent_definition", "decision": "Match lifecycle hooks and interpret hook results and failure policy.",
     "modules": [
       "core/hook_decision.rs", "core/hook_settings.rs"
     ]},
-  {"kind": "business", "core": "agent_mode", "decision": "Control deep completion, fused steps and terminal answers.",
+  {"audited": false, "kind": "business", "core": "agent_mode", "decision": "Control deep completion, fused steps and terminal answers.",
     "modules": [
       "core/agent/action_fusion.rs", "core/agent/mode_completion.rs", "core/agent/mode_marker.rs"
     ]},
-  {"kind": "business", "core": "code_mode", "decision": "Restrict program grants, nested calls, waits and code exposure.",
+  {"audited": false, "kind": "business", "core": "code_mode", "decision": "Restrict program grants, nested calls, waits and code exposure.",
     "modules": [
       "core/agent/code_mode/resolve.rs", "core/agent/code_mode.rs", "core/agent/nested_grant.rs", "core/agent/program_exposure.rs",
       "core/agent/program_grant.rs", "core/program_waits.rs"
     ]},
-  {"kind": "business", "core": "composition", "decision": "Register routes, select models and plan failover.",
+  {"audited": false, "kind": "business", "core": "composition", "decision": "Register routes, select models and plan failover.",
     "modules": [
       "core/composition/failover.rs", "core/failover/discovery.rs", "core/failover/stream.rs", "core/failover.rs"
     ]},
-  {"kind": "business", "core": "context_section", "decision": "Resolve context order, estimates and selected milestones.",
+  {"audited": false, "kind": "business", "core": "context_section", "decision": "Resolve context order, estimates and selected milestones.",
     "modules": [
       "core/context_optimizer.rs"
     ]},
-  {"kind": "business", "core": "decision", "decision": "Choose the decision backend, validate gates and recover malformed answers.",
+  {"audited": false, "kind": "business", "core": "decision", "decision": "Choose the decision backend, validate gates and recover malformed answers.",
     "modules": [
       "core/decision/runtime/evaluate.rs", "core/decision/runtime.rs"
     ]},
-  {"kind": "business", "core": "execution", "decision": "Classify retryable attempts and resolve delays.",
+  {"audited": false, "kind": "business", "core": "execution", "decision": "Classify retryable attempts and resolve delays.",
     "modules": [
       "core/retry_policy.rs"
     ]},
-  {"kind": "business", "core": "history", "decision": "Decide append, replay, cursor recovery and checkpoint ordering.",
+  {"audited": false, "kind": "business", "core": "history", "decision": "Decide append, replay, cursor recovery and checkpoint ordering.",
     "modules": [
       "core/journal/batch.rs", "core/journal/capture.rs", "core/journal/delivery.rs", "core/journal/disk.rs", "core/journal/retention.rs",
       "core/journal.rs"
     ]},
-  {"kind": "business", "core": "image_retention", "decision": "Resolve image retention and projection bounds.",
+  {"audited": false, "kind": "business", "core": "image_retention", "decision": "Resolve image retention and projection bounds.",
     "modules": [
       "core/image_retention_options.rs"
     ]},
-  {"kind": "business", "core": "mcp", "decision": "Negotiate MCP transport, guard requests and govern client shutdown.",
+  {"audited": false, "kind": "business", "core": "mcp", "decision": "Negotiate MCP transport, guard requests and govern client shutdown.",
     "modules": [
       "core/mcp/surface_auth.rs", "core/mcp/surface_catalog.rs", "core/mcp/surface_catalog_batch.rs", "core/mcp/surface_tools.rs"
     ]},
-  {"kind": "business", "core": "memory", "decision": "Choose compaction windows, summary limits, retry and checkpoint publication.",
+  {"audited": false, "kind": "business", "core": "memory", "decision": "Choose compaction windows, summary limits, retry and checkpoint publication.",
     "modules": [
       "core/compaction_errors.rs", "core/compaction_summary.rs", "core/compaction_windows/content.rs", "core/compaction_windows/prune.rs",
       "core/compaction_windows.rs", "core/compactor.rs"
     ]},
-  {"kind": "business", "core": "memory", "decision": "Resolve capture limits, memory revisions and writes.",
+  {"audited": false, "kind": "business", "core": "memory", "decision": "Resolve capture limits, memory revisions and writes.",
     "modules": [
       "core/memory_capacity.rs"
     ]},
-  {"kind": "business", "core": "observability", "decision": "Restrict exposed error fields, diagnostics and captured content.",
+  {"audited": false, "kind": "business", "core": "observability", "decision": "Restrict exposed error fields, diagnostics and captured content.",
     "modules": [
       "core/privacy.rs"
     ]},
-  {"kind": "business", "core": "observation", "decision": "Determine event priority, overflow, exporter completion and shutdown.",
+  {"audited": false, "kind": "business", "core": "observation", "decision": "Determine event priority, overflow, exporter completion and shutdown.",
     "modules": [
       "core/observation_lifecycle.rs"
     ]},
-  {"kind": "business", "core": "permission", "decision": "Decide admission, authorization and tool access.",
+  {"audited": false, "kind": "business", "core": "permission", "decision": "Decide admission, authorization and tool access.",
     "modules": [
       "core/agent/tool_pipeline/authorization/broker.rs", "core/agent/tool_pipeline/authorization.rs", "core/tool_admission.rs"
     ]},
-  {"kind": "business", "core": "provider_antigravity", "decision": "Select Antigravity auth state, refresh and account rotation.",
+  {"audited": false, "kind": "business", "core": "provider_antigravity", "decision": "Select Antigravity auth state, refresh and account rotation.",
     "modules": [
       "core/provider/antigravity_auth.rs"
     ]},
-  {"kind": "business", "core": "provider_codex", "decision": "Select Codex login, device authorization, credential refresh and persistence.",
+  {"audited": false, "kind": "business", "core": "provider_codex", "decision": "Select Codex login, device authorization, credential refresh and persistence.",
     "modules": [
       "core/provider/codex_device.rs", "core/provider/codex_oauth.rs", "core/provider/codex_refresh.rs"
     ]},
-  {"kind": "business", "core": "provider_copilot", "decision": "Route Copilot exchanges, cache tokens and refresh device credentials.",
+  {"audited": false, "kind": "business", "core": "provider_copilot", "decision": "Route Copilot exchanges, cache tokens and refresh device credentials.",
     "modules": [
       "core/provider/copilot_exchange.rs", "core/provider/copilot_flow.rs", "core/provider/copilot_oauth.rs", "core/provider/copilot_router.rs",
       "core/provider/copilot_token_cache.rs"
     ]},
-  {"kind": "business", "core": "provider_family", "decision": "Resolve provider setup, defaults and wire capabilities.",
+  {"audited": false, "kind": "business", "core": "provider_family", "decision": "Resolve provider setup, defaults and wire capabilities.",
     "modules": [
       "core/adapter_defaults.rs", "core/provider/catalog.rs", "core/provider/field_fallback.rs"
     ]},
-  {"kind": "business", "core": "provider_http", "decision": "Resolve endpoints, merge headers and constrain stream transport.",
+  {"audited": false, "kind": "business", "core": "provider_http", "decision": "Resolve endpoints, merge headers and constrain stream transport.",
     "modules": [
       "core/provider/http_surface_merge.rs"
     ]},
-  {"kind": "business", "core": "run_engine", "decision": "Advance pending effects, enforce model deadlines and settle the run.",
+  {"audited": false, "kind": "business", "core": "run_engine", "decision": "Advance pending effects, enforce model deadlines and settle the run.",
     "modules": [
       "core/stream_admission.rs"
     ]},
-  {"kind": "business", "core": "run_engine", "decision": "Select session options, grant admission and release session resources.",
+  {"audited": false, "kind": "business", "core": "run_engine", "decision": "Select session options, grant admission and release session resources.",
     "modules": [
       "core/composition/session_config.rs"
     ]},
-  {"kind": "business", "core": "skill", "decision": "Resolve discovery bounds, references, activation, revisions and skill tool limits.",
+  {"audited": false, "kind": "business", "core": "skill", "decision": "Resolve discovery bounds, references, activation, revisions and skill tool limits.",
     "modules": [
       "core/skill_catalog/discovery.rs", "core/skill_catalog/lookup.rs", "core/skill_catalog.rs", "core/skill_catalog_discovery.rs",
       "core/skill_catalog_entries.rs", "core/skill_definition/facts.rs", "core/skill_definition/manifest.rs", "core/skill_definition.rs",
       "core/skill_provider_definition.rs", "core/skill_revision.rs", "core/skill_tools/definitions.rs", "core/skill_tools/resource.rs",
       "core/skill_tools.rs"
     ]},
-  {"kind": "business", "core": "team", "decision": "Admit and retain managed workers, configure roles and close them.",
+  {"audited": false, "kind": "business", "core": "team", "decision": "Admit and retain managed workers, configure roles and close them.",
     "modules": [
       "core/session/managed/close.rs", "core/session/managed/control.rs", "core/session/managed/lifetime.rs", "core/session/managed/members.rs",
       "core/session/managed/roster.rs", "core/session/managed/start.rs", "core/session/managed/wait.rs", "core/session/managed/wakes.rs"
     ]},
-  {"kind": "business", "core": "team", "decision": "Deliver pending messages, settle waits and schedule wakeups.",
+  {"audited": false, "kind": "business", "core": "team", "decision": "Deliver pending messages, settle waits and schedule wakeups.",
     "modules": [
       "core/team_notices.rs"
     ]},
-  {"kind": "business", "core": "team", "decision": "Select members, board operations, ownership, progress and result policy.",
+  {"audited": false, "kind": "business", "core": "team", "decision": "Select members, board operations, ownership, progress and result policy.",
     "modules": [
       "core/agent/progress.rs", "core/agent/team_control_plane/configuration.rs", "core/agent/team_control_plane/delivery.rs",
       "core/agent/team_control_plane/observation.rs", "core/agent/team_control_plane/receiver.rs", "core/agent/team_control_plane.rs",
       "core/agent/team_results/compact.rs", "core/host_helpers/roles.rs", "core/session/flow/join.rs", "core/team_slot_store.rs"
     ]},
-  {"kind": "business", "core": "tool", "decision": "Select tools, validate schema and handle execution results.",
+  {"audited": false, "kind": "business", "core": "tool", "decision": "Select tools, validate schema and handle execution results.",
     "modules": [
       "core/agent/tool_execution.rs", "core/tool_flow/admission.rs"
     ]},
-  {"kind": "business", "core": "tool_output", "decision": "Choose preview, overflow and readback of large tool results.",
+  {"audited": false, "kind": "business", "core": "tool_output", "decision": "Choose preview, overflow and readback of large tool results.",
     "modules": [
       "core/agent/spill_read.rs", "core/agent/spill_store.rs"
     ]},
-  {"kind": "compatibility", "core": "a2a", "decision": "Map JavaScript values and identity for the core operation. Admit, cancel and finish A2A tasks.",
+  {"audited": false, "kind": "compatibility", "core": "a2a", "decision": "Map JavaScript values and identity for the core operation. Admit, cancel and finish A2A tasks.",
     "modules": [
       "core/a2a_executor.rs"
     ]},
-  {"kind": "compatibility", "core": "accounting", "decision": "Map JavaScript values and identity for the core operation. Accumulate usage, commit ledger records and enforce report budgets.",
+  {"audited": false, "kind": "compatibility", "core": "accounting", "decision": "Map JavaScript values and identity for the core operation. Accumulate usage, commit ledger records and enforce report budgets.",
     "modules": [
       "core/core_surface/usage.rs", "core/ledger_support.rs", "core/ledger_usage.rs", "core/usage.rs"
     ]},
-  {"kind": "compatibility", "core": "agent_definition", "decision": "Map JavaScript values and identity for the core operation. Match lifecycle hooks and interpret hook results and failure policy.",
+  {"audited": false, "kind": "compatibility", "core": "agent_definition", "decision": "Map JavaScript values and identity for the core operation. Match lifecycle hooks and interpret hook results and failure policy.",
     "modules": [
       "core/hook_adapters.rs", "core/hook_registry.rs"
     ]},
-  {"kind": "compatibility", "core": "agent_loop", "decision": "Map JavaScript values and identity for the core operation. Advance model rounds, repeat recovery and terminal steps.",
+  {"audited": false, "kind": "compatibility", "core": "agent_loop", "decision": "Map JavaScript values and identity for the core operation. Advance model rounds, repeat recovery and terminal steps.",
     "modules": [
       "core/agent/turn_config.rs", "core/agent/turn_content/history.rs", "core/agent/turn_content.rs"
     ]},
-  {"kind": "compatibility", "core": "agent_loop", "decision": "Translate binding values, exceptions and identity. No product decision should remain here.",
+  {"audited": false, "kind": "compatibility", "core": "agent_loop", "decision": "Translate binding values, exceptions and identity. No product decision should remain here.",
     "modules": [
       "core/agent/agent_helpers/budget.rs", "core/agent/agent_helpers/catalog.rs", "core/agent/agent_helpers/optimizer.rs",
       "core/agent/agent_helpers/retry.rs", "core/agent/agent_helpers/setup.rs", "core/agent/agent_helpers.rs", "core/agent/output_schema_tree.rs"
     ]},
-  {"kind": "compatibility", "core": "agent_mode", "decision": "Map JavaScript values and identity for the core operation. Control deep completion, fused steps and terminal answers.",
+  {"audited": false, "kind": "compatibility", "core": "agent_mode", "decision": "Map JavaScript values and identity for the core operation. Control deep completion, fused steps and terminal answers.",
     "modules": [
       "core/agent/terminal_answer/recovery.rs", "core/agent/terminal_answer.rs"
     ]},
-  {"kind": "compatibility", "core": "code_mode", "decision": "Map JavaScript values and identity for the core operation. Restrict program grants, nested calls, waits and code exposure.",
+  {"audited": false, "kind": "compatibility", "core": "code_mode", "decision": "Map JavaScript values and identity for the core operation. Restrict program grants, nested calls, waits and code exposure.",
     "modules": [
       "core/code_mode_mcp.rs", "core/code_mode_tool.rs", "core/code_mode_usage.rs", "core/core_surface/program.rs"
     ]},
-  {"kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Bind the runtime, providers, plugins and their lifecycle.",
+  {"audited": false, "kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Bind the runtime, providers, plugins and their lifecycle.",
     "modules": [
       "core/c1c_policy.rs", "core/capability.rs", "core/capability_data.rs", "core/composition/author.rs", "core/composition/options.rs",
       "core/composition.rs", "core/construction_error.rs", "core/definition_host/capture.rs", "core/definition_host/limits.rs",
       "core/definition_host/scalar.rs", "core/definition_host.rs"
     ]},
-  {"kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Register routes, select models and plan failover.",
+  {"audited": false, "kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Register routes, select models and plan failover.",
     "modules": [
       "core/model_metadata/call.rs", "core/model_metadata/catalog.rs", "core/model_metadata/facts.rs", "core/model_metadata/resolved.rs",
       "core/model_metadata/values.rs", "core/model_metadata.rs", "core/model_registry.rs", "core/registry_routes.rs",
       "core/runtime_selection/run_profiles.rs", "core/runtime_selection.rs"
     ]},
-  {"kind": "compatibility", "core": "context_section", "decision": "Map JavaScript values and identity for the core operation. Resolve context order, estimates and selected milestones.",
+  {"audited": false, "kind": "compatibility", "core": "context_section", "decision": "Map JavaScript values and identity for the core operation. Resolve context order, estimates and selected milestones.",
     "modules": [
       "core/context_estimator.rs", "core/context_observations.rs", "core/context_sections/reconcile.rs", "core/context_sections.rs",
       "core/evidence_reduce.rs", "core/milestones.rs"
     ]},
-  {"kind": "compatibility", "core": "decision", "decision": "Map JavaScript values and identity for the core operation. Choose the decision backend, validate gates and recover malformed answers.",
+  {"audited": false, "kind": "compatibility", "core": "decision", "decision": "Map JavaScript values and identity for the core operation. Choose the decision backend, validate gates and recover malformed answers.",
     "modules": [
       "core/decision/native_plugin.rs", "core/decision/surface.rs", "core/decision/validation.rs", "core/decision.rs"
     ]},
-  {"kind": "compatibility", "core": "embedding", "decision": "Map JavaScript values and identity for the core operation. Select embedding models, batches, vector formats and usage handling.",
+  {"audited": false, "kind": "compatibility", "core": "embedding", "decision": "Map JavaScript values and identity for the core operation. Select embedding models, batches, vector formats and usage handling.",
     "modules": [
       "core/embedding_facade.rs", "core/embedding_packet/input.rs", "core/embedding_packet/ledger.rs", "core/embedding_packet/output.rs",
       "core/embedding_packet.rs", "core/embedding_validation.rs", "core/provider/embedding.rs", "core/provider/embedding_catalog.rs"
     ]},
-  {"kind": "compatibility", "core": "history", "decision": "Map JavaScript values and identity for the core operation. Validate message order, tool pairing and transaction boundaries.",
+  {"audited": false, "kind": "compatibility", "core": "history", "decision": "Map JavaScript values and identity for the core operation. Validate message order, tool pairing and transaction boundaries.",
     "modules": [
       "core/history_host/images.rs", "core/history_host/initial.rs", "core/history_host/linked.rs", "core/history_host/shared.rs",
       "core/history_host/transaction.rs", "core/history_host.rs", "core/history_metadata.rs", "core/history_validation/batch.rs",
@@ -192,7 +210,7 @@
       "core/history_validation/text.rs", "core/history_validation/window.rs", "core/history_validation.rs", "core/tool_pairing/normalize.rs",
       "core/tool_pairing.rs"
     ]},
-  {"kind": "compatibility", "core": "io", "decision": "Translate binding values, exceptions and identity. No product decision should remain here.",
+  {"audited": false, "kind": "compatibility", "core": "io", "decision": "Translate binding values, exceptions and identity. No product decision should remain here.",
     "modules": [
       "core/js_glue.rs", "core/agent.rs", "core/binding.rs", "core/core_dispatch.rs", "core/core_leaf.rs", "core/core_surface.rs", "core/deep_freeze.rs",
       "core/descriptor_graph.rs", "core/dispatch_preparation.rs", "core/host_helpers/definition.rs", "core/host_helpers/facts.rs",
@@ -201,53 +219,53 @@
       "core/host_helpers/validation.rs", "core/host_helpers.rs", "core/identity.rs", "core/identity_error.rs", "core/internal.rs", "core/leaf_effect.rs",
       "core/numeric_capabilities.rs", "core/primitives.rs", "core/sdk_dispatch.rs", "core/sync_policy.rs", "core/text_units.rs"
     ]},
-  {"kind": "compatibility", "core": "mcp", "decision": "Map JavaScript values and identity for the core operation. Negotiate MCP transport, guard requests and govern client shutdown.",
+  {"audited": false, "kind": "compatibility", "core": "mcp", "decision": "Map JavaScript values and identity for the core operation. Negotiate MCP transport, guard requests and govern client shutdown.",
     "modules": [
       "core/mcp/surface.rs", "core/mcp.rs"
     ]},
-  {"kind": "compatibility", "core": "memory", "decision": "Map JavaScript values and identity for the core operation. Choose compaction windows, summary limits, retry and checkpoint publication.",
+  {"audited": false, "kind": "compatibility", "core": "memory", "decision": "Map JavaScript values and identity for the core operation. Choose compaction windows, summary limits, retry and checkpoint publication.",
     "modules": [
       "core/compaction_checkpoint.rs", "core/compaction_config.rs", "core/compaction_state.rs", "core/surface_compaction.rs"
     ]},
-  {"kind": "compatibility", "core": "memory", "decision": "Map JavaScript values and identity for the core operation. Resolve capture limits, memory revisions and writes.",
+  {"audited": false, "kind": "compatibility", "core": "memory", "decision": "Map JavaScript values and identity for the core operation. Resolve capture limits, memory revisions and writes.",
     "modules": [
       "core/memory_render.rs"
     ]},
-  {"kind": "compatibility", "core": "model", "decision": "Map JavaScript values and identity for the core operation. Assemble content blocks and preserve message and tool-call identity.",
+  {"audited": false, "kind": "compatibility", "core": "model", "decision": "Map JavaScript values and identity for the core operation. Assemble content blocks and preserve message and tool-call identity.",
     "modules": [
       "core/assembler.rs", "core/assistant_ids.rs", "core/block_projection.rs", "core/message.rs"
     ]},
-  {"kind": "compatibility", "core": "observability", "decision": "Map JavaScript values and identity for the core operation. Restrict exposed error fields, diagnostics and captured content.",
+  {"audited": false, "kind": "compatibility", "core": "observability", "decision": "Map JavaScript values and identity for the core operation. Restrict exposed error fields, diagnostics and captured content.",
     "modules": [
       "core/diagnostic_error.rs"
     ]},
-  {"kind": "compatibility", "core": "observation", "decision": "Map JavaScript values and identity for the core operation. Determine event priority, overflow, exporter completion and shutdown.",
+  {"audited": false, "kind": "compatibility", "core": "observation", "decision": "Map JavaScript values and identity for the core operation. Determine event priority, overflow, exporter completion and shutdown.",
     "modules": [
       "core/agent_trace.rs", "core/observation_companions.rs", "core/observation_projection.rs"
     ]},
-  {"kind": "compatibility", "core": "permission", "decision": "Map JavaScript values and identity for the core operation. Decide admission, authorization and tool access.",
+  {"audited": false, "kind": "compatibility", "core": "permission", "decision": "Map JavaScript values and identity for the core operation. Decide admission, authorization and tool access.",
     "modules": [
       "core/core_surface/policy.rs"
     ]},
-  {"kind": "compatibility", "core": "provider_antigravity", "decision": "Map JavaScript values and identity for the core operation. Select Antigravity auth state, refresh and account rotation.",
+  {"audited": false, "kind": "compatibility", "core": "provider_antigravity", "decision": "Map JavaScript values and identity for the core operation. Select Antigravity auth state, refresh and account rotation.",
     "modules": [
       "core/provider/antigravity.rs"
     ]},
-  {"kind": "compatibility", "core": "provider_codex", "decision": "Map JavaScript values and identity for the core operation. Select Codex login, device authorization, credential refresh and persistence.",
+  {"audited": false, "kind": "compatibility", "core": "provider_codex", "decision": "Map JavaScript values and identity for the core operation. Select Codex login, device authorization, credential refresh and persistence.",
     "modules": [
       "core/provider/codex_adapter.rs", "core/provider/codex_catalog.rs", "core/provider/codex_image_tool.rs", "core/provider/codex_leaf.rs",
       "core/provider/codex_media.rs", "core/provider/codex_standalone.rs"
     ]},
-  {"kind": "compatibility", "core": "provider_copilot", "decision": "Map JavaScript values and identity for the core operation. Route Copilot exchanges, cache tokens and refresh device credentials.",
+  {"audited": false, "kind": "compatibility", "core": "provider_copilot", "decision": "Map JavaScript values and identity for the core operation. Route Copilot exchanges, cache tokens and refresh device credentials.",
     "modules": [
       "core/provider/copilot_adapter.rs", "core/provider/copilot_dual.rs", "core/provider/copilot_factory.rs", "core/provider/copilot_install.rs",
       "core/provider/copilot_leaf.rs", "core/provider/copilot_support.rs", "core/provider/copilot_surface.rs"
     ]},
-  {"kind": "compatibility", "core": "provider_family", "decision": "Map JavaScript values and identity for the core operation. Resolve keys, login identity and credential stores.",
+  {"audited": false, "kind": "compatibility", "core": "provider_family", "decision": "Map JavaScript values and identity for the core operation. Resolve keys, login identity and credential stores.",
     "modules": [
       "core/api_key.rs", "core/provider/memory_credentials.rs"
     ]},
-  {"kind": "compatibility", "core": "provider_family", "decision": "Map JavaScript values and identity for the core operation. Resolve provider setup, defaults and wire capabilities.",
+  {"audited": false, "kind": "compatibility", "core": "provider_family", "decision": "Map JavaScript values and identity for the core operation. Resolve provider setup, defaults and wire capabilities.",
     "modules": [
       "core/attribution.rs", "core/call_config.rs", "core/composition/credential_definition.rs", "core/composition/native_tools.rs",
       "core/provider/adapter.rs", "core/provider/anthropic.rs", "core/provider/configuration/adapter/owned.rs",
@@ -255,64 +273,63 @@
       "core/provider/configuration.rs", "core/provider/errors.rs", "core/provider/install.rs", "core/provider/installed.rs", "core/provider/open.rs",
       "core/provider/request_slots.rs", "core/provider/resolving.rs", "core/provider/translator.rs", "core/provider/values.rs", "core/provider.rs"
     ]},
-  {"kind": "compatibility", "core": "provider_http", "decision": "Map JavaScript values and identity for the core operation. Resolve endpoints, merge headers and constrain stream transport.",
+  {"audited": false, "kind": "compatibility", "core": "provider_http", "decision": "Map JavaScript values and identity for the core operation. Resolve endpoints, merge headers and constrain stream transport.",
     "modules": [
       "core/provider/exchange.rs"
     ]},
-  {"kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Advance pending effects, enforce model deadlines and settle the run.",
+  {"audited": false, "kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Advance pending effects, enforce model deadlines and settle the run.",
     "modules": [
       "core/reply_packet.rs", "core/request_facts.rs", "core/run_effects/engine/catalog.rs", "core/run_effects/engine/cursor.rs",
       "core/run_effects/engine/input.rs", "core/run_effects/engine/methods.rs", "core/run_effects/engine/packet.rs", "core/run_effects/engine/ports.rs",
       "core/run_effects/engine/routing.rs", "core/run_effects/projection.rs", "core/run_effects/turn_ports.rs", "core/run_effects.rs", "core/terminal.rs"
     ]},
-  {"kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Select session options, grant admission and release session resources.",
+  {"audited": false, "kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Select session options, grant admission and release session resources.",
     "modules": [
       "core/agent/session_support/common.rs", "core/composition/session_events/projection.rs", "core/composition/session_results.rs",
       "core/session/construction.rs", "core/session/flow/carriers.rs", "core/session/flow/catalog.rs", "core/session/flow.rs",
       "core/session/options/snapshot.rs", "core/session/options.rs", "core/session/run_options.rs", "core/session/setup.rs", "core/session.rs"
     ]},
-  {"kind": "compatibility", "core": "skill", "decision": "Map JavaScript values and identity for the core operation. Resolve discovery bounds, references, activation, revisions and skill tool limits.",
+  {"audited": false, "kind": "compatibility", "core": "skill", "decision": "Map JavaScript values and identity for the core operation. Resolve discovery bounds, references, activation, revisions and skill tool limits.",
     "modules": [
       "core/skill_provider_snapshot.rs"
     ]},
-  {"kind": "compatibility", "core": "team", "decision": "Map JavaScript values and identity for the core operation. Admit and retain managed workers, configure roles and close them.",
+  {"audited": false, "kind": "compatibility", "core": "team", "decision": "Map JavaScript values and identity for the core operation. Admit and retain managed workers, configure roles and close them.",
     "modules": [
-      "core/agent/managed_controls/model.rs", "core/agent/managed_controls.rs", "core/session/managed/configuration.rs",
-      "core/session/managed/setup/capture.rs", "core/session/managed.rs"
+      "core/agent/managed_controls/model.rs", "core/agent/managed_controls.rs", "core/session/managed/setup/capture.rs", "core/session/managed.rs"
     ]},
-  {"kind": "compatibility", "core": "team", "decision": "Map JavaScript values and identity for the core operation. Select members, board operations, ownership, progress and result policy.",
+  {"audited": false, "kind": "compatibility", "core": "team", "decision": "Map JavaScript values and identity for the core operation. Select members, board operations, ownership, progress and result policy.",
     "modules": [
       "core/agent/team_capabilities/worker.rs", "core/agent/team_capabilities.rs", "core/agent/team_helpers/capabilities.rs",
       "core/agent/team_input/job.rs", "core/agent/team_input.rs", "core/agent/team_internals.rs", "core/agent/team_model_surface/tools.rs",
       "core/agent/team_model_surface.rs", "core/agent/team_observation/options.rs", "core/agent/team_tools/templates.rs", "core/core_surface/board.rs",
       "core/delegate.rs"
     ]},
-  {"kind": "compatibility", "core": "testkit", "decision": "Map JavaScript values and identity for the core operation. Order provider conformance probes and classify outcomes.",
+  {"audited": false, "kind": "compatibility", "core": "testkit", "decision": "Map JavaScript values and identity for the core operation. Order provider conformance probes and classify outcomes.",
     "modules": [
       "core/testkit_copilot.rs", "core/testkit_embedding_suite.rs", "core/testkit_report.rs"
     ]},
-  {"kind": "compatibility", "core": "tool", "decision": "Map JavaScript values and identity for the core operation. Select tools, validate schema and handle execution results.",
+  {"audited": false, "kind": "compatibility", "core": "tool", "decision": "Map JavaScript values and identity for the core operation. Select tools, validate schema and handle execution results.",
     "modules": [
       "core/agent/tool_definition.rs", "core/agent/tool_errors.rs", "core/agent/tool_registry.rs", "core/composition/tool_snapshot.rs",
       "core/tool_flow/control.rs", "core/tool_flow/prepare.rs", "core/tool_flow/setup.rs", "core/tool_flow.rs", "core/tool_schema.rs"
     ]},
-  {"kind": "dead", "core": "accounting", "decision": "Superseded ledger route. Preserve raw test assertions before removal.",
+  {"audited": false, "kind": "dead", "core": "accounting", "decision": "Superseded ledger route. Preserve raw test assertions before removal.",
     "modules": [
       "core/agent/budget_reminders.rs", "core/ledger/initialize.rs", "core/ledger/model.rs", "core/ledger/operation.rs", "core/ledger/terminal.rs",
       "core/ledger.rs", "core/ledger_usage/estimate.rs"
     ]},
-  {"kind": "dead", "core": "agent_loop", "decision": "Superseded turn route. Preserve raw test assertions before removal.",
+  {"audited": false, "kind": "dead", "core": "agent_loop", "decision": "Superseded turn route. Preserve raw test assertions before removal.",
     "modules": [
       "core/agent/agent_helpers/loop_host.rs", "core/agent/finalize_window.rs", "core/agent/model_round_request/projection.rs",
       "core/agent/model_round_request/summary.rs", "core/agent/model_round_request.rs", "core/agent/model_round_result.rs",
       "core/agent/repeat_recovery.rs", "core/agent/turn_content/events.rs", "core/agent/turn_state/context.rs", "core/agent/turn_state.rs",
       "core/agent/turn_support/notes.rs", "core/agent/turn_support/rounds.rs", "core/agent/turn_support.rs", "core/turn_helpers.rs", "core/turn_hook.rs"
     ]},
-  {"kind": "dead", "core": "routing", "decision": "Superseded bridge route. Preserve raw test assertions before removal.",
+  {"audited": false, "kind": "dead", "core": "routing", "decision": "Superseded bridge route. Preserve raw test assertions before removal.",
     "modules": [
       "core/host_helpers/routes.rs"
     ]},
-  {"kind": "dead", "core": "team", "decision": "Superseded managed route. Preserve raw test assertions before removal.",
+  {"audited": false, "kind": "dead", "core": "team", "decision": "Superseded managed route. Preserve raw test assertions before removal.",
     "modules": [
       "core/agent/managed_batch_host/worker.rs", "core/agent/managed_batch_host.rs", "core/agent/managed_close.rs", "core/agent/managed_join.rs",
       "core/agent/managed_lazy.rs", "core/agent/managed_lead.rs", "core/agent/managed_options.rs", "core/agent/managed_scheduling/scopes.rs",
@@ -320,7 +337,7 @@
       "core/agent/managed_settlements/worker.rs", "core/agent/managed_settlements.rs", "core/agent/managed_worker/follow.rs",
       "core/agent/managed_worker.rs"
     ]},
-  {"kind": "runtime", "core": "a2a", "decision": "Run callbacks and manage handles for this core responsibility. Admit, cancel and finish A2A tasks.",
+  {"audited": false, "kind": "runtime", "core": "a2a", "decision": "Run callbacks and manage handles for this core responsibility. Admit, cancel and finish A2A tasks.",
     "modules": [
       "core/a2a_executor/dispose.rs", "core/a2a_executor/linked/c1s_scope.rs", "core/a2a_executor/linked/discovery.rs",
       "core/a2a_executor/linked/redirect.rs", "core/a2a_executor/linked/rpc_transport/stream.rs", "core/a2a_executor/linked/rpc_transport.rs",
@@ -328,52 +345,52 @@
       "core/a2a_executor/linked/surface_server.rs", "core/a2a_executor/linked/surface_stream.rs", "core/a2a_executor/linked/unary.rs",
       "core/a2a_executor/linked.rs"
     ]},
-  {"kind": "runtime", "core": "agent_definition", "decision": "Run callbacks and manage handles for this core responsibility. Match lifecycle hooks and interpret hook results and failure policy.",
+  {"audited": false, "kind": "runtime", "core": "agent_definition", "decision": "Run callbacks and manage handles for this core responsibility. Match lifecycle hooks and interpret hook results and failure policy.",
     "modules": [
       "core/agent/mode_hooks.rs", "core/hook_adapters/lifecycle/end.rs", "core/hook_adapters/lifecycle/session/run.rs",
       "core/hook_adapters/lifecycle/session.rs", "core/hook_adapters/lifecycle.rs", "core/hook_adapters/prompt.rs", "core/hook_adapters/scope/fire.rs",
       "core/hook_adapters/scope/invoke.rs", "core/hook_adapters/scope/values.rs", "core/hook_adapters/scope.rs", "core/hook_adapters/worker.rs",
       "core/hook_command/child.rs", "core/hook_command.rs", "core/hook_http.rs", "core/session_hooks.rs"
     ]},
-  {"kind": "runtime", "core": "agent_loop", "decision": "Dispatch host methods, callbacks and handle lookups. The host owns lifetimes.",
+  {"audited": false, "kind": "runtime", "core": "agent_loop", "decision": "Dispatch host methods, callbacks and handle lookups. The host owns lifetimes.",
     "modules": [
       "core/agent/agent_helpers/session.rs", "core/agent/instances.rs"
     ]},
-  {"kind": "runtime", "core": "agent_loop", "decision": "Run callbacks and manage handles for this core responsibility. Advance model rounds, repeat recovery and terminal steps.",
+  {"audited": false, "kind": "runtime", "core": "agent_loop", "decision": "Run callbacks and manage handles for this core responsibility. Advance model rounds, repeat recovery and terminal steps.",
     "modules": [
       "core/agent/loop_schedule.rs", "core/agent/loop_tools/program/child.rs", "core/agent/loop_tools/program/request.rs",
       "core/agent/loop_tools/program.rs", "core/agent/loop_tools/slot/effects.rs", "core/agent/loop_tools/slot.rs", "core/agent/loop_tools.rs"
     ]},
-  {"kind": "runtime", "core": "agent_mode", "decision": "Run callbacks and manage handles for this core responsibility. Control deep completion, fused steps and terminal answers.",
+  {"audited": false, "kind": "runtime", "core": "agent_mode", "decision": "Run callbacks and manage handles for this core responsibility. Control deep completion, fused steps and terminal answers.",
     "modules": [
       "core/agent/answer/messages.rs", "core/agent/answer.rs"
     ]},
-  {"kind": "runtime", "core": "code_mode", "decision": "Run callbacks and manage handles for this core responsibility. Restrict program grants, nested calls, waits and code exposure.",
+  {"audited": false, "kind": "runtime", "core": "code_mode", "decision": "Run callbacks and manage handles for this core responsibility. Restrict program grants, nested calls, waits and code exposure.",
     "modules": [
       "core/agent/program_results.rs", "core/quickjs/settlement.rs", "core/quickjs/timer.rs", "core/quickjs.rs", "core/run_effects/engine/program.rs",
       "core/session/flow/program_catalog.rs"
     ]},
-  {"kind": "runtime", "core": "composition", "decision": "Run callbacks and manage handles for this core responsibility. Bind the runtime, providers, plugins and their lifecycle.",
+  {"audited": false, "kind": "runtime", "core": "composition", "decision": "Run callbacks and manage handles for this core responsibility. Bind the runtime, providers, plugins and their lifecycle.",
     "modules": [
       "core/composition_helpers/batch.rs", "core/composition_helpers/definitions.rs", "core/composition_helpers/delivery.rs",
       "core/composition_helpers/identity.rs", "core/composition_helpers/limiter.rs", "core/composition_helpers/model.rs",
       "core/composition_helpers/native_event.rs", "core/composition_helpers/plugin.rs", "core/composition_helpers/preflight.rs",
       "core/composition_helpers/public_message.rs", "core/composition_helpers/team_options.rs", "core/composition_helpers.rs"
     ]},
-  {"kind": "runtime", "core": "composition", "decision": "Run callbacks and manage handles for this core responsibility. Register routes, select models and plan failover.",
+  {"audited": false, "kind": "runtime", "core": "composition", "decision": "Run callbacks and manage handles for this core responsibility. Register routes, select models and plan failover.",
     "modules": [
       "core/composition/registry_stream.rs", "core/registry_routes/admission.rs"
     ]},
-  {"kind": "runtime", "core": "context_section", "decision": "Run callbacks and manage handles for this core responsibility. Resolve context order, estimates and selected milestones.",
+  {"audited": false, "kind": "runtime", "core": "context_section", "decision": "Run callbacks and manage handles for this core responsibility. Resolve context order, estimates and selected milestones.",
     "modules": [
       "core/instructions_node/host.rs", "core/instructions_node.rs"
     ]},
-  {"kind": "runtime", "core": "decision", "decision": "Run callbacks and manage handles for this core responsibility. Choose the decision backend, validate gates and recover malformed answers.",
+  {"audited": false, "kind": "runtime", "core": "decision", "decision": "Run callbacks and manage handles for this core responsibility. Choose the decision backend, validate gates and recover malformed answers.",
     "modules": [
       "core/decision/http.rs", "core/decision/llm/stream.rs", "core/decision/llm.rs", "core/decision/native.rs", "core/decision/signal.rs",
       "core/decision/task_host.rs", "core/decision/workflows.rs"
     ]},
-  {"kind": "runtime", "core": "embedding", "decision": "Run callbacks and manage handles for this core responsibility. Select embedding models, batches, vector formats and usage handling.",
+  {"audited": false, "kind": "runtime", "core": "embedding", "decision": "Run callbacks and manage handles for this core responsibility. Select embedding models, batches, vector formats and usage handling.",
     "modules": [
       "core/composition/embedding_observation/attempt.rs", "core/composition/embedding_observation/registers.rs",
       "core/composition/embedding_observation/span.rs", "core/composition/embedding_observation.rs", "core/provider/embedding/gemini.rs",
@@ -381,26 +398,26 @@
       "core/run_effects/embedding/observation.rs", "core/run_effects/embedding/planner.rs", "core/run_effects/embedding/vectors.rs",
       "core/run_effects/embedding.rs"
     ]},
-  {"kind": "runtime", "core": "execution", "decision": "Run callbacks and manage handles for this core responsibility. Classify retryable attempts and resolve delays.",
+  {"audited": false, "kind": "runtime", "core": "execution", "decision": "Run callbacks and manage handles for this core responsibility. Classify retryable attempts and resolve delays.",
     "modules": [
       "core/attempt_stream/effects.rs", "core/attempt_stream/source.rs", "core/attempt_stream.rs"
     ]},
-  {"kind": "runtime", "core": "execution", "decision": "Run callbacks and manage handles for this core responsibility. Settle promises, deadlines, cancellations and pending iterators.",
+  {"audited": false, "kind": "runtime", "core": "execution", "decision": "Run callbacks and manage handles for this core responsibility. Settle promises, deadlines, cancellations and pending iterators.",
     "modules": [
       "core/idle_timer.rs", "core/promise/channel.rs", "core/promise/deadline.rs", "core/promise/race.rs", "core/promise/settled.rs",
       "core/promise/turns.rs", "core/promise/wait.rs", "core/promise.rs", "core/settlement.rs", "core/signal_race.rs", "core/task_iterator/cancel.rs",
       "core/task_iterator/join.rs", "core/task_iterator/length.rs", "core/task_iterator.rs"
     ]},
-  {"kind": "runtime", "core": "history", "decision": "Run callbacks and manage handles for this core responsibility. Decide append, replay, cursor recovery and checkpoint ordering.",
+  {"audited": false, "kind": "runtime", "core": "history", "decision": "Run callbacks and manage handles for this core responsibility. Decide append, replay, cursor recovery and checkpoint ordering.",
     "modules": [
       "core/history_journal/indexes.rs", "core/history_journal.rs", "core/runtime_journal/delivery.rs", "core/runtime_journal.rs"
     ]},
-  {"kind": "runtime", "core": "image_retention", "decision": "Run callbacks and manage handles for this core responsibility. Resolve image retention and projection bounds.",
+  {"audited": false, "kind": "runtime", "core": "image_retention", "decision": "Run callbacks and manage handles for this core responsibility. Resolve image retention and projection bounds.",
     "modules": [
       "core/image_host/batch.rs", "core/image_host/messages.rs", "core/image_host/project.rs", "core/image_host/retention.rs", "core/image_host/width.rs",
       "core/image_host.rs"
     ]},
-  {"kind": "runtime", "core": "io", "decision": "Dispatch host methods, callbacks and handle lookups. The host owns lifetimes.",
+  {"audited": false, "kind": "runtime", "core": "io", "decision": "Dispatch host methods, callbacks and handle lookups. The host owns lifetimes.",
     "modules": [
       "core/binding/cache.rs", "core/binding/copy.rs", "core/callback.rs", "core/engine_handles.rs", "core/executor/dispatch.rs",
       "core/executor/effects.rs", "core/executor/errors.rs", "core/executor/fetch.rs", "core/executor/owned.rs", "core/executor/setup.rs",
@@ -409,16 +426,16 @@
       "core/host_helpers/node_bridge.rs", "core/host_helpers/shield.rs", "core/host_helpers/work_clock.rs", "core/instance_glue/lifecycle.rs",
       "core/instance_glue/staging.rs", "core/instance_glue.rs", "core/iterable.rs", "core/weak_registry.rs", "core/weak_slots.rs"
     ]},
-  {"kind": "runtime", "core": "io", "decision": "N-API calls, handle lifetime, JavaScript access and settlement. No product decisions.",
+  {"audited": false, "kind": "runtime", "core": "io", "decision": "N-API calls, handle lifetime, JavaScript access and settlement. No product decisions.",
     "modules": [
       "native/js_glue.rs", "native/bindings.rs", "native/bytes.rs", "native/companion.rs", "native/copy.rs", "native/frames.rs", "native/node.rs",
       "native/primordials/init.rs", "native/primordials.rs", "native/property.rs", "native/raw.rs", "native/scope.rs", "native/task.rs"
     ]},
-  {"kind": "runtime", "core": "io", "decision": "WebAssembly calls, handle lifetime, JavaScript access and settlement. No product decisions.",
+  {"audited": false, "kind": "runtime", "core": "io", "decision": "WebAssembly calls, handle lifetime, JavaScript access and settlement. No product decisions.",
     "modules": [
       "wasm/js_glue.rs", "wasm/exports.rs", "wasm/literals.js", "wasm/primordials.rs", "wasm/property.rs", "wasm/record.rs", "wasm/settlement.rs"
     ]},
-  {"kind": "runtime", "core": "mcp", "decision": "Run callbacks and manage handles for this core responsibility. Negotiate MCP transport, guard requests and govern client shutdown.",
+  {"audited": false, "kind": "runtime", "core": "mcp", "decision": "Run callbacks and manage handles for this core responsibility. Negotiate MCP transport, guard requests and govern client shutdown.",
     "modules": [
       "core/mcp/c1c_catalog_policy.rs", "core/mcp/close.rs", "core/mcp/connection.rs", "core/mcp/http/body.rs", "core/mcp/http/client.rs",
       "core/mcp/http/fetch.rs", "core/mcp/http.rs", "core/mcp/operation_host.rs", "core/mcp/operations.rs", "core/mcp/startup/generation.rs",
@@ -428,17 +445,17 @@
       "core/mcp_server/capture.rs", "core/mcp_server/request.rs", "core/mcp_server/response.rs", "core/mcp_server/surface.rs",
       "core/mcp_server/surface_register.rs", "core/mcp_server.rs", "core/mcp_stdio_client.rs", "core/mcp_stdio_transport.rs"
     ]},
-  {"kind": "runtime", "core": "memory", "decision": "Run callbacks and manage handles for this core responsibility. Choose compaction windows, summary limits, retry and checkpoint publication.",
+  {"audited": false, "kind": "runtime", "core": "memory", "decision": "Run callbacks and manage handles for this core responsibility. Choose compaction windows, summary limits, retry and checkpoint publication.",
     "modules": [
-      "core/compactor/transaction/result.rs", "core/compactor/transaction.rs", "core/session/flow/compaction.rs"
+      "core/compactor/transaction/result.rs", "core/compactor/transaction.rs"
     ]},
-  {"kind": "runtime", "core": "memory", "decision": "Run callbacks and manage handles for this core responsibility. Resolve capture limits, memory revisions and writes.",
+  {"audited": false, "kind": "runtime", "core": "memory", "decision": "Run callbacks and manage handles for this core responsibility. Resolve capture limits, memory revisions and writes.",
     "modules": [
       "core/caller_store.rs", "core/composition/memory_run.rs", "core/memory_host/change.rs", "core/memory_host/config.rs",
       "core/memory_host/objective.rs", "core/memory_host.rs", "core/run_effects/engine/memory.rs", "core/session/flow/storage.rs",
       "core/session_memory.rs"
     ]},
-  {"kind": "runtime", "core": "observation", "decision": "Run callbacks and manage handles for this core responsibility. Determine event priority, overflow, exporter completion and shutdown.",
+  {"audited": false, "kind": "runtime", "core": "observation", "decision": "Run callbacks and manage handles for this core responsibility. Determine event priority, overflow, exporter completion and shutdown.",
     "modules": [
       "core/bus.rs", "core/bus_config.rs", "core/bus_logger.rs", "core/composition/delivery/resource.rs", "core/composition/delivery.rs",
       "core/composition/observation_extensions.rs", "core/indexeddb/write/eviction.rs", "core/indexeddb/write.rs", "core/indexeddb.rs",
@@ -448,32 +465,32 @@
       "core/node_observation_effects.rs", "core/node_observation_recovery/packet.rs", "core/node_observation_recovery.rs", "core/observation_exporter.rs",
       "core/observation_fetch.rs", "core/observation_fetch_transport.rs", "core/otel_bridge.rs", "core/otel_bridge_spans.rs", "core/otel_lifecycle.rs"
     ]},
-  {"kind": "runtime", "core": "provider_antigravity", "decision": "Run callbacks and manage handles for this core responsibility. Select Antigravity auth state, refresh and account rotation.",
+  {"audited": false, "kind": "runtime", "core": "provider_antigravity", "decision": "Run callbacks and manage handles for this core responsibility. Select Antigravity auth state, refresh and account rotation.",
     "modules": [
       "core/provider/antigravity_http.rs"
     ]},
-  {"kind": "runtime", "core": "provider_codex", "decision": "Run callbacks and manage handles for this core responsibility. Select Codex login, device authorization, credential refresh and persistence.",
+  {"audited": false, "kind": "runtime", "core": "provider_codex", "decision": "Run callbacks and manage handles for this core responsibility. Select Codex login, device authorization, credential refresh and persistence.",
     "modules": [
       "core/provider/codex_browser.rs", "core/provider/codex_http.rs", "core/provider/codex_store.rs"
     ]},
-  {"kind": "runtime", "core": "provider_copilot", "decision": "Run callbacks and manage handles for this core responsibility. Route Copilot exchanges, cache tokens and refresh device credentials.",
+  {"audited": false, "kind": "runtime", "core": "provider_copilot", "decision": "Run callbacks and manage handles for this core responsibility. Route Copilot exchanges, cache tokens and refresh device credentials.",
     "modules": [
       "core/provider/copilot_bridge_http.rs", "core/provider/copilot_http.rs", "core/provider/copilot_runtime.rs", "core/provider/copilot_store_io.rs"
     ]},
-  {"kind": "runtime", "core": "provider_family", "decision": "Run callbacks and manage handles for this core responsibility. Resolve keys, login identity and credential stores.",
+  {"audited": false, "kind": "runtime", "core": "provider_family", "decision": "Run callbacks and manage handles for this core responsibility. Resolve keys, login identity and credential stores.",
     "modules": [
       "core/auth_cli.rs", "core/auth_credential.rs", "core/auth_file.rs", "core/auth_loopback.rs", "core/auth_node/antigravity_cli.rs",
       "core/auth_node/browser.rs", "core/auth_node/codex_cli.rs", "core/auth_node/copilot_cli.rs", "core/auth_node/usage.rs", "core/auth_node.rs",
       "core/auth_oauth_environment.rs", "core/auth_provider.rs", "core/auth_store.rs", "core/provider/credential_store.rs"
     ]},
-  {"kind": "runtime", "core": "provider_family", "decision": "Run callbacks and manage handles for this core responsibility. Resolve provider setup, defaults and wire capabilities.",
+  {"audited": false, "kind": "runtime", "core": "provider_family", "decision": "Run callbacks and manage handles for this core responsibility. Resolve provider setup, defaults and wire capabilities.",
     "modules": [
       "core/provider/configuration/runtime/auth.rs", "core/provider/configuration/runtime/copilot.rs", "core/provider/configuration/runtime.rs",
       "core/provider/generation/dual.rs", "core/provider/generation/gemini.rs", "core/provider/generation.rs", "core/provider/install/family.rs",
       "core/provider/observation.rs", "core/provider/open/copilot.rs", "core/provider/open/host.rs", "core/provider/open/operation.rs",
       "core/provider/open/plan.rs"
     ]},
-  {"kind": "runtime", "core": "provider_http", "decision": "Run callbacks and manage handles for this core responsibility. Resolve endpoints, merge headers and constrain stream transport.",
+  {"audited": false, "kind": "runtime", "core": "provider_http", "decision": "Run callbacks and manage handles for this core responsibility. Resolve endpoints, merge headers and constrain stream transport.",
     "modules": [
       "core/http2_default.rs", "core/http2_fetch/exchange.rs", "core/http2_fetch/request.rs", "core/http2_fetch.rs", "core/http2_pool/connect.rs",
       "core/http2_pool/lease.rs", "core/http2_pool.rs", "core/http2_request.rs", "core/http2_response/body.rs", "core/http2_response.rs",
@@ -481,51 +498,49 @@
       "core/provider/http_surface_data.rs", "core/provider/http_surface_io.rs", "core/provider/json_transport/raw.rs", "core/provider/json_transport.rs",
       "core/provider/transport_config.rs"
     ]},
-  {"kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Advance pending effects, enforce model deadlines and settle the run.",
+  {"audited": false, "kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Advance pending effects, enforce model deadlines and settle the run.",
     "modules": [
-      "core/agent/stream_validation.rs", "core/event_buffer.rs", "core/run_effects/accounting.rs", "core/run_effects/compact.rs",
-      "core/run_effects/control.rs", "core/run_effects/engine/effects.rs", "core/run_effects/engine/followup.rs", "core/run_effects/engine/lingering.rs",
+      "core/agent/stream_validation.rs", "core/event_buffer.rs", "core/run_effects/accounting.rs", "core/run_effects/control.rs", "core/run_effects/engine/effects.rs", "core/run_effects/engine/followup.rs", "core/run_effects/engine/lingering.rs",
       "core/run_effects/engine/logger.rs", "core/run_effects/engine/model.rs", "core/run_effects/engine/permits.rs",
       "core/run_effects/engine/publication.rs", "core/run_effects/engine.rs", "core/run_effects/estimate.rs", "core/run_effects/live.rs",
       "core/run_effects/model/close.rs", "core/run_effects/model.rs", "core/run_effects/observation.rs", "core/run_effects/receipts.rs",
       "core/run_effects/recovery.rs", "core/run_effects/resolver.rs", "core/run_effects/stream/delivery.rs", "core/run_effects/stream/pending.rs",
       "core/run_effects/stream.rs"
     ]},
-  {"kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Select outstanding questions and resolve user input.",
+  {"audited": false, "kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Select outstanding questions and resolve user input.",
     "modules": [
       "core/agent/user_input_tool.rs", "core/outstanding_input.rs", "core/session_input.rs"
     ]},
-  {"kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Select session options, grant admission and release session resources.",
+  {"audited": false, "kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Select session options, grant admission and release session resources.",
     "modules": [
       "core/agent/session_support/input.rs", "core/agent/session_support/lifecycle.rs", "core/agent/session_support.rs",
       "core/composition/session/consumer.rs", "core/composition/session/lifecycle.rs", "core/composition/session/run.rs", "core/composition/session.rs",
       "core/composition/session_events.rs", "core/session/flow/admission.rs", "core/session/flow/callbacks.rs", "core/session/flow/failure.rs",
       "core/session/flow/share.rs", "core/session/lifecycle.rs", "core/session/setup/code_mode.rs"
     ]},
-  {"kind": "runtime", "core": "sandbox", "decision": "Run callbacks and manage handles for this core responsibility. Choose local runners, enforce access constraints and supervise execution.",
+  {"audited": false, "kind": "runtime", "core": "sandbox", "decision": "Run callbacks and manage handles for this core responsibility. Choose local runners, enforce access constraints and supervise execution.",
     "modules": [
       "core/sandbox/alias_effects.rs", "core/sandbox/confined_open.rs", "core/sandbox/local.rs", "core/sandbox/node_facades.rs",
       "core/sandbox/node_process.rs", "core/sandbox/node_supervise.rs", "core/sandbox/runner.rs", "core/sandbox/seatbelt_effects.rs",
       "core/sandbox/surface.rs", "core/sandbox.rs"
     ]},
-  {"kind": "runtime", "core": "skill", "decision": "Run callbacks and manage handles for this core responsibility. Resolve discovery bounds, references, activation, revisions and skill tool limits.",
+  {"audited": false, "kind": "runtime", "core": "skill", "decision": "Run callbacks and manage handles for this core responsibility. Resolve discovery bounds, references, activation, revisions and skill tool limits.",
     "modules": [
       "core/session/flow/skills.rs", "core/session_skills.rs", "core/skill_filesystem.rs", "core/skill_filesystem_provider/plugin.rs",
       "core/skill_filesystem_provider.rs"
     ]},
-  {"kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Admit and retain managed workers, configure roles and close them.",
+  {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Admit and retain managed workers, configure roles and close them.",
     "modules": [
       "core/composition/team/close.rs", "core/composition/team/controls.rs", "core/composition/team/staging.rs", "core/composition/team.rs",
       "core/session/managed/caller.rs", "core/session/managed/peers/delivery.rs", "core/session/managed/peers/wake.rs", "core/session/managed/peers.rs",
-      "core/session/managed/progress.rs", "core/session/managed/public.rs", "core/session/managed/setup/hooks.rs", "core/session/managed/setup/session.rs",
-      "core/session/managed/setup.rs"
+      "core/session/managed/progress.rs", "core/session/managed/public.rs", "core/session/managed/setup/hooks.rs", "core/session/managed/setup.rs"
     ]},
-  {"kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Deliver pending messages, settle waits and schedule wakeups.",
+  {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Deliver pending messages, settle waits and schedule wakeups.",
     "modules": [
       "core/agent/team_delivery/message.rs", "core/agent/team_delivery.rs", "core/agent/team_mailbox.rs", "core/agent/team_wait/race.rs",
       "core/agent/team_wait.rs", "core/agent/team_wake/effects.rs", "core/agent/team_wake.rs", "core/agent/team_wake_state.rs"
     ]},
-  {"kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Select members, board operations, ownership, progress and result policy.",
+  {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Select members, board operations, ownership, progress and result policy.",
     "modules": [
       "core/agent/team_helpers/board.rs", "core/agent/team_helpers/board_state.rs", "core/agent/team_helpers/claims.rs",
       "core/agent/team_helpers/coverage.rs", "core/agent/team_helpers/managed_input.rs", "core/agent/team_helpers/observation.rs",
@@ -534,16 +549,16 @@
       "core/agent/team_remote.rs", "core/agent/team_result_tools/dependency.rs", "core/agent/team_result_tools.rs", "core/agent/team_results/capture.rs",
       "core/agent/team_results.rs", "core/agent/team_roster.rs", "core/agent/team_support/response.rs", "core/agent/team_support.rs",
       "core/agent/team_tools.rs", "core/agent/team_work/lifecycle.rs", "core/agent/team_work.rs", "core/agent/team_write_scopes.rs",
-      "core/session/flow/linked.rs", "core/session/flow/member/callbacks.rs", "core/session/flow/member/settlement.rs",
-      "core/session/flow/member/stores.rs", "core/session/flow/member.rs", "core/team_signals.rs"
+      "core/session/flow/linked.rs", "core/session/flow/member/settlement.rs",
+      "core/session/flow/member/stores.rs", "core/team_signals.rs"
     ]},
-  {"kind": "runtime", "core": "testkit", "decision": "Run callbacks and manage handles for this core responsibility. Order provider conformance probes and classify outcomes.",
+  {"audited": false, "kind": "runtime", "core": "testkit", "decision": "Run callbacks and manage handles for this core responsibility. Order provider conformance probes and classify outcomes.",
     "modules": [
       "core/testkit_embedding/checks/cache.rs", "core/testkit_embedding/checks/lifecycle.rs", "core/testkit_embedding/checks/mapping.rs",
       "core/testkit_embedding/checks/observation.rs", "core/testkit_embedding/checks.rs", "core/testkit_embedding/support.rs", "core/testkit_embedding.rs",
       "core/testkit_generation/checks.rs", "core/testkit_generation/execute.rs", "core/testkit_generation.rs"
     ]},
-  {"kind": "runtime", "core": "tool", "decision": "Run callbacks and manage handles for this core responsibility. Select tools, validate schema and handle execution results.",
+  {"audited": false, "kind": "runtime", "core": "tool", "decision": "Run callbacks and manage handles for this core responsibility. Select tools, validate schema and handle execution results.",
     "modules": [
       "core/agent/tool_call_host.rs", "core/agent/tool_pipeline/arguments.rs", "core/agent/tool_pipeline/body.rs", "core/agent/tool_pipeline/deadline.rs",
       "core/agent/tool_pipeline/race.rs", "core/agent/tool_pipeline/stages.rs", "core/agent/tool_pipeline/support.rs", "core/agent/tool_pipeline.rs",

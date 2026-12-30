@@ -41,7 +41,6 @@ pub struct Run<'s> {
     result: Option<Result<Response, Error>>,
     delivered: bool,
     work: Work,
-    summary: Option<Box<super::compact::Summary>>,
     permit: Option<Permit>,
 }
 
@@ -57,7 +56,6 @@ impl<'s> Run<'s> {
             result: None,
             delivered: false,
             work: Work::default(),
-            summary: None,
             permit: None,
         }
     }
@@ -134,17 +132,15 @@ impl<'s> Run<'s> {
         }
         self.signals.check()?;
         if let Some(id) = self.work.maintenance() {
-            let (packet, request) =
-                self.session
-                    .state
-                    .maintain(id, &host.requests, (host.identity::<16>()?, host.clock.now()))?;
-            self.summary = request.map(|input| Box::new(super::compact::Summary::new(id, input)));
-            return Ok(packet);
+            let (events, receipts) = self.work.prepare_summary(id, self.session.state.maintenance(), host)?;
+            return self.after_summary(events, receipts);
         }
-        if let Some(summary) = &mut self.summary {
-            let packet = summary.perform(self.session, &self.signals).await?;
-            self.summary = None;
-            return Ok(packet);
+        if let Some(summary) = &mut self.work.summary {
+            summary.perform(host, &self.signals).await?;
+            let (events, receipts) = self
+                .work
+                .finish_summary(self.session.state.maintenance(), host.clock.now())?;
+            return self.after_summary(events, Some(receipts));
         }
         let receipts = tokio::select! {
             biased;
@@ -155,6 +151,20 @@ impl<'s> Run<'s> {
             permit.complete(&receipts);
         }
         self.session.state.resume(receipts)
+    }
+
+    fn after_summary(&mut self, events: Vec<Event>, receipts: Option<agent::Receipts>) -> Result<Packet, Error> {
+        let Some(receipts) = receipts else {
+            return Ok(Packet {
+                events,
+                effects: Vec::new(),
+                end: None,
+                model_wait_ms: None,
+            });
+        };
+        let mut packet = self.session.state.resume(receipts)?;
+        packet.events.splice(..0, events);
+        Ok(packet)
     }
 
     fn settle(&mut self) {
@@ -173,10 +183,10 @@ impl<'s> Run<'s> {
         }
         self.signals.local.cancel(reason.clone());
         let now = self.session.resources.clock.now();
-        let stopped = self
-            .summary
-            .take()
-            .map_or_else(|| self.work.stopped(), |mut summary| summary.stop(&reason));
+        let stopped = match self.work.summary.take() {
+            Some(summary) => summary.stop(self.session.state.maintenance(), &reason),
+            None => self.work.stopped(),
+        };
         if let Ok(packet) = self.session.state.stop(now, reason, stopped) {
             self.events.extend(packet.events);
         }

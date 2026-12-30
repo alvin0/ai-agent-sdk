@@ -229,14 +229,20 @@ impl Summarizing<'_> {
 
 impl JsonSession {
     pub(super) fn push_summary(&mut self, item: Result<Chunk, Error>) -> Result<(), Error> {
-        let Completion::Model { chunks, sizes, .. } = Completion::model_read(EffectId(0), Some(item))? else {
-            return Err(Error::host("expected summary chunk"));
-        };
         let active = self
             .compaction
             .as_mut()
             .ok_or_else(|| Error::host("no pending summary"))?;
-        if let Some(error) = active.summary.summary_batch((chunks, sizes)).map_err(WireFault::Run)? {
+        active.summary.push_summary(item)
+    }
+}
+
+impl super::Round {
+    pub(super) fn push_summary(&mut self, item: Result<Chunk, Error>) -> Result<(), Error> {
+        let Completion::Model { chunks, sizes, .. } = Completion::model_read(EffectId(0), Some(item))? else {
+            return Err(Error::host("expected summary chunk"));
+        };
+        if let Some(error) = self.summary_batch((chunks, sizes)).map_err(WireFault::Run)? {
             return Err(Error::model(error.code, error.message));
         }
         Ok(())

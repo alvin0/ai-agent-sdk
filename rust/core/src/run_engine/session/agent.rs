@@ -5,7 +5,7 @@ mod chunk;
 mod compaction;
 pub use compaction::Compaction;
 mod inputs;
-pub use super::compaction::{Compacted, Summarizing};
+pub use super::compaction::{Compacted, Maintenance, Summarizing, SummaryAction, SummaryRead};
 pub use callbacks::{
     Approval, ApprovalAnswer, BatchItem, BeforeStep, Callback, Callbacks, Interception, StepAction, ToolDecision,
     ToolReview,
@@ -248,7 +248,7 @@ impl Session {
         reason: String,
         (model, performed): (Option<CallTiming>, bool),
     ) -> Result<Packet, Error> {
-        let (events, timing) = self.interrupt_summary(model, &now, &reason)?;
+        let (events, timing) = self.state.interrupt_summary(model, &now, &reason)?;
         let input = AbortStep::typed(now, reason.clone(), (timing, performed));
         let mut packet = self.state.interrupt(input, publication::owned)?;
         packet.events.splice(..0, events);

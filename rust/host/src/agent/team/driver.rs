@@ -167,6 +167,7 @@ impl Driver {
 
     async fn advance(&mut self, notice: Notice) -> Result<(), Error> {
         let member = notice.member;
+        let now = self.now();
         let Some(run) = self.active.get_mut(&member) else {
             return Ok(());
         };
@@ -181,8 +182,11 @@ impl Driver {
             permit.complete(replies);
         }
         run.work = work;
-        let now = self.now();
         let batch = match result {
+            Ok(Receipt::Summarized) => {
+                let (_, receipt) = run.work.finish_summary(self.core.maintenance(member)?, now)?;
+                self.core.resume(member, receipt)?
+            }
             Ok(Receipt::Performed(receipts)) => self.core.resume(member, receipts)?,
             Ok(Receipt::Timer(wait)) => self.core.tick(member, wait, now)?,
             Ok(Receipt::Expired) => {
@@ -191,7 +195,7 @@ impl Driver {
             }
             Err(error) => {
                 let mut batch = self.interrupt(member, error.to_string()).await?;
-                fail_member(&mut batch, member, &error);
+                super::result::fail_member(&mut batch, member, &error);
                 batch
             }
         };
@@ -221,7 +225,7 @@ impl Driver {
         }
     }
 
-    fn dispatch(&mut self, reply: Dispatch) -> Result<(), Error> {
+    fn dispatch(&mut self, reply: Dispatch, waves: &mut VecDeque<Batch>) -> Result<(), Error> {
         let Dispatch {
             member,
             packet,
@@ -252,12 +256,7 @@ impl Driver {
         }
         let port = self.port(member);
         let host = port.host.clone();
-        let template = if tools.is_empty()
-            && !packet
-                .effects
-                .iter()
-                .any(|effect| matches!(effect, crate::core::run_engine::Effect::Model { .. }))
-        {
+        let template = if tools.is_empty() && !packet.effects.iter().any(needs_template) {
             None
         } else {
             Some(self.core.template(member, &port.definition, tools)?)
@@ -268,6 +267,12 @@ impl Driver {
             .ok_or_else(|| Error::host("inactive team member"))?;
         run.work.template = template;
         run.work.accept(packet.effects, packet.model_wait_ms);
+        if let Some(id) = run.work.maintenance()
+            && let (_, Some(receipts)) = run.work.prepare_summary(id, self.core.maintenance(member)?, &host)?
+        {
+            waves.push_back(self.core.resume(member, receipts)?);
+            return Ok(());
+        }
         let invocation = Invocation {
             work: std::mem::take(&mut run.work),
             signals: run.signals.clone(),
@@ -282,7 +287,7 @@ impl Driver {
         let mut waves = VecDeque::from([batch]);
         while let Some(batch) = waves.pop_front() {
             for reply in batch.dispatches {
-                self.dispatch(reply)?;
+                self.dispatch(reply, &mut waves)?;
             }
             for removed in batch.removed {
                 self.active.retain(|id, _| !id.same_session(removed));
@@ -318,6 +323,9 @@ impl Driver {
             .ok_or_else(|| Error::host("no active member"))?;
         if let Some(task) = run.pending.take() {
             run.work = task.stop(&run.signals.local).await?;
+        }
+        if let Some(summary) = run.work.summary.take() {
+            return Ok(summary.stop(self.core.maintenance(member)?, "member stopped"));
         }
         Ok(run.work.stopped())
     }
@@ -375,13 +383,7 @@ impl Driver {
     }
 }
 
-fn fail_member(batch: &mut Batch, member: Member, error: &Error) {
-    for dispatch in &mut batch.dispatches {
-        if dispatch.member == member
-            && let Ok(packet) = &mut dispatch.packet
-            && let Some(end) = &mut packet.end
-        {
-            end.result = Err(error.clone());
-        }
-    }
+fn needs_template(effect: &crate::core::run_engine::Effect) -> bool {
+    use crate::core::run_engine::Effect;
+    matches!(effect, Effect::Model { .. } | Effect::Maintain { .. })
 }

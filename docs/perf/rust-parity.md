@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest abea0dcb30f0a4e7261f42078161261e2347575f69d4b306435d158a81a91933 -->
+<!-- Source digest c8df7aa56b586b853fd765be14c02e610934ae5b6c82f54c1a05f633af054e28 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -113,7 +113,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Delegate work from the lead | partial | Team, team::Task, team::Worker | consumer/delegation::delegates_with_a_mock_model, consumer/delegation::delegates_over_loopback_http, upgrade-managed-tools | Automatic delegation works for a template. Strategies, roles and tool inheritance remain incomplete. |
 | Send messages and wait for workers | partial | Team::worker, team::Delivery, team::Worker::result | consumer/team::parallel_mail_and_failure, consumer/team::lead_runs_through_a_parked_wait, upgrade-managed-rust | Missing mailbox bounds, overflow selection and public message history. |
 | Close workers and cancel the lead | partial | Team::close, Team::close_worker, team::TeamError | consumer/team::lead_cancels_while_waiting, consumer/team::closes_with_outstanding_work, upgrade-managed-rust | Disposal time limits and close diagnostics need public controls. |
-| Inspect per-worker and total usage | partial | Team::usage, Team::total_usage, team::MemberUsage, team::TeamUsage | consumer/delegation::delegates_over_loopback_http, upgrade-managed-tools | Settlement and retained member reporting need the full TypeScript record. |
+| Inspect per-worker and total usage | partial | Team::usage, Team::total_usage, team::MemberUsage, team::TeamUsage | consumer/delegation::delegates_over_loopback_http, consumer/team_maintenance::members_recover_under_pressure_and_after_overflow, consumer/team_maintenance::closing_joins_the_summary_stream_and_bills_progress, upgrade-managed-tools, upgrade-team-maintenance | Calls and usage include member summaries. Settlement and retained member reporting still need the full TypeScript record. |
 | Coordinate work on a shared task board | missing |  |  | Missing task claims, collaborative updates and board views. |
 | Share memory and notes across workers | missing |  |  | No public team memory channel. |
 | Observe progress and wake order | missing |  |  | Team progress streams, snapshots and timeline callbacks are missing. |

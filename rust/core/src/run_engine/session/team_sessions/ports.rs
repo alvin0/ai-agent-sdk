@@ -168,7 +168,45 @@ impl MemberSession {
     }
 
     pub fn commit_compaction(&self, input: &str) -> Result<String, WireFault> {
-        self.team
-            .update(|team| team.session_mut(self.id)?.commit_host_compaction(input))
+        self.team.update(|team| {
+            let (session, owner) = team.summary_scope(self.id)?;
+            session.commit_member_compaction(input, Some(owner))
+        })
+    }
+}
+
+/// The same admission point counts a member's model call on both carriers.
+pub(in crate::run_engine::session) struct SummaryOwner<'a> {
+    id: MemberId,
+    managed: Option<&'a mut super::coordinator::Coordinator>,
+    detached: Option<&'a mut (String, super::timeline::Timeline)>,
+}
+
+impl SummaryOwner<'_> {
+    pub(in crate::run_engine::session) fn requested(self, stamp: &super::super::Stamp) {
+        if let Some(owner) = self.managed {
+            owner.requested_model(self.id, stamp);
+        } else if let Some((_, timeline)) = self.detached {
+            timeline.report_lead(None, (true, None), stamp);
+        }
+    }
+}
+
+impl JsonTeamSessions {
+    pub(super) fn summary_scope(
+        &mut self,
+        id: MemberId,
+    ) -> Result<(&mut super::JsonSession, SummaryOwner<'_>), WireFault> {
+        let session = self
+            .0
+            .sessions
+            .get_mut(&id)
+            .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        let owner = SummaryOwner {
+            id,
+            managed: self.0.managed.as_mut(),
+            detached: self.0.detached_lead.as_mut(),
+        };
+        Ok((session, owner))
     }
 }

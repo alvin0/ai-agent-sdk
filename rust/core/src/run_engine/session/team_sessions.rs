@@ -13,6 +13,7 @@ mod failure;
 mod local_loop;
 mod mailbox;
 mod ports;
+pub(super) use ports::SummaryOwner;
 mod progress;
 pub mod resident;
 mod roles;

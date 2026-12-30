@@ -269,7 +269,12 @@ pub(super) struct Prepared {
 }
 
 impl JsonSession {
-    pub(super) fn admit_prepared(&self, id: &str, input: Prepared) -> Result<String, WireFault> {
+    pub(super) fn admit_prepared(
+        &self,
+        id: &str,
+        input: Prepared,
+        (owner, stamp): (Option<super::SummaryOwner<'_>>, &super::Stamp),
+    ) -> Result<String, WireFault> {
         let active = self
             .compaction
             .as_ref()
@@ -277,11 +282,26 @@ impl JsonSession {
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
         let envelope = js_json_utf16::decode_with(input.envelope.get().to_owned(), true);
         let bytes = envelope.len().saturating_sub(2).saturating_add(active.request_bytes);
-        encode(&active.request_error(bytes)?)
+        encode(&active.admit_summary(bytes, owner, stamp)?)
     }
 }
 
 impl super::ActiveCompaction {
+    pub(super) fn admit_summary(
+        &self,
+        bytes: usize,
+        owner: Option<super::SummaryOwner<'_>>,
+        stamp: &super::Stamp,
+    ) -> Result<Option<ModelFailure>, WireFault> {
+        let failure = self.request_error(bytes)?;
+        if failure.is_none()
+            && let Some(owner) = owner
+        {
+            owner.requested(stamp);
+        }
+        Ok(failure)
+    }
+
     pub(super) fn request_error(&self, bytes: usize) -> Result<Option<ModelFailure>, WireFault> {
         let limit = self.request_limit.ok_or(WireFault::Run(Fault::CompletionOrder))?;
         Ok((!matches!(u64::try_from(bytes), Ok(n) if n <= limit)).then(|| {

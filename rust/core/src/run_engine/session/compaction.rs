@@ -1,6 +1,7 @@
 //! A summary receipt can update only the transcript that selected its plan.
 mod accounting;
 mod automatic;
+pub use automatic::{Maintenance, SummaryAction, SummaryRead};
 mod fault;
 mod settlement;
 pub(super) use accounting::Accounting;
@@ -21,7 +22,7 @@ mod resident;
 pub use resident::{Compacted, Summarizing};
 mod selection;
 mod usage;
-use super::{JsonSession, Stamp};
+use super::{JsonSession, Stamp, team_sessions::SummaryOwner};
 use crate::run_engine::message_id::message_id;
 use crate::{
     model::{Message, ToolDefinition},

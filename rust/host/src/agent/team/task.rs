@@ -40,6 +40,7 @@ pub(super) struct Ready {
 
 pub(super) enum Receipt {
     Performed(Receipts),
+    Summarized,
     Timer(Pause),
     Expired,
 }
@@ -79,6 +80,10 @@ impl Invocation {
             receipt=async{
                 if let Some(wait)=self.pause.take(){
                     return timer(wait).await;
+                }
+                if let Some(summary)=&mut self.work.summary {
+                    summary.perform(host,&self.signals).await?;
+                    return Ok(Receipt::Summarized);
                 }
                 self.work.perform(host,&self.signals).await.map(Receipt::Performed)
             }=>receipt,

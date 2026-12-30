@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 #[derive(Default)]
 pub(super) struct Work {
+    pub(super) summary: Option<Box<super::compact::Summary>>,
     pub(super) template: Option<super::RequestTemplate>,
     effects: VecDeque<Effect>,
     replies: Vec<Completion>,

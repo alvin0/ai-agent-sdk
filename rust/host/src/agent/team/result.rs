@@ -54,3 +54,14 @@ impl Worker {
         self.rx.borrow().report.clone()
     }
 }
+
+pub(super) fn fail_member(batch: &mut super::resident::Batch, member: Member, error: &Error) {
+    for dispatch in &mut batch.dispatches {
+        if dispatch.member == member
+            && let Ok(packet) = &mut dispatch.packet
+            && let Some(end) = &mut packet.end
+        {
+            end.result = Err(error.clone());
+        }
+    }
+}

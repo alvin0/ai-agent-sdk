@@ -51,6 +51,14 @@ impl JsonSession {
     }
 
     pub fn commit_compaction(&mut self, encoded: &str) -> Result<String, WireFault> {
+        self.commit_summary_packet(encoded, None)
+    }
+
+    pub(super) fn commit_summary_packet(
+        &mut self,
+        encoded: &str,
+        owner: Option<super::SummaryOwner<'_>>,
+    ) -> Result<String, WireFault> {
         let receipt: Receipt = decode(encoded)?;
         use super::Stage;
         let stage = if receipt.observations.is_some() {
@@ -68,12 +76,16 @@ impl JsonSession {
         } else {
             Stage::Direct
         };
-        let packet = self.apply_compaction(receipt)?;
+        let packet = self.apply_compaction(receipt, owner)?;
         self.compaction_stage = stage;
         Ok(packet)
     }
 
-    fn apply_compaction(&mut self, receipt: Receipt) -> Result<String, WireFault> {
+    fn apply_compaction(
+        &mut self,
+        receipt: Receipt,
+        owner: Option<super::SummaryOwner<'_>>,
+    ) -> Result<String, WireFault> {
         if let Some(late) = receipt.late {
             return late.diagnostic();
         }
@@ -99,7 +111,9 @@ impl JsonSession {
                 (None, None, None, Some(setting)) => setting.admit(),
                 (Some(reply), None, None, None) => self.resume_compact_hook(&receipt.id, reply, receipt.aborted),
                 (None, Some(routing), None, None) => routing.resolve(&receipt.id),
-                (None, None, Some(prepared), None) => self.admit_prepared(&receipt.id, prepared),
+                (None, None, Some(prepared), None) => {
+                    self.admit_prepared(&receipt.id, prepared, (owner, &receipt.stamp))
+                }
                 _ => Err(WireFault::Run(Fault::CompletionKind)),
             };
         }

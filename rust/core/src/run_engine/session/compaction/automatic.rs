@@ -3,7 +3,7 @@
 use super::{Completion, Fault, JsonSession, ModelRecord, Publication, Stamp, WireFault};
 use crate::run_engine::{
     EffectId, ModelFailure,
-    agent::{CallTiming, Chunk, Error, Event, ModelRequest, Moment, Packet, Receipts, RequestTemplate, Session},
+    agent::{CallTiming, Chunk, Error, Event, ModelRequest, Moment, Receipts, RequestTemplate, Session},
     session::{ModelTiming, model_call::model_call},
 };
 
@@ -25,14 +25,62 @@ impl RequestTemplate {
     }
 }
 
+/// Exclusive access to the maintenance part of a session or a team member.
+pub struct Maintenance<'a> {
+    state: &'a mut JsonSession,
+    boundary: &'a mut usize,
+    owner: Option<super::SummaryOwner<'a>>,
+}
+
+/// The host carries just the bounded stream parser across provider waits.
+pub struct SummaryRead {
+    id: EffectId,
+    round: super::Round,
+}
+
+/// The selected provider operation, or an immediate maintenance receipt.
+pub enum SummaryAction {
+    /// A skipped or refused operation.
+    Ready(Receipts),
+    /// One admitted summary stream.
+    Read(Box<(ModelRequest, SummaryRead)>),
+}
+
+impl SummaryRead {
+    /// Consume a summary provider read. False asks the host to stop reading.
+    pub fn push(&mut self, item: Result<Chunk, Error>) -> Result<bool, Error> {
+        let more = item.is_ok();
+        match self.round.push_summary(item) {
+            Ok(()) => Ok(more),
+            Err(Error::Model { .. }) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+}
+
 impl Session {
-    /// Resolve an outstanding maintenance effect. Deliver events before opening the optional request.
-    pub fn maintain(
+    /// Borrow the session's current maintenance continuation.
+    pub fn maintenance(&mut self) -> Maintenance<'_> {
+        Maintenance::new(&mut self.state, &mut self.boundary, None)
+    }
+}
+
+impl<'a> Maintenance<'a> {
+    pub(in crate::run_engine::session) fn new(
+        state: &'a mut JsonSession,
+        boundary: &'a mut usize,
+        owner: Option<super::SummaryOwner<'a>>,
+    ) -> Self {
+        Self { state, boundary, owner }
+    }
+
+    /// Resolve an outstanding maintenance effect. Publish events before polling the provider.
+    pub fn prepare(
         &mut self,
         id: EffectId,
         template: &RequestTemplate,
         (seed, now): (String, Moment),
-    ) -> Result<(Packet, Option<ModelRequest>), Error> {
+    ) -> Result<(Vec<Event>, SummaryAction), Error> {
         let trigger = self
             .state
             .active
@@ -44,88 +92,91 @@ impl Session {
             .state
             .resident_summary(template, (identity, now.clone(), trigger))?;
         let Some((model, notice)) = prepared else {
-            return Ok((self.release_maintenance(id, now, (false, Vec::new()))?, None));
+            return Ok((Vec::new(), SummaryAction::Ready(receipt(id, now, false))));
         };
         let mut events = self.state.maintenance_delivery(&notice, &now.at)?.typed;
-        if let Some(work) = &self.state.compaction
-            && let Some(failure) = work.request_error(work.request_bytes)?
-        {
+        let work = self
+            .state
+            .compaction
+            .as_mut()
+            .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        if let Some(failure) = work.admit_summary(work.request_bytes, self.owner.take(), &now.clone().into())? {
             let (_, mut end) = self.state.end_resident_summary(&now.clone().into(), Some(failure))?;
             events.append(&mut end);
-            return Ok((self.release_maintenance(id, now, (true, events))?, None));
+            return Ok((events, SummaryAction::Ready(receipt(id, now, true))));
         }
-        Ok((
-            Packet {
-                effects: Vec::new(),
-                events,
-                model_wait_ms: None,
-                end: None,
-            },
-            Some(model),
-        ))
+        let read = SummaryRead {
+            id,
+            round: std::mem::take(&mut work.summary),
+        };
+        Ok((events, SummaryAction::Read(Box::new((model, read)))))
     }
 
-    /// Consume a summary provider read. False asks the host to stop reading.
-    pub fn summary_read(&mut self, item: Result<Chunk, Error>) -> Result<bool, Error> {
-        let more = item.is_ok();
-        match self.state.push_summary(item) {
-            Ok(()) => Ok(more),
-            Err(Error::Model { .. }) => Ok(false),
-            Err(error) => Err(error),
+    /// Return the parser before interrupting the run so that partial usage is billed.
+    pub fn restore(&mut self, read: SummaryRead) {
+        if let Some(work) = &mut self.state.compaction {
+            work.summary = read.round;
         }
     }
 
-    /// Settle a dispatched summary and release the original continuation.
-    pub fn summary_complete(&mut self, id: EffectId, timing: CallTiming, now: Moment) -> Result<Packet, Error> {
+    /// Charge the attempt and return the receipt through the original session or team.
+    pub fn finish(
+        &mut self,
+        read: SummaryRead,
+        timing: CallTiming,
+        now: Moment,
+    ) -> Result<(Vec<Event>, Receipts), Error> {
+        let id = read.id;
+        self.restore(read);
         let stamp: Stamp = now.clone().into();
         let report = self.state.summary_record(timing.end(stamp.clone()), false)?;
         let refusal = self.state.charge_summary(Some(report));
-        let before = self.history().len();
-        let result = self.state.end_resident_summary(&stamp, refusal)?;
-        // The checkpoint replaces the prefix by one row. Keep only this turn's surviving messages.
-        if !result.0 {
-            self.boundary = self
+        let before = self.history_len();
+        let (failed, events) = self.state.end_resident_summary(&stamp, refusal)?;
+        // A checkpoint replaces the prefix by one row. Keep this turn's surviving messages.
+        if !failed {
+            *self.boundary = self
                 .boundary
-                .saturating_sub(before.saturating_sub(self.history().len()))
+                .saturating_sub(before.saturating_sub(self.history_len()))
                 .max(1);
         }
-        self.release_maintenance(id, now, result)
+        Ok((events, receipt(id, now, failed)))
     }
 
-    fn release_maintenance(
-        &mut self,
-        id: EffectId,
-        now: Moment,
-        (failed, events): (bool, Vec<Event>),
-    ) -> Result<Packet, Error> {
-        let mut packet = self.resume(Receipts {
-            replies: vec![Completion::MaintenanceComplete { id, failed }],
-            at: now,
-            model: None,
-        })?;
-        packet.events.splice(..0, events);
-        Ok(packet)
+    fn history_len(&self) -> usize {
+        self.state
+            .active
+            .as_ref()
+            .map_or_else(|| self.state.history.len(), |a| a.run.history.len())
     }
+}
 
+fn receipt(id: EffectId, at: Moment, failed: bool) -> Receipts {
+    Receipts {
+        replies: vec![Completion::MaintenanceComplete { id, failed }],
+        at,
+        model: None,
+    }
+}
+
+impl JsonSession {
     pub(in crate::run_engine::session) fn interrupt_summary(
         &mut self,
         model: Option<CallTiming>,
         now: &Moment,
         reason: &str,
     ) -> Result<(Vec<Event>, Option<CallTiming>), Error> {
-        let Some(work) = &self.state.compaction else {
+        let Some(work) = &self.compaction else {
             return Ok((Vec::new(), model));
         };
         let notice = work.attempt.failed(reason);
         if let Some(timing) = model {
-            let report = self.state.summary_record(timing.end(now.clone().into()), true)?;
-            self.state.count_failed_summary(Some(report));
+            let report = self.summary_record(timing.end(now.clone().into()), true)?;
+            self.count_failed_summary(Some(report));
         }
-        Ok((self.state.maintenance_delivery(&notice, &now.at)?.typed, None))
+        Ok((self.maintenance_delivery(&notice, &now.at)?.typed, None))
     }
-}
 
-impl JsonSession {
     fn summary_record(&mut self, timing: ModelTiming, interrupted: bool) -> Result<ModelRecord, WireFault> {
         let work = self.compaction.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
         let active = self.active.as_ref().ok_or(WireFault::Run(Fault::Finished))?;
