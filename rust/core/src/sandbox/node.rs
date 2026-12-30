@@ -5,7 +5,7 @@ pub mod doctor;
 mod facade_defaults;
 pub(crate) use facade_defaults::WINDOWS_UNAVAILABLE_REASON;
 pub mod local;
-mod process;
+pub(super) mod process;
 pub mod profile;
 pub mod runner;
 mod runner_facts;
@@ -69,6 +69,10 @@ pub(super) fn bwrap_version(value: &str) -> bool {
         })
 }
 
+pub(super) fn keep(name: &str, inherit: bool, allowed: bool) -> bool {
+    !secret_name(name) && (inherit || BASELINE.contains(&name) || allowed)
+}
+
 fn environment(args: &[Value]) -> Value {
     let names = args.first().and_then(Value::as_array).into_iter().flatten();
     let allow = args.get(1).and_then(Value::as_array);
@@ -77,9 +81,7 @@ fn environment(args: &[Value]) -> Value {
         .enumerate()
         .filter_map(|(index, key)| {
             let name = key.as_str()?;
-            (!secret_name(name)
-                && (inherit || BASELINE.contains(&name) || allow.is_some_and(|allow| allow.contains(key))))
-            .then_some(index)
+            keep(name, inherit, allow.is_some_and(|allow| allow.contains(key))).then_some(index)
         })
         .collect();
     json!(keep)

@@ -2,11 +2,13 @@
 use super::{
     commands::{ResourceLimits, ResourceUsage, platform_chain},
     contract::{FileSystemAccess, SandboxError, SandboxExecutionPolicy},
+    environment::ConfinedEnvironment,
     node::{
         self,
         profile::Profile,
         runner::{self, Probe},
     },
+    policy::SandboxMode,
 };
 use crate::{
     io::{AbortSignal, Host},
@@ -16,14 +18,15 @@ use serde_json::json;
 
 type Result<T> = std::result::Result<T, SandboxError>;
 
-/// Exact program and argv for a runner invocation. Never pass these through a shell.
-#[derive(Debug)]
+/// Exact program and argv for a runner invocation. Never interpolate any argument into command text.
 #[non_exhaustive]
 pub struct ConfinedArgv {
     /// Confinement program.
     pub program: &'static str,
     /// Arguments in order.
     pub args: Vec<String>,
+    /// Complete scrubbed environment. Replace the parent environment for every invocation.
+    pub env: std::collections::BTreeMap<String, String>,
     /// Optional extra writable status descriptor. Mandatory for bubblewrap.
     pub status_fd: Option<u32>,
 }
@@ -42,6 +45,7 @@ pub struct SandboxOutput {
 
 /// Process capabilities required by the local sandbox. Only execute the supplied
 /// runner, reserve the status descriptor and enforce the requested resource limits.
+/// Both probes and commands must clear inheritance and use exactly ConfinedArgv::env.
 pub trait SandboxBackend: Send + Sync {
     /// Run a short capability probe with bounded output and a deadline.
     fn probe(&self, argv: ConfinedArgv) -> Result<SandboxOutput>;
@@ -56,6 +60,7 @@ pub trait SandboxBackend: Send + Sync {
 
 fn bubblewrap(args: Vec<String>) -> ConfinedArgv {
     ConfinedArgv {
+        env: Default::default(),
         program: node::bwrap::PROGRAM,
         args,
         status_fd: Some(node::bwrap::STATUS_FD),
@@ -63,6 +68,7 @@ fn bubblewrap(args: Vec<String>) -> ConfinedArgv {
 }
 fn seatbelt(args: Vec<String>) -> ConfinedArgv {
     ConfinedArgv {
+        env: Default::default(),
         program: node::seatbelt::PROGRAM,
         args,
         status_fd: None,
@@ -77,7 +83,7 @@ impl Launch {
     /// partial runners, implicit full access and incomplete alias scans.
     pub async fn prepare(
         backend: &impl SandboxBackend,
-        (platform, policy): (&str, &SandboxExecutionPolicy),
+        (platform, policy, environment): (&str, &SandboxExecutionPolicy, &ConfinedEnvironment),
         argv: Vec<String>,
         (host, signal): (&impl Host, &AbortSignal),
     ) -> Result<Self> {
@@ -90,7 +96,7 @@ impl Launch {
         if policy.baseline() == FileSystemAccess::Deny {
             return Err(SandboxError(node::local::DENY_BASELINE.into()));
         }
-        let runner = select(backend, platform, policy.workspace_root())?;
+        let runner = select(backend, platform, policy, environment)?;
         let roots = grants.writable_roots().roots.into_iter().map(str::to_owned).collect();
         let aliases = node::aliases::scan(host, signal, roots, Default::default())
             .await
@@ -114,6 +120,7 @@ impl Launch {
             .args
             .extend(descriptor.separator.iter().map(|s| (*s).to_owned()));
         command.args.extend(argv);
+        command.env = environment.for_runner(runner, policy.mode());
         Ok(Self(command))
     }
 
@@ -135,21 +142,36 @@ fn unavailable() -> SandboxError {
     SandboxError("No full-enforcement sandbox runner available".into())
 }
 
-fn select(backend: &impl SandboxBackend, platform: &str, root: &str) -> Result<&'static str> {
+fn select(
+    backend: &impl SandboxBackend,
+    platform: &str,
+    policy: &SandboxExecutionPolicy,
+    environment: &ConfinedEnvironment,
+) -> Result<&'static str> {
     for &id in platform_chain(platform) {
         let full = runner::RUNNERS
             .iter()
             .any(|runner| runner.id == id && runner.enforcement == "full");
-        if full && runner::probe(id, |op| probe(backend, op, root))? {
+        if full
+            && runner::probe(id, |op| {
+                probe(backend, op, (policy.workspace_root(), policy.mode()), environment)
+            })?
+        {
             return Ok(id);
         }
     }
     Err(unavailable())
 }
 
-fn probe(backend: &impl SandboxBackend, op: Probe, root: &str) -> Result<runner::Exit> {
-    let argv = match op {
+fn probe(
+    backend: &impl SandboxBackend,
+    op: Probe,
+    (root, mode): (&str, SandboxMode),
+    environment: &ConfinedEnvironment,
+) -> Result<runner::Exit> {
+    let mut argv = match op {
         Probe::Version => ConfinedArgv {
+            env: Default::default(),
             program: node::bwrap::PROGRAM,
             args: vec!["--version".into()],
             status_fd: None,
@@ -160,6 +182,8 @@ fn probe(backend: &impl SandboxBackend, op: Probe, root: &str) -> Result<runner:
         }
         Probe::Seatbelt => seatbelt(node::seatbelt::probe().map(str::to_owned).to_vec()),
     };
+    let name = if op == Probe::Seatbelt { "seatbelt" } else { "bwrap" };
+    argv.env = environment.for_runner(name, mode);
     let output = backend.probe(argv)?;
     Ok(runner::Exit {
         success: output.status == Some(0),

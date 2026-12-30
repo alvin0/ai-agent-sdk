@@ -1347,10 +1347,12 @@
       "sandbox:WritableRootOptions": "allowAliasedWrites deniedPaths protectSubpaths tempRoots"
     }},
   {"id": "sandbox-run", "title": "Choose a sandbox backend and run locally", "area": "Execution and extensions", "state": "partial",
-   "open": "Runner probes and full profiles use an application supervisor. Add built-in process supervision, partial runners and diagnostics.",
-   "rust": ["sandbox::LocalSandbox", "sandbox::SandboxBackend", "sandbox::ConfinedArgv", "sandbox::ResourceLimits", "sandbox::classify_exec", "sandbox::platform_chain"],
-   "tests": ["consumer/sandbox_contract::runner_order_version_commands_and_breaches_match_typescript", "consumer/sandbox_contract::a_local_command_only_reaches_a_verified_supervisor"],
-   "fixtures": ["upgrade-sandbox-contract"],
+   "open": "Full Unix profiles and supervision work. Add restricted bubblewrap, denial classification and escaped descendant sweeps.",
+   "rust": ["sandbox::LocalSandbox", "sandbox::SandboxBackend", "sandbox::ConfinedArgv", "sandbox::ResourceLimits", "sandbox::classify_exec", "sandbox::platform_chain",
+     "sandbox::ConfinedEnvironment", "sandbox::ProcessSupervisor", "sandbox::sandbox_child_started", "sandbox::parse_cpu_time"],
+   "tests": ["consumer/sandbox_contract::runner_order_version_commands_and_breaches_match_typescript", "consumer/sandbox_contract::a_local_command_only_reaches_a_verified_supervisor",
+     "consumer/sandbox_supervisor::scrubbed_names_markers_status_and_clock_match_typescript"],
+   "fixtures": ["upgrade-sandbox-contract", "upgrade-sandbox-supervisor"],
    "exports": {
       "sandbox-node": "AliasScan AliasScanOptions BASELINE_ENV_NAMES BWRAP_STATUS_FD BwrapVariant ConfinedEnvOptions ConfinedOpenOptions LocalSandboxOptions MINIMUM_SAFE_BWRAP_VERSION PLATFORM_CHAINS RunnerDescriptor RunnerId SANDBOX_ENV_VAR SANDBOX_MODE_ENV_VAR SEATBELT_RUNNER_FAILURE_RULES SandboxDependencyReport SandboxSpawnInput SandboxSpawnOptions SuperviseOptions Supervision SupervisionResult TerminateOptions TerminateResult WINDOWS_UNAVAILABLE_REASON bwrapNetworkEnforcement checkSandboxDependencies confinedEnv defaultTempRoots descendantsOf findAliasedPaths hardenedDeniedPaths insideSandbox isSafeBubblewrapVersion isSecretEnvName localSandbox nodePathResolver openConfinedWrite parseCpuTime platformChain probeRunner resourceEnforcement runnerDescriptor sampleTree sandboxChildStarted sandboxEnv sandboxSpawnOptions sandboxUnavailableReason seatbeltNetworkEnforcement seatbeltProfileAccepted superviseConfined terminateConfined writeConfinedFile"
     },

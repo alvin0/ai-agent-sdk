@@ -18,7 +18,7 @@ pub enum SandboxMode {
 }
 
 impl SandboxMode {
-    const fn token(self) -> &'static str {
+    pub(super) const fn token(self) -> &'static str {
         match self {
             Self::ReadOnly => "read-only",
             Self::WorkspaceWrite => "workspace-write",

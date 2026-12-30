@@ -15,7 +15,7 @@ fn parsed(value: &str) -> Option<f64> {
     }
 }
 
-fn cpu_time(value: &str) -> f64 {
+pub(in crate::sandbox) fn cpu_time(value: &str) -> f64 {
     let (days, parts) = value.split_once('-').map_or((None, value), |(days, rest)| {
         (Some(days), rest.split('-').next().unwrap_or_default())
     });
@@ -92,7 +92,7 @@ fn tree(rows: &[Row], root: u32, sample: bool) -> Vec<u32> {
     found
 }
 
-fn usage(input: &Value, sample: &Value) -> Value {
+pub(in crate::sandbox) fn usage(input: &Value, sample: &Value) -> Value {
     let history = field(input, "history");
     json!({
         "peakMemoryBytes": number(history, "peakMemoryBytes").max(number(sample, "memoryBytes")),
@@ -102,7 +102,7 @@ fn usage(input: &Value, sample: &Value) -> Value {
     })
 }
 
-fn snapshot(table: &Value, root: u32, sample: bool) -> Value {
+pub(in crate::sandbox) fn snapshot(table: &Value, root: u32, sample: bool) -> Value {
     let Some(table) = table.as_str() else {
         return if sample {
             json!({ "memoryBytes": 0, "processes": 0, "cpuMs": 0 })
@@ -123,7 +123,7 @@ fn snapshot(table: &Value, root: u32, sample: bool) -> Value {
     json!({ "memoryBytes": rss, "processes": found.len(), "cpuMs": cpu })
 }
 
-fn supervision(limits: &Value, facts: &Value) -> Value {
+pub(in crate::sandbox) fn supervision(limits: &Value, facts: &Value) -> Value {
     let alive = field(facts, "alive") == true;
     let has_limits = ["wallClockMs", "memoryBytes", "processes", "cpuMs"]
         .iter()
@@ -180,6 +180,10 @@ fn stdio(options: &Value, fd: &Value) -> Value {
     json!({ "stdio": entries, "detached": options.get("detached").cloned().unwrap_or_else(|| json!(true)) })
 }
 
+pub(in crate::sandbox) fn child_started(text: &str) -> bool {
+    text.contains("\"child-pid\"")
+}
+
 pub(super) fn call(operation: &str, args: &[Value]) -> Result<Value, String> {
     let arg = |index| args.get(index).unwrap_or(&Value::Null);
     let pid = |v: &Value| v.as_u64().and_then(|v| u32::try_from(v).ok()).unwrap_or_default();
@@ -193,9 +197,7 @@ pub(super) fn call(operation: &str, args: &[Value]) -> Result<Value, String> {
         "node.teardown" => terminate(arg(0), arg(1)),
         "node.teardownReport" => report(args),
         "node.stdio" => stdio(arg(0), arg(1)),
-        "node.childStarted" => arg(0)
-            .as_str()
-            .map_or(Value::Null, |s| json!(s.contains("\"child-pid\""))),
+        "node.childStarted" => arg(0).as_str().map_or(Value::Null, |s| json!(child_started(s))),
         _ => return Err(format!("Unknown sandbox-node operation '{operation}'")),
     };
     Ok(value)

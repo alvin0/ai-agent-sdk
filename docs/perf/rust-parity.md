@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest ee7d0c2f5ec9aacb79a289f2f88f4ac6baf06cb25602e1ad9e97bab1b6cc196c -->
+<!-- Source digest b9f4a7ebe005590a19c2b6dde327c93a98507491f52fc455b3c65d8a158f4d53 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -182,7 +182,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
 | Apply confinement, file and network policy | partial | sandbox::SandboxMode, sandbox::SandboxPolicyDefaults, sandbox::SandboxPolicyRequest, sandbox::SandboxExecutionPolicy, sandbox::FileSystemEntry, sandbox::Grants, sandbox::NetworkMode | consumer/sandbox_contract::grant_layers_and_restrictions_match_typescript, upgrade-sandbox-contract | Typed layers, access and network policy work. Add alternate collation and file-open and write guards. |
-| Choose a sandbox backend and run locally | partial | sandbox::LocalSandbox, sandbox::SandboxBackend, sandbox::ConfinedArgv, sandbox::ResourceLimits, sandbox::classify_exec, sandbox::platform_chain | consumer/sandbox_contract::runner_order_version_commands_and_breaches_match_typescript, consumer/sandbox_contract::a_local_command_only_reaches_a_verified_supervisor, upgrade-sandbox-contract | Runner probes and full profiles use an application supervisor. Add built-in process supervision, partial runners and diagnostics. |
+| Choose a sandbox backend and run locally | partial | sandbox::LocalSandbox, sandbox::SandboxBackend, sandbox::ConfinedArgv, sandbox::ResourceLimits, sandbox::classify_exec, sandbox::platform_chain, sandbox::ConfinedEnvironment, sandbox::ProcessSupervisor, sandbox::sandbox_child_started, sandbox::parse_cpu_time | consumer/sandbox_contract::runner_order_version_commands_and_breaches_match_typescript, consumer/sandbox_contract::a_local_command_only_reaches_a_verified_supervisor, consumer/sandbox_supervisor::scrubbed_names_markers_status_and_clock_match_typescript, upgrade-sandbox-contract, upgrade-sandbox-supervisor | Full Unix profiles and supervision work. Add restricted bubblewrap, denial classification and escaped descendant sweeps. |
 | Approve a sandbox escalation | partial | sandbox::SandboxApproval, sandbox::SandboxApprovalGrant, sandbox::ApprovalScope | consumer/sandbox_contract::approval_scope_expiry_and_spending_match_typescript, upgrade-sandbox-contract | Grant expiry, escalation and one-shot or session consumption work. Add application approval callback integration. |
 | Execute code and nested programs | partial | code_mode::CodeModeTool, code_mode::ProgramInvocation, code_mode::CodeModeExecutor, code_mode::ChildAccess, code_mode::CodeModeLimits, code_mode::CodeModeBridge | consumer/code_program::code_limits_grants_and_retention_match_typescript, consumer/code_program::cancellation_stops_an_executor_and_blocks_late_dispatch, upgrade-code-program | Standalone programs deny protected children. Connect the agent drive for session approvals, budget, hooks, checkpoints and cross-program retained values. |
 | Run code with QuickJS | missing |  |  | Missing equivalent local executor and supervision API. |

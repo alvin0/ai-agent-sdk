@@ -1,0 +1,95 @@
+{
+  "env": {
+    "PATH": "/bin",
+    "HOME": "/test",
+    "LANG": "C",
+    "CUSTOM": "allowed",
+    "OTHER": "no",
+    "api_key": "synthetic",
+    "MY_TOKEN": "synthetic",
+    "AUTH_ID": "synthetic",
+    "COOKIE": "synthetic",
+    "X_PRIVATE_KEY": "synthetic",
+    "NOTATOKEN": "ordinary",
+    "AI_AGENT_SDK_SANDBOX": "wrong",
+    "AI_AGENT_SDK_SANDBOX_MODE": "wrong"
+  },
+  "allow": [
+    "CUSTOM",
+    "api_key",
+    "MY_TOKEN",
+    "AUTH_ID",
+    "X_PRIVATE_KEY",
+    "COOKIE",
+    "NOTATOKEN"
+  ],
+  "baseline": {
+    "PATH": "/bin",
+    "HOME": "/test",
+    "LANG": "C"
+  },
+  "spawn": {
+    "stdio": [
+      "ignore",
+      "pipe",
+      "pipe",
+      "pipe"
+    ],
+    "env": {
+      "PATH": "/bin",
+      "HOME": "/test",
+      "LANG": "C",
+      "CUSTOM": "allowed",
+      "NOTATOKEN": "ordinary",
+      "AI_AGENT_SDK_SANDBOX": "bwrap",
+      "AI_AGENT_SDK_SANDBOX_MODE": "read-only"
+    },
+    "detached": true
+  },
+  "inherited": {
+    "PATH": "/bin",
+    "HOME": "/test",
+    "LANG": "C",
+    "CUSTOM": "allowed",
+    "OTHER": "no",
+    "NOTATOKEN": "ordinary",
+    "AI_AGENT_SDK_SANDBOX": "bwrap",
+    "AI_AGENT_SDK_SANDBOX_MODE": "read-only"
+  },
+  "frames": [
+    [
+      "",
+      false
+    ],
+    [
+      "{\"child-pid\":7}",
+      true
+    ],
+    [
+      "{\"exit-code\":0}",
+      false
+    ],
+    [
+      "{\"error\":\"not started\"}",
+      false
+    ]
+  ],
+  "clocks": [
+    [
+      "0:03.40",
+      3400
+    ],
+    [
+      "2-01:02:03",
+      176523000
+    ],
+    [
+      "00:09",
+      9000
+    ],
+    [
+      "bad",
+      0
+    ]
+  ]
+}
