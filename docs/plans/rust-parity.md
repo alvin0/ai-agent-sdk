@@ -36,6 +36,16 @@ The first state, on 2026-12-30: 118 capabilities, 3 done, 48 partial, 63 missing
 
 Each finished part changes its rows in the same commit.
 
+## Priorities since 2026-12-31
+
+Set by the maintainer. They replace the order of the slices below, the contents of the slices stay.
+
+1. **P0:** CI is green and a proof runs in CI that a Rust application can use the packaged crates `ai-agent-sdk-core` and `ai-agent-sdk` without the repository and without Node.js.
+2. **P1:** the rows that are still `missing`. After P6ab these are `execution`, `team-progress`, `peers` and `quickjs`.
+3. **P2:** the `partial` rows. A part closes the rows it opens.
+
+In every part the business modules of `js_glue` that belong to the same area move into the core. `rust/parity/glue.json` lists 101 modules of kind `business` at this point, 25 of them audited. An entry changes its kind only when the decision has left the module, and it names the item of the core that took it over.
+
 ## Order
 
 Each slice goes from the core to the public Rust API, the Rust test, the binding and the removal of the old decision. A slice is delivered in parts of at most a few hours.
@@ -60,6 +70,6 @@ Performance work goes on beside the slices. The open regressions of [STATUS.md](
 
 - Public behaviour of the TypeScript SDK does not change. A difference that cannot be avoided is reported before it is made.
 - No new product features, except where Rust needs its own form of an existing one.
-- No JavaScript interpreter in Rust, no dependency on JavaScript hidden behind an abstraction, no business logic in generated code.
+- No logic of the SDK runs in a JavaScript interpreter. The one use of an engine is the optional feature `code-mode-quickjs`, off by default, which runs programs written by a model like the package of the same name. No dependency on JavaScript hidden behind an abstraction, no business logic in generated code.
 - No threshold, limit or test is loosened to make a check pass.
 - Live tests use `gpt-6-luna` or newer and never run in CI.
