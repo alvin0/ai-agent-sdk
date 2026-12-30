@@ -1,6 +1,7 @@
 //! Builders capture resources. The core validates definitions and selects all work.
 pub mod approval;
 mod callbacks;
+pub mod execution;
 pub use callbacks::inbox::{InteractiveUserInputBroker, UserInputSubscription};
 pub use callbacks::{NextDecision, ToolInterceptor};
 mod estimation;
@@ -31,8 +32,7 @@ mod tools;
 mod work;
 
 use crate::core::run_engine::agent::{self, Definition, RequestTemplate};
-use crate::runtime::Gate;
-use crate::{Clock, Error, Limits, Message, Model, Random, Report, Tool};
+use crate::{Clock, Error, Limits, Message, Model, Random, Report, Tool, runtime::Gate};
 use std::{collections::HashMap, sync::Arc};
 
 pub use retry::RequestError;

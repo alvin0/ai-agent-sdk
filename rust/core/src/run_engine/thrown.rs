@@ -24,6 +24,15 @@ pub struct Thrown {
 }
 
 impl Thrown {
+    /// A typed backend supplied an error instead of returning a tool result.
+    pub(super) fn execution(failure: ToolFailure, fatal: bool) -> Self {
+        Self {
+            error: 0,
+            diagnostic: Some(FailureDiagnostic::of_tool(failure.clone())),
+            failure: Some(failure),
+            disposition: fatal.then_some(Disposition::Fatal),
+        }
+    }
     /// An error that the host reported by its address alone. It ends the run.
     pub(super) fn retained(error: u32, diagnostic: Option<FailureDiagnostic>) -> Self {
         Self {

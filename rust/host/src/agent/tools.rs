@@ -1,10 +1,13 @@
 //! Poll only the bodies the scheduler has launched. Dropping the group drops every body.
+mod bodies;
 use super::{Resources, work::Pending};
+use crate::core::run_engine::execution::{PolicyId, ToolDeadline};
 use crate::{
     Cancel, Error, PreparedTool,
     core::run_engine::{Completion, Effect, EffectId, SlotId, ToolCall, ToolSettlement},
 };
-use std::{collections::BTreeMap, future::poll_fn, task::Poll, time::Duration};
+use bodies::Running;
+use std::{collections::BTreeMap, future::poll_fn, task::Poll};
 use tokio::time::Sleep;
 
 #[derive(Default)]
@@ -15,7 +18,7 @@ pub(super) struct Group {
 }
 
 struct Body {
-    work: Option<PreparedTool>,
+    work: Option<Running>,
     timer: Option<std::pin::Pin<Box<Sleep>>>,
     ready: Option<ToolSettlement>,
 }
@@ -26,15 +29,15 @@ impl Body {
             return;
         };
         let result = if self.timer.as_mut().is_some_and(|t| t.as_mut().poll(cx).is_ready()) {
-            None
-        } else if let Poll::Ready(value) = work.body.as_mut().poll(cx) {
-            Some(value)
+            ToolSettlement::settled(slot, None)
+        } else if let Poll::Ready(value) = work.poll(slot, cx) {
+            value
         } else {
             return;
         };
         self.work = None;
         self.timer = None;
-        self.ready = Some(ToolSettlement::settled(slot, result));
+        self.ready = Some(result);
     }
 }
 
@@ -123,14 +126,16 @@ impl Group {
                 id,
                 slot,
                 deadline,
+                around,
                 retain,
                 settle,
                 ..
             } => {
+                self.launch(slot, (deadline, around), host)?;
                 if retain.is_none() {
                     self.requests.calls.remove(&slot);
                 }
-                self.launch(slot, deadline.map(|time| time.duration()))?;
+
                 Ok(Some(match settle {
                     Some(slots) => Pending::Settle(id, slots),
                     None => Pending::Started(id),
@@ -141,11 +146,17 @@ impl Group {
         }
     }
 
-    fn launch(&mut self, slot: SlotId, deadline: Option<Duration>) -> Result<(), Error> {
+    fn launch(
+        &mut self,
+        slot: SlotId,
+        (deadline, around): (Option<ToolDeadline>, Option<Vec<PolicyId>>),
+        host: &Resources,
+    ) -> Result<(), Error> {
         let work = self
             .prepared
             .remove(&slot)
             .ok_or_else(|| Error::host("unknown tool slot"))?;
+        let (work, deadline) = bodies::launch(work, deadline, around, (host, self.requests.calls.get(&slot)))?;
         let timer = deadline.map(|delay| Box::pin(tokio::time::sleep(delay)));
         self.running.insert(
             slot,

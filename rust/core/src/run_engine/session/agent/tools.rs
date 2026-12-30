@@ -66,12 +66,40 @@ pub trait Tool: Send + Sync {
     fn prepare(&self, args: Value, context: ToolContext) -> Result<PreparedTool, Error>;
 }
 
+type Classifier = Box<dyn Fn(&Value) -> bool + Send + Sync>;
+type Prepare = Box<dyn Fn(Value, ToolContext, Mode<'_>) -> Result<PreparedTool, Error> + Send + Sync>;
+
+struct Mode<'a> {
+    declared: ToolMode,
+    classify: Option<&'a Classifier>,
+}
+
+fn invalid_arguments(error: serde_json::Error) -> Error {
+    Error::Tool {
+        code: "INVALID_ARGUMENTS".into(),
+        message: format!("invalid arguments: {error}"),
+    }
+}
+
+impl Mode<'_> {
+    fn prepare<A: DeserializeOwned>(self, args: Value) -> Result<(A, ToolMode), Error> {
+        let Some(check) = self.classify else {
+            let parsed = serde_json::from_value(args).map_err(invalid_arguments)?;
+            return Ok((parsed, self.declared));
+        };
+        let parsed = A::deserialize(&args).map_err(invalid_arguments)?;
+        let safe = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&args))).ok();
+        Ok((parsed, crate::run_engine::execution::execution_mode_of(safe)))
+    }
+}
+
 /// A closure-backed tool. Execution is exclusive unless explicitly opted in.
 pub struct FunctionTool {
+    classify: Option<Classifier>,
     schema: ToolSchema,
     budget: super::ToolBudget,
     mode: ToolMode,
-    prepare: Box<dyn Fn(Value, ToolContext, ToolMode) -> Result<PreparedTool, Error> + Send + Sync>,
+    prepare: Prepare,
 }
 
 /// Adapt a typed function to the tool port. Serde checks its arguments before execution.
@@ -96,12 +124,10 @@ where
             timeout: None,
         },
         mode: ToolMode::Exclusive,
+        classify: None,
         budget: Default::default(),
         prepare: Box::new(move |args, context, mode| {
-            let args = serde_json::from_value(args).map_err(|e| Error::Tool {
-                code: "INVALID_ARGUMENTS".into(),
-                message: format!("invalid arguments: {e}"),
-            })?;
+            let (args, mode) = mode.prepare::<A>(args)?;
             let callback = call.clone();
             Ok(PreparedTool::new(mode, async move {
                 let result = callback(args, context).await?;
@@ -120,7 +146,15 @@ impl FunctionTool {
 
     /// Allow calls to overlap other parallel calls.
     pub fn parallel(mut self) -> Self {
+        self.classify = None;
         self.mode = ToolMode::Parallel;
+        self
+    }
+
+    /// Decide whether this invocation may overlap other safe calls. Defaults to exclusive.
+    /// This replaces an earlier classification, including a blanket parallel declaration.
+    pub fn is_concurrency_safe(mut self, classify: impl Fn(&Value) -> bool + Send + Sync + 'static) -> Self {
+        self.classify = Some(Box::new(classify));
         self
     }
 
@@ -141,7 +175,11 @@ impl Tool for FunctionTool {
     }
 
     fn prepare(&self, args: Value, context: ToolContext) -> Result<PreparedTool, Error> {
-        (self.prepare)(args, context, self.mode)
+        let mode = Mode {
+            declared: self.mode,
+            classify: self.classify.as_ref(),
+        };
+        (self.prepare)(args, context, mode)
     }
 }
 
@@ -194,14 +232,14 @@ fn failure(error: Error) -> ToolFailure {
 impl crate::run_engine::ToolResult {
     /// Render a successful text result with the same defaults as a completed tool call.
     pub fn text(text: impl Into<String>) -> Result<Self, Error> {
-        outcome(Ok(Value::String(text.into())))
+        local_outcome(Ok(Value::String(text.into())))
             .project(false)
             .map_err(crate::run_engine::WireFault::Run)
             .map_err(Error::from)
     }
 }
 
-fn outcome(result: Result<Value, Error>) -> ToolOutcome {
+pub(in crate::run_engine) fn local_outcome(result: Result<Value, Error>) -> ToolOutcome {
     match result {
         Ok(value) => ToolOutcome {
             admitted: true,
@@ -233,7 +271,7 @@ impl Completion {
     pub fn executed(id: EffectId, result: Result<Value, Error>) -> Self {
         Self::Tool {
             id,
-            result: Box::new(outcome(result)),
+            result: Box::new(local_outcome(result)),
         }
     }
 }
@@ -241,7 +279,7 @@ impl Completion {
 impl ToolSettlement {
     /// A scheduled call returned or its timer fired.
     pub fn settled(slot: SlotId, result: Option<Result<Value, Error>>) -> Self {
-        let outcome = result.map_or(ToolSettlementOutcome::TimedOut, |result| outcome(result).into());
+        let outcome = result.map_or(ToolSettlementOutcome::TimedOut, |result| local_outcome(result).into());
         Self { slot, outcome }
     }
 }
@@ -249,7 +287,7 @@ impl ToolSettlement {
 impl ToolOutcome {
     /// Whether the native tool body produced a successful result.
     pub(crate) fn observed_success(&self) -> bool {
-        self.error.is_none()
+        self.error.is_none() && !self.supplied.as_ref().is_some_and(|result| result.is_error())
     }
 }
 

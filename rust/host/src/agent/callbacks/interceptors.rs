@@ -7,12 +7,16 @@ use crate::core::run_engine::{
     Completion,
     agent::{InterceptorProfile, NextReview, ResultReview},
 };
+use crate::execution::{LocalTool, ToolExecution};
 use crate::{Error, PostToolDecision, PostToolReview, ToolDecision, ToolReview};
 use std::future::Future;
+use std::sync::Arc;
+type Around = Arc<dyn Fn(ToolReview, LocalTool) -> LocalTool + Send + Sync>;
 
-/// An optional pair of pre- and post-tool handlers. Neither is installed by default.
+/// An optional set of pre-tool, execution and post-tool handlers. None is installed by default.
 #[derive(Default)]
 pub struct ToolInterceptor {
+    execution: Option<Around>,
     before: Option<Handler<ToolReview, ToolDecision>>,
     after: Option<Handler<PostToolReview, PostToolDecision>>,
 }
@@ -21,6 +25,26 @@ impl ToolInterceptor {
     /// Create an empty interceptor.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Intercept authorized calls. Local execution without a store is the default.
+    /// Only the selected backend can start the local continuation.
+    pub fn execution(execution: ToolExecution) -> Self {
+        Self::new().around(move |input, next| {
+            let execution = execution.clone();
+            async move { execution.execute(input, next).await }
+        })
+    }
+
+    /// Wrap the authorized operation. Await the continuation once or supply a result directly.
+    /// No wrapper is used by default. The last wrapper on this interceptor replaces the previous one.
+    pub fn around<F, Fut>(mut self, callback: F) -> Self
+    where
+        F: Fn(ToolReview, LocalTool) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<crate::ToolResult, Error>> + Send + 'static,
+    {
+        self.execution = Some(Arc::new(move |input, next| Box::pin(callback(input, next))));
+        self
     }
 
     /// Review a prepared invocation. Omitted by default.
@@ -67,6 +91,7 @@ impl ToolInterceptor {
         InterceptorProfile {
             before: self.before.is_some(),
             after: self.after.is_some(),
+            around: self.execution.is_some(),
         }
     }
 }
@@ -82,6 +107,20 @@ impl SessionBuilder {
 impl Handlers {
     pub(in crate::agent) fn reviews_tools(&self) -> bool {
         self.review.is_some() || !self.interceptors.is_empty()
+    }
+
+    pub(in crate::agent) fn execution(
+        &self,
+        index: usize,
+        call: ToolReview,
+        next: LocalTool,
+    ) -> Result<LocalTool, Error> {
+        let f = self
+            .registered(index)?
+            .execution
+            .clone()
+            .ok_or_else(|| Error::host("missing execution backend"))?;
+        Ok(Box::pin(async move { f(call, next).await }))
     }
 
     fn registered(&self, index: usize) -> Result<&ToolInterceptor, Error> {

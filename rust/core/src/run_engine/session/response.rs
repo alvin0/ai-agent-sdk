@@ -22,7 +22,7 @@ pub(super) struct Response<'a> {
     message: Option<&'a Message>,
     /// What a callback threw to end the run.
     #[serde(skip)]
-    thrown: Option<&'a crate::run_engine::FailureDiagnostic>,
+    pub(super) thrown: Option<&'a crate::run_engine::FailureDiagnostic>,
 }
 
 #[derive(Debug, Serialize)]

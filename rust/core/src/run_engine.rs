@@ -17,6 +17,7 @@ mod deep_prompts;
 pub mod estimate;
 mod event_queue;
 mod exchange;
+pub mod execution;
 mod messages;
 pub use messages::Messages;
 mod failure_span;

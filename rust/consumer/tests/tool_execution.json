@@ -1,0 +1,788 @@
+{
+  "classified": [
+    {
+      "id": 1
+    }
+  ],
+  "cases": [
+    {
+      "kind": "local",
+      "first": "local answer",
+      "replay": "local answer",
+      "conflict": {
+        "code": "OPERATION_ID_CONFLICT",
+        "message": "operation identity conflicts with saved input"
+      },
+      "log": [
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "id": 7,
+            "key": "k"
+          },
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "local",
+        [
+          "complete",
+          false
+        ],
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "key": "k",
+            "id": 7
+          },
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "id": 7,
+            "key": "k"
+          },
+          {
+            "tenant": "different"
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "remote",
+      "first": "remote answer",
+      "replay": "remote answer",
+      "conflict": {
+        "code": "OPERATION_ID_CONFLICT",
+        "message": "operation identity conflicts with saved input"
+      },
+      "log": [
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "id": 7,
+            "key": "k"
+          },
+          {
+            "tenant": "tenant"
+          }
+        ],
+        [
+          "execute",
+          "deliver",
+          {
+            "tenant": "tenant"
+          }
+        ],
+        [
+          "complete",
+          false
+        ],
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "key": "k",
+            "id": 7
+          },
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "id": 7,
+            "key": "k"
+          },
+          {
+            "tenant": "different"
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "stateless",
+      "first": "local answer",
+      "replay": "local answer",
+      "conflict": "local answer",
+      "log": [
+        "id",
+        [
+          "execute",
+          "deliver",
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "local",
+        "id",
+        [
+          "execute",
+          "deliver",
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "local",
+        "id",
+        [
+          "execute",
+          "deliver",
+          {
+            "tenant": "different"
+          }
+        ],
+        "local"
+      ]
+    },
+    {
+      "kind": "invalid",
+      "first": {
+        "code": "INVALID_OPERATION_ID",
+        "message": "invalid operation identity"
+      },
+      "replay": {
+        "code": "INVALID_OPERATION_ID",
+        "message": "invalid operation identity"
+      },
+      "conflict": {
+        "code": "INVALID_OPERATION_ID",
+        "message": "invalid operation identity"
+      },
+      "log": [
+        "id",
+        "id",
+        "id"
+      ]
+    },
+    {
+      "kind": "large",
+      "first": {
+        "code": "INVALID_OPERATION_ID",
+        "message": "invalid operation identity"
+      },
+      "replay": {
+        "code": "INVALID_OPERATION_ID",
+        "message": "invalid operation identity"
+      },
+      "conflict": {
+        "code": "INVALID_OPERATION_ID",
+        "message": "invalid operation identity"
+      },
+      "log": [
+        "id",
+        "id",
+        "id"
+      ]
+    },
+    {
+      "kind": "claim-failure",
+      "first": {
+        "code": null,
+        "message": "claim failed"
+      },
+      "replay": {
+        "code": "OPERATION_OUTCOME_UNKNOWN",
+        "message": "operation outcome is unknown; reconcile before retrying"
+      },
+      "conflict": {
+        "code": "OPERATION_ID_CONFLICT",
+        "message": "operation identity conflicts with saved input"
+      },
+      "log": [
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "id": 7,
+            "key": "k"
+          },
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "key": "k",
+            "id": 7
+          },
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "id": 7,
+            "key": "k"
+          },
+          {
+            "tenant": "different"
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "commit-failure",
+      "first": {
+        "code": null,
+        "message": "write failed"
+      },
+      "replay": {
+        "code": "OPERATION_OUTCOME_UNKNOWN",
+        "message": "operation outcome is unknown; reconcile before retrying"
+      },
+      "conflict": {
+        "code": "OPERATION_ID_CONFLICT",
+        "message": "operation identity conflicts with saved input"
+      },
+      "log": [
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "id": 7,
+            "key": "k"
+          },
+          {
+            "tenant": "tenant"
+          }
+        ],
+        [
+          "execute",
+          "deliver",
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "local",
+        [
+          "complete",
+          false
+        ],
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "key": "k",
+            "id": 7
+          },
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "id": 7,
+            "key": "k"
+          },
+          {
+            "tenant": "different"
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "backend-failure",
+      "first": {
+        "code": null,
+        "message": "service failed"
+      },
+      "replay": {
+        "code": "OPERATION_OUTCOME_UNKNOWN",
+        "message": "operation outcome is unknown; reconcile before retrying"
+      },
+      "conflict": {
+        "code": "OPERATION_ID_CONFLICT",
+        "message": "operation identity conflicts with saved input"
+      },
+      "log": [
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "id": 7,
+            "key": "k"
+          },
+          {
+            "tenant": "tenant"
+          }
+        ],
+        [
+          "execute",
+          "deliver",
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "key": "k",
+            "id": 7
+          },
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "id": 7,
+            "key": "k"
+          },
+          {
+            "tenant": "different"
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "aborted",
+      "first": {
+        "code": "TOOL_ABORTED",
+        "message": "execution cancelled"
+      },
+      "replay": {
+        "code": "TOOL_ABORTED",
+        "message": "execution cancelled"
+      },
+      "conflict": {
+        "code": "TOOL_ABORTED",
+        "message": "execution cancelled"
+      },
+      "log": [
+        "id",
+        "id",
+        "id"
+      ]
+    },
+    {
+      "kind": "abort-claim",
+      "first": {
+        "code": "OPERATION_OUTCOME_UNKNOWN",
+        "message": "execution cancelled after claim; reconcile operation"
+      },
+      "replay": {
+        "code": "TOOL_ABORTED",
+        "message": "execution cancelled"
+      },
+      "conflict": {
+        "code": "TOOL_ABORTED",
+        "message": "execution cancelled"
+      },
+      "log": [
+        "id",
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {
+            "id": 7,
+            "key": "k"
+          },
+          {
+            "tenant": "tenant"
+          }
+        ],
+        "id",
+        "id"
+      ]
+    }
+  ],
+  "modes": [
+    "exclusive",
+    "exclusive",
+    "parallel",
+    "exclusive"
+  ],
+  "dispatch": [
+    {
+      "kind": "invalid",
+      "thrown": {
+        "code": "INVALID_OPERATION_ID",
+        "message": "invalid operation identity"
+      },
+      "log": []
+    },
+    {
+      "kind": "claim-failure",
+      "thrown": {
+        "code": null,
+        "message": "claim failed"
+      },
+      "log": [
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {},
+          {}
+        ]
+      ]
+    },
+    {
+      "kind": "commit-failure",
+      "thrown": {
+        "code": null,
+        "message": "write failed"
+      },
+      "log": [
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {},
+          {}
+        ],
+        [
+          "execute",
+          "deliver",
+          {}
+        ],
+        "local",
+        [
+          "complete",
+          false
+        ]
+      ]
+    },
+    {
+      "kind": "backend-failure",
+      "thrown": {
+        "code": null,
+        "message": "service failed"
+      },
+      "log": [
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {},
+          {}
+        ],
+        [
+          "execute",
+          "deliver",
+          {}
+        ]
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "kind": "invalid",
+      "thrown": {
+        "code": "INVALID_OPERATION_ID",
+        "message": "invalid operation identity"
+      },
+      "log": []
+    },
+    {
+      "kind": "claim-failure",
+      "text": "ok",
+      "log": [
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {},
+          {}
+        ]
+      ]
+    },
+    {
+      "kind": "commit-failure",
+      "text": "ok",
+      "log": [
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {},
+          {}
+        ],
+        [
+          "execute",
+          "deliver",
+          {}
+        ],
+        "local",
+        [
+          "complete",
+          false
+        ]
+      ]
+    },
+    {
+      "kind": "backend-failure",
+      "text": "ok",
+      "log": [
+        [
+          "claim",
+          "bill/01",
+          "deliver",
+          {},
+          {}
+        ],
+        [
+          "execute",
+          "deliver",
+          {}
+        ]
+      ]
+    }
+  ],
+  "parallel": [
+    {
+      "limit": 1,
+      "maximum": 1,
+      "started": [
+        "a",
+        "b",
+        "c",
+        "x",
+        "d"
+      ],
+      "results": [
+        [
+          "a",
+          false
+        ],
+        [
+          "b",
+          true
+        ],
+        [
+          "c",
+          false
+        ],
+        [
+          "x",
+          false
+        ],
+        [
+          "d",
+          false
+        ]
+      ],
+      "text": "ok"
+    },
+    {
+      "limit": 2,
+      "maximum": 2,
+      "started": [
+        "a",
+        "b",
+        "c",
+        "x",
+        "d"
+      ],
+      "results": [
+        [
+          "a",
+          false
+        ],
+        [
+          "b",
+          true
+        ],
+        [
+          "c",
+          false
+        ],
+        [
+          "x",
+          false
+        ],
+        [
+          "d",
+          false
+        ]
+      ],
+      "text": "ok"
+    },
+    {
+      "limit": 3,
+      "maximum": 3,
+      "started": [
+        "a",
+        "b",
+        "c",
+        "x",
+        "d"
+      ],
+      "results": [
+        [
+          "a",
+          false
+        ],
+        [
+          "b",
+          true
+        ],
+        [
+          "c",
+          false
+        ],
+        [
+          "x",
+          false
+        ],
+        [
+          "d",
+          false
+        ]
+      ],
+      "text": "ok"
+    }
+  ],
+  "policy": {
+    "log": [
+      "before",
+      "backend {}",
+      "after"
+    ],
+    "content": [
+      {
+        "type": "text",
+        "text": "public"
+      }
+    ]
+  },
+  "replay": {
+    "events": [
+      "open outer",
+      "open inner",
+      "body",
+      "close inner 7",
+      "close outer 7",
+      "review",
+      "open outer",
+      "close outer 7",
+      "review"
+    ],
+    "operations": [
+      [
+        "claim",
+        "id",
+        "deliver",
+        {},
+        {
+          "user": 2
+        }
+      ],
+      [
+        "complete",
+        false
+      ],
+      [
+        "claim",
+        "id",
+        "deliver",
+        {},
+        {
+          "user": 2
+        }
+      ]
+    ]
+  },
+  "rich": [
+    {
+      "content": [
+        {
+          "type": "text",
+          "text": "visible"
+        }
+      ],
+      "additionalContext": [
+        {
+          "type": "text",
+          "text": "extra"
+        }
+      ],
+      "meta": {
+        "page": 3
+      },
+      "isError": false,
+      "value": {
+        "rows": 2
+      },
+      "concludesTurn": true
+    },
+    {
+      "content": [
+        {
+          "type": "text",
+          "text": "visible"
+        }
+      ],
+      "additionalContext": [
+        {
+          "type": "text",
+          "text": "extra"
+        }
+      ],
+      "meta": {
+        "page": 3
+      },
+      "isError": true,
+      "error": {
+        "code": "DECLINED",
+        "message": "not ready"
+      }
+    }
+  ],
+  "defaults": {
+    "cancellation": "cooperative",
+    "filesystem": "host",
+    "network": "host",
+    "cleanup": "best-effort"
+  }
+}

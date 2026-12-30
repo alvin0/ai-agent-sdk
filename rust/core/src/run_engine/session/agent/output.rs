@@ -173,7 +173,17 @@ impl End {
     ) -> Self {
         let outcome = response.outcome.turn.facts;
         let report = Report::capture(&response.report, outcome.steps, outcome.tool_calls);
-        let result = EndReason::from_engine(&outcome.reason, fault).map(|reason| Response {
+        let reason = match (fault, response.thrown) {
+            (Some(response::TerminalFault::HostFailure { .. }), Some(diagnostic)) if diagnostic.name == "ToolError" => {
+                let failure = diagnostic.tool_failure();
+                Err(Error::Tool {
+                    code: failure.code,
+                    message: failure.message,
+                })
+            }
+            _ => EndReason::from_engine(&outcome.reason, fault),
+        };
+        let result = reason.map(|reason| Response {
             outcome: Arc::new(response.outcome.capture()),
             budget_trigger: match &outcome.reason {
                 Reason::BudgetExhausted { trigger, .. } => *trigger,

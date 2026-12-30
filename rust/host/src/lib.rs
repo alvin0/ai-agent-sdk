@@ -7,6 +7,7 @@ mod agent;
 pub mod code_mode;
 pub mod hooks;
 pub use agent::context;
+pub use agent::execution;
 pub use hooks::{CommandHook, HookDiagnostic, HookRegistration, HooksSettings, HttpHook, load_hooks_settings};
 pub mod instructions;
 pub mod skills;

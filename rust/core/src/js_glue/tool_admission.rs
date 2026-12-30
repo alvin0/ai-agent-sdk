@@ -61,18 +61,18 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 
 /// One reservation; the first of `confirm` or `release` settles it.
 fn reservation<J: Js>(js: J, admission: J::Value, exempt: J::Value) -> JsResult<J> {
-    let settled = Rc::new(Cell::new(false));
+    let ticket = Rc::new(crate::scheduling::ToolReservation::new(js.truthy(&exempt)));
     let finish = |confirmed: bool| {
-        let (admission, exempt, settled) = (admission.clone(), exempt.clone(), Rc::clone(&settled));
+        let (admission, exempt, ticket) = (admission.clone(), exempt.clone(), Rc::clone(&ticket));
         js.function(move |_| {
-            if !settled.replace(true) {
+            if let Some(confirmed) = ticket.settle(confirmed) {
                 js.call(&admission, "settle", &[exempt.clone(), js.boolean(confirmed)])?;
             }
             Ok(js.undefined())
         })
     };
     js.record(&[
-        ("budgeted", js.boolean(!js.truthy(&exempt))),
+        ("budgeted", js.boolean(ticket.budgeted())),
         ("confirm", finish(true)?),
         ("release", finish(false)?),
     ])

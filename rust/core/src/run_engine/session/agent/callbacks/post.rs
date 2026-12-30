@@ -11,13 +11,15 @@ use crate::run_engine::{
 };
 use std::sync::Arc;
 
-/// Available handlers of a registered interceptor. Both are absent by default.
+/// Available handlers of a registered interceptor. All are absent by default.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InterceptorProfile {
     /// Review arguments before the body runs. Defaults to false.
     pub before: bool,
     /// Review the result before error rendering and publication. Defaults to false.
     pub after: bool,
+    /// Wrap the authorized operation in an execution backend. Defaults to false.
+    pub around: bool,
 }
 
 impl InterceptorProfile {
@@ -32,16 +34,19 @@ impl InterceptorProfile {
             after: self.after,
             permission: false,
             denied: false,
-            around: false,
+            around: self.around,
         })
     }
 }
 
-pub(super) fn index(id: PolicyId) -> Result<Option<usize>, Error> {
-    id.0.checked_sub(1)
-        .map(usize::try_from)
-        .transpose()
-        .map_err(|_| Error::host("invalid interceptor slot"))
+impl PolicyId {
+    pub(in crate::run_engine) fn interceptor_index(self) -> Result<Option<usize>, Error> {
+        self.0
+            .checked_sub(1)
+            .map(usize::try_from)
+            .transpose()
+            .map_err(|_| Error::host("invalid interceptor slot"))
+    }
 }
 
 impl Callback {
@@ -59,7 +64,7 @@ impl Callback {
                     slot,
                     epoch,
                     invocation,
-                    index: index(policy)?,
+                    index: policy.interceptor_index()?,
                 },
             )),
             Some(Effect::Broker { reason, .. }) => Ok(Self::Approve(id, slot, reason)),
@@ -182,7 +187,9 @@ impl ResultReview {
         let decision = match decision {
             PostToolDecision::Continue => {
                 if let Some(policy) = self.policies.next() {
-                    let slot = index(policy)?.ok_or_else(|| Error::host("unknown result interceptor"))?;
+                    let slot = policy
+                        .interceptor_index()?
+                        .ok_or_else(|| Error::host("unknown result interceptor"))?;
                     let input = PostToolReview {
                         call: call.clone(),
                         result: self.result.clone(),

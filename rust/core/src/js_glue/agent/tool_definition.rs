@@ -43,17 +43,20 @@ pub(super) fn execution_mode<J: Js>(js: J, tool: &J::Value, args: J::Value) -> J
     // The initial property probe is observable. The invocation and its second
     // property read are fail-closed, even when a classifier is a getter.
     let safe = if js.is_undefined(&js.opt_get(tool, "isConcurrencySafe")?) {
-        false
+        None
     } else {
         match js.call(tool, "isConcurrencySafe", &[args]) {
-            Ok(value) => js.equal(&value, &js.boolean(true)),
+            Ok(value) => Some(js.equal(&value, &js.boolean(true))),
             Err(error) => {
                 js.caught(error)?;
-                false
+                None
             }
         }
     };
-    Ok(js.string(if safe { "parallel" } else { "exclusive" }))
+    Ok(js.string(match crate::run_engine::execution::execution_mode_of(safe) {
+        crate::run_engine::ToolMode::Parallel => "parallel",
+        crate::run_engine::ToolMode::Exclusive => "exclusive",
+    }))
 }
 
 struct Capture<J: Js> {

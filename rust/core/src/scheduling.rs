@@ -67,6 +67,32 @@ pub fn tool_schedule_action(mode: ScheduleMode, started: f64, remaining: f64, li
     }
 }
 
+/// A ticket for an admitted operation. Only the first confirmation or release has an effect.
+pub struct ToolReservation {
+    exempt: bool,
+    open: std::cell::Cell<bool>,
+}
+
+impl ToolReservation {
+    /// Capture the exemption at reservation time, before the authorization callbacks.
+    pub fn new(exempt: bool) -> Self {
+        Self {
+            exempt,
+            open: std::cell::Cell::new(true),
+        }
+    }
+
+    /// Whether confirming this ticket will charge the budget.
+    pub fn budgeted(&self) -> bool {
+        !self.exempt
+    }
+
+    /// Commit a start or release the reservation. Later settlements are ignored.
+    pub fn settle(&self, confirmed: bool) -> Option<bool> {
+        self.open.replace(false).then_some(confirmed)
+    }
+}
+
 /// Shared budget across sibling and nested calls. Authorization reserves room
 /// and actual dispatch converts a reservation to spent budget.
 #[derive(Debug)]
@@ -90,14 +116,19 @@ impl ToolAdmission {
 
     /// Try to reserve permission to run one tool body.
     pub fn reserve(&mut self, exempt: bool) -> bool {
-        if exempt {
-            return true;
+        self.ticket(exempt).is_some()
+    }
+
+    /// Reserve room once. Only a non-exempt ticket will charge the step.
+    pub fn ticket(&mut self, exempt: bool) -> Option<ToolReservation> {
+        let ticket = ToolReservation::new(exempt);
+        if ticket.budgeted() {
+            if self.spent + self.reserved >= self.ceiling {
+                return None;
+            }
+            self.reserved += 1.0;
         }
-        if self.spent + self.reserved >= self.ceiling {
-            return false;
-        }
-        self.reserved += 1.0;
-        true
+        Some(ticket)
     }
 
     /// Report exactly one settlement for each successful reservation.
@@ -139,6 +170,25 @@ mod tests {
         for (mode, started, remaining, expected) in scenarios {
             assert_eq!(tool_schedule_action(mode, started, remaining, 2.0), expected);
         }
+    }
+
+    #[test]
+    fn repeated_confirmation_never_charges_a_sibling() -> Result<(), &'static str> {
+        let mut step = ToolAdmission::new(2.0);
+        let held = step.ticket(false).ok_or("ticket")?;
+        let second = step.ticket(false).ok_or("second")?;
+        for confirm in [true, false, true] {
+            if let Some(started) = held.settle(confirm) {
+                step.settle(!held.budgeted(), started);
+            }
+        }
+        assert_eq!(step.budgeted(), 1.0);
+        assert!(step.ticket(false).is_none());
+        if let Some(started) = second.settle(false) {
+            step.settle(!second.budgeted(), started);
+        }
+        assert!(step.ticket(false).is_some());
+        Ok(())
     }
 
     #[test]

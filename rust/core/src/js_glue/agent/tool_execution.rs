@@ -4,6 +4,7 @@ use crate::js_glue::{
     callback::bind_callback,
     promise::{Scope, promise},
 };
+use crate::run_engine::execution::drive::{Port, Receipt, Rejection, drive};
 
 pub(super) fn create<J: Js>(js: J, options: &J::Value, hooks: J::Value) -> JsResult<J> {
     let backend = js.get(options, "backend")?;
@@ -28,7 +29,15 @@ pub(super) fn create<J: Js>(js: J, options: &J::Value, hooks: J::Value) -> JsRes
         ("complete", complete),
     ])?;
     let around = bind_callback(js, &state, move |[state, call, local]| {
-        promise(js, move |scope| Execution { js, state, call }.run(scope, local))
+        promise(js, move |scope| {
+            drive(Execution {
+                js,
+                state,
+                call,
+                scope,
+                local,
+            })
+        })
     })?;
     js.call(
         &js.global_value("Object")?,
@@ -48,6 +57,8 @@ struct Execution<J: Js> {
     js: J,
     state: J::Value,
     call: J::Value,
+    scope: Scope<J>,
+    local: J::Value,
 }
 
 impl<J: Js> Execution<J> {
@@ -68,57 +79,37 @@ impl<J: Js> Execution<J> {
     fn signal(&self) -> JsResult<J> {
         self.js.get(&self.call, "signal")
     }
+}
 
-    fn aborted(&self) -> JsResult<J, bool> {
-        Ok(self.js.truthy(&self.js.get(&self.signal()?, "aborted")?))
+impl<J: Js> Port for Execution<J> {
+    type Error = J::Error;
+    type Id = J::Value;
+    type Operation = J::Value;
+    type Reply = J::Value;
+    type Saved = J::Value;
+
+    fn reject(&self, why: Rejection) -> J::Error {
+        let (code, message) = why.diagnostic();
+        match self.fatal(message, code) {
+            Ok(error) | Err(error) => error,
+        }
     }
 
-    async fn run(self, scope: Scope<J>, local: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let operation = self.operation()?;
-        if self.aborted()? {
-            return Err(self.fatal("execution cancelled", "TOOL_ABORTED")?);
-        }
-        let claim = self.get("claim")?;
-        if !js.is_undefined(&claim) {
-            let previous = self.claim(&scope, &operation, &claim).await?;
-            if !js.equal(&js.get(&previous, "status")?, &js.string("claimed")) {
-                return self.recover(&previous, &operation);
-            }
-        }
-        if self.aborted()? {
-            return Err(self.fatal(
-                "execution cancelled after claim; reconcile operation",
-                "OPERATION_OUTCOME_UNKNOWN",
-            )?);
-        }
-        let request = overlay(js, operation.clone(), &[("signal", self.signal()?)])?;
-        let executed = js.invoke(&self.get("execute")?, &js.undefined(), &[request, local]);
-        let result = scope.wait_result(executed).await?;
-        let complete = self.get("complete")?;
-        let completion = if js.nullish(&complete) {
-            Ok(js.undefined())
-        } else {
-            js.invoke(&complete, &js.undefined(), &[operation, result.clone(), self.signal()?])
-        };
-        scope.wait_result(completion).await?;
-        Ok(result)
-    }
-
-    fn operation(&self) -> JsResult<J> {
+    fn identifier(&self) -> JsResult<J, (J::Value, Option<f64>)> {
         let js = self.js;
         let id = js.invoke(
             &self.get("identifier")?,
             &js.undefined(),
             std::slice::from_ref(&self.call),
         )?;
-        let valid = js.type_of(&id) == Type::String
-            && js
-                .numeric(&js.get(&id, "length")?)
-                .is_some_and(|length| (1.0..=512.0).contains(&length));
-        if !valid {
-            return Err(self.fatal("invalid operation identity", "INVALID_OPERATION_ID")?);
-        }
+        let units = (js.type_of(&id) == Type::String)
+            .then(|| js.string_units(&id))
+            .flatten();
+        Ok((id, units))
+    }
+
+    fn snapshot(&self, id: J::Value) -> JsResult<J> {
+        let js = self.js;
         self.hook(
             "detachedFrozen",
             &[js.record(&[
@@ -130,36 +121,72 @@ impl<J: Js> Execution<J> {
         )
     }
 
-    async fn claim(&self, scope: &Scope<J>, operation: &J::Value, claim: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        if !js.truthy(&self.hook("isJsonValue", &[js.get(operation, "args")?])?)
-            || !js.truthy(&self.hook("isJsonValue", &[js.get(operation, "identity")?])?)
-        {
-            return Err(self.fatal(
-                "durable operation input must be lossless JSON",
-                "INVALID_OPERATION_INPUT",
-            )?);
-        }
-        scope
-            .wait_result(js.invoke(claim, &js.undefined(), &[operation.clone(), self.signal()?]))
-            .await
+    fn aborted(&self) -> JsResult<J, bool> {
+        Ok(self.js.truthy(&self.js.get(&self.signal()?, "aborted")?))
     }
 
-    fn recover(&self, previous: &J::Value, operation: &J::Value) -> JsResult<J> {
+    fn durable(&self) -> JsResult<J, bool> {
+        Ok(!self.js.is_undefined(&self.get("claim")?))
+    }
+
+    fn lossless(&self, operation: &J::Value) -> JsResult<J, bool> {
         let js = self.js;
-        if !js.equal(
-            &canonical(js, js.get(previous, "operation")?)?,
+        Ok(js.truthy(&self.hook("isJsonValue", &[js.get(operation, "args")?])?)
+            && js.truthy(&self.hook("isJsonValue", &[js.get(operation, "identity")?])?))
+    }
+
+    async fn claim(&mut self, operation: &J::Value) -> JsResult<J, Receipt<J::Value>> {
+        let js = self.js;
+        let call = js.invoke(
+            &self.get("claim")?,
+            &js.undefined(),
+            &[operation.clone(), self.signal()?],
+        );
+        let previous = self.scope.wait_result(call).await?;
+        if js.equal(&js.get(&previous, "status")?, &js.string("claimed")) {
+            Ok(Receipt::Claimed)
+        } else {
+            Ok(Receipt::Saved(previous))
+        }
+    }
+
+    fn matches(&self, operation: &J::Value, old: &J::Value) -> JsResult<J, bool> {
+        let js = self.js;
+        Ok(js.equal(
+            &canonical(js, js.get(old, "operation")?)?,
             &canonical(js, operation.clone())?,
-        ) {
-            return Err(self.fatal("operation identity conflicts with saved input", "OPERATION_ID_CONFLICT")?);
+        ))
+    }
+
+    fn recovered(&self, old: J::Value) -> JsResult<J, Option<J::Value>> {
+        let js = self.js;
+        if js.equal(&js.get(&old, "status")?, &js.string("unknown")) {
+            return Ok(None);
         }
-        if js.equal(&js.get(previous, "status")?, &js.string("unknown")) {
-            return Err(self.fatal(
-                "operation outcome is unknown; reconcile before retrying",
-                "OPERATION_OUTCOME_UNKNOWN",
-            )?);
-        }
-        self.hook("detachedFrozen", &[js.get(previous, "result")?])
+        self.hook("detachedFrozen", &[js.get(&old, "result")?]).map(Some)
+    }
+
+    async fn execute(&mut self, operation: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let request = overlay(js, operation.clone(), &[("signal", self.signal()?)])?;
+        let call = js.invoke(&self.get("execute")?, &js.undefined(), &[request, self.local.clone()]);
+        self.scope.wait_result(call).await
+    }
+
+    async fn complete(&mut self, operation: &J::Value, reply: &J::Value) -> JsResult<J, ()> {
+        let js = self.js;
+        let complete = self.get("complete")?;
+        let result = if js.nullish(&complete) {
+            Ok(js.undefined())
+        } else {
+            js.invoke(
+                &complete,
+                &js.undefined(),
+                &[operation.clone(), reply.clone(), self.signal()?],
+            )
+        };
+        self.scope.wait_result(result).await?;
+        Ok(())
     }
 }
 

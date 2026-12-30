@@ -56,6 +56,7 @@ mod target;
 pub use store::{MemorySnapshot, MemoryWrite, StoreCall, StoreFailure, StoreOperation, StoreOptions, StoredMemory};
 pub(in crate::run_engine) mod tokens;
 mod tools;
+pub(in crate::run_engine) use tools::local_outcome;
 mod views;
 
 use super::{
