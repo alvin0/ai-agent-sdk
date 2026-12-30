@@ -184,7 +184,7 @@ pub(crate) fn truncate(text: &str, length: usize) -> String {
     output
 }
 
-#[cfg(feature = "decision")]
+/// Escape literal markers before measuring native text with the shared UTF-16 codec.
 pub(crate) fn protect_marker(text: &str) -> String {
     text.replace(MARKER, "\u{e000}\u{e000}")
 }

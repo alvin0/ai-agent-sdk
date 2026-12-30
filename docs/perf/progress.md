@@ -10,7 +10,7 @@ One short block per chunk or integration, about 15 lines: the `scripts/perf/slic
 - **Answers:** reasoning and the signed state of an answer are part of the Rust events and go back to the provider after a tool call and after a restore.
 - **Providers:** Copilot and Antigravity with sign-in, renewal and requests. A retry policy for any model with the delays of the runtime. TypeSafe answers typed questions with a record of the attempt.
 - **Fixed on the way:** a failed write of the Rust journal was reported later or not at all, and half a line stayed in the file (`31499daa`). A test that failed on CI from time to time led to it. TypeScript was not affected.
-- **CI:** every job green up to `1dd2f074`. `bb3f48b8` and `b184f21c` failed only in that test.
+- **CI:** every job green up to `1dd2f074`. `bb3f48b8` failed only in that test. `b184f21c` and `621ede93` did not compile without the feature `decision`, which also stopped the WASM build of the A2A package: the check of integration records used a function behind that feature. The local gates now compile the smallest feature sets too.
 - **Not measured yet:** the effect on speed and memory.
 
 ## Full parity, P1b to P1de and P3a to P3g — context, providers and logins (2026-12-30)
