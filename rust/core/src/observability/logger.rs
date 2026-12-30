@@ -16,11 +16,14 @@ pub(super) fn event(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> 
     let sequence = host("sequence", Value::Null)?;
     let time = host("timestamp", Value::Null)?;
     let elapsed = host("monotonic", Value::Null)?;
-    Ok(
-        json!({ "schemaVersion": 1, "name": "sdk.log", "phase": "point", "priority": priority,
+    let data = json!({"level":level,"message":message});
+    Ok(envelope(data, priority, [id, sequence, time, elapsed]))
+}
+
+pub(super) fn envelope(data: Value, priority: Value, [id, sequence, time, elapsed]: [Value; 4]) -> Value {
+    json!({ "schemaVersion": 1, "name": "sdk.log", "phase": "point", "priority": priority,
         "occurredAt": time, "monotonicMs": elapsed, "eventId": id, "sequence": sequence,
-        "data": {"level": level, "message": message} }),
-    )
+        "data": data })
 }
 
 pub(super) fn correlation(host: &mut Host<'_>) -> Result<Value, Fault> {

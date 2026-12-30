@@ -9,6 +9,7 @@ mod gate;
 ))]
 pub mod http;
 mod observer;
+pub(crate) use observer::draw;
 mod provider;
 mod registry;
 pub use registry::{AdapterRegistration, ModelRegistry, ProviderInfo, RegistryError, Subscription};

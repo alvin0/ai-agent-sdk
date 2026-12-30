@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 72bf5e259dabcdc3b44f3edc0a83b7e9468dbef4820b0c45e5371af559af3e06 -->
+<!-- Source digest 27b2a40395c523db075cb12f682fca2101ebcda98d3b67ebc927a91892b77d29 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -46,12 +46,12 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 |---|---|---|---|---|
 | Reduce model evidence | done | EvidenceReducer, EvidenceModelLimits, EvidenceInput, EvidenceLine, EvidenceStatus, ProposedEvidence, EvidenceReduction, EvidenceRequest, EvidenceReason, diagnostic_line_numbers, reduce_evidence, IntegrationOperation, IntegrationStatus, InvalidIntegrationEvidence, OperationEvidence, IntegrationOperation::start, IntegrationOperation::terminal, OperationEvidence::outcome | consumer/evidence::an_unverified_reduction_returns_the_original_log, consumer/evidence::evidence_protocol_and_request_limits_match_the_reference, consumer/evidence::verifier_distinguishes_invalid_lines_from_failure_and_cancellation, consumer/integration::metadata_and_attempt_bounds_match_the_public_logger, upgrade-optimizer-evidence, upgrade-integration-evidence |  |
 | Observe calls and traces | partial | runtime::Observer, runtime::ObservationEvent, runtime::CallSpan | consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill | Full tracing, resource attributes, projection and processor APIs remain open. |
-| Queue, deliver and flush observations | partial | runtime::Runtime::lost_observations |  | No pluggable exporter with queue, overflow, flush and shutdown parity. |
-| Export observations by HTTP | missing |  |  | No public HTTP delivery adapter. |
-| Export OpenTelemetry spans | missing |  |  | No Rust OpenTelemetry bridge. |
-| Write and recover a journal | missing |  |  | Journal storage, repair, cursor and recovery are unavailable from the public crate. |
-| Control content capture and redaction | missing |  |  | Missing public capture policy, redaction and safe diagnostic transformations. |
-| Log calls and capture diagnostics | missing |  |  | No configurable logger and diagnostic snapshots with bounded storage. |
+| Queue, deliver and flush observations | partial | runtime::Runtime::lost_observations, observability::ObservationBus, observability::BusOptions, observability::ObservationHealth, observability::MemoryObservationExporter, observability::FlushResult | consumer/observation_bus::eviction_redaction_and_drain_match_typescript, upgrade-observation-bus | Bounded single-sink flush and shutdown work. Add automatic drains, multi-sink checkpoints and processor hooks. |
+| Export observations by HTTP | partial | observability::FetchOptions, observability::FetchObservationExporter, observability::ObservationDeliveryBatch, observability::ObservationExporter, observability::ExportAck | consumer/observation_sinks::loopback_fetch_headers_body_and_ack_match_typescript, upgrade-observation-sinks | Bounded HTTP delivery and retries work. Add custom delay, clock and entropy hooks, and waitUntil integration. |
+| Export OpenTelemetry spans | partial | observability::Tracer, observability::OpenTelemetryBridge, observability::OpenSpan, observability::SpanContext, observability::SpanStart, observability::SpanStatus | consumer/observation_bus::root_and_child_spans_match_typescript, upgrade-observation-bus | Traceparent, span parents, operations and completion work. Add runtime wiring, metrics, logs and diagnostics. |
+| Write and recover a journal | partial | observability::JournalOptions, observability::JournalItem, observability::JournalRecovery, observability::JsonlObservationExporter, observability::recover_runtime_observation_journal | consumer/observation_sinks::journal_replays_and_repairs_the_typescript_batch, upgrade-observation-sinks | Runtime audit batches, repair and durable cursor work. Add other durability modes, periodic stats and the event-only journal. |
+| Control content capture and redaction | partial | observability::ContentPolicy, observability::CaptureStatus, observability::CaptureReceipt | consumer/observation_bus::eviction_redaction_and_drain_match_typescript, upgrade-observation-bus | Queue capture supports content policies and built-in redaction. Add custom redactors and error-stack projection. |
+| Log calls and capture diagnostics | partial | observability::Logger, observability::LogLevel | consumer/observation_bus::nested_loggers_filter_and_redact, upgrade-observation-bus | Scoped log filtering and capture work. Add diagnostic snapshots and log projection. |
 
 ## Request and content
 

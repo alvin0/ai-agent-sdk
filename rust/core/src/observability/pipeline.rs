@@ -1,6 +1,7 @@
 //! Ordered observation storage. Only receipts and explicitly requested views leave the queue.
 mod delivery;
 mod health;
+pub mod sdk;
 
 use super::{bus, capture};
 use crate::{

@@ -3,11 +3,11 @@ mod calls;
 use super::local;
 use crate::run_engine::agent::{Moment, Report};
 pub use calls::{CallIds, CallKind, CallSpan, CallSpans};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 /// Position in a span.
-#[derive(Debug, Deserialize, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Deserialize, Serialize, Clone, Copy, Eq, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum ObservationPhase {
     /// Initial observation.
@@ -19,7 +19,7 @@ pub enum ObservationPhase {
 }
 
 /// Identities associated with a sanitized observation.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Correlation {
     /// Trace shared with the report.
@@ -33,7 +33,7 @@ pub struct Correlation {
 }
 
 /// The event shared with the local diagnostic queue after privacy and size checks.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObservationEvent {
     /// Delivery schema.
@@ -49,6 +49,7 @@ pub struct ObservationEvent {
     /// UTC wall time.
     pub occurred_at: String,
     /// Elapsed time from the host's monotonic origin.
+    #[serde(serialize_with = "crate::observability::delivery::milliseconds")]
     pub monotonic_ms: f64,
     /// Delivery priority.
     pub priority: String,

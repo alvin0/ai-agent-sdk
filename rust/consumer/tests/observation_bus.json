@@ -1,0 +1,119 @@
+{
+  "queue": {
+    "statuses": [
+      "accepted",
+      "accepted",
+      "accepted",
+      "accepted",
+      "rejected"
+    ],
+    "droppedVerbose": 1,
+    "droppedNormal": 1,
+    "criticalRejected": 1,
+    "queuedEvents": 2,
+    "complete": true,
+    "exportedEvents": 2,
+    "pendingEvents": 0,
+    "closed": "rejected",
+    "events": [
+      {
+        "priority": "critical",
+        "data": {
+          "prompt": {
+            "kind": "string",
+            "length": 5
+          },
+          "authorization": "[REDACTED]",
+          "count": 3
+        },
+        "name": "sdk.model.call"
+      },
+      {
+        "priority": "critical",
+        "data": {
+          "prompt": {
+            "kind": "string",
+            "length": 5
+          },
+          "authorization": "[REDACTED]",
+          "count": 4
+        },
+        "name": "sdk.model.call"
+      }
+    ]
+  },
+  "logs": [
+    {
+      "priority": "normal",
+      "data": {
+        "level": "info",
+        "message": "ready",
+        "fields": {
+          "subsystem": "provider",
+          "operation": "catalog",
+          "authorization": "[REDACTED]"
+        }
+      },
+      "name": "sdk.log"
+    },
+    {
+      "priority": "critical",
+      "data": {
+        "level": "error",
+        "message": "failed",
+        "fields": {
+          "subsystem": "provider",
+          "code": "CATALOG_FAILED"
+        }
+      },
+      "name": "sdk.log"
+    }
+  ],
+  "spans": {
+    "calls": [
+      [
+        "start",
+        "invoke_agent",
+        true,
+        "2026-12-04T03:00:00.000Z",
+        null
+      ],
+      [
+        "start",
+        "chat",
+        false,
+        "2026-12-04T03:00:00.000Z",
+        "0000000000000001"
+      ],
+      [
+        "status",
+        2,
+        {
+          "code": 2,
+          "message": "error"
+        }
+      ],
+      [
+        "end",
+        2,
+        "2026-12-04T03:00:00.000Z"
+      ],
+      [
+        "status",
+        1,
+        {
+          "code": 1
+        }
+      ],
+      [
+        "end",
+        1,
+        "2026-12-04T03:00:00.000Z"
+      ]
+    ],
+    "parents": [
+      "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-0000000000000001-01",
+      "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-0000000000000002-01"
+    ]
+  }
+}

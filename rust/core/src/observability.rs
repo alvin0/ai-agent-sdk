@@ -2,6 +2,7 @@ mod bus;
 mod bus_config;
 mod capture;
 pub mod companion;
+pub mod delivery;
 mod effects;
 mod flush;
 mod logger;

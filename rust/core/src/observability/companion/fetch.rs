@@ -1,3 +1,4 @@
+pub mod remote;
 use crate::io::{
     AbortSignal, Host, HostError,
     bridge::sync_policy::{Fault, Host as SyncHost},
@@ -123,20 +124,27 @@ fn response(input: &Value) -> Value {
 
 /// Drive the export retry loop through named Fetch, clock, entropy and delay effects.
 pub async fn send(host: &impl Host, input: &Value, signal: &AbortSignal) -> Result<Value, HostError> {
+    send_with(input, |effect, value| host.call(effect, value, signal)).await
+}
+
+async fn send_with<F>(input: &Value, perform: impl Fn(&'static str, Value) -> F) -> Result<Value, HostError>
+where
+    F: Future<Output = Result<Value, HostError>>,
+{
     let bytes = string(input.get("body")).len();
     if u64::try_from(bytes).unwrap_or(u64::MAX) > integer(input, "maxBatchBytes") {
         return Ok(ack(false, false));
     }
     let attempts = integer(input, "maxAttempts").min(MAX_SAFE_INTEGER);
     for attempt in 1..=attempts {
-        let reply = host.call("attempt", Value::Null, signal).await?;
+        let reply = perform("attempt", Value::Null).await?;
         match disposition(&reply, input.get("id")) {
             Disposition::Accept => return Ok(ack(true, false)),
             Disposition::Reject => return Ok(ack(false, false)),
             Disposition::Retry if attempt == attempts => return Ok(ack(false, true)),
             Disposition::Retry => {
-                let delay = retry_delay(host, (input, attempt), &reply, signal).await?;
-                host.call("delay", delay, signal).await?;
+                let delay = retry_delay(&perform, (input, attempt), &reply).await?;
+                perform("delay", delay).await?;
             }
         }
     }
@@ -170,18 +178,20 @@ fn retryable_status(status: f64) -> bool {
     matches!(status, 408.0 | 425.0 | 429.0) || (500.0..=599.0).contains(&status)
 }
 
-async fn retry_delay(
-    host: &impl Host,
+async fn retry_delay<F>(
+    perform: &impl Fn(&'static str, Value) -> F,
     (input, attempt): (&Value, u64),
     reply: &Value,
-    signal: &AbortSignal,
-) -> Result<Value, HostError> {
+) -> Result<Value, HostError>
+where
+    F: Future<Output = Result<Value, HostError>>,
+{
     if let Some(retry_after) = reply.get("retryAfter").and_then(Value::as_str) {
         let trimmed = crate::provider_http::policy::js_trim(retry_after);
         if let Some(seconds) = decimal_seconds(trimmed) {
             return Ok(json!((seconds * 1000.0).min(60_000.0)));
         }
-        let date = host.call("parseDate", json!(trimmed), signal).await?;
+        let date = perform("parseDate", json!(trimmed)).await?;
         if let Some(date) = date.as_f64() {
             let now = reply.get("now").and_then(Value::as_f64);
             return Ok(now.map_or(Value::Null, |now| json!((date - now).clamp(0.0, 60_000.0))));
@@ -194,7 +204,7 @@ async fn retry_delay(
     } else {
         scaled.min(number(input, "maxDelayMs"))
     };
-    let random = host.call("random", Value::Null, signal).await?;
+    let random = perform("random", Value::Null).await?;
     Ok(json!(
         (cap * random.as_f64().unwrap_or_default().clamp(0.0, 1.0)).floor()
     ))

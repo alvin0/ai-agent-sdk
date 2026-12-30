@@ -44,7 +44,7 @@ async fn files() -> Test<Value> {
     .join("\n");
     fs::write(directory.join("SKILL.md"), text)?;
     fs::write(directory.join(PATH), "First\nSecond\n")?;
-    let provider = FileSystemSkills::new(root.0.clone(), "project-agents");
+    let provider = FileSystemSkills::new(root.0.clone(), "project-agents")?;
     let candidates = provider.list().await?;
     let item = candidates.first().ok_or("missing skill")?;
     let loaded = provider.load(item).await?.ok_or("missing definition")?;
@@ -74,5 +74,16 @@ fn refresh_preserves_only_unchanged_activations() -> Test {
     catalog.replace(SkillCatalog::new([changed, first])?);
     assert!(catalog.is_activated("first"));
     assert!(!catalog.is_activated("second"));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn reject_lossy_roots_before_discovery() -> Test {
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+    let invalid = OsString::from_vec(vec![0xff]);
+    assert!(FileSystemSkills::new(&invalid, "project-agents").is_err());
+    let valid = FileSystemSkills::new("skills", "project-agents")?;
+    assert!(valid.root(invalid, "other").is_err());
     Ok(())
 }

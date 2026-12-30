@@ -163,7 +163,7 @@ fn listen(mut observer: Box<dyn Observer>, receiver: Receiver<Arc<ObservationEve
         let _ = observer.observe(&event);
     }
 }
-fn draw<const N: usize>() -> Option<String> {
+pub(crate) fn draw<const N: usize>() -> Option<String> {
     for attempt in 1..=u32::MAX {
         let mut bytes = [0; N];
         getrandom::fill(&mut bytes).ok()?;

@@ -16,6 +16,11 @@ use tokio::fs;
 type Records = Rc<RefCell<HashMap<String, Vec<Value>>>>;
 
 pub(super) async fn read(host: &TokioHost, root: &Path, signal: &AbortSignal) -> Result<Value, HostError> {
+    let plan = report(host, root, signal).await?;
+    Ok(plan.get("records").cloned().unwrap_or_default())
+}
+
+pub(crate) async fn report(host: &TokioHost, root: &Path, signal: &AbortSignal) -> Result<Value, HostError> {
     let root = root.to_path_buf();
     let records = Records::default();
     let host = TokioHost::from_client(host.client.clone())
@@ -63,7 +68,8 @@ pub(super) async fn read(host: &TokioHost, root: &Path, signal: &AbortSignal) ->
             records.get(name)?.get(line)
         })
         .collect::<Vec<_>>();
-    Ok(json!(rows))
+    Ok(json!({"records":rows,"truncatedSegments":plan.get("truncatedSegments"),
+        "quarantinedSegments":plan.get("quarantinedSegments")}))
 }
 
 async fn segment(root: &Path, name: &Value) -> Result<(Vec<String>, bool), HostError> {
@@ -115,7 +121,7 @@ fn frame(name: &Value, index: usize, line: &str) -> Value {
     .unwrap_or_default()
 }
 
-fn effect(kind: &str, value: Value) -> Result<Value, Fault> {
+pub(crate) fn effect(kind: &str, value: Value) -> Result<Value, Fault> {
     match kind {
         "parse" => serde_json::from_str(value.as_str().unwrap_or_default())
             .map_err(|error| Fault::new("SyntaxError", error.to_string())),

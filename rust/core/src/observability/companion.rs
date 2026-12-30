@@ -6,13 +6,17 @@ pub(crate) mod otel;
 mod recovery;
 pub mod runtime_journal;
 pub(crate) mod storage;
+pub mod trace;
 
 use crate::io::bridge::sync_policy::{Fault, Host};
 use serde_json::Value;
 
 pub use crate::testkit::run_generation;
 pub use delivery::{commit, deliver};
-pub use fetch::send;
+pub use fetch::{
+    remote::{FetchOptions, FetchPolicy},
+    send,
+};
 pub use recovery::recover;
 pub use storage::transact;
 

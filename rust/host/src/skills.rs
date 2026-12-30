@@ -12,19 +12,25 @@ pub struct FileSystemSkills {
     files: Files,
 }
 
+fn checked_path(path: impl Into<PathBuf>) -> Result<String, SkillError> {
+    path.into()
+        .into_os_string()
+        .into_string()
+        .map_err(|_| SkillError("Skill path must be UTF-8".into()))
+}
+
 impl FileSystemSkills {
-    /// Discover at most 1024 candidates, visiting at most 4096 entries per root by default.
-    pub fn new(path: impl Into<PathBuf>, source: impl Into<String>) -> Self {
-        Self {
-            files: Files::new(path.into().to_string_lossy().into_owned(), source.into()),
-        }
+    /// Discover under a UTF-8 root. Defaults to 1024 candidates and 4096 entries per root.
+    pub fn new(path: impl Into<PathBuf>, source: impl Into<String>) -> Result<Self, SkillError> {
+        Ok(Self {
+            files: Files::new(checked_path(path)?, source.into()),
+        })
     }
 
-    /// Append a lower-priority directory. The first match for a skill id wins.
-    pub fn root(mut self, path: impl Into<PathBuf>, source: impl Into<String>) -> Self {
-        self.files
-            .append(path.into().to_string_lossy().into_owned(), source.into());
-        self
+    /// Append a lower-priority UTF-8 directory. The first match for a skill id wins.
+    pub fn root(mut self, path: impl Into<PathBuf>, source: impl Into<String>) -> Result<Self, SkillError> {
+        self.files.append(checked_path(path)?, source.into());
+        Ok(self)
     }
 
     /// Restrict discovery to a list of ids. An empty list disables discovery.

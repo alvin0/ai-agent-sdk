@@ -1223,8 +1223,10 @@
       "core:OpenObservationSpanInput": "correlation monotonicMs name parent runId startedAt"
     }},
   {"id": "export", "title": "Queue, deliver and flush observations", "area": "Observation and recovery", "state": "partial",
-   "open": "No pluggable exporter with queue, overflow, flush and shutdown parity.",
-   "rust": ["runtime::Runtime::lost_observations"],
+   "open": "Bounded single-sink flush and shutdown work. Add automatic drains, multi-sink checkpoints and processor hooks.",
+   "rust": ["runtime::Runtime::lost_observations", "observability::ObservationBus", "observability::BusOptions", "observability::ObservationHealth", "observability::MemoryObservationExporter", "observability::FlushResult"],
+   "tests": ["consumer/observation_bus::eviction_redaction_and_drain_match_typescript"],
+   "fixtures": ["upgrade-observation-bus"],
    "exports": {
       "core/observability": "ExportAck FlushResult MemoryObservationExporter OBSERVATION_EXPORTER_API_VERSION ObservationBatch ObservationDeliveryAck ObservationDeliveryBatch ObservationDeliverySummary ObservationExportItem ObservationExporter ObservationExporterPlugin ObservationExporterPluginDefinition ObservationExporterRegistration RuntimeObservationExporterRegistration TestObservationExporter TestObservationExporterOptions defineObservationExporter",
       "core": "OBSERVATION_EXPORTER_API_VERSION ObservationDeliveryAck ObservationDeliveryBatch ObservationDeliverySummary ObservationExportItem ObservationExporterPlugin ObservationExporterPluginDefinition RuntimeObservationExporterRegistration defineObservationExporter disabledDeliverySummary"
@@ -1234,32 +1236,47 @@
       "core/observability:TestObservationExporterOptions": "failExports id rejectAck retryable supportedBoundaries",
       "core:RuntimeOwnerObservabilityOptions": "exporters flushTimeoutMs maxBatchBytes maxBatchEvents maxQueueBytes maxQueueEvents shutdownTimeoutMs"
     }},
-  {"id": "fetch-export", "title": "Export observations by HTTP", "area": "Observation and recovery", "state": "missing",
-   "open": "No public HTTP delivery adapter.",
+  {"id": "fetch-export", "title": "Export observations by HTTP", "area": "Observation and recovery", "state": "partial",
+   "open": "Bounded HTTP delivery and retries work. Add custom delay, clock and entropy hooks, and waitUntil integration.",
+   "rust": ["observability::FetchOptions", "observability::FetchObservationExporter", "observability::ObservationDeliveryBatch", "observability::ObservationExporter", "observability::ExportAck"],
+   "tests": ["consumer/observation_sinks::loopback_fetch_headers_body_and_ack_match_typescript"],
+   "fixtures": ["upgrade-observation-sinks"],
    "exports": {"observability-fetch": "FetchObservationExporter FetchObservationExporterOptions WaitUntil fetchObservationExporter flushObservabilityWithWaitUntil"},
    "fields": {
       "observability-fetch:FetchObservationExporterOptions": "allowInsecureHttp baseDelayMs delay endpoint fetch headers id maxAckBytes maxAckChunks maxAttempts maxBatchBytes maxBatchEvents maxDelayMs now random requestTimeoutMs"
     }},
-  {"id": "otel", "title": "Export OpenTelemetry spans", "area": "Observation and recovery", "state": "missing",
-   "open": "No Rust OpenTelemetry bridge.",
+  {"id": "otel", "title": "Export OpenTelemetry spans", "area": "Observation and recovery", "state": "partial",
+   "open": "Traceparent, span parents, operations and completion work. Add runtime wiring, metrics, logs and diagnostics.",
+   "rust": ["observability::Tracer", "observability::OpenTelemetryBridge", "observability::OpenSpan", "observability::SpanContext", "observability::SpanStart", "observability::SpanStatus"],
+   "tests": ["consumer/observation_bus::root_and_child_spans_match_typescript"],
+   "fixtures": ["upgrade-observation-bus"],
    "exports": {
       "observability-otel": "OTEL_SEMANTIC_CONVENTIONS_COMMIT OpenTelemetryBridge OpenTelemetryBridgeError OpenTelemetryBridgeOptions OpenTelemetryLogEnabledOptions OpenTelemetryLogRecord OpenTelemetryLogger createOpenTelemetryBridge"
     },
    "fields": {"observability-otel:OpenTelemetryBridgeOptions": "content logger meter onDiagnostic tracer", "observability-otel:OpenTelemetryLogEnabledOptions": "context"}},
-  {"id": "journal", "title": "Write and recover a journal", "area": "Observation and recovery", "state": "missing",
-   "open": "Journal storage, repair, cursor and recovery are unavailable from the public crate.",
+  {"id": "journal", "title": "Write and recover a journal", "area": "Observation and recovery", "state": "partial",
+   "open": "Runtime audit batches, repair and durable cursor work. Add other durability modes, periodic stats and the event-only journal.",
+   "rust": ["observability::JournalOptions", "observability::JournalItem", "observability::JournalRecovery", "observability::JsonlObservationExporter", "observability::recover_runtime_observation_journal"],
+   "tests": ["consumer/observation_sinks::journal_replays_and_repairs_the_typescript_batch"],
+   "fixtures": ["upgrade-observation-sinks"],
    "exports": {
       "observability-node/journal observability-node": "JournalDurabilityMode JournalRecoveryRecord JournalRecoveryResult JournalStats JsonlObservationJournalExporter JsonlObservationJournalOptions RuntimeJournalRecoveryRecord RuntimeJournalRecoveryResult jsonlObservationExporter recoverJournal recoverRuntimeObservationJournal"
     },
    "fields": {
       "observability-node/journal:JsonlObservationJournalOptions observability-node:JsonlObservationJournalOptions": "acknowledgedRetentionMs id maxRetainedBytes maxSegmentBytes mode now rootDir segmentId syncIntervalMs syncRecordCount"
     }},
-  {"id": "privacy", "title": "Control content capture and redaction", "area": "Observation and recovery", "state": "missing",
-   "open": "Missing public capture policy, redaction and safe diagnostic transformations.",
+  {"id": "privacy", "title": "Control content capture and redaction", "area": "Observation and recovery", "state": "partial",
+   "open": "Queue capture supports content policies and built-in redaction. Add custom redactors and error-stack projection.",
+   "rust": ["observability::ContentPolicy", "observability::CaptureStatus", "observability::CaptureReceipt"],
+   "tests": ["consumer/observation_bus::eviction_redaction_and_drain_match_typescript"],
+   "fixtures": ["upgrade-observation-bus"],
    "exports": {"core/observability": "ContentRedactor ObservationContentPolicy", "provider-http": "redactHeaders"},
    "fields": {"core/observability:ObservabilityOptions core:RuntimeOwnerObservabilityOptions": "content includeErrorStacks redactors"}},
-  {"id": "logger", "title": "Log calls and capture diagnostics", "area": "Observation and recovery", "state": "missing",
-   "open": "No configurable logger and diagnostic snapshots with bounded storage.",
+  {"id": "logger", "title": "Log calls and capture diagnostics", "area": "Observation and recovery", "state": "partial",
+   "open": "Scoped log filtering and capture work. Add diagnostic snapshots and log projection.",
+   "rust": ["observability::Logger", "observability::LogLevel"],
+   "tests": ["consumer/observation_bus::nested_loggers_filter_and_redact"],
+   "fixtures": ["upgrade-observation-bus"],
    "exports": {
       "core/agent core/memory core/provider core/skills core/tools": "SdkLogger",
       "core/observability": "DiagnosticSnapshot LogLevel LogProjection LoggerContext RuntimeLoggerContext SdkLogger projectLog",

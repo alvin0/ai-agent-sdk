@@ -42,6 +42,14 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
     })
 }
 
+pub(super) fn kind(name: &str) -> super::trace::SpanKind {
+    if matches!(name, "sdk.model.call" | "sdk.provider.attempt") {
+        super::trace::SpanKind::Client
+    } else {
+        super::trace::SpanKind::Internal
+    }
+}
+
 fn initial(input: &Value) -> Value {
     let name = string(input.get("name"));
     let operation = match name {
@@ -56,11 +64,7 @@ fn initial(input: &Value) -> Value {
     if let Some(operation) = operation {
         attributes.insert("gen_ai.operation.name".into(), json!(operation));
     }
-    let kind = if matches!(name, "sdk.model.call" | "sdk.provider.attempt") {
-        2
-    } else {
-        0
-    };
+    let kind = kind(name).code();
     json!({ "name": operation.unwrap_or(name), "kind": kind, "attributes": attributes })
 }
 

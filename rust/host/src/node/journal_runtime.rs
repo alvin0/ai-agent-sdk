@@ -1,4 +1,4 @@
-mod recovery;
+pub(crate) mod recovery;
 
 use super::{journal::io_error, modified, path};
 use crate::{
