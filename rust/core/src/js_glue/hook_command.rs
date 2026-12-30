@@ -40,7 +40,7 @@ fn rethrow<J: Js>(js: J, hooks: &J::Value, error: J::Error) -> JsResult<J> {
     if js.is_instance(&error, &js.get(hooks, "HookHandlerError")?)? {
         Err(js.throw(error))
     } else {
-        Err(js.throw(fault(js, hooks, js.string("Command hook failed"), error)?))
+        Err(js.throw(fault(js, hooks, js.string(crate::node::hooks::COMMAND_FAILED), error)?))
     }
 }
 

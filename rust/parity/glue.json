@@ -82,9 +82,12 @@
     "modules": [
       "core/report_budget.rs"
     ]},
+  {"audited": true, "kind": "runtime", "core": "agent_definition",
+    "decision": "Executes hook effects for Node, including fetch, file reads, child cleanup and JS diagnostics.",
+    "modules": ["core/hook_command/child.rs", "core/hook_command.rs", "core/hook_http.rs", "core/hook_settings.rs"]},
   {"audited": false, "kind": "business", "core": "agent_definition", "decision": "Match lifecycle hooks and interpret hook results and failure policy.",
     "modules": [
-      "core/hook_decision.rs", "core/hook_settings.rs"
+      "core/hook_decision.rs"
     ]},
   {"audited": true, "kind": "business", "core": "agent_mode",
     "decision": "The standalone completion tool still selects instructions and checks sibling tool exemptions.",
@@ -515,7 +518,7 @@
       "core/agent/mode_hooks.rs", "core/hook_adapters/lifecycle/end.rs", "core/hook_adapters/lifecycle/session/run.rs",
       "core/hook_adapters/lifecycle/session.rs", "core/hook_adapters/lifecycle.rs", "core/hook_adapters/prompt.rs", "core/hook_adapters/scope/fire.rs",
       "core/hook_adapters/scope/invoke.rs", "core/hook_adapters/scope/values.rs", "core/hook_adapters/scope.rs", "core/hook_adapters/worker.rs",
-      "core/hook_command/child.rs", "core/hook_command.rs", "core/hook_http.rs", "core/session_hooks.rs"
+      "core/session_hooks.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "agent_loop", "decision": "Dispatch host methods, callbacks and handle lookups. The host owns lifetimes.",
     "modules": [

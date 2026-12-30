@@ -7,7 +7,7 @@ use crate::run_engine::{
 use std::time::Duration;
 
 /// Lifecycle points exposed by the typed driver. No hooks run by default.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize)]
 #[non_exhaustive]
 pub enum HookEvent {
     /// First use of the session. Match "startup" or "resume".
@@ -19,6 +19,10 @@ pub enum HookEvent {
 }
 
 impl HookEvent {
+    /// Event name sent on the wire.
+    pub fn name(self) -> &'static str {
+        self.event().name()
+    }
     const fn event(self) -> Event {
         match self {
             Self::SessionStart => Event::SessionStart,
@@ -110,7 +114,41 @@ pub struct HookInput {
 #[derive(Default)]
 pub struct HookOutput(Output);
 
+impl HookInput {
+    /// Synthesize a session start input when invoking a handler independently of a session.
+    pub fn session_start(source: impl Into<String>) -> Self {
+        Self {
+            event: HookEvent::SessionStart,
+            subject: Some(source.into()),
+            prompt: None,
+            conversation_id: None,
+            run_id: None,
+            last_assistant_message: None,
+            cancel: Cancel::new(),
+        }
+    }
+}
+
 impl HookOutput {
+    pub(crate) fn mapped(value: serde_json::Value) -> Result<Self, Error> {
+        if value.is_null() {
+            return Ok(Self::default());
+        }
+        serde_json::from_value(value)
+            .map(Self)
+            .map_err(|err| Error::host(err.to_string()))
+    }
+
+    /// Message for the caller, absent by default.
+    pub fn message(&self) -> Option<&str> {
+        self.0.system_message.as_deref()
+    }
+
+    /// Additional context for the model, absent by default.
+    pub fn context(&self) -> Option<&str> {
+        self.0.additional_context.as_deref()
+    }
+
     /// Publish one event to the application only. Defaults to no message.
     pub fn system_message(mut self, text: impl Into<String>) -> Self {
         self.0.system_message = Some(text.into());

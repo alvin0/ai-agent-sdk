@@ -39,7 +39,7 @@ fn failure<J: Js>(js: J, data: &J::Value, error: J::Error) -> JsResult<J> {
         return Err(js.throw(error));
     }
     let cause = js.record(&[("cause", error)])?;
-    Err(js.throw(js.construct(&class, &[js.string("HTTP hook failed"), cause])?))
+    Err(js.throw(js.construct(&class, &[js.string(crate::node::hooks::HTTP_FAILED), cause])?))
 }
 
 async fn run<J: Js>(js: J, scope: &Scope<J>, data: &J::Value, input: J::Value) -> JsResult<J> {
@@ -68,11 +68,8 @@ async fn run<J: Js>(js: J, scope: &Scope<J>, data: &J::Value, input: J::Value) -
     for pair in js.elements(&expanded)? {
         js.call(&headers, "set", &[js.get(&pair, "0")?, js.get(&pair, "1")?])?;
     }
-    js.call(
-        &headers,
-        "set",
-        &[js.string("content-type"), js.string("application/json")],
-    )?;
+    let (key, value) = crate::node::hooks::HTTP_MEDIA_TYPE;
+    js.call(&headers, "set", &[js.string(key), js.string(value)])?;
     let url = js.get(&options, "url")?;
     let payload = js.record(&[
         ("timeout", js.get(data, "timeout")?),

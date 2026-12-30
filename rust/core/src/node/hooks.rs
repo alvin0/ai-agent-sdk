@@ -1,3 +1,16 @@
+/// Typed process and HTTP response contracts.
+pub mod native;
+pub(crate) const COMMAND_ABORTED: &str = "Command hook aborted";
+pub(crate) const COMMAND_FAILED: &str = "Command hook failed";
+pub(crate) const HTTP_ABORTED: &str = "HTTP hook aborted";
+pub(crate) const HTTP_FAILED: &str = "HTTP hook failed";
+
+fn http_timeout(millis: u64) -> String {
+    format!("HTTP hook timed out after {millis} ms")
+}
+
+/// Applied after expanding all user headers, overriding an explicit media type.
+pub(crate) const HTTP_MEDIA_TYPE: (&str, &str) = ("content-type", "application/json");
 pub mod command;
 mod settings;
 mod transport;

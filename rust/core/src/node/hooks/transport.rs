@@ -2,6 +2,7 @@ use crate::io::{
     AbortController, AbortSignal, ByteStream, Host, HostError, HttpRequest, Value,
     bridge::{PolicyEffect, PolicyResult, callback_error},
 };
+use crate::run_engine::agent::{Error, HookOutput};
 use futures_util::future::{Either, select};
 use regex::Regex;
 use serde_json::json;
@@ -117,7 +118,7 @@ fn format_failure(error: HostError) -> Value {
         HostError::Network(cause) => cause,
         other => callback_error(other),
     };
-    fault("HTTP hook failed", Some(cause))
+    fault(super::HTTP_FAILED, Some(cause))
 }
 
 fn too_large(value: &str, limit: u64) -> bool {
@@ -155,40 +156,84 @@ async fn request(host: &impl Host, input: &Value, limit: u64, signal: &AbortSign
         body: Some(text(input, "wire").as_bytes().to_vec()),
     };
     let mut response = host.fetch(request, signal).await.map_err(format_failure)?;
-    if !(200..300).contains(&response.status) {
-        return Err(fault(format!("HTTP hook returned status {}", response.status), None));
-    }
-    let overflow = || fault(format!("HTTP hook response exceeded {limit} bytes"), None);
-    if response
+    let lengths = response
         .headers
-        .iter()
-        .any(|(name, value)| name.eq_ignore_ascii_case("content-length") && too_large(value, limit))
-    {
-        return Err(overflow());
-    }
-    let mut body = Vec::new();
+        .into_iter()
+        .filter(|(key, _)| key.eq_ignore_ascii_case("content-length"))
+        .map(|(_, value)| value);
+    let mut body = Response::admit(response.status, lengths, limit)?;
     while let Some(chunk) = response.body.next_chunk().await.map_err(format_failure)? {
-        if (body.len() as u64).saturating_add(chunk.len() as u64) > limit {
-            return Err(overflow());
+        body.append(&chunk)?;
+    }
+    body.decode()
+}
+
+/// Bounded HTTP hook reply. Construct only after headers have arrived.
+pub struct Response {
+    limit: u64,
+    bytes: Vec<u8>,
+}
+
+impl Response {
+    fn admit(status: u16, mut lengths: impl Iterator<Item = String>, limit: u64) -> Result<Self, Value> {
+        if !(200..300).contains(&status) {
+            return Err(fault(format!("HTTP hook returned status {status}"), None));
         }
-        body.extend(chunk);
+        let body = Self {
+            limit,
+            bytes: Vec::new(),
+        };
+        if lengths.any(|value| too_large(&value, limit)) {
+            return Err(body.overflow());
+        }
+        Ok(body)
     }
-    let body = String::from_utf8_lossy(&body);
-    let body = body.strip_prefix('\u{feff}').unwrap_or(&body);
-    if body.is_empty() {
-        return Ok(Value::Null);
+    fn overflow(&self) -> Value {
+        fault(format!("HTTP hook response exceeded {} bytes", self.limit), None)
     }
-    let result = super::parse_object(body);
-    if result.is_null() {
-        Err(fault("HTTP hook response must be one JSON object or empty", None))
-    } else {
-        Ok(result)
+    fn append(&mut self, chunk: &[u8]) -> Result<(), Value> {
+        let len = self.bytes.len().saturating_add(chunk.len());
+        if u64::try_from(len).unwrap_or(u64::MAX) > self.limit {
+            return Err(self.overflow());
+        }
+        self.bytes.extend_from_slice(chunk);
+        Ok(())
+    }
+    fn decode(self) -> PolicyResult {
+        let body = String::from_utf8_lossy(&self.bytes);
+        let body = body.strip_prefix('\u{feff}').unwrap_or(&body);
+        if body.is_empty() {
+            return Ok(Value::Null);
+        }
+        let result = super::parse_object(body);
+        if result.is_null() {
+            Err(fault("HTTP hook response must be one JSON object or empty", None))
+        } else {
+            Ok(result)
+        }
+    }
+
+    /// Reject a bad status or overlong declared length before buffering any content.
+    pub fn start(status: u16, length: Option<String>, limit: u64) -> Result<Self, Error> {
+        Self::admit(status, length.into_iter(), limit).map_err(super::native::failure)
+    }
+    /// Append a read without ever retaining more than the admitted limit.
+    pub fn push(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        self.append(bytes).map_err(super::native::failure)
+    }
+    /// Decode one response, then apply event-specific policy. Empty content yields a default reply.
+    pub fn finish(
+        self,
+        request: &super::native::Payload,
+        report: impl FnMut(super::native::HookDiagnostic),
+    ) -> Result<HookOutput, Error> {
+        request.output(&self.decode().map_err(super::native::failure)?, report)
     }
 }
 
 pub async fn http(host: &impl Host, input: &Value, signal: &AbortSignal) -> PolicyResult {
     if let Some(reason) = signal.reason() {
-        return Err(fault("HTTP hook failed", Some(reason)));
+        return Err(fault(super::HTTP_FAILED, Some(reason)));
     }
     let limit = field(input, "limit").as_u64().unwrap_or_default();
     let timeout = field(input, "timeout").as_u64().unwrap_or_default();
@@ -199,13 +244,13 @@ pub async fn http(host: &impl Host, input: &Value, signal: &AbortSignal) -> Poli
     let result = select(request.as_mut(), timer.as_mut()).await;
     match result {
         Either::Left((response, _)) => match signal.reason() {
-            Some(reason) => Err(fault("HTTP hook aborted", Some(reason))),
+            Some(reason) => Err(fault(super::HTTP_ABORTED, Some(reason))),
             None => response,
         },
         Either::Right((timer, _)) => match timer {
-            Err(HostError::Aborted(reason)) => Err(fault("HTTP hook aborted", Some(reason))),
+            Err(HostError::Aborted(reason)) => Err(fault(super::HTTP_ABORTED, Some(reason))),
             _ => {
-                let failure = fault(format!("HTTP hook timed out after {timeout} ms"), None);
+                let failure = fault(super::http_timeout(timeout), None);
                 controller.abort(failure.clone());
                 Err(failure)
             }

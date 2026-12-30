@@ -38,7 +38,7 @@ pub async fn command(host: &impl Host, input: &Value, signal: &AbortSignal) -> R
             return Ok(json!({"hookError": timeout_message(deadline.as_f64().unwrap_or_default())}));
         }
         Err(HostError::Aborted(reason)) => {
-            return Ok(json!({"hookError": "Command hook aborted", "cause": reason}));
+            return Ok(json!({"hookError": super::COMMAND_ABORTED, "cause": reason}));
         }
         Err(error) => return Err(error),
     };

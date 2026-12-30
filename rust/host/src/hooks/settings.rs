@@ -1,0 +1,155 @@
+//! Explicit settings file effects.
+use super::{CommandHook, HookDiagnostic, HttpHook};
+use crate::{
+    Error, Hook, HookEvent, HookInput, HookOutput, SessionBuilder,
+    core::node::hooks::native::{
+        Headers,
+        settings::{self, Entry, Files, Transport},
+    },
+};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+
+enum Handler {
+    Command(CommandHook),
+    Http(HttpHook),
+}
+
+/// One loaded foreground hook, preserving the file's event and matcher.
+pub struct HookRegistration {
+    event: HookEvent,
+    matcher: String,
+    policy: Hook,
+    handler: Handler,
+}
+
+impl HookRegistration {
+    /// Lifecycle point selected by the file.
+    pub fn event(&self) -> HookEvent {
+        self.event
+    }
+    /// Normalized matcher. Defaults to all subjects.
+    pub fn matcher(&self) -> &str {
+        &self.matcher
+    }
+    /// Invoke only this handler. Session attachment additionally enforces registration policy.
+    pub async fn run(&self, input: HookInput) -> Result<HookOutput, Error> {
+        match &self.handler {
+            Handler::Command(command) => command.run(input).await,
+            Handler::Http(http) => http.run(input).await,
+        }
+    }
+
+    fn attach(self, session: SessionBuilder) -> SessionBuilder {
+        let policy = self.policy.clone();
+        let shared = std::sync::Arc::new(self);
+        session.lifecycle_hook(policy, move |input| {
+            let registration = shared.clone();
+            async move { registration.run(input).await }
+        })
+    }
+
+    fn build(root: &Path, row: Entry) -> Result<Self, Error> {
+        let (policy, deadline, matcher) = row.registration()?;
+        let matcher = matcher.to_owned();
+        let handler = match row.transport {
+            Transport::Command { command, args, shell } => {
+                let hook = CommandHook::new(command).project_dir(root).timeout(deadline);
+                Handler::Command(if let Some(shell) = shell {
+                    hook.shell(shell)
+                } else {
+                    hook.args(args)
+                })
+            }
+            Transport::Http { url, headers, allowed } => {
+                let mut hook = HttpHook::new(url)?.project_dir(root).timeout(deadline);
+                hook.headers = Headers {
+                    values: headers,
+                    allow: allowed,
+                    expand: true,
+                };
+                Handler::Http(hook)
+            }
+        };
+        Ok(Self {
+            event: row.event,
+            matcher,
+            policy,
+            handler,
+        })
+    }
+}
+
+/// Registrations and non-fatal diagnostics from explicit settings files.
+pub struct HooksSettings {
+    entries: Vec<HookRegistration>,
+    diagnostics: Vec<HookDiagnostic>,
+}
+
+impl HooksSettings {
+    /// All supported handlers in order, after deduplication.
+    pub fn entries(&self) -> &[HookRegistration] {
+        &self.entries
+    }
+    /// All issues reported while loading. Empty on a clean load.
+    pub fn diagnostics(&self) -> &[HookDiagnostic] {
+        &self.diagnostics
+    }
+}
+
+impl SessionBuilder {
+    /// Attach file registrations after existing handlers. No settings are loaded automatically.
+    pub fn hook_settings(self, settings: HooksSettings) -> Self {
+        settings
+            .entries
+            .into_iter()
+            .fold(self, |session, hook| hook.attach(session))
+    }
+}
+
+struct Project(PathBuf);
+impl Files for Project {
+    fn resolve(&self, path: &str) -> String {
+        self.0.join(path).to_string_lossy().into_owned()
+    }
+    fn read(&self, path: &str) -> Option<String> {
+        std::fs::read_to_string(path).ok()
+    }
+    fn url(&self, value: &str) -> Result<(String, String), String> {
+        let mut url = reqwest::Url::parse(value).map_err(|err| err.to_string())?;
+        url.set_fragment(None);
+        Ok((url.to_string(), format!("{}:", url.scheme())))
+    }
+    fn headers(&self, values: BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
+        values
+            .into_iter()
+            .map(|(key, value)| {
+                let name = reqwest::header::HeaderName::from_bytes(key.as_bytes()).map_err(|e| e.to_string())?;
+                let value = value.trim();
+                reqwest::header::HeaderValue::from_str(value).map_err(|e| e.to_string())?;
+                Ok((name.to_string(), value.to_owned()))
+            })
+            .collect()
+    }
+}
+
+/// Load only the given trusted files, in order. Paths are relative to the supplied project.
+/// Supports foreground startup, prompt and stop registrations with simple matchers.
+pub fn load_hooks_settings(
+    project: impl AsRef<Path>,
+    files: impl IntoIterator<Item = impl AsRef<Path>>,
+) -> Result<HooksSettings, Error> {
+    let project = Project(std::path::absolute(project).map_err(|e| Error::config(e.to_string()))?);
+    let paths = files
+        .into_iter()
+        .map(|path| path.as_ref().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    let (plan, diagnostics) = settings::load(&project.0.to_string_lossy(), &paths, cfg!(windows), &project)?;
+    let entries = plan
+        .into_iter()
+        .map(|item| HookRegistration::build(&project.0, item))
+        .collect::<Result<_, _>>()?;
+    Ok(HooksSettings { entries, diagnostics })
+}

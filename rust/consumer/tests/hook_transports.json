@@ -1,0 +1,101 @@
+{
+  "commands": {
+    "context": {
+      "additionalContext": "startup"
+    },
+    "message": {
+      "systemMessage": "ready"
+    },
+    "failure": {
+      "error": "Command hook exited with code 7: failed"
+    },
+    "overflow": {
+      "error": "Command hook stdout exceeded 4 bytes"
+    },
+    "blocked": {
+      "systemMessage": "stop"
+    },
+    "timeout": {
+      "error": "Command hook timed out after 50 ms"
+    },
+    "log": [
+      {
+        "event": "SessionStart",
+        "key": "unknown",
+        "message": "Unknown hook output field"
+      }
+    ]
+  },
+  "http": {
+    "results": [
+      {
+        "systemMessage": "ready"
+      },
+      {
+        "error": "HTTP hook response must be one JSON object or empty"
+      },
+      null,
+      {
+        "error": "HTTP hook returned status 503"
+      },
+      {
+        "error": "HTTP hook response exceeded 4 bytes"
+      }
+    ],
+    "log": [
+      [
+        "POST",
+        "startup",
+        "SessionStart",
+        true,
+        "val",
+        "application/json"
+      ],
+      [
+        "POST",
+        "startup",
+        "SessionStart",
+        true,
+        "val",
+        "application/json"
+      ],
+      [
+        "POST",
+        "startup",
+        "SessionStart",
+        true,
+        "val",
+        "application/json"
+      ],
+      [
+        "POST",
+        "startup",
+        "SessionStart",
+        true,
+        "val",
+        "application/json"
+      ],
+      [
+        "POST",
+        "startup",
+        "SessionStart",
+        true,
+        "val",
+        "application/json"
+      ]
+    ]
+  },
+  "settings": {
+    "log": [
+      "Expected a command hook with command or an HTTP hook with url"
+    ],
+    "rows": [
+      [
+        "startup",
+        {
+          "additionalContext": "loaded"
+        }
+      ]
+    ]
+  }
+}

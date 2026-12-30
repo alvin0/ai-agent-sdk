@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest e1f28bde230e24308c1a626c305bbca32ed1b96bfe1c6814b1042f2a1314378e -->
+<!-- Source digest 97f29eab5bf0d86b1f27a0b34f51905a066e4ab489dae33ce8b9c47566b8a125 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -100,9 +100,9 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Ask an application to allow or deny a tool | done | Approval, ApprovalAnswer | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, consumer/agent::missing_approver_and_invalid_rewrite_never_execute_the_body, upgrade-rust-callbacks |  |
 | Remember approval decisions | done | ApprovalBroker, ApprovalDecision, ApprovalStateStore | consumer/approval_journal::wrap_an_application_broker_and_record_its_decision, consumer/approval_journal::broker_installs_waiter_before_journaling_and_drops_failed_requests, upgrade-approval-journal |  |
 | Ask the user a question | partial | UserInputRequest, UserInputResponse, UserInputDecision, SessionBuilder::user_input_timeout, InteractiveUserInputBroker, InteractiveUserInputBroker::pending, SessionBuilder::user_input_broker, UserInputSubscription, UserInputRequestId | consumer/deep_control::interactive_broker_holds_invalid_replies_and_settles_once, consumer/deep_control::modes_share_question_admission_and_submission_with_the_binding, upgrade-deep-control | Route nested program questions through the same typed waiter. |
-| Execute command hooks | missing |  |  | No public command hook adapter. |
-| Execute HTTP hooks | missing |  |  | No public HTTP hook adapter. |
-| Load hooks from settings files | missing |  |  | Missing settings loader, diagnostics and validation options. |
+| Execute command hooks | partial | hooks::CommandHook, hooks::CommandHook::run, hooks::HookDiagnostic | consumer/hook_transports::command_hooks_map_status_drain_pipes_and_stop_at_the_deadline, upgrade-hook-transports | Extend wire identity and events beyond startup, prompt and stop and preserve process signal names. |
+| Execute HTTP hooks | partial | hooks::HttpHook, hooks::HttpHook::run | consumer/hook_transports::http_hooks_limit_output_and_validate_the_wire, upgrade-hook-transports | Expose custom fetch, full event identity and further lifecycle events. |
+| Load hooks from settings files | partial | hooks::HooksSettings, hooks::HookRegistration, hooks::load_hooks_settings, SessionBuilder::hook_settings | consumer/hook_transports::settings_are_explicit_and_attach_to_sessions, consumer/hook_transports::startup_events_follow_explicit_file_order_and_skip_duplicates, upgrade-hook-transports | Support regular expression matchers, background handlers and the remaining lifecycle events. |
 | Create interactive and fixed approval brokers | done | Approval, ApprovalBroker, ApprovalDecision, InteractiveApprovalBroker, InteractiveApprovalBroker::resolve, InteractiveApprovalBroker::abort_session, ApprovalSubscription, ApprovalBroker::request, ApprovalRequest, ApprovalRequest::new, ToolContext | consumer/approval_journal::broker_installs_waiter_before_journaling_and_drops_failed_requests, consumer/approval_journal::issue_outside_a_session_and_consume_exactly_one_decision, upgrade-approval-journal |  |
 
 ## Knowledge and memory

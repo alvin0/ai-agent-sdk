@@ -16,7 +16,7 @@ pub(super) fn run<J: Js>(
         return Err(js.throw(fault(
             js,
             &hooks,
-            js.string("Command hook aborted"),
+            js.string(crate::node::hooks::COMMAND_ABORTED),
             js.get(&signal, "reason")?,
         )?));
     }
@@ -105,7 +105,7 @@ fn install<J: Js>(
 ) -> JsResult<J, ()> {
     let abort = bind_callback(js, data, move |[data, _, _]| {
         let reason = js.get(&js.get(&data, "signal")?, "reason")?;
-        fail(js, &data, js.string("Command hook aborted"), reason)
+        fail(js, &data, js.string(crate::node::hooks::COMMAND_ABORTED), reason)
     })?;
     let deadline = js.numeric(&timeout).unwrap_or_default();
     let expired = bind_callback(js, data, move |[data, _, _]| {

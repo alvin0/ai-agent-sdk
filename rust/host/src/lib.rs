@@ -18,7 +18,9 @@
 pub use ai_agent_sdk_core as core;
 
 mod agent;
+pub mod hooks;
 pub use agent::context;
+pub use hooks::{CommandHook, HookDiagnostic, HookRegistration, HooksSettings, HttpHook, load_hooks_settings};
 pub mod instructions;
 pub mod skills;
 pub use agent::ContextCompactor;
