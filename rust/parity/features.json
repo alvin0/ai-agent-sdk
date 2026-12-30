@@ -634,9 +634,13 @@
       "core:ModelRegistryOptions": "defaults maxCatalogBytes maxCatalogModels observation observationResource"
     }},
   {"id": "credentials", "title": "Resolve and refresh credentials", "area": "Providers and transport", "state": "partial",
-   "open": "Only an asynchronous credential callback is public. Add schemes, stores, refresh, conflicts and login identities.",
-   "rust": ["runtime::http::HttpModel"],
-   "tests": ["consumer/http::standalone_http_round_trip"],
+   "open": "Add credential schemes, stores, conflict detection and login identities. Shared refresh and HTTP replay are covered.",
+   "rust": ["runtime::http::HttpModel", "runtime::CredentialSource", "runtime::Credentials", "runtime::AccessToken"],
+   "tests": ["consumer/http::standalone_http_round_trip", "consumer/credentials::refresh_and_replay_match_typescript",
+     "consumer/credentials::cancelled_waiter_and_invalidation_preserve_the_shared_exchange",
+     "consumer/credentials::joined_callers_receive_the_same_failure_then_retry_together",
+     "consumer/credentials::never_cache_or_serve_an_expired_token"],
+   "fixtures": ["upgrade-credential-source", "upgrade-credential-cache"],
    "exports": {
       "auth-node/env auth-node": "apiKeyFromEnv envCredential",
       "core/provider": "CREDENTIAL_CAPABILITY_API_VERSION CredentialCommitInput CredentialCommitResult CredentialInput CredentialOperationOptions CredentialRecord CredentialSource CredentialStore CredentialStoreDefinition defineCredentialSource defineCredentialStore",

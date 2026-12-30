@@ -1,21 +1,17 @@
 use super::{copilot_http::Http, generation::default};
+use crate::composition::credentials::{self, Admission, Flight, TokenCache};
 use crate::js_glue::{
     Js, JsResult,
     callback::bind_callback,
     promise::{adopt, promise},
 };
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-    slice::from_ref,
-};
+use std::{cell::RefCell, rc::Rc, slice::from_ref};
 
 // Keep the exchange ticket and completed entry in Rust. The JS receiver
 // retains callbacks and the shared promise so a pending user operation can
 // form a collectable cycle. Never borrow across a getter or a clock call.
 pub(super) struct Cache<V> {
-    generation: Cell<u64>,
-    entry: RefCell<Option<Rc<Entry<V>>>>,
+    tokens: RefCell<TokenCache<Rc<Entry<V>>>>,
     margin: f64,
 }
 struct Entry<V> {
@@ -32,7 +28,7 @@ pub(super) fn create<J: Js>(js: J, options: J::Value, hooks: J::Value) -> JsResu
     })?;
     let acquire = js.bind_private(&acquire, &[js.undefined(), state])?;
     let invalidate = js.function(move |_| {
-        invalidation.entry.take();
+        invalidation.tokens.borrow_mut().invalidate();
         Ok(js.undefined())
     })?;
     js.record_static(&[("acquire", acquire), ("invalidate", invalidate)])
@@ -52,8 +48,7 @@ pub(super) fn prepare<J: Js>(js: J, options: J::Value, hooks: J::Value) -> JsRes
         http(js, &hooks)?.positive(margin, js.string("marginMs"))?
     };
     let cache = Rc::new(Cache {
-        generation: Cell::new(0),
-        entry: RefCell::new(None),
+        tokens: RefCell::default(),
         margin: js.numeric(&margin).unwrap_or(f64::NAN),
     });
     let state = js.record_static(&[
@@ -75,7 +70,7 @@ fn fresh<J: Js>(js: J, state: &J::Value, api: &J::Value, margin: f64) -> JsResul
     let expiry = js.get_static(api, "expiresAtMs")?;
     let refresh = js.get_static(api, "refreshInSeconds")?;
     let number = |v: &J::Value| js.numeric(v).unwrap_or(f64::NAN);
-    Ok(!crate::provider_copilot::exchange_due(
+    Ok(!credentials::exchange_due(
         number(&expiry),
         (!js.is_undefined(&refresh)).then(|| number(&refresh)),
         number(&time),
@@ -97,33 +92,39 @@ pub(super) fn admit<J: Js>(
         js.get_static(&source, "label")?,
         &hooks,
     )?;
-    let cached = cache.entry.borrow().clone();
-    if let Some(entry) = cached
-        && js.equal(&entry.token, &js.get_static(&github, "token")?)
-        && js.equal(&entry.revision, &js.get_static(&source, "revision")?)
-        && fresh(js, &state, &entry.api, cache.margin)?
-    {
-        return Ok(entry.api.clone());
-    }
-    let shared = js.get_static(&state, "inflight")?;
-    let result = if !js.is_undefined(&shared)
-        && js.equal(
-            &js.get_static(&state, "inflightToken")?,
-            &js.get_static(&github, "token")?,
-        ) {
-        shared
-    } else {
-        let slot = cache.generation.get().wrapping_add(1);
-        cache.generation.set(slot);
-        let result = exchange(
-            js,
-            Rc::clone(cache),
-            slot,
-            [state.clone(), source, context, github.clone()],
-        )?;
-        js.set_static(&state, "inflight", &result)?;
-        js.set_static(&state, "inflightToken", &js.get_static(&github, "token")?)?;
-        result
+    let cached = cache.tokens.borrow().entry().cloned();
+    let decision = credentials::admit(
+        cached,
+        |entry| {
+            Ok(js.equal(&entry.token, &js.get_static(&github, "token")?)
+                && js.equal(&entry.revision, &js.get_static(&source, "revision")?)
+                && fresh(js, &state, &entry.api, cache.margin)?)
+        },
+        || {
+            let shared = js.get_static(&state, "inflight")?;
+            let matches = !js.is_undefined(&shared)
+                && js.equal(
+                    &js.get_static(&state, "inflightToken")?,
+                    &js.get_static(&github, "token")?,
+                );
+            Ok::<_, J::Error>(matches.then_some(shared))
+        },
+    )?;
+    let result = match decision {
+        Admission::Reuse(entry) => return Ok(entry.api.clone()),
+        Admission::Join(shared) => shared,
+        Admission::Refresh => {
+            let slot = cache.tokens.borrow_mut().start();
+            let result = exchange(
+                js,
+                Rc::clone(cache),
+                slot,
+                [state.clone(), source, context, github.clone()],
+            )?;
+            js.set_static(&state, "inflight", &result)?;
+            js.set_static(&state, "inflightToken", &js.get_static(&github, "token")?)?;
+            result
+        }
     };
     http(js, &hooks)?.race(result, js.get_static(&operation, "signal")?, js.undefined())
 }
@@ -131,24 +132,24 @@ pub(super) fn admit<J: Js>(
 fn exchange<J: Js>(
     js: J,
     cache: Rc<Cache<J::Value>>,
-    slot: u64,
+    slot: Flight,
     [state, source, context, github]: [J::Value; 4],
 ) -> JsResult<J> {
     promise(js, move |scope| async move {
-        let entry = cache.entry.borrow().clone();
+        let entry = cache.tokens.borrow().entry().cloned();
         let pending = fetch_token(js, [&state, &context, &github], entry.as_deref());
         let result = scope.wait_result(pending).await.and_then(|api| {
-            if cache.generation.get() == slot {
+            if cache.tokens.borrow().current(slot) {
                 let entry = Entry {
                     api: api.clone(),
                     token: js.get_static(&github, "token")?,
                     revision: js.get_static(&source, "revision")?,
                 };
-                cache.entry.replace(Some(Rc::new(entry)));
+                cache.tokens.borrow_mut().publish(slot, Rc::new(entry));
             }
             Ok(api)
         });
-        if cache.generation.get() == slot {
+        if cache.tokens.borrow().current(slot) {
             js.set_static(&state, "inflight", &js.undefined())?;
             js.set_static(&state, "inflightToken", &js.undefined())?;
         }

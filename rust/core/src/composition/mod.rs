@@ -10,6 +10,7 @@ mod bounded;
 mod checkpoint;
 mod common;
 pub(crate) mod credential_definition;
+pub mod credentials;
 mod delivery;
 mod delivery_validation;
 mod embedding_manager;

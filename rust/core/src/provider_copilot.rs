@@ -164,11 +164,7 @@ fn should_exchange(api: Option<&Value>, now: f64, margin: f64) -> bool {
     )
 }
 
-pub(crate) fn exchange_due(expiry: f64, refresh: Option<f64>, now: f64, margin: f64) -> bool {
-    let advisory = refresh.map_or(f64::INFINITY, |seconds| expiry - seconds * 1_000.0);
-    let threshold = expiry - margin;
-    !advisory.is_nan() && !threshold.is_nan() && threshold.min(advisory) <= now
-}
+use crate::composition::credentials::exchange_due;
 
 pub(crate) const EDITOR: &str = "vscode/1.99.0";
 pub(crate) const PLUGIN: &str = "copilot-chat/0.26.0";

@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 18fca4e57e8fe3139f44b2a08f3d9fb799475a35293fcb63d26be6e6ff6e9ad8 -->
+<!-- Source digest 63dac13fa077763d2c70c8298e53081e8083fb1957982460d1b55c43e859c167 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -125,7 +125,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
 | Register providers and discover models | partial | runtime::Runtime, runtime::RuntimeBuilder | consumer/http::standalone_http_round_trip | Static providers work. Plugin lifecycle, aliases, discovery, refresh and catalog limits need public APIs. |
-| Resolve and refresh credentials | partial | runtime::http::HttpModel | consumer/http::standalone_http_round_trip | Only an asynchronous credential callback is public. Add schemes, stores, refresh, conflicts and login identities. |
+| Resolve and refresh credentials | partial | runtime::http::HttpModel, runtime::CredentialSource, runtime::Credentials, runtime::AccessToken | consumer/http::standalone_http_round_trip, consumer/credentials::refresh_and_replay_match_typescript, consumer/credentials::cancelled_waiter_and_invalidation_preserve_the_shared_exchange, consumer/credentials::joined_callers_receive_the_same_failure_then_retry_together, consumer/credentials::never_cache_or_serve_an_expired_token, upgrade-credential-source, upgrade-credential-cache | Add credential schemes, stores, conflict detection and login identities. Shared refresh and HTTP replay are covered. |
 | Connect a model over HTTP | partial | runtime::http::HttpModel, runtime::http::ModelProtocol | consumer/http::standalone_http_round_trip, consumer/http_usage::http_usage_matches_typescript, upgrade-http-usage | Missing connection defaults, custom headers, body overrides, dialects and transport extension points. |
 | Decode bounded event streams | partial | runtime::http::SseLimits, runtime::http::HttpModel::with_stream_limits | consumer/http_attempts::broken_retried_and_timed_out_bills, upgrade-http-attempts | The independent backpressure fixture uses hidden paths. Public streaming coverage and standalone SSE parsing remain open. |
 | Retry failed calls with backoff | partial | runtime::http::Retry, runtime::http::HttpModel::with_retry, RequestError, RetryDecision | consumer/http_attempts::broken_retried_and_timed_out_bills, upgrade-http-attempts | Expose reusable policies, programmable backoff and retry notifications. |

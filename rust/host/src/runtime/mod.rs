@@ -1,4 +1,5 @@
 //! Runtime-wide admission, provider ownership and best-effort observation.
+mod credential;
 mod gate;
 #[cfg(any(
     feature = "wire-responses",
@@ -25,6 +26,7 @@ use std::{sync::Arc, time::Duration};
 
 pub use crate::core::composition::{CloseReport, RuntimeUsage};
 pub use crate::core::observation::{CallKind, CallSpan, RunStatus};
+pub use credential::{AccessToken, CredentialSource, Credentials};
 pub use observer::{Correlation, ObservationEvent, ObservationPhase, Observer};
 pub use provider::RuntimeEmbedding;
 

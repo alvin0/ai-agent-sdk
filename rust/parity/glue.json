@@ -98,7 +98,10 @@
     ]},
   {"audited": false, "kind": "business", "core": "provider_copilot", "decision": "Route Copilot exchanges, cache tokens and refresh device credentials.",
     "modules": [
-      "core/provider/copilot_exchange.rs", "core/provider/copilot_flow.rs", "core/provider/copilot_oauth.rs", "core/provider/copilot_router.rs",
+      "core/provider/copilot_exchange.rs", "core/provider/copilot_flow.rs", "core/provider/copilot_oauth.rs", "core/provider/copilot_router.rs"
+    ]},
+  {"audited": true, "kind": "runtime", "core": "composition/credentials", "decision": "Read grant identity and clock, share JS promises and race each waiter against its own signal.",
+    "modules": [
       "core/provider/copilot_token_cache.rs"
     ]},
   {"audited": false, "kind": "business", "core": "provider_family", "decision": "Resolve provider setup, defaults and wire capabilities.",

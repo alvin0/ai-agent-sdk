@@ -79,6 +79,18 @@ pub struct HttpModel {
 }
 
 impl HttpModel {
+    /// Use an expiring credential shared with other model instances.
+    pub fn with_credentials<S: super::CredentialSource>(
+        protocol: ModelProtocol,
+        endpoint: &str,
+        credentials: Arc<super::Credentials<S>>,
+    ) -> Result<Self, Error> {
+        Self::for_protocol(protocol, endpoint, move || {
+            let source = Arc::clone(&credentials);
+            async move { source.resolve().await }
+        })
+    }
+
     /// Create an OpenAI Responses provider using the complete endpoint URL.
     #[cfg(feature = "wire-responses")]
     pub fn new<F, Fut>(endpoint: &str, credential: F) -> Result<Self, Error>
