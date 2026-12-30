@@ -310,6 +310,9 @@
     "modules": [
       "core/provider/copilot_leaf.rs", "core/provider/copilot_support.rs"
     ]},
+  {"audited": true, "kind": "compatibility", "core": "provider_family",
+    "decision": "Bind provider callbacks, restore caller exceptions and recreate JavaScript errors with their URL fields.",
+    "modules": ["core/provider/install.rs"]},
   {"audited": false, "kind": "compatibility", "core": "provider_family", "decision": "Map JavaScript values and identity for the core operation. Resolve keys, login identity and credential stores.",
     "modules": [
       "core/api_key.rs", "core/provider/memory_credentials.rs"
@@ -319,7 +322,7 @@
       "core/attribution.rs", "core/call_config.rs", "core/composition/credential_definition.rs", "core/composition/native_tools.rs",
       "core/provider/adapter.rs", "core/provider/anthropic.rs", "core/provider/configuration/adapter/owned.rs",
       "core/provider/configuration/adapter/request.rs", "core/provider/configuration/adapter.rs", "core/provider/configuration/snapshot.rs",
-      "core/provider/configuration.rs", "core/provider/errors.rs", "core/provider/install.rs", "core/provider/installed.rs", "core/provider/open.rs",
+      "core/provider/configuration.rs", "core/provider/errors.rs", "core/provider/installed.rs", "core/provider/open.rs",
       "core/provider/request_slots.rs", "core/provider/resolving.rs", "core/provider/translator.rs", "core/provider/values.rs", "core/provider.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "provider_http", "decision": "Map JavaScript values and identity for the core operation. Resolve endpoints, merge headers and constrain stream transport.",

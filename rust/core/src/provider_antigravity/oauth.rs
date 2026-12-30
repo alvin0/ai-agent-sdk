@@ -1,4 +1,5 @@
 use super::constants::{AUTHORIZATION_URL, SCOPES, TOKEN_URL};
+use super::store::Storage;
 use super::{array, host_error, http, include, object, raw_text, required, text, uuid};
 use crate::io::{AbortSignal, Host, HttpRequest};
 use crate::provider_http::policy::Fault;
@@ -253,7 +254,12 @@ fn invalid_state() -> Value {
     .task_value()
 }
 
-pub(super) async fn complete(host: &impl Host, signal: &AbortSignal, input: &Value) -> Result<Value, Value> {
+pub(super) async fn complete(
+    host: &impl Host,
+    signal: &AbortSignal,
+    input: &Value,
+    storage: Storage<'_>,
+) -> Result<Value, Value> {
     let auth = input.get("authorization").unwrap_or(&Value::Null);
     let options = input.get("options").unwrap_or(&Value::Null);
     let states = array(input, "states");
@@ -261,7 +267,7 @@ pub(super) async fn complete(host: &impl Host, signal: &AbortSignal, input: &Val
     if states.len() != 1 || states.first() != auth.get("state") || age > 900_000.0 {
         return Err(invalid_state());
     }
-    if call(host, signal, "consumeAuthorization", Value::Null).await? == Value::Bool(true) {
+    if storage.consumed(host, signal).await? {
         return Err(invalid_state());
     }
     if input.get("denied") == Some(&Value::Bool(true)) {
@@ -274,7 +280,12 @@ pub(super) async fn complete(host: &impl Host, signal: &AbortSignal, input: &Val
     let code = required(codes.first(), "authorization code").map_err(Fault::task_value)?;
     let revision = match input.get("expectedRevision") {
         Some(revision) => revision.clone(),
-        None => revision(host, signal).await?,
+        None => storage
+            .read(host, signal)
+            .await?
+            .get("revision")
+            .cloned()
+            .unwrap_or_default(),
     };
     let mut exchange_options = options.clone();
     include(&mut exchange_options, "clientId", auth.get("clientId"));
@@ -290,17 +301,13 @@ pub(super) async fn complete(host: &impl Host, signal: &AbortSignal, input: &Val
     let project_id = project(host, signal, access, options).await?;
     let account = account(host, signal, access, options).await?;
     let id = uuid(host).map_err(host_error)?;
-    let obtained = call(host, signal, "formatDate", json!(host.now_ms())).await?;
+    let obtained = storage.timestamp(host, signal).await?;
     let mut file = json!({ "version": 1, "loginId": id, "tokens": tokens, "projectId": project_id,
         "clientId": auth.get("clientId"), "obtainedAt": obtained });
     include(&mut file, "account", account.as_ref());
-    call(
-        host,
-        signal,
-        "commit",
-        json!({ "value": file, "expectedRevision": revision }),
-    )
-    .await?;
+    storage
+        .commit(host, signal, json!({ "value": file, "expectedRevision": revision }))
+        .await?;
     let mut result = json!({ "projectId": project_id });
     include(&mut result, "account", account.as_ref());
     Ok(result)

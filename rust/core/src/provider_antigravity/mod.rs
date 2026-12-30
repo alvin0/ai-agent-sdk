@@ -4,10 +4,12 @@ mod auth;
 mod catalog;
 pub mod constants;
 mod http;
+pub mod login;
 mod oauth;
 mod provider;
 mod request;
 mod schema;
+mod store;
 mod stream;
 
 pub(crate) use auth::validate as validate_file;
@@ -56,9 +58,9 @@ pub async fn run(host: &impl Host, signal: &AbortSignal, input: &Value) -> Resul
         "antigravity.http" => request_json(host, signal, options, http::request_from_value(input)?).await,
         "antigravity.await" => oauth::call(host, signal, "wait", Value::Null).await,
         "antigravity.authorize" => oauth::authorize(host, options),
-        "antigravity.login" => oauth::complete(host, signal, input).await,
+        "antigravity.login" => oauth::complete(host, signal, input, store::Storage::Binding).await,
         "antigravity.revision" => oauth::revision(host, signal).await,
-        "antigravity.refresh" => auth::refresh(host, signal, input).await,
+        "antigravity.refresh" => auth::refresh(host, signal, input, store::Storage::Binding).await,
         "antigravity.credentials" => auth::resolve(host, signal, options).await,
         "antigravity.connect" => provider::connection(host, signal, input).await,
         "antigravity.project" => oauth::project(host, signal, text(input, "accessToken"), options).await,

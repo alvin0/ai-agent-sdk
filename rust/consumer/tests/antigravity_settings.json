@@ -1,0 +1,68 @@
+[
+  {
+    "settings": {
+      "clientId": "",
+      "redirectUri": "http://localhost:51211/cb",
+      "authorizationUrl": "https://demo.invalid"
+    },
+    "code": "ANTIGRAVITY_CLIENT_REQUIRED",
+    "message": "Antigravity OAuth clientId is required; configure it before signing in",
+    "typeError": false,
+    "input": null
+  },
+  {
+    "settings": {
+      "clientId": "demo",
+      "redirectUri": "https://demo.invalid",
+      "authorizationUrl": "https://demo.invalid"
+    },
+    "code": null,
+    "message": "Antigravity browser callbacks must use a loopback HTTP URL",
+    "typeError": true,
+    "input": null
+  },
+  {
+    "settings": {
+      "clientId": "demo",
+      "redirectUri": "http://localhost:51211/cb",
+      "authorizationUrl": "http://demo.invalid"
+    },
+    "code": null,
+    "message": "Antigravity endpoints must use HTTPS without credentials or fragments",
+    "typeError": true,
+    "input": null
+  },
+  {
+    "settings": {
+      "clientId": "demo",
+      "redirectUri": "http://localhost:51211/cb",
+      "authorizationUrl": "not a URL"
+    },
+    "code": "ERR_INVALID_URL",
+    "message": "Invalid URL",
+    "typeError": true,
+    "input": "not a URL"
+  },
+  {
+    "settings": {
+      "clientId": "demo",
+      "redirectUri": "http://localhost:51211/cb",
+      "authorizationUrl": "https://test:fake@demo.invalid"
+    },
+    "code": null,
+    "message": "Antigravity endpoints must use HTTPS without credentials or fragments",
+    "typeError": true,
+    "input": null
+  },
+  {
+    "settings": {
+      "clientId": "demo",
+      "redirectUri": "not a URL",
+      "authorizationUrl": "https://demo.invalid"
+    },
+    "code": "ERR_INVALID_URL",
+    "message": "Invalid URL",
+    "typeError": true,
+    "input": "not a URL"
+  }
+]

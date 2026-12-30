@@ -1,3 +1,4 @@
+use super::store::Storage;
 use super::{host_error, include, oauth, object, required, text, trim};
 use crate::io::{AbortSignal, Host};
 use crate::provider_http::policy::{Fault, Host as PolicyHost};
@@ -92,6 +93,18 @@ fn current(host: &impl Host, file: &Value) -> bool {
 
 pub(super) async fn resolve(host: &impl Host, signal: &AbortSignal, options: &Value) -> Result<Value, Value> {
     let snapshot = oauth::call(host, signal, "read", Value::Null).await?;
+    match admit(host, options, snapshot)? {
+        Action::Current(file) => Ok(file),
+        Action::Renew(input) => oauth::call(host, signal, "refresh", input).await,
+    }
+}
+
+pub(super) enum Action {
+    Current(Value),
+    Renew(Value),
+}
+
+pub(super) fn admit(host: &impl Host, options: &Value, snapshot: Value) -> Result<Action, Value> {
     if snapshot.is_null() {
         return Err(Fault::sdk(
             "MISSING_CREDENTIAL",
@@ -104,7 +117,7 @@ pub(super) async fn resolve(host: &impl Host, signal: &AbortSignal, options: &Va
         .and_then(|_| assert_client(file, options))
         .map_err(Fault::task_value)?;
     if current(host, file) {
-        return Ok(file.clone());
+        return Ok(Action::Current(file.clone()));
     }
     let login = file
         .get("loginId")
@@ -114,13 +127,9 @@ pub(super) async fn resolve(host: &impl Host, signal: &AbortSignal, options: &Va
             let refresh = file.get("tokens").map_or("", |tokens| text(tokens, "refresh_token"));
             json!(format!("{:x}", Sha256::digest(refresh.as_bytes())))
         });
-    oauth::call(
-        host,
-        signal,
-        "refresh",
-        json!({ "value": file, "revision": snapshot.get("revision"), "loginId": login }),
-    )
-    .await
+    Ok(Action::Renew(
+        json!({"value":file,"revision":snapshot.get("revision"),"loginId":login}),
+    ))
 }
 
 struct Refresh<'a> {
@@ -131,7 +140,7 @@ struct Refresh<'a> {
 }
 
 impl Refresh<'_> {
-    async fn commit(&self, host: &impl Host, signal: &AbortSignal) -> Result<Value, Value> {
+    async fn commit(&self, host: &impl Host, signal: &AbortSignal, storage: &Storage<'_>) -> Result<Value, Value> {
         let mut options = self.options.clone();
         include(&mut options, "clientId", self.file.get("clientId"));
         let tokens = oauth::exchange(
@@ -146,7 +155,7 @@ impl Refresh<'_> {
         include(&mut updated, "loginId", Some(self.login));
         include(&mut updated, "tokens", Some(&tokens));
         let commit = json!({ "expectedRevision": self.revision, "value": updated });
-        oauth::call(host, signal, "commit", commit).await?;
+        storage.commit(host, signal, commit).await?;
         Ok(updated)
     }
 
@@ -174,25 +183,30 @@ impl Refresh<'_> {
     }
 }
 
-pub(super) async fn refresh(host: &impl Host, signal: &AbortSignal, input: &Value) -> Result<Value, Value> {
+pub(super) async fn refresh(
+    host: &impl Host,
+    signal: &AbortSignal,
+    input: &Value,
+    storage: Storage<'_>,
+) -> Result<Value, Value> {
     let refresh = Refresh {
         options: input.get("options").unwrap_or(&Value::Null),
         file: input.get("value").unwrap_or(&Value::Null),
         login: input.get("loginId").unwrap_or(&Value::Null),
         revision: input.get("revision").unwrap_or(&Value::Null),
     };
-    let latest = oauth::call(host, signal, "read", Value::Null).await?;
+    let latest = storage.read(host, signal).await?;
     if latest.get("revision") != Some(refresh.revision) {
         return refresh.winner(host, &latest);
     }
-    let error = match refresh.commit(host, signal).await {
+    let error = match refresh.commit(host, signal, &storage).await {
         Ok(updated) => return Ok(updated),
         Err(error) => error,
     };
     if let Some(reason) = signal.reason() {
         return Err(host_error(crate::io::HostError::Aborted(reason)));
     }
-    let latest = oauth::call(host, signal, "read", Value::Null).await?;
+    let latest = storage.read(host, signal).await?;
     if latest.get("revision") == Some(refresh.revision) {
         return Err(error);
     }

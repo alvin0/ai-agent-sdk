@@ -2,7 +2,10 @@
 //!
 //! Use an explicit path for isolated applications. Reading a file performs
 //! no provider requests. A writer must supply its last observed revision.
+mod antigravity;
 mod codex;
+mod queue;
+pub use antigravity::*;
 mod copilot;
 mod tokens;
 pub use crate::core::composition::login::{

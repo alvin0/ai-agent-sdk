@@ -8,7 +8,7 @@ pub(crate) use super::constants::BASE_URL;
 use super::constants::USER_AGENT;
 
 pub(super) fn parse_url(raw: &str) -> Result<Url, Fault> {
-    Url::parse(raw).map_err(|_| Fault::type_error("Invalid URL"))
+    Url::parse(raw).map_err(|_| Fault::type_error("Invalid URL").with_details("ERR_INVALID_URL", json!({"input":raw})))
 }
 
 pub(super) fn endpoint(raw: &str, insecure: bool) -> Result<Url, Fault> {

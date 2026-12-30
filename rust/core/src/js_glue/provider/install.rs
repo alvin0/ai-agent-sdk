@@ -131,10 +131,10 @@ fn evaluate<J: Js>(
         Ok(value) => return js_value(js, &value),
         Err(fault) => fault,
     };
-    if let Some(handle) = fault.handle()
-        && (handle as usize) < errors.len()
+    if let Some(handle) = fault.handle().and_then(|id| usize::try_from(id).ok())
+        && handle < errors.len()
     {
-        return Err(errors.swap_remove(handle as usize));
+        return Err(errors.swap_remove(handle));
     }
     let hooks = js.get_static(data, "hooks")?;
     let fault = js_value(js, &serde_json::json!(fault))?;
@@ -159,6 +159,13 @@ fn rehydrate<J: Js>(js: J, (hooks, custom): (&J::Value, &J::Value), fault: J::Va
     let name = js.text(&js.get_static(&fault, "type")?).unwrap_or_default();
     let message = js.get_static(&fault, "message")?;
     match name.as_str() {
+        "TypeError" if js.equal(&js.get_static(&fault, "code")?, &js.string("ERR_INVALID_URL")) => {
+            let error = js.named_error(&name, message)?;
+            js.define(&error, "code", &js.get_static(&fault, "code")?)?;
+            let details = js.get_static(&fault, "details")?;
+            js.define(&error, "input", &js.get_static(&details, "input")?)?;
+            Ok(error)
+        }
         "TypeError" | "RangeError" => js.named_error(&name, message),
         "SyntaxError" if endpoint => js.named_error(&name, message),
         "TimeoutError" => js.new_instance("DOMException", &[message, js.string(&name)]),

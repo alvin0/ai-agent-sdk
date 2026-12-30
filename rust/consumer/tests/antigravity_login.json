@@ -1,0 +1,94 @@
+{
+  "url": "https://fixture.invalid/consent?client_id=offline&redirect_uri=http%3A%2F%2Flocalhost%3A51121%2Foauth-callback&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcclog+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fexperimentsandconfigs&state=%3Crandom%3E&code_challenge=%3Crandom%3E&code_challenge_method=S256&access_type=offline&prompt=consent",
+  "mismatch": {
+    "code": "ANTIGRAVITY_AUTH_STATE_INVALID",
+    "message": "Antigravity callback state is invalid, expired, or already used"
+  },
+  "result": {
+    "projectId": "offline-project",
+    "account": {
+      "email": "user@example.test"
+    }
+  },
+  "replay": {
+    "code": "ANTIGRAVITY_AUTH_STATE_INVALID",
+    "message": "Antigravity callback state is invalid, expired, or already used"
+  },
+  "sends": [
+    {
+      "path": "/token",
+      "method": "POST",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "client_id=offline&client_secret=fixture&code=fixture-code&grant_type=authorization_code&redirect_uri=http%3A%2F%2Flocalhost%3A51121%2Foauth-callback&code_verifier=<verifier>"
+    },
+    {
+      "path": "/v1internal:loadCodeAssist",
+      "method": "POST",
+      "headers": {
+        "authorization": "Bearer first",
+        "content-type": "application/json",
+        "user-agent": "antigravity/hub/2.24.0 (aidev_client)"
+      },
+      "body": "{\"metadata\":{\"ideType\":\"ANTIGRAVITY\"}}"
+    },
+    {
+      "path": "/account",
+      "method": "GET",
+      "headers": {
+        "authorization": "Bearer first"
+      },
+      "body": ""
+    },
+    {
+      "path": "/token",
+      "method": "POST",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "client_id=offline&client_secret=fixture&grant_type=refresh_token&refresh_token=offline-refresh"
+    }
+  ],
+  "fields": {
+    "version": 1,
+    "projectId": "offline-project",
+    "clientId": "offline",
+    "account": {
+      "email": "user@example.test"
+    }
+  },
+  "credentials": [
+    "first",
+    "offline-refresh"
+  ],
+  "refreshed": [
+    [
+      "renewed",
+      "offline-refresh"
+    ],
+    [
+      "renewed",
+      "offline-refresh"
+    ]
+  ],
+  "replies": [
+    {
+      "access_token": "first",
+      "refresh_token": "offline-refresh",
+      "expires_in": 3600
+    },
+    {
+      "cloudaicompanionProject": {
+        "id": "offline-project"
+      }
+    },
+    {
+      "email": "user@example.test"
+    },
+    {
+      "access_token": "renewed",
+      "expires_in": 3600
+    }
+  ]
+}
