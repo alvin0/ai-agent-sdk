@@ -46,11 +46,15 @@ impl Random for Entropy {
     }
 }
 
+pub(super) fn random_identity<const N: usize>(random: &dyn Random) -> Result<String, Error> {
+    let mut bytes = [0; N];
+    random.fill(&mut bytes)?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 impl super::Resources {
     pub(super) fn identity<const N: usize>(&self) -> Result<String, Error> {
-        let mut bytes = [0; N];
-        self.random.fill(&mut bytes)?;
-        Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+        random_identity::<N>(self.random.as_ref())
     }
 }
 

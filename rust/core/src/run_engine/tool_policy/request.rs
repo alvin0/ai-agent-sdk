@@ -46,8 +46,8 @@ impl From<&crate::run_engine::agent::Approval> for ApprovalRequest {
             turn: call.context.turn,
             args: Some(call.args.clone()),
             reason: value.reason.clone().map(Value::String),
-            run_id: None,
-            conversation_id: None,
+            run_id: value.run_id.clone(),
+            conversation_id: value.conversation_id.clone(),
         }
     }
 }

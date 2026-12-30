@@ -194,6 +194,9 @@ impl<'s> Run<'s> {
                 started: host.clock.now(),
                 stream: self.streaming,
             };
+            if host.handlers.approve.is_some() {
+                self.work.tools.requests.run_id = Some(input.run_id.clone());
+            }
             self.signals.start(host.requests.timeout())?;
             if let Some(permit) = &mut self.permit {
                 self.signals.local = permit.signal();

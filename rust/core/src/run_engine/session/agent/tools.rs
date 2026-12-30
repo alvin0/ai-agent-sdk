@@ -22,6 +22,18 @@ pub struct ToolContext {
     pub cancel: Cancel,
 }
 
+impl ToolContext {
+    /// Identify an invocation outside a session. The caller supplies its one-based turn, step and cancellation scope.
+    pub fn new(call_id: impl Into<String>, turn: u32, step: u32, cancel: Cancel) -> Self {
+        Self {
+            call_id: call_id.into(),
+            turn,
+            step,
+            cancel,
+        }
+    }
+}
+
 /// Prepared work starts when the host first polls the body.
 pub struct PreparedTool {
     /// Whether other calls may run concurrently.
@@ -162,12 +174,7 @@ impl ToolCall {
         })?;
         Ok((
             args,
-            ToolContext {
-                call_id: self.call_id.clone(),
-                turn: position.0,
-                step: position.1,
-                cancel,
-            },
+            ToolContext::new(self.call_id.clone(), position.0, position.1, cancel),
         ))
     }
 }

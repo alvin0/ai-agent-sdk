@@ -160,9 +160,12 @@
     "modules": [
       "core/observation_lifecycle.rs"
     ]},
+  {"audited": true, "kind": "business", "core": "permission",
+    "decision": "The standalone tool path still maps broker decisions and missing approvers to denials and aborts.",
+    "modules": ["core/agent/tool_pipeline/authorization/broker.rs"]},
   {"audited": false, "kind": "business", "core": "permission", "decision": "Decide admission, authorization and tool access.",
     "modules": [
-      "core/agent/tool_pipeline/authorization/broker.rs", "core/agent/tool_pipeline/authorization.rs", "core/tool_admission.rs"
+      "core/agent/tool_pipeline/authorization.rs", "core/tool_admission.rs"
     ]},
   {"audited": false, "kind": "business", "core": "provider_antigravity", "decision": "Select Antigravity auth state, refresh and account rotation.",
     "modules": [

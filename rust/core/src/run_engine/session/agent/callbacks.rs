@@ -7,6 +7,7 @@ use crate::run_engine::{
     continuation::InvocationId,
     tool_policy::{self, Epoch, Receipt, Verdict},
 };
+pub mod pending;
 mod post;
 pub use post::{InterceptorProfile, NextReview, PostToolDecision, PostToolReview, ResultReview};
 use serde_json::Value;
@@ -123,25 +124,7 @@ pub enum ToolDecision {
     Ask(String),
 }
 
-/// Approval asked for by an interceptor.
-pub struct Approval {
-    /// Stable ID of this request.
-    pub id: String,
-    /// Call under review.
-    pub call: ToolReview,
-    /// Reason given to the approval broker.
-    pub reason: Option<String>,
-}
-
-/// Application response to an approval request.
-pub enum ApprovalAnswer {
-    /// Run the tool body.
-    Allow,
-    /// Report a denial to the model.
-    Deny(String),
-    /// Withdraw the request and stop.
-    Abort(String),
-}
+pub use pending::{Approval, ApprovalAnswer};
 
 /// A single native callback, selected by the session continuation.
 pub enum Callback {
@@ -199,6 +182,10 @@ impl Effect {
                 candidate: Some(candidate),
                 ..
             } => Ok(Callback::Turn(id, hook, candidate)),
+            Self::ToolPolicyAbort { code, message, .. } => Err(Error::Tool {
+                code: code.into(),
+                message,
+            }),
             Self::BeforeStep {
                 projection,
                 id,
@@ -314,6 +301,7 @@ impl Completion {
     /// Submit the broker's response.
     pub fn approved(id: EffectId, decision: ApprovalAnswer) -> Self {
         let (answer, reason) = match decision {
+            ApprovalAnswer::Decline => (BrokerAnswer::Deny, None),
             ApprovalAnswer::Allow => (BrokerAnswer::Allow, None),
             ApprovalAnswer::Deny(reason) => (BrokerAnswer::Deny, Some(reason)),
             ApprovalAnswer::Abort(reason) => (BrokerAnswer::Abort, Some(reason)),

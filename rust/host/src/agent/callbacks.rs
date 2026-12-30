@@ -32,7 +32,7 @@ pub(super) struct Handlers {
     on_turn_end: Option<Handler<TurnEndContext, TurnEndDecision>>,
     batch: Option<Handler<Vec<BatchItem>, ()>>,
     review: Option<Handler<ToolReview, ToolDecision>>,
-    approve: Option<Handler<Approval, ApprovalAnswer>>,
+    pub(super) approve: Option<Handler<Approval, Result<ApprovalAnswer, Error>>>,
 }
 
 impl Handlers {
@@ -88,7 +88,10 @@ impl SessionBuilder {
         F: Fn(Approval) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ApprovalAnswer> + Send + 'static,
     {
-        self.handlers.approve = Some(Box::new(move |request| Box::pin(broker(request))));
+        self.handlers.approve = Some(Box::new(move |request| {
+            let reply = broker(request);
+            Box::pin(async move { Ok(reply.await) })
+        }));
         self
     }
 }
@@ -104,7 +107,8 @@ fn call<I, O>(handler: &Option<Handler<I, O>>, input: I) -> Result<Task<O>, Erro
 pub(super) struct Requests {
     suspended: BTreeMap<(SlotId, InvocationId), Paused<ToolDecision>>,
     pub(super) calls: BTreeMap<SlotId, ToolReview>,
-    brokers: BTreeMap<SlotId, Task<ApprovalAnswer>>,
+    brokers: BTreeMap<SlotId, Task<Result<ApprovalAnswer, Error>>>,
+    pub(super) run_id: Option<String>,
 }
 
 pub(super) struct Review {
@@ -170,6 +174,8 @@ impl Requests {
             }
             Callback::Approve(id, slot, reason) => {
                 let approval = Approval {
+                    run_id: self.run_id.clone(),
+                    conversation_id: host.requests.conversation_id().map(str::to_owned),
                     id: host.identity::<16>()?,
                     call: self.review(slot)?,
                     reason,
@@ -183,7 +189,7 @@ impl Requests {
                     .brokers
                     .remove(&slot)
                     .ok_or_else(|| Error::host("unknown approval"))?;
-                Box::pin(async move { Completion::approved(id, reply.await) })
+                return Ok(Some(Pending::Broker(id, reply)));
             }
         };
         Ok(Some(Pending::Callback(work)))

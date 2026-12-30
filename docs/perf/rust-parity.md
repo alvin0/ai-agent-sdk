@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 5e913d62377fdbea06c4a956ff7be72e6cd395dd57f527b0c0d311f4b836319f -->
+<!-- Source digest 707e3328183daa53ce08b58bda22353ddb775f662b04489c836c963e3fe7806a -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -98,12 +98,12 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Register lifecycle events and matchers | partial | Hook, HookEvent, HookInput, HookOutput, HookFailurePolicy, SessionBuilder | consumer/lifecycle_admission::matched_handlers_resolve_in_registration_order, upgrade-lifecycle-admission | Extend foreground startup, submission and stop handlers to further events, background delivery and regex matching. |
 | Intercept and rewrite tool arguments | partial | ToolReview, ToolDecision, ToolInterceptor, SessionBuilder::interceptor, PostToolReview, PostToolDecision, NextDecision, ToolResult::content | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, consumer/review_chain::interceptor_chains_review_original_results_and_commit_replacements, upgrade-rust-callbacks, upgrade-review-chain | Support around-body handlers and permission callbacks. |
 | Ask an application to allow or deny a tool | done | Approval, ApprovalAnswer | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, consumer/agent::missing_approver_and_invalid_rewrite_never_execute_the_body, upgrade-rust-callbacks |  |
-| Remember approval decisions | missing |  |  | Missing approval state store, decision scope and persistence. |
+| Remember approval decisions | done | ApprovalBroker, ApprovalDecision, ApprovalStateStore | consumer/approval_journal::wrap_an_application_broker_and_record_its_decision, consumer/approval_journal::broker_installs_waiter_before_journaling_and_drops_failed_requests, upgrade-approval-journal |  |
 | Ask the user a question | missing |  |  | No typed input broker, response, deadline or nested question path. |
 | Execute command hooks | missing |  |  | No public command hook adapter. |
 | Execute HTTP hooks | missing |  |  | No public HTTP hook adapter. |
 | Load hooks from settings files | missing |  |  | Missing settings loader, diagnostics and validation options. |
-| Create interactive and fixed approval brokers | partial | Approval |  | Built-in broker factories, callbacks, request identity and pending state are missing. |
+| Create interactive and fixed approval brokers | done | Approval, ApprovalBroker, ApprovalDecision, InteractiveApprovalBroker, InteractiveApprovalBroker::resolve, InteractiveApprovalBroker::abort_session, ApprovalSubscription, ApprovalBroker::request, ApprovalRequest, ApprovalRequest::new, ToolContext | consumer/approval_journal::broker_installs_waiter_before_journaling_and_drops_failed_requests, consumer/approval_journal::issue_outside_a_session_and_consume_exactly_one_decision, upgrade-approval-journal |  |
 
 ## Knowledge and memory
 

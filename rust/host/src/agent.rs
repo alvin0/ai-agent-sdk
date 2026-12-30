@@ -1,4 +1,5 @@
 //! Builders capture resources. The core validates definitions and selects all work.
+pub mod approval;
 mod callbacks;
 pub use callbacks::{NextDecision, ToolInterceptor};
 mod estimation;

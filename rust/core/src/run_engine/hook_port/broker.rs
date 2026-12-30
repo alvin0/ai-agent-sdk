@@ -1,7 +1,7 @@
 //! Typed admission of interactive tool approvals and questions.
 use crate::{
     permission::{ApprovalPolicy, approval_policy},
-    tool::{approval, definition::positive_safe_integer},
+    tool::approval,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -84,11 +84,10 @@ enum Request {
 }
 
 fn open(broker: Kind, max: Option<f64>) -> Value {
-    let limit = max.unwrap_or(1024.0);
-    if positive_safe_integer(limit) {
-        json!({"max":limit})
-    } else {
-        json!({"error":format!("{} maxPending must be a positive safe integer",broker.name())})
+    let supplied = max.map(|number| number.to_string().parse().unwrap_or(0));
+    match approval::pending_limit(broker.name(), supplied) {
+        Ok(_) => json!({"max":max.unwrap_or(f64::from(approval::DEFAULT_PENDING))}),
+        Err(error) => json!({"error":error}),
     }
 }
 

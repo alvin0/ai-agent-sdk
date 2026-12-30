@@ -24,13 +24,14 @@ pub(super) struct Work {
     model: Option<ModelStream>,
     checkpoint: Option<Box<(EffectId, crate::ModelRequest)>>,
     timing: Option<CallTiming>,
-    tools: Group,
+    pub(super) tools: Group,
     wait_ms: Option<f64>,
     performed: bool,
 }
 
 pub(super) enum Pending {
     Intercept(super::callbacks::Review),
+    Broker(EffectId, super::callbacks::Task<Result<crate::ApprovalAnswer, Error>>),
     Post(Box<super::callbacks::AfterTool>),
     Callback(std::pin::Pin<Box<dyn Future<Output = Completion> + Send>>),
     Read(EffectId, f64, Option<Instant>),
@@ -88,6 +89,7 @@ impl Work {
                     let read = (*id, *opened, *deadline);
                     self.read(read, host).await?
                 }
+                Pending::Broker(id, reply) => Completion::broker_reply(*id, reply.as_mut().await)?,
                 Pending::Callback(reply) => reply.as_mut().await,
                 Pending::Post(review) => review.finish(&host.handlers).await?,
                 Pending::Intercept(review) => self.tools.review(host, review).await,

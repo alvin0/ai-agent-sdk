@@ -9,7 +9,7 @@ use tokio::time::Sleep;
 
 #[derive(Default)]
 pub(super) struct Group {
-    requests: super::callbacks::Requests,
+    pub(super) requests: super::callbacks::Requests,
     prepared: BTreeMap<SlotId, PreparedTool>,
     running: BTreeMap<SlotId, Body>,
 }

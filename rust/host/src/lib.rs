@@ -23,9 +23,13 @@ pub mod instructions;
 pub mod skills;
 pub use agent::ContextCompactor;
 pub use agent::ContextOptimizer;
+pub use agent::approval::{
+    ApprovalBroker, ApprovalRequest, ApprovalStateStore, ApprovalSubscription, InteractiveApprovalBroker,
+};
 pub use agent::{NextDecision, ToolInterceptor};
 pub use core::memory::archive::LogInfo;
 pub use core::memory::archive::{ArchiveRequest, ContextOptimizationMetrics};
+pub use core::run_engine::agent::pending::ApprovalDecision;
 pub use core::run_engine::agent::{Hook, HookEvent, HookFailurePolicy, HookInput, HookOutput};
 pub use core::run_engine::agent::{PostToolDecision, PostToolReview};
 pub use core::run_engine::agent::{TurnEndContext, TurnEndDecision};

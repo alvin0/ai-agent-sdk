@@ -1,0 +1,352 @@
+[
+  {
+    "kind": "allow",
+    "log": [
+      [
+        "issue",
+        "c",
+        "c",
+        "t",
+        {
+          "n": 1
+        },
+        "access",
+        1,
+        1,
+        true,
+        true,
+        true,
+        1
+      ],
+      [
+        "answer",
+        true,
+        false
+      ],
+      [
+        "pending",
+        "t",
+        "access"
+      ],
+      [
+        "saved",
+        "c",
+        "allow"
+      ],
+      [
+        "ran"
+      ]
+    ],
+    "outcome": "ok",
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ],
+        "isError": false
+      }
+    ],
+    "pending": 0
+  },
+  {
+    "kind": "deny",
+    "log": [
+      [
+        "issue",
+        "c",
+        "c",
+        "t",
+        {
+          "n": 1
+        },
+        "access",
+        1,
+        1,
+        true,
+        true,
+        true,
+        1
+      ],
+      [
+        "answer",
+        true,
+        false
+      ],
+      [
+        "pending",
+        "t",
+        "access"
+      ],
+      [
+        "saved",
+        "c",
+        "deny"
+      ]
+    ],
+    "outcome": "ok",
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "[TOOL_DENIED] access"
+          }
+        ],
+        "isError": true
+      }
+    ],
+    "pending": 0
+  },
+  {
+    "kind": "fixed",
+    "log": [
+      [
+        "pending",
+        "t",
+        "access"
+      ],
+      [
+        "saved",
+        "c",
+        "allow"
+      ],
+      [
+        "ran"
+      ]
+    ],
+    "outcome": "ok",
+    "results": [
+      {
+        "type": "tool-result",
+        "toolCallId": "c",
+        "content": [
+          {
+            "type": "text",
+            "text": "7"
+          }
+        ],
+        "isError": false
+      }
+    ],
+    "pending": 0
+  },
+  {
+    "kind": "run",
+    "log": [
+      [
+        "issue",
+        "c",
+        "c",
+        "t",
+        {
+          "n": 1
+        },
+        "access",
+        1,
+        1,
+        true,
+        true,
+        true,
+        1
+      ],
+      [
+        "pending",
+        "t",
+        "access"
+      ],
+      [
+        "saved",
+        "c",
+        "abort"
+      ]
+    ],
+    "outcome": [
+      "TOOL_ABORTED",
+      "the turn was withdrawn while awaiting approval"
+    ],
+    "results": [],
+    "pending": 0
+  },
+  {
+    "kind": "session",
+    "log": [
+      [
+        "issue",
+        "c",
+        "c",
+        "t",
+        {
+          "n": 1
+        },
+        "access",
+        1,
+        1,
+        true,
+        true,
+        true,
+        1
+      ],
+      [
+        "pending",
+        "t",
+        "access"
+      ],
+      [
+        "saved",
+        "c",
+        "abort"
+      ]
+    ],
+    "outcome": [
+      "TOOL_ABORTED",
+      "the turn was withdrawn while awaiting approval"
+    ],
+    "results": [],
+    "pending": 0
+  },
+  {
+    "kind": "all",
+    "log": [
+      [
+        "issue",
+        "c",
+        "c",
+        "t",
+        {
+          "n": 1
+        },
+        "access",
+        1,
+        1,
+        true,
+        true,
+        true,
+        1
+      ],
+      [
+        "pending",
+        "t",
+        "access"
+      ],
+      [
+        "saved",
+        "c",
+        "abort"
+      ]
+    ],
+    "outcome": [
+      "TOOL_ABORTED",
+      "the turn was withdrawn while awaiting approval"
+    ],
+    "results": [],
+    "pending": 0
+  },
+  {
+    "kind": "error-pending",
+    "log": [
+      [
+        "issue",
+        "c",
+        "c",
+        "t",
+        {
+          "n": 1
+        },
+        "access",
+        1,
+        1,
+        true,
+        true,
+        true,
+        1
+      ],
+      [
+        "pending",
+        "t",
+        "access"
+      ]
+    ],
+    "outcome": [
+      "AGENT_RUN_FAILED",
+      "pending failed"
+    ],
+    "results": [],
+    "pending": 0
+  },
+  {
+    "kind": "error-decision",
+    "log": [
+      [
+        "issue",
+        "c",
+        "c",
+        "t",
+        {
+          "n": 1
+        },
+        "access",
+        1,
+        1,
+        true,
+        true,
+        true,
+        1
+      ],
+      [
+        "answer",
+        true,
+        false
+      ],
+      [
+        "pending",
+        "t",
+        "access"
+      ],
+      [
+        "saved",
+        "c",
+        "allow"
+      ]
+    ],
+    "outcome": [
+      "AGENT_RUN_FAILED",
+      "decision failed"
+    ],
+    "results": [],
+    "pending": 0
+  },
+  {
+    "kind": "direct",
+    "invalidLimit": "approval maxPending must be a positive safe integer",
+    "withdrawn": "abort",
+    "late": false,
+    "admitted": "deny",
+    "pending": [
+      [
+        "same",
+        "edit",
+        {
+          "id": 2
+        },
+        3,
+        4
+      ]
+    ],
+    "distinct": true,
+    "replay": "approval broker reached its 1-request limit",
+    "cancelled": "abort",
+    "wrong": false,
+    "accepted": true,
+    "again": false,
+    "answer": "allow",
+    "fixed": "deny",
+    "remaining": 0
+  }
+]

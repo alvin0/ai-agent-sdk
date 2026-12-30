@@ -3,6 +3,7 @@
 mod budgets;
 pub use budgets::ToolBudget;
 mod callbacks;
+pub use callbacks::pending;
 mod turn_hooks;
 pub use turn_hooks::{TurnEndContext, TurnEndDecision};
 /// How to treat a failed callback. Defaults to ignoring its result.

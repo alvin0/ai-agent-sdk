@@ -28,6 +28,17 @@ impl fmt::Display for AdmissionError {
 
 impl std::error::Error for AdmissionError {}
 
+pub(crate) const DEFAULT_PENDING: u32 = 1024;
+
+pub(crate) fn pending_limit(name: &str, limit: Option<u64>) -> Result<u64, String> {
+    let value = limit.unwrap_or(u64::from(DEFAULT_PENDING));
+    if (1..=9_007_199_254_740_991).contains(&value) {
+        Ok(value)
+    } else {
+        Err(format!("{name} maxPending must be a positive safe integer"))
+    }
+}
+
 /// Check admission in the order the broker observes identity, cancellation, and occupancy.
 pub fn admit<E>(
     (fresh, max): (bool, u64),
