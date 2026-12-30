@@ -9,7 +9,7 @@ const PAGE: usize = 16;
 
 impl Queue {
     /// Stage one page of privacy-stable facts if every row is eligible.
-    pub(super) fn defer(&mut self, events: &[Value]) -> Result<Option<Vec<Value>>, InvalidDeliveryBudget> {
+    pub(super) fn defer(&mut self, events: &mut [Value]) -> Result<Option<Vec<Value>>, InvalidDeliveryBudget> {
         let Some(ring) = &self.local else { return Ok(None) };
         let largest = u32::try_from(MAX_EVENT_BYTES).map_err(|_| InvalidDeliveryBudget)?;
         if self.closed
@@ -35,7 +35,7 @@ impl Queue {
                 .or_else(|| event.get("eventId"))
                 .ok_or(InvalidDeliveryBudget)?;
             receipts.push(super::receipt(id, "accepted", true)?);
-            self.ring()?.pending.push(event.clone());
+            self.ring()?.pending.push(event.take());
         }
         Ok(Some(receipts))
     }
@@ -46,8 +46,9 @@ impl Queue {
         let mut page = std::mem::take(&mut ring.pending);
         for facts in page.drain(..) {
             let event = local::project(facts).ok_or(InvalidDeliveryBudget)?;
-            let length = local::bytes(&event);
-            self.local_receipt(event, length)?;
+            let encoded = super::encode(&event)?;
+            let length = u32::try_from(local::record_bytes(encoded.get())).map_err(|_| InvalidDeliveryBudget)?;
+            self.diagnostics_only(&event, length, encoded)?;
         }
         self.ring()?.pending = page;
         Ok(())
@@ -79,6 +80,50 @@ mod tests {
             "content":"none","resource":resource(),"envelope":100}),
         )?;
         Ok(queue)
+    }
+
+    #[test]
+    fn staging_moves_owned_facts_only_after_the_whole_page_passes() -> Result<(), InvalidDeliveryBudget> {
+        let mut queue = queue(100_000, false)?;
+        let mut page = vec![event(1), event(2)];
+        let first = page.first().cloned().ok_or(InvalidDeliveryBudget)?;
+        let second = page
+            .last_mut()
+            .and_then(|row| row.get_mut(8))
+            .ok_or(InvalidDeliveryBudget)?;
+        *second = json!({"authorization":"must be redacted"});
+        let untouched = page.clone();
+        assert!(queue.defer(&mut page)?.is_none());
+        assert_eq!(page, untouched);
+        assert!(queue.ring()?.pending.is_empty());
+
+        page.truncate(1);
+        let id = |row: &Value| row.get(0).and_then(Value::as_str).map(str::as_ptr);
+        let original = id(page.first().ok_or(InvalidDeliveryBudget)?).ok_or(InvalidDeliveryBudget)?;
+        assert!(queue.defer(&mut page)?.is_some());
+        assert_eq!(page, [Value::Null]);
+        let staged = queue.ring()?.pending.first().ok_or(InvalidDeliveryBudget)?;
+        assert_eq!(id(staged), Some(original));
+        assert_eq!(staged, &first);
+        Ok(())
+    }
+
+    #[test]
+    fn staged_bytes_match_eager_unicode_and_number_widths() -> Result<(), InvalidDeliveryBudget> {
+        let mut lazy = queue(100_000, false)?;
+        let mut eager = queue(10_000, false)?;
+        for n in 1..=18 {
+            let mut row = event(n);
+            *row.get_mut(8).ok_or(InvalidDeliveryBudget)? = json!({"label":"é🦋\u{e000}","rate":1e-7,"units":-0.0});
+            let input = json!([row]).to_string().replace('🦋', r"\ud800");
+            assert_eq!(lazy.capture_local(&input)?, eager.capture_local(&input)?);
+            assert_eq!(lazy.ring()?.pending.len(), 1);
+            assert_eq!(
+                lazy.apply("localSnapshot", &Value::Null)?,
+                eager.apply("localSnapshot", &Value::Null)?
+            );
+        }
+        Ok(())
     }
 
     #[test]

@@ -63,6 +63,6 @@ impl JsonSession {
 
     pub fn capture_local(&mut self, queue: &mut Queue, id: &str) -> Result<String, String> {
         let event = self.take_record(id)?;
-        queue.capture_record(&event).map_err(|error| error.to_string())
+        queue.capture_owned(event).map_err(|error| error.to_string())
     }
 }

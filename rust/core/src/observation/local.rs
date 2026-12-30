@@ -113,8 +113,16 @@ pub(super) fn canonical_date(text: &str) -> bool {
     (1..=days).contains(&number(8, 10)) && number(11, 13) < 24 && number(14, 16) < 60 && number(17, 19) < 60
 }
 
+/// Count the bytes the JS runtime will see without re-encoding the event.
+pub(crate) fn record_bytes(encoded: &str) -> usize {
+    if encoded.contains(js_json_utf16::MARKER) {
+        return crate::run_engine::encoded_bytes(&js_json_utf16::decode_with(encoded.to_owned(), true));
+    }
+    crate::run_engine::encoded_bytes(encoded)
+}
+
 pub(crate) fn bytes(value: &Value) -> usize {
-    crate::run_engine::encoded_bytes(&js_json_utf16::decode_with(value.to_string(), true))
+    record_bytes(&value.to_string())
 }
 
 // A miss leaves the original host value untouched. For example, extended-year
@@ -140,11 +148,19 @@ pub(crate) fn project(input: Value) -> Option<Value> {
         return Some(input);
     };
     let [id, sequence, name, phase, at, clock, resource, correlation, data]: [Value; 9] = fields.try_into().ok()?;
-    Some(
-        json!({"schemaVersion":1,"eventId":id,"sequence":sequence,"name":name,"phase":phase,
-        "occurredAt":at,"monotonicMs":clock,"priority":"critical","resource":resource,
-        "correlation":correlation,"data":data}),
-    )
+    let mut event = serde_json::Map::with_capacity(11);
+    event.insert("schemaVersion".into(), 1.into());
+    event.insert("eventId".into(), id);
+    event.insert("sequence".into(), sequence);
+    event.insert("name".into(), name);
+    event.insert("phase".into(), phase);
+    event.insert("occurredAt".into(), at);
+    event.insert("monotonicMs".into(), clock);
+    event.insert("priority".into(), "critical".into());
+    event.insert("resource".into(), resource);
+    event.insert("correlation".into(), correlation);
+    event.insert("data".into(), data);
+    Some(Value::Object(event))
 }
 
 /// Check whether local admission may defer projection.

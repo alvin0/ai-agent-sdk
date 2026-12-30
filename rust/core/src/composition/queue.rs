@@ -7,7 +7,21 @@ use crate::io::bridge::{PolicyEffect, PolicyResult, policy_fault};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use entries::{Entries, Entry, Priority};
+use entries::{Entries, Entry, Kind, Priority};
+
+struct Reservation<'a> {
+    source: &'a Value,
+    kind: Kind,
+    id: &'a str,
+    bytes: Option<f64>,
+    envelope: Option<f64>,
+}
+
+enum Slot {
+    Existing(Entry),
+    Rejected,
+    New(u64),
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -128,31 +142,38 @@ impl Queue {
         Ok(result)
     }
 
-    fn begin_admission(&mut self, input: &Value) -> Result<Value, InvalidDeliveryBudget> {
-        let mut metadata = input.as_object().cloned().ok_or(InvalidDeliveryBudget)?;
-        let kind = serde_json::from_value(metadata.get("kind").cloned().ok_or(InvalidDeliveryBudget)?)
-            .map_err(|_| InvalidDeliveryBudget)?;
-        let id = metadata
-            .get("id")
-            .and_then(Value::as_str)
-            .ok_or(InvalidDeliveryBudget)?;
-        if let Some(entry) = self.entries.identity(kind, id) {
-            return Ok(json!({"status": "existing", "entry": entry}));
+    fn reserve(&mut self, request: Reservation<'_>) -> Result<Slot, InvalidDeliveryBudget> {
+        if let Some(entry) = self.entries.identity(request.kind, request.id) {
+            return Ok(Slot::Existing(entry.clone()));
         }
-        let bytes = metadata
-            .get("bytes")
-            .and_then(Value::as_f64)
-            .ok_or(InvalidDeliveryBudget)?;
-        let envelope = metadata
-            .remove("envelope")
-            .and_then(|value| value.as_f64())
-            .ok_or(InvalidDeliveryBudget)?;
+        let bytes = request.bytes.ok_or(InvalidDeliveryBudget)?;
+        let envelope = request.envelope.ok_or(InvalidDeliveryBudget)?;
         if !self.budget.batch_fits(bytes, envelope) {
-            self.reject(input);
-            return Ok(json!({"status": "rejected", "reason": "batch-capacity"}));
+            self.reject(request.source);
+            return Ok(Slot::Rejected);
         }
         self.ordinal += 1;
-        metadata.insert("ordinal".into(), json!(self.ordinal));
+        Ok(Slot::New(self.ordinal))
+    }
+
+    fn begin_admission(&mut self, input: &Value) -> Result<Value, InvalidDeliveryBudget> {
+        let number = |key: &str| input.get(key).and_then(Value::as_f64);
+        let slot = self.reserve(Reservation {
+            source: input,
+            kind: serde_json::from_value(input.get("kind").cloned().ok_or(InvalidDeliveryBudget)?)
+                .map_err(|_| InvalidDeliveryBudget)?,
+            id: input.get("id").and_then(Value::as_str).ok_or(InvalidDeliveryBudget)?,
+            bytes: number("bytes"),
+            envelope: number("envelope"),
+        })?;
+        let ordinal = match slot {
+            Slot::Existing(entry) => return Ok(json!({"status": "existing", "entry": entry})),
+            Slot::Rejected => return Ok(json!({"status": "rejected", "reason": "batch-capacity"})),
+            Slot::New(ordinal) => ordinal,
+        };
+        let mut metadata = input.as_object().cloned().ok_or(InvalidDeliveryBudget)?;
+        metadata.remove("envelope");
+        metadata.insert("ordinal".into(), json!(ordinal));
         let entry = Value::Object(metadata);
         let mut outcome = self.insert(&entry)?;
         if let Some(fields) = outcome.as_object_mut() {
@@ -181,9 +202,13 @@ impl Queue {
             }
             self.budget.add(entry.bytes)?;
         }
+        self.accept(entry);
+        Ok(json!({"status": "accepted", "retained": self.retain}))
+    }
+
+    fn accept(&mut self, entry: Entry) {
         self.entries.insert(entry, self.retain);
         Self::increment(&mut self.accepted);
-        Ok(json!({"status": "accepted", "retained": self.retain}))
     }
 
     fn update(&mut self, operation: &str, ids: &[Value]) -> Result<(), InvalidDeliveryBudget> {

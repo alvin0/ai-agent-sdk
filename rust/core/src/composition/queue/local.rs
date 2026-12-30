@@ -1,7 +1,7 @@
 //! Runtime observation. Diagnostics and delivery share the queue and its close state.
 mod defer;
 
-use super::{InvalidDeliveryBudget, Queue};
+use super::{Entry, InvalidDeliveryBudget, Kind, Queue, Reservation, Slot};
 use crate::{
     composition::observation_port::{Admission, checkpoint},
     delivery::DiagnosticRingBudget,
@@ -119,10 +119,10 @@ impl Queue {
     /// Complete privacy processing before mutating either budget.
     pub fn capture_local(&mut self, packet: &str) -> Result<String, InvalidDeliveryBudget> {
         let retain = self.retain;
-        let Ok(events) = serde_json::from_str::<Vec<Value>>(&js_json_utf16::encode(packet)) else {
+        let Ok(mut events) = serde_json::from_str::<Vec<Value>>(&js_json_utf16::encode(packet)) else {
             return Ok(String::new());
         };
-        if let Some(rows) = self.defer(&events)? {
+        if let Some(rows) = self.defer(&mut events)? {
             return Ok(js_json_utf16::decode_with(Value::Array(rows).to_string(), true));
         }
         self.commit_records()?;
@@ -148,20 +148,58 @@ impl Queue {
         Ok(js_json_utf16::decode_with(Value::Array(receipts).to_string(), true))
     }
 
+    /// Accept an event without taking ownership of its fields.
     pub fn capture_record(&mut self, event: &Value) -> Result<String, InvalidDeliveryBudget> {
-        if let Some(mut rows) = self.defer(std::slice::from_ref(event))? {
+        self.capture_owned(event.clone())
+    }
+
+    /// Move a session ticket directly into the staging page if its privacy check succeeds.
+    pub(crate) fn capture_owned(&mut self, mut event: Value) -> Result<String, InvalidDeliveryBudget> {
+        if let Some(mut rows) = self.defer(std::slice::from_mut(&mut event))? {
             return Ok(rows.pop().ok_or(InvalidDeliveryBudget)?.to_string());
         }
         self.commit_records()?;
         let config = &self.ring()?.config;
-        let (event, size) = prepare(event, &config.content, &config.resource).ok_or(InvalidDeliveryBudget)?;
+        let (event, size) = prepare(&event, &config.content, &config.resource).ok_or(InvalidDeliveryBudget)?;
         let receipt = self.local_receipt(event, size)?;
         Ok(js_json_utf16::decode_with(receipt.to_string(), true))
+    }
+
+    // A diagnostic ring with no exporter cannot have outstanding deliveries
+    // or evict a queue entry. It still shares the identity and byte limits.
+    fn diagnostics_only(
+        &mut self,
+        event: &Value,
+        length: u32,
+        encoded: Record,
+    ) -> Result<&'static str, InvalidDeliveryBudget> {
+        let id = event.get("eventId").ok_or(InvalidDeliveryBudget)?;
+        let envelope = self.ring()?.config.envelope;
+        let slot = self.reserve(Reservation {
+            source: event,
+            kind: Kind::Event,
+            id: id.as_str().ok_or(InvalidDeliveryBudget)?,
+            bytes: Some(f64::from(length)),
+            envelope: Some(f64::from(envelope)),
+        })?;
+        match slot {
+            Slot::Existing(_) => Ok("existing"),
+            Slot::Rejected => Ok("rejected"),
+            Slot::New(ordinal) => {
+                self.accept(Entry::local(event, ordinal, length).ok_or(InvalidDeliveryBudget)?);
+                self.ring()?.record(Stored::Event(encoded), f64::from(length))?;
+                Ok("accepted")
+            }
+        }
     }
 
     fn local_receipt(&mut self, event: Value, size: usize) -> Result<Value, InvalidDeliveryBudget> {
         let id = event.get("eventId").cloned().ok_or(InvalidDeliveryBudget)?;
         let length = u32::try_from(size).map_err(|_| InvalidDeliveryBudget)?;
+        if !self.closed && !self.retain {
+            let status = self.diagnostics_only(&event, length, encode(&event)?)?;
+            return receipt(&id, status, status != "rejected");
+        }
         let mut evicted = Vec::new();
         let mut admission = if self.closed {
             json!({"status":"closed","reason":"closed"})
@@ -185,7 +223,7 @@ impl Queue {
             .and_then(Value::as_str)
             .ok_or(InvalidDeliveryBudget)?;
         if status == "accepted" {
-            self.record(&event, length, &admission)?;
+            self.record(encode(&event)?, length, &admission)?;
         }
         let out = receipt(&id, status, admission.get("entry").is_some())?;
         if self.retain {
@@ -198,10 +236,7 @@ impl Queue {
         Ok(out)
     }
 
-    fn record(&mut self, event: &Value, bytes: u32, admission: &Value) -> Result<(), InvalidDeliveryBudget> {
-        let encoded: Record = serde_json::value::to_raw_value(event)
-            .map_err(|_| InvalidDeliveryBudget)?
-            .into();
+    fn record(&mut self, encoded: Record, bytes: u32, admission: &Value) -> Result<(), InvalidDeliveryBudget> {
         let retain = self.retain;
         let ring = self.ring()?;
         let recorded = ring.record(Stored::Event(encoded.clone()), f64::from(bytes))?;
@@ -252,6 +287,12 @@ impl Queue {
         }
         Ok(())
     }
+}
+
+fn encode(event: &Value) -> Result<Record, InvalidDeliveryBudget> {
+    serde_json::value::to_raw_value(event)
+        .map(Into::into)
+        .map_err(|_| InvalidDeliveryBudget)
 }
 
 fn receipt(id: &Value, status: &str, has_entry: bool) -> Result<Value, InvalidDeliveryBudget> {

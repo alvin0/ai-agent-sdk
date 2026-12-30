@@ -33,6 +33,21 @@ pub(super) struct Entry {
     pub(super) bytes: f64,
 }
 
+impl Entry {
+    /// Store a validated diagnostic event directly without reconstructing a wire admission.
+    pub(super) fn local(event: &serde_json::Value, ordinal: u64, bytes: u32) -> Option<Self> {
+        Some(Self {
+            ordinal,
+            kind: Kind::Event,
+            id: event.get("eventId")?.as_str()?.into(),
+            run_id: event.pointer("/correlation/runId")?.as_str()?.into(),
+            sequence: event.get("sequence")?.as_f64(),
+            priority: serde_json::from_value(event.get("priority")?.clone()).ok()?,
+            bytes: f64::from(bytes),
+        })
+    }
+}
+
 struct Active {
     entry: Entry,
     insertion: u64,
