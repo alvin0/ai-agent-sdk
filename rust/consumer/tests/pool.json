@@ -1,0 +1,79 @@
+{
+  "sessions": 1,
+  "calls": [
+    {
+      "method": "POST",
+      "path": "/first",
+      "id": "/first",
+      "body": "first ☀",
+      "agent": "demo/2.4-rc (+https://demo.invalid/a?x=1)"
+    },
+    {
+      "method": "POST",
+      "path": "/deny",
+      "id": "/deny",
+      "body": "deny ☀",
+      "agent": "demo/2.4-rc (+https://demo.invalid/a?x=1)"
+    },
+    {
+      "method": "POST",
+      "path": "/last",
+      "id": "/last",
+      "body": "last ☀",
+      "agent": "demo/2.4-rc (+https://demo.invalid/a?x=1)"
+    }
+  ],
+  "replies": [
+    {
+      "status": 200,
+      "id": "id-1",
+      "text": "reply:first ☀"
+    },
+    {
+      "status": 401,
+      "id": "id-2",
+      "text": "reply:deny ☀"
+    },
+    {
+      "status": 200,
+      "id": "id-3",
+      "text": "reply:last ☀"
+    }
+  ],
+  "identities": [
+    {
+      "identity": {
+        "product": "ai-agent-sdk",
+        "version": "0.1.19",
+        "url": "https://github.com/dinh-ai/ai-agent-sdk"
+      },
+      "userAgent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+      "headers": {
+        "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)"
+      }
+    },
+    {
+      "identity": {
+        "product": "demo",
+        "version": "2.4-rc",
+        "url": "https://demo.invalid/a?x=1"
+      },
+      "userAgent": "demo/2.4-rc (+https://demo.invalid/a?x=1)",
+      "headers": {
+        "user-agent": "demo/2.4-rc (+https://demo.invalid/a?x=1)"
+      }
+    },
+    {
+      "identity": {
+        "product": "",
+        "version": "1",
+        "url": ""
+      },
+      "userAgent": "/1 (+)",
+      "headers": {
+        "user-agent": "/1 (+)"
+      }
+    }
+  ],
+  "refused": "HTTP/2 fetch limits must be positive numbers"
+}

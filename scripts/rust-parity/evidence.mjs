@@ -46,7 +46,7 @@ export function checkPublic(library, items) {
   compile(library, items)
   const target = resolve(dirname(library), '../..')
   execFileSync('cargo', ['doc', '--locked', '--no-deps', '--target-dir', target,
-    '-p', 'ai-agent-sdk', '--features', 'provider-http-codecs'], { stdio: 'inherit' })
+    '-p', 'ai-agent-sdk', '--features', 'provider-http-codecs,http2'], { stdio: 'inherit' })
   for (const item of items) {
     const path = item.split('::')
     const member = /[A-Z]\w*::[a-z]/.test(item) ? path.pop() : undefined

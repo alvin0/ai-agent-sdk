@@ -10,6 +10,7 @@ rust-version.workspace = true
 [features]
 companion-a2a = ["ai-agent-sdk-core/companion-a2a"]
 default = []
+http2 = ["reqwest/http2"]
 wire-responses = ["ai-agent-sdk-core/wire-responses"]
 wire-openai-chat-completions = ["ai-agent-sdk-core/wire-openai-chat-completions"]
 wire-anthropic-messages = ["ai-agent-sdk-core/wire-anthropic-messages"]

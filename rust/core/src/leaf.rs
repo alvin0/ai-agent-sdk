@@ -3,9 +3,10 @@
 pub(crate) mod api_key;
 pub mod assembly;
 mod attribution;
+pub use attribution::AppIdentity;
 /// SDK identity for requests sent by the native host.
 pub fn user_agent() -> String {
-    attribution::user_agent(constants::SDK_PRODUCT, env!("CARGO_PKG_VERSION"), constants::SDK_URL)
+    AppIdentity::default().user_agent()
 }
 mod call_config;
 pub mod capability_constants;

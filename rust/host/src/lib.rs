@@ -31,6 +31,8 @@ pub use core::tool_output::reduction::{
     EvidenceRequest, EvidenceStatus, ProposedEvidence, diagnostic_line_numbers,
 };
 pub use team::{Team, TeamBuilder};
+#[cfg(feature = "http2")]
+pub mod http2;
 pub mod login;
 pub mod runtime;
 pub mod spill;
@@ -45,6 +47,7 @@ pub type HistoryEvent = core::run_engine::HistoryEvent<u64, Usage>;
 pub type SummaryRecord = core::run_engine::SummaryRecord<u64, Usage>;
 /// End of one compaction attempt. Optional metrics are absent on failure.
 pub type EndRecord = core::run_engine::EndRecord<u64>;
+pub use core::leaf::AppIdentity;
 pub use core::leaf::{CONTEXT_WINDOW_EXCEEDED_CODE, estimate_embedding_tokens, is_context_window_exceeded_error};
 pub use core::model::{ContentBlock, Message};
 pub use core::run_engine::ReasoningKind;
@@ -81,7 +84,7 @@ mod client;
 mod node;
 
 use core::io::{AbortSignal, ByteStream, Host, HostError, HttpRequest, HttpResponse, LogLevel, Value};
-use reqwest::{Client, Method};
+use reqwest::Client;
 use std::{
     collections::HashMap,
     future::Future,
@@ -176,32 +179,11 @@ impl Host for TokioHost {
     async fn fetch(&self, request: HttpRequest, signal: &AbortSignal) -> Result<HttpResponse<Self::Body>, HostError> {
         signal
             .race(async {
-                let method = Method::from_bytes(request.method.as_bytes())
-                    .map_err(|error| HostError::Other(error.to_string()))?;
-                let head = method == Method::HEAD;
-                let mut builder = self.client.request(method, request.url);
-                for (name, value) in request.headers {
-                    builder = builder.header(name, value);
-                }
-                if let Some(body) = request.body {
-                    builder = builder.body(body);
-                }
-
-                let response = builder.send().await.map_err(network_error)?;
-                let status = response.status().as_u16();
-                let headers = response
-                    .headers()
-                    .iter()
-                    .map(|(name, value)| {
-                        let value: String = value.as_bytes().iter().copied().map(char::from).collect();
-                        (name.to_string(), value)
-                    })
-                    .collect();
-                let body = (!head && !matches!(status, 101 | 103 | 204 | 205 | 304)).then(|| TokioBody {
+                let HttpResponse { status, headers, body } = client::exchange(&self.client, request).await?;
+                let body = body.map(|response| TokioBody {
                     response: Some(response),
                     signal: signal.clone(),
                 });
-
                 Ok(HttpResponse { status, headers, body })
             })
             .await

@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
-ai-agent-sdk = { path = "../host", features = ["provider-http-codecs"] }
+ai-agent-sdk = { path = "../host", features = ["provider-http-codecs", "http2"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["alloc"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
@@ -32,6 +32,8 @@ unimplemented = "deny"
 unwrap_used = "deny"
 
 [dev-dependencies]
+h2 = "=0.4.21"
+http = "=1.6.0"
 cpu-time = "=1.0.0"
 stats_alloc = "=0.1.10"
 

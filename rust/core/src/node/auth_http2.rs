@@ -122,24 +122,22 @@ pub fn policy(operation: &str, input: &Value) -> PolicyResult {
 }
 
 fn limits(input: &Value) -> PolicyResult {
+    use super::http2_settings::{BODY, CONNECT, FALLBACK, IDLE, INVALID, STREAMS, positive};
     let mut values = Map::new();
     for (key, default) in [
-        ("maxStreamsPerSession", 100),
-        ("idleTimeoutMs", 30_000),
-        ("connectTimeoutMs", 10_000),
-        ("fallbackTtlMs", 300_000),
-        ("bodyTimeoutMs", 300_000),
+        ("maxStreamsPerSession", STREAMS),
+        ("idleTimeoutMs", IDLE),
+        ("connectTimeoutMs", CONNECT),
+        ("fallbackTtlMs", FALLBACK),
+        ("bodyTimeoutMs", BODY),
     ] {
         let value = field(input, key);
         if value.is_null() {
             values.insert(key.into(), json!(default));
-        } else if value.as_f64().is_some_and(|value| value.is_finite() && value > 0.0) {
+        } else if value.as_f64().is_some_and(positive) {
             values.insert(key.into(), value.clone());
         } else {
-            return Err(policy_fault(
-                "RangeError",
-                "HTTP/2 fetch limits must be positive numbers",
-            ));
+            return Err(policy_fault("RangeError", INVALID));
         }
     }
     Ok(Value::Object(values))

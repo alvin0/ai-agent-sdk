@@ -9,6 +9,8 @@ mod copilot;
 pub use copilot::CopilotModel;
 mod antigravity;
 mod effects;
+mod targets;
+use targets::{named_target, validate};
 mod stream;
 /// A decoded provider event before conversion to an agent chunk.
 pub use crate::core::model::StreamChunk;
@@ -146,13 +148,43 @@ impl HttpModel {
         F: Fn() -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<String, Error>> + Send + 'static,
     {
+        Self::named_using(config, credential, system_client)
+    }
+
+    /// Share a configurable ALPN pool with other clients. The pool body timeout
+    /// initializes the model's stream idle limit. The usual request budgets apply.
+    #[cfg(feature = "http2")]
+    pub fn named_http2<F, Fut>(
+        config: ProviderConfig,
+        credential: F,
+        pool: &crate::http2::Http2Client,
+    ) -> Result<Self, Error>
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<String, Error>> + Send + 'static,
+    {
+        let mut model = Self::named_using(config, credential, || Ok(pool.client.clone()))?;
+        model.limits.stream.get_or_insert_with(Default::default).idle_timeout_ms =
+            u64::try_from(pool.timeout.as_millis()).unwrap_or(u64::MAX).max(1);
+        Ok(model)
+    }
+
+    fn named_using<F, Fut>(
+        config: ProviderConfig,
+        credential: F,
+        client: impl FnOnce() -> Result<reqwest::Client, Error>,
+    ) -> Result<Self, Error>
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<String, Error>> + Send + 'static,
+    {
         #[cfg(feature = "wire-responses")]
         if matches!(&config.dialect, Dialect::Codex(_)) {
             return Err(Error::config("A Codex provider requires HttpModel::codex"));
         }
         let endpoint = named_target(&config)?;
         let plan = Arc::new(config.prepare()?);
-        Self::connect(plan.protocol(), endpoint, Some(plan), credential)
+        Self::launch(plan.protocol(), (endpoint, client()?), Some(plan), credential)
     }
 
     /// List the advertised generation models. Empty for a raw endpoint.
@@ -179,12 +211,24 @@ impl HttpModel {
         F: Fn() -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<C, Error>> + Send + 'static,
     {
+        Self::launch(protocol, (target, system_client()?), plan, credential)
+    }
+
+    fn launch<F, Fut, C: Into<Material> + Send + 'static>(
+        protocol: ModelProtocol,
+        (target, client): (Url, reqwest::Client),
+        plan: Option<Arc<PreparedProvider>>,
+        credential: F,
+    ) -> Result<Self, Error>
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<C, Error>> + Send + 'static,
+    {
         let credential: Arc<Resolve> = Arc::new(move || {
             let pending = credential();
             Box::pin(async move { pending.await.map(Into::into) })
         });
         let settings = plan.clone();
-        let client = crate::client::new().map_err(|_| Error::host("Unable to initialize the HTTP client"))?;
         let runtime = Builder::new_current_thread()
             .enable_all()
             .build()
@@ -245,42 +289,8 @@ impl HttpModel {
     }
 }
 
-fn named_target(config: &ProviderConfig) -> Result<Url, Error> {
-    let target = Url::parse(&config.endpoint()).map_err(|_| Error::config("Invalid URL"))?;
-    let local = matches!(target.host_str(), Some("127.0.0.1" | "[::1]"));
-    crate::core::provider_http::policy::validate_root(
-        !target.username().is_empty() || target.password().is_some(),
-        target.query().is_some() || target.fragment().is_some(),
-        &format!("{}:", target.scheme()),
-        local || config.allow_insecure_http,
-    )
-    .map_err(Error::config)?;
-    Ok(target)
-}
-
-fn validate(protocol: ModelProtocol, endpoint: &str) -> Result<Url, Error> {
-    let label = match protocol {
-        #[cfg(feature = "wire-responses")]
-        ModelProtocol::Responses => "Responses",
-        #[cfg(feature = "wire-openai-chat-completions")]
-        ModelProtocol::ChatCompletions => "Chat Completions",
-        #[cfg(feature = "wire-anthropic-messages")]
-        ModelProtocol::AnthropicMessages => "Anthropic Messages",
-        #[cfg(feature = "wire-gemini-interactions")]
-        ModelProtocol::GeminiInteractions => "Gemini Interactions",
-        _ => "HTTP model",
-    };
-    let invalid = || Error::config(format!("{label} requires an HTTPS endpoint or loopback HTTP"));
-    let target = Url::parse(endpoint).map_err(|_| invalid())?;
-    let local = matches!(target.host_str(), Some("127.0.0.1" | "[::1]"));
-    if !target.username().is_empty() || target.password().is_some() || target.fragment().is_some() {
-        return Err(invalid());
-    }
-    match target.scheme() {
-        "https" => Ok(target),
-        "http" if local => Ok(target),
-        _ => Err(invalid()),
-    }
+fn system_client() -> Result<reqwest::Client, Error> {
+    crate::client::new().map_err(|_| Error::host("Unable to initialize the HTTP client"))
 }
 
 async fn serve(provider: Rc<Provider>, mut jobs: mpsc::UnboundedReceiver<Job>) {
