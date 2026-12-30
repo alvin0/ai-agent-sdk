@@ -208,6 +208,8 @@ mod tests {
 
     fn request() -> ModelRequest {
         ModelRequest {
+            max_tokens: None,
+            reasoning_effort: None,
             attempts: Default::default(),
             provider: "logical".into(),
             model: "auto".into(),

@@ -108,6 +108,10 @@ pub struct ModelRequest {
     pub provider: String,
     /// Model identity.
     pub model: String,
+    /// Generation ceiling, absent for the provider default.
+    pub max_tokens: Option<u32>,
+    /// Provider-specific reasoning effort, absent by default.
+    pub reasoning_effort: Option<String>,
     /// Full system instructions for this stage.
     pub system: Arc<str>,
     /// Ordered message projection, including any memory prompt.
@@ -126,7 +130,7 @@ pub struct ModelRequest {
 
 /// Stable parts of an agent's requests. Resolution does not touch the host.
 pub struct RequestTemplate {
-    definition: Arc<super::Definition>,
+    pub(in crate::run_engine::session) definition: Arc<super::Definition>,
     system: Arc<str>,
 }
 
@@ -138,6 +142,15 @@ impl RequestTemplate {
             definition,
             system: system.into(),
         })
+    }
+
+    /// Bound an explicit deadline by the summary timeout, when configured.
+    pub fn summary_timeout(&self, deadline: std::time::Duration) -> std::time::Duration {
+        self.definition
+            .compaction
+            .as_ref()
+            .and_then(|policy| policy.summary_timeout)
+            .map_or(deadline, |timeout| timeout.min(deadline))
     }
 
     /// Hard deadline requested by the application for the entire invocation.
@@ -154,6 +167,8 @@ impl RequestTemplate {
             self.system.clone()
         };
         ModelRequest {
+            max_tokens: None,
+            reasoning_effort: None,
             attempts: Default::default(),
             provider: self.definition.provider.clone(),
             model: self.definition.model.clone(),

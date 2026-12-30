@@ -128,8 +128,11 @@ impl Runtime {
     /// Configure a normal session with this runtime's provider and admission gate.
     /// A session opened after the runtime has started closing is rejected.
     pub fn session(&self, agent: &Agent) -> SessionBuilder {
-        let provider = self.inner.models.resolve(agent.provider()).cloned();
-        agent.session().managed(self.inner.gate.clone(), provider)
+        agent.session().managed(self.inner.gate.clone(), self.clone())
+    }
+
+    pub(crate) fn resolve_model(&self, route: &str) -> Option<Arc<dyn Model>> {
+        self.inner.models.resolve(route).cloned()
     }
 
     /// Number of events refused by full or disconnected observer mailboxes.

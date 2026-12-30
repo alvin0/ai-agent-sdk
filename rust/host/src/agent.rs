@@ -30,18 +30,10 @@ pub struct Agent {
 }
 
 impl Agent {
-    /// Resolve a runtime route without copying every registered provider.
-    pub(crate) fn provider(&self) -> &str {
-        &self.definition.provider
-    }
-
     /// Begin defining an agent.
     pub fn builder(id: impl Into<String>) -> AgentBuilder {
         AgentBuilder {
-            definition: Definition {
-                id: id.into(),
-                ..Definition::default()
-            },
+            definition: Definition::new(id.into()),
             tools: Vec::new(),
         }
     }
@@ -51,6 +43,7 @@ impl Agent {
         SessionBuilder {
             agent: self.clone(),
             providers: HashMap::new(),
+            runtime: None,
             owner: None,
             on_error: None,
             store: None,
@@ -69,6 +62,19 @@ pub struct AgentBuilder {
 }
 
 impl AgentBuilder {
+    /// Configure summaries, or disable compaction with None. Automatic by default.
+    /// Without a window or input budget only provider overflow triggers automatic compaction.
+    pub fn compaction(mut self, policy: Option<crate::Compaction>) -> Self {
+        self.definition.compaction = policy;
+        self
+    }
+
+    /// Set the model's context size in tokens. Unset by default.
+    pub fn context_window(mut self, tokens: u32) -> Self {
+        self.definition.context_window = Some(tokens);
+        self
+    }
+
     /// Select the provider and model for this agent.
     pub fn model(mut self, provider: impl Into<String>, model: impl Into<String>) -> Self {
         self.definition.provider = provider.into();
@@ -123,6 +129,7 @@ impl AgentBuilder {
 pub struct SessionBuilder {
     owner: Option<Arc<Gate>>,
     agent: Agent,
+    runtime: Option<crate::runtime::Runtime>,
     providers: HashMap<String, Arc<dyn Model>>,
     on_error: Option<retry::Handler>,
     store: Option<(crate::StoreOptions, Arc<dyn MemoryStore>)>,
@@ -133,12 +140,22 @@ pub struct SessionBuilder {
 }
 
 impl SessionBuilder {
-    /// Install a shared provider before applying conversation-specific overrides.
-    pub(crate) fn managed(mut self, owner: Arc<Gate>, provider: Option<Arc<dyn Model>>) -> Self {
+    /// Configure summaries, or disable compaction with None. Automatic by default.
+    /// Without a window or input budget only provider overflow triggers automatic compaction.
+    pub fn compaction(mut self, policy: Option<crate::Compaction>) -> Self {
+        Arc::make_mut(&mut self.agent.definition).compaction = policy;
+        self
+    }
+
+    /// Set the model's context size in tokens. Unset by default.
+    pub fn context_window(mut self, tokens: u32) -> Self {
+        Arc::make_mut(&mut self.agent.definition).context_window = Some(tokens);
+        self
+    }
+
+    pub(crate) fn managed(mut self, owner: Arc<Gate>, runtime: crate::runtime::Runtime) -> Self {
         self.owner = Some(owner);
-        if let Some(model) = provider {
-            self.providers.insert(self.agent.provider().to_owned(), model);
-        }
+        self.runtime = Some(runtime);
         self
     }
 
@@ -194,7 +211,7 @@ impl SessionBuilder {
         Ok(Session { state, resources })
     }
 
-    fn prepare(mut self) -> Result<Prepared, Error> {
+    fn prepare(self) -> Result<Prepared, Error> {
         if let Some(owner) = &self.owner {
             owner.check()?;
         }
@@ -202,7 +219,15 @@ impl SessionBuilder {
         settings.callbacks = self.handlers.profile();
         settings.on_request_error = self.on_error.is_some();
         let definition = Arc::new(settings);
-        let model = definition.require_provider(self.providers.remove(&definition.provider))?;
+        definition.validate()?;
+        let resolve = |name: &str| {
+            self.providers
+                .get(name)
+                .cloned()
+                .or_else(|| self.runtime.as_ref()?.resolve_model(name))
+        };
+        let model = definition.require_provider(resolve(&definition.provider))?;
+        let summary = definition.summary_provider(resolve)?.unwrap_or_else(|| model.clone());
         let (options, store) = self.store.unzip();
         let resources = Resources {
             store,
@@ -211,6 +236,7 @@ impl SessionBuilder {
             clock: self.clock,
             random: self.random,
             model,
+            summary,
             on_error: self.on_error,
             handlers: self.handlers,
             requests: RequestTemplate::new(definition.clone())?,
@@ -234,6 +260,7 @@ struct Resources {
     owner: Option<Arc<Gate>>,
     tools: Arc<Tools>,
     model: Arc<dyn Model>,
+    summary: Arc<dyn Model>,
     on_error: Option<retry::Handler>,
     handlers: callbacks::Handlers,
     requests: RequestTemplate,

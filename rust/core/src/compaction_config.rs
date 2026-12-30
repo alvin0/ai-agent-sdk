@@ -8,6 +8,9 @@ pub(crate) const SUMMARY_REQUEST_BYTES: u32 = 33_554_432;
 pub(crate) const SUMMARY_RESPONSE_BYTES: u32 = 8_388_608;
 pub(crate) const SUMMARY_EVENTS: u32 = 50_000;
 pub(crate) const TOOL_RESULT_CHARS: u32 = 24_000;
+pub(crate) const SUMMARY_TOKENS: u32 = 4096;
+pub(crate) const RETRIES: u32 = 1;
+pub(crate) const TEARDOWN_MS: u32 = 30_000;
 const UNDEFINED: f64 = f64::NEG_INFINITY;
 const NO_DEFAULT: f64 = f64::NAN;
 const HOST_VALIDATED: f64 = f64::INFINITY;
@@ -137,18 +140,26 @@ fn validate_base<E>(read: &mut impl FnMut(Fact, f64) -> Result<f64, E>) -> Resul
     Ok(None)
 }
 
-/// Request host values in their original order, with one request per observable access.
-pub fn validate_compaction_config<E>(mut read: impl FnMut(Fact, f64) -> Result<f64, E>) -> Result<Option<Error>, E> {
-    if let Some(error) = validate_choices(&mut read)? {
-        return Ok(Some(error));
-    }
-    if let Some(error) = validate_base(&mut read)? {
-        return Ok(Some(error));
-    }
+fn validate_counts<E>(read: &mut impl FnMut(Fact, f64) -> Result<f64, E>) -> Result<Option<Error>, E> {
     for (fact, minimum, default, error) in [
-        (Fact::MaxSummaryTokens, 1.0, 4096.0, Error::MaxSummaryTokens),
-        (Fact::CompactionRetries, 0.0, 1.0, Error::CompactionRetries),
-        (Fact::MaxOverflowRetries, 0.0, 1.0, Error::MaxOverflowRetries),
+        (
+            Fact::MaxSummaryTokens,
+            1.0,
+            f64::from(SUMMARY_TOKENS),
+            Error::MaxSummaryTokens,
+        ),
+        (
+            Fact::CompactionRetries,
+            0.0,
+            f64::from(RETRIES),
+            Error::CompactionRetries,
+        ),
+        (
+            Fact::MaxOverflowRetries,
+            0.0,
+            f64::from(RETRIES),
+            Error::MaxOverflowRetries,
+        ),
         (
             Fact::MaxSummaryInputChars,
             1.0,
@@ -184,10 +195,24 @@ pub fn validate_compaction_config<E>(mut read: impl FnMut(Fact, f64) -> Result<f
             return Ok(Some(error));
         }
     }
+    Ok(None)
+}
+
+/// Request host values in their original order, with one request per observable access.
+pub fn validate_compaction_config<E>(mut read: impl FnMut(Fact, f64) -> Result<f64, E>) -> Result<Option<Error>, E> {
+    if let Some(error) = validate_choices(&mut read)? {
+        return Ok(Some(error));
+    }
+    if let Some(error) = validate_base(&mut read)? {
+        return Ok(Some(error));
+    }
+    if let Some(error) = validate_counts(&mut read)? {
+        return Ok(Some(error));
+    }
     if read(Fact::HasSummaryTimeout, NO_DEFAULT)? == 1.0 && !timeout(read(Fact::SummaryTimeout, NO_DEFAULT)?) {
         return Ok(Some(Error::Timeout));
     }
-    if !timeout(read(Fact::TeardownTimeout, 30_000.0)?) {
+    if !timeout(read(Fact::TeardownTimeout, f64::from(TEARDOWN_MS))?) {
         return Ok(Some(Error::Timeout));
     }
     if !integer(read(Fact::MaxToolResultChars, f64::from(TOOL_RESULT_CHARS))?, 1.0) {

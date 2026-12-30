@@ -83,6 +83,10 @@ pub struct Definition {
     pub instructions: String,
     /// Ordered tool catalog.
     pub tools: Arc<[ToolSchema]>,
+    /// Optional window of the main model. Unset by default.
+    pub context_window: Option<u32>,
+    /// Summary policy. None disables both manual and automatic compaction.
+    pub compaction: Option<super::Compaction>,
     /// Definition defaults.
     pub limits: Limits,
     /// Whether to include task memory. Defaults to enabled.
@@ -94,6 +98,15 @@ pub struct Definition {
 }
 
 impl Definition {
+    /// Start an agent with automatic context maintenance enabled.
+    pub fn new(id: String) -> Self {
+        Self {
+            id,
+            compaction: Some(super::Compaction::default()),
+            ..Self::default()
+        }
+    }
+
     /// Validate before registering any model or opening a session.
     pub fn validate(&self) -> Result<(), Error> {
         for (field, value) in [
@@ -104,6 +117,12 @@ impl Definition {
             if value.is_empty() || value.trim() != value {
                 return Err(Error::config(format!("invalid {field} identifier")));
             }
+        }
+        if self.context_window == Some(0) {
+            return Err(Error::config("context window must be positive"));
+        }
+        if let Some(policy) = &self.compaction {
+            policy.validate()?;
         }
         self.limits.check()?;
         let mut names = HashSet::new();
@@ -205,6 +224,15 @@ impl Definition {
             limits: options.limits.resolve(self.limits),
             ..self.clone()
         })
+    }
+
+    /// Resolve any separate summary route when opening the session.
+    pub fn summary_provider<T>(&self, resolve: impl FnOnce(&str) -> Option<T>) -> Result<Option<T>, Error> {
+        self.compaction
+            .as_ref()
+            .and_then(|policy| policy.summarization_provider.as_deref())
+            .map(|name| resolve(name).ok_or_else(|| Error::config(format!("no model provider registered for {name}"))))
+            .transpose()
     }
 
     /// Verify that the selected provider can serve the configured route.

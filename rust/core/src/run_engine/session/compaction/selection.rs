@@ -3,14 +3,17 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct SummaryLimits {
-    requested: f64,
-    output: Option<f64>,
-    context: Option<f64>,
+pub(super) struct SummaryLimits<T = f64> {
+    requested: T,
+    output: Option<T>,
+    context: Option<T>,
 }
 
-impl SummaryLimits {
-    pub(super) fn new(requested: f64, output: Option<f64>, context: Option<f64>) -> Self {
+impl<T> SummaryLimits<T>
+where
+    T: Copy + PartialOrd + From<u8> + std::ops::Sub<Output = T>,
+{
+    pub(super) fn new(requested: T, output: Option<T>, context: Option<T>) -> Self {
         Self {
             requested,
             output,
@@ -18,9 +21,13 @@ impl SummaryLimits {
         }
     }
 
-    pub(super) fn maximum(&self) -> f64 {
-        let available = self.context.map_or(f64::INFINITY, |context| (context - 1.0).max(1.0));
-        self.requested.min(self.output.unwrap_or(f64::INFINITY)).min(available)
+    pub(super) fn maximum(&self) -> T {
+        let one = T::from(1);
+        let available = self.context.map(|n| if n > one { n - one } else { one });
+        [self.output, available]
+            .into_iter()
+            .flatten()
+            .fold(self.requested, |n, cap| if n > cap { cap } else { n })
     }
 }
 

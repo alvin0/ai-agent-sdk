@@ -18,6 +18,14 @@ use serde_json::Value;
 
 /// A successful checkpoint in the session journal.
 pub struct Compacted {
+    /// Identity used by the journal.
+    pub id: String,
+    /// Summary provider.
+    pub provider: String,
+    /// Model that produced this checkpoint.
+    pub model: String,
+    /// Sequence numbers shadowed by this checkpoint.
+    pub shadowed_seqs: Vec<u32>,
     /// Summary text included in later requests.
     pub summary: String,
     /// Number of original journal messages shadowed by the checkpoint.
@@ -36,11 +44,60 @@ pub struct Summarizing<'a> {
     attempts: AttemptLog,
 }
 
+fn empty_tools(tools: &[ToolDefinition]) -> bool {
+    tools.is_empty()
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Payload<'a> {
+    provider: &'a str,
+    model: &'a str,
+    max_tokens: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system: Option<&'a str>,
+    #[serde(skip_serializing_if = "super::resident::empty_tools")]
+    tools: &'a [ToolDefinition],
+    tool_choice: &'static str,
+    messages: &'a crate::run_engine::Messages,
+}
+
 impl Request {
-    fn manual(id: String, stamp: Stamp, model: &ModelRequest) -> Self {
+    fn payload_size(&self, model: &ModelRequest, messages: &crate::run_engine::Messages) -> Result<usize, WireFault> {
+        crate::run_engine::wire::message_bytes(&Payload {
+            provider: &self.provider,
+            model: &self.model,
+            max_tokens: model.max_tokens,
+            reasoning_effort: model.reasoning_effort.as_deref(),
+            system: self.system.as_deref().filter(|s| !s.is_empty()),
+            tools: &self.tools,
+            tool_choice: "none",
+            messages,
+        })
+    }
+
+    fn resident(
+        (id, stamp, trigger): (String, Stamp, CompactionTrigger),
+        model: &mut ModelRequest,
+        policy: &crate::run_engine::agent::Compaction,
+        window: Option<u32>,
+    ) -> Self {
+        let summary_window = window.filter(|_| policy.summarization_model.is_none());
+        if let Some(provider) = &policy.summarization_provider {
+            model.provider.clone_from(provider);
+        }
+        if let Some(name) = &policy.summarization_model {
+            model.model.clone_from(name);
+        }
+        let limit = super::selection::SummaryLimits::new(policy.max_summary_tokens, None, summary_window);
+        model.max_tokens = Some(limit.maximum());
+        model.reasoning_effort.clone_from(&policy.summarization_effort);
+        model.limits.model_timeout = policy.summary_timeout;
         let mut summary_limits = ModelLimits::default();
-        summary_limits.max_model_response_bytes = Some(u64::from(compaction_config::SUMMARY_RESPONSE_BYTES));
-        summary_limits.max_model_stream_events = Some(u64::from(compaction_config::SUMMARY_EVENTS));
+        summary_limits.max_model_response_bytes = Some(u64::from(policy.max_summary_response_bytes));
+        summary_limits.max_model_stream_events = Some(u64::from(policy.max_summary_stream_events));
         let tools = model
             .tools
             .iter()
@@ -57,22 +114,22 @@ impl Request {
             stamp,
             summary_limits,
             tools,
-            trigger: CompactionTrigger::Manual,
+            trigger,
             provider: model.provider.clone(),
             model: model.model.clone(),
             generation: None,
             system: Some(model.system.to_string()),
             limits: Limits {
-                context: None,
-                max_input_tokens: None,
-                threshold_ratio: compaction_config::THRESHOLD_RATIO,
-                retain_tokens: None,
-                retain_ratio: compaction_config::RETAIN_RATIO,
+                context: window.map(|n| [f64::from(n), 0.]),
+                max_input_tokens: policy.max_input_tokens.map(f64::from),
+                threshold_ratio: policy.threshold_ratio,
+                retain_tokens: policy.retain_tokens.map(f64::from),
+                retain_ratio: policy.retain_ratio.unwrap_or(compaction_config::RETAIN_RATIO),
             },
-            max_summary_input_chars: compaction_config::SUMMARY_INPUT_CHARS,
-            max_summary_request_bytes: Some(u64::from(compaction_config::SUMMARY_REQUEST_BYTES)),
-            max_summary_request_chars: compaction_config::SUMMARY_REQUEST_CHARS,
-            max_tool_result_chars: compaction_config::TOOL_RESULT_CHARS,
+            max_summary_input_chars: policy.max_summary_input_chars,
+            max_summary_request_bytes: Some(u64::from(policy.max_summary_request_bytes)),
+            max_summary_request_chars: policy.max_summary_request_chars,
+            max_tool_result_chars: policy.max_tool_result_chars,
         }
     }
 }
@@ -89,12 +146,20 @@ impl JsonSession {
             return Ok(None);
         }
         let mut model = template.request(ModelStage::Standard, Default::default(), Cancel::new());
-        let request = Request::manual(id, stamp.into(), &model);
+        let Some(policy) = template.definition.compaction.as_ref() else {
+            return Ok(None);
+        };
+        let request = Request::resident(
+            (id, stamp.into(), CompactionTrigger::Manual),
+            &mut model,
+            policy,
+            template.definition.context_window,
+        );
         let estimate = self.request_estimate(&request)?;
         let start = request.stamp.at.clone();
         let Some((messages, _)) = self.prepare_summary(request, estimate, |selected, request| {
             let messages = SummaryRequest::native(selected, request)?;
-            let bytes = crate::run_engine::wire::message_bytes(&messages)?;
+            let bytes = request.payload_size(&model, &messages)?;
             Ok((messages, bytes))
         })?
         else {
@@ -110,11 +175,9 @@ impl JsonSession {
             attempts: Default::default(),
         };
         if let Some(work) = &pending.session.compaction
-            && work
-                .request_limit
-                .is_some_and(|limit| u64::try_from(work.request_bytes).is_ok_and(|n| n > limit))
+            && let Some(error) = work.request_error(work.request_bytes)?
         {
-            return Err(Error::host("compaction request exceeds the summary byte limit"));
+            return Err(Error::model(error.code, error.message));
         }
         Ok(Some((model, pending)))
     }
@@ -180,6 +243,10 @@ impl Summarizing<'_> {
                     .session
                     .publish_compaction((attempt.id.clone(), plan), answer, &now.at)?;
                 Ok(Compacted {
+                    id: checkpoint.compaction_id,
+                    provider: checkpoint.provider,
+                    model: checkpoint.model,
+                    shadowed_seqs: checkpoint.shadowed_seqs.iter().map(|seq| seq.value()).collect(),
                     summary: checkpoint.summary,
                     usage: Usage::from(&bill.reported),
                     authoritative: bill.authoritative,

@@ -141,12 +141,15 @@ fn protocol_request(input: &ModelRequest) -> ProtocolRequest {
             kind: "text".into(),
             fields: Default::default(),
         }),
-        reasoning_effort: None,
+        reasoning_effort: input
+            .reasoning_effort
+            .as_ref()
+            .map(|s| crate::model::ReasoningEffort(json!(s))),
         extra: Default::default(),
     };
     ProtocolRequest {
         options,
-        max_tokens: None,
+        max_tokens: input.max_tokens.map(Value::from),
         extra: Default::default(),
     }
 }

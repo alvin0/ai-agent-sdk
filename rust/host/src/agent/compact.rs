@@ -10,7 +10,7 @@ impl Session {
         let host = &self.resources;
         let permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
         let mut signals = Signals::default();
-        signals.start(Some(timeout))?;
+        signals.start(Some(host.requests.summary_timeout(timeout)))?;
         signals.parent = permit.as_ref().map(|permit| permit.signal());
         signals.check()?;
         let prepared = self
@@ -22,7 +22,7 @@ impl Session {
         signals.local = request.cancel.clone();
         signals.check()?;
         pending.track_attempts(&mut request, host.clock.clone());
-        let mut stream = host.model.stream(request);
+        let mut stream = host.summary.stream(request);
         loop {
             let item = tokio::select! {
                 biased;

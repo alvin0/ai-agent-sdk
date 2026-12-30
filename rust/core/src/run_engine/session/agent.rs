@@ -2,6 +2,8 @@
 //! Construction and transitions use the same functions as the wire carrier.
 mod callbacks;
 mod chunk;
+mod compaction;
+pub use compaction::Compaction;
 mod inputs;
 pub use super::compaction::{Compacted, Summarizing};
 pub use callbacks::{

@@ -273,14 +273,19 @@ impl JsonSession {
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
         let envelope = js_json_utf16::decode_with(input.envelope.get().to_owned(), true);
         let bytes = envelope.len().saturating_sub(2).saturating_add(active.request_bytes);
-        let limit = active.request_limit.ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        let error = (bytes as u64 > limit).then(|| {
+        encode(&active.request_error(bytes)?)
+    }
+}
+
+impl super::ActiveCompaction {
+    pub(super) fn request_error(&self, bytes: usize) -> Result<Option<ModelFailure>, WireFault> {
+        let limit = self.request_limit.ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        Ok((!matches!(u64::try_from(bytes), Ok(n) if n <= limit)).then(|| {
             ModelFailure::local(
                 "MODEL_REQUEST_TOO_LARGE",
                 format!("compaction summary request exceeds the {limit}-byte limit"),
             )
-        });
-        encode(&error)
+        }))
     }
 }
 
