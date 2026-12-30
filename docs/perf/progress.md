@@ -2,6 +2,18 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Lifecycle hooks around tools and the A2A server protocol (2026-12-31)
+
+- **Range:** `833dafe6` to `a3269bb6`, three parts of two lanes. Core ABI stays 1038.
+- **Matrix:** 122 capabilities: 32 done, 86 partial, 0 missing, 4 only for JavaScript. New: `commands` and `hook-config`.
+- **`js_glue`:** 85 modules still take business decisions, no change in this batch.
+- **Hooks:** all 21 lifecycle events have typed data in Rust. Hooks around tool calls, command hooks, HTTP hooks and settings files run in both SDKs on the same rules. A panic in a background hook no longer fails the next request.
+- **A2A server:** protocol errors, paged task lists, continued tasks, and executors of the application. An executor can publish artifacts in fragments and attach messages to a status. A slow reader gets up to 1,024 updates by default and then an error that names the limit.
+- **Kept partial after review:** `http-hooks` (text of a failed custom fetch) and `a2a-server` (updates after a final status, repeated message ids).
+- **Two regressions of the TypeScript SDK found:** new comparisons with 0.1.19 for the next part failed on native, and they also fail without that part. The duration of a tool in `PostToolUse` contains the time of the result interceptors (301 ms with an interceptor of 300 ms, 8 ms without one). The hook `InstructionsLoaded` is not called for a skill that the model loads during a run. No release contains them. The next part waits until both are fixed.
+- **CI:** the runs of `3627bcbb` and `833dafe6` are green.
+- **Not measured yet:** the effect on speed and memory of all parity parts since `3b7e32cb`.
+
 ## First partial rows: permission handlers, turn hooks, A2A server and clients (2026-12-31)
 
 - **Range:** `2bcd1055` to `3ecef45c`, six parts of two lanes. Core ABI stays 1038.
