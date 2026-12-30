@@ -1,0 +1,42 @@
+[
+  {
+    "mode": "signal",
+    "calls": [
+      "read",
+      "cancel"
+    ],
+    "error": "caller stopped"
+  },
+  {
+    "mode": "deadline",
+    "calls": [
+      "read",
+      "cancel"
+    ],
+    "error": "The operation was aborted due to timeout"
+  },
+  {
+    "mode": "limit",
+    "calls": [
+      "read",
+      "cancel"
+    ],
+    "error": "A2A HTTP response exceeds the 1-byte limit"
+  },
+  {
+    "mode": "success",
+    "calls": [
+      "read"
+    ],
+    "text": "response"
+  },
+  {
+    "mode": "between",
+    "calls": [
+      "read",
+      "event",
+      "cancel"
+    ],
+    "error": "caller stopped"
+  }
+]

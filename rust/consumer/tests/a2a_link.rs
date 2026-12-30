@@ -1,8 +1,8 @@
 //! Public link, custom transport, task updates and the team transport.
 use ai_agent_sdk::a2a::{
-    A2aError, AgentCard, AgentLink, HttpRequest, HttpResponse, LinkOptions, LinkedAgentSendInput, LinkedAgentTransport,
-    PartContent, SendMessage, TaskPart,
+    A2aError, AgentCard, AgentLink, HttpRequest, HttpResponse, LinkOptions, PartContent, SendMessage, TaskPart,
 };
+use ai_agent_sdk::team::{LinkedAgentSendInput, LinkedAgentTransport};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, VecDeque},

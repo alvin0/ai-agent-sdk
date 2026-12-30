@@ -1,5 +1,4 @@
 //! Discovery and request effects for JSON-RPC peers.
-mod port;
 mod team;
 mod transport;
 use super::{A2aError, AgentCard, AgentReply, HttpRequest, HttpResponse, LinkOptions, SendMessage, evidence};
@@ -12,7 +11,6 @@ use crate::{
         updates::Updates,
     },
 };
-pub use port::*;
 use std::sync::Arc;
 use tokio::time::{Duration, Instant, timeout_at};
 use transport::Transport;
@@ -65,9 +63,9 @@ impl LinkBuilder {
         let operation = self.events.begin("a2a-client-link", &["agent-card-resolve"]);
         let result = self.resolve().await;
         operation.finish(status(&result));
-        result
+        result.map_err(Failure::error)
     }
-    async fn resolve(mut self) -> Result<AgentLink> {
+    async fn resolve(mut self) -> Outcome<AgentLink> {
         self.io.init()?;
         let card = match self.card.take() {
             Some(card) => card,
@@ -93,7 +91,7 @@ impl LinkBuilder {
             listen: self.listen,
         })
     }
-    async fn discover(&self) -> Result<AgentCard> {
+    async fn discover(&self) -> Outcome<AgentCard> {
         let endpoint = self.io.endpoint(&self.options, &self.options.base_url)?;
         let address = endpoint
             .join(&self.options.card_path)
@@ -104,13 +102,11 @@ impl LinkBuilder {
             body: None,
             headers: Vec::new(),
         };
-        let end = deadline(&self.options);
-        let mut body = bounded(end, self.io.open(&self.options, request)).await?;
-        let data = bounded(end, transport::bytes(body.as_mut(), &self.options)).await;
-        if data.is_err() {
-            transport::close(body, &self.options).await?;
-        }
-        Ok(serde_json::from_slice(&data?)?)
+        let limit = Limit::new(&self.options, None);
+        let mut body = limit.run(self.io.open(&self.options, request)).await?;
+        let data = transport::bytes(body.body()?, &self.options, &limit).await;
+        body.finish(data.is_err()).await?;
+        Ok(serde_json::from_slice(&data?).map_err(A2aError::from)?)
     }
 }
 
@@ -158,6 +154,11 @@ impl AgentLink {
     pub async fn send(&mut self, input: SendMessage) -> Result<AgentReply> {
         self.execute(input, &self.events.clone(), None).await
     }
+    /// Send with per-call cancellation. Interrupted reads wait up to the configured teardown limit.
+    pub async fn send_with_signal(&mut self, input: SendMessage, signal: &crate::Cancel) -> Result<AgentReply> {
+        self.execute(input, &self.events.clone(), Some(signal)).await
+    }
+
     async fn execute(
         &mut self,
         input: SendMessage,
@@ -165,41 +166,39 @@ impl AgentLink {
         signal: Option<&crate::Cancel>,
     ) -> Result<AgentReply> {
         let operation = events.begin("a2a-client-link", &["send"]);
-        let dispatch = self.dispatch(input, events);
-        let result = match signal {
-            Some(signal) => tokio::select! {
-                biased;
-                reason=signal.cancelled()=>return Err(A2aError(reason.into())),
-                reply=dispatch=>reply,
-            },
-            None => dispatch.await,
-        };
+        let result = self.dispatch(input, events, signal).await;
         operation.finish(status(&result));
-        result
+        result.map_err(Failure::error)
     }
-    async fn dispatch(&mut self, input: SendMessage, events: &evidence::Observer) -> Result<AgentReply> {
+    async fn dispatch(
+        &mut self,
+        input: SendMessage,
+        events: &evidence::Observer,
+        signal: Option<&crate::Cancel>,
+    ) -> Outcome<AgentReply> {
+        if let Some(reason) = signal.and_then(crate::Cancel::reason) {
+            return Err(Failure::abort(reason));
+        }
         let now = || self.start.elapsed().as_secs_f64() * 1000.0;
         let mut call = self.link.prepare(input, &self.options, now())?;
         let stream = self.options.streaming == Some(true);
         let log = stream.then(|| events.begin("a2a-client-link", &["stream"]));
         let request = self.request(&mut call, stream);
-        let end = deadline(&self.options);
+        let limit = Limit::new(&self.options, signal);
         let result = async {
-            let mut body = bounded(end, self.io.open(&self.options, request)).await?;
-            let read = bounded(end, self.read(&call, body.as_mut(), stream)).await;
-            if read.is_err() {
-                transport::close(body, &self.options).await?;
-            }
+            let mut body = limit.run(self.io.open(&self.options, request)).await?;
+            let read = self.read(&call, body.body()?, &limit).await;
+            body.finish(read.is_err()).await?;
             read
         }
         .await;
         if let Some(log) = log {
             log.finish(status(&result));
         }
-        match result? {
+        Ok(match result? {
             Reply::Stream(updates) => self.link.finish_stream(call, *updates, (&self.options, now())),
             Reply::Unary(bytes) => self.link.finish(call, &bytes, (&self.options, now())),
-        }
+        }?)
     }
     fn request(&self, call: &mut Outbound, stream: bool) -> HttpRequest {
         let mut headers = self.options.service_parameters.clone();
@@ -215,19 +214,22 @@ impl AgentLink {
             body: Some(std::mem::take(&mut call.body)),
         }
     }
-    async fn read(&self, call: &Outbound, body: &mut dyn ResponseBody, stream: bool) -> Result<Reply> {
-        if !stream {
-            return Ok(Reply::Unary(transport::bytes(body, &self.options).await?));
+    async fn read(&self, call: &Outbound, body: &mut dyn ResponseBody, limit: &Limit<'_>) -> Outcome<Reply> {
+        if self.options.streaming != Some(true) {
+            return Ok(Reply::Unary(transport::bytes(body, &self.options, limit).await?));
         }
         let mut updates = Box::new(Updates::new(call, &self.options));
         let mut received = 0usize;
         loop {
-            let chunk = body.next_chunk().await?;
+            let chunk = limit.next(body).await?;
             if let Some(piece) = chunk.as_ref() {
                 received = received.saturating_add(piece.len());
                 self.options.check_size(received)?;
             }
-            updates.push(chunk.as_deref(), |e| (self.listen)(e))?;
+            updates.try_push(chunk.as_deref(), |e| {
+                (self.listen)(e);
+                limit.check()
+            })?;
             if chunk.is_none() {
                 return Ok(Reply::Stream(updates));
             }
@@ -238,17 +240,81 @@ enum Reply {
     Unary(Vec<u8>),
     Stream(Box<Updates>),
 }
-const TIMED_OUT: &str = "The operation was aborted due to timeout";
-fn status<T>(result: &Result<T>) -> IntegrationStatus {
-    match result {
-        Ok(_) => IntegrationStatus::Success,
-        Err(error) if error.0 == TIMED_OUT => IntegrationStatus::Aborted,
-        Err(_) => IntegrationStatus::Error,
+type Outcome<T> = std::result::Result<T, Failure>;
+
+enum Failure {
+    Aborted(A2aError),
+    Failed(A2aError),
+}
+
+impl Failure {
+    fn timeout() -> Self {
+        Self::abort("The operation was aborted due to timeout")
+    }
+
+    fn abort(reason: &str) -> Self {
+        Self::Aborted(A2aError(reason.to_owned()))
+    }
+
+    fn error(self) -> A2aError {
+        match self {
+            Self::Aborted(error) | Self::Failed(error) => error,
+        }
     }
 }
-fn deadline(options: &LinkOptions) -> Instant {
-    Instant::now() + Duration::from_millis(options.timeout_ms.into())
+impl From<A2aError> for Failure {
+    fn from(error: A2aError) -> Self {
+        Self::Failed(error)
+    }
 }
-async fn bounded<T>(end: Instant, read: impl Future<Output = Result<T>>) -> Result<T> {
-    timeout_at(end, read).await.map_err(|_| A2aError(TIMED_OUT.into()))?
+fn status<T>(result: &Outcome<T>) -> IntegrationStatus {
+    match result {
+        Ok(_) => IntegrationStatus::Success,
+        Err(Failure::Aborted(_)) => IntegrationStatus::Aborted,
+        Err(Failure::Failed(_)) => IntegrationStatus::Error,
+    }
+}
+
+struct Limit<'a> {
+    end: Instant,
+    signal: Option<&'a crate::Cancel>,
+}
+
+impl<'a> Limit<'a> {
+    fn new(options: &LinkOptions, signal: Option<&'a crate::Cancel>) -> Self {
+        Self {
+            end: Instant::now() + Duration::from_millis(options.timeout_ms.into()),
+            signal,
+        }
+    }
+
+    fn check(&self) -> Outcome<()> {
+        if let Some(reason) = self.signal.and_then(crate::Cancel::reason) {
+            return Err(Failure::abort(reason));
+        }
+        if Instant::now() >= self.end {
+            return Err(Failure::timeout());
+        }
+        Ok(())
+    }
+
+    async fn next(&self, body: &mut dyn ResponseBody) -> Outcome<Option<Vec<u8>>> {
+        self.check()?;
+        let next = self.run(body.next_chunk()).await?;
+        self.check()?;
+        Ok(next)
+    }
+
+    async fn run<T>(&self, read: impl Future<Output = Result<T>>) -> Outcome<T> {
+        let operation = timeout_at(self.end, read);
+        let reply = match self.signal {
+            Some(signal) => tokio::select! {
+                biased;
+                reason=signal.cancelled()=>return Err(Failure::abort(reason)),
+                result=operation=>result,
+            },
+            None => operation.await,
+        };
+        reply.map_err(|_| Failure::timeout())?.map_err(Into::into)
+    }
 }

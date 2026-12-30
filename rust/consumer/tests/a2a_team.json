@@ -1,0 +1,137 @@
+{
+  "ok": {
+    "calls": [
+      {
+        "messageId": "ID",
+        "role": "ROLE_USER",
+        "parts": [
+          {
+            "text": "A2A message ID from lead:",
+            "mediaType": "text/plain"
+          },
+          {
+            "text": "work",
+            "mediaType": "text/plain"
+          }
+        ],
+        "metadata": {
+          "teamId": "linked",
+          "sender": "lead",
+          "senderAgentId": "lead"
+        }
+      }
+    ],
+    "status": "accepted",
+    "target": "remote",
+    "result": {
+      "kind": "task",
+      "succeeded": true,
+      "text": "echo work",
+      "contextId": "CONTEXT",
+      "taskId": "TASK",
+      "state": "TASK_STATE_COMPLETED"
+    },
+    "evidence": [
+      [
+        "linked",
+        "remote",
+        "send",
+        "logical-start",
+        null
+      ],
+      [
+        "linked",
+        "remote",
+        "send",
+        "attempt-start",
+        null
+      ],
+      [
+        "linked",
+        "remote",
+        "send",
+        "attempt-terminal",
+        "success"
+      ],
+      [
+        "linked",
+        "remote",
+        "send",
+        "logical-terminal",
+        "success"
+      ]
+    ]
+  },
+  "failed": {
+    "calls": [
+      {
+        "messageId": "ID",
+        "role": "ROLE_USER",
+        "parts": [
+          {
+            "text": "A2A message ID from lead:",
+            "mediaType": "text/plain"
+          },
+          {
+            "text": "work",
+            "mediaType": "text/plain"
+          }
+        ],
+        "metadata": {
+          "teamId": "linked",
+          "sender": "lead",
+          "senderAgentId": "lead"
+        }
+      }
+    ],
+    "status": "accepted",
+    "target": "remote",
+    "result": {
+      "kind": "task",
+      "succeeded": false,
+      "text": "Agent execution failed",
+      "contextId": "CONTEXT",
+      "taskId": "TASK",
+      "state": "TASK_STATE_FAILED"
+    },
+    "evidence": [
+      [
+        "linked",
+        "remote",
+        "send",
+        "logical-start",
+        null
+      ],
+      [
+        "linked",
+        "remote",
+        "send",
+        "attempt-start",
+        null
+      ],
+      [
+        "linked",
+        "remote",
+        "send",
+        "attempt-terminal",
+        "success"
+      ],
+      [
+        "linked",
+        "remote",
+        "send",
+        "logical-terminal",
+        "success"
+      ]
+    ]
+  },
+  "interrupted": {
+    "first": "stop",
+    "queued": "The operation was aborted due to timeout",
+    "calls": [
+      "first",
+      "queued"
+    ],
+    "retained": 0
+  }
+}

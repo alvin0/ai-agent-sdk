@@ -89,7 +89,7 @@ impl Transport {
         }
         Ok(parsed)
     }
-    pub(super) async fn open(&self, options: &LinkOptions, mut request: HttpRequest) -> Result<Body> {
+    pub(super) async fn open(&self, options: &LinkOptions, mut request: HttpRequest) -> Result<Reader> {
         let fetch = self
             .fetch
             .as_ref()
@@ -107,7 +107,7 @@ impl Transport {
                 .find(|(k, _)| k.eq_ignore_ascii_case("location"))
                 .map(|(_, v)| v.as_str());
             let redirect = options.redirect(response.status, hop, location);
-            close(response.body, options).await?;
+            cancel(response.body, options.teardown_timeout_ms).await?;
             let Some(location) = redirect? else {
                 return Err(A2aError(format!(
                     "A2A HTTP request failed with status {}",
@@ -125,23 +125,61 @@ impl Transport {
         }
     }
 }
-pub(super) async fn close(mut body: Body, options: &LinkOptions) -> Result<()> {
-    let ms = options.teardown_timeout_ms;
+// A queued team operation can drop the whole read future on cancellation.
+// Transfer cleanup to the runtime even if the caller stops awaiting it.
+pub(super) struct Reader {
+    body: Option<Body>,
+    teardown_ms: u32,
+}
+impl Reader {
+    pub(super) fn body(&mut self) -> Result<&mut (dyn ResponseBody + 'static)> {
+        self.body
+            .as_deref_mut()
+            .ok_or_else(|| A2aError("A2A response body already closed".into()))
+    }
+
+    pub(super) async fn finish(mut self, failed: bool) -> Result<()> {
+        if let Some(body) = self.body.take()
+            && failed
+        {
+            return tokio::spawn(cancel(body, self.teardown_ms))
+                .await
+                .map_err(|_| A2aError("A2A stream teardown failed".into()))?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        if let Some(body) = self.body.take()
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            runtime.spawn(cancel(body, self.teardown_ms));
+        }
+    }
+}
+
+async fn cancel(mut body: Body, ms: u32) -> Result<()> {
     let _settled = timeout(Duration::from_millis(ms.into()), body.cancel())
         .await
         .map_err(|_| A2aError(format!("A2A stream teardown exceeded {ms}ms")))?;
     Ok(())
 }
-pub(super) async fn bytes(body: &mut dyn ResponseBody, options: &LinkOptions) -> Result<Vec<u8>> {
+pub(super) async fn bytes(
+    body: &mut dyn ResponseBody,
+    options: &LinkOptions,
+    limit: &super::Limit<'_>,
+) -> super::Outcome<Vec<u8>> {
     let mut bytes = Vec::new();
-    while let Some(chunk) = body.next_chunk().await? {
+    while let Some(chunk) = limit.next(body).await? {
         options.check_size(bytes.len().saturating_add(chunk.len()))?;
         bytes.extend_from_slice(&chunk);
     }
     Ok(bytes)
 }
 
-async fn checked_body(response: HttpResponse<Body>, options: &LinkOptions) -> Result<Body> {
+async fn checked_body(response: HttpResponse<Body>, options: &LinkOptions) -> Result<Reader> {
     let size = response
         .headers
         .iter()
@@ -150,8 +188,11 @@ async fn checked_body(response: HttpResponse<Body>, options: &LinkOptions) -> Re
     if let Some(size) = size
         && let Err(error) = options.check_size(size)
     {
-        close(response.body, options).await?;
+        cancel(response.body, options.teardown_timeout_ms).await?;
         return Err(error);
     }
-    Ok(response.body)
+    Ok(Reader {
+        body: Some(response.body),
+        teardown_ms: options.teardown_timeout_ms,
+    })
 }

@@ -107,6 +107,19 @@ impl Updates {
     }
     /// Feed a network read. None signals EOF. Deliver only admitted events.
     pub fn push(&mut self, chunk: Option<&[u8]>, mut observe: impl FnMut(&StreamResponse)) -> Result<(), A2aError> {
+        self.try_push(chunk, |event| {
+            observe(event);
+            Ok(())
+        })
+    }
+
+    /// Deliver events until the first failure or interruption, including between frames in one read.
+    /// Discard the reducer after any error.
+    pub fn try_push<E: From<A2aError>>(
+        &mut self,
+        chunk: Option<&[u8]>,
+        mut observe: impl FnMut(&StreamResponse) -> Result<(), E>,
+    ) -> Result<(), E> {
         let eof = chunk.is_none();
         let mut piece = self.decoder.decode(chunk.unwrap_or_default());
         if eof && self.decoder.has_tail() {
@@ -115,15 +128,15 @@ impl Updates {
         let (frames, failure) = self.sse.push_batch(&piece, eof);
         for frame in frames {
             let event = decode(self.id, self.binding, &frame)?;
-            let size = u32::try_from(serde_json::to_vec(&event)?.len()).unwrap_or(u32::MAX);
+            let size = u32::try_from(serde_json::to_vec(&event).map_err(A2aError::from)?.len()).unwrap_or(u32::MAX);
             if let Some(breach) = self.stream.admit(f64::from(size)) {
-                return Err(A2aError(breach.message(self.events, self.bytes)));
+                return Err(A2aError(breach.message(self.events, self.bytes)).into());
             }
-            observe(&event);
+            observe(&event)?;
             self.stream.reduce(&event.event);
         }
         if let Some(error) = failure {
-            return Err(A2aError(error));
+            return Err(A2aError(error).into());
         }
         Ok(())
     }

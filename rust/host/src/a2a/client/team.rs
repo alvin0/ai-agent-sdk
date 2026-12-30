@@ -1,6 +1,7 @@
 //! Translate the team transport port to the same operation as a direct send.
-use super::{AgentLink, AgentReply, LinkedAgentResult, LinkedAgentSendInput, LinkedAgentTransport, SendMessage};
+use super::{AgentLink, AgentReply, SendMessage};
 use crate::Error;
+use crate::team::{LinkedAgentResult, LinkedAgentSendInput, LinkedAgentTransport};
 
 impl LinkedAgentTransport for AgentLink {
     fn protocol(&self) -> &str {
