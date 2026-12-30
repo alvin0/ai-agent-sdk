@@ -12,6 +12,7 @@ type Handler<I, O> = Box<dyn Fn(I) -> Task<O> + Send + Sync>;
 
 #[derive(Default)]
 pub(super) struct Handlers {
+    pub(super) sections: super::context::Sections,
     step: Option<Handler<BeforeStep, StepAction>>,
     batch: Option<Handler<Vec<BatchItem>, ()>>,
     review: Option<Handler<ToolReview, ToolDecision>>,

@@ -18,6 +18,9 @@
 pub use ai_agent_sdk_core as core;
 
 mod agent;
+pub use agent::context;
+pub mod instructions;
+pub mod skills;
 pub use agent::ContextCompactor;
 /// Validated settings and tool schemas shared by an agent's sessions.
 pub type AgentDefinition = core::run_engine::agent::Definition;

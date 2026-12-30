@@ -5,6 +5,7 @@ pub use budgets::ToolBudget;
 mod callbacks;
 mod chunk;
 mod compaction;
+pub mod context;
 pub use compaction::Compaction;
 mod document;
 mod inputs;

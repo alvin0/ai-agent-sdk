@@ -624,8 +624,11 @@
       "core": "CaptureReceipt MEMORY_STORE_API_VERSION MemoryBinding MemoryCommitInput MemoryCommitResult MemoryLoadResult MemoryScope MemoryStore MemoryStoreDefinition MemoryStoreOptions defineMemoryStore validateCaptureReceipt"
     },
    "fields": {"core/memory:MemoryCommitInput core:MemoryCommitInput": "expectedRevision key snapshot", "core/memory:MemoryStoreOptions core:MemoryStoreOptions": "logger signal"}},
-  {"id": "context", "title": "Resolve additional instructions and context sections", "area": "Knowledge and memory", "state": "missing",
-   "open": "Missing named context sections, dynamic resolvers, scope and per-run additions.",
+  {"id": "context", "title": "Resolve additional instructions and context sections", "area": "Knowledge and memory", "state": "partial",
+   "open": "Session sections have ordered resolvers, scope and tool touches. Add definition defaults and per-run instructions.",
+   "rust": ["context::ContextSection", "context::ResolveContext", "SessionBuilder::context_section"],
+   "tests": ["consumer/project_context::step_touches_revisions_and_nested_rules_match_typescript"],
+   "fixtures": ["upgrade-project-context"],
    "exports": {
       "core": "CONTEXT_SECTION_ID_PATTERN CONTEXT_SECTION_INVALID ContextSection ContextSectionResolveInput ContextSectionScope ContextSectionState ContextToolTouch MAX_CONTEXT_SECTION_TEXT_BYTES defineContextSection"
     },
@@ -634,16 +637,22 @@
       "core/agent:RuntimeAgentInvocationOptions core:RuntimeAgentInvocationOptions": "additionalInstructions",
       "core:ContextSectionResolveInput": "current scope signal step touches"
     }},
-  {"id": "instructions", "title": "Discover project instructions from disk", "area": "Knowledge and memory", "state": "missing",
-   "open": "Missing directory traversal, byte limits and load diagnostics.",
+  {"id": "instructions", "title": "Discover project instructions from disk", "area": "Knowledge and memory", "state": "partial",
+   "open": "Root discovery, scoped nested directories, size limits and revisions work. Add path hooks, global files and callbacks.",
+   "rust": ["instructions::ProjectInstructions", "instructions::ProjectOptions", "instructions::InstructionResolver"],
+   "tests": ["consumer/project_context::step_touches_revisions_and_nested_rules_match_typescript"],
+   "fixtures": ["upgrade-project-context"],
    "exports": {
       "instructions-node": "DEFAULT_FILE_NAMES DEFAULT_INTRO DEFAULT_MAX_BYTES DEFAULT_MAX_NESTED_DIRS DEFAULT_MAX_TRACKED_SCOPES DEFAULT_PROJECT_ROOT_MARKERS DEFAULT_RETRACTION DEFAULT_SECTION_ID InstructionToolTouch LoadedInstructionFile ProjectInstructionsOptions ProjectInstructionsSection RenderedInstructions ancestorChain byDepthThenPath createProjectInstructionsSection dedupeByContent defaultFilePathFromTouch descendantDirsBetween findProjectRoot renderInstructions"
     },
    "fields": {
       "instructions-node:ProjectInstructionsOptions": "cwd fileNames filePathFromTouch globalFile id intro maxBytes maxFileBytes maxNestedDirs maxTrackedScopes nested onNestedLimit perDirectory projectRootMarkers retractionText"
     }},
-  {"id": "skills", "title": "Define, discover and activate skills", "area": "Knowledge and memory", "state": "missing",
-   "open": "Missing public definitions, catalog, search, resources and activation options.",
+  {"id": "skills", "title": "Define, discover and activate skills", "area": "Knowledge and memory", "state": "partial",
+   "open": "Definitions, activation, resource manifests and catalog refresh work. Add custom providers, search and model-facing tools.",
+   "rust": ["skills::Skill", "skills::SkillSummary", "skills::SkillCatalog", "skills::ResourceSummary"],
+   "tests": ["consumer/skill_sources::activation_and_resources_match_typescript"],
+   "fixtures": ["upgrade-skill-sources"],
    "exports": {
       "core/agent": "AgentSkillOptions MAX_SKILL_CANDIDATES MAX_SKILL_DESCRIPTION_CHARS MAX_SKILL_DIAGNOSTIC_ID_CHARS MAX_SKILL_ID_CHARS MAX_SKILL_INSTRUCTIONS_CHARS MAX_SKILL_NAME_CHARS MAX_SKILL_RESOURCE_CHARS MAX_SKILL_RESOURCE_PATH_CHARS MAX_SKILL_WHEN_TO_USE_CHARS ResolvedAgentSkillOptions SKILL_CANDIDATE_DIAGNOSTIC_CODE SKILL_CANDIDATE_LIMITS SKILL_ID_PATTERN SKILL_TOOL_NAMES SkillCandidate SkillCandidateRejectionReason SkillCandidateValidationError SkillCatalog SkillCatalogDiagnostic SkillCatalogOptions SkillDefinition SkillDefinitionInput SkillDiagnosticObserver SkillInvocationPolicy SkillLookupOptions SkillProvider SkillProviderListOptions SkillResourceBase SkillResourceSummary SkillSource SkillSummary createSkillTools defineSkill defineSkillProvider renderSkillCatalog resolveSkillOptions validateCandidate validateSkillId validateSkillResourcePath validateSkillSource",
       "core/skills core": "ActivatedSkillSnapshot AgentSkillOptions MAX_SKILL_CANDIDATES MAX_SKILL_DESCRIPTION_CHARS MAX_SKILL_DIAGNOSTIC_ID_CHARS MAX_SKILL_ID_CHARS MAX_SKILL_INSTRUCTIONS_CHARS MAX_SKILL_NAME_CHARS MAX_SKILL_RESOURCE_CHARS MAX_SKILL_RESOURCE_PATH_CHARS MAX_SKILL_WHEN_TO_USE_CHARS ResolvedAgentSkillOptions RuntimeSkillCandidate RuntimeSkillLookupOptions RuntimeSkillSource SKILL_CANDIDATE_DIAGNOSTIC_CODE SKILL_CANDIDATE_LIMITS SKILL_ERROR_CODES SKILL_ID_PATTERN SKILL_PROVIDER_API_VERSION SKILL_TOOL_NAMES SkillCandidate SkillCandidateRejectionReason SkillCandidateValidationError SkillCatalog SkillCatalogDiagnostic SkillCatalogOptions SkillCatalogSnapshot SkillDefinition SkillDefinitionInput SkillDiagnosticObserver SkillInvocationPolicy SkillLookupOptions SkillProvider SkillProviderDefinition SkillProviderListOptions SkillProviderPlugin SkillProviderPluginDefinition SkillReference SkillResourceBase SkillResourceSummary SkillSource SkillSummary createSkillTools defineSkill defineSkillProvider defineSkillProviderPlugin renderSkillCatalog resolveSkillOptions validateCandidate validateSkillId validateSkillResourcePath validateSkillSource"
@@ -659,8 +668,11 @@
       "core/agent:SkillProviderListOptions core/skills:SkillProviderListOptions core:SkillProviderListOptions": "allowedSkillIds cwd signal",
       "core/skills:RuntimeSkillLookupOptions core:RuntimeSkillLookupOptions": "cwd logger signal"
     }},
-  {"id": "skill-files", "title": "Load skills from files", "area": "Knowledge and memory", "state": "missing",
-   "open": "No public filesystem skill provider.",
+  {"id": "skill-files", "title": "Load skills from files", "area": "Knowledge and memory", "state": "partial",
+   "open": "Explicit root discovery, loading and resource reads work. Add implicit roots, YAML policy files and I/O notifications.",
+   "rust": ["skills::FileSystemSkills", "skills::FileCandidate"],
+   "tests": ["consumer/skill_sources::activation_and_resources_match_typescript"],
+   "fixtures": ["upgrade-skill-sources"],
    "exports": {
       "skill-filesystem": "FileSystemSkillIoEvent FileSystemSkillIoPhase FileSystemSkillRoot FileSystemSkillsOptions discoverFileSystemSkills fileSystemSkillProviderPlugin fileSystemSkills"
     },
@@ -1160,7 +1172,7 @@
       "a2a/client:RequestOptions a2a:RequestOptions": "context serviceParameters signal"
     }},
   {"id": "a2a-server", "title": "Serve A2A tasks and agent cards", "area": "Protocols", "state": "partial",
-   "open": "Scoped task queues support limits and cancellation. Add event subscriptions, attachments, deadlines and HTTP hosting.",
+   "open": "Publish submitted at admission and cancel queued tasks immediately. Add event subscriptions, attachments, deadlines and HTTP hosting.",
    "rust": ["a2a::AgentServer", "a2a::ServerOptions", "a2a::AgentCard", "a2a::ServerCallContext", "a2a::TaskStore", "a2a::InMemoryTaskStore"],
    "tests": ["consumer/a2a_peers::server_context_and_task_visibility_match_typescript",
      "consumer/a2a_peers::executor_limits_match_typescript",

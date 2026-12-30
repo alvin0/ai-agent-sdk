@@ -118,11 +118,20 @@ fn report_limit(entry: &mut Value, max: u64, effect: &mut PolicyEffect<'_>) -> R
     Ok(())
 }
 
-async fn call(host: &impl Host, name: &str, data: Value, signal: &AbortSignal) -> PolicyResult {
-    host.call(name, data, signal).await.map_err(callback_error)
+pub async fn run(host: &impl Host, operation: &str, input: &Value, signal: &AbortSignal) -> PolicyResult {
+    dispatch(
+        &|name, data| async move { host.call(name, data, signal).await.map_err(callback_error) },
+        operation,
+        input,
+    )
+    .await
 }
 
-async fn root(host: &impl Host, cwd: &str, search: (&[Value], &str), signal: &AbortSignal) -> PolicyResult {
+async fn root<F: Future<Output = PolicyResult>>(
+    io: &impl Fn(&'static str, Value) -> F,
+    cwd: &str,
+    search: (&[Value], &str),
+) -> PolicyResult {
     let mut current = cwd;
     let (markers, sep) = search;
     if markers.is_empty() {
@@ -130,39 +139,34 @@ async fn root(host: &impl Host, cwd: &str, search: (&[Value], &str), signal: &Ab
     }
     loop {
         for marker in markers {
-            let path = call(host, "node.path.join", json!([current, marker]), signal).await?;
-            if !call(host, "node.fs.stat", path, signal).await?.is_null() {
+            let path = io("node.path.join", json!([current, marker])).await?;
+            if !io("node.fs.stat", path).await?.is_null() {
                 return Ok(json!(current));
             }
         }
-        let Some(next) = parent(current, sep) else { break };
+        let Some(next) = parent(current, sep) else {
+            break;
+        };
         current = next;
     }
     Ok(json!(cwd))
 }
 
-async fn read(
-    host: &impl Host,
+async fn read<F: Future<Output = PolicyResult>>(
+    io: &impl Fn(&'static str, Value) -> F,
     path: Value,
     context: (&str, &str, u64, Option<&Value>),
-    signal: &AbortSignal,
 ) -> PolicyResult {
     let (root, sep, ceiling, info) = context;
     let info = if let Some(info) = info {
         json!({ "file": true, "size": field(info, "size"), "mtimeMs": field(info, "mtimeMs") })
     } else {
-        call(host, "node.fs.stat", path.clone(), signal).await?
+        io("node.fs.stat", path.clone()).await?
     };
     if field(&info, "file").as_bool() != Some(true) || field(&info, "size").as_u64().is_none_or(|size| size > ceiling) {
         return Ok(Value::Null);
     }
-    let content = call(
-        host,
-        "node.fs.read_text",
-        json!({ "path": path, "limit": ceiling }),
-        signal,
-    )
-    .await?;
+    let content = io("node.fs.read_text", json!({ "path": path, "limit": ceiling })).await?;
     let Some(content) = content
         .as_str()
         .filter(|content| !trim(content).is_empty() && content.len() as u64 <= ceiling)
@@ -183,51 +187,53 @@ fn ceiling(config: &Value) -> u64 {
         .min(field(config, "maxFileBytes").as_u64().unwrap_or_default())
 }
 
-pub async fn run(host: &impl Host, operation: &str, input: &Value, signal: &AbortSignal) -> PolicyResult {
+async fn dispatch<F: Future<Output = PolicyResult>>(
+    io: &impl Fn(&'static str, Value) -> F,
+    operation: &str,
+    input: &Value,
+) -> PolicyResult {
     let sep = text(input, "sep");
     if operation == "root" {
-        let cwd = call(host, "node.path.resolve", json!([field(input, "cwd")]), signal).await?;
-        return root(
-            host,
-            cwd.as_str().unwrap_or_default(),
-            (array(input, "markers"), sep),
-            signal,
-        )
-        .await;
+        let cwd = io("node.path.resolve", json!([field(input, "cwd")])).await?;
+        return root(io, cwd.as_str().unwrap_or_default(), (array(input, "markers"), sep)).await;
     }
     if operation == "read" {
-        let root = call(host, "node.path.resolve", json!([field(input, "root")]), signal).await?;
+        let root = io("node.path.resolve", json!([field(input, "root")])).await?;
         let context = (
             root.as_str().unwrap_or_default(),
             sep,
             ceiling(field(input, "config")),
             input.get("info"),
         );
-        return read(host, field(input, "path").clone(), context, signal).await;
+        return read(io, field(input, "path").clone(), context).await;
     }
-    resolve_scope(host, operation, input, signal).await
+    resolve_scope(io, operation, input).await
 }
 
-async fn resolve_scope(host: &impl Host, operation: &str, input: &Value, signal: &AbortSignal) -> PolicyResult {
+pub(super) async fn resolve_scope<F: Future<Output = PolicyResult>>(
+    io: &impl Fn(&'static str, Value) -> F,
+    operation: &str,
+    input: &Value,
+) -> PolicyResult {
     let sep = text(input, "sep");
     if operation != "resolve" {
         return Err(policy_fault("Error", format!("Unknown instruction task: {operation}")));
     }
     let config = field(input, "config");
-    let cwd = call(host, "node.path.resolve", json!([field(config, "cwd")]), signal).await?;
+    let cwd = io("node.path.resolve", json!([field(config, "cwd")])).await?;
     let cwd = cwd.as_str().unwrap_or_default();
-    let root = root(host, cwd, (array(config, "projectRootMarkers"), sep), signal).await?;
+    let root = root(io, cwd, (array(config, "projectRootMarkers"), sep)).await?;
     let root = root.as_str().unwrap_or_default();
     let ceiling = ceiling(config);
     let mut files = Vec::new();
     if let Some(global) = config.get("globalFile") {
-        let path = call(host, "node.path.resolve", json!([global]), signal).await?;
+        let path = io("node.path.resolve", json!([global])).await?;
         let global_root = path
             .as_str()
             .and_then(|path| parent(path, sep))
             .unwrap_or_default()
             .to_owned();
-        let file = read(host, path, (&global_root, sep, ceiling, None), signal).await?;
+        let file = read(io, path, (&global_root, sep, ceiling, None)).await?;
         if !file.is_null() {
             files.push(file);
         }
@@ -242,8 +248,8 @@ async fn resolve_scope(host: &impl Host, operation: &str, input: &Value, signal:
     let mut seen = HashSet::new();
     for dir in dirs.into_iter().filter(|dir| seen.insert(*dir)) {
         for name in array(config, "fileNames") {
-            let path = call(host, "node.path.join", json!([dir, name]), signal).await?;
-            let file = read(host, path, (root, sep, ceiling, None), signal).await?;
+            let path = io("node.path.join", json!([dir, name])).await?;
+            let file = read(io, path, (root, sep, ceiling, None)).await?;
             if file.is_null() {
                 continue;
             }

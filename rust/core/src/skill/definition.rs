@@ -131,7 +131,7 @@ fn candidate_text(host: &mut PolicyEffect<'_>) -> Result<(), Value> {
     Ok(())
 }
 
-fn resource(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
+pub(super) fn resource(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
     let path = string(input.get("path").unwrap_or(&Value::Null));
     let id = string(input.get("id").unwrap_or(&Value::Null));
     let label = format!("skill '{id}'");
@@ -186,7 +186,7 @@ fn label(host: &mut PolicyEffect<'_>, field: &str) -> Result<String, Value> {
     Ok(format!("skill '{}' {field}", string(&host("identity", Value::Null)?)))
 }
 
-fn text(fact: &Value, label: &str, max: Option<u32>, instructions: bool) -> PolicyResult {
+pub(super) fn text(fact: &Value, label: &str, max: Option<u32>, instructions: bool) -> PolicyResult {
     validation::dispatch(
         "text",
         &json!({

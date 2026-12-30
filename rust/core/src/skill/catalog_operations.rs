@@ -140,9 +140,12 @@ impl<H: Host> Lookup<'_, H> {
     }
 }
 
+pub(super) const MAX_ENTRIES: u32 = 1024;
+pub(super) const MAX_BYTES: u32 = 4_194_304;
+
 pub(super) fn install(options: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
-    let max_count = limit(host, "maxSkills", 1024.0)?;
-    let max_bytes = limit(host, "maxCatalogBytes", 4_194_304.0)?;
+    let max_count = limit(host, "maxSkills", f64::from(MAX_ENTRIES))?;
+    let max_bytes = limit(host, "maxCatalogBytes", f64::from(MAX_BYTES))?;
     host("captureSources", Value::Null)?;
     let allowlist = host("allowlist", Value::Null)?;
     if let Some(ids) = allowlist.as_array() {

@@ -1,0 +1,75 @@
+{
+  "local": {
+    "listed": [
+      {
+        "id": "first",
+        "name": "First",
+        "description": "First skill.",
+        "invocation": {
+          "modelInvocable": true,
+          "userInvocable": true
+        },
+        "source": "runtime",
+        "provider": "inline"
+      },
+      {
+        "id": "second",
+        "name": "second",
+        "description": "Second skill.",
+        "invocation": {
+          "modelInvocable": true,
+          "userInvocable": true
+        },
+        "source": "runtime",
+        "provider": "inline"
+      }
+    ],
+    "before": false,
+    "after": true,
+    "missing": null,
+    "instructions": "Start here.",
+    "manifest": [
+      {
+        "path": "other.md",
+        "sizeChars": 2
+      },
+      {
+        "path": "references/steps.md",
+        "sizeChars": 5
+      }
+    ],
+    "active": [
+      {
+        "id": "first",
+        "name": "First",
+        "description": "First skill.",
+        "invocation": {
+          "modelInvocable": true,
+          "userInvocable": true
+        },
+        "source": "runtime",
+        "provider": "inline"
+      }
+    ]
+  },
+  "files": {
+    "id": "review",
+    "name": "review",
+    "description": "Review a change.",
+    "whenToUse": "Before release.",
+    "source": "project-agents",
+    "invocation": {
+      "modelInvocable": true,
+      "userInvocable": true
+    },
+    "provider": "filesystem",
+    "instructions": "# Review\nUse the checklist.",
+    "manifest": [
+      {
+        "path": "references/steps.md",
+        "sizeBytes": 13
+      }
+    ],
+    "resource": "First\nSecond"
+  }
+}

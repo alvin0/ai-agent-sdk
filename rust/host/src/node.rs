@@ -32,7 +32,7 @@ pub(crate) fn normalize(path: &Path) -> PathBuf {
     normalized
 }
 
-fn joined(args: &Value, resolve: bool) -> Result<Value, Error> {
+pub(crate) fn joined(args: &Value, resolve: bool) -> Result<Value, Error> {
     let mut target = if resolve {
         std::env::current_dir()?
     } else {

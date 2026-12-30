@@ -1,0 +1,48 @@
+{
+  "trace": [
+    {
+      "step": 0,
+      "current": null,
+      "agent": "project",
+      "conversation": true,
+      "touches": []
+    },
+    {
+      "step": 1,
+      "current": {
+        "revision": "1",
+        "text": "Revision 1"
+      },
+      "agent": "project",
+      "conversation": true,
+      "touches": [
+        {
+          "toolName": "read",
+          "rawArguments": "{\"file_path\":\"src/api/handler.ts\"}",
+          "failed": false
+        }
+      ]
+    },
+    {
+      "step": 0,
+      "current": null,
+      "agent": "project",
+      "conversation": true,
+      "touches": []
+    }
+  ],
+  "requests": [
+    [
+      "Revision 1",
+      "Rules.\n\nInstructions from: AGENTS.override.md\n\nTop rule."
+    ],
+    [
+      "Revision 2",
+      "Rules.\n\nInstructions from: AGENTS.override.md\n\nTop rule.\n\nInstructions from: src/AGENTS.md\n\nSource rule.\n\nInstructions from: src/api/AGENTS.md\n\nAPI rule."
+    ],
+    [
+      "Revision 3",
+      "Rules.\n\nInstructions from: AGENTS.override.md\n\nTop rule.\n\nInstructions from: src/AGENTS.md\n\nSource rule.\n\nInstructions from: src/api/AGENTS.md\n\nAPI rule."
+    ]
+  ]
+}

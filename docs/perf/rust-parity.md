@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 244b82db13b5dc13226b7a70e073d4c451ca9b3f82b6fd9f8da15816913d7032 -->
+<!-- Source digest a0adfa3b51b4ccb8c119f2bcccab60a2730af880ad5ba9ee3002439ef5c5ba90 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -111,10 +111,10 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 |---|---|---|---|---|
 | Capture and inject task memory | partial | MemorySnapshot, AgentBuilder::memory | consumer/snapshot::two_sessions_share_the_revision_and_the_persisted_task_memory | Only enablement is exposed. Seeds, item limits, capture and retrieval need parity. |
 | Share memory through a revisioned store | partial | MemoryStore, StoreOptions, StoredMemory, MemoryWrite | consumer/snapshot::two_sessions_share_the_revision_and_the_persisted_task_memory, consumer/snapshot::expired_load_never_acquires_a_write_revision | Add store definitions, scope selection and a shared recording. |
-| Resolve additional instructions and context sections | missing |  |  | Missing named context sections, dynamic resolvers, scope and per-run additions. |
-| Discover project instructions from disk | missing |  |  | Missing directory traversal, byte limits and load diagnostics. |
-| Define, discover and activate skills | missing |  |  | Missing public definitions, catalog, search, resources and activation options. |
-| Load skills from files | missing |  |  | No public filesystem skill provider. |
+| Resolve additional instructions and context sections | partial | context::ContextSection, context::ResolveContext, SessionBuilder::context_section | consumer/project_context::step_touches_revisions_and_nested_rules_match_typescript, upgrade-project-context | Session sections have ordered resolvers, scope and tool touches. Add definition defaults and per-run instructions. |
+| Discover project instructions from disk | partial | instructions::ProjectInstructions, instructions::ProjectOptions, instructions::InstructionResolver | consumer/project_context::step_touches_revisions_and_nested_rules_match_typescript, upgrade-project-context | Root discovery, scoped nested directories, size limits and revisions work. Add path hooks, global files and callbacks. |
+| Define, discover and activate skills | partial | skills::Skill, skills::SkillSummary, skills::SkillCatalog, skills::ResourceSummary | consumer/skill_sources::activation_and_resources_match_typescript, upgrade-skill-sources | Definitions, activation, resource manifests and catalog refresh work. Add custom providers, search and model-facing tools. |
+| Load skills from files | partial | skills::FileSystemSkills, skills::FileCandidate | consumer/skill_sources::activation_and_resources_match_typescript, upgrade-skill-sources | Explicit root discovery, loading and resource reads work. Add implicit roots, YAML policy files and I/O notifications. |
 
 ## Modes and teams
 
@@ -175,7 +175,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Serve MCP tools and notifications | partial | mcp::McpHandler, mcp::McpRequest, mcp::McpResponse, mcp::McpServerOptions | consumer/mcp_handler::catalog_arguments_and_result_limits_match_typescript, upgrade-mcp-peers | The transport-neutral tool handler supports catalog and call limits. Add agents, approvals, HTTP hosting and notifications. |
 | Authenticate MCP calls and renew access | partial | mcp::BearerAuth, mcp::Authorization, mcp::Challenge, mcp::McpError | consumer/mcp_http::bearer_challenge_matches_typescript, upgrade-mcp-http-client | Bearer renewal and refusals work. Add OAuth state, scope authorization and callback resumption. |
 | Connect an A2A peer and send work | partial | a2a::AgentLink, a2a::LinkOptions, a2a::SendMessage, a2a::AgentReply, a2a::TaskState | consumer/a2a_peers::discovery_messages_and_tasks_match_typescript, consumer/a2a_peers::relative_card_locations_match_typescript, consumer/a2a_peers::admission_precedes_discovery, upgrade-a2a-peers | Relative and custom card paths, unary JSON-RPC and context reuse work. Add streaming, team links, authentication and transport overrides. |
-| Serve A2A tasks and agent cards | partial | a2a::AgentServer, a2a::ServerOptions, a2a::AgentCard, a2a::ServerCallContext, a2a::TaskStore, a2a::InMemoryTaskStore | consumer/a2a_peers::server_context_and_task_visibility_match_typescript, consumer/a2a_peers::executor_limits_match_typescript, consumer/a2a_concurrent::two_conversations_can_rendezvous_inside_the_model, consumer/a2a_concurrent::explicit_cancel_and_drop_publish_canceled_to_the_store, upgrade-a2a-peers | Scoped task queues support limits and cancellation. Add event subscriptions, attachments, deadlines and HTTP hosting. |
+| Serve A2A tasks and agent cards | partial | a2a::AgentServer, a2a::ServerOptions, a2a::AgentCard, a2a::ServerCallContext, a2a::TaskStore, a2a::InMemoryTaskStore | consumer/a2a_peers::server_context_and_task_visibility_match_typescript, consumer/a2a_peers::executor_limits_match_typescript, consumer/a2a_concurrent::two_conversations_can_rendezvous_inside_the_model, consumer/a2a_concurrent::explicit_cancel_and_drop_publish_canceled_to_the_store, upgrade-a2a-peers | Publish submitted at admission and cancel queued tasks immediately. Add event subscriptions, attachments, deadlines and HTTP hosting. |
 
 ## Execution and extensions
 

@@ -1,5 +1,6 @@
 mod discover;
 mod effects;
+pub mod file;
 mod metadata;
 mod resources;
 

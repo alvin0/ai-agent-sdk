@@ -208,6 +208,8 @@ pub struct Definition {
     pub on_request_error: bool,
     /// Hook, interceptor and approval capabilities supplied by the host.
     pub callbacks: super::Callbacks,
+    /// Registered resolver descriptions in callback order. Empty by default.
+    pub context_sections: Vec<super::context::ContextRegistration>,
 }
 
 impl Definition {
@@ -304,6 +306,7 @@ impl Definition {
             images: self.image_retention.as_ref().map(|policy| policy.policy()),
             memory: self.memory.unwrap_or(true).then(Default::default),
             initialized_at: Some(at),
+            context_sections: self.context_sections.clone(),
             hooks: crate::run_engine::protocol::HookConfig {
                 on_request_error: self.on_request_error,
                 ..Default::default()

@@ -11,6 +11,7 @@ pub mod provider_snapshot;
 mod render;
 pub mod resources;
 mod revision;
+pub mod sdk;
 pub mod tool_names;
 pub(crate) mod tool_options;
 mod validation;

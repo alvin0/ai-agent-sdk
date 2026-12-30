@@ -16,10 +16,11 @@ use std::{collections::BTreeMap, sync::Arc};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub(super) struct Registration {
+/// A registered section name and its optional retraction text.
+pub struct Registration {
     #[serde(default = "anonymous")]
-    id: String,
-    retraction_text: Option<String>,
+    pub(super) id: String,
+    pub(super) retraction_text: Option<String>,
 }
 
 // Template interpolation of an absent host id produced this name.
@@ -67,8 +68,10 @@ impl Catalog {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Contents {
-    revision: String,
-    text: String,
+    /// Stable revision supplied by the resolver.
+    pub revision: String,
+    /// Text to include in model input.
+    pub text: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,9 +111,12 @@ impl Reply {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Touch {
-    tool_name: String,
-    raw_arguments: String,
-    failed: bool,
+    /// Registered tool name.
+    pub tool_name: String,
+    /// Unmodified provider arguments.
+    pub raw_arguments: String,
+    /// True for a failed tool call.
+    pub failed: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -118,14 +124,14 @@ pub struct Touch {
 pub struct Request {
     #[serde(skip)]
     pub(super) name: Arc<str>,
-    section: u32,
-    step: u32,
-    current: Option<Contents>,
+    pub(super) section: u32,
+    pub(super) step: u32,
+    pub(super) current: Option<Contents>,
     // Adopt a visible row without exposing it as a current resolver state.
     #[serde(skip_serializing_if = "Option::is_none")]
     adoption_text: Option<String>,
     max_text_bytes: f64,
-    touches: Vec<Touch>,
+    pub(super) touches: Vec<Touch>,
 }
 
 struct Node {

@@ -149,6 +149,14 @@ impl Work {
                 self.waiting = Some(super::store::dispatch(&host.store, effect.store_call()?)?);
             }
             Effect::ValidateOutput { id, text } => self.validate_output(id, &text)?,
+            Effect::ResolveContext { id, request } => {
+                let template = self.template.as_ref().unwrap_or(&host.requests);
+                self.waiting = Some(
+                    host.handlers
+                        .sections
+                        .dispatch(template.context_call(id, request, cancel))?,
+                );
+            }
             Effect::Pull { id } => self.start_read(id, host)?,
             Effect::RequestError {
                 id,
