@@ -1,0 +1,278 @@
+# Upgrade check against 0.1.19
+
+Before a release, the whole SDK was compared with the published 0.1.19: is an application that upgrades still served in the same way? This document has the areas that were checked, the faults that were found and fixed, and every difference that is left. A difference that is listed here is **not accepted yet**. That is the decision of the project owner.
+
+The comparison ran from 2026-12-26 to 2026-12-28 on the builds of that time. The input of the hooks, the changed tests of 0.1.19 and the memory of a long process were compared again on 2026-12-31. Cells that say "not measured again" need a run on the release build.
+
+## Open faults
+
+Found on 2026-12-31, **not fixed yet**. They concern applications with `lifecycleHooks`.
+
+| Case | 0.1.19 | Now |
+|---|---|---|
+| `durationMs` of `PostToolUse` | the time of the tool | the time of the `after` interceptors is added |
+| `InstructionsLoaded` with the reason `skill-activated` | fires for a skill that the model loads during a run and for one that a resumed session brings along. A hook can stop the run there | does not fire |
+| Arguments of `wait_agents`, `get_agent_result`, `send_input` and `spawn_agents` in the hooks of a managed lead | the checked arguments with their defaults | the raw arguments of the model, for example `timeout_ms` instead of `timeoutMs` |
+| The same tools with invalid arguments | the call ends before hooks and approvals | `PreToolUse`, `PostToolUseFailure` and an approval run first |
+| `PostToolBatch` of a team worker | has `agentId` and `agentType` | has neither |
+
+## How it was checked
+
+The 31 packages of 0.1.19 were installed from npm, the new build next to them. Scripts run the same story on both and compare the outcome, the error, the events, the history, the requests to the model, the order of the callbacks, the run report and the exported events. The new build uses the native add-on; WebAssembly runs the same core and has its own test runs in the gate.
+
+| Area | What was compared | Result |
+|---|---|---|
+| Exports and types of all packages | names under every condition (node, browser, bun, deno, workerd, edge-light), declarations, a consumer project written for 0.1.19 and compiled with TypeScript 6.0.3 | the same names; the 0.1.19 code compiles. Types that applications extend, such as `FinishReasonMap` and `ContentBlockMap`, are still open for extension |
+| Install and first use | npm, pnpm, Bun, install without scripts, without optional packages, unsupported platform, Node 22.12, 22.18 and 24.13, `vm`, worker threads, read-only and Unicode paths, webpack, Vite 8, Rollup, Next 16, `import` and `require` | works after fixes. See [Size and start](#size-and-start) |
+| Mixed versions | new core with every 0.1.19 companion, new companions with the old core | new core with old companions works for all packages. New companions need the new core |
+| Data written by 0.1.19 | session snapshots, history, memory stores, journals, auth files | read with the same result |
+| Packages outside core | providers, protocols, provider-http, auth, MCP, a2a, sandbox, hooks-node, skills, instructions, observability, code mode, embeddings, decisions | the same after fixes, except for the rows below |
+| Agent runs through sessions | options, tools, interceptors, hooks, approvals, questions, budgets, retries, forced answers, compaction, memory, skills, streams, aborts and new input at every event, failed requests, 3,600 random stories. Also every callback that throws (2,520 cases) or returns (5,568 cases) an unusual value, every method of the session called inside every callback (590 cases), consumers and callbacks that wait for each other (2,073 cases), and the async context (`AsyncLocalStorage`) in every callback | the same after fixes, except for the rows below |
+| Direct API | `runTurn` and `runAgent` with every option, `finalize`, control tools | the same after fixes, except for the rows below |
+| Managed teams | 3,400 random stories with a virtual clock: runs, messages, waits, closes, factories, hooks, slow tools and limits. Also every control tool with wrong arguments, every way in which a worker can end (48 cases), hooks that refuse a start, removed workers, and members that the application adds itself | the same after fixes, except for the rows in [callback-parity.md](callback-parity.md#teams) |
+| Teams of the runtime API and `createDefinedAgentTeam` | 938 cases: member options, sessions, memory, observers, limits, messages, waits, errors, options as class objects. 91 cases with remote agents | the same |
+| Objects of the application | stores, skill providers, tool sources, exporters, brokers, adapters, caches and hooks written as classes, frozen, with getters, or used again for the next call | the same after fixes, except for the rows below |
+| Subclasses of exported classes | `History`, `AgentMemory`, `AgentTeam`, `ToolRegistry`, `ModelRegistry` with every method overridden | overridden methods are called with the same arguments and their results count. 28 of 104 cases differ, all in the number or the order of reads, see [Subclasses and spies](#subclasses-and-spies) |
+| Building blocks | approval and question brokers, spill stores, retry, failover, action fusion, context optimizer, evidence reducer, schema tools | the same |
+| Exported functions and classes | 402 functions with 74,316 calls, random call sequences on `History`, `AgentMemory`, `BlockAssembler`, `ToolRegistry` and `TextAccumulator` | the same for arguments of the documented types, after fixes |
+| End of the process | 21 programs that leave something open: a run, a stream, an approval, a runtime, a team, an error in a timer | the same exit code, output and time |
+| The tests of 0.1.19 | the test tree of the tag, unchanged, on the new build | 5,234 tests in 392 files: 5,187 pass, 44 fail, 3 are skipped. The 44 and two files that cannot be loaded read private fields, private modules, the source tree or the release script. None of them shows another behaviour. On 2026-12-31 the 44 unit test files that were changed since then ran again in their old version on the native add-on (734 tests, 690 pass). 41 of the failures and two files that cannot be loaded have the same reasons. Three tests ran out of time on the debug build and keep their old limits on a release build of 2026-12-30 |
+
+Every fix has a test that also passes on the TypeScript of 0.1.19. They are the `upgrade-*.spec.ts` files in `tests/unit/rust-host`, together with the `team-*` files.
+
+## Faults that were found and fixed
+
+These faults were in the Rust versions int32y to int59. None of them was ever published.
+
+**Runs that hung, crashed or were refused**
+
+- A run never ended when an approval called `next()` after the time limit of its tool, or after an abort.
+- The native add-on crashed in worker threads and on Node 22.12. WebAssembly takes over there now.
+- Seven packages could not be loaded by Node together with a bundler condition such as `edge-light`.
+- Runs with a trace id, conversation id or run id of the application that is not a UUID were refused.
+- Direct runs refused options that 0.1.19 ignores, fractional time limits, and routes without a model or provider. Empty values such as `tools: null`, `finalizeSteps: null`, `onMissing: null` or `beforeCompletion: false` ended the run.
+- `session.close()` aborted an active run. In 0.1.19 it refuses and the run goes on.
+- A team message that was open when the runtime closed was an unhandled rejection, which ends a Node process.
+- A deep run crashed when a `Notification` hook ran near the step limit.
+- A resumed session lost its memory binding.
+- A managed team blocked the whole process when a worker was refused at its start, for example because of a `usagePolicy` without an estimator: the worker stayed `running` and `whenQuiet()` never gave the control back.
+
+**Tool calls**
+
+- After an abort, a fatal error of a sibling or a time limit: `after` interceptors were not called, code behind `next()` in `around` never ran, and calls were left without a result.
+- Parallel tools behind an `around` interceptor started only when all siblings were approved, and a fast result waited for the slowest tool.
+- Lifecycle hooks and checkpoints were skipped for `submit_result` and `request_user_input`.
+- Programs: a question of a nested call had no event, nested calls had no `durationMs`, a call that was still open when the program ended was dropped, and a hook stop left no result.
+- Programs that end while a nested call is open: `after` interceptors and `PostToolUseFailure` hooks did not hear the end, the broker of the call never saw an abort signal, and the run did not wait for a call that goes on.
+- An abort or `close()` while a question or an approval is open ended the run with an internal error, or did not wait for the broker.
+- A deep run asked the model for a self-check after the person had left the question.
+- Custom error texts of tools were ignored in some paths, and invalid tool calls were accepted.
+
+**Lifecycle hooks**
+
+- `StopFailure` did not fire when a callback or a full history ended the run. `SessionEnd` of a failed run fired only at `close()` and with the reason `close`.
+- `continue: false` did not reach the caller of `runAgent`.
+- A slow `Notification` hook delayed a question, and the event of the question came before the broker knew it.
+- Direct runs that were refused at their start called no hooks. `SessionStart`, `UserPromptSubmit`, `StopFailure` and `SessionEnd` hear of them again.
+- The files of a skill provider were read before `SessionStart`, and prompts that the hooks had already seen were given to them again.
+- Hooks still ran behind an abort: `PostToolBatch`, and `SessionEnd` for a run that its caller had stopped. A slow `SessionEnd` hook held back the last events of the run.
+- A question that failed did not reach the `PostToolUseFailure` hooks, and a `Notification` hook could not stop it.
+- `UserPromptSubmit` hooks heard of a message that came beside the tools before the `beforeStep` callback saw it.
+
+**Input and stops in the middle of a run**
+
+- An application that stopped at the `span-start` event of a request still paid for that request.
+- A stop at `step-start` did not send the request, and a stop at `tool-call` did not start the tool. Both start and are cut off, as in 0.1.19.
+- A message that came during a slow `beforeStep` could reach the model one request too early. A message that waited while tools were cut off was stored behind the note of the interruption.
+- Calls that a limit refuses were announced in another order when a hook or an interceptor can change arguments, and the refusal waited for the slowest sibling.
+- A run whose request failed ended with another outcome when the application stopped at the end of that step.
+- A stop at `tool-call` did not start a tool that has an interceptor, so its `after` was never called. A stop at `turn-start` lost the last events of the run, or the text that a `UserPromptSubmit` hook had added. A stop inside `broker.request` hid the approval.
+- A stop at the first `tool-call` of a reply with two parallel calls could still start the second tool, and a stop right after the span of a tool call opened skipped its `before` interceptor.
+- A stop at the `usage` event lost the finished model call and its tokens in the report. A stop at `turn-start`, between two steps, or between a reply and its tools left other events, results and hook calls than 0.1.19. 7,500 generated stops are equal now on both backends.
+- On WebAssembly, a process with more than 64 MB of memory in use became slower with every session, up to 100 times. Finished teams and runtimes left up to 100 KB each until the next garbage collection.
+- `session.history` had the reply already while the application was still hearing its text, and a message that was added there was stored behind the reply.
+
+**Model requests and answers**
+
+- Some runs made one more model call than before, for example after a spent budget or in a team.
+- Context sections were called again for the final answer, `resolveModel` was called more than once per request, and a message could be sent twice.
+- Half of a surrogate pair in a text broke the request. Images went to models without image input.
+- The final answer of a deep run could appear twice, the `assistant-replacement` event was missing, and `runTurn` removed literal text from an answer.
+- Compaction lost the objective, and a failed automatic compaction was missing in the report.
+- Billed usage was lost when a response broke its size limit.
+
+**Order, reports and exported events**
+
+- Consumers of `stream` that add input or stop the run were heard one step too late, so a tool could still run after an abort.
+- Callbacks started before the last event had reached the application. A user interface could show an approval before the call that it belongs to.
+- `resolveModel` was called a third time for a compaction, and the adapter was read further behind an invalid chunk.
+- The `sequence` of a team snapshot counted fewer steps when nobody listened to the lead.
+- Run reports lacked rows, counted operations twice or gave them the wrong status. Exported spans had the wrong parent or no end.
+- Error causes were one level short, and some texts were internal.
+- The span of a deep run showed the kept answer instead of the reply of the model.
+
+**Managed teams**
+
+- `team.team.notifySteer()` was missing, `team.lead.reset()` did not work, and `memory.render()` without a limit cut the text.
+- `team.spawn()` right after `team.run()` or `team.lead.run()`, and `team.run()` while a `whenQuiet()` waits, were refused.
+- The lead ran once too often: for a worker whose factory ends after the run of the lead, and at `whenQuiet()` for a message that it had answered already. It did not run for a worker that the host started during `team.run()`.
+- Reports to the lead came late, twice or not at all: after `closeWorker`, during a slow tool, after a failed run, for a worker that gets more work at once, and for an interrupted first task.
+- Several team calls in one reply ran one after another when they stood beside other tools, and a wait held up the others. The workers of an asynchronous `workerFactory` were made one after another, so three workers took three times as long.
+- A forked worker that had to wait got the conversation of the lead from the time of the request, not of its start.
+- `spawn_agents` made its checks in another order, and some refusals had other texts or codes.
+- `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
+- `dispose()` ended the lead before its workers, and reports could still arrive after it.
+
+**Objects that the application keeps or changes**
+
+- A worker whose run was refused at its start stayed `running`, and `whenQuiet()` then blocked the whole process.
+- A `throw()` on the iterator of a direct run did not keep the order of reads that were still open.
+- Remote members: `wait`, a link that ends, and the retention of old identities behaved in another way.
+- `runtime.close()` left 71 KB per runtime behind when an exporter was registered.
+- A session with `lifecycleHooks`, a managed team with hooks and every closed `AgentRuntime` stayed in memory. A server that makes a runtime per request lost 50 to 145 KB each time.
+- A tool that was registered during a direct run did not reach the next request, and a callback that the application replaced during a run was still the old one.
+- Subclasses and spies: overridden methods of `History` and `AgentMemory`, or a spy on `session.history` in a test, were not called or made the run fail with "Invalid agent session configuration".
+- Options that a class inherits through its prototype were missing in some places.
+
+**Hosts and tools**
+
+- Jest and the `vmThreads` and `vmForks` pools of Vitest could not load the SDK, or every run with a tool failed.
+- An ESM bundle of esbuild with the usual `createRequire` banner did not start.
+- A worker thread with a memory limit of 128 MB ended, and with 64 MB the whole process.
+- On WebAssembly, closing a session or a team at certain moments failed with "null pointer passed to rust".
+- WebAssembly read a JavaScript file of 47 MB at the start. It takes the binary file now, and a compressed copy in bundles.
+
+**Packages**
+
+- Model catalogs dropped entries with half of a surrogate pair. A timeout had the wrong error class.
+- An MCP server hid tool values that are not JSON. An a2a cancel could still start the model.
+- The sandbox accepted `NaN` as a limit.
+
+## What is still different
+
+### An application can notice this without doing anything unusual
+
+| Case | 0.1.19 | New version |
+|---|---|---|
+| Events and callbacks | an event that was published before a callback starts has been delivered | the same, and the order of the events is the same. In these cases an event arrives earlier than before: `step-end` before the `PreCompact` hook and before the `Notification` hook of the step limit, and in `runAgent` with an asynchronous `PreToolUse` hook `tool-call` arrives when the `before` interceptor starts, not in front of it |
+| Parallel tool calls with `maxToolDurationMs` | a call that ended in time can still read as `TOOL_TIMEOUT` because a slower sibling came first | it keeps its result |
+| Two parallel tools that both ignore an abort | both read `TOOL_TEARDOWN_TIMEOUT` | the first one does, the second reads as cancelled |
+| The history is full in the middle of a step | the part that fits is stored | the whole step is refused, so the session keeps room for the next run |
+| `meta` or a value of an interceptor that JSON cannot hold | the event shows the value itself, the model reads the JSON form | both show the JSON form |
+| A deep run is compacted while it confirms its answer | the summary is lost | the summary stays |
+| `ledgerLimits.maxSerializedBytes` | exact size | a close estimate, so a run can stop one step earlier or later |
+| Names of minified classes in error texts | `t.request is not a function` | `approvals.request is not a function` |
+
+### Only when the application stops a run or adds input at a certain moment
+
+The run ends in both versions with the same kind of error, and no version loses input.
+
+| Moment | 0.1.19 | New version |
+|---|---|---|
+| `session.history`, `inject()` and `hasUnansweredInput()` in the listener of a `tool-result` or an `assistant-text` event | show the state at that event | the results that came together, or the next exclusive call, can already be stored. `inject()` then returns a higher number; the order of the entries is the same |
+| Stop while a summary is written | the caller can get "model stream was aborted", and two more compaction events | the caller gets the own reason, and the work ends at once |
+| Stop the lead of a managed team while a worker works | the lead can start once more by itself for the report of the worker | the report waits for the next run of the lead |
+| A hook that never ends and ignores the stop | the report has `HOOK_TEARDOWN_TIMEOUT` | the report has `OPERATION_FAILED`, and the hook counts as aborted |
+
+### Only with values outside the documented types
+
+| Case | 0.1.19 | New version |
+|---|---|---|
+| `toolChoice`, `nativeTools`, `interceptors` or `mode` of a wrong type | ignored or accepted until the first use | refused at the start |
+| `lifecycleHooks: null` | the first run fails with an `AgentRunError` | it fails with a `TypeError` |
+| A trace id that is a number | accepted | refused. `null` counts as absent in both |
+| A message of a `beforeStep` hook without `role`, or with a string as `content` | sent to the adapter as it is | the run fails and names the field |
+| The same message without `source` | the run fails | works |
+| Invalid usage or chunks in a summary of the compaction | accepted | refused with `INVALID_MODEL_STREAM` |
+| Malformed input message | the text of the JavaScript operation that failed | a text that names the field. `UserPromptSubmit` is not called for a message that the history refuses |
+| An invalid answer to a question | ends the whole run | the model reads a failed call |
+| A callback throws `undefined` | "runTurn ended without a turn-end event" | "undefined" |
+| Invalid limits of a hook | the run fails after its first events | it fails before them |
+
+### Only in reports, logs and exported events
+
+| Case | Difference |
+|---|---|
+| Order | sibling spans, the pairs of `SessionEnd` and `StopFailure`, `skill discover`, and the rows of some hooks can come in another order. Parents, times and counts are the same |
+| A sibling of a parallel call whose `after` interceptor ignores the abort | reads `TOOL_ABORTED`. In 0.1.19 it reads `TOOL_TIMEOUT` when its own time was over too. The run fails with the same error |
+| `eventBufferLimits.maxBytes` of 1 or 2, and `ledgerLimits` with `null` | accepted. 0.1.19 refuses them |
+| A checkpoint that throws without a promise | one more `hook` operation with the status `error` |
+| A call that a hook, a broker or an unreadable value cuts off | its span ends as `aborted`. In 0.1.19 it could stay open |
+| A callback that ignores an abort or its time limit | 0.1.19 can add rows such as `HOOK_TEARDOWN_TIMEOUT` or a second `HOOK_TIMEOUT`, and count a nested call as `aborted`. Now the call counts as `unknown`, because nobody knows how it ends. The error of the run is the same |
+| A broker that throws at a question | 0.1.19 has one more row, `LEDGER_STATE_INVALID` |
+| A reply that breaks off before its first word | `message.source` of the empty message names the model, not the producer `deep-mode-invalid-marker` |
+| A program whose nested call ignores the end of the program | the program reads `PROGRAM_CLOSED` before the run rejects, not after it |
+| Own keys with the value `undefined` | absent, for example `value` of a tool without a result |
+| The class name in `error.type` | `AgentSdkError` instead of a minified letter |
+| A text block or a summary that hangs or fails | labels of single rows |
+| A tool body that ignores its end | an exclusive call behind it reads as cancelled, and `after` interceptors of its siblings run when the teardown time is over |
+| `Stop` and `SubagentStop` hooks of a deep run | `lastAssistantMessage` is the kept answer. In 0.1.19 it can be the marker reply of the self-check |
+| `session.reset()` and `team.dispose()` | `SessionEnd` runs at another position. |
+| Time limits with a fraction | the message shows whole milliseconds |
+| Callbacks and objects | `isConcurrencySafe` can be called once more, Copilot reads `models` twice, completion hooks get one more field (`logger`), tools of a `toolsFor` factory have a `render` field, `lead.runtimeLimits` shows `{}` |
+
+### Subclasses and spies
+
+These rows concern code that replaces parts of the SDK, for example a test with spies.
+
+| Case | 0.1.19 | New version |
+|---|---|---|
+| A callback, a limit or a broker that was absent when the run started and is added to the options object during the run | used from then on | used from the next run on. A callback that is replaced works at once in both |
+| The `description` of a session tool changed in place during a run | the next request has the new text | the next run has it |
+| Spies on methods that the class calls on itself | every internal call is seen | 58 of 1,004 observed calls are missing, nearly all of private methods |
+| A subclass of `History` or `AgentMemory` that counts its calls | one number of reads | another number or order of reads. The stored content is the same |
+| Getters on options and tools | read at a certain point | `permission` and `isConcurrencySafe` can be read once more |
+| Text parts of a remote agent that are no strings | the error names a minified class | `TypeError` that names the field |
+| A team that an application attaches to a managed team | the slot of a worker is free before the lead hears of its end | the order can be reversed, and generated team ids differ |
+
+### Size and start
+
+| | 0.1.19 | New version |
+|---|---|---|
+| core on npm (tarball) | 1.4 MB | 35.4 MB, and 23.6 MB for the native add-on of the platform |
+| First import, native / WebAssembly | 198 ms | 86 ms / 1,409 ms |
+| First run, native / WebAssembly | 33 ms | 19 ms / 101 ms |
+| Memory after the first run, native / WebAssembly | 66 MiB | 74 MiB / 228 MiB |
+| Edge bundle (gzip) | 0.13 MB | about 10 MB |
+
+- **Edge platforms with a small limit cannot run it.** Vercel Edge allows 1 to 4 MB after compression. Cloudflare Workers count 64 MiB without compression since 2026-09-04, so the module (about 30 MB) fits.
+- **esbuild with `format: 'iife'`** fails for the browser build, because the module uses top-level `await`. `format: 'esm'` works.
+- **Worker threads and Node before 22.14** use WebAssembly.
+- **pnpm** can leave an old core behind when only one provider is updated. Update core together with its companions.
+
+### Hosts and tools
+
+The same application ran on the published 0.1.19 and on the new version.
+
+| Host | Result |
+|---|---|
+| Node.js 24 with 27 flags (`--jitless`, `--no-addons`, `--permission`, small heaps and others), containers with 40 to 256 MB | the same. `--frozen-intrinsics` fails in both |
+| Bun 1.3 | native add-on. 11 comparison scripts and the random stories give the same result as Node |
+| Deno 2.9 | WebAssembly. Not measured again |
+| Jest 30, Vitest 3 in every pool | the faults above are fixed. Not measured again |
+| Next.js 16.5, Turbopack and webpack, Node and Edge routes | builds and runs with the default configuration. 0.1.19 fails in Edge routes, because `AbortSignal.any` is missing there. A deployment that contains only traced files uses WebAssembly unless the add-on is named, the upgrade guide of the release will describe this |
+| One file built with esbuild | the start with the `createRequire` banner is fixed. Not measured again |
+| Worker threads | the faults with memory limits are fixed. Not measured again |
+| Cloudflare Workers with a compatibility date before 2025-05-05 | these have no `WeakRef` and no `FinalizationRegistry`. Sessions and runtimes fail in 0.1.19 (`WeakRef is not defined`) and work now, but the WebAssembly memory grows by about 1 KB per run and 4 KB per closed runtime. A later date or the flag `enable_weak_ref` avoids that |
+| Pages with a Content Security Policy without `'wasm-unsafe-eval'`, engines without WebAssembly (Hermes) | **do not work**: "requires a Rust runtime". 0.1.19 runs there |
+
+### Cost of a request
+
+See [STATUS.md](STATUS.md) and [product-benchmark.md](product-benchmark.md) for the current CPU numbers.
+
+### Memory of a long process
+
+Measured on 2026-12-31 with built packages (release build of 2026-12-30, Node 24.13), one run per row. RSS of the process while sessions are opened, run and closed:
+
+| Workload | 0.1.19 | Native | WebAssembly |
+|---|---:|---:|---:|
+| 60 sessions of 200 steps, the model waits for the event loop once per call | 226 to 236 MB | 329 to 344 MB | – |
+| 400 sessions of 30 steps, 8 at a time, 5 ms per model call | 227 to 254 MB | 301 to 350 MB | 283 to 405 MB |
+| 1,200 sessions of the same kind | 246 to 288 MB | 351 to 379 MB | – |
+| 60 sessions of 200 steps with a model that answers at once, without I/O | 258 to 444 MB | **1.0 to 4.5 GB**, still growing | – |
+
+With real I/O the memory stays level, at 1.3 to 1.5 times that of 0.1.19. The last row concerns tests and benchmarks with a fake model. Closed sessions are released by finalizers. These only run when the event loop turns, and V8 does not know how much memory the add-on holds, so it sees no reason to collect. A pause of 200 ms between the sessions keeps the same work at about 460 MB.
+
+## How to repeat it
+
+The scripts of this check are not part of the repository. The rules that matter are in the test files named above, and they run on both versions: `node scripts/test-rust-runtime.mts native <file>` for the new build, and plain Vitest in a checkout of the tag `v0.1.19` for the old one.
