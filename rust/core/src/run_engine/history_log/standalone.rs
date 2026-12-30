@@ -1,5 +1,7 @@
 //! An application journal uses the same staging, indexing and projection as a running conversation.
 mod messages;
+mod metadata;
+use super::identifiers::Claims;
 use super::{Checkpoint, HistoryEntry, HistoryEvent, HistoryLog, HistorySurfaceNode, Write};
 use crate::{
     history::{replacement::Violation, storage::HistoryLimits},
@@ -172,22 +174,19 @@ pub(super) fn projection_error(fault: crate::run_engine::history_surface::Fault)
     }
 }
 
-pub(super) fn check(writes: &[Write<HistoryEvent>], through: u32) -> Result<(), WireFault> {
+pub(super) fn check(journal: &HistoryLog, writes: &[Write<HistoryEvent>], through: u32) -> Result<Claims, WireFault> {
     let count = u32::try_from(writes.len()).map_err(|_| WireFault::Run(crate::run_engine::Fault::IdExhausted))?;
     let start = through
         .checked_sub(count)
         .ok_or(WireFault::Run(crate::run_engine::Fault::InvalidHistorySnapshot))?;
+    let mut admission = metadata::Admission::new(journal, writes);
     for (write, position) in writes.iter().zip(start..through) {
-        if let Some(message) = write.event.message() {
-            let path = format!("history entry {} {}.message", position + 1, write.event.kind());
-            crate::history::content::validate_stored(message, &path, &mut |_, _| Ok(()))
-                .map_err(|e| WireFault::Run(crate::run_engine::Fault::InvalidHistoryContent { message: e.message }))?;
-        }
+        admission.check(write, position + 1)?;
         if let Operation::Replace(op) = &write.surface_op {
             validate(op, f64::from(position) + 1., write.event.message().is_some()).map_err(refusal)?;
         }
     }
-    Ok(())
+    Ok(admission.claims)
 }
 
 fn validate(op: &Replacement, next: f64, message: bool) -> Result<(), Violation> {

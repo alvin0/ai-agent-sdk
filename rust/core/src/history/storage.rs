@@ -115,16 +115,25 @@ pub(crate) const fn snapshot_prefix(entry: bool) -> &'static str {
     }
 }
 
-fn timestamp(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
-    let path = input.get("path").and_then(Value::as_str).unwrap_or_default();
-    let text = input
-        .get("value")
-        .and_then(Value::as_str)
-        .filter(|value| !crate::provider_http::policy::js_trim(value).is_empty())
+pub(crate) fn check_date(
+    path: &str,
+    raw: Option<&str>,
+    canonical: impl FnOnce(&str) -> Result<bool, Fault>,
+) -> Result<(), Fault> {
+    let text = raw
+        .filter(|text| !crate::provider_http::policy::js_trim(text).is_empty())
         .ok_or_else(|| Fault::new("TypeError", format!("{path} must be a non-empty string")))?;
-    if host("canonicalDate", json!(text))?.as_str() != Some(text) {
+    if !canonical(text)? {
         return Err(Fault::new("TypeError", format!("{path} must be an ISO timestamp")));
     }
+    Ok(())
+}
+
+fn timestamp(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
+    let path = input.get("path").and_then(Value::as_str).unwrap_or_default();
+    check_date(path, input.get("value").and_then(Value::as_str), |text| {
+        Ok(host("canonicalDate", json!(text))?.as_str() == Some(text))
+    })?;
     Ok(Value::Null)
 }
 

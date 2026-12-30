@@ -10,17 +10,24 @@ pub(super) enum Kind {
     AssistantTool,
     NativeTool,
     ToolCallEvent,
-    ToolResultEvent,
 }
 
 impl Kind {
+    pub(super) fn from_claim(name: &str) -> Option<Self> {
+        match name {
+            "message" => Some(Self::Message),
+            "tool call" => Some(Self::AssistantTool),
+            "native tool" => Some(Self::NativeTool),
+            _ => None,
+        }
+    }
+
     const fn label(self) -> &'static str {
         match self {
             Self::Message => "message",
             Self::AssistantTool => "tool call",
             Self::NativeTool => "native tool",
             Self::ToolCallEvent => "tool-call event",
-            Self::ToolResultEvent => "tool-result event",
         }
     }
 }
@@ -28,33 +35,24 @@ impl Kind {
 #[derive(Default)]
 pub(super) struct HistoryIdentifiers(HashSet<(Kind, String)>);
 
+#[derive(Default)]
 pub(super) struct Claims(HashSet<(Kind, String)>);
 
 impl HistoryIdentifiers {
-    pub(super) fn scan<'a>(
-        &self,
-        events: impl IntoIterator<Item = (&'a HistoryEvent, bool)>,
-    ) -> Result<Claims, String> {
+    pub(super) fn scan<'a>(&self, events: impl IntoIterator<Item = &'a HistoryEvent>) -> Result<Claims, String> {
         let mut claims = HashSet::new();
-        for (event, replaces_result) in events {
-            match event {
-                HistoryEvent::Assistant { message, .. } => self.message(message, &mut claims)?,
-                HistoryEvent::User { message } => {
-                    self.message(message, &mut claims)?;
-                }
-                HistoryEvent::ToolCall { call_id, .. } => self.claim(Kind::ToolCallEvent, call_id, &mut claims)?,
-                HistoryEvent::ToolResult { call_id, message, .. } if !replaces_result => {
-                    self.claim(Kind::ToolResultEvent, call_id, &mut claims)?;
-                    self.message(message, &mut claims)?;
-                }
-                HistoryEvent::ToolResult { message, .. } => self.message(message, &mut claims)?,
-                HistoryEvent::CompactionStart { .. }
-                | HistoryEvent::CompactionPrune { .. }
-                | HistoryEvent::CompactionSummary(_)
-                | HistoryEvent::CompactionEnd(_) => {}
+        for event in events {
+            if let HistoryEvent::ToolCall { call_id, .. } = event {
+                self.claim(Kind::ToolCallEvent, call_id, &mut claims)?;
+            } else if let Some(message) = event.message() {
+                self.message(message, &mut claims)?;
             }
         }
         Ok(Claims(claims))
+    }
+
+    pub(super) fn record(&self, claims: &mut Claims, kind: Kind, id: &str) -> Result<(), String> {
+        self.claim(kind, id, &mut claims.0)
     }
 
     pub(super) fn calls(&self) -> impl Iterator<Item = &String> {

@@ -62,7 +62,7 @@ fn validate_assistant(interrupted: f64, shape: f64, usage: &[f64], omitted_image
     if !optional_integer(omitted_images, 1.0) { 9 } else { 0 }
 }
 
-fn validate_tool_call(duplicate: f64, name_units: f64, arguments: f64) -> u32 {
+pub(super) fn validate_tool_call(duplicate: f64, name_units: f64, arguments: f64) -> u32 {
     if duplicate != 0.0 {
         1
     } else if !integer_at_least(name_units, 1.0) {
@@ -74,7 +74,7 @@ fn validate_tool_call(duplicate: f64, name_units: f64, arguments: f64) -> u32 {
     }
 }
 
-fn validate_tool_result([source, role, content_count, block_kind, call_id]: [f64; 5]) -> u32 {
+pub(super) fn validate_tool_result([source, role, content_count, block_kind, call_id]: [f64; 5]) -> u32 {
     if source != 1.0 {
         1
     } else if role != 1.0 || content_count != 1.0 || block_kind != 1.0 || call_id != 1.0 {

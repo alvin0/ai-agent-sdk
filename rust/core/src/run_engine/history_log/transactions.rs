@@ -1,6 +1,6 @@
 //! Stage capacity and visible history together, then publish the accepted rows once.
-use super::Operation;
 use super::{Fault, HistoryEvent, HistoryLog, Pending, Row, WireFault, Write, surface_store::Transaction};
+use super::{Operation, identifiers::Claims};
 use crate::model::Message;
 use serde::Serialize;
 use std::sync::Arc;
@@ -114,7 +114,7 @@ impl HistoryLog {
             }));
         }
         let entries = u32::try_from(total).map_err(|_| WireFault::Run(Fault::IdExhausted))?;
-        let mut transaction = self.stage_writes(writes, entries, &origin)?;
+        let (mut transaction, claims) = self.stage_writes(writes, entries, &origin)?;
         // Install the caller order on the staged rows so pruning can invalidate
         // precisely the affected records before publication.
         let replay = origin.install_order(transaction.rows_mut());
@@ -142,7 +142,7 @@ impl HistoryLog {
             };
             row.validated_bytes = std::num::NonZeroU64::new(bytes - before);
         }
-        self.commit_transaction((entries, bytes), transaction)
+        self.commit_transaction((entries, bytes), transaction, claims)
             .map_err(WireFault::Run)?;
         if let Some(images) = images {
             self.publish_images(images);
@@ -158,15 +158,19 @@ impl HistoryLog {
         writes: Vec<Write<HistoryEvent>>,
         through: u32,
         origin: &Origin<'_>,
-    ) -> Result<Transaction<HistoryEvent>, WireFault> {
+    ) -> Result<(Transaction<HistoryEvent>, Option<Claims>), WireFault> {
         if matches!(origin, Origin::Application) {
-            super::standalone::check(&writes, through)?;
+            let claims = super::standalone::check(self, &writes, through)?;
             return self
                 .entries
                 .stage(writes, projects)
+                .map(|staged| (staged, Some(claims)))
                 .map_err(super::standalone::projection_error);
         }
-        self.entries.stage(writes, projects).map_err(surface_fault)
+        self.entries
+            .stage(writes, projects)
+            .map(|staged| (staged, None))
+            .map_err(surface_fault)
     }
 
     fn admit_reserved_size(&self, row: &Row<HistoryEvent>, bytes: u64, size: u64) -> Result<u64, WireFault> {
@@ -248,47 +252,29 @@ impl HistoryLog {
         for (row, width) in transaction.rows_mut().iter_mut().zip(widths) {
             row.validated_bytes = std::num::NonZeroU64::new(width);
         }
-        self.commit_transaction(totals, transaction)?;
+        self.commit_transaction(totals, transaction, None)?;
         Ok(totals.0)
     }
 
-    fn commit_transaction(&mut self, totals: (u32, u64), transaction: Transaction<HistoryEvent>) -> Result<(), Fault> {
-        let staged = transaction.rows();
-        let claimed = self
-            .identifiers
-            .scan(staged.iter().map(|row| (&row.event, self.replaces_result(row, staged))))
-            .map_err(|message| Fault::InvalidHistoryContent { message })?;
+    fn commit_transaction(
+        &mut self,
+        totals: (u32, u64),
+        transaction: Transaction<HistoryEvent>,
+        claims: Option<Claims>,
+    ) -> Result<(), Fault> {
+        let claimed = match claims {
+            Some(staged) => staged,
+            None => self
+                .identifiers
+                .scan(transaction.rows().iter().map(|row| &row.event))
+                .map_err(|message| Fault::InvalidHistoryContent { message })?,
+        };
         self.commit_tallies(totals, transaction.rows())?;
         self.entries
             .commit(transaction)
             .map_err(|_| Fault::InvalidHistorySnapshot)?;
         self.identifiers.commit(claimed);
         Ok(())
-    }
-
-    fn replaces_result(&self, row: &Row<HistoryEvent>, staged: &[Row<HistoryEvent>]) -> bool {
-        let (HistoryEvent::ToolResult { call_id, .. }, super::super::history_surface::Operation::Replace(clip)) =
-            (&row.event, &row.surface_op)
-        else {
-            return false;
-        };
-        let Some(target) = clip.singleton_target().filter(|target| *target < row.seq) else {
-            return false;
-        };
-        let Some(index) = target
-            .value()
-            .checked_sub(1)
-            .and_then(|value| usize::try_from(value).ok())
-        else {
-            return false;
-        };
-        let rows = self.entries.rows();
-        let source = rows
-            .get(index)
-            .or_else(|| index.checked_sub(rows.len()).and_then(|index| staged.get(index)));
-        source.is_some_and(
-            |row| matches!(&row.event, HistoryEvent::ToolResult { call_id: previous, .. } if previous == call_id),
-        )
     }
 
     pub(in crate::run_engine) fn pending_sequence(

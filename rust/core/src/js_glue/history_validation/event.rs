@@ -1,4 +1,6 @@
 use super::{content, reject, validate_targets};
+use crate::history::admission::{self, Violation};
+use crate::history::index_codes::{END, START, SUMMARY};
 use crate::js_glue::{Js, JsResult, Type, history_metadata, sync_policy};
 use serde_json::{Value, json};
 
@@ -114,23 +116,20 @@ impl<J: Js> Event<'_, J> {
 
     fn start(&self) -> JsResult<J, ()> {
         let id = self.nonempty("compactionId")?;
-        self.guard(&id, 1)?;
+        self.guard(&id, START)?;
         self.choice("trigger", &["pressure", "context-overflow", "manual"])?;
         self.timestamp()?;
-        self.record(id, 1)
+        self.record(id, START)
     }
 
     fn guard(&self, id: &J::Value, action: u32) -> JsResult<J, ()> {
         let js = self.js;
         let index = js.get_static(self.state, "index")?;
         let code = js.call_static(&index, "compactionGuard", &[id.clone(), js.number(f64::from(action))])?;
-        let label = match js.numeric(&code) {
-            Some(1.0) => return reject(js, self.suffix(" has no matching compaction-start")?),
-            Some(2.0) => "duplicate compaction id '",
-            Some(3.0) => "duplicate compaction summary for '",
-            Some(4.0) => return reject(js, self.suffix(" appears after compaction-end")?),
-            Some(5.0) => "duplicate compaction end for '",
-            _ => return Ok(()),
+        let label = match admission::guard(ordinal(js.numeric(&code))) {
+            Some(Violation::Field(suffix)) => return reject(js, self.suffix(suffix)?),
+            Some(Violation::Duplicate(label)) => label,
+            None => return Ok(()),
         };
         reject(
             js,
@@ -178,15 +177,12 @@ impl<J: Js> Event<'_, J> {
     fn summary(&self) -> JsResult<J, ()> {
         let js = self.js;
         let id = self.nonempty("compactionId")?;
-        self.guard(&id, 2)?;
+        self.guard(&id, SUMMARY)?;
         self.nonempty("summary")?;
         let seq = js.numeric(&self.seq).unwrap_or(f64::NAN);
         let targets = self.get("shadowedSeqs")?;
         if !js.is_array(&targets)? || !validate_targets(js, &targets, seq)? {
-            return reject(
-                js,
-                self.suffix(".shadowedSeqs must contain unique earlier sequence numbers")?,
-            );
+            return reject(js, self.suffix(admission::SHADOWED)?);
         }
         let index = js.get_static(self.state, "index")?;
         let missing = js.call_static(
@@ -196,40 +192,34 @@ impl<J: Js> Event<'_, J> {
         )?;
         if let Some(position) = js.numeric(&missing).filter(|position| *position >= 0.0) {
             let seq = js.get(&self.get("shadowedSeqs")?, &position.to_string())?;
-            let prefix = self.suffix(".shadowedSeqs references non-visible message ")?;
+            let prefix = self.suffix(admission::INVISIBLE)?;
             return reject(js, js.call_static(&prefix, "concat", &[seq])?);
         }
         self.metadata("summary", (self.event.clone(), self.path.clone()), js.undefined())?;
-        self.record(id, 2)
+        self.record(id, SUMMARY)
     }
 
     fn end(&self) -> JsResult<J, ()> {
         let js = self.js;
         let id = self.nonempty("compactionId")?;
-        self.guard(&id, 3)?;
+        self.guard(&id, END)?;
         self.choice("status", &["completed", "failed"])?;
         self.timestamp()?;
         self.metadata("end", (self.event.clone(), self.path.clone()), js.undefined())?;
         let flags = if js.equal(&self.get("status")?, &js.string("completed")) {
-            if js.is_undefined(&self.get("error")?) { 1 } else { 3 }
+            admission::completed(!js.is_undefined(&self.get("error")?))
         } else {
             self.nonempty("error")?;
-            if !js.is_undefined(&self.get("backoffReason")?)
-                || !js.is_undefined(&self.get("thresholdTokens")?)
-                || !js.is_undefined(&self.get("estimatedNonCompactableTokens")?)
-            {
-                4
-            } else {
-                0
-            }
+            admission::failed(
+                !js.is_undefined(&self.get("backoffReason")?)
+                    || !js.is_undefined(&self.get("thresholdTokens")?)
+                    || !js.is_undefined(&self.get("estimatedNonCompactableTokens")?),
+            )
         };
         let index = js.get_static(self.state, "index")?;
         let outcome = js.call_static(&index, "finishCompaction", &[id, js.number(f64::from(flags))])?;
-        let suffix = match js.numeric(&outcome) {
-            Some(1.0) => " completed without a compaction-summary",
-            Some(2.0) => ".error is only valid for failed compaction",
-            Some(3.0) => " failed compaction cannot carry completed metrics",
-            _ => return Ok(()),
+        let Some(suffix) = admission::outcome(ordinal(js.numeric(&outcome))) else {
+            return Ok(());
         };
         reject(js, self.suffix(suffix)?)
     }
@@ -259,4 +249,8 @@ pub(super) fn validate_message<J: Js>(
         }
     }
     content::validate(js, "message", message, (path, state))
+}
+
+fn ordinal(value: Option<f64>) -> u32 {
+    (1..=5u32).find(|n| Some(f64::from(*n)) == value).unwrap_or_default()
 }

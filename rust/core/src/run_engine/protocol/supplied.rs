@@ -145,9 +145,13 @@ impl ToolFailure {
 impl ToolResult {
     /// Check a result after user code wrote a part of it.
     pub(in crate::run_engine) fn checked(self) -> Result<Self, Fault> {
-        let value = serde_json::to_value(&self).map_err(|_| Fault::HostFailure)?;
-        content::check_tool_result(&value).map_err(|fault| Fault::InvalidHistoryContent { message: fault.message })?;
+        self.validate()?;
         Ok(self)
+    }
+
+    pub(in crate::run_engine) fn validate(&self) -> Result<(), Fault> {
+        let value = serde_json::to_value(self).map_err(|_| Fault::HostFailure)?;
+        content::check_tool_result(&value).map_err(|fault| Fault::InvalidHistoryContent { message: fault.message })
     }
 }
 

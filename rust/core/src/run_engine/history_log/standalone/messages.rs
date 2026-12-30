@@ -55,7 +55,7 @@ impl ToolResult {
 }
 
 impl HistoryWrite {
-    fn event(event: HistoryEvent) -> Self {
+    pub(super) fn event(event: HistoryEvent) -> Self {
         Self(Write {
             event,
             surface_op: Operation::default(),

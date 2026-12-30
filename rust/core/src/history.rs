@@ -1,5 +1,6 @@
 //! Durable compaction lifecycle and model-visible history admission.
 
+pub(crate) mod admission;
 mod assistant_tools;
 pub mod content;
 mod event_validation;
@@ -144,12 +145,20 @@ impl HistoryIndex {
     /// Zero is a host sentinel for a sparse JS array hole.
     #[must_use]
     pub fn first_invisible(&self, targets: &[u32], skip_zero: bool) -> f64 {
-        for (index, target) in targets.iter().enumerate() {
-            if (!skip_zero || *target != 0) && !self.visible.contains(target) {
-                return u32::try_from(index).map_or(f64::INFINITY, f64::from);
-            }
-        }
-        -1.0
+        self.invisible(targets, skip_zero)
+            .map_or(-1.0, |(index, _)| u32::try_from(index).map_or(f64::INFINITY, f64::from))
+    }
+
+    fn invisible(&self, targets: &[u32], skip_zero: bool) -> Option<(usize, u32)> {
+        targets
+            .iter()
+            .copied()
+            .enumerate()
+            .find(|(_, target)| (!skip_zero || *target != 0) && !self.visible.contains(target))
+    }
+
+    pub(crate) fn missing_message(&self, targets: &[u32]) -> Option<u32> {
+        self.invisible(targets, false).map(|(_, target)| target)
     }
 
     #[must_use]
@@ -166,8 +175,12 @@ impl HistoryIndex {
     }
 
     pub fn remove_targets(&mut self, targets: &[u32]) {
+        self.remove_positions(targets.iter().copied());
+    }
+
+    pub(crate) fn remove_positions(&mut self, targets: impl Iterator<Item = u32>) {
         for target in targets {
-            self.visible.remove(target);
+            self.visible.remove(&target);
         }
     }
 

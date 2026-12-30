@@ -75,7 +75,7 @@ pub(super) fn id(text: &str, width: usize) -> bool {
         && text.bytes().any(|b| b != b'0')
 }
 
-pub(super) fn timestamp(text: &str) -> bool {
+pub(crate) fn timestamp(text: &str) -> bool {
     fn date(text: &str) -> Option<(i32, u32, u32)> {
         let (year, rest) = if text.starts_with(['+', '-']) {
             text.split_at_checked(7)?

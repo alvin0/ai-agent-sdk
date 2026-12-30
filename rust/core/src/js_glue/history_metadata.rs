@@ -1,16 +1,7 @@
 use super::{Js, JsResult, Type, model_metadata};
-use crate::history::{
-    validate_history_end_fields, validate_history_metadata, validate_history_prune_fields, validate_history_tool_fields,
-};
+use crate::history::{validate_history_end_fields, validate_history_metadata, validate_history_prune_fields};
 
-const USAGE_FIELDS: [&str; 6] = [
-    "inputTokens",
-    "outputTokens",
-    "totalTokens",
-    "cacheReadTokens",
-    "cacheWriteTokens",
-    "reasoningTokens",
-];
+use crate::history::admission::{self, COUNTERS, Fields};
 
 pub(super) fn validate<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let phase = js.get_static(args, "0")?;
@@ -80,7 +71,7 @@ impl<J: Js> Metadata<J> {
             return Ok(result);
         }
         let mut values = [1.0; 7];
-        for (name, slot) in USAGE_FIELDS.into_iter().zip(values.iter_mut().skip(1)) {
+        for (name, slot) in COUNTERS.into_iter().zip(values.iter_mut().skip(1)) {
             *slot = optional(js, &js.get_static(&usage, name)?);
         }
         Ok(values)
@@ -102,19 +93,14 @@ impl<J: Js> Metadata<J> {
         facts.extend(usage);
         facts.push(omitted);
         let code = self.policy(1, &facts)?;
-        match code {
-            1 => self.reject(".interrupted must be true when present"),
-            9 => self.reject(".omittedImages must be a positive integer when present"),
-            _ => self.check_usage(code.saturating_sub(1)),
-        }
+        self.validate(Fields::Assistant, code)
     }
 
     fn tool_call(&self, duplicate: bool) -> JsResult<J, ()> {
         let js = self.js;
         let name = self.trimmed("name")?;
         let args = js.type_of(&self.get("rawArguments")?) == Type::String;
-        let code = validate_history_tool_fields(2, u32::from(duplicate) | (u32::from(args) << 1), name)
-            .map_err(|error| js.error("Error", &error.to_string()))?;
+        let code = admission::call(duplicate, name, args);
         match code {
             1 => {
                 let message = js.call_static(
@@ -124,9 +110,7 @@ impl<J: Js> Metadata<J> {
                 )?;
                 Err(js.throw(js.new_instance("TypeError", &[message])?))
             }
-            2 => self.reject(".name must be a non-empty string"),
-            3 => self.reject(".rawArguments must be a string"),
-            _ => Ok(()),
+            _ => self.validate(Fields::Call, code),
         }
     }
 
@@ -140,19 +124,14 @@ impl<J: Js> Metadata<J> {
         let is_user = js.equal(&self.get("role")?, &js.string("user"));
         let count = model_metadata::number(js, js.get_static(&self.get("content")?, "length")?)?;
         let matches = is_result && js.equal(&js.get_static(&block, "toolCallId")?, &call_id);
-        let flags = u32::from(source_matches)
-            | (u32::from(is_user) << 1)
-            | (u32::from(is_result) << 2)
-            | (u32::from(matches) << 3);
-        let code =
-            validate_history_tool_fields(3, flags, count).map_err(|error| js.error("Error", &error.to_string()))?;
-        self.reject_code(
-            code,
-            &[
-                ".source.callId must match its tool-result event",
-                " must carry exactly one matching tool-result block",
-            ],
-        )
+        let reply = admission::Reply {
+            source_matches,
+            user_role: is_user,
+            count,
+            result_block: is_result,
+            call_matches: matches,
+        };
+        self.validate(Fields::Result, reply.code())
     }
 
     fn prune(&self, seq: f64) -> JsResult<J, ()> {
@@ -162,16 +141,7 @@ impl<J: Js> Metadata<J> {
             self.number("charsBefore")?,
             self.number("charsAfter")?,
         );
-        self.reject_code(
-            code,
-            &[
-                ".originalSeq must be a positive integer",
-                ".originalSeq must reference an earlier entry",
-                ".charsBefore must be a non-negative integer",
-                ".charsAfter must be a non-negative integer",
-                ".charsAfter cannot exceed charsBefore",
-            ],
-        )
+        self.validate(Fields::Prune, code)
     }
 
     fn summary(&self) -> JsResult<J, ()> {
@@ -183,19 +153,7 @@ impl<J: Js> Metadata<J> {
         ];
         facts.extend(self.usage()?);
         let code = self.policy(5, &facts)?;
-        if code > 5 {
-            return self.check_usage(code - 5);
-        }
-        self.reject_code(
-            code,
-            &[
-                ".estimatedTokensBefore must be a non-negative integer",
-                ".estimatedTokensAfter must be a non-negative integer",
-                ".estimatedTokensAfter cannot exceed estimatedTokensBefore",
-                ".provider must be a non-empty string",
-                ".model must be a non-empty string",
-            ],
-        )
+        self.validate(Fields::Summary, code)
     }
 
     fn end(&self) -> JsResult<J, ()> {
@@ -209,46 +167,19 @@ impl<J: Js> Metadata<J> {
             _ => 3.0,
         };
         let code = validate_history_end_fields(threshold, non_compactable, tag, self.optional("cooldownSteps")?);
-        self.reject_code(
-            code,
-            &[
-                ".thresholdTokens must be a positive integer",
-                ".estimatedNonCompactableTokens must be a non-negative integer",
-                ".backoffReason is invalid",
-                ".cooldownSteps must be a positive integer",
-                ".backoffReason and cooldownSteps must be set together",
-                ".backoffReason requires thresholdTokens",
-            ],
-        )
+        self.validate(Fields::End, code)
     }
 
     fn policy(&self, phase: u32, facts: &[f64]) -> JsResult<J, u32> {
         validate_history_metadata(phase, facts).map_err(|error| self.js.error("Error", &error.to_string()))
     }
 
-    fn check_usage(&self, code: u32) -> JsResult<J, ()> {
-        if code == 1 {
-            return self.reject(".usage must be an object");
+    fn validate(&self, fields: Fields, code: u32) -> JsResult<J, ()> {
+        if let Some(message) = fields.diagnostic(code) {
+            self.reject(&message)
+        } else {
+            Ok(())
         }
-        let field = code
-            .checked_sub(2)
-            .and_then(|index| usize::try_from(index).ok())
-            .and_then(|index| USAGE_FIELDS.get(index));
-        if let Some(field) = field {
-            return self.reject(&format!(".usage.{field} must be a non-negative integer"));
-        }
-        Ok(())
-    }
-
-    fn reject_code(&self, code: u32, messages: &[&str]) -> JsResult<J, ()> {
-        let message = code
-            .checked_sub(1)
-            .and_then(|index| usize::try_from(index).ok())
-            .and_then(|index| messages.get(index));
-        if let Some(message) = message {
-            return self.reject(message);
-        }
-        Ok(())
     }
 
     fn reject(&self, suffix: &str) -> JsResult<J, ()> {

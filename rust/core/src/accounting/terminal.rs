@@ -1,7 +1,7 @@
 //! Run delivery projection shared by the JS bindings and Cargo consumers.
 
 mod errors;
-mod format;
+pub(crate) mod format;
 mod rows;
 
 use crate::accounting::MAX_SAFE_INTEGER;

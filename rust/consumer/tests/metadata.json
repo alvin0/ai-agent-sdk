@@ -1,0 +1,169 @@
+{
+  "entries": [
+    {
+      "kind": "assistant",
+      "interrupted": true,
+      "omittedImages": 2,
+      "usage": {
+        "inputTokens": 5,
+        "outputTokens": 0
+      }
+    },
+    {
+      "kind": "compaction-start",
+      "compactionId": "k",
+      "trigger": "pressure",
+      "at": "2024-02-29T00:00:00.000Z"
+    },
+    {
+      "kind": "compaction-prune",
+      "callId": "call",
+      "originalSeq": 1,
+      "charsBefore": 500,
+      "charsAfter": 10
+    },
+    {
+      "kind": "compaction-summary",
+      "compactionId": "k",
+      "summary": "saved",
+      "shadowedSeqs": [
+        1
+      ],
+      "estimatedTokensBefore": 800,
+      "estimatedTokensAfter": 300,
+      "provider": "p",
+      "model": "gpt-6-luna",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 2,
+        "cacheReadTokens": 6,
+        "totalTokens": 9
+      }
+    },
+    {
+      "kind": "compaction-end",
+      "compactionId": "k",
+      "at": "2024-02-29T00:00:00.000Z",
+      "status": "completed",
+      "thresholdTokens": 700,
+      "estimatedNonCompactableTokens": 30,
+      "backoffReason": "low-savings",
+      "cooldownSteps": 4
+    },
+    {
+      "kind": "compaction-start",
+      "compactionId": "f",
+      "trigger": "pressure",
+      "at": "2024-02-29T00:00:00.000Z"
+    },
+    {
+      "kind": "compaction-end",
+      "compactionId": "f",
+      "at": "2024-02-29T00:00:00.000Z",
+      "status": "failed",
+      "error": "failed"
+    }
+  ],
+  "errors": [
+    [
+      "history entry 3 compaction-summary has no matching compaction-start",
+      2,
+      0
+    ],
+    [
+      "duplicate compaction id 'k'",
+      2,
+      0
+    ],
+    [
+      "history entry 3 compaction-end has no matching compaction-start",
+      2,
+      0
+    ],
+    [
+      "history entry 4 compaction-end completed without a compaction-summary",
+      2,
+      0
+    ],
+    [
+      "duplicate compaction summary for 'k'",
+      2,
+      0
+    ],
+    [
+      "duplicate compaction end for 'k'",
+      2,
+      0
+    ],
+    [
+      "duplicate compaction summary for 'k'",
+      2,
+      0
+    ],
+    [
+      "history entry 4 compaction-summary.estimatedTokensAfter cannot exceed estimatedTokensBefore",
+      2,
+      0
+    ],
+    [
+      "history entry 3 compaction-start.at must be an ISO timestamp",
+      2,
+      0
+    ],
+    [
+      "history entry 4 compaction-summary.shadowedSeqs references non-visible message 3",
+      2,
+      0
+    ],
+    [
+      "history entry 4 compaction-summary.shadowedSeqs must contain unique earlier sequence numbers",
+      2,
+      0
+    ],
+    [
+      "history entry 5 compaction-end.cooldownSteps must be a positive integer",
+      2,
+      0
+    ],
+    [
+      "history entry 3 compaction-prune.originalSeq must reference an earlier entry",
+      2,
+      0
+    ],
+    [
+      "history entry 3 compaction-prune.charsAfter cannot exceed charsBefore",
+      2,
+      0
+    ],
+    [
+      "history entry 4 compaction-end failed compaction cannot carry completed metrics",
+      2,
+      0
+    ],
+    [
+      "history entry 3 tool-call.name must be a non-empty string",
+      2,
+      0
+    ]
+  ],
+  "dates": [
+    [
+      "history entry 3 compaction-start.at must be an ISO timestamp",
+      2,
+      0
+    ],
+    null,
+    null,
+    null,
+    [
+      "history entry 3 compaction-start.at must be an ISO timestamp",
+      2,
+      0
+    ],
+    [
+      "history entry 3 compaction-start.at must be a non-empty string",
+      2,
+      0
+    ]
+  ]
+}

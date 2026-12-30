@@ -167,7 +167,7 @@ impl HistoryLog {
 
     pub(super) fn stage_one(&self, event: HistoryEvent) -> Result<Pending, WireFault> {
         self.identifiers
-            .scan([(&event, false)])
+            .scan([&event])
             .map_err(|message| WireFault::Run(Fault::InvalidHistoryContent { message }))?;
         let index = u64::try_from(self.entries.rows().len()).map_err(|_| WireFault::Run(Fault::IdExhausted))?;
         let seq = index.checked_add(1).ok_or(WireFault::Run(Fault::IdExhausted))?;

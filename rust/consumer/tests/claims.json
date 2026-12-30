@@ -1,0 +1,7 @@
+{
+  "first": 3,
+  "second": 4,
+  "duplicate": "duplicate tool-call event id 'ask'",
+  "batch": "duplicate tool-call event id 'ask'",
+  "reused": true
+}

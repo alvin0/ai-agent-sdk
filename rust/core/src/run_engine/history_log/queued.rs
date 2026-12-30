@@ -87,7 +87,7 @@ impl HistoryLog {
         }
         let event = HistoryEvent::User { message };
         self.identifiers
-            .scan([(&event, false)])
+            .scan([&event])
             .map_err(|message| WireFault::Run(Fault::InvalidHistoryContent { message }))?;
         let pending = self.prepare(event, u64::from(count))?;
         let total = self
@@ -148,7 +148,7 @@ impl HistoryLog {
         }
         let event = HistoryEvent::User { message };
         self.identifiers
-            .scan([(&event, false)])
+            .scan([&event])
             .map_err(|message| WireFault::Run(Fault::InvalidHistoryContent { message }))?;
         let candidate = self.prepare(event, u64::from(total))?;
         let next_size = self.bytes.saturating_add(queue.bytes()).saturating_add(candidate.bytes);

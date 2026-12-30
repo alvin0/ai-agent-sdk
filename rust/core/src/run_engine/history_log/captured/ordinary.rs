@@ -48,7 +48,6 @@ pub(super) fn admit(packet: &str, expected: usize, ids: &mut HashSet<Claim>) -> 
             let input = event.get("message")?;
             message(input, &mut claims)?;
             result(input, event.get("result")?, id)?;
-            claims.push((Kind::ToolResultEvent, id.into()));
             event.only(&["kind", "message", "callId", "result"])
         }
         _ => false,
@@ -70,12 +69,8 @@ pub(super) fn admit(packet: &str, expected: usize, ids: &mut HashSet<Claim>) -> 
 
 fn message(value: &View<'_>, claims: &mut Vec<Claim>) -> Option<()> {
     claim_message(value, &mut |kind, id| {
-        let namespace = match kind {
-            "message" => Kind::Message,
-            "tool call" => Kind::AssistantTool,
-            "native tool" => Kind::NativeTool,
-            _ => return Err(crate::io::bridge::policy::Fault::new("TypeError", "unknown history ID")),
-        };
+        let namespace = Kind::from_claim(kind)
+            .ok_or_else(|| crate::io::bridge::policy::Fault::new("TypeError", "unknown history ID"))?;
         claims.push((namespace, id.into()));
         Ok(())
     })
