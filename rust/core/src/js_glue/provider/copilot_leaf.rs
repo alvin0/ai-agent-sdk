@@ -2,6 +2,7 @@
 
 use super::values::freeze;
 use crate::js_glue::{Js, JsResult};
+use crate::provider_copilot::device;
 
 pub(super) fn dispatch<J: Js>(js: J, [action, inputs, _]: [J::Value; 3], hooks: &J::Value) -> JsResult<J> {
     let action = js.text(&action).unwrap_or_default();
@@ -99,17 +100,14 @@ fn verification_url<J: Js>(js: J, raw: J::Value, options: &J::Value, hooks: &J::
         Ok(url) => url,
         Err(error) => {
             let cause = js.caught(error)?;
-            return Err(fail(
-                "the device-code endpoint returned an unusable verification URL",
-                cause,
-            )?);
+            return Err(fail(device::VERIFY_INVALID, cause)?);
         }
     };
     let protocol = js.text(&js.get_static(&url, "protocol")?).unwrap_or_default();
     let insecure = js.get_static(options, "allowInsecureIssuer")?;
     let allowed = js.type_of(&insecure) == crate::js_glue::Type::Boolean && js.truthy(&insecure);
-    if protocol != "https:" && !(allowed && protocol == "http:") {
-        return Err(fail("the device-code verification URL must use https", js.undefined())?);
+    if !device::verification_allowed(&protocol, allowed) {
+        return Err(fail(device::VERIFY_SECURE, js.undefined())?);
     }
     js.get_static(&url, "href")
 }

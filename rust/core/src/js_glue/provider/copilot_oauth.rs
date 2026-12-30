@@ -4,6 +4,7 @@ use crate::js_glue::{
     callback::callback_with,
     promise::{Scope, promise},
 };
+use crate::provider_copilot::device;
 use std::slice::from_ref;
 
 pub(super) fn dispatch<J: Js>(
@@ -33,10 +34,10 @@ async fn device_code<J: Js>(js: J, scope: &Scope<J>, hooks: &J::Value, options: 
     )?;
     let url = js.call(hooks, "copilotUrl", &[pinned.clone(), js.get(hooks, "path")?])?;
     let headers = js.record(&[
-        ("accept", js.string("application/json")),
-        ("content-type", js.string("application/json")),
+        ("accept", js.string(device::MEDIA)),
+        ("content-type", js.string(device::MEDIA)),
     ])?;
-    let init = js.record(&[("method", js.string("POST")), ("headers", headers)])?;
+    let init = js.record(&[("method", js.string(device::METHOD)), ("headers", headers)])?;
     let request = js.record(&[
         ("pinned", pinned),
         ("url", url),
@@ -146,7 +147,7 @@ fn credential<J: Js>(js: J, hooks: &J::Value, options: &J::Value, token: &J::Val
     let github = js.record(&[("token", js.get(token, "accessToken")?)])?;
     copy_optional(js, token, &github, "tokenType")?;
     copy_optional(js, token, &github, "scope")?;
-    let file = js.record(&[("version", js.number(1.0)), ("github", github)])?;
+    let file = js.record(&[("version", js.number(f64::from(device::VERSION))), ("github", github)])?;
     copy_optional(js, token, &file, "account")?;
     js.define(&file, "clientId", &client_id(js, hooks, options)?)?;
     let timer = js.call(hooks, "timerOf", from_ref(options))?;

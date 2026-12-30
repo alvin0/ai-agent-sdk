@@ -9,7 +9,7 @@ pub(super) async fn run(host: &impl Host, signal: &AbortSignal, input: &Value) -
     let result = if input.get("device").and_then(Value::as_str) == Some("code") {
         code(host, signal, input).await
     } else {
-        poll(host, signal, input).await
+        poll(host, signal, input, &mut Callback { host, signal }).await
     };
     if signal.reason().is_some() {
         return Err(failure("aborted", "the device login was cancelled", None));
@@ -18,13 +18,23 @@ pub(super) async fn run(host: &impl Host, signal: &AbortSignal, input: &Value) -
 }
 
 async fn code(host: &impl Host, signal: &AbortSignal, input: &Value) -> Result<Value, Value> {
+    read_code(host, signal, input, async |uri| {
+        host.call("verificationUrl", json!(uri), signal)
+            .await
+            .map_err(http::effect_error)
+    })
+    .await
+}
+
+pub(super) async fn read_code(
+    host: &impl Host,
+    signal: &AbortSignal,
+    input: &Value,
+    verify: impl AsyncFnOnce(&str) -> Result<Value, Value>,
+) -> Result<Value, Value> {
     let reply = request(host, signal, input, "the device-code endpoint").await?;
     let body = successful(&reply, "the device-code endpoint")?;
-    let uri = required(body, "verification_uri")?;
-    let verification_url = host
-        .call("verificationUrl", json!(uri), signal)
-        .await
-        .map_err(http::effect_error)?;
+    let verification_url = verify(required(body, "verification_uri")?).await?;
     Ok(json!({
         "verificationUrl": verification_url,
         "userCode": required(body, "user_code")?,
@@ -34,18 +44,52 @@ async fn code(host: &impl Host, signal: &AbortSignal, input: &Value) -> Result<V
     }))
 }
 
-async fn poll(host: &impl Host, signal: &AbortSignal, input: &Value) -> Result<Value, Value> {
+pub(super) trait Effects {
+    async fn now(&self) -> Result<f64, Value>;
+    async fn report(&mut self, elapsed: f64, interval: f64);
+    async fn sleep(&self, delay: f64) -> Result<(), Value>;
+}
+
+struct Callback<'a, H> {
+    host: &'a H,
+    signal: &'a AbortSignal,
+}
+
+impl<H: Host> Effects for Callback<'_, H> {
+    async fn now(&self) -> Result<f64, Value> {
+        clock(self.host, self.signal).await
+    }
+
+    async fn report(&mut self, elapsed: f64, interval: f64) {
+        let _ = self.host.call("poll", json!([elapsed, interval]), self.signal).await;
+    }
+
+    async fn sleep(&self, delay: f64) -> Result<(), Value> {
+        self.host
+            .call("sleep", json!(delay), self.signal)
+            .await
+            .map(|_| ())
+            .map_err(http::effect_error)
+    }
+}
+
+pub(super) async fn poll(
+    host: &impl Host,
+    signal: &AbortSignal,
+    input: &Value,
+    effects: &mut impl Effects,
+) -> Result<Value, Value> {
     let code = input.get("code").unwrap_or(&Value::Null);
-    let start = clock(host, signal).await?;
+    let start = effects.now().await?;
     let deadline = start + MAX_WAIT_MS.min(number(code.get("expiresInSeconds")) * 1_000.0);
     let mut interval = number(code.get("intervalSeconds"));
     loop {
-        let now = clock(host, signal).await?;
+        let now = effects.now().await?;
         if now >= deadline {
-            return Err(timeout(start, clock(host, signal).await?));
+            return Err(timeout(start, effects.now().await?));
         }
-        let elapsed = clock(host, signal).await? - start;
-        let _ = host.call("poll", json!([elapsed, interval]), signal).await;
+        let elapsed = effects.now().await? - start;
+        effects.report(elapsed, interval).await;
         let reply = request(host, signal, input, "the device-token endpoint").await?;
         let body = reply.get("json").unwrap_or(&Value::Null);
         let error = body.get("error").and_then(Value::as_str);
@@ -53,13 +97,11 @@ async fn poll(host: &impl Host, signal: &AbortSignal, input: &Value) -> Result<V
             Some("authorization_pending" | "slow_down") => {
                 let increment = if error == Some("slow_down") { 5.0 } else { 0.0 };
                 interval = (interval + increment).max(seconds(body.get("interval"), 0.0));
-                let remaining = deadline - clock(host, signal).await?;
+                let remaining = deadline - effects.now().await?;
                 if remaining <= 0.0 {
-                    return Err(timeout(start, clock(host, signal).await?));
+                    return Err(timeout(start, effects.now().await?));
                 }
-                host.call("sleep", json!((interval * 1_000.0).min(remaining)), signal)
-                    .await
-                    .map_err(http::effect_error)?;
+                effects.sleep((interval * 1_000.0).min(remaining)).await?;
             }
             error => return token(&reply, error),
         }
@@ -202,7 +244,7 @@ fn timeout(started: f64, now: f64) -> Value {
     )
 }
 
-fn failure(reason: &str, message: impl Into<String>, cause: Option<Value>) -> Value {
+pub(super) fn failure(reason: &str, message: impl Into<String>, cause: Option<Value>) -> Value {
     json!({ "type": "CopilotDeviceLoginError", "reason": reason, "message": message.into(), "cause": cause })
 }
 

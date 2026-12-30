@@ -3,12 +3,14 @@
 //! Use an explicit path for isolated applications. Reading a file performs
 //! no provider requests. A writer must supply its last observed revision.
 mod codex;
+mod copilot;
 pub use crate::core::composition::login::{
     AntigravityFile, AntigravityTokens, CodexFile, CodexTokens, CopilotFile, GitHubGrant, LoginDocument, LoginError,
     LoginField, LoginProvider, LoginRecord,
 };
 use crate::{TokioHost, core::composition::login::FilePlan};
 pub use codex::*;
+pub use copilot::*;
 use std::{
     marker::PhantomData,
     path::{Path, PathBuf},
@@ -95,4 +97,20 @@ impl<T: LoginDocument> LoginFile<T> {
         .await
         .map_err(|_| LoginError::host("Credential file operation stopped"))?
     }
+}
+
+fn timestamp(when: std::time::SystemTime) -> Result<String, LoginError> {
+    use std::time::SystemTime;
+    let elapsed = when
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_err(|_| LoginError::host("Invalid system time"))?;
+    let time = elapsed.as_secs();
+    let date = crate::node::journal_runtime::date(time / 86_400);
+    Ok(format!(
+        "{date}T{:02}:{:02}:{:02}.{:03}Z",
+        time / 3600 % 24,
+        time / 60 % 60,
+        time % 60,
+        elapsed.subsec_millis()
+    ))
 }

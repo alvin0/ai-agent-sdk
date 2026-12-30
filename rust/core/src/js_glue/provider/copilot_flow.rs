@@ -6,6 +6,7 @@ use crate::js_glue::{
     callback::bind_callback,
     promise::{Scope, promise},
 };
+use crate::provider_copilot::device;
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, inputs: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let input = |index: &'static str| js.get_static(inputs, index);
@@ -64,9 +65,9 @@ fn poll<J: Js>(js: J, [code, options, progress]: [J::Value; 3], hooks: J::Value)
             "copilotUrl",
             &[pinned.clone(), js.get_static(&hooks, "DEVICE_TOKEN_PATH")?],
         )?;
-        let json = || js.string("application/json");
+        let json = || js.string(device::MEDIA);
         let headers = js.record_static(&[("accept", json()), ("content-type", json())])?;
-        let init = js.record_static(&[("method", js.string("POST")), ("headers", headers)])?;
+        let init = js.record_static(&[("method", js.string(device::METHOD)), ("headers", headers)])?;
         let request = js.record_static(&[
             ("pinned", pinned),
             ("url", url),

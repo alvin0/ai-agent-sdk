@@ -103,7 +103,11 @@
     ]},
   {"audited": false, "kind": "business", "core": "provider_copilot", "decision": "Route Copilot exchanges, cache tokens and refresh device credentials.",
     "modules": [
-      "core/provider/copilot_exchange.rs", "core/provider/copilot_flow.rs", "core/provider/copilot_oauth.rs", "core/provider/copilot_router.rs"
+      "core/provider/copilot_exchange.rs", "core/provider/copilot_router.rs"
+    ]},
+  {"audited": true, "kind": "business", "core": "provider_copilot/device", "decision": "Polling and authorization are shared. The JS login still assembles store operations and exchange inputs.",
+    "modules": [
+      "core/provider/copilot_flow.rs", "core/provider/copilot_oauth.rs"
     ]},
   {"audited": true, "kind": "runtime", "core": "composition/credentials", "decision": "Read grant identity and clock, share JS promises and race each waiter against its own signal.",
     "modules": [
@@ -290,7 +294,11 @@
   {"audited": false, "kind": "compatibility", "core": "provider_copilot", "decision": "Map JavaScript values and identity for the core operation. Route Copilot exchanges, cache tokens and refresh device credentials.",
     "modules": [
       "core/provider/copilot_adapter.rs", "core/provider/copilot_dual.rs", "core/provider/copilot_factory.rs", "core/provider/copilot_install.rs",
-      "core/provider/copilot_leaf.rs", "core/provider/copilot_support.rs", "core/provider/copilot_surface.rs"
+      "core/provider/copilot_surface.rs"
+    ]},
+  {"audited": true, "kind": "compatibility", "core": "provider_copilot/device", "decision": "Construct JS errors, sanitize foreign causes and apply URL primitives to device prompts.",
+    "modules": [
+      "core/provider/copilot_leaf.rs", "core/provider/copilot_support.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "provider_family", "decision": "Map JavaScript values and identity for the core operation. Resolve keys, login identity and credential stores.",
     "modules": [

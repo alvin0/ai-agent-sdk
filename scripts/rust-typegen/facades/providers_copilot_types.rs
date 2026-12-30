@@ -1,5 +1,7 @@
 //! Copilot constant and type modules: identity, error codes and the four `*-types` leaves.
 
+#[path = "../../../rust/core/src/provider_copilot/device/constants.rs"]
+mod defaults;
 use super::super::{Docs, Module, export_frozen_strings, field, named, quote};
 use super::antigravity_shape::InertObject;
 use crate::companions::provider_copilot as companion;
@@ -429,7 +431,7 @@ pub(super) fn oauth_types(module: &mut Module) {
         module,
         &["GitHub's OAuth issuer."],
         "DEFAULT_COPILOT_OAUTH_ISSUER",
-        Constant::Text("https://github.com"),
+        Constant::Text(defaults::ISSUER),
     );
     constant(
         module,
@@ -467,13 +469,13 @@ pub(super) fn oauth_types(module: &mut Module) {
             "about this constant.",
         ],
         "COPILOT_OAUTH_CLIENT_ID",
-        Constant::Text("Iv1.b507a08c87ecfe98"),
+        Constant::Text(defaults::CLIENT),
     );
     constant(
         module,
         &["Requested scope; enough to exchange a token and read identity, no more."],
         "COPILOT_OAUTH_SCOPE",
-        Constant::Text("read:user"),
+        Constant::Text(defaults::SCOPE),
     );
     constant(
         module,
@@ -526,13 +528,13 @@ pub(super) fn oauth_types(module: &mut Module) {
         module,
         &["GitHub's device-authorization leg."],
         "DEVICE_CODE_PATH",
-        Constant::Text("/login/device/code"),
+        Constant::Text(defaults::CODE),
     );
     constant(
         module,
         &["GitHub's device-token leg."],
         "DEVICE_TOKEN_PATH",
-        Constant::Text("/login/oauth/access_token"),
+        Constant::Text(defaults::TOKEN),
     );
     constant(
         module,

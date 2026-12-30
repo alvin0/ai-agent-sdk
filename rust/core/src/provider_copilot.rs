@@ -3,6 +3,7 @@
 mod cache;
 mod catalog;
 mod config;
+pub mod device;
 pub(crate) mod exchange;
 #[cfg(feature = "js-glue")]
 pub(crate) use exchange::{editor_complaint, editor_diagnostic};

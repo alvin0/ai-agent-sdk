@@ -1,0 +1,341 @@
+[
+  {
+    "replies": [
+      {
+        "device_code": "offline-id",
+        "user_code": "offline-user",
+        "verification_uri": "https://github.com/login/device",
+        "expires_in": 90,
+        "interval": 2
+      },
+      {
+        "access_token": "offline-token",
+        "token_type": "bearer",
+        "scope": "read:user"
+      }
+    ],
+    "trace": [
+      {
+        "url": "https://github.com/login/device/code",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"scope\":\"read:user\"}"
+      },
+      {
+        "prompt": {
+          "verificationUrl": "https://github.com/login/device",
+          "userCode": "offline-user",
+          "deviceCode": "offline-id",
+          "intervalSeconds": 2,
+          "expiresInSeconds": 90
+        }
+      },
+      {
+        "elapsed": 0,
+        "interval": 2
+      },
+      {
+        "url": "https://github.com/login/oauth/access_token",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"device_code\":\"offline-id\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\"}"
+      }
+    ],
+    "result": {
+      "scope": "read:user"
+    },
+    "value": {
+      "version": 1,
+      "github": {
+        "token": "offline-token",
+        "tokenType": "bearer",
+        "scope": "read:user"
+      },
+      "clientId": "fixture-client",
+      "obtainedAt": "1970-01-01T00:00:00.000Z"
+    }
+  },
+  {
+    "replies": [
+      {
+        "device_code": "offline-id",
+        "user_code": "offline-user",
+        "verification_uri": "https://github.com/login/device",
+        "expires_in": 90,
+        "interval": 2
+      },
+      {
+        "error": "authorization_pending"
+      },
+      {
+        "error": "slow_down"
+      },
+      {
+        "access_token": "offline-token",
+        "token_type": "bearer",
+        "scope": "read:user"
+      }
+    ],
+    "trace": [
+      {
+        "url": "https://github.com/login/device/code",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"scope\":\"read:user\"}"
+      },
+      {
+        "prompt": {
+          "verificationUrl": "https://github.com/login/device",
+          "userCode": "offline-user",
+          "deviceCode": "offline-id",
+          "intervalSeconds": 2,
+          "expiresInSeconds": 90
+        }
+      },
+      {
+        "elapsed": 0,
+        "interval": 2
+      },
+      {
+        "url": "https://github.com/login/oauth/access_token",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"device_code\":\"offline-id\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\"}"
+      },
+      {
+        "elapsed": 2000,
+        "interval": 2
+      },
+      {
+        "url": "https://github.com/login/oauth/access_token",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"device_code\":\"offline-id\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\"}"
+      },
+      {
+        "elapsed": 9000,
+        "interval": 7
+      },
+      {
+        "url": "https://github.com/login/oauth/access_token",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"device_code\":\"offline-id\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\"}"
+      }
+    ],
+    "result": {
+      "scope": "read:user"
+    },
+    "value": {
+      "version": 1,
+      "github": {
+        "token": "offline-token",
+        "tokenType": "bearer",
+        "scope": "read:user"
+      },
+      "clientId": "fixture-client",
+      "obtainedAt": "1970-01-01T00:00:09.000Z"
+    }
+  },
+  {
+    "replies": [
+      {
+        "device_code": "offline-id",
+        "user_code": "offline-user",
+        "verification_uri": "https://github.com/login/device",
+        "expires_in": 90,
+        "interval": 2
+      },
+      {
+        "error": "access_denied"
+      }
+    ],
+    "trace": [
+      {
+        "url": "https://github.com/login/device/code",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"scope\":\"read:user\"}"
+      },
+      {
+        "prompt": {
+          "verificationUrl": "https://github.com/login/device",
+          "userCode": "offline-user",
+          "deviceCode": "offline-id",
+          "intervalSeconds": 2,
+          "expiresInSeconds": 90
+        }
+      },
+      {
+        "elapsed": 0,
+        "interval": 2
+      },
+      {
+        "url": "https://github.com/login/oauth/access_token",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"device_code\":\"offline-id\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\"}"
+      }
+    ],
+    "result": {
+      "code": "COPILOT_DEVICE_LOGIN_DENIED",
+      "message": "the device login was denied on GitHub; run `npm run provider:copilot:login-device` again if you did mean to approve it",
+      "reason": "denied"
+    }
+  },
+  {
+    "replies": [
+      {
+        "device_code": "offline-id",
+        "user_code": "offline-user",
+        "verification_uri": "https://github.com/login/device",
+        "expires_in": 1,
+        "interval": 2
+      },
+      {
+        "error": "authorization_pending"
+      }
+    ],
+    "trace": [
+      {
+        "url": "https://github.com/login/device/code",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"scope\":\"read:user\"}"
+      },
+      {
+        "prompt": {
+          "verificationUrl": "https://github.com/login/device",
+          "userCode": "offline-user",
+          "deviceCode": "offline-id",
+          "intervalSeconds": 2,
+          "expiresInSeconds": 1
+        }
+      },
+      {
+        "elapsed": 0,
+        "interval": 2
+      },
+      {
+        "url": "https://github.com/login/oauth/access_token",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"device_code\":\"offline-id\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\"}"
+      }
+    ],
+    "result": {
+      "code": "COPILOT_DEVICE_LOGIN_TIMEOUT",
+      "message": "the device login was not approved within 1s (bound: 15 minutes); run `npm run provider:copilot:login-device` again",
+      "reason": "timeout"
+    }
+  },
+  {
+    "replies": [
+      {
+        "device_code": "offline-id",
+        "user_code": "offline-user",
+        "verification_uri": "https://github.com/login/device",
+        "expires_in": 90,
+        "interval": 2
+      },
+      {
+        "error": "expired_token"
+      }
+    ],
+    "trace": [
+      {
+        "url": "https://github.com/login/device/code",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"scope\":\"read:user\"}"
+      },
+      {
+        "prompt": {
+          "verificationUrl": "https://github.com/login/device",
+          "userCode": "offline-user",
+          "deviceCode": "offline-id",
+          "intervalSeconds": 2,
+          "expiresInSeconds": 90
+        }
+      },
+      {
+        "elapsed": 0,
+        "interval": 2
+      },
+      {
+        "url": "https://github.com/login/oauth/access_token",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"device_code\":\"offline-id\",\"grant_type\":\"urn:ietf:params:oauth:grant-type:device_code\"}"
+      }
+    ],
+    "result": {
+      "code": "COPILOT_DEVICE_LOGIN_EXPIRED",
+      "message": "the device code expired before it was approved; run `npm run provider:copilot:login-device` again to request a new code",
+      "reason": "expired"
+    }
+  },
+  {
+    "replies": [
+      {
+        "device_code": "offline-id",
+        "user_code": "offline-user",
+        "verification_uri": "http://offline.invalid/login/device",
+        "expires_in": 90,
+        "interval": 2
+      }
+    ],
+    "trace": [
+      {
+        "url": "https://github.com/login/device/code",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"client_id\":\"fixture-client\",\"scope\":\"read:user\"}"
+      }
+    ],
+    "result": {
+      "code": "COPILOT_DEVICE_LOGIN_FAILED",
+      "message": "the device-code verification URL must use https",
+      "reason": "failed"
+    }
+  }
+]

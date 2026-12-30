@@ -138,16 +138,5 @@ fn parse(url: &str) -> Result<Url, LoginError> {
 }
 
 fn now() -> Result<String, LoginError> {
-    let elapsed = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_err(|_| LoginError::host("Invalid system time"))?;
-    let time = elapsed.as_secs();
-    let date = crate::node::journal_runtime::date(time / 86_400);
-    Ok(format!(
-        "{date}T{:02}:{:02}:{:02}.{:03}Z",
-        time / 3600 % 24,
-        time / 60 % 60,
-        time % 60,
-        elapsed.subsec_millis()
-    ))
+    super::timestamp(SystemTime::now())
 }

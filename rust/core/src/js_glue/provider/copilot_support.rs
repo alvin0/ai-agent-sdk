@@ -3,6 +3,7 @@
 
 use super::values::freeze;
 use crate::js_glue::{Js, JsResult, callback::bind_shared};
+use crate::provider_copilot::device;
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, inputs: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let input = |index: &'static str| js.get_static(inputs, index);
@@ -72,13 +73,16 @@ fn error_args<J: Js>(js: J, failure: &J::Value, code: J::Value) -> JsResult<J> {
 
 fn device_error_args<J: Js>(js: J, failure: &J::Value, reason: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let reason = js.text(reason).unwrap_or_default();
-    let code = match reason.as_str() {
-        "aborted" => js.get(&js.get_static(hooks, "MODEL_ERROR_CODES")?, "ABORTED")?,
-        "denied" | "expired" | "timeout" | "failed" => {
-            let key = format!("DEVICE_LOGIN_{}", reason.to_ascii_uppercase());
-            js.get(&js.get_static(hooks, "COPILOT_ERROR_CODES")?, &key)?
+    let code = match device::error_key(&reason) {
+        Some(key) => {
+            let group = if key == "ABORTED" {
+                "MODEL_ERROR_CODES"
+            } else {
+                "COPILOT_ERROR_CODES"
+            };
+            js.get(&js.get_static(hooks, group)?, &key)?
         }
-        _ => js.undefined(),
+        None => js.undefined(),
     };
     error_args(js, failure, code)
 }

@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 pub struct LoginError {
     /// Stable provider or filesystem code, e.g. CODEX_CREDENTIAL_REVISION_CONFLICT.
     pub code: String,
+    /// Device authorization reason when supplied, for example denied or expired.
+    pub reason: Option<String>,
     /// Diagnostic without credential material.
     pub message: String,
 }
@@ -29,6 +31,7 @@ impl LoginError {
     /// Credential store operation failed in the host.
     pub fn host(message: impl Into<String>) -> Self {
         Self {
+            reason: None,
             code: "IO_ERROR".into(),
             message: message.into(),
         }
@@ -36,6 +39,7 @@ impl LoginError {
 
     fn invalid() -> Self {
         Self {
+            reason: None,
             code: "INVALID_CREDENTIAL".into(),
             message: "Invalid credential document".into(),
         }
@@ -43,6 +47,7 @@ impl LoginError {
 
     pub(crate) fn from_fault(error: Value) -> Self {
         Self {
+            reason: error.get("reason").and_then(Value::as_str).map(str::to_owned),
             code: error
                 .get("code")
                 .and_then(Value::as_str)
