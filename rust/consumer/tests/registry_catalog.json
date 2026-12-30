@@ -1,0 +1,107 @@
+{
+  "snapshots": [
+    {
+      "provider": {
+        "id": "offline",
+        "name": "offline"
+      },
+      "state": "empty",
+      "revision": "adapter-uncached",
+      "models": [],
+      "observedAt": "<now>"
+    },
+    {
+      "provider": {
+        "id": "offline",
+        "name": "offline"
+      },
+      "state": "fresh",
+      "revision": "adapter-uncached",
+      "models": [
+        {
+          "provider": "offline",
+          "id": "gpt-6-luna",
+          "name": "Example é🦋"
+        }
+      ],
+      "observedAt": "<now>"
+    },
+    {
+      "provider": {
+        "id": "offline",
+        "name": "offline"
+      },
+      "state": "fresh",
+      "revision": "adapter-uncached",
+      "models": [
+        {
+          "provider": "offline",
+          "id": "gpt-6-luna",
+          "name": "Example é🦋"
+        },
+        {
+          "provider": "offline",
+          "id": "fixture-2",
+          "name": "Example é🦋"
+        }
+      ],
+      "observedAt": "<now>"
+    }
+  ],
+  "calls": [
+    "offline",
+    "offline",
+    "offline"
+  ],
+  "invalid": {
+    "failed": [
+      {
+        "code": "INVALID_CATALOG",
+        "message": "route \"offline\" advertised model \"gpt-6-luna\" more than once"
+      },
+      {
+        "code": "INVALID_CATALOG",
+        "message": "route \"offline\" catalog exceeds the configured registry limit"
+      },
+      {
+        "code": "INVALID_CATALOG",
+        "message": "route \"offline\" advertised a model entry with invalid identity"
+      },
+      {
+        "code": "INVALID_CATALOG",
+        "message": "route \"offline\" advertised a model entry with invalid identity"
+      },
+      {
+        "code": "INVALID_CATALOG",
+        "message": "route \"offline\" advertised a model entry with invalid identity"
+      },
+      {
+        "code": "NO_ADAPTER",
+        "message": "no adapter registered for provider route \"missing\""
+      }
+    ],
+    "calls": [
+      "offline",
+      "offline",
+      "offline",
+      "offline",
+      "offline"
+    ]
+  },
+  "bytes": {
+    "size": 66,
+    "results": [
+      [
+        {
+          "provider": "offline",
+          "id": "gpt-6-luna",
+          "name": "Example é🦋"
+        }
+      ],
+      {
+        "code": "INVALID_CATALOG",
+        "message": "route \"offline\" catalog exceeds the configured registry limit"
+      }
+    ]
+  }
+}

@@ -9,6 +9,7 @@ mod auth;
 pub(super) mod catalog;
 mod configuration;
 mod failure;
+pub use failure::retry_after;
 pub(crate) mod headers;
 #[cfg(feature = "js-glue")]
 pub(crate) mod installed;

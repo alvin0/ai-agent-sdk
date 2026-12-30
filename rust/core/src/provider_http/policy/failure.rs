@@ -104,21 +104,12 @@ pub(super) fn http(operation: &str, input: &Value, host: &mut super::Host<'_>) -
             Value::Null
         }
         "retryAfter" => {
-            let value = super::js_trim(value);
-            let delay = if value.is_empty() {
-                f64::NAN
-            } else if value.bytes().all(|byte| byte.is_ascii_digit()) {
-                value.parse::<f64>().unwrap_or(f64::NAN) * 1000.0
-            } else {
-                let epoch = host.call("parseDate", json!(value))?.as_f64().unwrap_or(f64::NAN);
+            let amount = retry_after_ms(value, |text| {
+                let epoch = host.call("parseDate", json!(text))?.as_f64().unwrap_or(f64::NAN);
                 let now = host.call("now", Value::Null)?.as_f64().unwrap_or(f64::NAN);
-                epoch - now
-            };
-            if delay.is_finite() && delay > 0.0 {
-                json!(delay)
-            } else {
-                Value::Null
-            }
+                Ok::<_, super::Fault>(epoch - now)
+            })?;
+            json!(amount)
         }
         _ => json!(
             value
@@ -128,4 +119,30 @@ pub(super) fn http(operation: &str, input: &Value, host: &mut super::Host<'_>) -
                 .is_some_and(|value| value.eq_ignore_ascii_case("application/json"))
         ),
     })
+}
+
+fn retry_after_ms<E>(text: &str, date: impl FnOnce(&str) -> Result<f64, E>) -> Result<Option<f64>, E> {
+    let text = super::js_trim(text);
+    let amount = if text.is_empty() {
+        return Ok(None);
+    } else if text.bytes().all(|c| c.is_ascii_digit()) {
+        text.parse::<f64>().unwrap_or(f64::NAN) * 1000.0
+    } else {
+        date(text)?
+    };
+    Ok((amount.is_finite() && amount > 0.0).then_some(amount))
+}
+
+/// Parse a positive HTTP Retry-After duration or IMF-fixdate. Expired or malformed values have no delay.
+pub fn retry_after(text: &str, now: std::time::SystemTime) -> Option<std::time::Duration> {
+    let amount = retry_after_ms(text, |text| {
+        let raw = crate::provider_http::call::http_date_ms(text).ok_or(())?;
+        let ms = u64::try_from(raw).map_err(|_| ())?;
+        let epoch = std::time::SystemTime::UNIX_EPOCH
+            .checked_add(std::time::Duration::from_millis(ms))
+            .ok_or(())?;
+        Ok::<_, ()>(epoch.duration_since(now).map_err(|_| ())?.as_secs_f64() * 1000.0)
+    })
+    .ok()??;
+    std::time::Duration::try_from_secs_f64(amount / 1000.0).ok()
 }

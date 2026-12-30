@@ -1,0 +1,81 @@
+{
+  "providers": [
+    {
+      "id": "a",
+      "name": "a"
+    },
+    {
+      "id": "c",
+      "name": "c"
+    }
+  ],
+  "duplicate": {
+    "code": "PLUGIN_INSTALL_FAILED",
+    "message": "plugin \"example\" is already installed",
+    "pluginId": "example"
+  },
+  "invalid": [
+    {
+      "code": "PLUGIN_INSTALL_FAILED",
+      "message": "plugin id must be a non-empty trimmed string",
+      "pluginId": " bad"
+    },
+    {
+      "code": "PLUGIN_INSTALL_FAILED",
+      "message": "plugin \"x\" displayName must be non-empty",
+      "pluginId": "x"
+    },
+    {
+      "code": "PLUGIN_INSTALL_FAILED",
+      "message": "plugin \"x\" family must be a non-empty trimmed string",
+      "pluginId": "x"
+    }
+  ],
+  "conflict": {
+    "code": "PLUGIN_INSTALL_FAILED",
+    "message": "plugin \"bad\" setup failed",
+    "pluginId": "bad"
+  },
+  "rollback": {
+    "code": "PLUGIN_INSTALL_FAILED",
+    "message": "plugin \"rollback\" commit validation failed",
+    "pluginId": "rollback"
+  },
+  "release": {
+    "code": "PLUGIN_CLEANUP_FAILED",
+    "message": "plugin \"cleanup\" cleanup failed",
+    "pluginId": "cleanup"
+  },
+  "repeated": null,
+  "effects": [
+    "setup",
+    {
+      "code": "REGISTRATION_DISPOSED",
+      "message": "a disposed staged registration cannot replace routes"
+    },
+    [
+      "a",
+      "c"
+    ],
+    [],
+    "cleanup",
+    [
+      "live"
+    ],
+    "rollback",
+    [
+      "live",
+      "last"
+    ],
+    [
+      "live"
+    ],
+    "failing cleanup"
+  ],
+  "retained": [
+    {
+      "id": "live",
+      "name": "live"
+    }
+  ]
+}

@@ -39,7 +39,7 @@ fn model(code: &str, message: &str) -> Value {
 
 fn reject(error: Rejection) -> Value {
     match error {
-        Rejection::InvalidId => policy_fault("PluginId", "plugin id must be a non-empty trimmed string"),
+        Rejection::InvalidId => policy_fault("PluginId", plugin::INVALID_ID),
         Rejection::Plugin(reason) => policy_fault("PluginError", reason),
         Rejection::Conflict => policy_fault("RouteConflict", "is already staged"),
         Rejection::InvalidMiddleware => policy_fault("TypeError", "plugin middleware must be a function"),

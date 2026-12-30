@@ -21,6 +21,19 @@ impl fmt::Display for RegistryError {
 impl std::error::Error for RegistryError {}
 
 impl RegistryError {
+    /// Diagnostic for an absent registry route.
+    pub fn missing(provider: &str) -> Self {
+        Self::new(
+            "NO_ADAPTER",
+            format!("no adapter registered for provider route \"{provider}\""),
+        )
+    }
+
+    /// Provider-supplied discovery failure.
+    pub fn discovery(message: impl Into<String>) -> Self {
+        Self::new("INVALID_CATALOG", message)
+    }
+
     pub(crate) fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             code,
@@ -141,7 +154,7 @@ pub(crate) fn rejection(bits: u8) -> Option<Invalid> {
 }
 
 /// Published route with its provider display name.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ProviderInfo {
     /// The name callers use to select this provider.
     pub id: String,
@@ -183,15 +196,20 @@ impl Directory {
         (slot != 0).then_some(slot)
     }
 
+    /// Metadata captured for one current registration.
+    pub fn info(&self, slot: u32) -> Option<&ProviderInfo> {
+        self.info.get(&slot)
+    }
+
     /// Providers in publication order.
     pub fn providers(&self) -> impl Iterator<Item = &ProviderInfo> {
         self.slots.ordered().filter_map(|slot| self.info.get(&slot))
     }
 
-    /// Atomically validate and replace the caller's live aliases.
-    pub fn replace(&mut self, owned: &[u32], incoming: Vec<ProviderInfo>) -> Result<Changes, RegistryError> {
+    /// Validate every proposed alias against the current registrations.
+    pub fn validate(&self, owned: &[u32], incoming: &[ProviderInfo]) -> Result<(), RegistryError> {
         let mut names = HashSet::new();
-        for entry in &incoming {
+        for entry in incoming {
             let previous = self.slots.get(&entry.id);
             let facts = if entry.id.is_empty() {
                 RouteFacts::Empty
@@ -208,6 +226,12 @@ impl Directory {
                 return Err(invalid.error(&entry.id));
             }
         }
+        Ok(())
+    }
+
+    /// Atomically validate and replace the caller's live aliases.
+    pub fn replace(&mut self, owned: &[u32], incoming: Vec<ProviderInfo>) -> Result<Changes, RegistryError> {
+        self.validate(owned, &incoming)?;
         let outgoing = owned
             .iter()
             .filter_map(|slot| self.info.get(slot).map(|info| info.id.clone()))
@@ -225,3 +249,6 @@ impl Directory {
         Ok(Changes { removed, installed })
     }
 }
+
+pub mod catalog;
+pub mod installation;

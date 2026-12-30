@@ -50,19 +50,7 @@ impl CatalogModel {
     }
 }
 
-/// Public entry for a model selector.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct ModelInfo {
-    /// Name of the provider.
-    pub provider: String,
-    /// Wire model identifier.
-    pub id: String,
-    /// Label, falling back to the model identifier.
-    pub name: String,
-    /// Optional detail for similar variants.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-}
+pub use crate::composition::registry::catalog::ModelInfo;
 
 /// Combined input and output capacities, when known.
 #[derive(Clone, Debug, Deserialize, Serialize)]

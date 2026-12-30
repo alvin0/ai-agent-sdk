@@ -7,6 +7,10 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, Weak},
 };
 
+mod catalog;
+mod plugin;
+pub use catalog::{CatalogLimits, CatalogSnapshot, CatalogState, ModelInfo, Refresh};
+pub use plugin::{PluginError, PluginRegistration, ProviderPlugin, Registrar, Staged};
 type Listener = dyn Fn(&ModelRegistry) + Send + Sync;
 type Client = Arc<dyn Model>;
 pub(super) type Snapshot = HashMap<String, Client>;
@@ -14,6 +18,9 @@ pub(super) type Snapshot = HashMap<String, Client>;
 #[derive(Default)]
 struct State {
     directory: Directory,
+    limits: CatalogLimits,
+    catalogs: HashMap<u32, catalog::Discover>,
+    plugins: HashMap<String, plugin::Installed>,
     adapters: HashMap<u32, Client>,
     listeners: Vec<Weak<Listener>>,
 }
@@ -46,15 +53,7 @@ impl ModelRegistry {
         routes: impl IntoIterator<Item = P>,
         model: impl Model + 'static,
     ) -> Result<AdapterRegistration, RegistryError> {
-        let routes = routes.into_iter().map(Into::into).collect::<Vec<_>>();
-        RegistryError::initial(routes.is_empty())?;
-        let mut handle = AdapterRegistration {
-            registry: self.clone(),
-            model: Some(Arc::new(model)),
-            owned: Vec::new(),
-        };
-        handle.publish(routes)?;
-        Ok(handle)
+        self.bind(routes.into_iter().map(Into::into).collect(), Arc::new(model), None)
     }
 
     /// Return a snapshot in publication order.
@@ -107,6 +106,7 @@ pub struct Subscription {
 pub struct AdapterRegistration {
     registry: ModelRegistry,
     model: Option<Client>,
+    catalog: Option<catalog::Discover>,
     owned: Vec<u32>,
 }
 
@@ -127,10 +127,16 @@ impl AdapterRegistration {
             let changes = state.directory.replace(&self.owned, routes)?;
             for slot in changes.removed {
                 state.adapters.remove(&slot);
+                state.catalogs.remove(&slot);
             }
             self.owned = changes.installed;
-            for slot in &self.owned {
-                state.adapters.insert(*slot, model.clone());
+            state
+                .adapters
+                .extend(self.owned.iter().map(|slot| (*slot, model.clone())));
+            if let Some(source) = &self.catalog {
+                state
+                    .catalogs
+                    .extend(self.owned.iter().map(|slot| (*slot, source.clone())));
             }
             state.listeners()
         };
@@ -143,6 +149,7 @@ impl AdapterRegistration {
         if self.model.is_some() {
             self.publish(Vec::new())?;
             self.model = None;
+            self.catalog = None;
         }
         Ok(())
     }

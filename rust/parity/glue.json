@@ -74,6 +74,10 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/team_sessions",
     "decision": "Keep the first position and last implementation for duplicate worker tool names while applying worker option layers.",
     "modules": ["core/session/managed/setup/session.rs"]},
+  {"audited": true, "kind": "compatibility", "core": "composition/registry/catalog", "decision": "Preserve getter order and clone JavaScript metadata. Share default generation state, catalog budgets, duplicate checks and provider identity diagnostics.",
+    "modules": [
+      "core/adapter_defaults.rs", "core/model_metadata/catalog.rs"
+    ]},
   {"audited": false, "kind": "business", "core": "a2a", "decision": "Admit, cancel and finish A2A tasks.",
     "modules": [
       "core/a2a_executor/execution.rs", "core/a2a_executor/sessions.rs"
@@ -206,7 +210,7 @@
     ]},
   {"audited": false, "kind": "business", "core": "provider_family", "decision": "Resolve provider setup, defaults and wire capabilities.",
     "modules": [
-      "core/adapter_defaults.rs", "core/provider/catalog.rs", "core/provider/field_fallback.rs"
+      "core/provider/catalog.rs", "core/provider/field_fallback.rs"
     ]},
   {"audited": false, "kind": "business", "core": "provider_http", "decision": "Resolve endpoints, merge headers and constrain stream transport.",
     "modules": [
@@ -300,7 +304,7 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Register routes, select models and plan failover.",
     "modules": [
-      "core/model_metadata/catalog.rs", "core/model_metadata/facts.rs",
+      "core/model_metadata/facts.rs",
       "core/model_metadata/values.rs", "core/model_registry.rs", "core/registry_routes.rs",
       "core/runtime_selection.rs"
     ]},

@@ -1,5 +1,7 @@
 //! Runtime-wide admission, provider ownership and best-effort observation.
 mod credential;
+mod environment;
+pub use environment::{ApiKeyRejection, EnvCredential, assert_usable_api_key, normalize_api_key};
 mod gate;
 #[cfg(any(
     feature = "wire-responses",
@@ -12,9 +14,12 @@ mod observer;
 pub(crate) use observer::draw;
 mod provider;
 mod registry;
-pub use registry::{AdapterRegistration, ModelRegistry, ProviderInfo, RegistryError, Subscription};
+pub use registry::{
+    AdapterRegistration, CatalogLimits, CatalogSnapshot, CatalogState, ModelInfo, ModelRegistry, PluginError,
+    PluginRegistration, ProviderInfo, ProviderPlugin, Refresh, Registrar, RegistryError, Staged, Subscription,
+};
 mod retry;
-pub use retry::{RetryAttempt, RetryModel, RetryPolicy};
+pub use retry::{RequestRetryHook, RetryAttempt, RetryCounts, RetryModel, RetryPolicy};
 pub(crate) mod slot;
 /// OpenAI Responses model and its transport settings.
 #[cfg(feature = "wire-responses")]

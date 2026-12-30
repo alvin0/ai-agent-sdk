@@ -16,8 +16,16 @@ pub(crate) struct Schedule {
 
 impl Schedule {
     pub(crate) fn admission(&self, code: &str, aborted: bool, retries: f64) -> RetryAdmission {
+        self.check(code, aborted || code == "ABORTED", retries)
+    }
+
+    pub(super) fn eligible(&self, code: &str, retries: f64) -> bool {
+        self.check(code, false, retries) == RetryAdmission::Retry
+    }
+
+    fn check(&self, code: &str, aborted: bool, retries: f64) -> RetryAdmission {
         RetryFacts {
-            aborted: aborted || code == "ABORTED",
+            aborted,
             always: self.always,
             allowed_code: self.retryable_codes.iter().any(|known| known == code),
             retries,

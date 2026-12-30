@@ -1,0 +1,251 @@
+{
+  "rows": [
+    {
+      "input": {},
+      "calls": [
+        "random",
+        {
+          "delay": 100
+        }
+      ],
+      "decision": "retry"
+    },
+    {
+      "input": {
+        "code": "AUTH"
+      },
+      "calls": [],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "code": "STEP_REJECTED",
+        "always": true
+      },
+      "calls": [],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "code": "INVALID_TOOL_CALL",
+        "always": true
+      },
+      "calls": [],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "code": "CHECKPOINT_FAILED",
+        "always": true
+      },
+      "calls": [],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "cancel": "before"
+      },
+      "calls": [],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "cancel": "waiting"
+      },
+      "calls": [
+        "random",
+        {
+          "delay": 100
+        }
+      ],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "requested": 50
+      },
+      "calls": [
+        "random",
+        {
+          "delay": 100
+        }
+      ],
+      "decision": "retry"
+    },
+    {
+      "input": {
+        "requested": 500
+      },
+      "calls": [
+        "random",
+        {
+          "delay": 500
+        }
+      ],
+      "decision": "retry"
+    },
+    {
+      "input": {
+        "requested": 1100
+      },
+      "calls": [
+        "random"
+      ],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "requested": 1100,
+        "always": true
+      },
+      "calls": [
+        "random",
+        {
+          "delay": 100
+        }
+      ],
+      "decision": "retry"
+    },
+    {
+      "input": {
+        "remaining": 50
+      },
+      "calls": [
+        "random",
+        "deadline"
+      ],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "remaining": 100
+      },
+      "calls": [
+        "random",
+        "deadline"
+      ],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "remaining": 101
+      },
+      "calls": [
+        "random",
+        "deadline",
+        {
+          "delay": 100
+        }
+      ],
+      "decision": "retry"
+    },
+    {
+      "input": {
+        "consecutiveFailures": 2,
+        "retries": 1
+      },
+      "calls": [
+        "random",
+        {
+          "delay": 200
+        }
+      ],
+      "decision": "retry"
+    },
+    {
+      "input": {
+        "consecutiveFailures": 3,
+        "retries": 2
+      },
+      "calls": [],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "consecutiveFailures": 1,
+        "retries": 5
+      },
+      "calls": [
+        "random",
+        {
+          "delay": 100
+        }
+      ],
+      "decision": "retry"
+    },
+    {
+      "input": {
+        "retries": 6
+      },
+      "calls": [],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "cap": 0
+      },
+      "calls": [],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "cap": 1,
+        "retries": 1,
+        "always": true
+      },
+      "calls": [],
+      "decision": "fail"
+    },
+    {
+      "input": {
+        "code": "AUTH",
+        "always": true
+      },
+      "calls": [
+        "random",
+        {
+          "delay": 100
+        }
+      ],
+      "decision": "retry"
+    },
+    {
+      "input": {
+        "consecutiveFailures": 0
+      },
+      "calls": [
+        "random",
+        {
+          "delay": 100
+        }
+      ],
+      "decision": "retry"
+    }
+  ],
+  "headers": [
+    [
+      " 3 ",
+      3000
+    ],
+    [
+      "0",
+      null
+    ],
+    [
+      "",
+      null
+    ],
+    [
+      "invalid",
+      null
+    ],
+    [
+      "Tue, 14 Nov 2023 22:13:23 GMT",
+      3000
+    ],
+    [
+      "Tue, 14 Nov 2023 22:13:18 GMT",
+      null
+    ]
+  ]
+}

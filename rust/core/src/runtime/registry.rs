@@ -104,8 +104,9 @@ fn admission_packet(packet: &str) -> String {
                 positive(&v, name)
             }
         };
-        let models = limit(&models, 2048, "maxCatalogModels")?;
-        let bytes = limit(&bytes, 4_194_304, "maxCatalogBytes")?;
+        use crate::composition::registry::catalog::{DEFAULT_BYTES, DEFAULT_MODELS};
+        let models = limit(&models, u64::from(DEFAULT_MODELS), "maxCatalogModels")?;
+        let bytes = limit(&bytes, u64::from(DEFAULT_BYTES), "maxCatalogBytes")?;
         let retry = super::config::retry(&Value::Null, &mut |_, _| Err(Value::Null))?;
         let absent = |tag: &str| matches!(tag, "undefined" | "null");
         let mode = if !absent(&defaults) {

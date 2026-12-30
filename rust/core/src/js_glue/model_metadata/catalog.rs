@@ -2,6 +2,7 @@ use super::{
     INVALID_CATALOG, Metadata,
     values::{compare, positive_length},
 };
+use crate::composition::registry::catalog::{CatalogFact, CatalogState, EntryFact, Violation, entry, extent};
 use crate::{
     js_glue::{Js, JsResult, Type},
     runtime::policy::decide,
@@ -12,20 +13,13 @@ impl<J: Js> Metadata<J> {
     pub(super) fn catalog(&self, provider: J::Value, models: J::Value, limits: (J::Value, J::Value)) -> JsResult<J> {
         let js = self.js;
         let (max_models, max_bytes) = limits;
-        let violation = decide(1, |fact| {
-            Ok::<_, J::Error>(u32::from(match fact {
-                0 => js.is_array(&models)?,
-                1 => self.exceeds(js.get_static(&models, "length")?, max_models.clone())?,
-                _ => self.exceeds(self.bytes(&models, INVALID_CATALOG)?, max_bytes.clone())?,
-            }))
+        let violation = extent(|fact| match fact {
+            CatalogFact::Array => js.is_array(&models),
+            CatalogFact::RowsExceeded => self.exceeds(js.get_static(&models, "length")?, max_models.clone()),
+            CatalogFact::BytesExceeded => self.exceeds(self.bytes(&models, INVALID_CATALOG)?, max_bytes.clone()),
         })?;
-        let suffix = match violation {
-            1 => Some("\" returned a catalog that is not an array"),
-            2 => Some("\" catalog exceeds the configured registry limit"),
-            _ => None,
-        };
-        if let Some(suffix) = suffix {
-            let message = self.message("route \"", &[provider, js.string(suffix)])?;
+        if let Some(failure) = violation {
+            let message = self.message("route \"", &[provider, js.string(failure.suffix())])?;
             return Err(self.error(message, INVALID_CATALOG, None)?);
         }
         let seen = js.new_instance("Set", &[])?;
@@ -46,34 +40,21 @@ impl<J: Js> Metadata<J> {
 
     fn catalog_row(&self, provider: &J::Value, seen: &J::Value, model: J::Value) -> JsResult<J> {
         let js = self.js;
-        let violation = decide(2, |fact| {
-            Ok::<_, J::Error>(u32::from(match fact {
-                0 => js.equal(&js.get_static(&model, "provider")?, provider),
-                1 => self.valid_label(&model, "id")?,
-                2 => self.valid_label(&model, "name")?,
-                _ => js.truthy(&js.call(seen, "has", &[js.get_static(&model, "id")?])?),
-            }))
+        let violation = entry(|fact| {
+            Ok::<_, J::Error>(match fact {
+                EntryFact::Owner => js.equal(&js.get_static(&model, "provider")?, provider),
+                EntryFact::Id => self.valid_label(&model, "id")?,
+                EntryFact::Label => self.valid_label(&model, "name")?,
+                EntryFact::Seen => js.truthy(&js.call(seen, "has", &[js.get_static(&model, "id")?])?),
+            })
         })?;
-        if violation == 1 {
-            let message = self.message(
-                "route \"",
-                &[
-                    provider.clone(),
-                    js.string("\" advertised a model entry with invalid identity"),
-                ],
-            )?;
-            return Err(self.error(message, INVALID_CATALOG, None)?);
-        }
-        if violation == 2 {
-            let message = self.message(
-                "route \"",
-                &[
-                    provider.clone(),
-                    js.string("\" advertised model \""),
-                    js.get_static(&model, "id")?,
-                    js.string("\" more than once"),
-                ],
-            )?;
+        if let Some(failure) = violation {
+            let mut parts = vec![provider.clone(), js.string(failure.suffix())];
+            if failure == Violation::Duplicate {
+                parts.push(js.get_static(&model, "id")?);
+                parts.push(js.string(Violation::DUPLICATE_END));
+            }
+            let message = self.message("route \"", &parts)?;
             return Err(self.error(message, INVALID_CATALOG, None)?);
         }
         js.call(seen, "add", &[js.get_static(&model, "id")?])?;
@@ -89,7 +70,7 @@ impl<J: Js> Metadata<J> {
         let js = self.js;
         let observed = || js.get_static(&snapshot, "observedAt");
         let current = || js.get_static(&snapshot, "provider");
-        let invalid = decide(3, |fact| {
+        let invalid = decide(crate::runtime::decision_codes::SNAPSHOT, |fact| {
             if fact == 4 {
                 return self.snapshot_state(&snapshot);
             }
@@ -134,13 +115,6 @@ impl<J: Js> Metadata<J> {
         } else {
             None
         };
-        Ok(match state.as_deref() {
-            Some("static") => 1,
-            Some("fresh") => 2,
-            Some("empty") => 3,
-            Some("stale") => 4,
-            Some("unavailable") => 5,
-            _ => 0,
-        })
+        Ok(CatalogState::ordinal(state.as_deref()))
     }
 }

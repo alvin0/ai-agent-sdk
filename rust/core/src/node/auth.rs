@@ -125,22 +125,18 @@ pub fn policy(operation: &str, input: &Value, effect: &mut PolicyEffect<'_>) -> 
                     "Cannot read properties of null (reading 'trim')",
                 ));
             }
-            let name = text(input, "name");
-            if trim(name).is_empty() {
-                return Err(policy_fault(
-                    "TypeError",
-                    "credential environment variable must not be empty",
-                ));
-            }
-            Ok(json!(format!("env:{name}")))
+            environment_id(text(input, "name"))
+                .map(Value::String)
+                .map_err(|e| policy_fault("TypeError", e))
         }
         "envValue" => {
             let value = effect("env", field(input, "name").clone())?;
-            if value.as_str().is_some_and(|v| !v.is_empty()) {
-                Ok(json!({ "value": value }))
-            } else {
-                Ok(json!({ "message": format!("no credential available; set {}", text(input, "name")) }))
-            }
+            Ok(
+                match environment_value(text(input, "name"), value.as_str().map(String::from)) {
+                    Ok(value) => json!({"value":value}),
+                    Err(message) => json!({"message":message}),
+                },
+            )
         }
         "revisionInput" => {
             if let Err(error) = validate_revision(input) {
@@ -345,4 +341,19 @@ pub async fn run(host: &impl Host, operation: &str, input: &Value, signal: &Abor
         }
         _ => Err(policy_fault("Error", format!("Unknown auth task: {operation}"))),
     }
+}
+
+/// Validate a source name while preserving the exact variable name in its id.
+pub fn environment_id(name: &str) -> Result<String, &'static str> {
+    if trim(name).is_empty() {
+        return Err("credential environment variable must not be empty");
+    }
+    Ok(format!("env:{name}"))
+}
+
+/// The environment source returns the raw value. API key validation is a separate operation.
+pub fn environment_value(name: &str, value: Option<String>) -> Result<String, String> {
+    value
+        .filter(|raw| !raw.is_empty())
+        .ok_or_else(|| format!("no credential available; set {name}"))
 }

@@ -47,11 +47,9 @@ async fn catalog<J: Js>(
     let info = js.object()?;
     js.spread(&info, js.call_static(adapter, "providerInfo", &[provider])?)?;
     let info = effect::freeze(js, info)?;
-    let state = if js.numeric(&js.get_static(&models, "length")?) == Some(0.0) {
-        "empty"
-    } else {
-        "fresh"
-    };
+    use crate::composition::registry::catalog::{UNCACHED, generation_state};
+    let empty = js.numeric(&js.get_static(&models, "length")?) == Some(0.0);
+    let state = generation_state(empty).name();
     let items = js.call_static(&js.global_value("Array")?, "from", &[models])?;
     let items = effect::freeze(js, items)?;
     effect::freeze(
@@ -59,7 +57,7 @@ async fn catalog<J: Js>(
         js.record(&[
             ("provider", info),
             ("state", js.string(state)),
-            ("revision", js.string("adapter-uncached")),
+            ("revision", js.string(UNCACHED)),
             ("models", items),
             ("observedAt", timestamp),
         ])?,

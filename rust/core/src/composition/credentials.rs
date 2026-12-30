@@ -79,3 +79,29 @@ pub fn exchange_due(expiry: f64, refresh: Option<f64>, now: f64, margin: f64) ->
     let threshold = expiry - margin;
     !advisory.is_nan() && !threshold.is_nan() && threshold.min(advisory) <= now
 }
+
+pub use crate::leaf::api_key::ApiKeyRejection;
+
+/// Trim surrounding whitespace and validate a printable ASCII key.
+pub fn normalize_api_key(raw: &str) -> Result<&str, ApiKeyRejection> {
+    crate::leaf::api_key::check(raw)
+}
+
+/// Validate and normalize a key with diagnostics that identify its provider and source, never its value.
+pub fn assert_usable_api_key<'a>(
+    raw: &'a str,
+    provider: &str,
+    reference: &str,
+) -> Result<&'a str, crate::run_engine::agent::Error> {
+    use crate::leaf::{api_key, error_codes};
+    normalize_api_key(raw).map_err(|reason| {
+        let key = match reason {
+            ApiKeyRejection::Empty => "empty",
+            ApiKeyRejection::IllegalCharacters => "illegalCharacters",
+        };
+        crate::run_engine::agent::Error::model(
+            error_codes::INVALID_CREDENTIAL,
+            api_key::refusal(key, provider, reference),
+        )
+    })
+}

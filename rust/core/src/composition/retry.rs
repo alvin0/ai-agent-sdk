@@ -1,5 +1,6 @@
 //! A retry decorator over owned model streams. Dropping an attempt closes it before notification.
 mod policy;
+mod request;
 use crate::{
     execution::retry::{ProviderRetryDelay, RetryAdmission},
     run_engine::agent::{Cancel, Chunk, Error, Model, ModelRequest, ModelStream},
@@ -8,6 +9,7 @@ use crate::{
 use futures_util::stream;
 pub use policy::RetryPolicy;
 pub(crate) use policy::Schedule;
+pub use request::{RequestPolicy, RetryCounts};
 use std::{
     collections::VecDeque,
     panic::{AssertUnwindSafe, catch_unwind},

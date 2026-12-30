@@ -2,6 +2,7 @@
 //! exact string identity are retained by the embedding runtime.
 
 use serde::Deserialize;
+pub(crate) const INVALID_ID: &str = "plugin id must be a non-empty trimmed string";
 
 /// Effects required to publish a provider atomically and later release it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]

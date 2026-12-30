@@ -1,0 +1,142 @@
+{
+  "id": "env:SDK_PARITY_FIXTURE_T5_ENV_4912",
+  "resolutions": [
+    {
+      "raw": null,
+      "result": {
+        "code": "MISSING_CREDENTIAL",
+        "message": "no credential available; set SDK_PARITY_FIXTURE_T5_ENV_4912"
+      }
+    },
+    {
+      "raw": "",
+      "result": {
+        "code": "MISSING_CREDENTIAL",
+        "message": "no credential available; set SDK_PARITY_FIXTURE_T5_ENV_4912"
+      }
+    },
+    {
+      "raw": "   ",
+      "result": {
+        "value": "   "
+      }
+    },
+    {
+      "raw": " one ",
+      "result": {
+        "value": " one "
+      }
+    },
+    {
+      "raw": "two",
+      "result": {
+        "value": "two"
+      }
+    },
+    {
+      "raw": "bad\nkey",
+      "result": {
+        "value": "bad\nkey"
+      }
+    },
+    {
+      "raw": "nonascii🦋",
+      "result": {
+        "value": "nonascii🦋"
+      }
+    },
+    {
+      "raw": "﻿fixture-key\r",
+      "result": {
+        "value": "﻿fixture-key\r"
+      }
+    },
+    {
+      "raw": null,
+      "result": {
+        "code": "MISSING_CREDENTIAL",
+        "message": "no credential available; set SDK_PARITY_FIXTURE_T5_ENV_4912"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "raw": "",
+      "normalized": {
+        "ok": false,
+        "reason": "empty"
+      },
+      "result": {
+        "code": "INVALID_CREDENTIAL",
+        "message": "demo: the API key resolved from SDK_PARITY_FIXTURE_T5_ENV_4912 is blank; set SDK_PARITY_FIXTURE_T5_ENV_4912 to the raw key"
+      }
+    },
+    {
+      "raw": "   ",
+      "normalized": {
+        "ok": false,
+        "reason": "empty"
+      },
+      "result": {
+        "code": "INVALID_CREDENTIAL",
+        "message": "demo: the API key resolved from SDK_PARITY_FIXTURE_T5_ENV_4912 is blank; set SDK_PARITY_FIXTURE_T5_ENV_4912 to the raw key"
+      }
+    },
+    {
+      "raw": " one ",
+      "normalized": {
+        "ok": true,
+        "value": "one"
+      },
+      "result": {
+        "value": "one"
+      }
+    },
+    {
+      "raw": "two",
+      "normalized": {
+        "ok": true,
+        "value": "two"
+      },
+      "result": {
+        "value": "two"
+      }
+    },
+    {
+      "raw": "bad\nkey",
+      "normalized": {
+        "ok": false,
+        "reason": "illegalCharacters"
+      },
+      "result": {
+        "code": "INVALID_CREDENTIAL",
+        "message": "demo: the API key resolved from SDK_PARITY_FIXTURE_T5_ENV_4912 contains characters no HTTP header can carry; set SDK_PARITY_FIXTURE_T5_ENV_4912 to the raw key alone"
+      }
+    },
+    {
+      "raw": "nonascii🦋",
+      "normalized": {
+        "ok": false,
+        "reason": "illegalCharacters"
+      },
+      "result": {
+        "code": "INVALID_CREDENTIAL",
+        "message": "demo: the API key resolved from SDK_PARITY_FIXTURE_T5_ENV_4912 contains characters no HTTP header can carry; set SDK_PARITY_FIXTURE_T5_ENV_4912 to the raw key alone"
+      }
+    },
+    {
+      "raw": "﻿fixture-key\r",
+      "normalized": {
+        "ok": true,
+        "value": "fixture-key"
+      },
+      "result": {
+        "value": "fixture-key"
+      }
+    }
+  ],
+  "invalid": {
+    "code": null,
+    "message": "credential environment variable must not be empty"
+  }
+}

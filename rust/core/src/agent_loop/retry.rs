@@ -1,3 +1,4 @@
+use crate::execution::retry::ProviderRetryDelay;
 use crate::{
     io::{
         AbortSignal, Host,
@@ -10,6 +11,38 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::time::Duration;
+
+pub(crate) fn turn_cap(limit: f64) -> f64 {
+    limit * 3.0
+}
+
+pub(crate) fn used(failures: f64) -> f64 {
+    if failures.is_nan() {
+        failures
+    } else {
+        (failures - 1.0).max(0.0)
+    }
+}
+
+pub(crate) fn exhausted(retries: f64, limit: f64) -> bool {
+    retries >= limit
+}
+
+pub(crate) fn terminal(code: &str) -> bool {
+    matches!(code, "STEP_REJECTED" | "CHECKPOINT_FAILED" | "INVALID_TOOL_CALL")
+}
+
+pub(crate) fn wait_ms(backoff: f64, suggestion: ProviderRetryDelay) -> ProviderRetryDelay {
+    match suggestion {
+        ProviderRetryDelay::GiveUp => ProviderRetryDelay::GiveUp,
+        ProviderRetryDelay::Requested(requested) if requested > backoff => suggestion,
+        _ => ProviderRetryDelay::Local,
+    }
+}
+
+pub(crate) fn past_deadline(now: f64, delay: f64, deadline: f64) -> bool {
+    now + delay >= deadline
+}
 
 pub fn cap(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     if !input.is_null() {
@@ -25,7 +58,7 @@ pub fn cap(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     if host("mode", Value::Null)? != "normal" {
         return Ok(json!("Infinity"));
     }
-    let default = number(&host("maxRetries", Value::Null)?) * 3.0;
+    let default = turn_cap(number(&host("maxRetries", Value::Null)?));
     if default.is_finite() {
         cap(&json!(default), host)
     } else {
@@ -47,19 +80,12 @@ fn admission(input: &Value, host: &mut Effect<'_>) -> Result<Option<f64>, Fault>
         return Ok(None);
     }
     let failures = number(&host("failures", Value::Null)?);
-    let used = if failures.is_nan() {
-        failures
-    } else {
-        (failures - 1.0).max(0.0)
-    };
-    if number(&host("retries", Value::Null)?) >= number(input) {
+    let used = used(failures);
+    if exhausted(number(&host("retries", Value::Null)?), number(input)) {
         return Ok(None);
     }
     let code = host("code", Value::Null)?;
-    if matches!(
-        code.as_str(),
-        Some("STEP_REJECTED" | "CHECKPOINT_FAILED" | "INVALID_TOOL_CALL")
-    ) {
+    if code.as_str().is_some_and(terminal) {
         return Ok(None);
     }
     let allowed = leaf::dispatch("retryAllowed", &Value::Null, &mut |kind, arg| match kind {
@@ -77,14 +103,18 @@ pub fn delay(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let requested = host("requested", Value::Null)?;
     let backoff = leaf::dispatch("retryBackoff", &json!(attempt), host)?;
     let requested = leaf::dispatch("retryRequestedDelay", &requested, host)?;
-    let delay = match requested {
-        Value::Null => backoff,
-        Value::String(ref value) if value == "give-up" => return Ok(Value::Null),
-        requested if number(&requested) > number(&backoff) => requested,
-        _ => backoff,
+    let suggestion = match &requested {
+        Value::Null => ProviderRetryDelay::Local,
+        Value::String(value) if value == "give-up" => ProviderRetryDelay::GiveUp,
+        other => ProviderRetryDelay::Requested(number(other)),
+    };
+    let delay = match wait_ms(number(&backoff), suggestion) {
+        ProviderRetryDelay::GiveUp => return Ok(Value::Null),
+        ProviderRetryDelay::Requested(_) => requested,
+        ProviderRetryDelay::Local => backoff,
     };
     let deadline = host("deadline", Value::Null)?;
-    if !deadline.is_null() && number(&host("now", Value::Null)?) + number(&delay) >= number(&deadline) {
+    if !deadline.is_null() && past_deadline(number(&host("now", Value::Null)?), number(&delay), number(&deadline)) {
         return Ok(Value::Null);
     }
     Ok(delay)

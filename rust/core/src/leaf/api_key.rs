@@ -7,18 +7,28 @@ pub(super) fn normalize(input: &Value) -> Value {
     }
 }
 
-fn check(raw: &str) -> Result<&str, &'static str> {
+/// Reason for rejecting an API key, excluding the key itself.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ApiKeyRejection {
+    /// Missing or blank after trimming.
+    Empty,
+    /// A character outside printable non-space ASCII.
+    IllegalCharacters,
+}
+
+/// Trim a raw key and validate its use in a header. Returns a slice of the original input.
+pub fn check(raw: &str) -> Result<&str, ApiKeyRejection> {
     let value = crate::provider_http::policy::js_trim(raw);
     if value.is_empty() {
-        Err("empty")
+        Err(ApiKeyRejection::Empty)
     } else if value.bytes().all(|byte| (b'!'..=b'~').contains(&byte)) {
         Ok(value)
     } else {
-        Err("illegalCharacters")
+        Err(ApiKeyRejection::IllegalCharacters)
     }
 }
 
-#[cfg(feature = "js-glue")]
 pub(crate) fn refusal(reason: &str, provider: &str, reference: &str) -> String {
     if reason == "empty" {
         format!("{provider}: the API key resolved from {reference} is blank; set {reference} to the raw key")

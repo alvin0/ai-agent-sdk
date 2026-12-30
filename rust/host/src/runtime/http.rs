@@ -58,6 +58,7 @@ pub use crate::core::http::SseLimits;
 pub use crate::core::provider_http::call::ModelProtocol;
 /// Limits for retrying a provider request before it commits output.
 pub use crate::core::provider_http::call::Retry;
+pub use crate::core::provider_http::policy::retry_after;
 
 #[derive(Clone, Default)]
 struct Limits {

@@ -44,20 +44,30 @@ fn route<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
 }
 
 fn catalog<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
-    if read(0)? == 0 {
-        return Ok(1);
-    }
-    if read(1)? != 0 || read(2)? != 0 {
-        return Ok(2);
-    }
-    Ok(0)
+    use crate::composition::registry::catalog::{CatalogFact, Violation, extent};
+    let violation = extent(|fact| {
+        let key = match fact {
+            CatalogFact::Array => 0,
+            CatalogFact::RowsExceeded => 1,
+            CatalogFact::BytesExceeded => 2,
+        };
+        read(key).map(|value| value != 0)
+    })?;
+    Ok(violation.map_or(0, Violation::status))
 }
 
 fn row<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {
-    if read(0)? == 0 || read(1)? == 0 || read(2)? == 0 {
-        return Ok(1);
-    }
-    Ok(if read(3)? == 0 { 0 } else { 2 })
+    use crate::composition::registry::catalog::{EntryFact, Violation, entry};
+    let violation = entry(|fact| {
+        let key = match fact {
+            EntryFact::Owner => 0,
+            EntryFact::Id => 1,
+            EntryFact::Label => 2,
+            EntryFact::Seen => 3,
+        };
+        read(key).map(|value| value != 0)
+    })?;
+    Ok(violation.map_or(0, Violation::status))
 }
 
 fn snapshot<E>(read: &mut impl FnMut(u32) -> Result<u32, E>) -> Result<u32, E> {

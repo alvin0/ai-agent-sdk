@@ -1,9 +1,11 @@
 //! Apply a reusable retry policy to any model without buffering visible output.
+mod hook;
 pub use crate::core::composition::retry::{RetryAttempt, RetryPolicy};
 use crate::{
     Cancel, Error, Model, ModelRequest, ModelStream,
     core::composition::retry::{Retrying, Wait},
 };
+pub use hook::{RequestRetryHook, RetryCounts};
 use std::time::Duration;
 
 /// A provider decorator with independent retry state per call. Cancelling or
