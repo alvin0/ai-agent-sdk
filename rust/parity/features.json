@@ -714,9 +714,10 @@
    "exports": {"core/agent": "LinkAgentOptions LinkedAgentResult LinkedAgentSendInput LinkedAgentTransport"},
    "fields": {"core/agent:LinkAgentOptions": "description name transport", "core/agent:LinkedAgentSendInput": "content logger messageId sender senderAgentId signal teamId"}},
   {"id": "registry", "title": "Register providers and discover models", "area": "Providers and transport", "state": "partial",
-   "open": "Static providers work. Plugin lifecycle, aliases, discovery, refresh and catalog limits need public APIs.",
-   "rust": ["runtime::Runtime", "runtime::RuntimeBuilder"],
-   "tests": ["consumer/http::standalone_http_round_trip"],
+   "open": "Live aliases support atomic replacement and notifications. Add plugin lifecycle, catalog discovery, refresh and limits.",
+   "rust": ["runtime::Runtime", "runtime::RuntimeBuilder", "runtime::ModelRegistry", "runtime::AdapterRegistration", "runtime::ProviderInfo", "runtime::Subscription"],
+   "tests": ["consumer/http::standalone_http_round_trip", "consumer/provider_registry::atomic_replacement_and_disposal_match_typescript", "consumer/provider_registry::new_sessions_see_live_providers_and_open_sessions_keep_their_model"],
+   "fixtures": ["upgrade-provider-routing"],
    "exports": {
       "core/agent": "CapabilityIdentityConflict",
       "core/provider": "AdapterRegistrationHandle ComposableModelProviderPlugin ComposableModelProviderRegistrar ComposableRuntimeProviderPlugin ModelInfo ModelProviderPlugin ModelProviderPluginDefinition ModelProviderRegistrar ModelRegistry ModelTarget PROVIDER_PLUGIN_API_VERSION ProviderInfo ResolvedModelInfo defineModelProviderPlugin",
@@ -788,10 +789,12 @@
       "core:WithRetryOptions": "bufferReasoningPrefix onRetry policy random teardownTimeoutMs"
     }},
   {"id": "failover", "title": "Fail over before committing output", "area": "Providers and transport", "state": "partial",
-   "open": "Groups and cooldown work. Custom predicates, callbacks and provider plugin options remain open.",
-   "rust": ["runtime::RuntimeBuilder", "runtime::Runtime"],
-   "tests": ["consumer/failover::precommit_transport_failure", "consumer/failover::visible_output_prevents_a_second_charge", "consumer/failover::second_session_skips_the_cooling_model"],
-   "fixtures": ["upgrade-runtime-failover"],
+   "open": "Custom predicates, cooldown and notifications are supported. Add plugin discovery and default model handling.",
+   "rust": ["runtime::RuntimeBuilder", "runtime::Runtime", "runtime::FailoverPolicy", "runtime::FailoverEvent"],
+   "tests": ["consumer/failover_policy::callbacks_and_cooldown_match_typescript",
+     "consumer/failover_replay::only_the_original_member_sees_its_replay", "consumer/failover_policy::configured_groups_require_distinct_ids",
+     "consumer/failover::precommit_transport_failure", "consumer/failover::visible_output_prevents_a_second_charge", "consumer/failover::second_session_skips_the_cooling_model"],
+   "fixtures": ["upgrade-runtime-failover", "upgrade-provider-routing"],
    "exports": {
       "core/provider": "FailoverProviderMember FailoverProviderOptions failoverProviderPlugin",
       "core": "FAILOVER_POLICY FailoverEvent FailoverMember FailoverProviderMember FailoverProviderOptions WithFailoverOptions defaultFailoverCooldownMs defaultShouldFailover failoverProviderPlugin withFailover"

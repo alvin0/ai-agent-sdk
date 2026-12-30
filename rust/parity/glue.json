@@ -38,9 +38,13 @@
       "core/agent/code_mode/resolve.rs", "core/agent/code_mode.rs", "core/agent/nested_grant.rs", "core/agent/program_exposure.rs",
       "core/agent/program_grant.rs", "core/program_waits.rs"
     ]},
+  {"audited": true, "kind": "runtime", "core": "composition/failover", "decision": "Invoke policy callbacks, adapt replay envelopes and preserve JS identity. Rust routing shares cooldown ordering, observer isolation and predicate failure defaults.",
+    "modules": [
+      "core/failover.rs", "core/failover/stream.rs"
+    ]},
   {"audited": false, "kind": "business", "core": "composition", "decision": "Register routes, select models and plan failover.",
     "modules": [
-      "core/composition/failover.rs", "core/failover/discovery.rs", "core/failover/stream.rs", "core/failover.rs"
+      "core/composition/failover.rs", "core/failover/discovery.rs"
     ]},
   {"audited": false, "kind": "business", "core": "context_section", "decision": "Resolve context order, estimates and selected milestones.",
     "modules": [
@@ -439,9 +443,13 @@
       "core/composition_helpers/native_event.rs", "core/composition_helpers/plugin.rs", "core/composition_helpers/preflight.rs",
       "core/composition_helpers/public_message.rs", "core/composition_helpers/team_options.rs", "core/composition_helpers.rs"
     ]},
+  {"audited": true, "kind": "runtime", "core": "composition/registry", "decision": "Observe route names and metadata before reentrant effects. The core validates the registration, reports errors and publishes the new aliases together.",
+    "modules": [
+      "core/registry_routes/admission.rs"
+    ]},
   {"audited": false, "kind": "runtime", "core": "composition", "decision": "Run callbacks and manage handles for this core responsibility. Register routes, select models and plan failover.",
     "modules": [
-      "core/composition/registry_stream.rs", "core/registry_routes/admission.rs"
+      "core/composition/registry_stream.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "context_section", "decision": "Run callbacks and manage handles for this core responsibility. Resolve context order, estimates and selected milestones.",
     "modules": [

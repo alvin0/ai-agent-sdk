@@ -16,13 +16,13 @@ pub fn decide<E>(operation: u32, mut read: impl FnMut(u32) -> Result<u32, E>) ->
     }
 }
 
-pub(super) enum Route {
+pub(crate) enum Route {
     Vacant,
     Invalid,
     Duplicate,
 }
 
-pub(super) fn registration_route(nonempty: bool, duplicate: bool, occupied: bool) -> Route {
+pub(crate) fn registration_route(nonempty: bool, duplicate: bool, occupied: bool) -> Route {
     if !nonempty {
         return Route::Invalid;
     }

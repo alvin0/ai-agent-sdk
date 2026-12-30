@@ -2,6 +2,7 @@
 
 mod activation;
 mod admission;
+pub mod registry;
 mod routes;
 pub use admission::{Admission, CloseReport, RuntimeUsage};
 pub use routes::{RegistrationError, RouteMap};
@@ -21,9 +22,9 @@ mod embedding_registry;
 mod embedding_state;
 mod embedding_usage;
 mod exporter;
-mod failover;
+pub(crate) mod failover;
 pub mod login;
-pub use failover::{Candidate, Failover};
+pub use failover::{Candidate, Failover, FailoverEvent, FailoverPolicy};
 pub mod facade_constants;
 mod integration;
 pub use integration::record::{IntegrationOperation, IntegrationStatus, InvalidIntegrationEvidence, OperationEvidence};

@@ -41,7 +41,7 @@ impl ReplayBlock {
 /// Response and block metadata retain provider extensions when serialized.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ReplayState {
-    response: Value,
+    pub(crate) response: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     blocks: Option<Vec<ReplayBlock>>,
 }

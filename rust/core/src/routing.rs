@@ -136,6 +136,25 @@ impl FailoverRoutes {
     }
 }
 
+pub(crate) const DISTINCT_MEMBERS: &str =
+    "withFailover members need distinct ids (set `id` for members sharing a provider)";
+
+pub(crate) fn eligibility<E>(result: Result<bool, E>) -> bool {
+    result.unwrap_or(false)
+}
+
+/// Apply a selected delay after sampling the clock, then notify outside the cooldown lock.
+pub(crate) fn transition<E, D>(
+    delay: Result<f64, D>,
+    now: impl FnOnce() -> Result<f64, E>,
+    apply: impl FnOnce(f64, f64) -> f64,
+    notify: impl FnOnce(f64),
+) -> Result<(), E> {
+    let delay = delay.unwrap_or(0.0);
+    let applied = apply(now()?, delay);
+    notify(applied);
+    Ok(())
+}
 #[cfg(test)]
 mod tests {
     use super::{FailoverClassification, FailoverRoutes, classify_failure};

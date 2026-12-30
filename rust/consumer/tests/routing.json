@@ -1,0 +1,617 @@
+{
+  "registry": {
+    "initial": [
+      {
+        "id": "a",
+        "name": "a"
+      },
+      {
+        "id": "alias",
+        "name": "alias"
+      },
+      {
+        "id": "b",
+        "name": "b"
+      }
+    ],
+    "rejected": [
+      {
+        "code": "INVALID_ADAPTER",
+        "message": "an adapter must register at least one provider route"
+      },
+      {
+        "code": "INVALID_ADAPTER",
+        "message": "adapter provider route names must be non-empty strings"
+      },
+      {
+        "code": "DUPLICATE_ADAPTER",
+        "message": "an adapter for provider route \"repeat\" is already registered"
+      },
+      {
+        "code": "DUPLICATE_ADAPTER",
+        "message": "an adapter for provider route \"b\" is already registered"
+      },
+      {
+        "code": "DUPLICATE_ADAPTER",
+        "message": "an adapter for provider route \"b\" is already registered"
+      }
+    ],
+    "retained": [
+      "a",
+      "alias",
+      "b"
+    ],
+    "empty": null,
+    "stale": {
+      "code": "REGISTRATION_DISPOSED",
+      "message": "a disposed adapter registration cannot replace its routes"
+    },
+    "after": [
+      "b",
+      "a",
+      "alias"
+    ],
+    "events": [
+      [
+        "a",
+        "alias"
+      ],
+      [
+        "a",
+        "alias",
+        "b"
+      ],
+      [
+        "b",
+        "alias",
+        "new"
+      ],
+      [
+        "b",
+        "alias",
+        "new"
+      ],
+      [
+        "b"
+      ],
+      [
+        "b"
+      ],
+      [
+        "b",
+        "a",
+        "alias"
+      ],
+      [
+        "a",
+        "alias"
+      ]
+    ],
+    "final": []
+  },
+  "policy": [
+    {
+      "mode": "allow",
+      "trace": [
+        {
+          "now": 0
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "cooldown": "INVALID_REQUEST"
+        },
+        {
+          "now": 0
+        },
+        {
+          "provider": "pool",
+          "from": "primary",
+          "to": "fallback",
+          "code": "INVALID_REQUEST",
+          "cooldownMs": 25
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        "finish",
+        {
+          "now": 24
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        "finish",
+        {
+          "now": 25
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "cooldown": "INVALID_REQUEST"
+        },
+        {
+          "now": 25
+        },
+        {
+          "provider": "pool",
+          "from": "primary",
+          "to": "fallback",
+          "code": "INVALID_REQUEST",
+          "cooldownMs": 25
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        "finish"
+      ]
+    },
+    {
+      "mode": "deny",
+      "trace": [
+        {
+          "now": 0
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "error": "INVALID_REQUEST"
+        },
+        {
+          "now": 24
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "error": "INVALID_REQUEST"
+        },
+        {
+          "now": 25
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "error": "INVALID_REQUEST"
+        }
+      ]
+    },
+    {
+      "mode": "skip",
+      "trace": [
+        {
+          "now": 0
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "cooldown": "INVALID_REQUEST"
+        },
+        {
+          "now": 0
+        },
+        {
+          "provider": "pool",
+          "from": "primary",
+          "to": "fallback",
+          "code": "INVALID_REQUEST",
+          "cooldownMs": 25
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        {
+          "consider": "AUTH"
+        },
+        {
+          "error": "INVALID_REQUEST"
+        },
+        {
+          "now": 24
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        {
+          "consider": "AUTH"
+        },
+        {
+          "error": "AUTH"
+        },
+        {
+          "now": 25
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "cooldown": "INVALID_REQUEST"
+        },
+        {
+          "now": 25
+        },
+        {
+          "provider": "pool",
+          "from": "primary",
+          "to": "fallback",
+          "code": "INVALID_REQUEST",
+          "cooldownMs": 25
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        {
+          "consider": "AUTH"
+        },
+        {
+          "error": "INVALID_REQUEST"
+        }
+      ]
+    },
+    {
+      "mode": "exhaust",
+      "trace": [
+        {
+          "now": 0
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "cooldown": "INVALID_REQUEST"
+        },
+        {
+          "now": 0
+        },
+        {
+          "provider": "pool",
+          "from": "primary",
+          "to": "fallback",
+          "code": "INVALID_REQUEST",
+          "cooldownMs": 25
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        {
+          "consider": "AUTH"
+        },
+        {
+          "cooldown": "AUTH"
+        },
+        {
+          "now": 0
+        },
+        {
+          "provider": "pool",
+          "from": "fallback",
+          "to": null,
+          "code": "AUTH",
+          "cooldownMs": 25
+        },
+        {
+          "error": "INVALID_REQUEST"
+        },
+        {
+          "now": 24
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "cooldown": "INVALID_REQUEST"
+        },
+        {
+          "now": 24
+        },
+        {
+          "provider": "pool",
+          "from": "primary",
+          "to": "fallback",
+          "code": "INVALID_REQUEST",
+          "cooldownMs": 25
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        {
+          "consider": "AUTH"
+        },
+        {
+          "cooldown": "AUTH"
+        },
+        {
+          "now": 24
+        },
+        {
+          "provider": "pool",
+          "from": "fallback",
+          "to": null,
+          "code": "AUTH",
+          "cooldownMs": 25
+        },
+        {
+          "error": "INVALID_REQUEST"
+        },
+        {
+          "now": 25
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "cooldown": "INVALID_REQUEST"
+        },
+        {
+          "now": 25
+        },
+        {
+          "provider": "pool",
+          "from": "primary",
+          "to": "fallback",
+          "code": "INVALID_REQUEST",
+          "cooldownMs": 25
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        {
+          "consider": "AUTH"
+        },
+        {
+          "cooldown": "AUTH"
+        },
+        {
+          "now": 25
+        },
+        {
+          "provider": "pool",
+          "from": "fallback",
+          "to": null,
+          "code": "AUTH",
+          "cooldownMs": 25
+        },
+        {
+          "error": "INVALID_REQUEST"
+        }
+      ]
+    },
+    {
+      "mode": "broken",
+      "trace": [
+        {
+          "now": 0
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "error": "INVALID_REQUEST"
+        },
+        {
+          "now": 24
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "error": "INVALID_REQUEST"
+        },
+        {
+          "now": 25
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "error": "INVALID_REQUEST"
+        }
+      ]
+    },
+    {
+      "mode": "clock",
+      "trace": [
+        {
+          "now": 0
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "cooldown": "INVALID_REQUEST"
+        },
+        {
+          "now": 0
+        },
+        {
+          "provider": "pool",
+          "from": "primary",
+          "to": "fallback",
+          "code": "INVALID_REQUEST",
+          "cooldownMs": 0
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        "finish",
+        {
+          "now": 24
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "cooldown": "INVALID_REQUEST"
+        },
+        {
+          "now": 24
+        },
+        {
+          "provider": "pool",
+          "from": "primary",
+          "to": "fallback",
+          "code": "INVALID_REQUEST",
+          "cooldownMs": 0
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        "finish",
+        {
+          "now": 25
+        },
+        {
+          "sent": "first",
+          "model": "a"
+        },
+        {
+          "consider": "INVALID_REQUEST"
+        },
+        {
+          "cooldown": "INVALID_REQUEST"
+        },
+        {
+          "now": 25
+        },
+        {
+          "provider": "pool",
+          "from": "primary",
+          "to": "fallback",
+          "code": "INVALID_REQUEST",
+          "cooldownMs": 0
+        },
+        {
+          "sent": "spare",
+          "model": "b"
+        },
+        "finish"
+      ]
+    }
+  ],
+  "replay": {
+    "calls": [
+      {
+        "member": "alpha",
+        "replay": []
+      },
+      {
+        "member": "alpha",
+        "replay": [
+          {
+            "response": {
+              "protocol": "alpha"
+            },
+            "blocks": [
+              {
+                "thoughtSignature": "fixture-alpha"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "member": "beta",
+        "replay": [
+          null
+        ]
+      },
+      {
+        "member": "alpha",
+        "replay": [
+          {
+            "response": {
+              "protocol": "alpha"
+            },
+            "blocks": [
+              {
+                "thoughtSignature": "fixture-alpha"
+              }
+            ]
+          },
+          null
+        ]
+      }
+    ],
+    "answers": [
+      "alpha",
+      "beta",
+      "alpha"
+    ]
+  }
+}

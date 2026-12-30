@@ -38,16 +38,22 @@ impl<T> Providers<T> {
 }
 
 pub(super) struct Group {
+    pub(super) policy: Option<super::FailoverPolicy>,
     pub(super) route: String,
     pub(super) candidates: Vec<(String, String)>,
 }
 
 impl Group {
-    pub(super) fn resolve(self, models: &Providers<Arc<dyn Model>>) -> Result<(String, Failover), Error> {
+    pub(super) fn resolve(
+        self,
+        models: &Providers<Arc<dyn Model>>,
+        snapshot: Option<&super::registry::Snapshot>,
+    ) -> Result<(String, Failover), Error> {
         let mut candidates = Vec::with_capacity(self.candidates.len());
         for (provider, model) in self.candidates {
             let client = models
                 .resolve(&provider)
+                .or_else(|| snapshot?.get(&provider))
                 .cloned()
                 .ok_or_else(|| Error::config(format!("unregistered failover provider: {provider}")))?;
             candidates.push(Candidate {
@@ -57,7 +63,12 @@ impl Group {
             });
         }
         let started = std::time::Instant::now();
-        Ok((self.route, Failover::new(candidates, move || started.elapsed())?))
+        let now = move || started.elapsed();
+        let group = match self.policy {
+            Some(policy) => Failover::with_policy(candidates, now, policy),
+            None => Failover::new(candidates, now),
+        }?;
+        Ok((self.route, group))
     }
 }
 

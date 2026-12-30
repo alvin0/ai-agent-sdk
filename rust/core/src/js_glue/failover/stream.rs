@@ -2,7 +2,7 @@ use super::{Failover, Switch, index};
 use crate::js_glue::{Js, JsResult, Type, delegate};
 use std::{cell::RefCell, rc::Rc};
 
-const REPLAY_MEMBER_KEY: &str = "ai-agent-sdk.failover";
+use crate::composition::failover::member::{self, Projection};
 
 type Prepared<J> = (u32, <J as Js>::Value);
 
@@ -200,7 +200,7 @@ fn tag<J: Js>(js: J, chunk: J::Value, member: J::Value) -> JsResult<J> {
     let replay = js.object()?;
     js.spread(&replay, js.get(&chunk, "replayState")?)?;
     let response = js.get(&js.get(&chunk, "replayState")?, "response")?;
-    let tagged = js.record(&[(REPLAY_MEMBER_KEY, member), ("response", response)])?;
+    let tagged = js.record(&member::wrap(member, response))?;
     js.set(&replay, "response", &tagged)?;
     js.set(&projected, "replayState", &replay)?;
     Ok(projected)
@@ -211,11 +211,12 @@ fn untag<J: Js>(js: J, replay: J::Value, id: &J::Value) -> JsResult<J> {
         return Ok(js.undefined());
     }
     let response = js.get(&replay, "response")?;
-    if js.type_of(&response) != Type::Object || !js.equal(&js.get(&response, REPLAY_MEMBER_KEY)?, id) {
+    let owned = js.type_of(&response) == Type::Object && js.equal(&js.get(&response, member::OWNER)?, id);
+    let Projection::Restore(key) = member::projection(owned) else {
         return Ok(js.undefined());
-    }
+    };
     let result = js.object()?;
     js.spread(&result, replay)?;
-    js.set(&result, "response", &js.get(&response, "response")?)?;
+    js.set(&result, "response", &js.get(&response, key)?)?;
     Ok(result)
 }

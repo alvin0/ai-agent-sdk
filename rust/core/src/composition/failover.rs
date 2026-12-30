@@ -1,9 +1,12 @@
 //! Stream admission for a shared failover route. Providers never run under the cooldown lock.
+mod controls;
+pub(crate) mod member;
 use crate::{
-    routing::{FailoverClassification, FailoverRoutes, Failures, classify_failure},
+    routing::{FailoverRoutes, Failures},
     run_engine::agent::{Chunk, Error, Model, ModelRequest, ModelStream},
     runtime::cooldown,
 };
+pub use controls::{FailoverEvent, FailoverPolicy};
 use futures_util::stream;
 use std::{
     sync::{Arc, Mutex},
@@ -26,12 +29,31 @@ pub struct Failover(Arc<Group>);
 struct Group {
     candidates: Vec<Candidate>,
     now: Box<dyn Fn() -> Duration + Send + Sync>,
+    policy: FailoverPolicy,
     routes: Mutex<FailoverRoutes>,
 }
 
 impl Failover {
     /// Register candidates once. The host supplies elapsed time since an arbitrary epoch.
     pub fn new(candidates: Vec<Candidate>, now: impl Fn() -> Duration + Send + Sync + 'static) -> Result<Self, Error> {
+        Self::configured(candidates, now, FailoverPolicy::default())
+    }
+
+    /// Register candidates with custom switch policy and distinct member ids.
+    pub fn with_policy(
+        candidates: Vec<Candidate>,
+        now: impl Fn() -> Duration + Send + Sync + 'static,
+        policy: FailoverPolicy,
+    ) -> Result<Self, Error> {
+        policy.validate(&candidates)?;
+        Self::configured(candidates, now, policy)
+    }
+
+    fn configured(
+        candidates: Vec<Candidate>,
+        now: impl Fn() -> Duration + Send + Sync + 'static,
+        mut policy: FailoverPolicy,
+    ) -> Result<Self, Error> {
         let count = u32::try_from(candidates.len()).map_err(|_| Error::config("too many failover candidates"))?;
         if count == 0 {
             return Err(Error::config("failover requires at least one model"));
@@ -45,7 +67,8 @@ impl Failover {
         }
         Ok(Self(Arc::new(Group {
             candidates,
-            now: Box::new(now),
+            now: policy.clock.take().unwrap_or_else(|| Box::new(now)),
+            policy,
             routes: Mutex::new(FailoverRoutes::new(count)),
         })))
     }
@@ -144,11 +167,14 @@ impl Probe {
         let Some(code) = model_code(&failure) else {
             return Err(failure);
         };
-        let eligible = classify_failure(code) != FailoverClassification::Ineligible;
+        let eligible = self.group.policy.eligible(code, &failure);
         if eligible {
-            let delay = cooldown(code, requested(&failure));
-            let now = self.group.now();
-            self.group.routes().trip(index, now, delay);
+            crate::routing::transition(
+                self.group.policy.delay(code, &failure),
+                || Ok::<_, Error>(self.group.now()),
+                |now, delay| self.group.routes().trip(index, now, delay),
+                |delay| self.notify(index, &failure, delay),
+            )?;
         }
         Ok(self.failures.record(failure, eligible))
     }
@@ -170,7 +196,16 @@ impl Group {
             .ok_or_else(|| Error::host("missing failover route"))?;
         request.provider.clone_from(&candidate.provider);
         request.model.clone_from(&candidate.model);
-        Ok(candidate.client.stream(request))
+        let owner = self.owner(index);
+        member::project(&mut request, &owner);
+        let source = candidate.client.stream(request);
+        Ok(ModelStream::new(stream::unfold(
+            (source, owner),
+            |(mut source, owner)| async move {
+                let chunk = source.next().await?.map(|chunk| member::tag(chunk, &owner));
+                Some((chunk, (source, owner)))
+            },
+        )))
     }
 }
 

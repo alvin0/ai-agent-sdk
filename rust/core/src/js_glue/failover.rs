@@ -38,10 +38,7 @@ fn create<J: Js>(js: J, members: J::Value, options: J::Value, hooks: J::Value) -
     let id = js.function(move |[member, _, _]| member_id(js, &member))?;
     let ids = js.new_instance("Set", &[js.call(&members, "map", &[id])?])?;
     if !js.equal(&js.get(&ids, "size")?, &js.get(&members, "length")?) {
-        return Err(js.error(
-            "TypeError",
-            "withFailover members need distinct ids (set `id` for members sharing a provider)",
-        ));
+        return Err(js.error("TypeError", crate::routing::DISTINCT_MEMBERS));
     }
     let values = js.call(&js.global_value("Array")?, "from", std::slice::from_ref(&members))?;
     let values = js.call(&js.global_value("Object")?, "freeze", &[values])?;
@@ -207,15 +204,19 @@ impl<J: Js> Failover<J> {
                 Ok(js.truthy(&result))
             }
         })();
-        result.unwrap_or(false)
+        crate::routing::eligibility(result)
     }
 
     fn trip(&self, change: Switch<J>) -> JsResult<J, ()> {
-        let delay = self.cooldown(&change.failure).unwrap_or(0.0);
-        let now = self.now()?;
-        let cooldown = self.routes.borrow_mut().trip(change.member, now, delay);
-        let _ = self.publish_trip(change, cooldown);
-        Ok(())
+        let member = change.member;
+        crate::routing::transition(
+            self.cooldown(&change.failure),
+            || self.now(),
+            |now, delay| self.routes.borrow_mut().trip(member, now, delay),
+            |delay| {
+                let _ = self.publish_trip(change, delay);
+            },
+        )
     }
 
     fn cooldown(&self, failure: &J::Value) -> JsResult<J, f64> {

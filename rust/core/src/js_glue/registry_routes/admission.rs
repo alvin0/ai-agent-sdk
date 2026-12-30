@@ -1,6 +1,7 @@
 //! Resolve each route against the topology visible *before* its callbacks.
 //! The existing atomic exchange consumes those observations after iteration.
 use super::{Js, JsResult, Routes, Type, bind_callback, iterable};
+use crate::composition::registry::{Invalid, RegistryError, RouteFacts};
 use crate::js_glue::callback::{member, signature};
 
 struct Batch<V> {
@@ -27,11 +28,9 @@ impl<J: Js> Routes<J> {
     pub(super) fn register(&self, providers: J::Value, adapter: J::Value) -> JsResult<J> {
         let j = self.js;
         let constructor = j.get_static(&self.get("hooks")?, "ModelError")?;
-        if j.numeric(&j.get_static(&providers, "length")?) == Some(0.0) {
-            return Err(self.error(
-                j.string("an adapter must register at least one provider route"),
-                "INVALID_ADAPTER",
-            )?);
+        let empty = j.numeric(&j.get_static(&providers, "length")?) == Some(0.0);
+        if let Err(error) = RegistryError::initial(empty) {
+            return Err(self.error(j.string(&error.message), error.code)?);
         }
         let owned = j.new_instance("Set", &[])?;
         self.exchange(&providers, &adapter, owned.clone())?;
@@ -54,12 +53,10 @@ impl<J: Js> Routes<J> {
             if next.is_none() {
                 return Ok(js.undefined());
             }
+            let error = RegistryError::disposed();
             return Err(js.throw(js.construct(
                 &js.get_static(token, "ModelError")?,
-                &[
-                    js.string("a disposed adapter registration cannot replace its routes"),
-                    js.string("REGISTRATION_DISPOSED"),
-                ],
+                &[js.string(&error.message), js.string(error.code)],
             )?));
         }
         let providers = if let Some(next) = next {
@@ -97,7 +94,7 @@ impl<J: Js> Routes<J> {
     fn admit_row(&self, batch: &mut Batch<J::Value>, adapter: &J::Value, provider: J::Value) -> JsResult<J, ()> {
         let j = self.js;
         let bits = self.route_facts(&provider, batch)?;
-        if !matches!(bits, 1 | 13) {
+        if !bits.admitted() {
             return self.reject(batch, &provider, bits);
         }
         let args = std::slice::from_ref(&provider);
@@ -112,7 +109,7 @@ impl<J: Js> Routes<J> {
             }
             Some(info)
         };
-        batch.facts.push(j.number(f64::from(bits | 16)));
+        batch.facts.push(j.number(f64::from(bits.encode(true))));
         j.call_static(&batch.unique, "add", args)?;
         let [id, name] = if let Some(info) = info {
             j.read_slots(&info, ["id", "name"])?
@@ -128,22 +125,22 @@ impl<J: Js> Routes<J> {
         ])?);
         Ok(())
     }
-    fn route_facts(&self, p: &J::Value, batch: &Batch<J::Value>) -> JsResult<J, u8> {
+    fn route_facts(&self, p: &J::Value, batch: &Batch<J::Value>) -> JsResult<J, RouteFacts> {
         let j = self.js;
         if j.type_of(p) != Type::String || j.equal(p, &j.string("")) {
-            return Ok(0);
+            return Ok(RouteFacts::Empty);
         }
         let args = std::slice::from_ref(p);
         if j.truthy(&j.call_static(&batch.unique, "has", args)?) {
-            return Ok(3);
+            return Ok(RouteFacts::Repeated);
         }
         if !j.truthy(&self.store("has", args)?) {
-            return Ok(1);
+            return Ok(RouteFacts::Free);
         }
         Ok(if j.truthy(&j.call_static(&batch.owned, "has", args)?) {
-            13
+            RouteFacts::Owned
         } else {
-            5
+            RouteFacts::Occupied
         })
     }
     fn metadata_matches(&self, info: &J::Value, p: &J::Value) -> JsResult<J, bool> {
@@ -178,31 +175,24 @@ impl<J: Js> Routes<J> {
         )?;
         j.call_static(&self.get("hooks")?, "resolveRetryPolicy", &[j.undefined(), label])
     }
-    fn reject(&self, batch: &mut Batch<J::Value>, provider: &J::Value, bits: u8) -> JsResult<J, ()> {
+    fn reject(&self, batch: &mut Batch<J::Value>, provider: &J::Value, bits: RouteFacts) -> JsResult<J, ()> {
         let j = self.js;
-        batch.facts.push(j.number(f64::from(bits)));
+        batch.facts.push(j.number(f64::from(bits.encode(false))));
         let code = self.store(
             "exchange",
             &[batch.owned.clone(), j.array(&[])?, j.array(&batch.facts)?],
         )?;
         let message = |a, b| j.call_static(&j.string(a), "concat", &[provider.clone(), j.string(b)]);
-        let (text, reason) = match j.numeric(&code) {
-            Some(1.0) => (
-                j.string("adapter provider route names must be non-empty strings"),
-                "INVALID_ADAPTER",
-            ),
-            Some(2.0) => (
-                message("an adapter for provider route \"", "\" is already registered")?,
-                "DUPLICATE_ADAPTER",
-            ),
-            Some(3.0) => (
-                message(
-                    "adapter metadata for route \"",
-                    "\" must preserve its id and carry a non-empty name",
-                )?,
-                "INVALID_ADAPTER",
-            ),
-            _ => return Err(j.error("Error", "Invalid route admission result")),
+        let status = j.numeric(&code);
+        let invalid = [Invalid::Name, Invalid::Conflict, Invalid::Metadata]
+            .into_iter()
+            .find(|invalid| Some(f64::from(invalid.status())) == status)
+            .ok_or_else(|| j.error("Error", "Invalid route admission result"))?;
+        let (reason, prefix, suffix) = invalid.terms();
+        let text = if suffix.is_empty() {
+            j.string(prefix)
+        } else {
+            message(prefix, suffix)?
         };
         Err(self.error(text, reason)?)
     }

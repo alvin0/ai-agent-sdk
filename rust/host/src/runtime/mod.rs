@@ -10,6 +10,8 @@ mod gate;
 pub mod http;
 mod observer;
 mod provider;
+mod registry;
+pub use registry::{AdapterRegistration, ModelRegistry, ProviderInfo, RegistryError, Subscription};
 mod retry;
 pub use retry::{RetryAttempt, RetryModel, RetryPolicy};
 pub(crate) mod slot;
@@ -27,15 +29,16 @@ use observer::Observers;
 use provider::{Providers, SharedEmbedding};
 use std::{sync::Arc, time::Duration};
 
-pub use crate::core::composition::{CloseReport, RuntimeUsage};
+pub use crate::core::composition::{CloseReport, FailoverEvent, FailoverPolicy, RuntimeUsage};
 pub use crate::core::observation::{CallKind, CallSpan, RunStatus};
 pub use credential::{AccessToken, CredentialSource, Credentials};
 pub use observer::{Correlation, ObservationEvent, ObservationPhase, Observer};
 pub use provider::RuntimeEmbedding;
 
-/// A set of reusable providers and observers. Routes are fixed at build time.
+/// A set of reusable providers and observers. Explicit routes and failover groups are fixed at build time.
 #[derive(Default)]
 pub struct RuntimeBuilder {
+    registry: Option<ModelRegistry>,
     models: Providers<Arc<dyn Model>>,
     embeddings: Providers<SharedEmbedding>,
     groups: Vec<provider::Group>,
@@ -45,6 +48,14 @@ pub struct RuntimeBuilder {
 }
 
 impl RuntimeBuilder {
+    /// Resolve new sessions against a live registry after checking explicit runtime routes.
+    /// Defaults to no shared registry. Already open sessions keep their model.
+    /// Failover members resolve against one snapshot when building the runtime.
+    pub fn model_registry(mut self, registry: ModelRegistry) -> Self {
+        self.registry = Some(registry);
+        self
+    }
+
     /// Register a model provider for every agent using this route.
     pub fn model_provider(mut self, route: impl Into<String>, model: impl Model + 'static) -> Self {
         if let Err(error) = self.models.register(route.into(), Arc::new(model)) {
@@ -71,7 +82,24 @@ impl RuntimeBuilder {
         candidates: impl IntoIterator<Item = (P, M)>,
     ) -> Self {
         self.groups.push(provider::Group {
+            policy: None,
             route: route.into(),
+            candidates: candidates.into_iter().map(|(p, m)| (p.into(), m.into())).collect(),
+        });
+        self
+    }
+
+    /// Register a failover group with custom eligibility, cooldown or switch notifications.
+    /// Supply distinct member ids when several candidates share one physical provider.
+    pub fn failover_with<P: Into<String>, M: Into<String>>(
+        mut self,
+        route: impl Into<String>,
+        candidates: impl IntoIterator<Item = (P, M)>,
+        policy: FailoverPolicy,
+    ) -> Self {
+        self.groups.push(provider::Group {
+            route: route.into(),
+            policy: Some(policy),
             candidates: candidates.into_iter().map(|(p, m)| (p.into(), m.into())).collect(),
         });
         self
@@ -95,15 +123,21 @@ impl RuntimeBuilder {
         if let Some(error) = self.failure {
             return Err(error);
         }
+        let snapshot = self
+            .registry
+            .as_ref()
+            .filter(|_| !self.groups.is_empty())
+            .map(ModelRegistry::snapshot);
         let groups = self
             .groups
             .into_iter()
-            .map(|group| group.resolve(&self.models))
+            .map(|group| group.resolve(&self.models, snapshot.as_ref()))
             .collect::<Result<Vec<_>, _>>()?;
         for (route, model) in groups {
             self.models.register(route, Arc::new(model))?;
         }
         let inner = Inner {
+            registry: self.registry,
             models: self.models,
             embeddings: self.embeddings,
             gate: Arc::new(Gate::new(Observers::start(self.observers, self.calls)?)),
@@ -113,6 +147,7 @@ impl RuntimeBuilder {
 }
 
 struct Inner {
+    registry: Option<ModelRegistry>,
     models: Providers<Arc<dyn Model>>,
     embeddings: Providers<SharedEmbedding>,
     gate: Arc<Gate>,
@@ -137,7 +172,11 @@ impl Runtime {
     }
 
     pub(crate) fn resolve_model(&self, route: &str) -> Option<Arc<dyn Model>> {
-        self.inner.models.resolve(route).cloned()
+        self.inner
+            .models
+            .resolve(route)
+            .cloned()
+            .or_else(|| self.inner.registry.as_ref()?.resolve(route))
     }
 
     /// Number of events refused by full or disconnected observer mailboxes.

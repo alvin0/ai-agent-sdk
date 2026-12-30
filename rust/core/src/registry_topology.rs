@@ -130,28 +130,29 @@ impl RegistryAdapterSlots {
         // Facts reflect the exact point before each reentrant adapter effect,
         // not the topology after all effects have returned.
         for flags in &observations {
-            let status =
-                crate::runtime::policy::decide(0, |bit| Ok::<_, ()>(u32::from(flags & (1 << bit) != 0))).ok()?;
-            if status != 0 {
-                return Some(vec![status]);
-            }
-            if flags & 16 == 0 {
-                return Some(vec![3]);
+            if let Some(error) = crate::composition::registry::rejection(*flags) {
+                return Some(vec![error.status()]);
             }
         }
         if incoming.len() != observations.len() {
             return None;
         }
-        self.last.checked_add(u32::try_from(incoming.len()).ok()?)?;
-        let mut ids = Vec::with_capacity(1 + owned.len() + incoming.len() * 2);
+        let (removed, installed) = self.publish(owned, incoming)?;
+        let mut ids = Vec::with_capacity(1 + removed.len() + installed.len() * 2);
         ids.push(0);
-        for key in owned {
-            ids.push(self.remove(&key));
-        }
-        for key in incoming {
-            ids.extend(self.set(key)?);
-        }
+        ids.extend(removed);
+        ids.extend(installed.into_iter().flatten());
         Some(ids)
+    }
+
+    pub(crate) fn publish(&mut self, owned: Vec<String>, incoming: Vec<String>) -> Option<(Vec<u32>, Vec<[u32; 2]>)> {
+        self.last.checked_add(u32::try_from(incoming.len()).ok()?)?;
+        let removed = owned.into_iter().map(|key| self.remove(&key)).collect();
+        let installed = incoming
+            .into_iter()
+            .map(|key| self.set(key))
+            .collect::<Option<Vec<_>>>()?;
+        Some((removed, installed))
     }
 
     pub fn get(&self, route: &str) -> u32 {
