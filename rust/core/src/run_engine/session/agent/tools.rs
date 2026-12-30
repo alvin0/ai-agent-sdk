@@ -43,6 +43,12 @@ pub struct PreparedTool {
 }
 
 impl PreparedTool {
+    /// Serialize policies that can invalidate the tool's initial concurrency classification.
+    pub fn classify_policy(&mut self, rewrites: bool) {
+        if rewrites {
+            self.mode = ToolMode::Exclusive;
+        }
+    }
     /// Defer execution until the engine issues a start effect.
     pub fn new(mode: ToolMode, body: impl Future<Output = Result<Value, Error>> + Send + 'static) -> Self {
         Self {
@@ -64,6 +70,18 @@ pub trait Tool: Send + Sync {
     fn schema(&self) -> ToolSchema;
     /// Check arguments and return an unpolled body.
     fn prepare(&self, args: Value, context: ToolContext) -> Result<PreparedTool, Error>;
+    /// Prepare a call whose arguments are subject to policy. After validation a true
+    /// answer overrides any concurrency declaration. This defaults to ordinary preparation.
+    fn prepare_with_policy(
+        &self,
+        args: Value,
+        context: ToolContext,
+        rewrites: &dyn Fn() -> bool,
+    ) -> Result<PreparedTool, Error> {
+        let mut work = self.prepare(args, context)?;
+        work.classify_policy(rewrites());
+        Ok(work)
+    }
 }
 
 type Classifier = Box<dyn Fn(&Value) -> bool + Send + Sync>;
@@ -72,6 +90,7 @@ type Prepare = Box<dyn Fn(Value, ToolContext, Mode<'_>) -> Result<PreparedTool, 
 struct Mode<'a> {
     declared: ToolMode,
     classify: Option<&'a Classifier>,
+    rewrites: Option<&'a dyn Fn() -> bool>,
 }
 
 fn invalid_arguments(error: serde_json::Error) -> Error {
@@ -85,9 +104,17 @@ impl Mode<'_> {
     fn prepare<A: DeserializeOwned>(self, args: Value) -> Result<(A, ToolMode), Error> {
         let Some(check) = self.classify else {
             let parsed = serde_json::from_value(args).map_err(invalid_arguments)?;
-            return Ok((parsed, self.declared));
+            let mode = if self.rewrites.is_some_and(|check| check()) {
+                ToolMode::Exclusive
+            } else {
+                self.declared
+            };
+            return Ok((parsed, mode));
         };
         let parsed = A::deserialize(&args).map_err(invalid_arguments)?;
+        if self.rewrites.is_some_and(|check| check()) {
+            return Ok((parsed, ToolMode::Exclusive));
+        }
         let safe = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&args))).ok();
         Ok((parsed, crate::run_engine::execution::execution_mode_of(safe)))
     }
@@ -178,6 +205,21 @@ impl Tool for FunctionTool {
         let mode = Mode {
             declared: self.mode,
             classify: self.classify.as_ref(),
+            rewrites: None,
+        };
+        (self.prepare)(args, context, mode)
+    }
+
+    fn prepare_with_policy(
+        &self,
+        args: Value,
+        context: ToolContext,
+        rewrites: &dyn Fn() -> bool,
+    ) -> Result<PreparedTool, Error> {
+        let mode = Mode {
+            declared: self.mode,
+            classify: self.classify.as_ref(),
+            rewrites: Some(rewrites),
         };
         (self.prepare)(args, context, mode)
     }

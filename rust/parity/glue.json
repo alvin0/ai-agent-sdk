@@ -188,13 +188,12 @@
     "modules": [
       "core/observation_lifecycle.rs"
     ]},
-  {"audited": true, "kind": "business", "core": "permission",
-    "decision": "The standalone tool path still maps broker decisions and missing approvers to denials and aborts.",
-    "modules": ["core/agent/tool_pipeline/authorization/broker.rs"]},
-  {"audited": false, "kind": "business", "core": "permission", "decision": "Decide admission, authorization and tool access.",
-    "modules": [
-      "core/agent/tool_pipeline/authorization.rs"
-    ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "permission",
+    "decision": "Invoke JS policies and brokers. Grant::consider and settle_broker decide revision, veto and fallback.",
+    "modules": ["core/agent/tool_pipeline/authorization.rs","core/agent/tool_pipeline/authorization/broker.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "permission",
+    "decision": "Invoke live classifiers and parsers. rewrites_arguments and execution_mode_of determine dispatch.",
+    "modules": ["core/run_effects/engine/tools.rs","core/tool_flow/prepare.rs"]},
   {"audited": false, "kind": "business", "core": "provider_antigravity", "decision": "Select Antigravity auth state, refresh and account rotation.",
     "modules": [
       "core/provider/antigravity_auth.rs"
@@ -506,7 +505,7 @@
   {"audited": false, "kind": "compatibility", "core": "tool", "decision": "Map JavaScript values and identity for the core operation. Select tools, validate schema and handle execution results.",
     "modules": [
       "core/agent/tool_errors.rs", "core/agent/tool_registry.rs", "core/composition/tool_snapshot.rs",
-      "core/tool_flow/control.rs", "core/tool_flow/prepare.rs", "core/tool_flow/setup.rs", "core/tool_flow.rs", "core/tool_schema.rs"
+      "core/tool_flow/control.rs", "core/tool_flow/setup.rs", "core/tool_flow.rs", "core/tool_schema.rs"
     ]},
   {"audited": false, "kind": "dead", "core": "accounting", "decision": "Superseded ledger route. Preserve raw test assertions before removal.",
     "modules": [
@@ -813,7 +812,7 @@
     "modules": [
       "core/agent/tool_call_host.rs", "core/agent/tool_pipeline/arguments.rs", "core/agent/tool_pipeline/body.rs", "core/agent/tool_pipeline/deadline.rs",
       "core/agent/tool_pipeline/race.rs", "core/agent/tool_pipeline/stages.rs", "core/agent/tool_pipeline/support.rs", "core/agent/tool_pipeline.rs",
-      "core/agent/tool_result_host.rs", "core/agent/tool_stages/init.rs", "core/agent/tool_stages.rs", "core/run_effects/engine/tools.rs",
+      "core/agent/tool_result_host.rs", "core/agent/tool_stages/init.rs", "core/agent/tool_stages.rs",
       "core/tool_flow/attachment.rs", "core/tool_flow/authority.rs", "core/tool_flow/batch.rs", "core/tool_flow/body.rs", "core/tool_flow/deadline.rs",
       "core/tool_flow/program.rs", "core/tool_flow/reply.rs", "core/tool_flow/server.rs", "core/tool_flow/single.rs",
       "core/tool_timer.rs"

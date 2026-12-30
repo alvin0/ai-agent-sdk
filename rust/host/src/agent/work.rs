@@ -31,6 +31,7 @@ pub(super) struct Work {
 
 pub(super) enum Pending {
     Intercept(super::callbacks::Review),
+    Permission(super::callbacks::PermissionWork),
     Broker(EffectId, super::callbacks::Task<Result<crate::ApprovalAnswer, Error>>),
     Post(Box<super::callbacks::AfterTool>),
     Callback(std::pin::Pin<Box<dyn Future<Output = Completion> + Send>>),
@@ -92,6 +93,7 @@ impl Work {
                 Pending::Broker(id, reply) => Completion::broker_reply(*id, reply.as_mut().await)?,
                 Pending::Callback(reply) => reply.as_mut().await,
                 Pending::Post(review) => review.finish(&host.handlers).await?,
+                Pending::Permission(work) => self.tools.permission(host, work).await,
                 Pending::Intercept(review) => self.tools.review(host, review).await,
                 Pending::Execute(id, tool) => Completion::executed(*id, tool.body.as_mut().await),
                 Pending::Review(id, review) => Completion::RetryDecision {

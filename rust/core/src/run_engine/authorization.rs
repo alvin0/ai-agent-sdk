@@ -1,5 +1,7 @@
 //! Ordered authorization and argument revision. The host retains parsed tool values.
+mod convert;
 use super::{protocol::loose, tool_batch::HostValueId};
+use crate::permission::grant::{self, BrokerAction, Grant, Ruling};
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -8,11 +10,15 @@ use std::collections::VecDeque;
 #[serde(transparent)]
 pub struct PolicyId(pub(super) u32);
 
+/// The origin of a tool denial.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Source {
+    /// A lifecycle or permission hook.
     Hook,
+    /// A tool interceptor. The default for an unspecified policy.
     Interceptor,
+    /// The configured broker or the absence of a required approver.
     Approver,
 }
 
@@ -69,11 +75,7 @@ impl<'de> Deserialize<'de> for Before {
 
 /// The reason of a denial that states none.
 fn denied_by(source: Source) -> &'static str {
-    if source == Source::Hook {
-        "permission denied by hook"
-    } else {
-        "permission denied"
-    }
+    grant::denied_by_hook(source == Source::Hook)
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
@@ -148,7 +150,7 @@ pub(super) enum Effect {
     Withdrawn {
         reason: String,
     },
-    InvalidApproval,
+    InvalidApproval(&'static str),
 }
 
 enum State {
@@ -179,7 +181,7 @@ pub(super) struct Authorization {
     broker: bool,
     notify_denial: bool,
     hook_permission: bool,
-    allowed: bool,
+    grant: Grant,
 }
 
 impl Authorization {
@@ -199,7 +201,7 @@ impl Authorization {
             broker,
             notify_denial,
             hook_permission: false,
-            allowed: false,
+            grant: Grant::default(),
         }
     }
 
@@ -238,7 +240,7 @@ impl Authorization {
             }
             (State::Before, Before::Allow) => Ok(self.allow()),
             (State::Review(Some(answer)), Before::Allow | Before::Ask { .. }) => {
-                self.allowed = *answer == Answer::Allow;
+                self.grant.confirm((*answer).into());
                 Ok(self.next_permission())
             }
             (State::Review(None), Before::Allow | Before::Ask { .. }) => {
@@ -253,26 +255,27 @@ impl Authorization {
         if !matches!(self.state, State::Permission | State::Confirm) {
             return Err(Fault::UnexpectedCompletion);
         }
-        match reply.decision {
-            Answer::Deny => {
+        let action = self
+            .grant
+            .consider(|| Ok(reply.decision.into()), || Ok::<_, Fault>(reply.updated_args))?;
+        match action {
+            Ruling::Deny => {
                 let source = reply.by.unwrap_or(Source::Interceptor);
-                return Ok(self.deny(reply.reason.unwrap_or_else(|| denied_by(source).to_owned()), source));
+                Ok(self.deny(reply.reason.unwrap_or_else(|| denied_by(source).to_owned()), source))
             }
-            Answer::Abort => {
+            Ruling::Abort => {
                 self.state = State::Finished;
-                let reason = reply.reason.unwrap_or_else(|| "permission aborted by hook".to_owned());
-                return Ok(Effect::Withdrawn { reason });
+                Ok(Effect::Withdrawn {
+                    reason: reply.reason.unwrap_or_else(|| grant::CANCELLED.to_owned()),
+                })
             }
-            Answer::Allow | Answer::Abstain => {}
+            Ruling::Review(args) => {
+                self.args = args;
+                self.state = State::Review((!reply.deferred).then_some(reply.decision));
+                Ok(Effect::Before { args, revision: true })
+            }
+            Ruling::Continue => Ok(self.next_permission()),
         }
-        if let Some(args) = reply.updated_args {
-            self.args = args;
-            self.state = State::Review((!reply.deferred).then_some(reply.decision));
-            self.allowed = false;
-            return Ok(Effect::Before { args, revision: true });
-        }
-        self.allowed |= reply.decision == Answer::Allow;
-        Ok(self.next_permission())
     }
 
     /// No approver is configured. The host read the reason that it keeps.
@@ -287,23 +290,23 @@ impl Authorization {
         if !matches!(self.state, State::Broker) {
             return Err(Fault::UnexpectedCompletion);
         }
-        Ok(match answer {
-            BrokerAnswer::Allow => self.allow(),
-            BrokerAnswer::Deny => {
+        Ok(match grant::settle_broker(answer.into()) {
+            BrokerAction::Allow => self.allow(),
+            BrokerAction::Deny { prefix, suffix } => {
                 let reason = reason
                     .or_else(|| self.reason.clone())
-                    .unwrap_or_else(|| format!("the call to \"{}\" was not approved", self.name));
+                    .unwrap_or_else(|| format!("{prefix}{}{suffix}", self.name));
                 self.deny(reason, Source::Approver)
             }
-            BrokerAnswer::Abort => {
+            BrokerAction::Abort(message) => {
                 self.state = State::Finished;
                 Effect::Withdrawn {
-                    reason: "the turn was withdrawn while awaiting approval".to_owned(),
+                    reason: message.to_owned(),
                 }
             }
-            BrokerAnswer::Invalid => {
+            BrokerAction::Invalid(message) => {
                 self.state = State::Finished;
-                Effect::InvalidApproval
+                Effect::InvalidApproval(message)
             }
         })
     }
@@ -339,7 +342,7 @@ impl Authorization {
                 reason: self.reason.clone(),
             };
         }
-        if self.allowed {
+        if self.grant.allowed() {
             return self.allow();
         }
         if self.broker {
@@ -358,7 +361,7 @@ impl Authorization {
     }
 
     fn unapproved(&mut self, reason: Option<String>) -> Effect {
-        let reason = reason.unwrap_or_else(|| "this tool requires approval, and no approver is configured".to_owned());
+        let reason = reason.unwrap_or_else(|| grant::NO_APPROVER.to_owned());
         self.deny(reason, Source::Approver)
     }
 

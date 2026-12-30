@@ -31,11 +31,9 @@ impl<J: Js> Run<J> {
             ("rewritesArguments", "policy.rewritesArguments"),
             std::slice::from_ref(context),
         )?;
-        if j.nullish(&result) {
-            Ok(!j.is_undefined(&j.get_static(&policy, "permission")?))
-        } else {
-            Ok(j.truthy(&result))
-        }
+        let explicit = (!j.nullish(&result)).then(|| j.truthy(&result));
+        let permission = explicit.is_none() && !j.is_undefined(&j.get_static(&policy, "permission")?);
+        Ok(crate::permission::rewrites_arguments(explicit, permission))
     }
 
     fn may_rewrite(&self, context: &J::Value) -> JsResult<J, bool> {

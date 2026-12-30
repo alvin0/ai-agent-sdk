@@ -13,10 +13,15 @@ use std::future::Future;
 use std::sync::Arc;
 type Around = Arc<dyn Fn(ToolReview, LocalTool) -> LocalTool + Send + Sync>;
 
-/// An optional set of pre-tool, execution and post-tool handlers. None is installed by default.
+type Rewrites = Box<dyn Fn(&ToolReview) -> bool + Send + Sync>;
+type Notice = Arc<dyn Fn(crate::PermissionDenied) -> super::Task<()> + Send + Sync>;
+/// Optional handlers for tool review, permission, execution and publication. None is installed by default.
 #[derive(Default)]
 pub struct ToolInterceptor {
     execution: Option<Around>,
+    pub(super) permission: Option<super::Handler<crate::PermissionRequest, crate::PermissionDecision>>,
+    pub(super) denied: Option<Notice>,
+    pub(super) rewrites: Option<Rewrites>,
     before: Option<Handler<ToolReview, ToolDecision>>,
     after: Option<Handler<PostToolReview, PostToolDecision>>,
 }
@@ -90,6 +95,8 @@ impl ToolInterceptor {
     pub(super) fn profile(&self) -> InterceptorProfile {
         InterceptorProfile {
             before: self.before.is_some(),
+            permission: self.permission.is_some(),
+            denied: self.denied.is_some(),
             after: self.after.is_some(),
             around: self.execution.is_some(),
         }
@@ -123,18 +130,23 @@ impl Handlers {
         Ok(Box::pin(async move { f(call, next).await }))
     }
 
-    fn registered(&self, index: usize) -> Result<&ToolInterceptor, Error> {
+    pub(super) fn registered(&self, index: usize) -> Result<&ToolInterceptor, Error> {
         self.interceptors
             .get(index)
             .ok_or_else(|| Error::host("unknown tool interceptor"))
     }
 
-    pub(super) fn pre_tool(&self, index: Option<usize>, input: ToolReview) -> Result<Layer<ToolDecision>, Error> {
-        let Some(index) = index else {
+    pub(super) fn pre_tool(
+        &self,
+        request: &mut crate::core::run_engine::agent::Interception,
+        input: ToolReview,
+    ) -> Result<Layer<ToolDecision>, Error> {
+        let Some(index) = request.index else {
             return call(&self.review, input).map(Layer::plain);
         };
-        let f = self
-            .registered(index)?
+        let policy = self.registered(index)?;
+        request.arguments.check(|| policy.rewrites.as_ref().map(|f| f(&input)));
+        let f = policy
             .before
             .as_ref()
             .ok_or_else(|| Error::host("missing before handler"))?;

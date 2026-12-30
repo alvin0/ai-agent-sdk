@@ -1,5 +1,12 @@
 //! Portable decisions at the tool policy and approval boundaries.
 
+pub(crate) mod grant;
+
+/// Select exclusive dispatch for a permission handler unless the caller overrides that default.
+pub fn rewrites_arguments(explicit: Option<bool>, permission: bool) -> bool {
+    explicit.unwrap_or(permission)
+}
+
 /// Action selected by a tool's pre-execution policy.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]

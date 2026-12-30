@@ -67,7 +67,8 @@ pub struct ToolExecutionCapabilities {
 }
 
 /// A durable operation independent of a single model call. All fields participate in replay.
-#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
+/// Equality ignores object order and compares finite numbers as JavaScript doubles. Array order matters.
+#[derive(Clone, Debug, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ToolOperation {
     /// Stable host ID, 1 to 512 UTF-16 code units.
@@ -78,6 +79,15 @@ pub struct ToolOperation {
     pub args: Value,
     /// Authenticated identity supplied by the application.
     pub identity: Map<String, Value>,
+}
+
+impl PartialEq for ToolOperation {
+    fn eq(&self, other: &Self) -> bool {
+        self.operation_id == other.operation_id
+            && self.tool_name == other.tool_name
+            && crate::js_json::canonical::equivalent(&self.args, &other.args)
+            && crate::js_json::canonical::object(&self.identity, &other.identity)
+    }
 }
 
 /// Facts supplied to the backend after authorization and any required claim.

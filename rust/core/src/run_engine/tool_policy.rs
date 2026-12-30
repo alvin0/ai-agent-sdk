@@ -307,9 +307,9 @@ impl Gate {
             Next::Allowed { args } => self.finish(Effect::Dispatch { args }),
             Next::Declined { reason } => self.finish(Effect::Declined { reason }),
             Next::Withdrawn { reason } => self.finish(Effect::Withdrawn { reason }),
-            Next::InvalidApproval => self.finish(Effect::Fatal {
+            Next::InvalidApproval(message) => self.finish(Effect::Fatal {
                 code: "INVALID_APPROVAL_DECISION",
-                message: "invalid approval decision".into(),
+                message: message.into(),
             }),
         })
     }

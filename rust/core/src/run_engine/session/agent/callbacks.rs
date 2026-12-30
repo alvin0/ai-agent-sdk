@@ -8,6 +8,11 @@ use crate::run_engine::{
     tool_policy::{self, Epoch, Receipt, Verdict},
 };
 pub mod pending;
+mod permission;
+pub use permission::{
+    ArgumentAccess, DenialNotice, DenialSource, PermissionDecision, PermissionDenied, PermissionRequest,
+    PermissionReview,
+};
 mod post;
 pub use post::{InterceptorProfile, NextReview, PostToolDecision, PostToolReview, ResultReview};
 use serde_json::Value;
@@ -124,7 +129,9 @@ pub enum ToolDecision {
     Deny(String),
     /// Validate replacement arguments and use them for execution.
     Replace(Value),
-    /// Consult the configured approver.
+    /// Ask all permission policies and then the broker if needed. No reason supplied.
+    RequestApproval,
+    /// Ask permission with the given reason.
     Ask(String),
 }
 
@@ -152,6 +159,10 @@ pub enum Callback {
     Batch(EffectId, Vec<BatchItem>),
     /// Review an invocation.
     Review(SlotId, Interception),
+    /// Consult a registered permission handler.
+    Permission(SlotId, PermissionReview),
+    /// Deliver the denial to the registered handlers before reporting the failure.
+    Denied(SlotId, DenialNotice),
     /// Open an approval request before announcing the event.
     Approve(EffectId, SlotId, Option<String>),
     /// Collect an already started approval.
@@ -160,6 +171,8 @@ pub enum Callback {
 
 /// Correlates a review with its outstanding invocation.
 pub struct Interception {
+    /// Write authority saved while awaiting the next policy.
+    pub arguments: ArgumentAccess,
     /// The selected interceptor. None means the session's initial before_tool hook.
     pub index: Option<usize>,
     slot: SlotId,
@@ -231,6 +244,9 @@ impl Interception {
     }
     /// Resume the interceptor that requested this review.
     pub fn answer(&self, decision: ToolDecision, revise: impl FnOnce(Value) -> bool) -> Completion {
+        if !self.arguments.writable() && matches!(decision, ToolDecision::ContinueWith(_) | ToolDecision::Replace(_)) {
+            return self.reply(None, Verdict::InvalidArguments);
+        }
         let mut updated = None;
         let value = match decision {
             ToolDecision::Continue => return self.forward(None),
@@ -248,6 +264,10 @@ impl Interception {
                 Before::Allow
             }
             ToolDecision::Allow => Before::Allow,
+            ToolDecision::RequestApproval => Before::Ask {
+                reason: None,
+                kept: false,
+            },
             ToolDecision::Ask(reason) => Before::Ask {
                 reason: Some(reason),
                 kept: false,

@@ -1,5 +1,8 @@
 use super::{Js, JsResult, Pipeline, Scope, classify, overlay};
-use crate::{js_glue::callback::bind_callback, permission::ApprovalPolicy};
+use crate::{
+    js_glue::callback::bind_callback,
+    permission::grant::{self, BrokerAction},
+};
 
 impl<J: Js> Pipeline<J> {
     pub(super) async fn approve_call(&self, scope: &Scope<J>, prepared: &J::Value, decision: &J::Value) -> JsResult<J> {
@@ -9,7 +12,7 @@ impl<J: Js> Pipeline<J> {
         if js.is_undefined(&broker) {
             let reason = js.get(decision, "reason")?;
             let reason = if js.nullish(&reason) {
-                js.string("this tool requires approval, and no approver is configured")
+                js.string(grant::NO_APPROVER)
             } else {
                 reason
             };
@@ -17,28 +20,19 @@ impl<J: Js> Pipeline<J> {
         }
         let request = self.approval_request(prepared, decision)?;
         let answer = self.await_approval(scope, prepared, (broker, request)).await?;
-        match classify(js, answer) {
-            ApprovalPolicy::Allow => Ok(js.undefined()),
-            ApprovalPolicy::Abort => Err(self.fatal(
-                js.string("the turn was withdrawn while awaiting approval"),
-                "TOOL_ABORTED",
-            )?),
-            ApprovalPolicy::Deny => {
+        match grant::settle_broker(classify(js, answer)) {
+            BrokerAction::Allow => Ok(js.undefined()),
+            BrokerAction::Abort(message) => Err(self.fatal(js.string(message), "TOOL_ABORTED")?),
+            BrokerAction::Deny { prefix, suffix } => {
                 let reason = js.get(decision, "reason")?;
                 let reason = if js.nullish(&reason) {
-                    self.concat(
-                        "the call to \"",
-                        js.get(&js.get(prepared, "context")?, "toolName")?,
-                        "\" was not approved",
-                    )?
+                    self.concat(prefix, js.get(&js.get(prepared, "context")?, "toolName")?, suffix)?
                 } else {
                     reason
                 };
                 self.final_result(self.failure(reason, "TOOL_DENIED")?)
             }
-            ApprovalPolicy::Invalid => {
-                Err(self.fatal(js.string("invalid approval decision"), "INVALID_APPROVAL_DECISION")?)
-            }
+            BrokerAction::Invalid(message) => Err(self.fatal(js.string(message), "INVALID_APPROVAL_DECISION")?),
         }
     }
 

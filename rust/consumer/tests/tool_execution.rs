@@ -364,3 +364,11 @@ fn malformed_arguments_are_never_classified_for_concurrency() -> Test {
     assert_eq!(Some(&json!(*actual)), recorded.get("classified"));
     Ok(())
 }
+
+#[path = "tool_execution/encoding.rs"]
+mod encoding;
+
+#[tokio::test]
+async fn operation_replay_compares_numbers_and_nested_json_like_javascript() -> Test {
+    encoding::compare().await
+}

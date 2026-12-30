@@ -2,7 +2,7 @@ import { batch, call, fixture as open, round, say, tool } from "./upgrade-fixtur
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { expect, it } from "vitest"
-import { ToolCallId, createOperationId } from "@alvin0/ai-agent-sdk-core"
+import { ToolCallId, createOperationId, type JsonValue } from "@alvin0/ai-agent-sdk-core"
 import {
   createToolExecutionInterceptor, defineTool, dispatchToolCall, executionModeOf, localToolExecutionBackend,
   ToolRegistry, type ToolCallContext, type ToolExecutionBackend, type ToolExecutionResult,
@@ -276,4 +276,35 @@ const parity = process.env.RUST_AGENT_FIXTURE ?? "rust/consumer/tests/parity.jso
 const expected: unknown = JSON.parse(readFileSync(join(dirname(parity), "tool_execution.json"), "utf8"))
 it("matches durable claims, reconciliation, backend selection and post-policy", async () => {
   expect(await exercise()).toEqual(expected)
+})
+
+type Encoding = { stored: string; supplied: string; result: string }
+async function replayEncoded(pair: Encoding, place: "args" | "identity") {
+  const { store, controller } = fixture("local", [])
+  const run = async (text: string) => {
+    const value: JsonValue = JSON.parse(text)
+    const args = place === "args" ? { field: value } : {}
+    const identity = place === "identity" ? { field: value } : {}
+    const adapter = createToolExecutionInterceptor({ store, identity, operationId: () => "saved" })
+    const call: ToolCallContext = {
+      callId: ToolCallId("one"), toolName: "deliver", turn: 1, step: 2,
+      rawArguments: JSON.stringify(args), args, tool: undefined, signal: controller.signal,
+    }
+    if (!adapter.around) throw Error("missing execution interceptor")
+    try {
+      const reply = await adapter.around(call, async () => answer(text))
+      return reply.isError ? reply.error : reply.value
+    } catch (error) { return failure(error).code }
+  }
+  expect(await run(pair.stored)).toBe(pair.stored)
+  return run(pair.supplied)
+}
+
+it("compares durable arguments and identities by canonical JSON after store normalization", async () => {
+  const file = join(dirname(parity), "operation_encoding.json")
+  const pairs: Encoding[] = JSON.parse(readFileSync(file, "utf8"))
+  for (const pair of pairs) {
+    expect(await replayEncoded(pair, "args")).toBe(pair.result)
+    expect(await replayEncoded(pair, "identity")).toBe(pair.result)
+  }
 })

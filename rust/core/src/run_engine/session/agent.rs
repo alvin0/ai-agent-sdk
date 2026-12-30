@@ -33,6 +33,10 @@ pub use callbacks::{
     Approval, ApprovalAnswer, BatchItem, BeforeStep, Callback, Callbacks, Interception, StepAction, ToolDecision,
     ToolReview,
 };
+pub use callbacks::{
+    ArgumentAccess, DenialNotice, DenialSource, PermissionDecision, PermissionDenied, PermissionRequest,
+    PermissionReview,
+};
 pub use callbacks::{InterceptorProfile, NextReview, PostToolDecision, PostToolReview, ResultReview};
 mod definition;
 mod format;

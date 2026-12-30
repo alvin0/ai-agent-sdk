@@ -1,4 +1,5 @@
 mod broker;
+use crate::permission::grant::{self, Grant, Ruling};
 
 use super::{Js, JsResult, Pipeline, overlay};
 use crate::{
@@ -108,11 +109,7 @@ impl<'a, J: Js> Authorization<'a, J> {
             by
         };
         let reason = if js.nullish(&reason) {
-            js.string(if js.equal(&by, &js.string("hook")) {
-                "permission denied by hook"
-            } else {
-                "permission denied"
-            })
+            js.string(grant::denied_by_hook(js.equal(&by, &js.string("hook"))))
         } else {
             reason
         };
@@ -148,7 +145,7 @@ impl<'a, J: Js> Authorization<'a, J> {
 
     async fn approve(&self, scope: &Scope<J>, prepared: &J::Value, decision: J::Value) -> JsResult<J> {
         let js = self.pipeline.js;
-        let mut allowed = false;
+        let mut allowed = Grant::default();
         let iter = super::super::sync_iterator(js, &self.policies)?;
         let next = js.get(&iter, "next")?;
         while let Some(policy) = next_policy(js, &iter, &next)? {
@@ -166,7 +163,7 @@ impl<'a, J: Js> Authorization<'a, J> {
                 }
             }
         }
-        if allowed {
+        if allowed.allowed() {
             return Ok(js.undefined());
         }
         self.approve_with_broker(scope, prepared, &decision).await
@@ -176,7 +173,7 @@ impl<'a, J: Js> Authorization<'a, J> {
         &self,
         scope: &Scope<J>,
         (decision, policy): (&J::Value, &J::Value),
-        allowed: &mut bool,
+        allowed: &mut Grant,
     ) -> JsResult<J> {
         let js = self.pipeline.js;
         if js.is_undefined(&js.get(policy, "permission")?) {
@@ -186,35 +183,39 @@ impl<'a, J: Js> Authorization<'a, J> {
         let answer = scope
             .wait_result(js.invoke(&permission, policy, &[self.context()?, js.get(decision, "reason")?]))
             .await?;
-        if classify(js, js.get(&answer, "decision")?) == ApprovalPolicy::Deny {
-            return self
-                .deny(scope, js.get(&answer, "reason")?, js.get(&answer, "by")?)
-                .await;
-        }
-        if classify(js, js.get(&answer, "decision")?) == ApprovalPolicy::Abort {
-            let reason = js.get(&answer, "reason")?;
-            let reason = if js.nullish(&reason) {
-                js.string("permission aborted by hook")
-            } else {
-                reason
-            };
-            return Err(self.pipeline.fatal(reason, "TOOL_ABORTED")?);
-        }
-        if !js.is_undefined(&js.get(&answer, "updatedArgs")?) {
-            replace_args(js, &self.state, js.get(&answer, "updatedArgs")?)?;
-            if !js.is_undefined(&js.get(&self.state, "invalid")?) {
-                return self.invalid_arguments();
+        let read = || -> JsResult<J, ApprovalPolicy> { Ok(classify(js, js.get(&answer, "decision")?)) };
+        let revised = || {
+            let args = js.get(&answer, "updatedArgs")?;
+            Ok((!js.is_undefined(&args)).then_some(()))
+        };
+        match allowed.consider(read, revised)? {
+            Ruling::Deny => {
+                self.deny(scope, js.get(&answer, "reason")?, js.get(&answer, "by")?)
+                    .await
             }
-            let reviewed = self.decide(scope, true).await?;
-            if self.matches(&reviewed, PreToolPolicy::Deny)? {
-                return self.denied_decision(scope, &reviewed).await;
+            Ruling::Abort => {
+                let reason = js.get(&answer, "reason")?;
+                let reason = if js.nullish(&reason) {
+                    js.string(grant::CANCELLED)
+                } else {
+                    reason
+                };
+                Err(self.pipeline.fatal(reason, "TOOL_ABORTED")?)
             }
-            *allowed = false;
+            Ruling::Review(()) => {
+                replace_args(js, &self.state, js.get(&answer, "updatedArgs")?)?;
+                if !js.is_undefined(&js.get(&self.state, "invalid")?) {
+                    return self.invalid_arguments();
+                }
+                let reviewed = self.decide(scope, true).await?;
+                if self.matches(&reviewed, PreToolPolicy::Deny)? {
+                    return self.denied_decision(scope, &reviewed).await;
+                }
+                allowed.confirm(read()?);
+                Ok(js.undefined())
+            }
+            Ruling::Continue => Ok(js.undefined()),
         }
-        if classify(js, js.get(&answer, "decision")?) == ApprovalPolicy::Allow {
-            *allowed = true;
-        }
-        Ok(js.undefined())
     }
 
     async fn approve_with_broker(&self, scope: &Scope<J>, prepared: &J::Value, decision: &J::Value) -> JsResult<J> {

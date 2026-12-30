@@ -25,6 +25,7 @@ pub use core::run_engine::agent::controls::{
     UserInputRequestId, UserInputResponse,
 };
 pub use core::run_engine::agent::pending::ApprovalDecision;
+pub use core::run_engine::agent::{DenialSource, PermissionDecision, PermissionDenied, PermissionRequest};
 pub use core::run_engine::agent::{Hook, HookEvent, HookFailurePolicy, HookInput, HookOutput};
 pub use core::run_engine::agent::{PostToolDecision, PostToolReview};
 pub use core::run_engine::agent::{TurnEndContext, TurnEndDecision};

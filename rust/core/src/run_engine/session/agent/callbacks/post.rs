@@ -20,6 +20,10 @@ pub struct InterceptorProfile {
     pub after: bool,
     /// Wrap the authorized operation in an execution backend. Defaults to false.
     pub around: bool,
+    /// Answer requests for permission. Defaults to false.
+    pub permission: bool,
+    /// Observe denials. Defaults to false.
+    pub denied: bool,
 }
 
 impl InterceptorProfile {
@@ -32,8 +36,8 @@ impl InterceptorProfile {
             id: PolicyId(index),
             before: self.before,
             after: self.after,
-            permission: false,
-            denied: false,
+            permission: self.permission,
+            denied: self.denied,
             around: self.around,
         })
     }
@@ -49,6 +53,17 @@ impl PolicyId {
     }
 }
 
+impl From<crate::run_engine::authorization::Before> for super::ToolDecision {
+    fn from(value: crate::run_engine::authorization::Before) -> Self {
+        use crate::run_engine::authorization::Before;
+        match value {
+            Before::Allow => Self::Allow,
+            Before::Deny { reason, .. } => Self::Deny(reason),
+            Before::Ask { reason, .. } => reason.map_or(Self::RequestApproval, Self::Ask),
+        }
+    }
+}
+
 impl Callback {
     pub(super) fn review(id: EffectId, slot: SlotId, action: Option<Effect>) -> Result<Self, Error> {
         match action {
@@ -56,6 +71,7 @@ impl Callback {
                 epoch,
                 invocation,
                 policy,
+                review,
                 ..
             }) => Ok(Self::Review(
                 slot,
@@ -65,8 +81,16 @@ impl Callback {
                     epoch,
                     invocation,
                     index: policy.interceptor_index()?,
+                    arguments: super::ArgumentAccess::initial(review),
                 },
             )),
+            Some(Effect::Permission { policy, reason, .. }) => Ok(Self::Permission(
+                slot,
+                super::PermissionReview::new(id, slot, policy, reason)?,
+            )),
+            Some(Effect::NotifyDenial {
+                policies, reason, by, ..
+            }) => Ok(Self::Denied(slot, super::DenialNotice::new(id, policies, reason, by)?)),
             Some(Effect::Broker { reason, .. }) => Ok(Self::Approve(id, slot, reason)),
             Some(Effect::AwaitBroker) => Ok(Self::Await(id, slot)),
             Some(Effect::Resolve {
@@ -76,18 +100,14 @@ impl Callback {
             }) => {
                 let invocation = ContinuationId::forwarded(request);
                 if let crate::run_engine::tool_policy::Verdict::Decision { value } = verdict {
-                    use crate::run_engine::authorization::Before;
-                    let inner = match value {
-                        Before::Allow => super::ToolDecision::Allow,
-                        Before::Deny { reason, .. } => super::ToolDecision::Deny(reason),
-                        Before::Ask { reason, .. } => super::ToolDecision::Ask(reason.unwrap_or_default()),
-                    };
+                    let inner = super::ToolDecision::from(value);
                     let request = super::Interception {
                         slot,
                         id,
                         epoch,
                         invocation,
                         index: None,
+                        arguments: super::ArgumentAccess::initial(false),
                     };
                     return Ok(Self::Resume(slot, request, inner));
                 }

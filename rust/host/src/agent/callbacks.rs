@@ -3,8 +3,10 @@ mod checkpoint;
 pub mod inbox;
 mod interceptors;
 mod next;
+mod permission;
+pub(super) use permission::PermissionWork;
 mod questions;
-use crate::core::run_engine::agent::InvocationId;
+use crate::core::run_engine::agent::{ArgumentAccess, InvocationId};
 pub(super) use interceptors::AfterTool;
 pub use interceptors::ToolInterceptor;
 pub use next::NextDecision;
@@ -112,7 +114,7 @@ fn call<I, O>(handler: &Option<Handler<I, O>>, input: I) -> Result<Task<O>, Erro
 #[derive(Default)]
 pub(super) struct Requests {
     questions: BTreeMap<SlotId, questions::Prompt>,
-    suspended: BTreeMap<(SlotId, InvocationId), Paused<ToolDecision>>,
+    suspended: BTreeMap<(SlotId, InvocationId), (Paused<ToolDecision>, ArgumentAccess)>,
     pub(super) calls: BTreeMap<SlotId, ToolReview>,
     brokers: BTreeMap<SlotId, Task<Result<ApprovalAnswer, Error>>>,
     pub(super) run_id: Option<String>,
@@ -129,7 +131,8 @@ impl Requests {
         match review.reply.advance().await {
             Ok(answer) => answer,
             Err(paused) => {
-                self.suspended.insert((review.slot, review.request.key()), paused);
+                self.suspended
+                    .insert((review.slot, review.request.key()), (paused, review.request.arguments));
                 ToolDecision::Continue
             }
         }
@@ -144,14 +147,35 @@ impl Requests {
     fn resume(
         &mut self,
         slot: SlotId,
-        request: crate::core::run_engine::agent::Interception,
+        mut request: crate::core::run_engine::agent::Interception,
         inner: ToolDecision,
     ) -> Pending {
         let reply = match self.suspended.remove(&(slot, request.key())) {
-            Some(outer) => outer.resume(inner),
+            Some((outer, access)) => {
+                request.arguments = access;
+                outer.resume(inner)
+            }
             None => Layer::plain(Box::pin(std::future::ready(inner))),
         };
         Pending::Intercept(Review { slot, request, reply })
+    }
+
+    fn request_approval(
+        &mut self,
+        host: &Resources,
+        (id, slot): (crate::core::run_engine::EffectId, SlotId),
+        reason: Option<String>,
+    ) -> Result<Task<Completion>, Error> {
+        let approval = Approval {
+            run_id: self.run_id.clone(),
+            conversation_id: host.requests.conversation_id().map(str::to_owned),
+            id: host.identity::<16>()?,
+            call: self.review(slot)?,
+            reason,
+        };
+        let request = Completion::requested(id, &approval);
+        self.brokers.insert(slot, call(&host.handlers.approve, approval)?);
+        Ok(Box::pin(async move { request }))
     }
 
     pub(super) fn dispatch(
@@ -174,6 +198,8 @@ impl Requests {
                     Completion::HookComplete { id, hook: None }
                 })
             }
+            Callback::Permission(slot, review) => return self.permission(handlers, slot, review).map(Some),
+            Callback::Denied(slot, notice) => self.denied(handlers, slot, notice)?,
             Callback::Resume(slot, request, inner) => {
                 return Ok(Some(self.resume(slot, request, inner)));
             }
@@ -186,22 +212,11 @@ impl Requests {
                 let task = AfterTool::new(call, review);
                 return Ok(Some(Pending::Post(Box::new(task))));
             }
-            Callback::Review(slot, request) => {
-                let reply = handlers.pre_tool(request.index, self.review(slot)?)?;
+            Callback::Review(slot, mut request) => {
+                let reply = handlers.pre_tool(&mut request, self.review(slot)?)?;
                 return Ok(Some(Pending::Intercept(Review { slot, request, reply })));
             }
-            Callback::Approve(id, slot, reason) => {
-                let approval = Approval {
-                    run_id: self.run_id.clone(),
-                    conversation_id: host.requests.conversation_id().map(str::to_owned),
-                    id: host.identity::<16>()?,
-                    call: self.review(slot)?,
-                    reason,
-                };
-                let request = Completion::requested(id, &approval);
-                self.brokers.insert(slot, call(&handlers.approve, approval)?);
-                Box::pin(async move { request })
-            }
+            Callback::Approve(id, slot, reason) => self.request_approval(host, (id, slot), reason)?,
             Callback::Await(id, slot) => {
                 let reply = self
                     .brokers

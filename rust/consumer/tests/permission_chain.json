@@ -1,0 +1,1406 @@
+{
+  "sessions": [
+    {
+      "kind": "allow",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "body",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 1
+          }
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "denied",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "notice",
+          {
+            "n": 1
+          },
+          "gate",
+          "interceptor"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 1
+          },
+          "gate",
+          "interceptor"
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "missing",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          null
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          null
+        ],
+        [
+          "last",
+          {
+            "n": 1
+          },
+          null
+        ],
+        [
+          "notice",
+          {
+            "n": 1
+          },
+          "this tool requires approval, and no approver is configured",
+          "approver"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 1
+          },
+          "this tool requires approval, and no approver is configured",
+          "approver"
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "broker",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "last",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "broker",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "body",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 1
+          }
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "broker-denial",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "last",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "broker",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "notice",
+          {
+            "n": 1
+          },
+          "sensitive",
+          "approver"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 1
+          },
+          "sensitive",
+          "approver"
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "veto",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "notice",
+          {
+            "n": 1
+          },
+          "permission denied",
+          "interceptor"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 1
+          },
+          "permission denied",
+          "interceptor"
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "hook",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "notice",
+          {
+            "n": 1
+          },
+          "permission denied by hook",
+          "hook"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 1
+          },
+          "permission denied by hook",
+          "hook"
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "abort",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ]
+      ],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "permission aborted by hook"
+      }
+    },
+    {
+      "kind": "abort-reason",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ]
+      ],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "withdrawn"
+      }
+    },
+    {
+      "kind": "retain",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "last",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "body",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 1
+          }
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "revoke",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "before",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "last",
+          {
+            "n": 2
+          },
+          "sensitive"
+        ],
+        [
+          "broker",
+          {
+            "n": 2
+          },
+          "sensitive"
+        ],
+        [
+          "body",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 2
+          }
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "replace",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "before",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "last",
+          {
+            "n": 2
+          },
+          "sensitive"
+        ],
+        [
+          "body",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 2
+          }
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "reject",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "before",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "notice",
+          {
+            "n": 2
+          },
+          "revised",
+          "interceptor"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 2
+          },
+          "revised",
+          "interceptor"
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "late-veto",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "before",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "last",
+          {
+            "n": 2
+          },
+          "sensitive"
+        ],
+        [
+          "notice",
+          {
+            "n": 2
+          },
+          "conflict",
+          "interceptor"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 2
+          },
+          "conflict",
+          "interceptor"
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "invalid",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "classify",
+      "log": [
+        "rewrites",
+        "concurrent",
+        "rewrites",
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "before",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "last",
+          {
+            "n": 2
+          },
+          "sensitive"
+        ],
+        [
+          "body",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 2
+          }
+        ]
+      ],
+      "result": "ok"
+    }
+  ],
+  "direct": [
+    {
+      "kind": "allow",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "body",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 1
+          }
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "denied",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "notice",
+          {
+            "n": 1
+          },
+          "gate",
+          "interceptor"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 1
+          },
+          "gate",
+          "interceptor"
+        ]
+      ],
+      "result": {
+        "message": "gate",
+        "code": "TOOL_DENIED"
+      }
+    },
+    {
+      "kind": "missing",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          null
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          null
+        ],
+        [
+          "last",
+          {
+            "n": 1
+          },
+          null
+        ],
+        [
+          "notice",
+          {
+            "n": 1
+          },
+          "this tool requires approval, and no approver is configured",
+          "approver"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 1
+          },
+          "this tool requires approval, and no approver is configured",
+          "approver"
+        ]
+      ],
+      "result": {
+        "message": "this tool requires approval, and no approver is configured",
+        "code": "TOOL_DENIED"
+      }
+    },
+    {
+      "kind": "broker",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "last",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "broker",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "body",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 1
+          }
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "broker-denial",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "last",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "broker",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "notice",
+          {
+            "n": 1
+          },
+          "sensitive",
+          "approver"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 1
+          },
+          "sensitive",
+          "approver"
+        ]
+      ],
+      "result": {
+        "message": "sensitive",
+        "code": "TOOL_DENIED"
+      }
+    },
+    {
+      "kind": "veto",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "notice",
+          {
+            "n": 1
+          },
+          "permission denied",
+          "interceptor"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 1
+          },
+          "permission denied",
+          "interceptor"
+        ]
+      ],
+      "result": {
+        "message": "permission denied",
+        "code": "TOOL_DENIED"
+      }
+    },
+    {
+      "kind": "hook",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "notice",
+          {
+            "n": 1
+          },
+          "permission denied by hook",
+          "hook"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 1
+          },
+          "permission denied by hook",
+          "hook"
+        ]
+      ],
+      "result": {
+        "message": "permission denied by hook",
+        "code": "TOOL_DENIED"
+      }
+    },
+    {
+      "kind": "abort",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ]
+      ],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "permission aborted by hook"
+      }
+    },
+    {
+      "kind": "abort-reason",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ]
+      ],
+      "error": {
+        "code": "TOOL_ABORTED",
+        "message": "withdrawn"
+      }
+    },
+    {
+      "kind": "retain",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "last",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "body",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 1
+          }
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "revoke",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "before",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "last",
+          {
+            "n": 2
+          },
+          "sensitive"
+        ],
+        [
+          "broker",
+          {
+            "n": 2
+          },
+          "sensitive"
+        ],
+        [
+          "body",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 2
+          }
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "replace",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "before",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "last",
+          {
+            "n": 2
+          },
+          "sensitive"
+        ],
+        [
+          "body",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 2
+          }
+        ]
+      ],
+      "result": "ok"
+    },
+    {
+      "kind": "reject",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "before",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "notice",
+          {
+            "n": 2
+          },
+          "revised",
+          "interceptor"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 2
+          },
+          "revised",
+          "interceptor"
+        ]
+      ],
+      "result": {
+        "message": "revised",
+        "code": "TOOL_DENIED"
+      }
+    },
+    {
+      "kind": "late-veto",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "before",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "last",
+          {
+            "n": 2
+          },
+          "sensitive"
+        ],
+        [
+          "notice",
+          {
+            "n": 2
+          },
+          "conflict",
+          "interceptor"
+        ],
+        [
+          "second-notice",
+          {
+            "n": 2
+          },
+          "conflict",
+          "interceptor"
+        ]
+      ],
+      "result": {
+        "message": "conflict",
+        "code": "TOOL_DENIED"
+      }
+    },
+    {
+      "kind": "invalid",
+      "log": [
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ]
+      ],
+      "result": {
+        "message": "invalid arguments: a policy supplied invalid replacement arguments",
+        "code": "INVALID_ARGUMENTS"
+      }
+    },
+    {
+      "kind": "classify",
+      "log": [
+        "rewrites",
+        "concurrent",
+        "rewrites",
+        [
+          "before",
+          {
+            "n": 1
+          }
+        ],
+        [
+          "first",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "second",
+          {
+            "n": 1
+          },
+          "sensitive"
+        ],
+        [
+          "before",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "last",
+          {
+            "n": 2
+          },
+          "sensitive"
+        ],
+        [
+          "body",
+          {
+            "n": 2
+          }
+        ],
+        [
+          "after",
+          {
+            "n": 2
+          }
+        ]
+      ],
+      "result": "ok"
+    }
+  ]
+}

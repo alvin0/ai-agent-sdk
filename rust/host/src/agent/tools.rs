@@ -55,20 +55,29 @@ impl Group {
     pub(super) async fn review(&mut self, host: &Resources, review: &mut super::callbacks::Review) -> Completion {
         let slot = review.slot;
         let decision = self.requests.advance(review).await;
-        review.request.answer(decision, |args| {
-            let Some(call) = self.requests.calls.get_mut(&slot) else {
-                return false;
-            };
-            let Some(tool) = host.tools.get(&call.tool_name) else {
-                return false;
-            };
-            let Ok(work) = tool.prepare(args.clone(), call.context.clone()) else {
-                return false;
-            };
-            call.args = args;
-            self.prepared.insert(slot, work);
-            true
-        })
+        review.request.answer(decision, |args| self.revise(host, slot, args))
+    }
+    pub(super) async fn permission(
+        &mut self,
+        host: &Resources,
+        work: &mut super::callbacks::PermissionWork,
+    ) -> Completion {
+        let decision = work.reply.as_mut().await;
+        work.review.answer(decision, |args| self.revise(host, work.slot, args))
+    }
+    fn revise(&mut self, host: &Resources, slot: SlotId, args: serde_json::Value) -> bool {
+        let Some(call) = self.requests.calls.get_mut(&slot) else {
+            return false;
+        };
+        let Some(tool) = host.tools.get(&call.tool_name) else {
+            return false;
+        };
+        let Ok(work) = tool.prepare_with_policy(args.clone(), call.context.clone(), &|| true) else {
+            return false;
+        };
+        call.args = args;
+        self.prepared.insert(slot, work);
+        true
     }
 
     fn prepare(
@@ -85,7 +94,9 @@ impl Group {
             .get(call.name())
             .ok_or_else(|| Error::host("missing tool handle"))?;
         let review = call.review(at, cancel)?;
-        let work = tool.prepare(review.args.clone(), review.context.clone())?;
+        let work = tool.prepare_with_policy(review.args.clone(), review.context.clone(), &|| {
+            host.handlers.rewrites_arguments(&review)
+        })?;
         self.requests.calls.insert(slot, review);
         Ok(work)
     }

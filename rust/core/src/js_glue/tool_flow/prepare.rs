@@ -74,11 +74,11 @@ fn blocked<J: Js>(js: J, [context, policy, _]: [J::Value; 3]) -> JsResult<J> {
     // int32y preparation-effects.ts:30
     let reply = js.opt_call_labeled(&policy, ("rewritesArguments", "policy.rewritesArguments"), &[context])?;
     let permission = js.get_static(&policy, "permission")?;
-    Ok(if js.nullish(&reply) {
-        js.boolean(!js.is_undefined(&permission))
-    } else {
-        reply
-    })
+    let explicit = (!js.nullish(&reply)).then(|| js.truthy(&reply));
+    Ok(js.boolean(crate::permission::rewrites_arguments(
+        explicit,
+        !js.is_undefined(&permission),
+    )))
 }
 
 fn classify<J: Js>(js: J, options: &J::Value, tool: &J::Value, [context, args]: [&J::Value; 2]) -> JsResult<J> {
@@ -101,8 +101,10 @@ fn classify<J: Js>(js: J, options: &J::Value, tool: &J::Value, [context, args]: 
         ("isConcurrencySafe", "tool.isConcurrencySafe"),
         std::slice::from_ref(args),
     ) {
-        Ok(v) if js.equal(&v, &js.boolean(true)) => "parallel",
-        Ok(_) => "exclusive",
+        Ok(v) => match crate::run_engine::execution::execution_mode_of(Some(js.equal(&v, &js.boolean(true)))) {
+            crate::run_engine::ToolMode::Parallel => "parallel",
+            crate::run_engine::ToolMode::Exclusive => "exclusive",
+        },
         Err(error) => {
             js.caught(error)?;
             label("/preparation/classifierFailed")

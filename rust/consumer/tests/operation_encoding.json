@@ -1,0 +1,57 @@
+[
+  {
+    "stored": "1",
+    "supplied": "1.0",
+    "result": "1"
+  },
+  {
+    "stored": "100",
+    "supplied": "1e2",
+    "result": "100"
+  },
+  {
+    "stored": "-0",
+    "supplied": "0",
+    "result": "-0"
+  },
+  {
+    "stored": "9007199254740992",
+    "supplied": "9007199254740993",
+    "result": "9007199254740992"
+  },
+  {
+    "stored": "9007199254740992",
+    "supplied": "9007199254740994",
+    "result": "OPERATION_ID_CONFLICT"
+  },
+  {
+    "stored": "0.30000000000000004",
+    "supplied": "0.3",
+    "result": "OPERATION_ID_CONFLICT"
+  },
+  {
+    "stored": "{\"z\":[{\"😺\":1.0,\"\":3,\"b\":null}],\"x\":4}",
+    "supplied": "{\"x\":4,\"z\":[{\"b\":null,\"\":3,\"😺\":1}]}",
+    "result": "{\"z\":[{\"😺\":1.0,\"\":3,\"b\":null}],\"x\":4}"
+  },
+  {
+    "stored": "{\"x\":0}",
+    "supplied": "{\"x\":0,\"other\":null}",
+    "result": "OPERATION_ID_CONFLICT"
+  },
+  {
+    "stored": "[1,2]",
+    "supplied": "[2,1]",
+    "result": "OPERATION_ID_CONFLICT"
+  },
+  {
+    "stored": "\"1\"",
+    "supplied": "1",
+    "result": "OPERATION_ID_CONFLICT"
+  },
+  {
+    "stored": "[false]",
+    "supplied": "[0]",
+    "result": "OPERATION_ID_CONFLICT"
+  }
+]

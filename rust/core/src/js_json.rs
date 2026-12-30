@@ -1,4 +1,5 @@
 //! JSON syntax errors and portable wire formatting.
+pub(crate) mod canonical;
 mod format;
 pub(crate) mod graph;
 pub(crate) mod syntax;
