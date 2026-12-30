@@ -96,17 +96,25 @@ fn shorten(text: &str, budget: &Value) -> (String, u32) {
 }
 
 pub(crate) fn shorten_to(text: &str, maximum: f64) -> (String, u32) {
-    let units = units(text);
+    shorten_units(text, &units(text), maximum, |input| from_units(input.iter().copied()))
+}
+
+pub(crate) fn truncate_text(text: &str, limit: u32) -> (String, u32) {
+    let units: Vec<_> = text.encode_utf16().collect();
+    shorten_units(text, &units, f64::from(limit), String::from_utf16_lossy)
+}
+
+fn shorten_units(text: &str, units: &[u16], maximum: f64, decode: impl Fn(&[u16]) -> String) -> (String, u32) {
     let length = u32::try_from(units.len()).unwrap_or(u32::MAX);
-    let original = length.div_ceil(4);
-    let Some(window) = tool_text_window(&units, maximum) else {
+    let original = result::estimate_tokens(length);
+    let Some(window) = tool_text_window(units, maximum) else {
         return (text.to_owned(), original);
     };
     let head = usize::try_from(window.head_end).unwrap_or_default();
     let tail = usize::try_from(window.tail_start).unwrap_or(units.len());
     let omitted = f64::from(original) - maximum;
-    let output = from_units(units.iter().take(head).copied())
+    let output = decode(units.get(..head).unwrap_or_default())
         + &result::omission_marker(&omitted.to_string())
-        + &from_units(units.iter().skip(tail).copied());
+        + &decode(units.get(tail..).unwrap_or_default());
     (output, original)
 }

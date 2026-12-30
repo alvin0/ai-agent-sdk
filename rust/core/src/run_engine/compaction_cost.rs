@@ -20,6 +20,14 @@ pub(super) fn measure(
     messages: &[std::sync::Arc<Message>],
     schemas: &[crate::model::ToolDefinition],
 ) -> Result<Vec<f64>, Fault> {
+    costs(system, messages.iter().map(std::sync::Arc::as_ref), schemas)
+}
+
+pub(super) fn costs<'a, S: Serialize>(
+    system: Option<&str>,
+    messages: impl ExactSizeIterator<Item = &'a Message>,
+    schemas: &[S],
+) -> Result<Vec<f64>, Fault> {
     let mut words = vec![
         system.map_or(Ok(0.0), width)?,
         count(messages.len())?,
@@ -77,13 +85,8 @@ fn nested_words(fields: &ExtraFields, words: &mut Vec<f64>) -> Result<(), Fault>
 }
 
 fn image_detail(value: Option<&Value>) -> Result<f64, Fault> {
-    match value {
-        Some(Value::String(detail)) if detail == "low" => Ok(0.0),
-        Some(Value::String(detail)) if detail == "auto" || detail == "high" => Ok(1.0),
-        Some(Value::String(detail)) if detail == "original" => Ok(2.0),
-        None | Some(Value::Null) => Ok(1.0),
-        _ => Err(Fault::InvalidBlock),
-    }
+    crate::memory::token_cost::image_detail(value.and_then(Value::as_str), value.is_none_or(Value::is_null))
+        .ok_or(Fault::InvalidBlock)
 }
 
 fn count(length: usize) -> Result<f64, Fault> {

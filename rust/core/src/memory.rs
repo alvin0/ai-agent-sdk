@@ -14,7 +14,7 @@ mod projection;
 pub mod records;
 mod render;
 pub mod summarizer;
-mod token_cost;
+pub(crate) mod token_cost;
 mod tool_pairing;
 
 pub use budget::{

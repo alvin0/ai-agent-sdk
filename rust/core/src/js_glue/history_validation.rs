@@ -8,6 +8,10 @@ mod window;
 
 use super::{Js, JsResult, Type, callback::CallbackScope, sync_policy};
 use crate::history::{HistoryIndex, storage::check_bytes};
+use crate::history::{
+    replacement::{self, Violation},
+    storage::snapshot_prefix,
+};
 use serde_json::{Value, json};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
@@ -105,8 +109,8 @@ pub(super) fn bytes<J: Js>(js: J, entries: &J::Value, limits: &J::Value, measure
         let all = js.get_static(&limits, "maxBytes")?;
         let [status, next] = check_bytes(&sizes, running.get(), number(js, &entry), number(js, &all));
         let (prefix, limit) = match status {
-            1.0 => ("history snapshot entry exceeds the ", entry),
-            2.0 => ("history snapshot exceeds the ", all),
+            1.0 => (snapshot_prefix(true), entry),
+            2.0 => (snapshot_prefix(false), all),
             _ => {
                 running.set(next);
                 return Ok(js.undefined());
@@ -253,38 +257,30 @@ fn surface<J: Js>(js: J, op: &J::Value, seq: &J::Value, (index, replacement): (&
     let next = number(js, seq);
     if js.type_of(op) != Type::Object
         || !js.equal(&js.get_static(op, "op")?, &js.string("replace"))
-        || !integer(js, &js.get_static(op, "from")?)
-        || !integer(js, &js.get_static(op, "to")?)
-        || number(js, &js.get_static(op, "from")?) < 1.0
-        || number(js, &js.get_static(op, "to")?) < number(js, &js.get_static(op, "from")?)
-        || number(js, &js.get_static(op, "to")?) >= next
+        || !replacement::span(
+            next,
+            || Ok::<_, J::Error>(number(js, &js.get_static(op, "from")?)),
+            || Ok(number(js, &js.get_static(op, "to")?)),
+        )?
     {
-        return Err(js.error(
-            "TypeError",
-            "history replace span must reference an earlier inclusive sequence range",
-        ));
+        return Err(js.error("TypeError", Violation::Span.message()));
     }
     if !js.is_undefined(&js.get_static(op, "targets")?) {
         if !validate_targets(js, &js.get_static(op, "targets")?, next)? {
-            return Err(js.error(
-                "TypeError",
-                "history replace targets must be unique earlier sequence numbers",
-            ));
+            return Err(js.error("TypeError", Violation::Targets.message()));
         }
         let mut scope = super::callback::CallbackScope::new(js);
         let span = op.clone();
         let outside = scope.function(move |[target, _, _]| {
             let target = number(js, &target);
-            Ok(js.boolean(
-                target < number(js, &js.get_static(&span, "from")?)
-                    || target > number(js, &js.get_static(&span, "to")?),
-            ))
+            Ok(js.boolean(!replacement::contains(
+                target,
+                || Ok::<_, J::Error>(number(js, &js.get_static(&span, "from")?)),
+                || Ok(number(js, &js.get_static(&span, "to")?)),
+            )?))
         })?;
         if js.truthy(&js.call_static(&js.get_static(op, "targets")?, "some", &[outside])?) {
-            return Err(js.error(
-                "TypeError",
-                "history replace targets must stay within its inclusive sequence range",
-            ));
+            return Err(js.error("TypeError", Violation::Outside.message()));
         }
     }
     ensure_visible(js, op, index, replacement)?;
@@ -293,9 +289,7 @@ fn surface<J: Js>(js: J, op: &J::Value, seq: &J::Value, (index, replacement): (&
 
 fn ensure_visible<J: Js>(js: J, op: &J::Value, index: &J::Value, replacement: bool) -> JsResult<J, ()> {
     if !js.is_undefined(index) {
-        if !replacement {
-            return Err(js.error("TypeError", "history replacement entry must carry a message"));
-        }
+        replacement::carries_message(replacement).map_err(|e| js.error("TypeError", e.message()))?;
         let visible = if js.is_undefined(&js.get_static(op, "targets")?) {
             js.truthy(&js.call_static(
                 index,
@@ -312,12 +306,7 @@ fn ensure_visible<J: Js>(js: J, op: &J::Value, index: &J::Value, replacement: bo
                 &js.number(-1.0),
             )
         };
-        if !visible {
-            return Err(js.error(
-                "TypeError",
-                "history replace targets must reference current visible messages",
-            ));
-        }
+        replacement::present(visible).map_err(|e| js.error("TypeError", e.message()))?;
     }
     Ok(())
 }
@@ -334,14 +323,11 @@ fn validate_targets<J: Js>(js: J, targets: &J::Value, next: f64) -> JsResult<J, 
     let mut scope = super::callback::CallbackScope::new(js);
     let invalid = scope.function(move |[target, _, _]| {
         let value = number(js, &target);
-        Ok(js.boolean(!integer(js, &target) || value < 1.0 || value >= next))
+        Ok(js.boolean(!replacement::target(value, next)))
     })?;
     Ok(!js.truthy(&js.call_static(targets, "some", &[invalid])?))
 }
 
-fn integer<J: Js>(js: J, value: &J::Value) -> bool {
-    number(js, value).fract() == 0.0
-}
 fn number<J: Js>(js: J, value: &J::Value) -> f64 {
     js.numeric(value).unwrap_or(f64::NAN)
 }

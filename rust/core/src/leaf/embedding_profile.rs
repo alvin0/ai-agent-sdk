@@ -11,6 +11,15 @@ use serde_json::{Map, Value, json};
 
 use super::retry::{number_fact, read_number};
 
+/// Estimate embedding input at four UTF-8 bytes per token, rounding up.
+pub fn estimate_embedding_tokens(text: &str) -> usize {
+    from_bytes(text.len())
+}
+
+const fn from_bytes(bytes: usize) -> usize {
+    bytes.div_ceil(4)
+}
+
 pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     match operation {
         "embeddingUnlisted" => Ok(unlisted(input)),
@@ -44,7 +53,7 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) ->
         )
         .public_record()),
         "embeddingUsageStatus" => Ok(json!(usage::coverage(number_at(input, 0), number_at(input, 1)))),
-        "embeddingEstimateText" => Ok(json!(text_size(input.as_str().unwrap_or_default()).1.div_ceil(4))),
+        "embeddingEstimateText" => Ok(json!(from_bytes(text_size(input.as_str().unwrap_or_default()).1))),
         "embeddingEstimateBytes" => Ok(number_fact(default_token_estimate(read_number(input)))),
         _ => Err(Fault::new("TypeError", "Unknown embedding profile operation")),
     }

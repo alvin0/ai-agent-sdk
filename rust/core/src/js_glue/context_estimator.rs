@@ -1,7 +1,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use super::{Js, JsResult};
-use crate::memory::estimate_context_cost;
+use crate::memory::{estimate_context_cost, token_cost};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let operation = js.get_static(args, "0")?;
@@ -57,7 +57,7 @@ impl<J: Js> Capture<J> {
             })?;
             let total = js.invoke(&reduce, &messages, &[measure, js.number(0.0)])?;
             let tools = js.get_static(&input, "tools")?;
-            system_tokens(system) + self.number(total)? + self.reduce_schemas(&tools)? + 8.0
+            token_cost::total(system, self.number(total)?, self.reduce_schemas(&tools)?)
         };
         match estimates {
             Some(estimates) => js.record(&[("total", js.number(total)), ("estimates", estimates)]),
@@ -97,7 +97,7 @@ impl<J: Js> Capture<J> {
             self.set_estimate(estimates, index, *cost)?;
         }
         Ok(match opaque_total {
-            Some(tools) => system_tokens(system) + costs.iter().sum::<f64>() + tools + 8.0,
+            Some(tools) => token_cost::total(system, costs.iter().sum(), tools),
             None => *total,
         })
     }
@@ -165,7 +165,10 @@ impl<J: Js> Capture<J> {
         let js = self.js;
         let capture = self.clone();
         let add = js.function(move |[total, schema, _]| {
-            Ok(js.number(capture.number(total)? + system_tokens(capture.json_length(&schema)?) + 8.0))
+            Ok(js.number(token_cost::add_schema(
+                capture.number(total)?,
+                capture.json_length(&schema)?,
+            )))
         })?;
         let result = js.invoke(reduce, tools, &[add, js.number(0.0)])?;
         if js.nullish(&result) {
@@ -188,7 +191,7 @@ impl<J: Js> Capture<J> {
         let mut words = vec![0.0, 1.0, 0.0];
         self.block_words(block, &mut words)?;
         words.push(2.0);
-        Ok(self.message_cost(&words)? - 4.0)
+        Ok(self.message_cost(&words)? - token_cost::MESSAGE_FRAME)
     }
 
     fn message_words(&self, message: &J::Value, words: &mut Vec<f64>) -> JsResult<J, ()> {
@@ -214,7 +217,7 @@ impl<J: Js> Capture<J> {
             let capture = self.clone();
             let add =
                 js.function(move |[total, block, _]| Ok(js.number(capture.number(total)? + capture.block(&block)?)))?;
-            let initial = if nested { 8.0 } else { 0.0 };
+            let initial = if nested { token_cost::RESULT_FRAME } else { 0.0 };
             let result = js.invoke(&reduce, content, &[add, js.number(initial)])?;
             words.extend([10.0, self.number(result)?]);
         }
@@ -271,13 +274,7 @@ impl<J: Js> Capture<J> {
             }
             Some("image") => {
                 let detail = js.get_static(block, "detail")?;
-                let tag = match js.text(&detail).as_deref() {
-                    Some("low") => 0.0,
-                    Some("auto" | "high") => 1.0,
-                    Some("original") => 2.0,
-                    _ if js.nullish(&detail) => 1.0,
-                    _ => -1.0,
-                };
+                let tag = token_cost::image_detail(js.text(&detail).as_deref(), js.nullish(&detail)).unwrap_or(-1.0);
                 words.extend([5.0, tag]);
             }
             Some("document") => {
@@ -337,10 +334,6 @@ impl<J: Js> Capture<J> {
     fn invalid_program(&self) -> J::Error {
         self.js.error("TypeError", "invalid context token cost program")
     }
-}
-
-fn system_tokens(length: f64) -> f64 {
-    (length / 4.0).ceil()
 }
 
 fn count(length: usize) -> f64 {

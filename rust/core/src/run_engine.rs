@@ -14,6 +14,7 @@ mod context_wave;
 mod continuation;
 mod deep;
 mod deep_prompts;
+pub mod estimate;
 mod event_queue;
 mod exchange;
 mod messages;
@@ -21,7 +22,7 @@ pub use messages::Messages;
 mod failure_span;
 mod final_answer;
 mod history_log;
-pub use history_log::{HistoryEntry, HistorySurfaceNode};
+pub use history_log::{Checkpoint as HistorySnapshot, History, HistoryEntry, HistorySurfaceNode, HistoryWrite};
 pub use history_surface::{
     Append as HistoryAppend, Operation as SurfaceOp, Replacement as HistoryReplacement, Sequence as HistorySequence,
 };

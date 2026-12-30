@@ -174,7 +174,7 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "agent_loop", "decision": "Translate binding values, exceptions and identity. No product decision should remain here.",
     "modules": [
-      "core/agent/agent_helpers/budget.rs", "core/agent/agent_helpers/catalog.rs", "core/agent/agent_helpers/optimizer.rs",
+      "core/agent/agent_helpers/catalog.rs", "core/agent/agent_helpers/optimizer.rs",
       "core/agent/agent_helpers/retry.rs", "core/agent/agent_helpers/setup.rs", "core/agent/agent_helpers.rs", "core/agent/output_schema_tree.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "agent_mode", "decision": "Map JavaScript values and identity for the core operation. Control deep completion, fused steps and terminal answers.",
@@ -197,9 +197,12 @@
       "core/model_metadata/values.rs", "core/model_metadata.rs", "core/model_registry.rs", "core/registry_routes.rs",
       "core/runtime_selection/run_profiles.rs", "core/runtime_selection.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "memory/token_cost",
+    "decision": "Measure JavaScript strings and JSON values, preserve custom reducers and capture indexed array lengths.",
+    "modules": ["core/context_estimator.rs"]},
   {"audited": false, "kind": "compatibility", "core": "context_section", "decision": "Map JavaScript values and identity for the core operation. Resolve context order, estimates and selected milestones.",
     "modules": [
-      "core/context_estimator.rs", "core/context_observations.rs", "core/context_sections/reconcile.rs", "core/context_sections.rs",
+      "core/context_observations.rs", "core/context_sections/reconcile.rs", "core/context_sections.rs",
       "core/evidence_reduce.rs", "core/milestones.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "decision", "decision": "Map JavaScript values and identity for the core operation. Choose the decision backend, validate gates and recover malformed answers.",
@@ -220,12 +223,18 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "image_retention",
     "decision": "Perform the projection plan on retained JavaScript events and publish replacement objects and counters.",
     "modules": ["core/history_host/images.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "history/prefix",
+    "decision": "The shared prefix now tracks tool groups. Skill diagnostics and model budget fallback still live here.",
+    "modules": ["core/agent/agent_helpers/budget.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "history/replacement",
+    "decision": "Replacement bounds and errors use the core. Snapshot shape, identity sets and admission order still use JS.",
+    "modules": ["core/history_validation.rs"]},
   {"audited": false, "kind": "compatibility", "core": "history", "decision": "Map JavaScript values and identity for the core operation. Validate message order, tool pairing and transaction boundaries.",
     "modules": [
       "core/history_host/linked.rs", "core/history_host/shared.rs",
       "core/history_host/transaction.rs", "core/history_metadata.rs", "core/history_validation/batch.rs",
       "core/history_validation/candidate.rs", "core/history_validation/content.rs", "core/history_validation/event.rs", "core/history_validation/index.rs",
-      "core/history_validation/text.rs", "core/history_validation/window.rs", "core/history_validation.rs", "core/tool_pairing/normalize.rs",
+      "core/history_validation/text.rs", "core/history_validation/window.rs", "core/tool_pairing/normalize.rs",
       "core/tool_pairing.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "io", "decision": "Translate binding values, exceptions and identity. No product decision should remain here.",

@@ -24,7 +24,7 @@ pub struct ToolTextWindow {
 #[must_use]
 pub fn tool_text_window(units: &[u16], max_tokens: f64) -> Option<ToolTextWindow> {
     let length = u32::try_from(units.len()).ok()?;
-    if f64::from(length.div_ceil(4)) <= max_tokens {
+    if fits(f64::from(crate::tool::result::estimate_tokens(length)), max_tokens) {
         return None;
     }
     if max_tokens.is_nan() {
@@ -137,6 +137,10 @@ pub fn spill_window(units: &[u16], characters: u32, offset: f64, limit: f64) -> 
         f64::from(u32::try_from(start + length).unwrap_or(u32::MAX)),
         offset,
     ]
+}
+
+pub(crate) fn fits(tokens: f64, max_tokens: f64) -> bool {
+    tokens <= max_tokens
 }
 
 #[cfg(test)]

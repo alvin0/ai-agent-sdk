@@ -1,0 +1,67 @@
+{
+  "cuts": [
+    [
+      "user",
+      1
+    ],
+    [
+      "assistant",
+      1
+    ],
+    [
+      "tool-call",
+      1
+    ],
+    [
+      "tool-result",
+      1
+    ],
+    [
+      "tool-call",
+      1
+    ],
+    [
+      "tool-result",
+      6
+    ],
+    [
+      "assistant",
+      7
+    ]
+  ],
+  "calls": 2,
+  "attempts": 0,
+  "tokens": 14,
+  "status": "success",
+  "events": [
+    "agent-start",
+    "span-start",
+    "turn-start",
+    "span-start",
+    "step-start",
+    "usage",
+    "span-end",
+    "assistant-message",
+    "span-start",
+    "tool-call",
+    "tool-result",
+    "span-end",
+    "span-start",
+    "tool-call",
+    "tool-result",
+    "span-end",
+    "step-end",
+    "span-start",
+    "step-start",
+    "text-delta",
+    "usage",
+    "text-end",
+    "span-end",
+    "step-end",
+    "assistant-message",
+    "assistant-text",
+    "span-end",
+    "turn-end",
+    "agent-end"
+  ]
+}

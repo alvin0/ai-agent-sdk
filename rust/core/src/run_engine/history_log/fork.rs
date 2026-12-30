@@ -1,14 +1,13 @@
 //! Incrementally retain the last prefix with no outstanding tool result.
 use super::{HistoryEvent, HistoryLog, Row, WireFault, Write};
 use crate::run_engine::injected::Queue;
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(super) struct CompletedPrefix {
-    through: u32,
+    progress: crate::history::prefix::Prefix<String>,
     /// The rows that a fork took from another log.
     inherited: usize,
-    pending: HashSet<String>,
 }
 
 impl CompletedPrefix {
@@ -21,17 +20,13 @@ impl CompletedPrefix {
     fn update(&mut self, row: &Row<HistoryEvent>) {
         match &row.event {
             HistoryEvent::ToolCall { call_id, .. } => {
-                self.pending.insert(call_id.clone());
+                self.progress.called(call_id.clone());
             }
             HistoryEvent::ToolResult { call_id, .. } => {
-                self.pending.remove(call_id);
+                self.progress.resolved(call_id);
             }
             HistoryEvent::Assistant { message, .. } => {
-                self.pending.extend(message.content.iter().filter_map(|block| {
-                    (block.kind == "tool-call")
-                        .then(|| block.fields.get("id")?.as_str().map(str::to_owned))
-                        .flatten()
-                }));
+                self.calls(message);
             }
             _ => (),
         }
@@ -42,8 +37,16 @@ impl CompletedPrefix {
                 ..
             }
         );
-        if self.pending.is_empty() && !interrupted {
-            self.through = row.seq.value();
+        self.progress.finish_row(row.seq.value(), interrupted);
+    }
+
+    fn calls(&mut self, message: &crate::model::Message) {
+        for block in &message.content {
+            if block.kind == "tool-call"
+                && let Some(id) = block.fields.get("id").and_then(serde_json::Value::as_str)
+            {
+                self.progress.called(id.to_owned());
+            }
         }
     }
 }
@@ -63,10 +66,18 @@ impl HistoryLog {
         found.map(|(_, message): (_, &Arc<crate::model::Message>)| message.as_ref())
     }
 
+    pub(super) fn completed_prefix(&self) -> Option<&[Row<HistoryEvent>]> {
+        let end = usize::try_from(self.completed.progress.through()).ok()?;
+        self.entries.rows().get(..end)
+    }
+
     /// Go on where this conversation is now. A message that waits for the end of a tool call comes too late.
     pub(in crate::run_engine) fn inherit(&mut self, source: &Self, waiting: &Queue) -> Result<(), WireFault> {
         self.inherit_completed(source)?;
-        if source.completed.through as usize == source.entries.rows().len() {
+        if source
+            .completed_prefix()
+            .is_some_and(|rows| rows.len() == source.entries.rows().len())
+        {
             let input = |message: &Arc<crate::model::Message>| HistoryEvent::User {
                 message: Arc::clone(message),
             };
@@ -78,9 +89,7 @@ impl HistoryLog {
 
     pub(in crate::run_engine) fn inherit_completed(&mut self, source: &Self) -> Result<(), WireFault> {
         let replay = source
-            .entries
-            .rows()
-            .get(..source.completed.through as usize)
+            .completed_prefix()
             .ok_or(WireFault::Run(super::Fault::InvalidHistorySnapshot))?;
         let writes = replay
             .iter()

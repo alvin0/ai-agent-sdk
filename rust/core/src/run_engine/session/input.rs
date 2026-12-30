@@ -113,13 +113,25 @@ impl JsonSession {
 
 fn input_message(input: String, run_id: &str) -> Message {
     let id = crate::run_engine::trace::message_id(b"agent-sdk user input\0", run_id.as_bytes(), 0);
-    Message {
-        role: "user".into(),
-        content: vec![ContentBlock {
-            kind: "text".into(),
-            fields: ExtraFields::from_iter([("text".into(), json!(input))]),
-        }],
-        extra: ExtraFields::from_iter([("id".into(), json!(id)), ("source".into(), json!({"kind": "user"}))]),
+    Message::user_text(id, input)
+}
+
+impl Message {
+    /// Create an identified text message from a person for history or future input.
+    pub fn user_text(id: impl Into<String>, input: impl Into<String>) -> Self {
+        let input = input.into();
+        let id = id.into();
+        Self {
+            role: "user".into(),
+            content: vec![ContentBlock {
+                kind: "text".into(),
+                fields: ExtraFields::from_iter([("text".into(), Value::String(input))]),
+            }],
+            extra: ExtraFields::from_iter([
+                ("id".into(), Value::String(id)),
+                ("source".into(), json!({"kind": "user"})),
+            ]),
+        }
     }
 }
 

@@ -1,75 +1,41 @@
 use crate::io::bridge::policy::{Effect, Fault};
-use regex::Regex;
+use crate::provider_http::taxonomy;
 use serde_json::{Map, Value, json};
-use std::{
-    collections::{HashMap, HashSet},
-    sync::LazyLock,
-};
+use std::collections::{HashMap, HashSet};
 
 const FALLBACK: &str = "model adapter failed";
 const FIELDS: [&str; 5] = ["message", "code", "status", "providerRetryAfterMs", "requestId"];
 
-static CONTEXT: LazyLock<Vec<Regex>> = LazyLock::new(|| {
-    patterns(&[
-        concat!(
-            r"(?:^|[^a-z0-9])context[\s_-](?:length|window)[\s_-](?:exceed(?:ed|s)?|overflow(?:ed)?",
-            r"|limit[\s_-]exceeded)(?:$|[^a-z0-9])",
-        ),
-        r"\b(?:maximum|max)(?:\s+(?:allowed|supported))?\s+context\s+(?:length|window)\b",
-        concat!(
-            r"\b(?:request|prompt|input|messages?)\s+(?:is\s+|are\s+)?too\s+(?:large|long)\s+for\s+",
-            r"(?:(?:this|the)\s+)?(?:model(?:'s)?\s+)?context(?:\s+window)?\b",
-        ),
-        r"\b(?:input|prompt|request)\s+(?:is\s+)?too\s+(?:long|large)\s+for\s+(?:this|the)\s+model\b",
-        concat!(
-            r"\b(?:input|prompt|request|messages?)\b[^\n\r\u{2028}\u{2029}]{0,40}\b(?:exceed(?:s|ed",
-            r")?|overflows?|is\s+larger\s+than)\b[^\n\r\u{2028}\u{2029}]{0,40}\b(?:the\s+)?(?:model",
-            r"(?:'s)?\s+)?context(?:\s+(?:length|window))?\b",
-        ),
-    ])
-});
+/// Recognize a context-window failure in provider text, including namespaced provider codes.
+pub fn is_context_window_exceeded_error(detail: &str) -> bool {
+    if detail.is_ascii() {
+        return taxonomy::context(detail);
+    }
+    taxonomy::context(&code_units(detail.encode_utf16()))
+}
 
-static QUOTA: LazyLock<Vec<Regex>> = LazyLock::new(|| {
-    patterns(&[
-        r"\binsufficient[\s_-]+(?:quota|balance|credits?)\b",
-        r"\b(?:quota|usage[\s_-]+limit)[\s_-]+(?:exceeded|exhausted|reached)\b",
-        r"\bexceed(?:ed|s)?[\s_-]+(?:(?:your|the)[\s_-]+)?(?:current[\s_-]+)?quota\b",
-        r"\b(?:balance|credits?)[\s_-]+(?:exhausted|depleted)\b",
-        r"\bout[\s_-]+of[\s_-]+(?:credits?|budget)\b",
-    ])
-});
-
-fn patterns(values: &[&str]) -> Vec<Regex> {
-    values
-        .iter()
-        .filter_map(|value| {
-            let whitespace = concat!(
-                r"\u{0009}-\u{000d}\u{0020}\u{00a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{",
-                r"205f}\u{3000}\u{feff}",
-            );
-            let source = value
-                .replace(r"[\s_-]", &format!("[{whitespace}_-]"))
-                .replace(r"\s", &format!("[{whitespace}]"))
-                .replace(r"\b", r"(?-u:\b)");
-            Regex::new(&source).ok()
-        })
+// Match bounded wildcards over code units, including two positions per astral character.
+fn code_units(units: impl IntoIterator<Item = u16>) -> String {
+    units
+        .into_iter()
+        .map(|unit| char::from_u32(u32::from(unit)).unwrap_or(char::REPLACEMENT_CHARACTER))
         .collect()
 }
 
 pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     match operation {
         "contextOverflow" | "quotaExceeded" => {
-            let detail: String = crate::js_json_utf16::units(input.as_str().unwrap_or_default())
-                .into_iter()
-                .map(|unit| char::from_u32(u32::from(unit)).unwrap_or(char::REPLACEMENT_CHARACTER))
-                .map(|character| character.to_ascii_lowercase())
-                .collect();
-            let patterns = if operation == "contextOverflow" {
-                &*CONTEXT
+            let text = input.as_str().unwrap_or_default();
+            if operation == "contextOverflow" && !text.contains(crate::js_json_utf16::MARKER) {
+                return Ok(json!(is_context_window_exceeded_error(text)));
+            }
+            let detail = code_units(crate::js_json_utf16::units(text));
+            let predicate = if operation == "contextOverflow" {
+                taxonomy::context
             } else {
-                &*QUOTA
+                taxonomy::quota
             };
-            Ok(json!(patterns.iter().any(|pattern| pattern.is_match(&detail))))
+            Ok(json!(predicate(&detail)))
         }
         "modelError" => validate_model_error(input, host),
         "modelFailure" => normalize_failure(input, host),

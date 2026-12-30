@@ -209,7 +209,7 @@ fn estimate<J: Js>(js: J, hooks: &J::Value, text: &J::Value) -> JsResult<J> {
 fn truncate<J: Js>(js: J, hooks: &J::Value, text: J::Value, max_tokens: J::Value) -> JsResult<J> {
     let original = estimate(js, hooks, &text)?;
     let tokens = js.numeric(&original).unwrap_or(f64::NAN);
-    if tokens <= number_of(js, &max_tokens)? {
+    if crate::tool_output::fits(tokens, number_of(js, &max_tokens)?) {
         return js.record(&[("text", text), ("originalTokens", original)]);
     }
     let runtime = hook(js, hooks, "requireToolRuntime", &[])?;
@@ -232,38 +232,60 @@ fn truncate<J: Js>(js: J, hooks: &J::Value, text: J::Value, max_tokens: J::Value
     js.record(&[("text", shortened), ("originalTokens", original)])
 }
 
-/// The assistant message's own tool-call blocks are outstanding until their results arrive.
-fn assistant_calls<J: Js>(js: J, pending: &J::Value, event: &J::Value) -> JsResult<J, ()> {
+type Key = (bool, String);
+type Progress = crate::history::prefix::Prefix<Key>;
+
+// Valid IDs are strings. Preserve SameValueZero for untyped caller data too.
+fn identity<J: Js>(js: J, other: &mut Option<J::Value>, value: J::Value) -> JsResult<J, Key> {
+    if let Some(text) = js.text(&value) {
+        return Ok((true, text));
+    }
+    if other.is_none() {
+        *other = Some(js.new_instance("Map", &[])?);
+    }
+    let map = other
+        .as_ref()
+        .ok_or_else(|| js.error("Error", "missing identity map"))?;
+    if let Some(id) = js.text(&js.call(map, "get", std::slice::from_ref(&value))?) {
+        return Ok((false, id));
+    }
+    let id = js.numeric(&js.get(map, "size")?).unwrap_or_default().to_string();
+    js.call(map, "set", &[value, js.string(&id)])?;
+    Ok((false, id))
+}
+
+fn assistant_calls<J: Js>(
+    js: J,
+    event: &J::Value,
+    progress: &mut Progress,
+    other: &mut Option<J::Value>,
+) -> JsResult<J, ()> {
     for block in js.elements(&js.get(&js.get(event, "message")?, "content")?)? {
         if js.equal(&js.get(&block, "type")?, &js.string("tool-call")) {
-            js.call(pending, "add", &[js.get(&block, "id")?])?;
+            progress.called(identity(js, other, js.get(&block, "id")?)?);
         }
     }
     Ok(())
 }
 
-/// Entries up to the last point with no tool call outstanding and no interrupted assistant turn.
 fn history_prefix<J: Js>(js: J, snapshot: &J::Value) -> JsResult<J> {
-    let pending = js.new_instance("Set", &[])?;
-    let mut cut = 0.0;
-    for (index, entry) in js.elements(&js.get(snapshot, "entries")?)?.into_iter().enumerate() {
+    let mut progress = Progress::default();
+    let mut other = None;
+    for (entry, position) in js.elements(&js.get(snapshot, "entries")?)?.into_iter().zip(1_u32..) {
         let event = js.get(&entry, "event")?;
         let kind = js.text(&js.get(&event, "kind")?).unwrap_or_default();
         match kind.as_str() {
-            "tool-call" => drop(js.call(&pending, "add", &[js.get(&event, "callId")?])?),
-            "tool-result" => drop(js.call(&pending, "delete", &[js.get(&event, "callId")?])?),
-            "assistant" => assistant_calls(js, &pending, &event)?,
+            "tool-call" => progress.called(identity(js, &mut other, js.get(&event, "callId")?)?),
+            "tool-result" => progress.resolved(&identity(js, &mut other, js.get(&event, "callId")?)?),
+            "assistant" => assistant_calls(js, &event, &mut progress, &mut other)?,
             _ => {}
         }
-        let idle = js.numeric(&js.get(&pending, "size")?) == Some(0.0);
         let interrupted = kind == "assistant" && js.equal(&js.get(&event, "interrupted")?, &js.boolean(true));
-        if idle && !interrupted {
-            cut = index as f64 + 1.0;
-        }
+        progress.finish_row(position, interrupted);
     }
     js.call(
         &js.get(snapshot, "entries")?,
         "slice",
-        &[js.number(0.0), js.number(cut)],
+        &[js.number(0.0), js.number(f64::from(progress.through()))],
     )
 }

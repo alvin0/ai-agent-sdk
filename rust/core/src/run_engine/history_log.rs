@@ -9,6 +9,8 @@ mod images;
 mod order;
 mod queued;
 mod restored;
+mod standalone;
+pub use standalone::{History, HistoryWrite};
 mod surface_store;
 mod transactions;
 
@@ -22,7 +24,8 @@ use identifiers::HistoryIdentifiers;
 pub(in crate::run_engine) use images::Images;
 pub(in crate::run_engine) use order::Full;
 pub(super) use queued::{HeldInput, WithQueue};
-pub(super) use restored::{Checkpoint, Restored};
+pub use restored::Checkpoint;
+pub(super) use restored::Restored;
 use serde::Serialize;
 use serde_json::Value;
 use surface_store::SurfaceStore;
@@ -106,9 +109,13 @@ impl HistoryLog {
     }
 
     pub(super) fn new(limits: LimitsInput) -> Result<Self, Fault> {
-        Ok(Self {
+        Ok(Self::empty(Limits::try_from(limits)?))
+    }
+
+    fn empty(limits: Limits) -> Self {
+        Self {
             caller: None,
-            limits: Limits::try_from(limits)?,
+            limits,
             retention: None,
             entries: SurfaceStore::default(),
             bytes: 0,
@@ -116,7 +123,7 @@ impl HistoryLog {
             identifiers: HistoryIdentifiers::default(),
             completed: fork::CompletedPrefix::default(),
             human_turns: 0,
-        })
+        }
     }
 
     /// Adopt pre-run entries under the final worker's configured history limits.

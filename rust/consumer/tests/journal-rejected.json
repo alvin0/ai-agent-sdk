@@ -1,0 +1,40 @@
+{
+  "duplicate": "duplicate message id 'known'",
+  "repeated": "history replace targets must be unique earlier sequence numbers",
+  "future": "history replace span must reference an earlier inclusive sequence range",
+  "seq": 3,
+  "visible": [
+    [
+      3,
+      [
+        {
+          "type": "text",
+          "text": "merged"
+        }
+      ]
+    ]
+  ],
+  "entries": [
+    [
+      1,
+      "append"
+    ],
+    [
+      2,
+      "append"
+    ],
+    [
+      3,
+      {
+        "op": "replace",
+        "from": 1,
+        "to": 2,
+        "targets": [
+          2,
+          1
+        ]
+      }
+    ]
+  ],
+  "generation": 1
+}

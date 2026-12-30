@@ -1,3 +1,4 @@
+/// Stable code for a request that exceeds the model context window.
 pub const CONTEXT_WINDOW_EXCEEDED: &str = "CONTEXT_WINDOW_EXCEEDED";
 pub const QUOTA_EXCEEDED: &str = "QUOTA";
 pub const EMPTY_RESPONSE: &str = "EMPTY_RESPONSE";

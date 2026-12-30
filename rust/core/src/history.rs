@@ -8,6 +8,8 @@ pub mod image_projection;
 pub mod index_codes;
 pub mod journal;
 pub mod pairing;
+pub(crate) mod prefix;
+pub(crate) mod replacement;
 pub mod replay;
 pub mod selectors;
 pub mod storage;

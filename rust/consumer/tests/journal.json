@@ -1,0 +1,324 @@
+{
+  "before": {
+    "visible": [
+      [
+        1,
+        [
+          {
+            "type": "text",
+            "text": "one"
+          }
+        ]
+      ],
+      [
+        2,
+        [
+          {
+            "type": "text",
+            "text": "two"
+          }
+        ]
+      ],
+      [
+        3,
+        [
+          {
+            "type": "text",
+            "text": "three"
+          }
+        ]
+      ],
+      [
+        4,
+        [
+          {
+            "type": "text",
+            "text": "four"
+          }
+        ]
+      ]
+    ],
+    "entries": [
+      [
+        1,
+        "append"
+      ],
+      [
+        2,
+        "append"
+      ],
+      [
+        3,
+        "append"
+      ],
+      [
+        4,
+        "append"
+      ]
+    ],
+    "generation": 0
+  },
+  "selected": {
+    "visible": [
+      [
+        5,
+        [
+          {
+            "type": "text",
+            "text": "first and third"
+          }
+        ]
+      ],
+      [
+        2,
+        [
+          {
+            "type": "text",
+            "text": "two"
+          }
+        ]
+      ],
+      [
+        4,
+        [
+          {
+            "type": "text",
+            "text": "four"
+          }
+        ]
+      ]
+    ],
+    "entries": [
+      [
+        1,
+        "append"
+      ],
+      [
+        2,
+        "append"
+      ],
+      [
+        3,
+        "append"
+      ],
+      [
+        4,
+        "append"
+      ],
+      [
+        5,
+        {
+          "op": "replace",
+          "from": 1,
+          "to": 3,
+          "targets": [
+            1,
+            3
+          ]
+        }
+      ]
+    ],
+    "generation": 1
+  },
+  "replaced": {
+    "visible": [
+      [
+        5,
+        [
+          {
+            "type": "text",
+            "text": "first and third"
+          }
+        ]
+      ],
+      [
+        6,
+        [
+          {
+            "type": "text",
+            "text": "remaining"
+          }
+        ]
+      ]
+    ],
+    "entries": [
+      [
+        1,
+        "append"
+      ],
+      [
+        2,
+        "append"
+      ],
+      [
+        3,
+        "append"
+      ],
+      [
+        4,
+        "append"
+      ],
+      [
+        5,
+        {
+          "op": "replace",
+          "from": 1,
+          "to": 3,
+          "targets": [
+            1,
+            3
+          ]
+        }
+      ],
+      [
+        6,
+        {
+          "op": "replace",
+          "from": 2,
+          "to": 4
+        }
+      ]
+    ],
+    "generation": 2
+  },
+  "large": "history entry exceeds the 400-byte limit",
+  "hidden": "history replace targets must reference current visible messages",
+  "seq": 7,
+  "count": "history snapshot exceeds the 4-entry limit",
+  "final": {
+    "visible": [
+      [
+        5,
+        [
+          {
+            "type": "text",
+            "text": "first and third"
+          }
+        ]
+      ],
+      [
+        6,
+        [
+          {
+            "type": "text",
+            "text": "remaining"
+          }
+        ]
+      ],
+      [
+        7,
+        [
+          {
+            "type": "text",
+            "text": "next"
+          }
+        ]
+      ]
+    ],
+    "entries": [
+      [
+        1,
+        "append"
+      ],
+      [
+        2,
+        "append"
+      ],
+      [
+        3,
+        "append"
+      ],
+      [
+        4,
+        "append"
+      ],
+      [
+        5,
+        {
+          "op": "replace",
+          "from": 1,
+          "to": 3,
+          "targets": [
+            1,
+            3
+          ]
+        }
+      ],
+      [
+        6,
+        {
+          "op": "replace",
+          "from": 2,
+          "to": 4
+        }
+      ],
+      [
+        7,
+        "append"
+      ]
+    ],
+    "generation": 2
+  },
+  "original": {
+    "visible": [
+      [
+        5,
+        [
+          {
+            "type": "text",
+            "text": "first and third"
+          }
+        ]
+      ],
+      [
+        2,
+        [
+          {
+            "type": "text",
+            "text": "two"
+          }
+        ]
+      ],
+      [
+        4,
+        [
+          {
+            "type": "text",
+            "text": "four"
+          }
+        ]
+      ]
+    ],
+    "entries": [
+      [
+        1,
+        "append"
+      ],
+      [
+        2,
+        "append"
+      ],
+      [
+        3,
+        "append"
+      ],
+      [
+        4,
+        "append"
+      ],
+      [
+        5,
+        {
+          "op": "replace",
+          "from": 1,
+          "to": 3,
+          "targets": [
+            1,
+            3
+          ]
+        }
+      ]
+    ],
+    "generation": 1
+  }
+}

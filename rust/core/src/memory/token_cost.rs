@@ -1,5 +1,26 @@
 use std::fmt;
 
+pub(crate) const MESSAGE_FRAME: f64 = 4.0;
+pub(crate) const RESULT_FRAME: f64 = 8.0;
+
+pub(crate) fn total(system_length: f64, messages: f64, tools: f64) -> f64 {
+    text_tokens(system_length) + messages + tools + 8.0
+}
+
+pub(crate) fn add_schema(total: f64, length: f64) -> f64 {
+    total + text_tokens(length) + 8.0
+}
+
+pub(crate) fn image_detail(detail: Option<&str>, omitted: bool) -> Option<f64> {
+    match detail {
+        Some("low") => Some(0.0),
+        Some("auto" | "high") => Some(1.0),
+        Some("original") => Some(2.0),
+        _ if omitted => Some(1.0),
+        _ => None,
+    }
+}
+
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 const TOKENS_PER_DOCUMENT_PAGE: f64 = 3_000.0;
 const ASSUMED_DOCUMENT_PAGES: f64 = 8.0;
@@ -29,7 +50,7 @@ pub fn estimate_context_cost(program: &[f64]) -> Result<Vec<f64>, InvalidTokenPr
 
 /// Estimate a context by decoding its words as they are consumed.
 pub fn estimate_context_cost_words(mut words: impl Iterator<Item = f64>) -> Result<Vec<f64>, InvalidTokenProgram> {
-    let system = text_tokens(next(&mut words)?);
+    let system = next(&mut words)?;
     let mut messages = count(&mut words)?;
     let mut schemas = count(&mut words)?;
     let mut message_total = 0.0;
@@ -37,19 +58,19 @@ pub fn estimate_context_cost_words(mut words: impl Iterator<Item = f64>) -> Resu
     let mut costs = vec![0.0];
     let mut groups = Vec::new();
     while messages > 0.0 {
-        let cost = 4.0 + group_cost(&mut words, &mut groups)?;
+        let cost = MESSAGE_FRAME + group_cost(&mut words, &mut groups)?;
         costs.push(cost);
         message_total += cost;
         messages -= 1.0;
     }
     while schemas > 0.0 {
-        schema_total = schema_total + text_tokens(next(&mut words)?) + 8.0;
+        schema_total = add_schema(schema_total, next(&mut words)?);
         schemas -= 1.0;
     }
     if words.next().is_some() {
         return Err(InvalidTokenProgram);
     }
-    *costs.first_mut().ok_or(InvalidTokenProgram)? = system + message_total + schema_total + 8.0;
+    *costs.first_mut().ok_or(InvalidTokenProgram)? = total(system, message_total, schema_total);
     Ok(costs)
 }
 
@@ -60,7 +81,7 @@ fn group_cost(words: &mut impl Iterator<Item = f64>, stack: &mut Vec<f64>) -> Re
         match tag {
             1.0 => {
                 stack.push(result);
-                result = 8.0;
+                result = RESULT_FRAME;
             }
             2.0 => {
                 if let Some(parent) = stack.pop() {

@@ -93,13 +93,26 @@ fn restore(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
         .as_u64()
         .ok_or_else(|| Fault::new("TypeError", "history snapshot entries must be an array"))?;
     let max_entries = read_limit(input.get("maxEntries"), "maxEntries", DEFAULT_ENTRIES)?;
+    snapshot_length(length, max_entries)?;
+    Ok(Value::Null)
+}
+
+pub(crate) fn snapshot_length(length: u64, max_entries: u64) -> Result<(), Fault> {
     if length > max_entries {
         return Err(Fault::new(
             "RangeError",
             format!("history snapshot exceeds the {max_entries}-entry limit"),
         ));
     }
-    Ok(Value::Null)
+    Ok(())
+}
+
+pub(crate) const fn snapshot_prefix(entry: bool) -> &'static str {
+    if entry {
+        "history snapshot entry exceeds the "
+    } else {
+        "history snapshot exceeds the "
+    }
 }
 
 fn timestamp(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {

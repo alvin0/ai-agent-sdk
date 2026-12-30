@@ -41,7 +41,12 @@ pub(super) fn render_text(input: &Value) -> &str {
 }
 
 pub fn estimate_tokens(utf16_length: u32) -> u32 {
-    utf16_length.div_ceil(4)
+    let units = usize::try_from(utf16_length).unwrap_or(usize::MAX);
+    u32::try_from(text_tokens(units)).unwrap_or(u32::MAX)
+}
+
+pub(crate) const fn text_tokens(units: usize) -> usize {
+    units.div_ceil(4)
 }
 
 // JSON cannot carry nonfinite doubles, which remain relevant to the public budget APIs.

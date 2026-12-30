@@ -21,6 +21,7 @@ pub(in crate::run_engine) struct ReservedInputs<'a> {
 
 pub(super) enum Origin<'a> {
     New,
+    Application,
     Host(Vec<super::order::Order>),
     Replay(&'a [Row<HistoryEvent>]),
 }
@@ -28,7 +29,7 @@ pub(super) enum Origin<'a> {
 impl<'a> Origin<'a> {
     fn install_order(self, staged: &mut [Row<HistoryEvent>]) -> &'a [Row<HistoryEvent>] {
         match self {
-            Origin::New => &[],
+            Origin::New | Origin::Application => &[],
             Origin::Host(orders) => {
                 for (row, order) in staged.iter_mut().zip(orders) {
                     row.order = order;
@@ -113,7 +114,7 @@ impl HistoryLog {
             }));
         }
         let entries = u32::try_from(total).map_err(|_| WireFault::Run(Fault::IdExhausted))?;
-        let mut transaction = self.entries.stage(writes, projects).map_err(surface_fault)?;
+        let mut transaction = self.stage_writes(writes, entries, &origin)?;
         // Install the caller order on the staged rows so pruning can invalidate
         // precisely the affected records before publication.
         let replay = origin.install_order(transaction.rows_mut());
@@ -150,6 +151,22 @@ impl HistoryLog {
             .rows()
             .get(base..)
             .ok_or(WireFault::Run(Fault::InvalidHistorySnapshot))
+    }
+
+    fn stage_writes(
+        &self,
+        writes: Vec<Write<HistoryEvent>>,
+        through: u32,
+        origin: &Origin<'_>,
+    ) -> Result<Transaction<HistoryEvent>, WireFault> {
+        if matches!(origin, Origin::Application) {
+            super::standalone::check(&writes, through)?;
+            return self
+                .entries
+                .stage(writes, projects)
+                .map_err(super::standalone::projection_error);
+        }
+        self.entries.stage(writes, projects).map_err(surface_fault)
     }
 
     fn admit_reserved_size(&self, row: &Row<HistoryEvent>, bytes: u64, size: u64) -> Result<u64, WireFault> {

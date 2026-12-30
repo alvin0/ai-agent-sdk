@@ -1,0 +1,268 @@
+{
+  "code": "CONTEXT_WINDOW_EXCEEDED",
+  "errors": [
+    {
+      "detail": "CONTEXT_WINDOW_EXCEEDED",
+      "overflow": true
+    },
+    {
+      "detail": "maximum supported context length",
+      "overflow": true
+    },
+    {
+      "detail": "Input is too long for this model",
+      "overflow": true
+    },
+    {
+      "detail": "messages are too large for this model's context window",
+      "overflow": true
+    },
+    {
+      "detail": "HTTP 400: context_length_exceeded",
+      "overflow": true
+    },
+    {
+      "detail": "context length",
+      "overflow": false
+    },
+    {
+      "detail": "prompt rate exceeded",
+      "overflow": false
+    },
+    {
+      "detail": "too many requests",
+      "overflow": false
+    },
+    {
+      "detail": "request exceeded\ncontext",
+      "overflow": false
+    },
+    {
+      "detail": "input 🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏 exceeds context",
+      "overflow": true
+    },
+    {
+      "detail": "input 🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏 exceeds context",
+      "overflow": false
+    },
+    {
+      "detail": "input 🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏🌏 exceeds context",
+      "overflow": false
+    },
+    {
+      "detail": "max context window",
+      "overflow": true
+    },
+    {
+      "detail": "xcontext-window-overflow",
+      "overflow": false
+    }
+  ],
+  "measurements": [
+    {
+      "text": "",
+      "embedding": 0,
+      "output": 0,
+      "cuts": [
+        {
+          "limit": 0,
+          "text": "",
+          "originalTokens": 0
+        },
+        {
+          "limit": 1,
+          "text": "",
+          "originalTokens": 0
+        },
+        {
+          "limit": 8,
+          "text": "",
+          "originalTokens": 0
+        },
+        {
+          "limit": 31,
+          "text": "",
+          "originalTokens": 0
+        },
+        {
+          "limit": 64,
+          "text": "",
+          "originalTokens": 0
+        },
+        {
+          "limit": 200,
+          "text": "",
+          "originalTokens": 0
+        }
+      ],
+      "blocks": 1,
+      "message": 317,
+      "plain": 642,
+      "full": 673
+    },
+    {
+      "text": "αβ🌏",
+      "embedding": 2,
+      "output": 1,
+      "cuts": [
+        {
+          "limit": 0,
+          "text": "α\n\n[... 1 estimated tokens omitted from the middle ...]\n\n",
+          "originalTokens": 1
+        },
+        {
+          "limit": 1,
+          "text": "αβ🌏",
+          "originalTokens": 1
+        },
+        {
+          "limit": 8,
+          "text": "αβ🌏",
+          "originalTokens": 1
+        },
+        {
+          "limit": 31,
+          "text": "αβ🌏",
+          "originalTokens": 1
+        },
+        {
+          "limit": 64,
+          "text": "αβ🌏",
+          "originalTokens": 1
+        },
+        {
+          "limit": 200,
+          "text": "αβ🌏",
+          "originalTokens": 1
+        }
+      ],
+      "blocks": 2,
+      "message": 318,
+      "plain": 644,
+      "full": 675
+    },
+    {
+      "text": "界界界界界界界界界界界界界界界界界",
+      "embedding": 13,
+      "output": 5,
+      "cuts": [
+        {
+          "limit": 0,
+          "text": "界\n\n[... 5 estimated tokens omitted from the middle ...]\n\n",
+          "originalTokens": 5
+        },
+        {
+          "limit": 1,
+          "text": "界界\n\n[... 4 estimated tokens omitted from the middle ...]\n\n界界",
+          "originalTokens": 5
+        },
+        {
+          "limit": 8,
+          "text": "界界界界界界界界界界界界界界界界界",
+          "originalTokens": 5
+        },
+        {
+          "limit": 31,
+          "text": "界界界界界界界界界界界界界界界界界",
+          "originalTokens": 5
+        },
+        {
+          "limit": 64,
+          "text": "界界界界界界界界界界界界界界界界界",
+          "originalTokens": 5
+        },
+        {
+          "limit": 200,
+          "text": "界界界界界界界界界界界界界界界界界",
+          "originalTokens": 5
+        }
+      ],
+      "blocks": 6,
+      "message": 322,
+      "plain": 652,
+      "full": 683
+    },
+    {
+      "text": "a🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ż",
+      "embedding": 187,
+      "output": 102,
+      "cuts": [
+        {
+          "limit": 0,
+          "text": "a\n\n[... 102 estimated tokens omitted from the middle ...]\n\n",
+          "originalTokens": 102
+        },
+        {
+          "limit": 1,
+          "text": "a🌏\n\n[... 101 estimated tokens omitted from the middle ...]\n\n🙂ż",
+          "originalTokens": 102
+        },
+        {
+          "limit": 8,
+          "text": "a🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża\n\n[... 94 estimated tokens omitted from the middle ...]\n\n🌏🙂ża🌏🙂ża🌏🙂ż",
+          "originalTokens": 102
+        },
+        {
+          "limit": 31,
+          "text": "a🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża\n\n[... 71 estimated tokens omitted from the middle ...]\n\n🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ż",
+          "originalTokens": 102
+        },
+        {
+          "limit": 64,
+          "text": "a🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ż\n\n[... 38 estimated tokens omitted from the middle ...]\n\na🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ż",
+          "originalTokens": 102
+        },
+        {
+          "limit": 200,
+          "text": "a🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ża🌏🙂ż",
+          "originalTokens": 102
+        }
+      ],
+      "blocks": 103,
+      "message": 419,
+      "plain": 846,
+      "full": 877
+    },
+    {
+      "text": "start\r\nZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ end",
+      "embedding": 141,
+      "output": 141,
+      "cuts": [
+        {
+          "limit": 0,
+          "text": "s\n\n[... 141 estimated tokens omitted from the middle ...]\n\n",
+          "originalTokens": 141
+        },
+        {
+          "limit": 1,
+          "text": "st\n\n[... 140 estimated tokens omitted from the middle ...]\n\nnd",
+          "originalTokens": 141
+        },
+        {
+          "limit": 8,
+          "text": "start\r\nZZZZZZZZZZZZZZ\n\n[... 133 estimated tokens omitted from the middle ...]\n\nZZZZZZZ end",
+          "originalTokens": 141
+        },
+        {
+          "limit": 31,
+          "text": "start\r\nZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ\n\n[... 110 estimated tokens omitted from the middle ...]\n\nZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ end",
+          "originalTokens": 141
+        },
+        {
+          "limit": 64,
+          "text": "start\r\nZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ\n\n[... 77 estimated tokens omitted from the middle ...]\n\nZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ end",
+          "originalTokens": 141
+        },
+        {
+          "limit": 200,
+          "text": "start\r\nZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ end",
+          "originalTokens": 141
+        }
+      ],
+      "blocks": 142,
+      "message": 458,
+      "plain": 924,
+      "full": 955
+    }
+  ]
+}

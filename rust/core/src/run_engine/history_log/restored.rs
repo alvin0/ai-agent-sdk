@@ -33,9 +33,18 @@ impl From<Vec<Box<RawValue>>> for Rows {
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::run_engine) struct Checkpoint {
+/// Serializable, versioned history with no external resources.
+pub struct Checkpoint {
     version: u8,
     entries: Vec<Row>,
+}
+
+impl Checkpoint {
+    pub(super) fn check_length(&self, limit: u64) -> Result<(), crate::run_engine::agent::Error> {
+        let count = u64::try_from(self.entries.len()).unwrap_or(u64::MAX);
+        crate::history::storage::snapshot_length(count, limit)
+            .map_err(|e| crate::run_engine::agent::Error::limit("HISTORY_LIMIT", e.message))
+    }
 }
 
 impl From<Checkpoint> for Restored {
@@ -85,7 +94,14 @@ impl HistoryLog {
         Ok(Checkpoint { version: 1, entries })
     }
 
-    fn restore_typed(&mut self, rows: Vec<Row>) -> Result<(), WireFault> {
+    pub(super) fn restore_application(&mut self, snapshot: Checkpoint) -> Result<(), WireFault> {
+        if snapshot.version != 1 {
+            return Err(WireFault::Run(Fault::InvalidHistorySnapshot));
+        }
+        self.restore_typed(snapshot.entries, Origin::Application)
+    }
+
+    fn restore_typed(&mut self, rows: Vec<Row>, origin: Origin<'_>) -> Result<(), WireFault> {
         let mut staged = Vec::with_capacity(rows.len());
         for (row, expected) in rows.into_iter().zip(1_u64..) {
             if row.seq != expected {
@@ -96,11 +112,14 @@ impl HistoryLog {
                 surface_op: row.surface_op,
             });
         }
-        self.restore_writes(staged, Origin::New)
+        self.restore_writes(staged, origin)
     }
 
     fn restore_writes(&mut self, staged: Vec<Write<HistoryEvent>>, origin: Origin<'_>) -> Result<(), WireFault> {
-        validate(staged.iter().filter_map(|row| row.event.message().map(AsRef::as_ref)))?;
+        // Application writes use the same per-entry checks on replay and append.
+        if !matches!(origin, Origin::Application) {
+            validate(staged.iter().filter_map(|row| row.event.message().map(AsRef::as_ref)))?;
+        }
         self.append_rows(staged, (false, None), origin)?;
         Ok(())
     }
@@ -138,7 +157,7 @@ impl HistoryLog {
             return Err(WireFault::Run(Fault::InvalidHistorySnapshot));
         }
         let entries = match restored.entries {
-            Rows::Typed(entries) => return self.restore_typed(entries),
+            Rows::Typed(entries) => return self.restore_typed(entries, Origin::New),
             Rows::Wire(entries) => entries,
         };
         let mut shapes = Shapes::default();
