@@ -14,7 +14,7 @@ pub struct Request {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Record {
     locator: Option<String>,
-    bytes: Option<f64>,
+    bytes: Option<serde_json::Number>,
     retrieval: Option<String>,
     notice_bytes: Option<String>,
 }
@@ -40,13 +40,13 @@ impl Overflow {
             retrieval: Some(retrieval),
             notice_bytes,
         }) = record
-            && bytes.is_finite()
+            && let Some(amount) = bytes.as_f64()
         {
             let preview_budget = (maximum_as_float * 0.75).floor().max(1.0);
             let (text, _) = crate::agent_loop::output::shorten_to(&text, preview_budget);
             let notice = crate::tool::result::overflow_notice(&json!({
                 "budget": budget,
-                "bytes": notice_bytes.unwrap_or_else(|| ryu_js::Buffer::new().format(bytes).to_owned()),
+                "bytes": notice_bytes.unwrap_or_else(|| ryu_js::Buffer::new().format(amount).to_owned()),
                 "retrieval": retrieval,
             }));
             return (
@@ -65,5 +65,38 @@ impl Overflow {
                 "estimatedTokens": original, "budget": maximum,
             }),
         )
+    }
+}
+
+use crate::{
+    run_engine::{Completion, Effect, EffectId, agent::Error},
+    tool_output::spill::{SpillContext, SpillRecord},
+};
+
+impl Effect {
+    /// Take the retained output and identity for the store, without converting them to JSON.
+    pub fn spill_call(self) -> Result<(EffectId, String, SpillContext), Error> {
+        let Self::SpillToolOutput { id, request } = self else {
+            return Err(Error::host("not a spill effect"));
+        };
+        let Request {
+            text,
+            tool_name,
+            call_id,
+        } = *request;
+        Ok((id, text, SpillContext { tool_name, call_id }))
+    }
+}
+
+impl Completion {
+    /// A rejected save uses the same truncation fallback as a session without storage.
+    pub fn spilled(id: EffectId, result: Result<SpillRecord, Error>) -> Self {
+        let record = result.ok().map(|saved| Record {
+            locator: Some(saved.locator),
+            bytes: Some(saved.bytes.into()),
+            retrieval: Some(saved.retrieval),
+            notice_bytes: Some(saved.bytes.to_string()),
+        });
+        Self::ToolOutputSpilled { id, record }
     }
 }

@@ -10,6 +10,12 @@ use serde_json::{Map, Value};
 #[derive(Clone, Copy, Debug)]
 pub(in crate::run_engine) struct TokenLimit(u64);
 
+impl From<u32> for TokenLimit {
+    fn from(value: u32) -> Self {
+        Self(u64::from(value))
+    }
+}
+
 impl<'de> Deserialize<'de> for TokenLimit {
     fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
         let limit = u64::deserialize(input)?;

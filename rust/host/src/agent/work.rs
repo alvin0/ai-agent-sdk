@@ -115,6 +115,9 @@ impl Work {
                 self.start_read(id, host)?;
                 self.model = Some(host.model.stream(request));
             }
+            effect @ Effect::SpillToolOutput { .. } => {
+                self.waiting = Some(host.save_spill(effect)?);
+            }
             effect @ Effect::MemoryStore { .. } => {
                 self.waiting = Some(super::store::dispatch(&host.store, effect.store_call()?)?);
             }

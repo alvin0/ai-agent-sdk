@@ -44,6 +44,10 @@ impl PreparedTool {
 /// Bodies are polled on the task driving the run. Use Tokio's spawn_blocking for blocking work.
 /// Work spawned by the tool can outlive cancellation and needs its own shutdown mechanism.
 pub trait Tool: Send + Sync {
+    /// Result and call-count limits. Default tools are charged and inherit the turn limit.
+    fn budget(&self) -> super::ToolBudget {
+        super::ToolBudget::default()
+    }
     /// Return a stable description for the model.
     fn schema(&self) -> ToolSchema;
     /// Check arguments and return an unpolled body.
@@ -53,6 +57,7 @@ pub trait Tool: Send + Sync {
 /// A closure-backed tool. Execution is exclusive unless explicitly opted in.
 pub struct FunctionTool {
     schema: ToolSchema,
+    budget: super::ToolBudget,
     mode: ToolMode,
     prepare: Box<dyn Fn(Value, ToolContext, ToolMode) -> Result<PreparedTool, Error> + Send + Sync>,
 }
@@ -79,6 +84,7 @@ where
             timeout: None,
         },
         mode: ToolMode::Exclusive,
+        budget: Default::default(),
         prepare: Box::new(move |args, context, mode| {
             let args = serde_json::from_value(args).map_err(|e| Error::Tool {
                 code: "INVALID_ARGUMENTS".into(),
@@ -94,6 +100,12 @@ where
 }
 
 impl FunctionTool {
+    /// Limit the estimated tokens of a result. The turn limit applies if lower or this is unset.
+    pub fn max_output_tokens(mut self, tokens: u32) -> Self {
+        self.budget.max_output_tokens = Some(tokens);
+        self
+    }
+
     /// Allow calls to overlap other parallel calls.
     pub fn parallel(mut self) -> Self {
         self.mode = ToolMode::Parallel;
@@ -108,6 +120,10 @@ impl FunctionTool {
 }
 
 impl Tool for FunctionTool {
+    fn budget(&self) -> super::ToolBudget {
+        self.budget
+    }
+
     fn schema(&self) -> ToolSchema {
         self.schema.clone()
     }

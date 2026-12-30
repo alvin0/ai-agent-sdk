@@ -22,16 +22,21 @@ pub struct ToolSchema {
 }
 
 impl ToolSchema {
-    fn check(&self) -> Result<(), Error> {
+    fn check(&self, budget: super::ToolBudget) -> Result<(), Error> {
         let duration = self.timeout.map(|d| d.as_secs_f64() * 1000.0);
-        if admit_tool(&self.name, &self.description, duration, None) < 0.0 || !self.parameters.is_object() {
+        let tokens = budget.max_output_tokens.map(f64::from);
+        if admit_tool(&self.name, &self.description, duration, tokens) < 0.0 || !self.parameters.is_object() {
             return Err(Error::config(format!("invalid tool definition: {}", self.name)));
         }
         Ok(())
     }
 
-    fn register(&self) -> ToolRegistration {
-        ToolRegistration::callback(self.name.clone(), self.timeout.map(|d| d.as_secs_f64() * 1000.0))
+    fn register(&self, budget: super::ToolBudget) -> ToolRegistration {
+        ToolRegistration::callback(
+            self.name.clone(),
+            self.timeout.map(|d| d.as_secs_f64() * 1000.0),
+            budget,
+        )
     }
 }
 
@@ -83,6 +88,10 @@ pub struct Definition {
     pub instructions: String,
     /// Ordered tool catalog.
     pub tools: Arc<[ToolSchema]>,
+    /// Non-default limits, keyed by tool name. Empty by default.
+    pub tool_budgets: std::collections::BTreeMap<String, super::ToolBudget>,
+    /// A store is mounted with its read tool. False by default.
+    pub spill_tool_output: bool,
     /// Optional window of the main model. Unset by default.
     pub context_window: Option<u32>,
     /// Summary policy. None disables both manual and automatic compaction.
@@ -127,7 +136,7 @@ impl Definition {
         self.limits.check()?;
         let mut names = HashSet::new();
         for schema in self.tools.iter() {
-            schema.check()?;
+            schema.check(self.budget(schema))?;
             if !names.insert(&schema.name) {
                 return Err(Error::config(format!("duplicate tool: {}", schema.name)));
             }
@@ -160,7 +169,8 @@ impl Definition {
                 .transpose()
                 .map_err(|_| Error::config("invalid token budget"))?,
             max_tool_result_bytes: Some(crate::tool::result::RESULT_BYTES),
-            tools: self.tools.iter().map(ToolSchema::register).collect(),
+            tools: self.tools.iter().map(|tool| tool.register(self.budget(tool))).collect(),
+            spill_tool_output: self.spill_tool_output,
             memory: self.memory.unwrap_or(true).then(Default::default),
             initialized_at: Some(at),
             hooks: crate::run_engine::protocol::HookConfig {

@@ -1,5 +1,7 @@
 //! Typed resident session. The host performs each packet's effects, then returns receipts.
 //! Construction and transitions use the same functions as the wire carrier.
+mod budgets;
+pub use budgets::ToolBudget;
 mod callbacks;
 mod chunk;
 mod compaction;

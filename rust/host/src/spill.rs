@@ -1,9 +1,12 @@
 //! Keep large results outside the model's request and retrieve them by locator.
+mod reader;
 use crate::{
     Error, StoreFuture,
     core::tool_output::spill::{Archive, Saved},
 };
+pub use reader::{ReadSpillTool, read_spill_tool};
 use std::sync::{Arc, Mutex, MutexGuard};
+use tokio::sync::Semaphore;
 
 #[doc(inline)]
 pub use crate::core::tool_output::spill::{
@@ -22,18 +25,25 @@ pub trait SpillStore: Send + Sync {
 }
 
 /// In-process output storage. Clones share the same archive. A restart discards it.
-/// Search uses Tokio's blocking pool. Dropping a search stops it between lines.
-/// An expression already running on one line completes on the blocking thread.
+/// At most two searches run at once across clones. Additional searches wait for a slot.
+/// Dropping a search stops it between lines. A match in progress can finish on its own
+/// thread without keeping the Tokio runtime alive.
 #[derive(Clone)]
-pub struct MemorySpillStore(Arc<Mutex<Archive>>);
+pub struct MemorySpillStore {
+    entries: Arc<Mutex<Archive>>,
+    searches: Arc<Semaphore>,
+}
 
 impl MemorySpillStore {
     /// Create an empty store. The default limits retain 64 entries and 32 million characters.
     pub fn new(limits: MemorySpillStoreLimits) -> Result<Self, Error> {
-        Ok(Self(Arc::new(Mutex::new(Archive::new(limits)?))))
+        Ok(Self {
+            entries: Arc::new(Mutex::new(Archive::new(limits)?)),
+            searches: Arc::new(Semaphore::new(2)),
+        })
     }
     fn archive(&self) -> Result<MutexGuard<'_, Archive>, Error> {
-        self.0.lock().map_err(|_| Error::host("spill store unavailable"))
+        self.entries.lock().map_err(|_| Error::host("spill store unavailable"))
     }
 }
 
@@ -53,12 +63,23 @@ impl SpillStore for MemorySpillStore {
         Box::pin(async move {
             let entry = self.archive()?.get(locator);
             let Some(entry) = entry else { return Ok(None) };
+            let permit = self
+                .searches
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|e| Error::host(e.to_string()))?;
             let pattern = pattern.to_owned();
             let (sender, receiver) = tokio::sync::oneshot::channel();
-            tokio::task::spawn_blocking(move || {
-                let matches = search(&entry, &pattern, limit, || sender.is_closed());
-                let _ = sender.send(matches);
-            });
+            let worker = std::thread::Builder::new()
+                .name("agent-spill-search".into())
+                .spawn(move || {
+                    let _permit = permit;
+                    let matches = search(&entry, &pattern, limit, || sender.is_closed());
+                    let _ = sender.send(matches);
+                })
+                .map_err(|e| Error::host(e.to_string()))?;
+            drop(worker);
             receiver.await.map_err(|e| Error::host(e.to_string()))?.map(Some)
         })
     }

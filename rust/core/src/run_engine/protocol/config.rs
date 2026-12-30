@@ -169,15 +169,21 @@ pub(in crate::run_engine) struct ToolDescriptor {
 }
 
 impl ToolRegistration {
-    pub(in crate::run_engine) fn callback(name: String, timeout_ms: Option<f64>) -> Self {
+    pub(in crate::run_engine) fn callback(
+        name: String,
+        timeout_ms: Option<f64>,
+        budget: crate::run_engine::agent::ToolBudget,
+    ) -> Self {
         Self::Callback(CallbackRegistration {
             name,
             classify_concurrency: true,
-            budget_exempt: false,
+            budget_exempt: budget.exempt,
             completion_exempt: false,
             awaits_person: false,
             timeout: timeout_ms.and_then(super::super::tool_deadline::BodyDeadline::new),
-            max_output_tokens: None,
+            max_output_tokens: budget
+                .max_output_tokens
+                .map(crate::run_engine::tool_result::TokenLimit::from),
         })
     }
 

@@ -1,4 +1,5 @@
 //! A bounded store for oversized tool output. Retention counts code points, billing counts UTF-8 bytes.
+pub mod read;
 use crate::run_engine::agent::Error;
 use serde::Serialize;
 use std::{collections::VecDeque, sync::Arc};

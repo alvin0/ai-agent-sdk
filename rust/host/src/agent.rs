@@ -6,6 +6,7 @@ mod compact;
 mod retry;
 mod run;
 mod snapshot;
+mod spill;
 mod store;
 pub use store::{MemoryStore, StoreFuture};
 pub mod team;
@@ -47,6 +48,7 @@ impl Agent {
             owner: None,
             on_error: None,
             store: None,
+            spill: None,
             handlers: callbacks::Handlers::default(),
             options: self.definition.session_options(),
             clock: Arc::new(clock::System::default()),
@@ -114,7 +116,8 @@ impl AgentBuilder {
 
     /// Validate before opening a session.
     pub fn build(mut self) -> Result<Agent, Error> {
-        self.definition.tools = self.tools.iter().map(|tool| tool.schema()).collect();
+        self.definition
+            .catalog(self.tools.iter().map(|tool| (tool.schema(), tool.budget())));
         self.definition.validate()?;
         let names = self.definition.tools.iter().map(|schema| schema.name.clone());
         let tools = names.zip(self.tools).collect();
@@ -133,6 +136,7 @@ pub struct SessionBuilder {
     providers: HashMap<String, Arc<dyn Model>>,
     on_error: Option<retry::Handler>,
     store: Option<(crate::StoreOptions, Arc<dyn MemoryStore>)>,
+    spill: Option<Arc<dyn crate::spill::SpillStore>>,
     handlers: callbacks::Handlers,
     options: agent::SessionOptions,
     clock: Arc<dyn Clock>,
@@ -218,6 +222,8 @@ impl SessionBuilder {
         let mut settings = self.agent.definition.resolve_options(self.options)?;
         settings.callbacks = self.handlers.profile();
         settings.on_request_error = self.on_error.is_some();
+        let mut tools = self.agent.tools;
+        spill::attach(&self.spill, &mut settings, &mut tools)?;
         let definition = Arc::new(settings);
         definition.validate()?;
         let resolve = |name: &str| {
@@ -232,7 +238,8 @@ impl SessionBuilder {
         let resources = Resources {
             store,
             owner: self.owner,
-            tools: self.agent.tools,
+            tools,
+            spill: self.spill,
             clock: self.clock,
             random: self.random,
             model,
@@ -256,6 +263,7 @@ struct Prepared {
 }
 
 struct Resources {
+    spill: Option<Arc<dyn crate::spill::SpillStore>>,
     store: Option<Arc<dyn MemoryStore>>,
     owner: Option<Arc<Gate>>,
     tools: Arc<Tools>,

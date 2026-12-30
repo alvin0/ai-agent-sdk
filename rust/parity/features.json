@@ -147,8 +147,14 @@
    "fixtures": ["upgrade-spill-store"],
    "exports": {"core/agent core/tools": "MemorySpillStoreLimits SpillRecord SpillSlice SpillStore createMemorySpillStore previewForSpill"},
    "fields": {"core/agent:MemorySpillStoreLimits core/tools:MemorySpillStoreLimits": "maxChars maxEntries"}},
-  {"id": "spill", "title": "Store and retrieve oversized tool results", "area": "Context", "state": "missing",
-   "open": "Rust applications cannot install a spill store or recover a slice through the read tool.",
+  {"id": "spill", "title": "Store and retrieve oversized tool results", "area": "Context", "state": "done",
+   "rust": ["SessionBuilder", "spill::SpillStore", "spill::read_spill_tool", "spill::ReadSpillTool",
+     "spill::ReadSpillTool::page_size", "spill::SPILL_TOOL_NAME"],
+   "tests": ["consumer/spill_flow::save_retrieve_and_fallback_match_the_reference",
+     "consumer/spill_flow::reader_is_reserved_and_can_be_mounted_independently",
+     "consumer/spill_flow::the_run_deadline_releases_a_pending_search",
+     "consumer/spill_deadline::both_run_and_runtime_end_during_a_single_match"],
+   "fixtures": ["upgrade-spill-flow", "upgrade-spill-store"],
    "exports": {"core/agent core/tools": "SPILL_TOOL_NAME readSpillTool"},
    "fields": {
       "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "spillStore"
@@ -359,8 +365,10 @@
    "tests": ["consumer/scenarios::concurrent_and_exclusive"],
    "fields": {"core/agent:AgentRuntimeLimits core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "maxParallelToolCalls"}},
   {"id": "tool-output", "title": "Limit and render tool results", "area": "Tools and callbacks", "state": "partial",
-   "open": "Missing configurable overflow, error rendering, token and byte limits.",
-   "rust": ["ToolResult"],
+   "open": "Per-tool result limits and store fallback are available. Turn-wide limits, overflow overrides and error rendering remain.",
+   "rust": ["ToolResult", "FunctionTool::max_output_tokens", "ToolBudget"],
+   "tests": ["consumer/spill_flow::save_retrieve_and_fallback_match_the_reference"],
+   "fixtures": ["upgrade-spill-flow"],
    "exports": {
       "core/agent core/tools": "TOOL_ERROR_CODES ToolError ToolErrorDisposition ToolErrorModelInput ToolErrorRendering ToolFailure ToolOutputOverflowPolicy ToolSuccess renderToolError toolErrorDisposition toolFailure"
     },

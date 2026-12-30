@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 63dac13fa077763d2c70c8298e53081e8083fb1957982460d1b55c43e859c167 -->
+<!-- Source digest ee954c759f4f807522b59883a643c503806726d9979b3b41142d8f6e055e821a -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -36,7 +36,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Classify a context-window error from provider text | partial |  | consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol | HTTP errors are classified in all four protocols. The text predicate and public constant are missing. |
 | Optimize retained context and milestones | missing |  |  | Expose archive, request and milestone policies and a typed optimizer. |
 | Retain, page and search tool output | done | spill::MemorySpillStore, spill::MemorySpillStoreLimits, spill::SpillStore, spill::preview_for_spill | consumer/spill_store::unicode_pages_and_ecmascript_search_match_the_reference, consumer/spill_store::invalid_pattern_errors_match_the_reference, consumer/spill_store::oldest_first_eviction_and_soft_character_limit, consumer/spill_store::search_counts_utf16_units_and_keeps_the_final_empty_line, upgrade-spill-store |  |
-| Store and retrieve oversized tool results | missing |  |  | Rust applications cannot install a spill store or recover a slice through the read tool. |
+| Store and retrieve oversized tool results | done | SessionBuilder, spill::SpillStore, spill::read_spill_tool, spill::ReadSpillTool, spill::ReadSpillTool::page_size, spill::SPILL_TOOL_NAME | consumer/spill_flow::save_retrieve_and_fallback_match_the_reference, consumer/spill_flow::reader_is_reserved_and_can_be_mounted_independently, consumer/spill_flow::the_run_deadline_releases_a_pending_search, consumer/spill_deadline::both_run_and_runtime_end_during_a_single_match, upgrade-spill-flow, upgrade-spill-store |  |
 | Retain or replace old images | missing |  |  | Missing image retention configuration, replacements and statistics. |
 | Estimate context and truncate text | missing |  |  | Expose the estimators and token-bounded text truncation. |
 | Reduce model evidence | missing |  |  | The application cannot select or run the evidence reducer. |
@@ -79,7 +79,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 |---|---|---|---|---|
 | Define, validate and execute tools | partial | Tool, ToolSchema, ToolContext, FunctionTool, ToolResult | consumer/agent::parity | Schema variants, direct dispatch helpers and execution modes remain incomplete. |
 | Run parallel and exclusive tool groups | partial | ToolMode, Limits | consumer/scenarios::concurrent_and_exclusive | Need matching fixtures for concurrency bounds and grouped failure. |
-| Limit and render tool results | partial | ToolResult |  | Missing configurable overflow, error rendering, token and byte limits. |
+| Limit and render tool results | partial | ToolResult, FunctionTool::max_output_tokens, ToolBudget | consumer/spill_flow::save_retrieve_and_fallback_match_the_reference, upgrade-spill-flow | Per-tool result limits and store fallback are available. Turn-wide limits, overflow overrides and error rendering remain. |
 | Register dynamic tools and sources | partial | FunctionTool |  | Only static tools are public. Add catalog snapshots, filtering and sources. |
 | Use an execution backend or operation store | missing |  |  | No typed backend, claim and replay surface. |
 | Invoke step and batch hooks | partial | BeforeStep, StepAction | consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order, upgrade-rust-callbacks | Before-step and after-batch callbacks exist. Remaining turn hooks and timeout policy need parity. |
