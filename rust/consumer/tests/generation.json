@@ -1,0 +1,425 @@
+[
+  {
+    "protocol": "responses",
+    "data": "event: response.output_item.added\r\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\"}}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"A\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"é\"}\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"🦋\"}\r\n\r\nevent: response.output_item.done\r\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}}\r\n\r\nevent: response.incomplete\r\ndata: {\"type\":\"response.incomplete\",\"response\":{\"id\":\"r\",\"status\":\"incomplete\",\"incomplete_details\":{\"reason\":\"max_output_tokens\"},\"output\":[{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":21,\"output_tokens\":2,\"total_tokens\":31,\"input_tokens_details\":{\"cached_tokens\":7,\"cache_write_tokens\":11},\"output_tokens_details\":{\"reasoning_tokens\":1}}}}\r\n\r\n",
+    "overrides": [
+      null,
+      777,
+      null
+    ],
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "effort": "high",
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 8192,
+          "stream": true
+        },
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "Aé🦋"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "effort": "high",
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 777,
+          "stream": true
+        },
+        {
+          "model": "gpt-6-luna",
+          "instructions": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "input": [
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "Aé🦋"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "Aé🦋"
+                }
+              ]
+            },
+            {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "reasoning": {
+            "effort": "high",
+            "summary": "auto"
+          },
+          "store": false,
+          "include": [
+            "reasoning.encrypted_content"
+          ],
+          "max_output_tokens": 8192,
+          "stream": true
+        }
+      ],
+      "results": [
+        {
+          "text": "Aé🦋",
+          "end": "max-tokens",
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 2,
+            "totalTokens": 31,
+            "cacheReadTokens": 7,
+            "cacheWriteTokens": 11,
+            "reasoningTokens": 1
+          },
+          "authoritative": true
+        },
+        {
+          "text": "Aé🦋",
+          "end": "max-tokens",
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 2,
+            "totalTokens": 31,
+            "cacheReadTokens": 7,
+            "cacheWriteTokens": 11,
+            "reasoningTokens": 1
+          },
+          "authoritative": true
+        },
+        {
+          "text": "Aé🦋",
+          "end": "max-tokens",
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 2,
+            "totalTokens": 31,
+            "cacheReadTokens": 7,
+            "cacheWriteTokens": 11,
+            "reasoningTokens": 1
+          },
+          "authoritative": true
+        }
+      ]
+    }
+  },
+  {
+    "protocol": "chat",
+    "data": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"A\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"é\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"🦋\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"length\"}]}\r\n\r\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":21,\"completion_tokens\":2,\"total_tokens\":31,\"prompt_tokens_details\":{\"cached_tokens\":7},\"completion_tokens_details\":{\"reasoning_tokens\":1}}}\r\n\r\ndata: [DONE]\r\n\r\n",
+    "overrides": [
+      null
+    ],
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "messages": [
+            {
+              "role": "system",
+              "content": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+            },
+            {
+              "role": "user",
+              "content": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+            },
+            {
+              "role": "user",
+              "content": "hello"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "max_tokens": 8192,
+          "reasoning_effort": "high"
+        }
+      ],
+      "results": [
+        {
+          "text": "Aé🦋",
+          "end": "max-tokens",
+          "usage": {
+            "inputTokens": 14,
+            "outputTokens": 2,
+            "totalTokens": 31,
+            "cacheReadTokens": 7,
+            "reasoningTokens": 1
+          },
+          "authoritative": true
+        }
+      ]
+    }
+  },
+  {
+    "protocol": "anthropic",
+    "data": "event: message_start\r\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"i\",\"role\":\"assistant\",\"usage\":{\"input_tokens\":3,\"cache_read_input_tokens\":7,\"cache_creation_input_tokens\":11}}}\r\n\r\nevent: content_block_start\r\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"A\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"é\"}}\r\n\r\nevent: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"🦋\"}}\r\n\r\nevent: content_block_stop\r\ndata: {\"type\":\"content_block_stop\",\"index\":0}\r\n\r\nevent: message_delta\r\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\"},\"usage\":{\"output_tokens\":2}}\r\n\r\nevent: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n",
+    "overrides": [
+      null
+    ],
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "max_tokens": 8192,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                },
+                {
+                  "type": "text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "system": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "output_config": {
+            "effort": "high"
+          },
+          "stream": true
+        }
+      ],
+      "results": [
+        {
+          "text": "Aé🦋",
+          "end": "max-tokens",
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 2,
+            "totalTokens": 23,
+            "cacheReadTokens": 7,
+            "cacheWriteTokens": 11
+          },
+          "authoritative": true
+        }
+      ]
+    }
+  },
+  {
+    "protocol": "gemini",
+    "data": "event: step.start\r\ndata: {\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"model_output\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"A\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"é\"}}\r\n\r\nevent: step.delta\r\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"🦋\"}}\r\n\r\nevent: step.stop\r\ndata: {\"event_type\":\"step.stop\",\"index\":0}\r\n\r\nevent: interaction.completed\r\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"completed\",\"usage\":{\"total_input_tokens\":21,\"total_output_tokens\":2,\"total_tokens\":31,\"total_cached_tokens\":7,\"total_thought_tokens\":1}}}\r\n\r\n",
+    "overrides": [
+      null
+    ],
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "input": [
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+                }
+              ]
+            },
+            {
+              "type": "user_input",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "system_instruction": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+          "stream": true,
+          "store": false,
+          "generation_config": {
+            "max_output_tokens": 8192,
+            "thinking_level": "high",
+            "thinking_summaries": "auto"
+          }
+        }
+      ],
+      "results": [
+        {
+          "text": "Aé🦋",
+          "end": "completed",
+          "usage": {
+            "inputTokens": 14,
+            "outputTokens": 3,
+            "totalTokens": 31,
+            "cacheReadTokens": 7,
+            "reasoningTokens": 1
+          },
+          "authoritative": true
+        }
+      ]
+    }
+  },
+  {
+    "protocol": "copilot",
+    "data": "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"A\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"é\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"🦋\"}}]}\r\n\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"length\"}]}\r\n\r\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":21,\"completion_tokens\":2,\"total_tokens\":31,\"prompt_tokens_details\":{\"cached_tokens\":7},\"completion_tokens_details\":{\"reasoning_tokens\":1}}}\r\n\r\ndata: [DONE]\r\n\r\n",
+    "overrides": [
+      null
+    ],
+    "expected": {
+      "calls": [
+        {
+          "model": "gpt-6-luna",
+          "messages": [
+            {
+              "role": "system",
+              "content": "Reply.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+            },
+            {
+              "role": "user",
+              "content": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"hello\"\n</task-memory>"
+            },
+            {
+              "role": "user",
+              "content": "hello"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "max_tokens": 8192,
+          "prompt_cache_key": "chat-fixture"
+        }
+      ],
+      "results": [
+        {
+          "text": "Aé🦋",
+          "end": "max-tokens",
+          "usage": {
+            "inputTokens": 14,
+            "outputTokens": 2,
+            "totalTokens": 31,
+            "cacheReadTokens": 7,
+            "reasoningTokens": 1
+          },
+          "authoritative": true
+        }
+      ]
+    }
+  }
+]

@@ -63,6 +63,15 @@ fn valid_limit<E>(field: Field, read: &mut impl FnMut(Field, Read) -> Result<f64
     Ok(minimum.is_nan() || minimum >= 1.0)
 }
 
+/// Validate a per-invocation output ceiling before starting a run.
+pub(crate) fn invocation_output(tokens: Option<f64>) -> Result<(), &'static str> {
+    if tokens.is_some_and(crate::tool::definition::positive_safe_integer) {
+        Ok(())
+    } else {
+        Err("Runtime invocation maxTokens must be a positive safe integer")
+    }
+}
+
 pub fn valid_text(units: &[u16], identifier: bool) -> bool {
     valid_units(units.iter().copied(), identifier)
 }

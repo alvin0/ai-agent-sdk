@@ -23,6 +23,31 @@ enum TokenSource {
     Invocation,
 }
 
+impl TokenSource {
+    fn select(same_model: bool, requested: bool) -> Self {
+        match (requested, same_model) {
+            (true, _) => Self::Invocation,
+            (false, true) => Self::Default,
+            (false, false) => Self::Omitted,
+        }
+    }
+}
+
+/// Apply the same route grant used by the binding, without encoding a request.
+pub(super) fn generation(
+    definition: &super::agent::Definition,
+    requested: Option<u32>,
+    same_model: bool,
+) -> (Option<u32>, Option<String>) {
+    let tokens = match TokenSource::select(same_model, requested.is_some()) {
+        TokenSource::Invocation => requested,
+        TokenSource::Default => definition.max_tokens,
+        TokenSource::Omitted => None,
+    };
+    let effort = definition.effort.as_ref().filter(|_| same_model).cloned();
+    (tokens, effort)
+}
+
 /// Project route-dependent defaults for one session call.
 pub fn call_config_projection(provider: &str, model: &str, encoded: &str) -> Result<u8, WireFault> {
     let requested: Override = decode(encoded)?;
@@ -30,12 +55,7 @@ pub fn call_config_projection(provider: &str, model: &str, encoded: &str) -> Res
         .route
         .as_ref()
         .is_none_or(|target| target.provider.as_deref() == Some(provider) && target.model.as_deref() == Some(model));
-    let max_tokens = match (requested.max_tokens, same_model) {
-        (true, _) => TokenSource::Invocation,
-        (false, true) => TokenSource::Default,
-        (false, false) => TokenSource::Omitted,
-    };
-    let token_source = match max_tokens {
+    let token_source = match TokenSource::select(same_model, requested.max_tokens) {
         TokenSource::Omitted => 0,
         TokenSource::Default => CallGrant::DEFAULT_TOKENS,
         TokenSource::Invocation => CallGrant::INVOCATION_TOKENS,

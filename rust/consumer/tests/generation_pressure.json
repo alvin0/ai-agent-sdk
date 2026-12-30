@@ -1,0 +1,28 @@
+{
+  "triggers": [
+    "pressure"
+  ],
+  "text": "done",
+  "calls": [
+    [
+      200,
+      "high",
+      false
+    ],
+    [
+      150,
+      null,
+      true
+    ],
+    [
+      7792,
+      "high",
+      false
+    ],
+    [
+      200,
+      "high",
+      false
+    ]
+  ]
+}

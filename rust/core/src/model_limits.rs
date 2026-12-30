@@ -3,6 +3,29 @@
 pub mod metadata;
 pub mod window;
 
+/// Reserve output before measuring pressure. Read defaults only when needed, then fall back
+/// to at most half the context window. Bindings keep their original explicit values.
+pub(crate) fn output_reserve<T, E>(
+    requested: Option<T>,
+    default: impl FnOnce() -> Result<Option<T>, E>,
+    capacity: impl FnOnce() -> Result<(f64, f64), E>,
+    number: impl FnOnce(f64) -> T,
+) -> Result<T, E> {
+    if let Some(tokens) = requested {
+        return Ok(tokens);
+    }
+    if let Some(tokens) = default()? {
+        return Ok(tokens);
+    }
+    let (window, ceiling) = capacity()?;
+    let half = (window / 2.0).floor();
+    Ok(number(if ceiling.is_nan() || half.is_nan() {
+        f64::NAN
+    } else {
+        ceiling.min(half)
+    }))
+}
+
 /// Default output is capped to the provider ceiling and omitted when it leaves
 /// no room for input. Omitted limits are represented by positive infinity.
 #[must_use]

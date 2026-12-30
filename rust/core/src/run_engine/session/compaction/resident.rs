@@ -79,6 +79,17 @@ struct Payload<'a> {
     messages: &'a crate::run_engine::Messages,
 }
 
+fn main_context(window: u32, requested: Option<u32>) -> [f64; 2] {
+    let window = f64::from(window);
+    let Ok(reserve) = crate::model_limits::output_reserve(
+        requested.map(f64::from),
+        || Ok::<_, std::convert::Infallible>(None),
+        || Ok((window, 0.0)),
+        std::convert::identity,
+    );
+    [window, reserve]
+}
+
 impl Request {
     pub(super) fn payload_size(
         &self,
@@ -103,6 +114,7 @@ impl Request {
         policy: &crate::run_engine::agent::Compaction,
         window: Option<u32>,
     ) -> Self {
+        let context = window.map(|n| main_context(n, model.max_tokens));
         let summary_window = window.filter(|_| policy.summarization_model.is_none());
         if let Some(provider) = &policy.summarization_provider {
             model.provider.clone_from(provider);
@@ -140,7 +152,7 @@ impl Request {
             generation: None,
             system: Some(model.system.to_string()),
             limits: Limits {
-                context: window.map(|n| [f64::from(n), 0.]),
+                context,
                 max_input_tokens: policy.max_input_tokens.map(f64::from),
                 threshold_ratio: policy.threshold_ratio,
                 retain_tokens: policy.retain_tokens.map(f64::from),

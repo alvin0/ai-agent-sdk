@@ -84,6 +84,10 @@ pub struct Definition {
     pub provider: String,
     /// Requested model ID.
     pub model: String,
+    /// Provider-defined reasoning effort. Absent by default.
+    pub effort: Option<String>,
+    /// Output ceiling for each model step. None leaves it to the provider.
+    pub max_tokens: Option<u32>,
     /// Instructions supplied by the application.
     pub instructions: String,
     /// Ordered tool catalog.
@@ -130,6 +134,17 @@ impl Definition {
             if value.is_empty() || value.trim() != value {
                 return Err(Error::config(format!("invalid {field} identifier")));
             }
+        }
+        if let Some(effort) = &self.effort
+            && !crate::agent_mode::definition::valid_units(effort.encode_utf16(), false)
+        {
+            return Err(Error::config("agent effort must be a non-empty string"));
+        }
+        if self
+            .max_tokens
+            .is_some_and(|n| !crate::tool::definition::positive_safe_integer(n.into()))
+        {
+            return Err(Error::config(crate::agent_definition::definition::MAX_TOKENS_ERROR));
         }
         if self.context_window == Some(0) {
             return Err(Error::config("context window must be positive"));

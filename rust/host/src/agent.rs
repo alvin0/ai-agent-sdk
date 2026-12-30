@@ -75,6 +75,18 @@ impl AgentBuilder {
         self
     }
 
+    /// Request a provider-specific reasoning effort. The provider chooses by default.
+    pub fn effort(mut self, effort: &str) -> Self {
+        self.definition.effort = Some(effort.to_owned());
+        self
+    }
+
+    /// Limit the output of each model call. Unset by default. The run's total budget is independent.
+    pub fn max_tokens(mut self, tokens: u32) -> Self {
+        self.definition.max_tokens = Some(tokens);
+        self
+    }
+
     /// Set the model's context size in tokens. Unset by default.
     pub fn context_window(mut self, tokens: u32) -> Self {
         self.definition.context_window = Some(tokens);

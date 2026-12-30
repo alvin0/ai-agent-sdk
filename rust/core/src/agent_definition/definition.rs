@@ -7,9 +7,11 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
+pub(crate) const MAX_TOKENS_ERROR: &str = "agent maxTokens must be a positive safe integer";
+
 const LIMIT_ERRORS: [&str; 5] = [
     "agent maxTurns must be a positive safe integer or 'auto'",
-    "agent maxTokens must be a positive safe integer",
+    MAX_TOKENS_ERROR,
     "agent contextWindow must be a positive safe integer",
     "agent inputModalities must be non-empty and unique",
     "agent maxToolCalls must be a positive integer or 'auto'",

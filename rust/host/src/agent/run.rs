@@ -66,6 +66,17 @@ impl<'s> Run<'s> {
         self
     }
 
+    /// Set a positive output ceiling before polling. By default every step inherits the agent's ceiling.
+    /// This affects only this run. Summaries keep their own output limits.
+    pub fn with_max_tokens(mut self, tokens: u32) -> Result<Self, Error> {
+        if self.input.is_none() {
+            return Err(Error::config("cannot change maxTokens after a run has started"));
+        }
+        let base = self.work.template.as_ref().unwrap_or(&self.session.resources.requests);
+        self.work.template = Some(base.with_max_tokens(tokens)?);
+        Ok(self)
+    }
+
     /// Return one public event. An error is delivered once and retained for finish.
     /// This operation is cancel-safe in tokio::select!. A later call resumes pending work.
     pub async fn next(&mut self) -> Option<Result<Event, Error>> {

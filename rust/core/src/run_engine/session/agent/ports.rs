@@ -131,9 +131,11 @@ pub struct ModelRequest {
 }
 
 /// Stable parts of an agent's requests. Resolution does not touch the host.
+#[derive(Clone)]
 pub struct RequestTemplate {
     pub(in crate::run_engine::session) definition: Arc<super::Definition>,
     system: Arc<str>,
+    requested_tokens: Option<u32>,
     pub(in crate::run_engine::session) session_id: Option<String>,
 }
 
@@ -144,7 +146,17 @@ impl RequestTemplate {
         Ok(Self {
             definition,
             system: system.into(),
+            requested_tokens: None,
             session_id: None,
+        })
+    }
+
+    /// Override the output ceiling for one invocation. Unset templates inherit the agent's limit.
+    pub fn with_max_tokens(&self, tokens: u32) -> Result<Self, Error> {
+        crate::agent_mode::definition::invocation_output(Some(tokens.into())).map_err(Error::config)?;
+        Ok(Self {
+            requested_tokens: Some(tokens),
+            ..self.clone()
         })
     }
 
@@ -170,9 +182,11 @@ impl RequestTemplate {
         } else {
             self.system.clone()
         };
+        let (max_tokens, reasoning_effort) =
+            crate::run_engine::call_config::generation(&self.definition, self.requested_tokens, true);
         ModelRequest {
-            max_tokens: None,
-            reasoning_effort: None,
+            max_tokens,
+            reasoning_effort,
             attempts: Default::default(),
             session_id: self.session_id.clone(),
             provider: self.definition.provider.clone(),

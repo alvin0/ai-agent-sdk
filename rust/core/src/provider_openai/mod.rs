@@ -64,15 +64,17 @@ fn think_tags(host: &mut Host<'_>) -> Result<Value, Fault> {
     )))
 }
 
+/// OpenAI Chat sends the effort directly unless a compatibility profile says otherwise.
+pub(crate) fn chat_reasoning_format(configured: Option<&Value>) -> Value {
+    configured.cloned().unwrap_or_else(|| json!("openai"))
+}
+
 fn dialect(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
     let mut output = Map::new();
     if input.get(0).and_then(Value::as_str) == Some("chat-completions") {
         validate_reasoning(host)?;
         let format = host.call("compat", json!("reasoningFormat"))?;
-        output.insert(
-            "reasoningFormat".into(),
-            format.get(0).cloned().unwrap_or_else(|| json!("openai")),
-        );
+        output.insert("reasoningFormat".into(), chat_reasoning_format(format.get(0)));
         for field in [
             "maxTokensField",
             "systemRole",

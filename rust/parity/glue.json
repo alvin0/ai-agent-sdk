@@ -239,7 +239,7 @@
     "decision": "Perform the projection plan on retained JavaScript events and publish replacement objects and counters.",
     "modules": ["core/history_host/images.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "history/prefix",
-    "decision": "The shared prefix now tracks tool groups. Skill diagnostics and model budget fallback still live here.",
+    "decision": "Core selects the history prefix and output reserve. Skill diagnostic identifiers are still bounded here.",
     "modules": ["core/agent/agent_helpers/budget.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "history/replacement",
     "decision": "Observe snapshot shape and sparse JS arrays in order. Forward lengths, target membership and byte counts to core checks.",
@@ -561,10 +561,16 @@
       "core/auth_node/browser.rs", "core/auth_node/codex_cli.rs", "core/auth_node/copilot_cli.rs", "core/auth_node/usage.rs", "core/auth_node.rs",
       "core/auth_oauth_environment.rs", "core/auth_provider.rs", "core/auth_store.rs", "core/provider/credential_store.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "provider_family",
+    "decision": "Preserve lazy option access, repeated models reads and caller references when evaluating provider defaults.",
+    "modules": ["core/provider/install/family.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "provider_family",
+    "decision": "Dispatch to the selected protocol and combine Responses before Chat when building the dual catalog and revision.",
+    "modules": ["core/provider/generation/dual.rs"]},
   {"audited": false, "kind": "runtime", "core": "provider_family", "decision": "Run callbacks and manage handles for this core responsibility. Resolve provider setup, defaults and wire capabilities.",
     "modules": [
       "core/provider/configuration/runtime/auth.rs", "core/provider/configuration/runtime/copilot.rs", "core/provider/configuration/runtime.rs",
-      "core/provider/generation/dual.rs", "core/provider/generation/gemini.rs", "core/provider/generation.rs", "core/provider/install/family.rs",
+      "core/provider/generation/gemini.rs", "core/provider/generation.rs",
       "core/provider/observation.rs", "core/provider/open/copilot.rs", "core/provider/open/host.rs", "core/provider/open/operation.rs",
       "core/provider/open/plan.rs"
     ]},
@@ -595,10 +601,13 @@
   {"audited": false, "kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Select session options, grant admission and release session resources.",
     "modules": [
       "core/agent/session_support/input.rs", "core/agent/session_support/lifecycle.rs", "core/agent/session_support.rs",
-      "core/composition/session/consumer.rs", "core/composition/session/lifecycle.rs", "core/composition/session/run.rs", "core/composition/session.rs",
+      "core/composition/session/consumer.rs", "core/composition/session/lifecycle.rs", "core/composition/session/run.rs",
       "core/composition/session_events.rs", "core/session/flow/admission.rs", "core/session/flow/callbacks.rs", "core/session/flow/failure.rs",
       "core/session/flow/share.rs", "core/session/lifecycle.rs", "core/session/setup/code_mode.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/call_config",
+    "decision": "Bind session methods, signals and waiters. Copy supplied model and limit fields for the core to resolve.",
+    "modules": ["core/composition/session.rs"]},
   {"audited": false, "kind": "runtime", "core": "sandbox", "decision": "Run callbacks and manage handles for this core responsibility. Choose local runners, enforce access constraints and supervise execution.",
     "modules": [
       "core/sandbox/alias_effects.rs", "core/sandbox/confined_open.rs", "core/sandbox/local.rs", "core/sandbox/node_facades.rs",

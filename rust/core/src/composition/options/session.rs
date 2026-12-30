@@ -1,4 +1,4 @@
-use super::{invalid, positive};
+use super::invalid;
 use crate::io::bridge::{PolicyEffect, PolicyResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -118,8 +118,9 @@ fn invocation_action(key: &str, field: &Field, selection: bool) -> Result<Action
         }
         "onEvent" if field.kind != "function" => "Runtime event observer must be callable".into(),
         "includeTraceEvents" if field.kind != "boolean" => "includeTraceEvents must be boolean".into(),
-        "maxTokens" if !positive(&field.value, 9_007_199_254_740_991.0) => {
-            "Runtime invocation maxTokens must be a positive safe integer".into()
+        "maxTokens" => {
+            crate::agent_mode::definition::invocation_output(field.value.as_f64()).map_err(invalid)?;
+            return Ok(Action::Copy);
         }
         _ => return Ok(Action::Copy),
     };

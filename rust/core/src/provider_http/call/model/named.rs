@@ -70,8 +70,11 @@ impl ProviderConfig {
 
     /// Freeze a provider's public settings and validate the advertised catalog.
     pub fn prepare(self) -> Result<PreparedProvider, Error> {
-        let protocol = self.dialect.protocol();
-        let mut options = protocol.defaults();
+        let mut options = match &self.dialect {
+            #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
+            Dialect::Copilot(CopilotEndpoint::ChatCompletions, _) => crate::wire::chat::default_dialect(),
+            dialect => dialect.protocol().defaults(),
+        };
         self.dialect.configure(&mut options);
         let headers = self.headers(&options)?;
         let models = self

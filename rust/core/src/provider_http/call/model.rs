@@ -50,7 +50,13 @@ impl ModelProtocol {
             #[cfg(feature = "wire-responses")]
             Self::Responses => crate::wire::responses::default_dialect(),
             #[cfg(feature = "wire-openai-chat-completions")]
-            Self::ChatCompletions => crate::wire::chat::default_dialect(),
+            Self::ChatCompletions => {
+                let mut dialect = crate::wire::chat::default_dialect();
+                if let Some(format) = dialect.get_mut("reasoningFormat") {
+                    *format = crate::provider_openai::chat_reasoning_format(None);
+                }
+                dialect
+            }
             #[cfg(feature = "wire-anthropic-messages")]
             Self::AnthropicMessages => crate::wire::anthropic::default_dialect(),
             #[cfg(feature = "wire-gemini-interactions")]

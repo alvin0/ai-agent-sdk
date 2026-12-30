@@ -101,15 +101,6 @@ fn bounded_identifier<J: Js>(js: J, hooks: &J::Value, value: &J::Value) -> JsRes
     })
 }
 
-/// `Math.min` of two numbers, NaN when either is.
-fn js_min(left: f64, right: f64) -> f64 {
-    if left.is_nan() || right.is_nan() {
-        f64::NAN
-    } else {
-        left.min(right)
-    }
-}
-
 /// The model's context window and output reserve, with call configuration taking precedence.
 fn model_budget<J: Js>(js: J, hooks: &J::Value, config: &J::Value, info: &J::Value) -> JsResult<J> {
     let mut window = js.get(config, "contextWindow")?;
@@ -119,20 +110,24 @@ fn model_budget<J: Js>(js: J, hooks: &J::Value, config: &J::Value, info: &J::Val
     if js.is_undefined(&window) {
         return Ok(js.null());
     }
-    let mut reserve = js.get(config, "maxTokens")?;
-    if js.nullish(&reserve) {
-        reserve = hook(
-            js,
-            hooks,
-            "defaultOutputTokens",
-            &[info.clone(), js.object()?, window.clone()],
-        )?;
-    }
-    if js.nullish(&reserve) {
-        let output = undefined_or(js, js.get(info, "maxOutputTokens")?, js.number(0.0));
-        let half = (arithmetic(js, &window)? / 2.0).floor();
-        reserve = js.number(js_min(number_of(js, &output)?, half));
-    }
+    let requested = js.get(config, "maxTokens")?;
+    let reserve = crate::model_limits::output_reserve(
+        (!js.nullish(&requested)).then_some(requested),
+        || {
+            let value = hook(
+                js,
+                hooks,
+                "defaultOutputTokens",
+                &[info.clone(), js.object()?, window.clone()],
+            )?;
+            Ok::<_, J::Error>((!js.nullish(&value)).then_some(value))
+        },
+        || {
+            let output = undefined_or(js, js.get(info, "maxOutputTokens")?, js.number(0.0));
+            Ok((arithmetic(js, &window)?, number_of(js, &output)?))
+        },
+        |value| js.number(value),
+    )?;
     js.record(&[("contextWindow", window), ("outputReserve", reserve)])
 }
 
