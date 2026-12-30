@@ -23,7 +23,7 @@ provider-http-codecs = [
 ]
 
 companion-mcp = ["ai-agent-sdk-core/companion-mcp"]
-companion-sandbox = ["ai-agent-sdk-core/companion-sandbox", "dep:rustix"]
+companion-sandbox = ["ai-agent-sdk-core/companion-sandbox"]
 
 [dependencies]
 base64 = { version = "=0.22.1", default-features = false, features = ["alloc"] }
@@ -37,7 +37,7 @@ tokio = { version = "=1.54.1", default-features = false, features = ["fs", "io-u
 
 [target.'cfg(unix)'.dependencies]
 libc = { version = "=0.2.191", default-features = false }
-rustix = { version = "=1.1.6", optional = true, features = ["process"] }
+rustix = { version = "=1.1.6", features = ["process"] }
 
 [dev-dependencies]
 serde = { version = "=1.0.230", default-features = false, features = ["derive"] }

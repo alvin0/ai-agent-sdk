@@ -203,6 +203,7 @@ impl<'s> Run<'s> {
                 permit.start_run(&input);
             }
             let template = self.work.template.as_ref().unwrap_or(&host.requests);
+            host.handlers.deliver_hooks(&mut self.session.state)?;
             return self.session.state.start_request(
                 input,
                 self.signals.reason(),
@@ -229,6 +230,7 @@ impl<'s> Run<'s> {
         if let Some(permit) = &mut self.permit {
             permit.complete(&receipts);
         }
+        host.handlers.deliver_hooks(&mut self.session.state)?;
         self.session.state.resume(receipts)
     }
 

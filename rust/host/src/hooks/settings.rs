@@ -17,7 +17,7 @@ enum Handler {
     Http(HttpHook),
 }
 
-/// One loaded foreground hook, preserving the file's event and matcher.
+/// One loaded hook, preserving the file's event and matcher.
 pub struct HookRegistration {
     event: HookEvent,
     matcher: String,
@@ -33,6 +33,10 @@ impl HookRegistration {
     /// Normalized matcher. Defaults to all subjects.
     pub fn matcher(&self) -> &str {
         &self.matcher
+    }
+    /// True when the session collects the result asynchronously. Defaults to false.
+    pub fn is_background(&self) -> bool {
+        self.policy.is_background()
     }
     /// Invoke only this handler. Session attachment additionally enforces registration policy.
     pub async fn run(&self, input: HookInput) -> Result<HookOutput, Error> {
@@ -115,7 +119,14 @@ impl Files for Project {
         self.0.join(path).to_string_lossy().into_owned()
     }
     fn read(&self, path: &str) -> Option<String> {
-        std::fs::read_to_string(path).ok()
+        std::fs::read(path)
+            .ok()
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn matcher(&self, source: &str) -> Result<String, String> {
+        crate::agent::lifecycle::compile_hook_regex(source)?;
+        Ok(regex_name(source))
     }
     fn url(&self, value: &str) -> Result<(String, String), String> {
         let mut url = reqwest::Url::parse(value).map_err(|err| err.to_string())?;
@@ -136,7 +147,7 @@ impl Files for Project {
 }
 
 /// Load only the given trusted files, in order. Paths are relative to the supplied project.
-/// Supports foreground startup, prompt and stop registrations with simple matchers.
+/// Supports startup, prompt and stop registrations. Background execution defaults to off.
 pub fn load_hooks_settings(
     project: impl AsRef<Path>,
     files: impl IntoIterator<Item = impl AsRef<Path>>,
@@ -152,4 +163,24 @@ pub fn load_hooks_settings(
         .map(|item| HookRegistration::build(&project.0, item))
         .collect::<Result<_, _>>()?;
     Ok(HooksSettings { entries, diagnostics })
+}
+
+fn regex_name(pattern: &str) -> String {
+    let mut name = String::from("/");
+    let mut class = false;
+    let mut escaped = false;
+    for ch in pattern.chars() {
+        match ch {
+            '/' if !class && !escaped => name.push_str("\\/"),
+            '\n' => name.push_str("\\n"),
+            '\r' => name.push_str("\\r"),
+            _ => name.push(ch),
+        }
+        if !escaped && matches!(ch, '[' | ']') {
+            class = ch == '[';
+        }
+        escaped = !escaped && ch == '\\';
+    }
+    name.push('/');
+    name
 }

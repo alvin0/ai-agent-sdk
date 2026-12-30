@@ -32,11 +32,13 @@ impl HookEvent {
     }
 }
 
-/// One foreground registration. Matches every subject and ignores failures unless configured.
+/// One lifecycle registration. Defaults to foreground execution, all subjects and ignored failures.
 #[derive(Clone, Debug)]
 pub struct Hook {
     event: HookEvent,
     matcher: Option<String>,
+    pattern: Option<String>,
+    background: bool,
     timeout: Option<Duration>,
     failure: Option<OnFailure>,
 }
@@ -47,6 +49,8 @@ impl Hook {
         Self {
             event,
             matcher: None,
+            pattern: None,
+            background: false,
             timeout: None,
             failure: None,
         }
@@ -54,8 +58,34 @@ impl Hook {
 
     /// Match one subject or a pipe-separated list. "*" and omission both match all.
     pub fn matcher(mut self, matcher: impl Into<String>) -> Self {
+        self.pattern = None;
         self.matcher = Some(matcher.into());
         self
+    }
+
+    /// Match a subject with an ECMAScript pattern instead of a list of names.
+    /// No flags are applied. An invalid expression fails at session creation.
+    pub fn regex(mut self, pattern: impl Into<String>) -> Self {
+        self.matcher = None;
+        self.pattern = Some(pattern.into());
+        self
+    }
+
+    /// Pattern to compile on the host. Absent when using a list of names.
+    pub fn pattern(&self) -> Option<&str> {
+        self.pattern.as_deref()
+    }
+
+    /// Run without blocking the session. Only messages and additional context are delivered later.
+    /// Defaults to false. Dropping the session cancels outstanding background work.
+    pub fn background(mut self, enabled: bool) -> Self {
+        self.background = enabled;
+        self
+    }
+
+    /// Whether a matching handler runs in the background. Defaults to false.
+    pub fn is_background(&self) -> bool {
+        self.background
     }
 
     /// Use a separate deadline for this handler. Defaults to 60 seconds.
@@ -83,9 +113,9 @@ impl Hook {
         Ok(dispatch::Hook::Capture(
             self.event.event(),
             self.failure,
-            false,
+            self.background,
             self.matcher.clone(),
-            false,
+            self.pattern.is_some(),
             timeout,
         ))
     }
@@ -184,6 +214,9 @@ impl HookOutput {
 
 /// One selected callback. The registry supplies its ordinal and deadline.
 pub struct HookCall {
+    match_regex: bool,
+    /// True for a detached task. Its receipt is delivered to the session after the wave.
+    pub background: bool,
     /// Receipt key for this handler.
     pub ticket: HookTicket,
     /// Zero-based index in the registration list.
@@ -196,6 +229,12 @@ pub struct HookCall {
 
 /// A response associated with the registry that requested it.
 pub struct HookReply(Receipt);
+
+impl HookReply {
+    pub(in crate::run_engine) fn background(answers: Vec<Self>) -> dispatch::Background {
+        dispatch::Background(answers.into_iter().map(|answer| answer.0).collect())
+    }
+}
 
 /// Binds one callback outcome to its registration.
 pub struct HookTicket(HookId);
@@ -221,6 +260,7 @@ impl HookTicket {
 
 /// All handlers selected for one lifecycle point. Answers resolve in registration order.
 pub struct HookBatch {
+    reply: dispatch::Reply,
     id: EffectId,
     /// Start each selected handler before waiting for the wave.
     pub calls: Vec<HookCall>,
@@ -254,18 +294,47 @@ impl HookBatch {
                 cancel: Cancel::new(),
             };
             calls.push(HookCall {
+                background: handler.background,
+                match_regex: handler.match_regex,
                 ticket: HookTicket(id),
                 slot,
                 timeout: Duration::from_millis(handler.timeout_ms.into()),
                 input,
             });
         }
-        Ok(Self { id, calls })
+        Ok(Self {
+            id,
+            calls,
+            reply: dispatch::Reply::foreground(Vec::new()),
+        })
+    }
+
+    /// Take all matching calls, remembering which replies will arrive separately.
+    /// The test callback is invoked only for pattern registrations with a subject.
+    pub fn select(&mut self, mut test: impl FnMut(usize, &str) -> Result<bool, Error>) -> Result<Vec<HookCall>, Error> {
+        use crate::team::host_receipts::{Channel, select};
+        let mut selected = Vec::with_capacity(self.calls.len());
+        for call in self.calls.drain(..) {
+            let matched = !call.match_regex || test(call.slot, call.input.subject.as_deref().unwrap_or_default())?;
+            match select(matched, call.background) {
+                Channel::Unmatched => {
+                    self.reply.unmatched.push(call.ticket.0);
+                    continue;
+                }
+                Channel::Background => self.reply.background.push(call.ticket.0),
+                Channel::Foreground => {}
+            }
+            selected.push(call);
+        }
+        Ok(selected)
     }
 
     /// Return all foreground receipts to the requesting operation.
-    pub fn complete(self, answers: Vec<HookReply>) -> Completion {
-        let reply = dispatch::Reply::foreground(answers.into_iter().map(|answer| answer.0).collect());
-        Completion::LifecycleAdmission { id: self.id, reply }
+    pub fn complete(mut self, answers: Vec<HookReply>) -> Completion {
+        self.reply.receipts = answers.into_iter().map(|answer| answer.0).collect();
+        Completion::LifecycleAdmission {
+            id: self.id,
+            reply: self.reply,
+        }
     }
 }

@@ -118,24 +118,8 @@ async fn drain(mut stream: impl AsyncRead + Unpin, limit: u64) -> io::Result<Vec
     Ok(head)
 }
 
-struct Group(Option<u32>);
-
-impl Drop for Group {
-    fn drop(&mut self) {
-        if let Some(id) = self.0 {
-            let mut process = if cfg!(unix) {
-                let mut kill = std::process::Command::new("/bin/kill");
-                kill.args(["-KILL", "--", &format!("-{id}")]);
-                kill
-            } else {
-                let mut kill = std::process::Command::new("taskkill.exe");
-                kill.args(["/pid", &id.to_string(), "/t", "/f"]);
-                kill
-            };
-            let _ = process.stderr(Stdio::null()).stdout(Stdio::null()).status();
-        }
-    }
-}
+mod group;
+use group::Group;
 
 async fn spawn(spec: Invocation, cwd: &Path, body: &[u8], limit: u64) -> io::Result<Capture> {
     let mut program = program(spec);
@@ -165,7 +149,7 @@ async fn spawn(spec: Invocation, cwd: &Path, body: &[u8], limit: u64) -> io::Res
     group.0 = None;
     Ok(Capture {
         code: status.code(),
-        signal: None,
+        signal: group::signal(&status),
         stdout,
         stderr,
     })

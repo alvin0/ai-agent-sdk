@@ -28,6 +28,22 @@ impl super::Identity {
     }
 }
 
+impl super::super::agent::Session {
+    /// Pass completed background tasks to the next projection, including between turns.
+    /// No task is implicitly awaited by the engine.
+    pub fn submit_background(&mut self, answers: Vec<super::super::agent::HookReply>) {
+        if answers.is_empty() {
+            return;
+        }
+        let batch = super::super::agent::HookReply::background(answers);
+        if let Some(active) = &mut self.state.active {
+            active.run.hold_background(batch);
+        } else if let Some(host) = &mut self.state.lifecycle {
+            host.inbox.hold(batch, (None, None));
+        }
+    }
+}
+
 impl Bindings {
     pub(in crate::run_engine::session) fn apply(self, session: &mut JsonSession) -> Result<(), WireFault> {
         if let Some((host, entries)) = session.lifecycle.as_mut().zip(self.lifecycle) {

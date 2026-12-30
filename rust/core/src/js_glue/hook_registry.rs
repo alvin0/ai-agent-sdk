@@ -1,5 +1,5 @@
 use super::{Js, JsResult, callback::callback_with, sync_policy};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let method = js.text(&js.get(args, "0")?).unwrap_or_default();
@@ -8,14 +8,17 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "registrations" => registrations(js, &value, js.get(args, "2")?),
         "matches" => matches(js, &value, [js.get(args, "2")?, js.get(args, "3")?, js.get(args, "4")?]),
         "scope" => scope(js, args, value),
-        "assertRunning" => {
-            if !js.is_undefined(&js.get_static(&value, "stopReason")?) {
+        "assertRunning" => crate::run_engine::hook_port::check_running(
+            !js.is_undefined(&js.get_static(&value, "stopReason")?),
+            || {
                 let reason = js.get_static(&value, "stopReason")?;
-                return Err(js.throw(js.construct(&js.get(args, "3")?, &[reason])?));
-            }
-            js.call_static(&js.get(args, "2")?, "throwIfAborted", &[])?;
-            Ok(js.undefined())
-        }
+                Err(js.throw(js.construct(&js.get(args, "3")?, &[reason])?))
+            },
+            || {
+                js.call_static(&js.get(args, "2")?, "throwIfAborted", &[])?;
+                Ok(js.undefined())
+            },
+        ),
         _ => Err(js.error("TypeError", "Unknown lifecycle registry operation")),
     }
 }
@@ -35,19 +38,20 @@ fn matches<J: Js>(js: J, registry: &J::Value, [event, tool, hook]: [J::Value; 3]
             return sync_policy::encode(js, js.get_static(&registrations, "length")?);
         }
         let item = sync_policy::at(js, &registrations, input)?;
-        if js.truthy(&js.get_static(&item, "async")?) {
-            return Ok(json!(false));
-        }
-        let result = js.invoke(
-            &hook,
-            &js.undefined(),
-            &[
-                event.clone(),
-                js.record(&[("toolName", tool.clone())])?,
-                js.get_static(&item, "matcher")?,
-            ],
-        )?;
-        Ok(json!(js.truthy(&result)))
+        let background = js.truthy(&js.get_static(&item, "async")?);
+        crate::team::host_receipts::foreground_match(background, || {
+            let result = js.invoke(
+                &hook,
+                &js.undefined(),
+                &[
+                    event.clone(),
+                    js.record(&[("toolName", tool.clone())])?,
+                    js.get_static(&item, "matcher")?,
+                ],
+            )?;
+            Ok(js.truthy(&result))
+        })
+        .map(Value::Bool)
     })?;
     Ok(js.boolean(result == true))
 }

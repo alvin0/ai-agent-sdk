@@ -11,6 +11,8 @@ pub trait Files {
     fn resolve(&self, path: &str) -> String;
     /// Read one settings file. None indicates a read failure.
     fn read(&self, path: &str) -> Option<String>;
+    /// Validate a regular expression and return its display name for deduplication.
+    fn matcher(&self, source: &str) -> Result<String, String>;
     /// Return a normalized URL with the fragment removed and the protocol including its colon.
     fn url(&self, value: &str) -> Result<(String, String), String>;
     /// Normalize and validate explicit header names and values.
@@ -54,9 +56,16 @@ fn shell<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<Option<Shell>, 
 }
 
 #[derive(Deserialize)]
+#[serde(untagged)]
+enum Matcher {
+    Names(String),
+    Pattern { pattern: String, display: String },
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Common {
-    matcher: String,
+    matcher: Matcher,
     timeout_ms: f64,
     on_failure: HookFailurePolicy,
     #[serde(rename = "async")]
@@ -74,18 +83,18 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// Convert a foreground entry to the corresponding registry slot.
+    /// Convert an entry to the corresponding registry slot.
     pub fn registration(&self) -> Result<(Hook, Duration, &str), Error> {
-        if self.common.background {
-            return Err(Error::config("background hook registrations are not supported"));
-        }
         let timeout = Duration::try_from_secs_f64(self.common.timeout_ms / 1000.0)
             .map_err(|error| Error::config(error.to_string()))?;
         let hook = Hook::new(self.event)
-            .matcher(&self.common.matcher)
+            .background(self.common.background)
             .timeout(timeout)
             .on_failure(self.common.on_failure);
-        Ok((hook, timeout, &self.common.matcher))
+        Ok(match &self.common.matcher {
+            Matcher::Pattern { pattern, display } => (hook.regex(pattern), timeout, display),
+            Matcher::Names(names) => (hook.matcher(names), timeout, names),
+        })
     }
 }
 
@@ -120,7 +129,10 @@ fn effect(kind: &str, value: Value, source: &impl Files, reports: &mut Vec<HookD
             }
             Ok(Value::Null)
         }
-        "matcher" => Ok(json!({"error":"Regular expression matchers are unsupported"})),
+        "matcher" => Ok(match source.matcher(text) {
+            Ok(name) => json!({"value":{"pattern":text, "display":name},"identity":name}),
+            Err(error) => json!({"error":error}),
+        }),
         "url" => Ok(match source.url(text) {
             Ok((href, protocol)) => json!({"href":href,"protocol":protocol}),
             Err(error) => json!({"error":error}),

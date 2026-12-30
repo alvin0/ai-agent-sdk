@@ -4,7 +4,7 @@ mod callbacks;
 pub use callbacks::inbox::{InteractiveUserInputBroker, UserInputSubscription};
 pub use callbacks::{NextDecision, ToolInterceptor};
 mod estimation;
-mod lifecycle;
+pub(crate) mod lifecycle;
 pub use estimation::{UsageEstimationInput, UsageEstimator, UsagePolicy};
 mod cancellation;
 pub(crate) mod clock;
@@ -306,7 +306,7 @@ impl SessionBuilder {
         let options = self.options.with_user_input(self.handlers.ask.is_some());
         let mut settings = self.agent.definition.resolve_options(options)?;
         settings.callbacks = self.handlers.profile();
-        settings.lifecycle = self.handlers.registrations();
+        settings.lifecycle = self.handlers.registrations()?;
         settings.on_request_error = self.on_error.is_some();
         let mut tools = self.agent.tools;
         spill::attach(&self.spill, &mut settings, &mut tools)?;

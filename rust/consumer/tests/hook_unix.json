@@ -1,0 +1,39 @@
+{
+  "killed": "Command hook terminated by SIGKILL",
+  "terminated": "Command hook terminated by SIGTERM",
+  "timeout": "Command hook timed out after 250 ms",
+  "leaked": false,
+  "settings": {
+    "diagnostics": [],
+    "matchers": [
+      "/^start(up)?$/",
+      "/^[a-z]+$/",
+      "/replaced�/",
+      "resume|startup"
+    ],
+    "background": [
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "background": {
+    "calls": [
+      "start",
+      "first",
+      "answer"
+    ],
+    "messages": [
+      "notice"
+    ],
+    "text": [
+      "ok",
+      "ok"
+    ],
+    "context": [
+      false,
+      true
+    ]
+  }
+}

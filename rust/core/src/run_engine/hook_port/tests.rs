@@ -138,3 +138,16 @@ fn callback_descriptors_prepare_the_group_before_announcing_it() -> Result<(), E
     );
     Ok(())
 }
+
+#[test]
+fn lifecycle_stop_precedes_signal_poll() {
+    let signal = std::cell::Cell::new(0);
+    let check = || {
+        signal.set(signal.get() + 1);
+        Err::<(), _>("aborted")
+    };
+    assert_eq!(super::check_running(true, || Err("stopped"), check), Err("stopped"));
+    assert_eq!(signal.get(), 0);
+    assert_eq!(super::check_running(false, || Err("stopped"), check), Err("aborted"));
+    assert_eq!(signal.get(), 1);
+}

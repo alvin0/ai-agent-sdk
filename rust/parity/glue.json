@@ -86,13 +86,12 @@
     "modules": [
       "core/report_budget.rs"
     ]},
-  {"audited": true, "kind": "runtime", "core": "agent_definition",
-    "decision": "Executes hook effects for Node, including fetch, file reads, child cleanup and JS diagnostics.",
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "node/hooks",
+    "decision": "Executes Node commands, process cleanup, HTTP, file reads, RegExp construction and diagnostics.",
     "modules": ["core/hook_command/child.rs", "core/hook_command.rs", "core/hook_http.rs", "core/hook_settings.rs"]},
-  {"audited": false, "kind": "business", "core": "agent_definition", "decision": "Match lifecycle hooks and interpret hook results and failure policy.",
-    "modules": [
-      "core/hook_decision.rs"
-    ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "run_engine/lifecycle_hooks",
+    "decision": "Read inherited JavaScript fields with native null and undefined failures. Output::validate checks decisions.",
+    "modules": ["core/hook_decision.rs"]},
   {"audited": true, "kind": "business", "core": "agent_mode",
     "decision": "The standalone completion tool still selects instructions and checks sibling tool exemptions.",
     "modules": ["core/agent/mode_completion.rs"]},
@@ -274,8 +273,8 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "agent_definition",
     "decision": "Own live scopes and weak references, issue lifecycle tasks and read application prompts and decisions.",
     "modules": ["core/hook_adapters.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "agent_definition",
-    "decision": "The standalone registry excludes background matches and prioritizes a stop reason before cancellation.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "run_engine/hook_port",
+    "decision": "Invoke JS matchers, errors and abort signals. host_receipts::foreground_match and hook_port::check_running select them.",
     "modules": ["core/hook_registry.rs"]},
   {"audited": false, "kind": "compatibility", "core": "agent_loop", "decision": "Map JavaScript values and identity for the core operation. Advance model rounds, repeat recovery and terminal steps.",
     "modules": [

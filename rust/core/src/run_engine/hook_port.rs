@@ -51,6 +51,17 @@ pub(crate) fn detached(input: &Value) -> Value {
     }
 }
 
+/// A lifecycle stop takes precedence over simultaneous cancellation. Poll the
+/// signal only if the previous handler left the lifecycle running.
+#[cfg(any(feature = "js-glue", test))]
+pub(crate) fn check_running<T, E>(
+    stopped: bool,
+    stop: impl FnOnce() -> Result<T, E>,
+    check_signal: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    if stopped { stop() } else { check_signal() }
+}
+
 /// Only the host can evaluate its regular expressions. The selection and
 /// lifetime of each handler use the same planner as a team hook.
 pub(crate) fn launch(input: &Value) -> Value {

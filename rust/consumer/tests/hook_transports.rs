@@ -189,3 +189,195 @@ async fn startup_events_follow_explicit_file_order_and_skip_duplicates() -> Test
     assert_eq!(messages, ["zeta", "alpha"]);
     Ok(())
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn unix_signal_names_process_groups_and_settings_match_typescript() -> Test {
+    let mut reference: Value = serde_json::from_str(include_str!("hook_unix.json"))?;
+    reference.as_object_mut().ok_or("fixture")?.remove("background");
+    let dir = env::temp_dir().join(format!("hook-termination-{}", std::process::id()));
+    std::fs::create_dir(&dir)?;
+    let killed = capture(script("kill -KILL $$")).await;
+    let terminated = capture(script("kill -TERM $$")).await;
+    let timer = capture(
+        script("(: > ready && /bin/sleep 0.6 && : > leaked) & wait")
+            .project_dir(&dir)
+            .timeout(Duration::from_millis(250)),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(750)).await;
+    let started = dir.join("ready").exists();
+    let leaked = dir.join("leaked").exists();
+    let settings = matcher_settings(&dir);
+    std::fs::remove_dir_all(&dir)?;
+    assert!(started);
+    assert_eq!(killed.get("error"), reference.get("killed"));
+    assert_eq!(terminated.get("error"), reference.get("terminated"));
+    let actual = json!({
+        "killed": killed.get("error"), "terminated":terminated.get("error"),
+        "timeout":timer.get("error"),"leaked":leaked,"settings":settings?,
+    });
+    assert_eq!(actual, reference);
+    Ok(())
+}
+
+#[cfg(unix)]
+fn matcher_settings(dir: &std::path::Path) -> Test<Value> {
+    let mut specs = Vec::new();
+    for pattern in [
+        "^start(up)?$",
+        "^start(up)?$",
+        "^[a-z]+$",
+        "replaced!",
+        "resume|startup",
+    ] {
+        let command = json!({"type":"command","command":"/bin/sh","args":["-c","echo ok"],
+            "async":pattern.starts_with("^start")});
+        specs.push(json!({"matcher":pattern,"hooks":[command]}));
+    }
+    let mut data = serde_json::to_vec(&json!({"hooks":{"SessionStart":specs}}))?;
+    *data.iter_mut().find(|byte| **byte == b'!').ok_or("fixture")? = 255;
+    std::fs::write(dir.join("hooks.json"), data)?;
+    let loaded = load_hooks_settings(dir, ["hooks.json"])?;
+    let matchers = loaded.entries().iter().map(|row| row.matcher()).collect::<Vec<_>>();
+    let diagnostics = loaded.diagnostics().iter().map(|row| &row.message).collect::<Vec<_>>();
+    let background = loaded
+        .entries()
+        .iter()
+        .map(|row| row.is_background())
+        .collect::<Vec<_>>();
+    Ok(json!({"diagnostics":diagnostics,"matchers":matchers,"background":background}))
+}
+
+async fn read_turn(session: &mut ai_agent_sdk::Session, messages: &mut Vec<String>) -> Test<String> {
+    let mut run = session.stream("hi");
+    while let Some(event) = run.next().await {
+        if let ai_agent_sdk::Event::HookSystemMessage(message) = event? {
+            messages.push(message);
+        }
+    }
+    Ok(run.finish().await?.text)
+}
+
+async fn deferred(
+    input: HookInput,
+    gate: Arc<tokio::sync::Notify>,
+    log: Arc<Mutex<Vec<&'static str>>>,
+) -> Result<HookOutput, Error> {
+    log.lock().map_err(|_| Error::host("log"))?.push("start");
+    gate.notified().await;
+    let state = if input.cancel.reason().is_some() {
+        "aborted"
+    } else {
+        "answer"
+    };
+    log.lock().map_err(|_| Error::host("log"))?.push(state);
+    Ok(HookOutput::default()
+        .system_message("notice")
+        .additional_context("carried")
+        .stop("ignored"))
+}
+
+#[tokio::test]
+async fn matched_background_answer_arrives_once_and_cannot_stop_a_run() -> Test {
+    use ai_agent_sdk::Hook;
+    use tokio::sync::Notify;
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let context = Arc::new(Mutex::new(Vec::new()));
+    let release = Arc::new(Notify::new());
+    let gate = release.clone();
+    let observed = calls.clone();
+    let captured = context.clone();
+    let missed = calls.clone();
+    let startup = Hook::new(HookEvent::SessionStart);
+    let mut session = Agent::builder("a")
+        .model("p", "test")
+        .build()?
+        .session()
+        .lifecycle_hook(startup.clone().regex("^resume$"), move |_| {
+            let log = missed.clone();
+            async move {
+                log.lock().map_err(|_| Error::host("log"))?.push("miss");
+                Ok(HookOutput::default())
+            }
+        })
+        .lifecycle_hook(startup.regex("^start(up)?$").background(true), move |input| {
+            deferred(input, gate.clone(), observed.clone())
+        })
+        .model_provider("p", move |request: ModelRequest| {
+            if let Ok(mut rows) = captured.lock() {
+                rows.push(
+                    request.system.contains("carried")
+                        || serde_json::to_string(&request.messages).is_ok_and(|text| text.contains("carried")),
+                );
+            }
+            ai_agent_sdk::model_stream([
+                Chunk::text_end(0, "ok"),
+                Chunk::usage(5, 2),
+                Chunk::Finish(Finish::Stop),
+            ])
+        })
+        .open()?;
+    let mut messages = Vec::new();
+    let mut text = vec![timeout(Duration::from_secs(3), read_turn(&mut session, &mut messages)).await??];
+    calls.lock().map_err(|_| "log")?.push("first");
+    release.notify_one();
+    tokio::task::yield_now().await;
+    text.push(read_turn(&mut session, &mut messages).await?);
+    let data: Value = serde_json::from_str(include_str!("hook_unix.json"))?;
+    let result = json!({"calls":*calls.lock().map_err(|_|"log")?, "messages":messages,"text":text,
+        "context":*context.lock().map_err(|_|"log")?});
+    assert_eq!(&result, data.get("background").ok_or("missing")?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn background_callback_scope_ends_when_session_is_dropped() -> Test {
+    use ai_agent_sdk::Hook;
+    let (signal, mut receive) = tokio::sync::mpsc::unbounded_channel();
+    let mut session = Agent::builder("a")
+        .model("p", "test")
+        .build()?
+        .session()
+        .model_provider("p", |_: ModelRequest| {
+            ai_agent_sdk::model_stream([Chunk::text_end(0, "ok"), Chunk::Finish(Finish::Stop)])
+        })
+        .lifecycle_hook(Hook::new(HookEvent::Stop).background(true), move |input| {
+            let sent = signal.send(input.cancel);
+            async move {
+                sent.map_err(|_| Error::host("missing test receiver"))?;
+                std::future::pending().await
+            }
+        })
+        .open()?;
+    assert_eq!(timeout(Duration::from_secs(3), session.run("hi")).await??.text, "ok");
+    let live = receive.try_recv()?;
+    assert!(live.reason().is_none());
+    drop(session);
+    timeout(Duration::from_secs(3), live.cancelled()).await?;
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn configured_background_handlers_keep_their_matcher_and_channel() -> Test {
+    let dir = env::temp_dir().join(format!("hook-settings-{}", std::process::id()));
+    std::fs::create_dir(&dir)?;
+    let data = json!({"hooks":{"SessionStart":[{
+        "matcher":"^start", "hooks":[
+            {"type":"command","command":"/bin/echo","async":true},
+            {"type":"command","command":"/bin/echo","async":false}
+        ]
+    }]}});
+    std::fs::write(dir.join("hooks.json"), serde_json::to_vec(&data)?)?;
+    let loaded = load_hooks_settings(&dir, ["hooks.json"]);
+    std::fs::remove_dir_all(&dir)?;
+    let loaded = loaded?;
+    let entries = loaded
+        .entries()
+        .iter()
+        .map(|row| (row.matcher(), row.is_background()))
+        .collect::<Vec<_>>();
+    assert_eq!(entries, [("/^start/", true), ("/^start/", false)]);
+    Ok(())
+}

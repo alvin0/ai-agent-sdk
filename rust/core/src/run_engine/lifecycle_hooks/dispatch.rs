@@ -125,7 +125,7 @@ pub(super) struct Handler {
     pub(super) id: HookId,
     pub(super) timeout_ms: u32,
     pub(super) background: bool,
-    match_regex: bool,
+    pub(super) match_regex: bool,
     fields: Vec<&'static str>,
 }
 
@@ -133,11 +133,11 @@ pub(super) struct Handler {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Reply {
     #[serde(default)]
-    unmatched: Vec<HookId>,
+    pub(super) unmatched: Vec<HookId>,
     #[serde(default)]
     pub(super) receipts: Vec<Receipt>,
     #[serde(default)]
-    background: Vec<HookId>,
+    pub(super) background: Vec<HookId>,
     #[serde(default)]
     copy_failed: bool,
 }
@@ -306,7 +306,7 @@ fn output_fields(event: Event) -> Vec<&'static str> {
 
 #[derive(Default, Deserialize)]
 #[serde(transparent)]
-pub(in crate::run_engine) struct Background(Vec<Receipt>);
+pub(in crate::run_engine) struct Background(pub(super) Vec<Receipt>);
 
 impl Registry {
     pub(super) fn deliver(&self, batch: Background, delivery: &mut super::admission::Delivery) -> Result<(), Fault> {

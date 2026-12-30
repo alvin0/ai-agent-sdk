@@ -23,6 +23,21 @@ struct Row {
     match_regex: bool,
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum Channel {
+    Unmatched,
+    Foreground,
+    Background,
+}
+
+pub(crate) fn select(matched: bool, background: bool) -> Channel {
+    match (matched, background) {
+        (false, _) => Channel::Unmatched,
+        (true, false) => Channel::Foreground,
+        (true, true) => Channel::Background,
+    }
+}
+
 pub(crate) fn launch(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let wave = Launch::deserialize(input).map_err(|_| Fault::new("TypeError", "Invalid lifecycle wave"))?;
     let regexes = wave
@@ -42,16 +57,17 @@ pub(crate) fn launch(input: &Value, host: &mut Effect<'_>) -> Result<Value, Faul
     let mut background = Vec::new();
     let mut selected = Vec::new();
     for (index, row) in wave.handlers.into_iter().enumerate() {
-        if row.match_regex
-            && !matches
+        let matched = !row.match_regex
+            || matches
                 .next()
-                .ok_or_else(|| Fault::new("Error", "Missing matcher receipt"))?
-        {
-            unmatched.push(row.id);
-            continue;
-        }
-        if row.background {
-            background.push(row.id);
+                .ok_or_else(|| Fault::new("Error", "Missing matcher receipt"))?;
+        match select(matched, row.background) {
+            Channel::Unmatched => {
+                unmatched.push(row.id);
+                continue;
+            }
+            Channel::Background => background.push(row.id),
+            Channel::Foreground => {}
         }
         let detached = row.background && !wave.foreground_aborted && wave.has_background;
         selected.push(json!({
@@ -65,6 +81,12 @@ pub(crate) fn launch(input: &Value, host: &mut Effect<'_>) -> Result<Value, Faul
         return Err(Fault::new("Error", "Unexpected matcher receipt"));
     }
     Ok(json!({"selected":selected,"unmatched":unmatched,"background":background}))
+}
+
+/// A background registration cannot put a foreground tool onto the review path.
+#[cfg(feature = "js-glue")]
+pub(crate) fn foreground_match<E>(background: bool, matches: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
+    Ok(select(true, background) == Channel::Foreground && matches()?)
 }
 
 #[cfg(test)]

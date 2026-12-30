@@ -7,13 +7,17 @@ use super::{
 use crate::{Cancel, Error, Hook, HookInput, HookOutput, core::run_engine::Completion};
 use std::{
     future::{Future, poll_fn},
+    sync::{Arc, Mutex},
     task::Poll,
 };
 
 type Callback = Box<dyn Fn(HookInput) -> Task<Result<HookOutput, Error>> + Send + Sync>;
 
 #[derive(Default)]
-pub(super) struct Lifecycle(Vec<(Hook, Callback)>);
+pub(super) struct Lifecycle {
+    entries: Vec<Registration>,
+    pending: Option<Arc<Mutex<Vec<Background>>>>,
+}
 
 impl SessionBuilder {
     /// Add one lifecycle handler. Matches run concurrently, and results are applied in registration order.
@@ -23,10 +27,15 @@ impl SessionBuilder {
         F: Fn(HookInput) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<HookOutput, Error>> + Send + 'static,
     {
-        self.handlers
-            .lifecycle
-            .0
-            .push((hook, Box::new(move |input| Box::pin(callback(input)))));
+        let lifecycle = &mut self.handlers.lifecycle;
+        if hook.is_background() {
+            lifecycle.pending.get_or_insert_with(Default::default);
+        }
+        lifecycle.entries.push(Registration {
+            regex: hook.pattern().map(compile_hook_regex),
+            hook,
+            callback: Box::new(move |input| Box::pin(callback(input))),
+        });
         self
     }
 }
@@ -48,45 +57,140 @@ impl Drop for Scope {
     }
 }
 
+pub(crate) fn compile_hook_regex(pattern: &str) -> Result<regress::Regex, String> {
+    regress::Regex::from_unicode(pattern.encode_utf16().map(u32::from), regress::Flags::default())
+        .map_err(|error| format!("Invalid regular expression: /{pattern}/: {error}"))
+}
+
+struct Registration {
+    hook: Hook,
+    regex: Option<Result<regress::Regex, String>>,
+    callback: Callback,
+}
+
+impl Lifecycle {
+    fn get(&self, slot: usize) -> Result<&Registration, Error> {
+        self.entries
+            .get(slot)
+            .ok_or_else(|| Error::host("unknown lifecycle hook"))
+    }
+
+    fn matches(&self, slot: usize, name: &str) -> Result<bool, Error> {
+        let regex = self
+            .get(slot)?
+            .regex
+            .as_ref()
+            .and_then(|expr| expr.as_ref().ok())
+            .ok_or_else(|| Error::host("missing hook expression"))?;
+        let units: Vec<u16> = name.encode_utf16().collect();
+        Ok(regex.find_from_ucs2(&units, 0).next().is_some())
+    }
+}
+
 impl Handlers {
-    pub(super) fn registrations(&self) -> Vec<Hook> {
-        self.lifecycle.0.iter().map(|(hook, _)| hook.clone()).collect()
+    pub(super) fn registrations(&self) -> Result<Vec<Hook>, Error> {
+        self.lifecycle
+            .entries
+            .iter()
+            .map(|entry| {
+                if let Some(Err(reason)) = &entry.regex {
+                    return Err(Error::config(reason.clone()));
+                }
+                Ok(entry.hook.clone())
+            })
+            .collect()
+    }
+
+    pub(super) fn deliver_hooks(&self, session: &mut super::agent::Session) -> Result<(), Error> {
+        let Some(queue) = &self.lifecycle.pending else {
+            return Ok(());
+        };
+        let mut replies = Vec::new();
+        let mut pending = queue.lock().map_err(|_| Error::host("background hook queue"))?;
+        for wave in pending.iter_mut() {
+            wave.drain(&mut replies)?;
+        }
+        pending.retain(|wave| !wave.running.is_empty());
+        drop(pending);
+        replies.sort_by_key(|(when, _)| *when);
+        session.submit_background(replies.into_iter().map(|(_, reply)| reply).collect());
+        Ok(())
     }
 
     pub(super) fn fire(&self, mut batch: HookBatch) -> Result<Task<Completion>, Error> {
         let mut tasks = Vec::with_capacity(batch.calls.len());
-        for call in batch.calls.drain(..) {
-            let (_, callback) = self
-                .lifecycle
-                .0
-                .get(call.slot)
-                .ok_or_else(|| Error::host("unknown lifecycle hook"))?;
+        for call in batch.select(|slot, name| self.lifecycle.matches(slot, name))? {
+            let callback = &self.lifecycle.get(call.slot)?.callback;
             let scope = Scope(call.input.cancel.clone());
             let task = tokio::time::timeout(call.timeout, callback(call.input));
             let pending: Task<HookReply> = Box::pin(async move { call.ticket.resolve(scope.finish(task.await)) });
-            tasks.push(Some(pending));
+            tasks.push((call.background, Some(pending)));
         }
-        Ok(Box::pin(async move { batch.complete(collect(tasks).await) }))
+        let queue = self.lifecycle.pending.clone();
+        Ok(Box::pin(async move {
+            let mut wave = Background::default();
+            let receipts = wave.collect(tasks).await;
+            if let Some(queue) = queue
+                && (!wave.ready.is_empty() || !wave.running.is_empty())
+            {
+                queue.lock().unwrap_or_else(|err| err.into_inner()).push(wave);
+            }
+            batch.complete(receipts)
+        }))
     }
 }
 
-async fn collect(mut tasks: Vec<Option<Task<HookReply>>>) -> Vec<HookReply> {
-    let mut completed = Vec::with_capacity(tasks.len());
-    poll_fn(|cx| {
-        for slot in &mut tasks {
-            if let Some(task) = slot
-                && let Poll::Ready(reply) = task.as_mut().poll(cx)
-            {
-                completed.push(reply);
-                *slot = None;
+type Answer = (std::time::Instant, HookReply);
+type Waiting = (bool, Option<Task<HookReply>>);
+
+/// Held locally until foreground settlement. Cancelling the wave drops all of its tasks.
+#[derive(Default)]
+struct Background {
+    ready: Vec<Answer>,
+    running: tokio::task::JoinSet<Answer>,
+}
+
+impl Background {
+    fn drain(&mut self, replies: &mut Vec<Answer>) -> Result<(), Error> {
+        replies.append(&mut self.ready);
+        while let Some(answer) = self.running.try_join_next() {
+            replies.push(answer.map_err(|error| Error::host(error.to_string()))?);
+        }
+        Ok(())
+    }
+
+    fn poll_wave(
+        &mut self,
+        cx: &mut std::task::Context<'_>,
+        tasks: &mut [Waiting],
+        completed: &mut Vec<HookReply>,
+    ) -> Poll<()> {
+        let mut result = Poll::Ready(());
+        for (background, slot) in tasks {
+            let Some(mut task) = slot.take() else { continue };
+            match (task.as_mut().poll(cx), *background) {
+                (Poll::Ready(reply), false) => completed.push(reply),
+                (Poll::Ready(reply), true) => self.ready.push((std::time::Instant::now(), reply)),
+                (Poll::Pending, false) => {
+                    *slot = Some(task);
+                    result = Poll::Pending;
+                }
+                (Poll::Pending, true) => {
+                    self.running.spawn(timestamped(task));
+                }
             }
         }
-        if completed.len() == tasks.len() {
-            Poll::Ready(())
-        } else {
-            Poll::Pending
-        }
-    })
-    .await;
-    completed
+        result
+    }
+
+    async fn collect(&mut self, mut tasks: Vec<Waiting>) -> Vec<HookReply> {
+        let mut completed = Vec::new();
+        poll_fn(|cx| self.poll_wave(cx, &mut tasks, &mut completed)).await;
+        completed
+    }
+}
+
+async fn timestamped(task: Task<HookReply>) -> Answer {
+    let reply = task.await;
+    (std::time::Instant::now(), reply)
 }
