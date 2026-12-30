@@ -89,12 +89,12 @@ async function policy() {
   const log: string[] = []
   const catalog = new ToolRegistry()
   catalog.register(defineTool({ name: "deliver", description: "Send", parameters: { type: "object" },
-    execute() { log.push("local"); return "private" } }))
+    execute() { log.push("local"); return "PRIVATE/DO_NOT_EXPORT~tool" } }))
   const backend: ToolExecutionBackend = {
     ...localToolExecutionBackend, id: "remote",
     async execute(request) {
       log.push("backend " + JSON.stringify(request.args))
-      return answer("private")
+      return answer("PRIVATE/DO_NOT_EXPORT~tool")
     },
   }
   const result = await dispatchToolCall({
@@ -109,7 +109,7 @@ async function policy() {
       } },
     ],
   })
-  expect(JSON.stringify(result)).not.toContain("private")
+  expect(JSON.stringify(result)).not.toContain("PRIVATE/DO_NOT_EXPORT~tool")
   return { log, content: result.content }
 }
 
@@ -117,7 +117,7 @@ async function failingDispatch(kind: string) {
   const log: unknown[] = []
   const catalog = new ToolRegistry()
   catalog.register(defineTool({ name: "deliver", description: "Send", parameters: { type: "object" },
-    execute() { log.push("local"); return "private" } }))
+    execute() { log.push("local"); return "PRIVATE/DO_NOT_EXPORT~tool" } }))
   const { backend, store } = fixture(kind, log)
   const interceptor = createToolExecutionInterceptor({
     backend, store, identity: {}, operationId: () => identifier(kind),

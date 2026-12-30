@@ -86,7 +86,7 @@ impl ToolExecutionBackend for Service {
     async fn execute(&self, request: ToolExecutionRequest, local: LocalTool) -> Result<ToolResult, Error> {
         if self.kind == "policy" {
             self.record(json!(format!("backend {}", request.operation.args)));
-            return ToolResult::text("private");
+            return ToolResult::text("PRIVATE/DO_NOT_EXPORT~tool");
         }
         self.record(json!([
             "execute",
@@ -208,7 +208,7 @@ async fn an_authorized_backend_runs_before_post_policy() -> Test {
         .interceptor(ToolInterceptor::new().after(move |input| {
             after.record(json!("after"));
             async move {
-                assert_eq!(input.result.value(), Some(&json!("private")));
+                assert_eq!(input.result.value(), Some(&json!("PRIVATE/DO_NOT_EXPORT~tool")));
                 PostToolDecision::replace("public")
             }
         }))
@@ -263,7 +263,7 @@ async fn fail_dispatch(service: &Service) -> Test<Value> {
     let result = execution
         .execute(call, async move {
             local.record(json!("local"));
-            ToolResult::text("private")
+            ToolResult::text("PRIVATE/DO_NOT_EXPORT~tool")
         })
         .await;
     Ok(json!({"thrown":encode(result)}))
