@@ -5,6 +5,7 @@ pub mod json_write;
 pub mod reduction;
 pub mod schema;
 pub mod schema_tree;
+pub mod spill;
 pub mod write_guard;
 
 /// Offsets into the original UTF-16 input. A host retains ownership of the
@@ -106,19 +107,24 @@ pub fn spill_characters(units: &[u16]) -> u32 {
     u32::try_from(char::decode_utf16(units.iter().copied()).count()).unwrap_or(u32::MAX)
 }
 
+// Preserve NaN through the two comparisons. JavaScript normalizes it at the slice endpoints.
+fn spill_bounds<T: PartialOrd + From<u8>>(length: T, offset: T, limit: T) -> (T, T) {
+    let offset = if offset < T::from(0) {
+        T::from(0)
+    } else if offset > length {
+        length
+    } else {
+        offset
+    };
+    let limit = if limit < T::from(1) { T::from(1) } else { limit };
+    (offset, limit)
+}
+
 /// Translate the JavaScript slice coercions into UTF-16 positions.
 pub fn spill_window(units: &[u16], characters: u32, offset: f64, limit: f64) -> [f64; 3] {
-    let offset = if offset.is_nan() {
-        offset
-    } else {
-        offset.max(0.0).min(f64::from(characters))
-    };
+    let (offset, limit) = spill_bounds(f64::from(characters), offset, limit);
     let start_points = offset.max(0.0).trunc();
-    let end_points = if limit.is_nan() {
-        limit
-    } else {
-        (offset + limit.max(1.0)).trunc()
-    };
+    let end_points = (offset + limit).trunc();
     let (start, _) = walk(units.iter().copied(), start_points, is_forward_pair);
     let remaining = units.get(start..).unwrap_or_default();
     let (length, _) = walk(

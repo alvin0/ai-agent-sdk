@@ -1,21 +1,24 @@
 use super::{Js, JsResult};
-use crate::tool::definition::positive_safe_integer;
+use crate::tool_output::spill::{self, MemorySpillStoreLimits, Retention};
+use std::{cell::RefCell, rc::Rc};
 
 pub(super) fn create<J: Js>(js: J, limits: &J::Value, hooks: J::Value) -> JsResult<J> {
-    let max_entries = limit(js, limits, "maxEntries", 64.0)?;
-    let max_chars = limit(js, limits, "maxChars", 32_000_000.0)?;
-    let state = js.record(&[
-        ("maxEntries", js.number(max_entries)),
-        ("maxChars", js.number(max_chars)),
-        ("entries", js.new_instance("Map", &[])?),
-        ("held", js.number(0.0)),
-        ("counter", js.number(0.0)),
-        ("hooks", hooks),
-    ])?;
+    let defaults = MemorySpillStoreLimits::default();
+    let bounds = MemorySpillStoreLimits {
+        max_entries: limit(js, limits, "maxEntries", defaults.max_entries)?,
+        max_chars: limit(js, limits, "maxChars", defaults.max_chars)?,
+    };
+    let ledger = Rc::new(RefCell::new(Retention::new(bounds)));
+    let state = js.record(&[("entries", js.new_instance("Map", &[])?), ("hooks", hooks)])?;
     let store = js.object()?;
     for name in ["save", "read", "search"] {
+        let retained = ledger.clone();
         let callback = js.function5(move |[state, first, second, third, _]| {
-            let store = Store { js, state };
+            let store = Store {
+                js,
+                state,
+                retained: &retained,
+            };
             match name {
                 "save" => store.save(first, &second),
                 "read" => store.read(first, &second),
@@ -28,63 +31,55 @@ pub(super) fn create<J: Js>(js: J, limits: &J::Value, hooks: J::Value) -> JsResu
     Ok(store)
 }
 
-fn limit<J: Js>(js: J, limits: &J::Value, key: &str, fallback: f64) -> JsResult<J, f64> {
+fn limit<J: Js>(js: J, limits: &J::Value, key: &str, fallback: u64) -> JsResult<J, u64> {
     let value = js.get(limits, key)?;
     if js.nullish(&value) {
         return Ok(fallback);
     }
-    js.numeric(&value)
-        .filter(|value| positive_safe_integer(*value))
-        .ok_or_else(|| {
-            js.error(
-                "RangeError",
-                &format!("spill store {key} must be a positive safe integer"),
-            )
-        })
+    let count = js
+        .numeric(&value)
+        .filter(|v| *v > 0.0 && crate::accounting::is_safe_integer(*v))
+        .map(|v| crate::composition::observation_counter(v, 0.0))
+        .unwrap_or_default();
+    MemorySpillStoreLimits::check(key, count).map_err(|message| js.error("RangeError", &message))
 }
 
-struct Store<J: Js> {
+struct Store<'a, J: Js> {
     js: J,
     state: J::Value,
+    retained: &'a RefCell<Retention>,
 }
 
-impl<J: Js> Store<J> {
+impl<J: Js> Store<'_, J> {
     fn get(&self, key: &str) -> JsResult<J> {
         self.js.get(&self.state, key)
-    }
-
-    fn number(&self, key: &str) -> JsResult<J, f64> {
-        Ok(self.js.numeric(&self.get(key)?).unwrap_or_default())
-    }
-
-    fn set_number(&self, key: &str, value: f64) -> JsResult<J, ()> {
-        self.js.set(&self.state, key, &self.js.number(value))
     }
 
     fn save(&self, text: J::Value, context: &J::Value) -> JsResult<J> {
         let js = self.js;
         let hooks = self.get("hooks")?;
         let count = js.call(&hooks, "characters", std::slice::from_ref(&text))?;
-        let chars = js.numeric(&count).unwrap_or_default();
-        self.evict(chars)?;
-        let counter = self.number("counter")? + 1.0;
-        self.set_number("counter", counter)?;
+        let total = crate::composition::observation_counter(js.numeric(&count).unwrap_or_default(), 0.0);
+        let chars = u32::try_from(total).unwrap_or(u32::MAX);
+        let (removed, number) = self.retained.borrow_mut().reserve(chars);
+        self.release(removed)?;
         let locator = js.call(
-            &js.string("spill:"),
+            &js.string(spill::LOCATOR_PREFIX),
             "concat",
-            &[js.get(context, "toolName")?, js.string(":"), js.number(counter)],
+            &[
+                js.get(context, "toolName")?,
+                js.string(":"),
+                js.string(&number.to_string()),
+            ],
         )?;
         let entry = js.record(&[("text", text.clone()), ("chars", count)])?;
         js.call(&self.get("entries")?, "set", &[locator.clone(), entry])?;
-        self.set_number("held", self.number("held")? + chars)?;
+        self.retained.borrow_mut().committed(chars);
         let data = js.call(&js.new_instance("TextEncoder", &[])?, "encode", &[text])?;
         let retrieval = js.call(
-            &js.string("Call read_tool_output with locator \""),
+            &js.string(spill::INSTRUCTIONS),
             "concat",
-            &[
-                locator.clone(),
-                js.string("\" to read the rest, or with a pattern to search it."),
-            ],
+            &[locator.clone(), js.string(spill::RETRIEVAL)],
         )?;
         js.record(&[
             ("locator", locator),
@@ -93,27 +88,15 @@ impl<J: Js> Store<J> {
         ])
     }
 
-    fn evict(&self, room: f64) -> JsResult<J, ()> {
+    fn release(&self, removed: usize) -> JsResult<J, ()> {
         let js = self.js;
         let entries = self.get("entries")?;
-        let max_entries = self.number("maxEntries")?;
-        let max_chars = self.number("maxChars")?;
-        loop {
-            let size = js.numeric(&js.get(&entries, "size")?).unwrap_or_default();
-            let held = self.number("held")?;
-            if size == 0.0 || (size < max_entries && held + room <= max_chars) {
-                return Ok(());
-            }
+        for _ in 0..removed {
             let keys = js.call(&entries, "keys", &[])?;
             let oldest = js.get(&js.call(&keys, "next", &[])?, "value")?;
-            if js.is_undefined(&oldest) {
-                return Ok(());
-            }
-            let entry = js.call(&entries, "get", std::slice::from_ref(&oldest))?;
-            let chars = js.opt_get(&entry, "chars")?;
-            self.set_number("held", held - js.numeric(&chars).unwrap_or_default())?;
             js.call(&entries, "delete", &[oldest])?;
         }
+        Ok(())
     }
 
     fn read(&self, locator: J::Value, range: &J::Value) -> JsResult<J> {
@@ -149,17 +132,12 @@ impl<J: Js> Store<J> {
         let lines = js.call(&js.get(&entry, "text")?, "split", &[js.string("\n")])?;
         let limit = js.global_call("Number", std::slice::from_ref(limit))?;
         let limit = js.numeric(&limit).unwrap_or(f64::NAN);
-        let mut found = 0.0;
-        let mut selected = Vec::new();
-        for (index, line) in js.elements(&lines)?.into_iter().enumerate() {
-            if found >= limit || limit.is_nan() {
-                break;
-            }
-            if js.truthy(&js.call(&regex, "test", std::slice::from_ref(&line))?) {
-                selected.push(js.call(&js.string(&(index + 1).to_string()), "concat", &[js.string(": "), line])?);
-                found += 1.0;
-            }
-        }
+        let selected = spill::select(
+            js.elements(&lines)?.into_iter(),
+            limit,
+            |line| Ok(js.truthy(&js.call(&regex, "test", std::slice::from_ref(line))?)),
+            |prefix, line| js.call(&js.string(&prefix), "concat", &[line]),
+        )?;
         js.call(&js.global_value("Object")?, "freeze", &[js.array(&selected)?])
     }
 }

@@ -21,6 +21,7 @@ mod agent;
 pub use agent::team;
 pub use team::{Team, TeamBuilder};
 pub mod runtime;
+pub mod spill;
 pub use agent::{Agent, AgentBuilder, MemoryStore, RequestError, Run, Session, SessionBuilder, StoreFuture};
 pub use core::model::{ContentBlock, Message};
 pub use core::run_engine::agent::{

@@ -143,10 +143,15 @@
     "modules": [
       "core/agent/tool_execution.rs", "core/tool_flow/admission.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "tool_output", "decision": "Choose preview, overflow and readback of large tool results.",
-    "modules": [
-      "core/agent/spill_read.rs", "core/agent/spill_store.rs"
-    ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "tool_output/spill",
+    "decision": "Keep raw strings in a Map, execute RegExp and slice UTF-16 at the selected boundaries.",
+    "modules": ["core/agent/spill_store.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "tool_output/spill",
+    "decision": "Validate the locator, choose page or search, compute the next offset and format missing results.",
+    "modules": ["core/agent/spill_read.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "tool_output/spill",
+    "decision": "Reserve the retrieval name and append the reader when a store is present.",
+    "modules": ["core/tool_flow/spill.rs"]},
   {"audited": false, "kind": "compatibility", "core": "a2a", "decision": "Map JavaScript values and identity for the core operation. Admit, cancel and finish A2A tasks.",
     "modules": [
       "core/a2a_executor.rs"
@@ -564,7 +569,7 @@
       "core/agent/tool_pipeline/race.rs", "core/agent/tool_pipeline/stages.rs", "core/agent/tool_pipeline/support.rs", "core/agent/tool_pipeline.rs",
       "core/agent/tool_result_host.rs", "core/agent/tool_stages/init.rs", "core/agent/tool_stages.rs", "core/run_effects/engine/tools.rs",
       "core/tool_flow/attachment.rs", "core/tool_flow/authority.rs", "core/tool_flow/batch.rs", "core/tool_flow/body.rs", "core/tool_flow/deadline.rs",
-      "core/tool_flow/program.rs", "core/tool_flow/reply.rs", "core/tool_flow/server.rs", "core/tool_flow/single.rs", "core/tool_flow/spill.rs",
+      "core/tool_flow/program.rs", "core/tool_flow/reply.rs", "core/tool_flow/server.rs", "core/tool_flow/single.rs",
       "core/tool_timer.rs"
     ]}
 ]

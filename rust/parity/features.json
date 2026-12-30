@@ -138,12 +138,20 @@
    "fields": {
       "core/agent:ContextOptimizerOptions core/memory:ContextOptimizerOptions core:ContextOptimizerOptions": "archive fullRequests log maxMilestones maxObservations observationThresholdBytes reducer reductionThresholdBytes store summaryBytes"
     }},
+  {"id": "spill-store", "title": "Retain, page and search tool output", "area": "Context", "state": "done",
+   "rust": ["spill::MemorySpillStore", "spill::MemorySpillStoreLimits", "spill::SpillStore", "spill::preview_for_spill"],
+   "tests": ["consumer/spill_store::unicode_pages_and_ecmascript_search_match_the_reference",
+     "consumer/spill_store::invalid_pattern_errors_match_the_reference",
+     "consumer/spill_store::oldest_first_eviction_and_soft_character_limit",
+     "consumer/spill_store::search_counts_utf16_units_and_keeps_the_final_empty_line"],
+   "fixtures": ["upgrade-spill-store"],
+   "exports": {"core/agent core/tools": "MemorySpillStoreLimits SpillRecord SpillSlice SpillStore createMemorySpillStore previewForSpill"},
+   "fields": {"core/agent:MemorySpillStoreLimits core/tools:MemorySpillStoreLimits": "maxChars maxEntries"}},
   {"id": "spill", "title": "Store and retrieve oversized tool results", "area": "Context", "state": "missing",
    "open": "Rust applications cannot install a spill store or recover a slice through the read tool.",
-   "exports": {"core/agent core/tools": "MemorySpillStoreLimits SPILL_TOOL_NAME SpillRecord SpillSlice SpillStore createMemorySpillStore previewForSpill readSpillTool"},
+   "exports": {"core/agent core/tools": "SPILL_TOOL_NAME readSpillTool"},
    "fields": {
-      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "spillStore",
-      "core/agent:MemorySpillStoreLimits core/tools:MemorySpillStoreLimits": "maxChars maxEntries"
+      "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunToolCallsOptions core/agent:RunTurnOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "spillStore"
     }},
   {"id": "retention", "title": "Retain or replace old images", "area": "Context", "state": "missing",
    "open": "Missing image retention configuration, replacements and statistics.",

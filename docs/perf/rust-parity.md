@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest c8df7aa56b586b853fd765be14c02e610934ae5b6c82f54c1a05f633af054e28 -->
+<!-- Source digest 18fca4e57e8fe3139f44b2a08f3d9fb799475a35293fcb63d26be6e6ff6e9ad8 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -35,6 +35,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Compact a session under pressure or after overflow | done | Compaction, CompactionTrigger, CompactionBackoff, AgentBuilder::compaction, SessionBuilder::compaction | consumer/maintenance::pressure_overflow_backoff_and_billing_match_the_reference, consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol, consumer/maintenance::interrupted_summary_retains_billed_progress_and_releases_its_provider, consumer/maintenance::a_shortened_prefix_does_not_hide_messages_of_the_current_turn, upgrade-maintenance, upgrade-compaction |  |
 | Classify a context-window error from provider text | partial |  | consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol | HTTP errors are classified in all four protocols. The text predicate and public constant are missing. |
 | Optimize retained context and milestones | missing |  |  | Expose archive, request and milestone policies and a typed optimizer. |
+| Retain, page and search tool output | done | spill::MemorySpillStore, spill::MemorySpillStoreLimits, spill::SpillStore, spill::preview_for_spill | consumer/spill_store::unicode_pages_and_ecmascript_search_match_the_reference, consumer/spill_store::invalid_pattern_errors_match_the_reference, consumer/spill_store::oldest_first_eviction_and_soft_character_limit, consumer/spill_store::search_counts_utf16_units_and_keeps_the_final_empty_line, upgrade-spill-store |  |
 | Store and retrieve oversized tool results | missing |  |  | Rust applications cannot install a spill store or recover a slice through the read tool. |
 | Retain or replace old images | missing |  |  | Missing image retention configuration, replacements and statistics. |
 | Estimate context and truncate text | missing |  |  | Expose the estimators and token-bounded text truncation. |
