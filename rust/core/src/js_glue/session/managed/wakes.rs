@@ -2,6 +2,7 @@
 //! and the team events show where such a run starts and how it ends.
 use super::{Js, JsResult, Live, Scope, from_ref};
 use crate::js_glue::agent::response_failure;
+use crate::team::coordination::{self, WakeOutcome};
 
 impl<J: Js> Live<J> {
     /// Start the idle lead for a message. An input that comes right after the message
@@ -31,8 +32,11 @@ impl<J: Js> Live<J> {
             s.put("waking", js.boolean(false))?;
             idle?;
             // An earlier run of the lead can have read the input already.
-            let answered = !js.truthy(&s.method("lead", "hasUnansweredInput", &[])?);
-            if answered || js.truthy(&s.get("leadCancelled")?) || s.lead_unavailable()? {
+            if !crate::run_engine::resident::lead_wake_ready(
+                js.truthy(&s.method("lead", "hasUnansweredInput", &[])?),
+                || Ok(js.truthy(&s.get("leadCancelled")?)),
+                || s.lead_unavailable(),
+            )? {
                 return js.array(&[]);
             }
             js.array(&[s.wake_run(&[])?])
@@ -79,9 +83,8 @@ impl<J: Js> Live<J> {
     }
     fn start_wake(&self, name: &J::Value, options: J::Value) -> JsResult<J> {
         self.wake_started(name)?;
-        if self.team.js.truthy(&self.get("leadCancelled")?) {
-            return Err(self.team.js.error("Error", "The run of the lead was cancelled"));
-        }
+        coordination::wake_admission(self.team.js.truthy(&self.get("leadCancelled")?))
+            .map_err(|message| self.team.js.error("Error", message))?;
         self.method("lead", "runPending", &[options])
     }
     /// Let the lead answer what reached it between two inputs. The result is undefined
@@ -101,20 +104,25 @@ impl<J: Js> Live<J> {
             let result = job.wait_result(pending).await;
             s.put("runningWake", s.team.js.boolean(false))?;
             let caller = s.aborted(&given)? || s.aborted(&s.stopped()?)?;
-            let aborted = caller || s.aborted(&signal)? || s.team.js.truthy(&s.get("leadCancelled")?);
-            if result.is_err() && !aborted && s.lead_runs()? {
+            let outcome = WakeOutcome::resolve(
+                caller,
+                || Ok(s.aborted(&signal)? || s.team.js.truthy(&s.get("leadCancelled")?)),
+                result.is_err(),
+                || s.lead_runs(),
+            )?;
+            if outcome == WakeOutcome::WaitForLead {
                 // An observer of the start gave the lead a run of its own, and that run reads the input.
                 s.call("endWake", &[name])?;
                 s.end_scope(scope)?;
                 job.wait_result(s.method("lead", "whenIdle", &[given])).await?;
                 return s.empty();
             }
-            let ended = s.wake_ended(&job, (name, aborted), result).await;
+            let ended = s.wake_ended(&job, (name, outcome.cancelled()), result).await;
             s.end_scope(scope)?;
-            match (aborted, caller) {
-                (true, true) => ended,
-                (true, false) => s.empty(),
-                _ => s.synthesized(ended),
+            match outcome {
+                WakeOutcome::Interrupted => ended,
+                WakeOutcome::Suppressed | WakeOutcome::WaitForLead => s.empty(),
+                WakeOutcome::Synthesize => s.synthesized(ended),
             }
         })?;
         self.put("leadWake", run.clone())?;
@@ -191,13 +199,11 @@ impl<J: Js> Live<J> {
             }
         };
         let failure = response_failure(js, &response)?;
-        let mut fields = vec![("type", js.string("member-run-end")), ("member", name)];
-        if !js.is_undefined(&failure) {
-            fields = vec![
-                ("type", js.string("member-run-error")),
-                fields.swap_remove(1),
-                ("error", failure),
-            ];
+        let failed = !js.is_undefined(&failure);
+        let kind = coordination::terminal_event(true, false, failed).unwrap_or_default();
+        let mut fields = vec![("type", js.string(kind)), ("member", name)];
+        if failed {
+            fields.push(("error", failure));
         }
         fields.push(("response", response.clone()));
         self.publish(&fields)?;

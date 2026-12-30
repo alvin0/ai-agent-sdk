@@ -1,0 +1,662 @@
+{
+  "rows": [
+    {
+      "failed": false,
+      "snapshots": [
+        {
+          "schemaVersion": 1,
+          "depth": 0,
+          "members": [
+            {
+              "name": "lead",
+              "role": "lead",
+              "status": "idle",
+              "attached": true,
+              "runs": 0,
+              "activeRuns": 0,
+              "modelCalls": 0,
+              "usage": null
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "depth": 0,
+          "members": [
+            {
+              "name": "lead",
+              "role": "lead",
+              "status": "idle",
+              "attached": true,
+              "runs": 0,
+              "activeRuns": 0,
+              "modelCalls": 0,
+              "usage": null
+            },
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "completed",
+              "attached": true,
+              "runs": 1,
+              "activeRuns": 0,
+              "modelCalls": 1,
+              "usage": {
+                "reported": {
+                  "inputTokens": 20,
+                  "outputTokens": 3,
+                  "cacheReadTokens": 8,
+                  "cacheWriteTokens": 2,
+                  "reasoningTokens": 1
+                },
+                "budgetTokens": 33,
+                "coverage": {
+                  "logicalCalls": 1,
+                  "attempts": 0,
+                  "complete": 0,
+                  "partial": 1,
+                  "estimated": 0,
+                  "missing": 0,
+                  "notApplicable": 0,
+                  "possiblyBilledAttemptsWithoutUsage": 1
+                },
+                "authoritative": false
+              }
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "depth": 0,
+          "members": [
+            {
+              "name": "lead",
+              "role": "lead",
+              "status": "idle",
+              "attached": true,
+              "runs": 0,
+              "activeRuns": 0,
+              "modelCalls": 0,
+              "usage": null
+            },
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "completed",
+              "attached": true,
+              "runs": 2,
+              "activeRuns": 0,
+              "modelCalls": 2,
+              "usage": {
+                "reported": {
+                  "inputTokens": 25,
+                  "outputTokens": 5,
+                  "cacheReadTokens": 8,
+                  "cacheWriteTokens": 2,
+                  "reasoningTokens": 1
+                },
+                "coverage": {
+                  "logicalCalls": 2,
+                  "attempts": 0,
+                  "complete": 1,
+                  "partial": 1,
+                  "estimated": 0,
+                  "missing": 0,
+                  "notApplicable": 0,
+                  "possiblyBilledAttemptsWithoutUsage": 1
+                },
+                "budgetTokens": 40,
+                "authoritative": false
+              }
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "depth": 0,
+          "members": [
+            {
+              "name": "lead",
+              "role": "lead",
+              "status": "idle",
+              "attached": true,
+              "runs": 0,
+              "activeRuns": 0,
+              "modelCalls": 0,
+              "usage": null
+            },
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "completed",
+              "attached": false,
+              "runs": 2,
+              "activeRuns": 0,
+              "modelCalls": 2,
+              "usage": {
+                "reported": {
+                  "inputTokens": 25,
+                  "outputTokens": 5,
+                  "cacheReadTokens": 8,
+                  "cacheWriteTokens": 2,
+                  "reasoningTokens": 1
+                },
+                "coverage": {
+                  "logicalCalls": 2,
+                  "attempts": 0,
+                  "complete": 1,
+                  "partial": 1,
+                  "estimated": 0,
+                  "missing": 0,
+                  "notApplicable": 0,
+                  "possiblyBilledAttemptsWithoutUsage": 1
+                },
+                "budgetTokens": 40,
+                "authoritative": false
+              }
+            }
+          ]
+        }
+      ],
+      "bills": [
+        {
+          "member": "alpha",
+          "status": "completed",
+          "usage": {
+            "reported": {
+              "inputTokens": 20,
+              "outputTokens": 3,
+              "cacheReadTokens": 8,
+              "cacheWriteTokens": 2,
+              "reasoningTokens": 1
+            },
+            "budgetTokens": 33,
+            "coverage": {
+              "logicalCalls": 1,
+              "attempts": 0,
+              "complete": 0,
+              "partial": 1,
+              "estimated": 0,
+              "missing": 0,
+              "notApplicable": 0,
+              "possiblyBilledAttemptsWithoutUsage": 1
+            },
+            "authoritative": false
+          },
+          "identified": true
+        },
+        {
+          "member": "alpha",
+          "status": "completed",
+          "usage": {
+            "reported": {
+              "inputTokens": 5,
+              "outputTokens": 2,
+              "totalTokens": 7
+            },
+            "budgetTokens": 7,
+            "coverage": {
+              "logicalCalls": 1,
+              "attempts": 0,
+              "complete": 1,
+              "partial": 0,
+              "estimated": 0,
+              "missing": 0,
+              "notApplicable": 0,
+              "possiblyBilledAttemptsWithoutUsage": 0
+            },
+            "authoritative": true
+          },
+          "identified": true
+        }
+      ]
+    },
+    {
+      "failed": true,
+      "snapshots": [
+        {
+          "schemaVersion": 1,
+          "depth": 0,
+          "members": [
+            {
+              "name": "lead",
+              "role": "lead",
+              "status": "idle",
+              "attached": true,
+              "runs": 0,
+              "activeRuns": 0,
+              "modelCalls": 0,
+              "usage": null
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "depth": 0,
+          "members": [
+            {
+              "name": "lead",
+              "role": "lead",
+              "status": "idle",
+              "attached": true,
+              "runs": 0,
+              "activeRuns": 0,
+              "modelCalls": 0,
+              "usage": null
+            },
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "failed",
+              "attached": true,
+              "runs": 1,
+              "activeRuns": 0,
+              "modelCalls": 1,
+              "usage": {
+                "reported": {},
+                "coverage": {
+                  "logicalCalls": 1,
+                  "attempts": 0,
+                  "complete": 0,
+                  "partial": 0,
+                  "estimated": 0,
+                  "missing": 1,
+                  "notApplicable": 0,
+                  "possiblyBilledAttemptsWithoutUsage": 1
+                },
+                "authoritative": false
+              }
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "depth": 0,
+          "members": [
+            {
+              "name": "lead",
+              "role": "lead",
+              "status": "idle",
+              "attached": true,
+              "runs": 0,
+              "activeRuns": 0,
+              "modelCalls": 0,
+              "usage": null
+            },
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "completed",
+              "attached": true,
+              "runs": 2,
+              "activeRuns": 0,
+              "modelCalls": 2,
+              "usage": {
+                "reported": {
+                  "inputTokens": 5,
+                  "outputTokens": 2,
+                  "totalTokens": 7
+                },
+                "coverage": {
+                  "logicalCalls": 2,
+                  "attempts": 0,
+                  "complete": 1,
+                  "partial": 0,
+                  "estimated": 0,
+                  "missing": 1,
+                  "notApplicable": 0,
+                  "possiblyBilledAttemptsWithoutUsage": 1
+                },
+                "budgetTokens": 7,
+                "authoritative": false
+              }
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "depth": 0,
+          "members": [
+            {
+              "name": "lead",
+              "role": "lead",
+              "status": "idle",
+              "attached": true,
+              "runs": 0,
+              "activeRuns": 0,
+              "modelCalls": 0,
+              "usage": null
+            },
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "completed",
+              "attached": false,
+              "runs": 2,
+              "activeRuns": 0,
+              "modelCalls": 2,
+              "usage": {
+                "reported": {
+                  "inputTokens": 5,
+                  "outputTokens": 2,
+                  "totalTokens": 7
+                },
+                "coverage": {
+                  "logicalCalls": 2,
+                  "attempts": 0,
+                  "complete": 1,
+                  "partial": 0,
+                  "estimated": 0,
+                  "missing": 1,
+                  "notApplicable": 0,
+                  "possiblyBilledAttemptsWithoutUsage": 1
+                },
+                "budgetTokens": 7,
+                "authoritative": false
+              }
+            }
+          ]
+        }
+      ],
+      "bills": [
+        {
+          "member": "alpha",
+          "status": "failed",
+          "usage": {
+            "reported": {},
+            "coverage": {
+              "logicalCalls": 1,
+              "attempts": 0,
+              "complete": 0,
+              "partial": 0,
+              "estimated": 0,
+              "missing": 1,
+              "notApplicable": 0,
+              "possiblyBilledAttemptsWithoutUsage": 1
+            },
+            "authoritative": false
+          },
+          "identified": true
+        },
+        {
+          "member": "alpha",
+          "status": "completed",
+          "usage": {
+            "reported": {
+              "inputTokens": 5,
+              "outputTokens": 2,
+              "totalTokens": 7
+            },
+            "budgetTokens": 7,
+            "coverage": {
+              "logicalCalls": 1,
+              "attempts": 0,
+              "complete": 1,
+              "partial": 0,
+              "estimated": 0,
+              "missing": 0,
+              "notApplicable": 0,
+              "possiblyBilledAttemptsWithoutUsage": 0
+            },
+            "authoritative": true
+          },
+          "identified": true
+        }
+      ]
+    }
+  ],
+  "wake": {
+    "empty": 0,
+    "quiet": 0,
+    "first": 1,
+    "final": 1,
+    "delivered": [
+      "reviewed"
+    ],
+    "reasons": [
+      "host"
+    ]
+  },
+  "progress": [
+    {
+      "reason": "host",
+      "intervalMs": 20,
+      "targets": [
+        "alpha"
+      ],
+      "active": false,
+      "reportsSent": 0,
+      "end": "host",
+      "reports": [
+        {
+          "phase": "stopped",
+          "end": "host",
+          "reportsSent": 0,
+          "targets": [
+            "alpha"
+          ],
+          "members": [
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "running",
+              "toolCalls": 0
+            }
+          ]
+        }
+      ],
+      "agents": [
+        "lead"
+      ],
+      "workers": [
+        "alpha"
+      ],
+      "events": [
+        "member-attached lead",
+        "member-attached alpha",
+        "message-accepted alpha",
+        "message-accepted lead",
+        "member-run-start lead",
+        "member-run-end lead"
+      ]
+    },
+    {
+      "reason": "settled",
+      "intervalMs": 20,
+      "targets": [
+        "alpha"
+      ],
+      "active": false,
+      "reportsSent": 0,
+      "end": "settled",
+      "reports": [
+        {
+          "phase": "stopped",
+          "end": "settled",
+          "reportsSent": 0,
+          "targets": [
+            "alpha"
+          ],
+          "members": [
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "completed",
+              "toolCalls": 0
+            }
+          ]
+        }
+      ],
+      "agents": [
+        "lead"
+      ],
+      "workers": [
+        "alpha"
+      ],
+      "events": [
+        "member-attached lead",
+        "member-attached alpha",
+        "message-accepted alpha",
+        "message-accepted lead",
+        "member-run-start lead",
+        "member-run-end lead"
+      ]
+    },
+    {
+      "reason": "max-reports",
+      "intervalMs": 20,
+      "targets": [
+        "alpha"
+      ],
+      "active": false,
+      "reportsSent": 1,
+      "end": "max-reports",
+      "reports": [
+        {
+          "phase": "report",
+          "reportsSent": 1,
+          "targets": [
+            "alpha"
+          ],
+          "members": [
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "running",
+              "toolCalls": 0
+            }
+          ]
+        },
+        {
+          "phase": "stopped",
+          "end": "max-reports",
+          "reportsSent": 1,
+          "targets": [
+            "alpha"
+          ],
+          "members": [
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "running",
+              "toolCalls": 0
+            }
+          ]
+        }
+      ],
+      "agents": [
+        "lead"
+      ],
+      "workers": [
+        "alpha"
+      ],
+      "events": [
+        "member-attached lead",
+        "member-attached alpha",
+        "message-accepted alpha",
+        "message-accepted lead",
+        "member-run-start lead",
+        "member-run-end lead"
+      ]
+    },
+    {
+      "reason": "max-duration",
+      "intervalMs": 20,
+      "targets": [
+        "alpha"
+      ],
+      "active": false,
+      "reportsSent": 0,
+      "end": "max-duration",
+      "reports": [
+        {
+          "phase": "stopped",
+          "end": "max-duration",
+          "reportsSent": 0,
+          "targets": [
+            "alpha"
+          ],
+          "members": [
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "running",
+              "toolCalls": 0
+            }
+          ]
+        }
+      ],
+      "agents": [
+        "lead"
+      ],
+      "workers": [
+        "alpha"
+      ],
+      "events": [
+        "member-attached lead",
+        "member-attached alpha",
+        "message-accepted alpha",
+        "message-accepted lead",
+        "member-run-start lead",
+        "member-run-end lead"
+      ]
+    },
+    {
+      "reason": "delivery-failed",
+      "intervalMs": 20,
+      "targets": [
+        "alpha"
+      ],
+      "active": false,
+      "reportsSent": 0,
+      "end": "delivery-failed",
+      "reports": [
+        {
+          "phase": "report",
+          "reportsSent": 1,
+          "targets": [
+            "alpha"
+          ],
+          "members": [
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "running",
+              "toolCalls": 0
+            }
+          ]
+        },
+        {
+          "phase": "stopped",
+          "end": "delivery-failed",
+          "reportsSent": 0,
+          "targets": [
+            "alpha"
+          ],
+          "members": [
+            {
+              "name": "alpha",
+              "role": "peer",
+              "status": "running",
+              "toolCalls": 0
+            }
+          ]
+        }
+      ],
+      "agents": [
+        "lead"
+      ],
+      "workers": [
+        "alpha"
+      ],
+      "events": [
+        "member-attached lead",
+        "member-attached alpha",
+        "message-accepted alpha",
+        "message-accepted lead",
+        "member-run-start lead",
+        "member-run-end lead"
+      ]
+    }
+  ]
+}

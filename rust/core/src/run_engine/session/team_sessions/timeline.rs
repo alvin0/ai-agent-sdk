@@ -6,22 +6,32 @@ mod observe;
 mod publications;
 mod resident;
 mod spawns;
+mod views;
 use super::MemberId;
 use super::progress::{
     Frame, Stop, Targets,
     projection::{Activity, Event, Header, Row},
 };
+pub use crate::run_engine::report::Status as OperationStatus;
 use crate::run_engine::{
     Reason,
-    report::{OwnedUsageReport, RunReport, Status as OperationStatus},
+    report::{OwnedUsageReport, RunReport},
     session::{Stamp, managed_queue::Status, managed_request::Context},
     wire::{WireFault, encode},
 };
 pub use activation::WakeReason;
+pub use activation::{Activation as TeamActivation, ActivationKind as ActivationSource};
 pub(super) use budget::BudgetEvent;
-pub(super) use publications::{Item, NoticeRoute, SpawnRejection, WorkerStatus, YieldReason};
+pub use publications::{
+    Item as TeamTimelineData, TeamSettlementUsage, TeamTimelineEvent, WorkerStatus as TeamSettlementStatus,
+};
+pub(super) use publications::{Item, WorkerStatus};
+pub use publications::{NoticeRoute, SpawnRejection, YieldReason};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
+pub(super) use views::Role;
+use views::State;
+pub use views::{RunUsageReport, TeamMemberSnapshot, TeamMemberStatus, TeamRole, TeamSnapshot, UsageCoverage};
 
 pub(super) struct Timeline {
     pub(super) ancestry: observe::Ancestry,
@@ -95,41 +105,6 @@ pub(super) struct Member {
     settled_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     usage: Option<OwnedUsageReport>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "lowercase")]
-pub(super) enum Role {
-    Lead,
-    Peer,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "lowercase")]
-enum State {
-    Pending,
-    Idle,
-    Running,
-    Completed,
-    Failed,
-    Cancelled,
-    Timeout,
-    Unknown,
-}
-
-impl State {
-    const fn label(&self) -> &'static str {
-        match self {
-            Self::Pending => "pending",
-            Self::Idle => "idle",
-            Self::Running => "running",
-            Self::Completed => "completed",
-            Self::Failed => "failed",
-            Self::Cancelled => "cancelled",
-            Self::Timeout => "timeout",
-            Self::Unknown => "unknown",
-        }
-    }
 }
 
 pub(super) struct MemberIdentity<'a> {
@@ -384,17 +359,5 @@ impl Timeline {
             },
             rows,
         )
-    }
-
-    pub(super) fn snapshot(&self, team_id: &str, stamp: &Stamp) -> Result<String, WireFault> {
-        encode(&Snapshot {
-            schema_version: 1,
-            team_id,
-            ancestry: &self.ancestry,
-            occurred_at: &stamp.at,
-            sequence: self.sequence,
-            elapsed_ms: (stamp.monotonic_ms - self.origin).max(0.0),
-            members: self.members.values().map(Box::as_ref).collect(),
-        })
     }
 }

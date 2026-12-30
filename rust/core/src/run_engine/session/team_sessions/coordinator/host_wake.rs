@@ -20,6 +20,23 @@ struct Woken {
 }
 
 impl JsonTeamSessions {
+    pub(in crate::run_engine::session::team_sessions) fn note_lead_wake(
+        &mut self,
+        reason: WakeReason,
+        stamp: &Stamp,
+    ) -> Result<(), ManagedFault> {
+        let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        // An empty wake is observable but cannot make a later host spawn lead-driven.
+        let lead = self
+            .0
+            .sessions
+            .get(&MemberId::LEAD)
+            .ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        owner.lead_run.owed = lead.has_unanswered_input();
+        owner.timeline.wake(reason, stamp);
+        Ok(())
+    }
+
     pub(super) fn host_wake(
         &mut self,
         member: Option<MemberId>,
@@ -29,9 +46,7 @@ impl JsonTeamSessions {
         let ready = if let Some(worker) = member {
             self.0.wake_worker(worker, reason, stamp)?
         } else {
-            let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-            owner.lead_run.owed = true;
-            owner.timeline.wake(reason, stamp);
+            self.note_lead_wake(reason, stamp)?;
             Vec::new()
         };
         let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;

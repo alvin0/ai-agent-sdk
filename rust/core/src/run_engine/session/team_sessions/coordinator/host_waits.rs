@@ -88,10 +88,11 @@ impl JsonTeamSessions {
 impl Coordinator {
     fn check_host_wait(&self, sender: &str, targets: &[String]) -> Result<(), ManagedFault> {
         for target in targets {
-            if sender != self.lead_name && self.reserved(target) {
+            let queued = || Ok::<_, ManagedFault>(self.reserved(target));
+            if let Some(reason) = crate::team::coordination::wait_error(sender == self.lead_name, queued)? {
                 return Err(ManagedFault::Argument {
                     code: "TEAM_QUEUED_WAIT",
-                    message: "cannot peer-wait on a queued worker; return work to the lead".into(),
+                    message: reason.into(),
                 });
             }
             if self.address(target).is_none() && self.hosted.lookup(target).is_none() {

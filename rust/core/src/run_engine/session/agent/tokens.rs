@@ -55,7 +55,7 @@ impl Usage {
     }
 }
 
-pub(super) fn counter(value: &Value) -> Option<u64> {
+pub(in crate::run_engine) fn counter(value: &Value) -> Option<u64> {
     if let Some(value) = value.as_u64() {
         return Some(value);
     }

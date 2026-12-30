@@ -1,4 +1,10 @@
 [
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/session/team_sessions",
+    "decision": "Run and clear timers, call observers and return their receipts to the progress scheduler.",
+    "modules": ["core/session/managed/progress.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/coordination",
+    "decision": "Await live lead tasks. resident::lead_wake_ready, WakeOutcome and terminal_event select admission and synthesis.",
+    "modules": ["core/session/managed/wakes.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/session/usage_policy",
     "decision": "Bind the JavaScript host closures to the methods shared by each run.",
     "modules": ["core/run_effects/engine/methods.rs"]},
@@ -233,9 +239,10 @@
   {"audited": false, "kind": "business", "core": "team", "decision": "Admit and retain managed workers, configure roles and close them.",
     "modules": [
       "core/session/managed/close.rs", "core/session/managed/control.rs", "core/session/managed/lifetime.rs", "core/session/managed/members.rs",
-      "core/session/managed/roster.rs", "core/session/managed/start.rs", "core/session/managed/wait.rs", "core/session/managed/wakes.rs"
+      "core/session/managed/roster.rs", "core/session/managed/start.rs", "core/session/managed/wait.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "team", "decision": "Deliver pending messages, settle waits and schedule wakeups.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/coordination",
+    "decision": "Keep source object identity. coordination::{notice,bind_sources,wait_error} select notices, projections and waits.",
     "modules": [
       "core/team_notices.rs"
     ]},
@@ -749,7 +756,7 @@
     "modules": [
       "core/composition/team/close.rs", "core/composition/team/controls.rs", "core/composition/team/staging.rs", "core/composition/team.rs",
       "core/session/managed/caller.rs", "core/session/managed/peers/delivery.rs", "core/session/managed/peers/wake.rs", "core/session/managed/peers.rs",
-      "core/session/managed/progress.rs", "core/session/managed/public.rs", "core/session/managed/setup/hooks.rs", "core/session/managed/setup.rs"
+      "core/session/managed/public.rs", "core/session/managed/setup/hooks.rs", "core/session/managed/setup.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Deliver pending messages, settle waits and schedule wakeups.",
     "modules": [

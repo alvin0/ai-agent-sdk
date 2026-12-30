@@ -179,7 +179,7 @@ pub(crate) fn outstanding_message(app: bool, user: bool, producer: Option<&str>)
     if app && producer == Some("turn-interrupted") {
         return Some(false);
     }
-    if app && user && !matches!(producer, Some("managed-team" | "managed-team-settlement")) {
+    if app && user && !crate::team::coordination::managed_producer(producer) {
         return None;
     }
     Some(user)

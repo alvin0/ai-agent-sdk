@@ -205,12 +205,16 @@ impl Timeline {
         &mut self,
         team_id: &str,
     ) -> Result<Option<String>, serde_json::Error> {
+        self.flush_starts();
+        self.publication.publish(team_id, &self.ancestry)
+    }
+
+    pub(super) fn flush_starts(&mut self) {
         // The workers of one batch start together, before the first of them is reported as accepted.
         self.publish_acceptances();
         for (id, stamp) in std::mem::take(&mut self.first_requests) {
             self.model_requested(id, &stamp);
         }
-        self.publication.publish(team_id, &self.ancestry)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn emit_member(

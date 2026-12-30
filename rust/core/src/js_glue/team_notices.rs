@@ -3,8 +3,7 @@
 
 use super::{Js, JsResult};
 
-const MANAGED_PRODUCERS: [&str; 2] = ["managed-team", "managed-team-settlement"];
-const QUEUED_WAIT: &str = "cannot peer-wait on a queued worker; return work to the lead";
+use crate::team::coordination;
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let operation = js.text(&js.get_static(args, "0")?).unwrap_or_default();
@@ -38,22 +37,20 @@ fn store<J: Js>(js: J, hooks: &J::Value, key: &'static str) -> JsResult<J> {
 
 /// Coordination must be read by the lead without changing the user's task.
 pub(super) fn is_notice<J: Js>(js: J, message: &J::Value) -> JsResult<J, bool> {
-    if js.text(&js.get_static(message, "role")?).as_deref() != Some("user") {
-        return Ok(false);
-    }
-    let source = js.get_static(message, "source")?;
-    if js.text(&js.get_static(&source, "kind")?).as_deref() != Some("app") {
-        return Ok(false);
-    }
-    let producer = js.text(&js.get_static(&source, "producer")?);
-    Ok(producer.is_some_and(|producer| MANAGED_PRODUCERS.contains(&producer.as_str())))
+    coordination::notice(
+        js.text(&js.get_static(message, "role")?).as_deref(),
+        || js.get_static(message, "source"),
+        |source, key| Ok(js.text(&js.get_static(source, key)?)),
+    )
 }
 
 /// A proceeding decision with its own messages gets a fresh identity bound
 /// to the ids of the input it was projected from.
 fn bind_sources<J: Js>(js: J, hooks: &J::Value, decision: J::Value, messages: &J::Value) -> JsResult<J> {
-    let proceed = js.text(&js.get_static(&decision, "kind")?).as_deref() == Some("proceed");
-    if !proceed || js.is_undefined(&js.get_static(&decision, "messages")?) {
+    let kind = js.text(&js.get_static(&decision, "kind")?);
+    if !coordination::bind_sources(kind.as_deref(), || -> JsResult<J, bool> {
+        Ok(!js.is_undefined(&js.get_static(&decision, "messages")?))
+    })? {
         return Ok(decision);
     }
     let bound = js.object()?;
@@ -74,8 +71,10 @@ fn guard<J: Js>(js: J, hooks: &J::Value, [team, lead, admit, queued]: [J::Value;
     let internals = js.call(hooks, "teamInternals", &[team])?;
     let unguard_wake = js.call(&internals, "guardWake", &[admit])?;
     let check = js.function(move |[sender, targets, _]| {
-        if !js.equal(&sender, &lead) && js.truthy(&js.call(&targets, "some", std::slice::from_ref(&queued))?) {
-            return Err(js.error("Error", QUEUED_WAIT));
+        let queued_peer =
+            || -> JsResult<J, bool> { Ok(js.truthy(&js.call(&targets, "some", std::slice::from_ref(&queued))?)) };
+        if let Some(reason) = coordination::wait_error(js.equal(&sender, &lead), queued_peer)? {
+            return Err(js.error("Error", reason));
         }
         Ok(js.undefined())
     })?;

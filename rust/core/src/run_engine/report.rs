@@ -19,11 +19,17 @@ use std::borrow::Cow;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(super) enum Status {
+/// Terminal status of a run or operation.
+pub enum Status {
+    /// Finished normally.
     Success,
+    /// The operation failed.
     Error,
+    /// The run was cancelled.
     Aborted,
+    /// Admission was refused.
     Rejected,
+    /// No final status was observed.
     Unknown,
 }
 
@@ -114,17 +120,26 @@ impl ModelRecord {
     }
 }
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct CoverageCounts {
-    logical_calls: usize,
-    attempts: usize,
-    complete: u64,
-    partial: u64,
-    estimated: u64,
-    missing: u64,
-    not_applicable: u64,
-    possibly_billed_attempts_without_usage: u64,
+/// Accounting coverage across runs. Counts start at zero.
+pub struct CoverageCounts {
+    /// Logical model calls.
+    pub logical_calls: usize,
+    /// Physical attempts recorded by the provider.
+    pub attempts: usize,
+    /// Calls with complete token counters.
+    pub complete: u64,
+    /// Calls with incomplete or inconsistent counters.
+    pub partial: u64,
+    /// Calls covered by an estimate.
+    pub estimated: u64,
+    /// Calls without reported or estimated usage.
+    pub missing: u64,
+    /// Calls for which usage does not apply.
+    pub not_applicable: u64,
+    /// Potentially billed attempts without complete usage.
+    pub possibly_billed_attempts_without_usage: u64,
 }
 
 #[derive(Clone, Serialize)]
@@ -170,9 +185,10 @@ impl<'a> UsageReport<'a> {
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct OwnedUsageReport {
+/// Usage of a single settlement or a retained member across runs.
+pub struct OwnedUsageReport {
     reported: UsageCounters,
     #[serde(skip_serializing_if = "Option::is_none")]
     estimated: Option<UsageCounters>,
@@ -220,8 +236,34 @@ impl UsageReport<'_> {
 }
 
 impl OwnedUsageReport {
+    /// Provider counters without estimates. Missing counters stay absent.
+    pub fn reported(&self) -> super::agent::Usage {
+        (&self.reported).into()
+    }
+
+    /// Estimates, when provided.
+    pub fn estimated(&self) -> Option<super::agent::Usage> {
+        self.estimated.as_ref().map(super::agent::Usage::from)
+    }
+
+    /// Known contribution to the budget. This can be absent for a completed run.
+    pub fn budget_tokens(&self) -> Option<u64> {
+        self.budget_tokens
+            .and_then(|n| super::agent::tokens::counter(&Value::from(n)))
+    }
+
+    /// How many calls and physical attempts contributed to this bill.
+    pub fn coverage(&self) -> &CoverageCounts {
+        &self.coverage
+    }
+
+    /// True only when the known charges are complete.
+    pub fn authoritative(&self) -> bool {
+        self.authoritative
+    }
+
     pub(super) fn counters(&self) -> (super::agent::Usage, bool) {
-        ((&self.reported).into(), self.authoritative)
+        (self.reported(), self.authoritative)
     }
 
     pub(super) fn merge(&mut self, report: Self) {

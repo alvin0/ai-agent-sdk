@@ -1,5 +1,5 @@
 //! Publish what ends with a worker: its slot, its last result and its membership.
-use super::publications::ReportUse;
+use super::publications::{ReportUse, TeamSettlementUsage};
 use super::{Item, MemberId, Role, Stamp, State, Status, Timeline, WorkerStatus};
 use crate::run_engine::session::host_member_outcome::Status as OutcomeStatus;
 use serde_json::value::RawValue;
@@ -146,7 +146,7 @@ impl Timeline {
                 usage: member
                     .last_run_usage
                     .clone()
-                    .map(|usage| ReportUse::Engine(Box::new(usage))),
+                    .map(|usage| TeamSettlementUsage(ReportUse::Engine(Box::new(usage)))),
             })
         });
     }
@@ -232,10 +232,10 @@ impl Timeline {
                         .last_run_usage
                         .clone()
                         .filter(|_| member.active_runs == 0)
-                        .map(|usage| ReportUse::Engine(Box::new(usage))),
+                        .map(|usage| TeamSettlementUsage(ReportUse::Engine(Box::new(usage)))),
                 )
             },
-            |(run, usage)| (Some(run), Some(ReportUse::Host(usage))),
+            |(run, usage)| (Some(run), Some(TeamSettlementUsage(ReportUse::Host(usage)))),
         );
         if member
             .last_settlement

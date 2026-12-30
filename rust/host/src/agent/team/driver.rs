@@ -1,7 +1,7 @@
 //! Tokio executes the published effects. Only the core assigns worker slots,
 //! admits mail, orders wakeups or releases a generation to its waiters.
 use super::{
-    Cancel, Error, Member, Resources, Signals, Work, Worker,
+    Cancel, Error, Member, Resources, Signals, Work, Worker, needs_template,
     resident::{self, Batch, Dispatch},
     result::State,
     task::{self, Activity, Invocation, Notice, Ready, Receipt},
@@ -33,6 +33,7 @@ pub(super) struct Driver {
     owner: Weak<Mutex<Driver>>,
     pub(super) address: String,
     caller: Option<Cancel>,
+    pub(super) events: Option<super::observation::Events>,
 }
 
 impl Driver {
@@ -55,6 +56,7 @@ impl Driver {
                 closed: false,
                 address,
                 caller: None,
+                events: None,
                 owner: owner.clone(),
             })
         });
@@ -71,13 +73,6 @@ impl Driver {
                 driver.fail(member, error);
             }
         }
-    }
-
-    pub(super) fn check(&self) -> Result<(), Error> {
-        if self.closed {
-            return Err(Error::Team(super::TeamError::Closed));
-        }
-        Ok(())
     }
 
     fn port(&self, member: Member) -> &Port {
@@ -123,12 +118,18 @@ impl Driver {
         }
     }
 
-    pub(super) fn start(&mut self, member: Member, text: String, parent: Option<Cancel>) -> Result<Batch, Error> {
+    pub(super) fn start(
+        &mut self,
+        member: Member,
+        text: Option<String>,
+        parent: Option<Cancel>,
+    ) -> Result<Batch, Error> {
         self.check()?;
         let host = &self.port(member).host;
         let mut permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
+        let prompt = text.is_some();
         let input = RunInput {
-            input: text.into(),
+            input: text.unwrap_or_default().into(),
             run_id: host.identity::<16>()?,
             trace_id: host.identity::<16>()?,
             span_id: host.identity::<8>()?,
@@ -148,7 +149,11 @@ impl Driver {
             .core
             .worker_timeout(member)
             .map(|duration| Instant::now() + duration);
-        let batch = self.core.start(member, input)?;
+        let batch = if prompt {
+            self.core.start(member, input)?
+        } else {
+            self.core.start_inbox(member, input)?
+        };
         if member == Member::lead() {
             self.caller = signals.parent.clone();
         }
@@ -288,6 +293,7 @@ impl Driver {
     pub(super) async fn drive(&mut self, batch: Batch) -> Result<(), Error> {
         let mut waves = VecDeque::from([batch]);
         while let Some(batch) = waves.pop_front() {
+            self.publish();
             for reply in batch.dispatches {
                 self.dispatch(reply, &mut waves)?;
             }
@@ -300,7 +306,7 @@ impl Driver {
                 waves.push_back(self.core.acknowledge(cancellation, self.now())?);
             }
             for member in batch.ready {
-                waves.push_back(self.start(member, String::new(), None)?);
+                waves.push_back(self.start(member, None, None)?);
             }
         }
         Ok(())
@@ -381,11 +387,9 @@ impl Driver {
             }
         }
         self.results.clear();
-        self.core.finish_dispose(self.now())
+        self.core.finish_dispose(self.now())?;
+        self.publish();
+        self.events = None;
+        Ok(())
     }
-}
-
-fn needs_template(effect: &crate::core::run_engine::Effect) -> bool {
-    use crate::core::run_engine::Effect;
-    matches!(effect, Effect::Model { .. } | Effect::Maintain { .. })
 }

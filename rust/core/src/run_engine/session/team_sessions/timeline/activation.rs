@@ -3,7 +3,7 @@ use super::super::mailbox::{Delivery, Record};
 use super::{MemberId, Timeline};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 /// Source of an explicit or automatic wake-up. Application wakes default to Host.
 pub enum WakeReason {
@@ -19,20 +19,27 @@ pub enum WakeReason {
     Steering,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(in crate::run_engine::session::team_sessions) struct Activation {
-    pub(super) source: ActivationKind,
+/// What started this member run.
+pub struct Activation {
+    /// Initial request, follow-up, or wake source.
+    pub source: ActivationKind,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) sender: Option<String>,
+    /// Member that sent the input, when known.
+    pub sender: Option<String>,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(super) enum ActivationKind {
+/// Reason a member started.
+pub enum ActivationKind {
+    /// First assignment.
     Initial,
+    /// Additional input.
     FollowUp,
     #[serde(untagged)]
+    /// Received a wake.
     Woken(WakeReason),
 }
 

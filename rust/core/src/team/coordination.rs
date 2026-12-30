@@ -60,3 +60,86 @@ pub fn command(
     }
     Ok(Value::Null)
 }
+
+pub(crate) fn managed_producer(producer: Option<&str>) -> bool {
+    matches!(producer, Some("managed-team" | "managed-team-settlement"))
+}
+
+/// Preserve the host's short circuit when a source or producer has a live getter.
+pub fn notice<M, E>(
+    role: Option<&str>,
+    source: impl FnOnce() -> Result<M, E>,
+    field: impl Fn(&M, &'static str) -> Result<Option<String>, E>,
+) -> Result<bool, E> {
+    if role != Some("user") {
+        return Ok(false);
+    }
+    let source = source()?;
+    Ok(field(&source, "kind")?.as_deref() == Some("app") && managed_producer(field(&source, "producer")?.as_deref()))
+}
+
+/// Bind the source ids only when a step proceeds with its own projected messages.
+pub fn bind_sources<E>(kind: Option<&str>, has_projection: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
+    Ok(kind == Some("proceed") && has_projection()?)
+}
+
+pub(crate) fn wait_error<E>(lead: bool, queued: impl FnOnce() -> Result<bool, E>) -> Result<Option<&'static str>, E> {
+    Ok((!lead && queued()?).then_some("cannot peer-wait on a queued worker; return work to the lead"))
+}
+
+/// Disposition of an idle lead's wake after an observer had a chance to start a run.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum WakeOutcome {
+    /// Another run is already reading the pending messages.
+    WaitForLead,
+    /// Pass cancellation to the caller.
+    Interrupted,
+    /// A team-owned cancellation does not fail the caller's invocation.
+    Suppressed,
+    /// Publish success or a synthesis failure.
+    Synthesize,
+}
+
+impl WakeOutcome {
+    /// Sample the reentrant state only on an unexpected failure.
+    pub fn resolve<E>(
+        caller_aborted: bool,
+        team_aborted: impl FnOnce() -> Result<bool, E>,
+        failed: bool,
+        lead_running: impl FnOnce() -> Result<bool, E>,
+    ) -> Result<Self, E> {
+        if caller_aborted {
+            return Ok(Self::Interrupted);
+        }
+        if team_aborted()? {
+            return Ok(Self::Suppressed);
+        }
+        if failed && lead_running()? {
+            return Ok(Self::WaitForLead);
+        }
+        Ok(Self::Synthesize)
+    }
+
+    /// True when a cancellation terminates this wake.
+    pub const fn cancelled(self) -> bool {
+        matches!(self, Self::Interrupted | Self::Suppressed)
+    }
+}
+
+/// An observer can synchronously cancel the lead before it starts reading.
+pub fn wake_admission(cancelled: bool) -> Result<(), &'static str> {
+    if cancelled {
+        return Err("The run of the lead was cancelled");
+    }
+    Ok(())
+}
+
+/// A terminal member event is either a response, a failure after starting or a cancellation.
+pub(crate) fn terminal_event(started: bool, cancelled: bool, failed: bool) -> Option<&'static str> {
+    match (started, cancelled, failed) {
+        (_, true, _) => Some("member-run-cancelled"),
+        (true, false, true) => Some("member-run-error"),
+        (true, false, false) => Some("member-run-end"),
+        (false, false, _) => None,
+    }
+}

@@ -2,7 +2,9 @@
 //! same batch protocol as the wire adapter. The host owns every pending future.
 mod batch;
 mod join;
+mod observation;
 mod options;
+pub use observation::*;
 mod transition;
 pub use super::timeline::WakeReason as TeamWakeReason;
 pub use options::*;
@@ -327,4 +329,13 @@ impl Team {
             authoritative: empty.authoritative,
         }
     }
+}
+
+/// Recheck a wake after the host's idle barrier. The lead may have read its input in the meantime.
+pub(crate) fn lead_wake_ready<E>(
+    unanswered: bool,
+    cancelled: impl FnOnce() -> Result<bool, E>,
+    unavailable: impl FnOnce() -> Result<bool, E>,
+) -> Result<bool, E> {
+    Ok(unanswered && !cancelled()? && !unavailable()?)
 }

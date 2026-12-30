@@ -1,6 +1,8 @@
 //! A Tokio host for the resident team. The coordinator owns the roster,
 //! inboxes, permissions, model controls, reporting and worker lifetimes.
 mod driver;
+mod observation;
+pub use observation::TeamSubscription;
 mod result;
 mod task;
 use super::{Resources, SessionBuilder, cancellation::Signals, work::Work};
@@ -11,6 +13,11 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 pub use crate::core::run_engine::agent::TeamError;
+pub use resident::{
+    ActivationSource, NoticeRoute, OperationStatus, RunUsageReport, SpawnRejection, TeamActivation, TeamMemberSnapshot,
+    TeamMemberStatus, TeamRole, TeamSettlementStatus, TeamSettlementUsage, TeamSnapshot, TeamTimelineData,
+    TeamTimelineEvent, UsageCoverage, YieldReason,
+};
 pub use resident::{
     AgentMessage, AgentMessageRecord, CollaborationOptions, DEFAULT_MIN_WAIT_TIMEOUT_MS, DelegationMode, Delivery,
     Limits, MailboxOptions, MailboxOverflow, ManagedMemoryEntry, ManagedMemoryKind, ManagedMemoryNote, MemberUsage,
@@ -102,6 +109,15 @@ impl TeamBuilder {
     }
 }
 
+impl Driver {
+    fn check(&self) -> Result<(), Error> {
+        if self.closed {
+            return Err(Error::Team(TeamError::Closed));
+        }
+        Ok(())
+    }
+}
+
 impl Port {
     fn new(builder: SessionBuilder) -> Result<Self, Error> {
         let super::Prepared {
@@ -148,7 +164,11 @@ impl Team {
         owner.admit_worker()?;
         let name = task.name.clone();
         let now = owner.now();
-        let (member, batch) = owner.core.spawn(task, now)?;
+        let opening = owner.core.spawn(task, now);
+        if opening.is_err() {
+            owner.publish();
+        }
+        let (member, batch) = opening?;
         let worker = owner.handle(member, name);
         owner.drive(batch).await?;
         Ok(worker)
@@ -243,7 +263,7 @@ impl Team {
     pub async fn run_with_cancel(&self, prompt: impl Into<String>, cancel: Cancel) -> Result<Response, Error> {
         let lead = {
             let mut owner = self.inner.lock().await;
-            let batch = owner.start(Member::lead(), prompt.into(), Some(cancel))?;
+            let batch = owner.start(Member::lead(), Some(prompt.into()), Some(cancel))?;
             let lead = owner.handle(Member::lead(), String::new());
             owner.drive(batch).await?;
             lead
@@ -265,4 +285,9 @@ impl Team {
     pub async fn close(&self) -> Result<(), Error> {
         self.inner.lock().await.close().await
     }
+}
+
+fn needs_template(effect: &crate::core::run_engine::Effect) -> bool {
+    use crate::core::run_engine::Effect;
+    matches!(effect, Effect::Model { .. } | Effect::Maintain { .. })
 }

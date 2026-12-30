@@ -114,6 +114,27 @@ impl Team {
 
     /// Start the lead with its prompt, or consume a worker's committed inbox.
     pub fn start(&mut self, member: Member, input: RunInput) -> Result<Batch, Error> {
+        self.open_turn(member, input, true)
+    }
+
+    /// Wake the lead without inserting a prompt. A busy lead keeps its current run.
+    /// Returns true when the host must start a run from the committed inbox.
+    pub fn request_lead_wake(&mut self, reason: super::TeamWakeReason, now: Moment) -> Result<bool, Error> {
+        self.state.note_lead_wake(reason, &now.into())?;
+        let lead = self.state.session(MemberId::LEAD)?;
+        super::lead_wake_ready(
+            lead.has_unanswered_input(),
+            || Ok(false),
+            || Ok(lead.active.is_some() || self.join.waiting.is_some()),
+        )
+    }
+
+    /// Start a lead or worker from input already delivered by the team.
+    pub fn start_inbox(&mut self, member: Member, input: RunInput) -> Result<Batch, Error> {
+        self.open_turn(member, input, false)
+    }
+
+    fn open_turn(&mut self, member: Member, input: RunInput, prompt: bool) -> Result<Batch, Error> {
         self.check(member)?;
         let session = self.state.session(member.0)?;
         session.check_admission()?;
@@ -131,7 +152,8 @@ impl Team {
         let mut start = Start::typed(input, None, settings);
         if member == Member::lead() && self.join.wake.is_none() {
             self.state.reserve_lead()?;
-        } else {
+        }
+        if !prompt || member != Member::lead() || self.join.wake.is_some() {
             start.input = None;
         }
         self.step(

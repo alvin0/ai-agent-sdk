@@ -24,8 +24,9 @@ impl Coordinator {
                 .iter()
                 .filter(|address| !compatibility || !self.external_member(address))
                 .map(|address| {
-                    if caller != MemberId::LEAD && self.reserved(address) {
-                        return Err("cannot peer-wait on a queued worker; return work to the lead".into());
+                    let queued = || Ok::<_, String>(self.reserved(address));
+                    if let Some(reason) = crate::team::coordination::wait_error(caller == MemberId::LEAD, queued)? {
+                        return Err(reason.into());
                     }
                     if compatibility && self.address(address) == Some(caller) {
                         return Err("wait_agents would create a coordination cycle".into());

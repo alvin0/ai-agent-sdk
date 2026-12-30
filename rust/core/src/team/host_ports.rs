@@ -99,11 +99,8 @@ fn peer(operation: &str, input: &Value) -> Result<Value, Fault> {
             });
         }
         "teamPortPeerEvent" => {
-            return Ok(match decode::<[bool; 2]>(input)? {
-                [_, true] => json!("member-run-cancelled"),
-                [true, false] => json!("member-run-error"),
-                [false, false] => Value::Null,
-            });
+            let [started, cancelled] = decode::<[bool; 2]>(input)?;
+            return Ok(json!(super::coordination::terminal_event(started, cancelled, true)));
         }
         "teamPortPeerWake" => return Ok(json!(decode::<[bool; 2]>(input)? == [false, true])),
         "teamPortPeerIdle" => match decode::<[bool; 2]>(input)? {

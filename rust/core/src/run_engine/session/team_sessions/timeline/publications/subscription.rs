@@ -1,0 +1,64 @@
+//! Resident subscribers get the same records, before wire encoding.
+use super::super::super::resident::RunUsageReport;
+use super::{Item, ReportUse};
+use serde::Serialize;
+
+/// A worker's charge. Rust members always provide an engine report when they return usage.
+#[derive(Debug, Serialize)]
+#[serde(transparent)]
+pub struct TeamSettlementUsage(pub(in crate::run_engine::session::team_sessions::timeline) ReportUse);
+
+impl TeamSettlementUsage {
+    /// The worker's single run, including incomplete usage. Opaque external host records have no typed view.
+    pub fn report(&self) -> Option<&RunUsageReport> {
+        match &self.0 {
+            ReportUse::Engine(report) => Some(report),
+            ReportUse::Host(_) => None,
+        }
+    }
+}
+
+/// One timeline publication. Use its sequence to detect lag and order records within this team.
+#[derive(Debug)]
+pub struct TeamTimelineEvent {
+    /// Schema identifier. Currently one.
+    pub schema_version: u8,
+    /// Team that owns this sequence.
+    pub team_id: String,
+    /// Absent for a top-level team.
+    pub parent_team_id: Option<String>,
+    /// Nesting level, starting at zero.
+    pub depth: u64,
+    /// Monotonic within this team.
+    pub sequence: u64,
+    /// Time of this transition in ISO 8601.
+    pub occurred_at: String,
+    /// Milliseconds since the team opened.
+    pub elapsed_ms: f64,
+    /// Host-visible details of the transition.
+    pub data: Item,
+}
+
+impl super::super::Timeline {
+    pub(in crate::run_engine::session::team_sessions) fn drain(&mut self, team_id: &str) -> Vec<TeamTimelineEvent> {
+        self.flush_starts();
+        std::mem::take(&mut self.publication.pending)
+            .into_iter()
+            .filter_map(|entry| {
+                let super::Pending::Timeline(row) = entry else {
+                    return None;
+                };
+                Some(TeamTimelineEvent {
+                    schema_version: 1,
+                    team_id: team_id.to_owned(),
+                    parent_team_id: self.ancestry.parent_team_id.clone(),
+                    depth: self.ancestry.depth,
+                    sequence: row.sequence,
+                    occurred_at: row.occurred_at,
+                    elapsed_ms: row.elapsed_ms,
+                    data: row.item,
+                })
+            })
+            .collect()
+    }
+}

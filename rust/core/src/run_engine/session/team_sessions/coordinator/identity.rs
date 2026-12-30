@@ -128,3 +128,15 @@ pub(super) fn capture_task(session: &mut super::JsonSession, task: &str) -> Resu
         .ok_or(WireFault::Run(Fault::InvalidMemory))?;
     memory.write(|memory| memory.capture_objective(&objective, at).map_err(WireFault::Run))
 }
+
+impl super::Coordinator {
+    pub(in crate::run_engine::session::team_sessions) fn team_id(&self) -> &str {
+        &self.identity.team_id
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn timeline_events(
+        &mut self,
+    ) -> Vec<super::super::timeline::TeamTimelineEvent> {
+        self.timeline.drain(&self.identity.team_id)
+    }
+}

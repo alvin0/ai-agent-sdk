@@ -235,10 +235,7 @@ fn extends_round(message: &Message) -> bool {
     };
     match source.get("kind").and_then(Value::as_str) {
         Some("user") => true,
-        Some("app") => matches!(
-            source.get("producer").and_then(Value::as_str),
-            Some("managed-team" | "managed-team-settlement")
-        ),
+        Some("app") => crate::team::coordination::managed_producer(source.get("producer").and_then(Value::as_str)),
         _ => false,
     }
 }
