@@ -114,23 +114,23 @@ impl EmbeddingBuilder {
     }
 
     /// Bind one provider and capture all fixed options.
-    pub fn open(mut self, provider: impl EmbeddingProvider) -> Result<EmbeddingModel, EmbeddingError> {
+    pub fn open(self, provider: impl EmbeddingProvider) -> Result<EmbeddingModel, EmbeddingError> {
+        self.open_shared(super::SharedEmbedding::new(provider))
+    }
+
+    pub(crate) fn open_shared(mut self, provider: super::SharedEmbedding) -> Result<EmbeddingModel, EmbeddingError> {
         self.settings.validate()?;
         if self.cache.is_some() != self.settings.cache_scope.is_some() {
             return Err(EmbeddingError::Configuration("a cache scope requires a store".into()));
         }
         self.settings.resolve_profile();
-        let provider = Arc::new(provider);
         Ok(EmbeddingModel {
             model: Arc::from(self.settings.model.as_str()),
             dimensions: self.dimensions,
             clock: self.clock,
             random: self.random,
             settings: Arc::new(self.settings),
-            dispatch: Arc::new(move |batch| {
-                let provider = provider.clone();
-                Box::pin(async move { provider.embed_batch(batch).await })
-            }),
+            provider,
             cache: self.cache,
             limiter: self.limiter,
         })

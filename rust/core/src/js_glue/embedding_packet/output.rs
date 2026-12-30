@@ -1,4 +1,4 @@
-use crate::embedding::engine::{Advisory, Cancellation, Coverage, Effect, EmbeddingError, Outcome, Source, Usage};
+use crate::embedding::engine::{Advisory, Cancellation, Effect, EmbeddingError, Outcome, Source, Usage};
 use crate::js_json_utf16;
 use serde_json::{Value, json};
 
@@ -101,11 +101,7 @@ fn runs(mut sources: &[Source]) -> Vec<(Option<u32>, u32, usize)> {
 }
 
 fn usage(usage: Usage) -> Value {
-    let status = match usage.status {
-        Coverage::Missing => "missing",
-        Coverage::Partial => "partial",
-        Coverage::Complete => "complete",
-    };
+    let status = usage.status.name();
     let mut fields = serde_json::Map::new();
     fields.insert("status".into(), json!(status));
     if let Some(counters) = usage.tokens {

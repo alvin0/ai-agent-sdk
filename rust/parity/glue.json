@@ -237,9 +237,13 @@
     "modules": [
       "core/decision/native_plugin.rs", "core/decision/surface.rs", "core/decision/validation.rs", "core/decision.rs"
     ]},
+  {"audited": true, "kind": "compatibility", "core": "embedding/usage", "decision": "Capture JavaScript counters and profiles in caller order. Return core validation and usage in the binding's shapes.",
+    "modules": [
+      "core/embedding_facade.rs", "core/embedding_packet/output.rs"
+    ]},
   {"audited": false, "kind": "compatibility", "core": "embedding", "decision": "Map JavaScript values and identity for the core operation. Select embedding models, batches, vector formats and usage handling.",
     "modules": [
-      "core/embedding_facade.rs", "core/embedding_packet/input.rs", "core/embedding_packet/ledger.rs", "core/embedding_packet/output.rs",
+      "core/embedding_packet/input.rs", "core/embedding_packet/ledger.rs",
       "core/embedding_packet.rs", "core/embedding_validation.rs", "core/provider/embedding.rs", "core/provider/embedding_catalog.rs"
     ]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "history/storage",

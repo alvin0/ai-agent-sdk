@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 2b68e93a87476b964ebcab83a8fbc09161f925392629702cbb53324d6a717af6 -->
+<!-- Source digest fbc8bd070ab82fc5b45db4a66d0581e8db3dbd8892b58f78f1af5992f101e9c5 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -161,10 +161,10 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
-| Embed one or many inputs | partial | embedding::EmbeddingModel, embedding::EmbeddingProvider, embedding::Embedding, embedding::EmbeddingMany |  | Typed local providers exist. Add independent tests for normalization, batching and results. |
-| Cache embedding results | partial | embedding::EmbeddingCache, embedding::CacheEntry |  | Add public-consumer hit, miss and invalidation fixtures. |
-| Bill embedding batches | partial | embedding::Usage, embedding::Counters |  | No consumer tests of cost reporting and coverage. |
-| Call an embedding provider over HTTP | partial | embedding::HttpEmbedding, embedding::EmbeddingEndpoint, embedding::EmbeddingSpec, embedding::HttpReply | consumer/embedding_http::batches_match_the_typescript_adapters, consumer/embedding_http::runtime_reorders_http_vectors_and_accounts_once, upgrade-embedding-http | OpenAI and Gemini support direct batches and engine dispatch. Add catalog discovery, plugin routing and request logs. |
+| Embed one or many inputs | partial | embedding::EmbeddingModel, embedding::EmbeddingProvider, embedding::Embedding, embedding::EmbeddingMany | consumer/embedding_billing::cache_invalidation_and_usage_match_typescript, consumer/embedding_billing::cache_hits_prepare_credentials_without_sending_or_billing, upgrade-embedding-billing | Add mixed-part inputs, custom token estimation and adapter plugin registration. |
+| Cache embedding results | done | embedding::EmbeddingCache, embedding::CacheEntry, embedding::EmbeddingProfile, embedding::EmbeddingBuilder | consumer/embedding_billing::cache_hits_prepare_credentials_without_sending_or_billing, consumer/embedding_billing::cache_invalidation_and_usage_match_typescript, upgrade-embedding-billing |  |
+| Bill embedding batches | done | embedding::Usage, embedding::Counters, embedding::Counters::validate, embedding::UsageValidation, embedding::Coverage, embedding::CounterKey | consumer/embedding_billing::cache_hits_prepare_credentials_without_sending_or_billing, consumer/embedding_billing::cache_invalidation_and_usage_match_typescript, consumer/embedding_billing::counter_presence_and_validation_match_typescript, upgrade-embedding-billing |  |
+| Call an embedding provider over HTTP | partial | embedding::HttpEmbedding, embedding::EmbeddingEndpoint, embedding::EmbeddingSpec, embedding::HttpReply | consumer/embedding_http::batches_match_the_typescript_adapters, consumer/embedding_http::runtime_reorders_http_vectors_and_accounts_once, consumer/embedding_billing::cache_hits_prepare_credentials_without_sending_or_billing, upgrade-embedding-http, upgrade-embedding-billing | OpenAI and Gemini support direct batches and engine dispatch. Add catalog discovery, plugin routing and request logs. |
 
 ## Protocols
 

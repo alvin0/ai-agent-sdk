@@ -23,10 +23,11 @@ pub mod responses {
     pub type ResponsesModel = super::http::HttpModel;
 }
 
+use crate::embedding::SharedEmbedding;
 use crate::{Agent, EmbeddingProvider, Error, Model, SessionBuilder};
 pub(crate) use gate::{Gate, Permit};
 use observer::Observers;
-use provider::{Providers, SharedEmbedding};
+use provider::Providers;
 use std::{sync::Arc, time::Duration};
 
 pub use crate::core::composition::{CloseReport, FailoverEvent, FailoverPolicy, RuntimeUsage};

@@ -183,16 +183,13 @@ fn counter(value: Option<f64>) -> f64 {
 }
 
 fn totals(rollup: &EmbeddingUsageRollup, batches: u32, count: u32) -> Result<Usage, EmbeddingError> {
-    let [coverage, readable, attempts, input, total, provider] = rollup.finish(f64::from(batches));
-    let status = match coverage {
-        2.0 => Coverage::Complete,
-        1.0 => Coverage::Partial,
-        _ => Coverage::Missing,
-    };
-    let tokens = (status == Coverage::Complete).then_some(Counters {
-        input_tokens: Some(input),
-        total_tokens: (!total.is_nan()).then_some(total),
-    });
+    let crate::embedding::usage::Totals {
+        status,
+        readable,
+        attempts,
+        provider,
+        tokens,
+    } = rollup.totals(f64::from(batches));
     Ok(Usage {
         status,
         tokens,

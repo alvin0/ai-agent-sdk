@@ -1,6 +1,9 @@
 //! Usage reporting for embedding providers, which have no output-token bucket.
 
+mod counters;
+use super::engine::{Counters, Coverage};
 use crate::accounting::{MAX_SAFE_INTEGER, is_safe_integer};
+pub use counters::{CounterKey, has_counters};
 use std::{collections::HashSet, fmt};
 
 const INVALID_INPUT: u8 = 1;
@@ -23,16 +26,17 @@ impl EmbeddingUsageValidation {
 
     pub(crate) fn public_record(self) -> serde_json::Value {
         use serde_json::json;
-        let invalid_fields: Vec<_> = [(INVALID_INPUT, "inputTokens"), (INVALID_TOTAL, "totalTokens")]
+        let invalid_fields = self
+            .invalid_keys()
             .into_iter()
-            .filter_map(|(flag, key)| (self.invalid_fields & flag != 0).then_some(key))
-            .collect();
+            .map(CounterKey::name)
+            .collect::<Vec<_>>();
         let mut report = json!({
-            "invalidFields": invalid_fields, "complete": !self.malformed(), "overflow": self.overflow,
+            "invalidFields": invalid_fields, "complete": self.complete(), "overflow": self.overflow,
         });
-        if let (Some(input), Some(report)) = (self.input_tokens, report.as_object_mut()) {
-            let mut counters = serde_json::Map::from_iter([("inputTokens".into(), json!(input))]);
-            if let Some(total) = self.total_tokens {
+        if let (Some(evidence), Some(report)) = (self.reported(), report.as_object_mut()) {
+            let mut counters = serde_json::Map::from_iter([("inputTokens".into(), json!(evidence.input_tokens))]);
+            if let Some(total) = evidence.total_tokens {
                 counters.insert("totalTokens".into(), json!(total));
             }
             report.insert("reported".into(), serde_json::Value::Object(counters));
@@ -77,13 +81,7 @@ pub fn normalize_embedding_usage(input: Option<f64>, total: Option<f64>) -> Embe
 }
 
 pub(crate) fn coverage(batches: f64, readable: f64) -> &'static str {
-    if readable <= 0.0 {
-        "missing"
-    } else if readable >= batches {
-        "complete"
-    } else {
-        "partial"
-    }
+    counters::coverage_kind(batches, readable).name()
 }
 
 fn valid_counter(value: f64) -> bool {
@@ -179,13 +177,27 @@ impl EmbeddingUsageRollup {
         }
     }
 
+    pub(crate) fn totals(&self, batches: f64) -> Totals {
+        let status = counters::coverage_kind(batches, self.batches_with_usage);
+        Totals {
+            status,
+            readable: self.batches_with_usage,
+            attempts: self.provider_attempts,
+            provider: self.inputs_from_provider,
+            tokens: (status == Coverage::Complete).then_some(Counters {
+                input_tokens: Some(self.input_tokens),
+                total_tokens: (!self.missing_total).then_some(self.total_tokens),
+            }),
+        }
+    }
+
     /// Coverage (0 missing, 1 partial, 2 complete), readable batches, attempts,
     /// input tokens, total tokens (NaN when a readable batch omitted total), and provider inputs.
     pub fn finish(&self, batches: f64) -> [f64; 6] {
-        let coverage = match coverage(batches, self.batches_with_usage) {
-            "missing" => 0.0,
-            "complete" => 2.0,
-            _ => 1.0,
+        let coverage = match counters::coverage_kind(batches, self.batches_with_usage) {
+            Coverage::Complete => 2.0,
+            Coverage::Partial => 1.0,
+            Coverage::Missing => 0.0,
         };
         [
             coverage,
@@ -202,23 +214,30 @@ impl EmbeddingUsageRollup {
     }
 }
 
+pub(crate) struct Totals {
+    pub(crate) status: Coverage,
+    pub(crate) readable: f64,
+    pub(crate) attempts: f64,
+    pub(crate) provider: f64,
+    pub(crate) tokens: Option<Counters>,
+}
+
 pub(crate) fn report(rollup: &EmbeddingUsageRollup, count: f64, input_count: f64) -> serde_json::Value {
     use serde_json::{Map, Value, json};
-    let [coverage, readable, attempts, input, total, provider] = rollup.finish(count);
-    let status = if coverage == 2.0 {
-        "complete"
-    } else if coverage == 1.0 {
-        "partial"
-    } else {
-        "missing"
-    };
-    let mut report = Map::from_iter([("status".into(), json!(status))]);
-    if coverage == 2.0 {
-        let mut tokens = Map::from_iter([("inputTokens".into(), json!(input))]);
-        if !total.is_nan() {
-            tokens.insert("totalTokens".into(), json!(total));
+    let Totals {
+        status,
+        readable,
+        attempts,
+        provider,
+        tokens,
+    } = rollup.totals(count);
+    let mut report = Map::from_iter([("status".into(), json!(status.name()))]);
+    if let Some(evidence) = tokens {
+        let mut counters = Map::from_iter([(CounterKey::Input.name().into(), json!(evidence.input_tokens))]);
+        if let Some(total) = evidence.total_tokens {
+            counters.insert(CounterKey::Total.name().into(), json!(total));
         }
-        report.insert("tokens".into(), Value::Object(tokens));
+        report.insert("tokens".into(), Value::Object(counters));
     }
     report.extend([
         ("batches".into(), json!(count)),

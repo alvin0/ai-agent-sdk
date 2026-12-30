@@ -97,14 +97,12 @@ fn counter<J: Js>(js: J, source: &J::Value, key: &str) -> JsResult<J, Option<f64
 }
 
 fn has_usage<J: Js>(js: J, value: &J::Value) -> JsResult<J> {
-    if !js.is_undefined(value) {
-        for &key in COUNTER_KEYS {
-            if !js.is_undefined(&js.get(value, key)?) {
-                return Ok(js.boolean(true));
-            }
-        }
+    if js.is_undefined(value) {
+        return Ok(js.boolean(false));
     }
-    Ok(js.boolean(false))
+    let present =
+        crate::embedding::usage::has_counters(|key| js.get(value, key.name()).map(|value| !js.is_undefined(&value)))?;
+    Ok(js.boolean(present))
 }
 
 fn usage_evidence<J: Js>(js: J, value: &J::Value) -> JsResult<J, Value> {

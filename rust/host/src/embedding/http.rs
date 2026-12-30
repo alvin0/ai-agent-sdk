@@ -35,7 +35,7 @@ pub struct HttpReply {
 
 impl HttpEmbedding {
     /// Validate the URL and public headers before touching the credential.
-    /// The callback runs once per physical attempt. Redirects are disabled.
+    /// Resolve once per logical model call or direct send. Redirects are disabled.
     pub fn new<F, Fut>(options: EmbeddingEndpoint, resolve: F) -> Result<Self, EmbeddingError>
     where
         F: Fn() -> Fut + Send + Sync + 'static,
@@ -99,6 +99,14 @@ fn unavailable() -> ProviderError {
 }
 
 impl EmbeddingProvider for HttpEmbedding {
+    async fn prepare(self: Arc<Self>) -> Result<Arc<Self>, ProviderError> {
+        let key = (self.resolve)().await?;
+        Ok(Arc::new(Self {
+            connection: self.connection.clone(),
+            resolve: Arc::new(move || Box::pin(std::future::ready(Ok(key.clone())))),
+        }))
+    }
+
     async fn embed_batch(&self, batch: EmbeddingBatch) -> Result<BatchResult, ProviderError> {
         self.send(batch).await.map(|reply| reply.batch)
     }

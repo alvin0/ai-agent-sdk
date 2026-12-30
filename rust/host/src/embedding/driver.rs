@@ -21,6 +21,7 @@ enum Message {
 
 struct Driver<'a> {
     model: &'a EmbeddingModel,
+    prepared: Arc<super::Dispatch>,
     texts: Vec<Arc<str>>,
     purpose: Purpose,
     keys: Arc<Vec<String>>,
@@ -47,9 +48,15 @@ pub(super) async fn execute(
         space: None,
         custom_estimator: false,
     };
+    let prepared = tokio::select! {
+        biased;
+        _=options.cancel.cancelled()=>return Err(EmbeddingError::Cancelled(super::Cancellation::Call)),
+        result=model.provider.prepare()=>result.map_err(EmbeddingError::Provider)?,
+    };
     let mut call = Call::new(request, inputs)?;
     let mut driver = Driver {
         model,
+        prepared,
         texts,
         purpose,
         cancel: options.cancel.clone(),
@@ -136,7 +143,9 @@ impl Driver<'_> {
                 Ok(Item { index, text })
             })
             .collect::<Result<_, EmbeddingError>>()?;
-        let model = self.model.clone();
+        let model = self.model;
+        let prepared = self.prepared.clone();
+        let limiter = model.limiter.clone();
         let request = EmbeddingBatch {
             model: model.model.clone(),
             dimensions: model.dimensions,
@@ -146,7 +155,7 @@ impl Driver<'_> {
             cancel: self.cancel.clone(),
         };
         self.tasks.spawn(async move {
-            let result = dispatch(model, request).await;
+            let result = dispatch(prepared, limiter, request).await;
             Message::Reply(batch.id, result)
         });
         Ok(())
@@ -198,8 +207,12 @@ impl Driver<'_> {
     }
 }
 
-async fn dispatch(model: EmbeddingModel, request: EmbeddingBatch) -> Result<BatchResult, ProviderError> {
-    let _permit = match model.limiter {
+async fn dispatch(
+    prepared: Arc<super::Dispatch>,
+    limiter: Option<Arc<super::Semaphore>>,
+    request: EmbeddingBatch,
+) -> Result<BatchResult, ProviderError> {
+    let _permit = match limiter {
         None => None,
         Some(limiter) => Some(
             limiter
@@ -208,7 +221,7 @@ async fn dispatch(model: EmbeddingModel, request: EmbeddingBatch) -> Result<Batc
                 .map_err(|_| ProviderError::new("ABORTED", "embedding limiter closed"))?,
         ),
     };
-    (model.dispatch)(request).await
+    prepared(request).await
 }
 
 fn draw(random: &dyn crate::Random, id: u32) -> Result<Receipt, EmbeddingError> {

@@ -1,0 +1,719 @@
+{
+  "trace": [
+    {
+      "get": "b4a62aba0c487b9bbb486e5780ee0c46ff27bcda8cf3e6bbf3a51e97ed828f53"
+    },
+    {
+      "get": "81a8c07514612ad9a1ce84329e9eaab5172344a55853ea41608fc7f8b687e49a"
+    },
+    {
+      "send": "a",
+      "index": 0
+    },
+    {
+      "set": "b4a62aba0c487b9bbb486e5780ee0c46ff27bcda8cf3e6bbf3a51e97ed828f53",
+      "entry": {
+        "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+        "values": [
+          1.5,
+          1.5
+        ]
+      }
+    },
+    {
+      "send": "bb",
+      "index": 1
+    },
+    {
+      "set": "81a8c07514612ad9a1ce84329e9eaab5172344a55853ea41608fc7f8b687e49a",
+      "entry": {
+        "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+        "values": [
+          2.5,
+          1.5
+        ]
+      }
+    },
+    {
+      "get": "81a8c07514612ad9a1ce84329e9eaab5172344a55853ea41608fc7f8b687e49a"
+    },
+    {
+      "get": "b4a62aba0c487b9bbb486e5780ee0c46ff27bcda8cf3e6bbf3a51e97ed828f53"
+    },
+    {
+      "get": "b4a62aba0c487b9bbb486e5780ee0c46ff27bcda8cf3e6bbf3a51e97ed828f53"
+    },
+    {
+      "get": "a3ed759dd5701178a9fbbbcf5ba4cf0761cee6ebccb980d3628e980f28f4e88a"
+    },
+    {
+      "get": "7e5635c6edf2ee7e3e01104cdf85dbe3901a076d879af6021ff261ef292d1c7c"
+    },
+    {
+      "send": "ccc",
+      "index": 1
+    },
+    {
+      "set": "a3ed759dd5701178a9fbbbcf5ba4cf0761cee6ebccb980d3628e980f28f4e88a",
+      "entry": {
+        "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+        "values": [
+          3.5,
+          1.5
+        ]
+      }
+    },
+    {
+      "send": "dddd",
+      "index": 2
+    },
+    {
+      "set": "7e5635c6edf2ee7e3e01104cdf85dbe3901a076d879af6021ff261ef292d1c7c",
+      "entry": {
+        "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+        "values": [
+          4.5,
+          1.5
+        ]
+      }
+    },
+    {
+      "get": "b4a62aba0c487b9bbb486e5780ee0c46ff27bcda8cf3e6bbf3a51e97ed828f53"
+    },
+    {
+      "get": "a3ed759dd5701178a9fbbbcf5ba4cf0761cee6ebccb980d3628e980f28f4e88a"
+    },
+    {
+      "get": "b3cc8223dd70e479498404391957be5e39676f3f6d614226d66821462d15bd23"
+    },
+    {
+      "send": "a",
+      "index": 0
+    },
+    {
+      "set": "b3cc8223dd70e479498404391957be5e39676f3f6d614226d66821462d15bd23",
+      "entry": {
+        "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+        "values": [
+          1.5,
+          1.5
+        ]
+      }
+    },
+    {
+      "get": "6e0bf236ce12503685045db23553980754414580d79dc08dbb1eefa51e49a7ee"
+    },
+    {
+      "send": "a",
+      "index": 0
+    },
+    {
+      "set": "6e0bf236ce12503685045db23553980754414580d79dc08dbb1eefa51e49a7ee",
+      "entry": {
+        "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+        "values": [
+          1.5,
+          1.5
+        ]
+      }
+    },
+    {
+      "get": "b4a62aba0c487b9bbb486e5780ee0c46ff27bcda8cf3e6bbf3a51e97ed828f53"
+    },
+    {
+      "send": "a",
+      "index": 0
+    },
+    {
+      "set": "b4a62aba0c487b9bbb486e5780ee0c46ff27bcda8cf3e6bbf3a51e97ed828f53",
+      "entry": {
+        "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+        "values": [
+          1.5,
+          1.5
+        ]
+      }
+    },
+    {
+      "get": "b4a62aba0c487b9bbb486e5780ee0c46ff27bcda8cf3e6bbf3a51e97ed828f53"
+    },
+    {
+      "get": "a3ed759dd5701178a9fbbbcf5ba4cf0761cee6ebccb980d3628e980f28f4e88a"
+    },
+    {
+      "send": "a",
+      "index": 0
+    },
+    {
+      "set": "b4a62aba0c487b9bbb486e5780ee0c46ff27bcda8cf3e6bbf3a51e97ed828f53",
+      "entry": {
+        "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+        "values": [
+          1.5,
+          1.5
+        ]
+      }
+    },
+    {
+      "send": "ccc",
+      "index": 1
+    },
+    {
+      "set": "a3ed759dd5701178a9fbbbcf5ba4cf0761cee6ebccb980d3628e980f28f4e88a",
+      "entry": {
+        "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+        "values": [
+          3.5,
+          1.5
+        ]
+      }
+    }
+  ],
+  "calls": [
+    {
+      "embeddings": [
+        [
+          1.5,
+          1.5
+        ],
+        [
+          2.5,
+          1.5
+        ]
+      ],
+      "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+      "profile": {
+        "modelIdentity": "fake:m",
+        "dimensions": 2,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "fake:m",
+        "profileRevision": "1"
+      },
+      "usage": {
+        "status": "complete",
+        "tokens": {
+          "inputTokens": 6,
+          "totalTokens": 10
+        },
+        "batches": 2,
+        "batchesWithUsage": 2,
+        "providerAttempts": 2,
+        "inputsFromCache": 0,
+        "inputsFromProvider": 2
+      },
+      "warnings": []
+    },
+    {
+      "embeddings": [
+        [
+          2.5,
+          1.5
+        ],
+        [
+          1.5,
+          1.5
+        ]
+      ],
+      "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+      "profile": {
+        "modelIdentity": "fake:m",
+        "dimensions": 2,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "fake:m",
+        "profileRevision": "1"
+      },
+      "usage": {
+        "status": "missing",
+        "batches": 0,
+        "batchesWithUsage": 0,
+        "providerAttempts": 0,
+        "inputsFromCache": 2,
+        "inputsFromProvider": 0
+      },
+      "warnings": []
+    },
+    {
+      "embeddings": [
+        [
+          1.5,
+          1.5
+        ],
+        [
+          3.5,
+          1.5
+        ],
+        [
+          4.5,
+          1.5
+        ]
+      ],
+      "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+      "profile": {
+        "modelIdentity": "fake:m",
+        "dimensions": 2,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "fake:m",
+        "profileRevision": "1"
+      },
+      "usage": {
+        "status": "partial",
+        "batches": 2,
+        "batchesWithUsage": 1,
+        "providerAttempts": 2,
+        "inputsFromCache": 1,
+        "inputsFromProvider": 2
+      },
+      "warnings": [
+        {
+          "code": "usage-unreported",
+          "itemIndexes": [
+            1
+          ],
+          "message": "provider reported no usage for this batch; no token count was assumed"
+        }
+      ]
+    },
+    {
+      "embeddings": [
+        [
+          1.5,
+          1.5
+        ],
+        [
+          3.5,
+          1.5
+        ]
+      ],
+      "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+      "profile": {
+        "modelIdentity": "fake:m",
+        "dimensions": 2,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "fake:m",
+        "profileRevision": "1"
+      },
+      "usage": {
+        "status": "missing",
+        "batches": 0,
+        "batchesWithUsage": 0,
+        "providerAttempts": 0,
+        "inputsFromCache": 2,
+        "inputsFromProvider": 0
+      },
+      "warnings": []
+    },
+    {
+      "embeddings": [
+        [
+          1.5,
+          1.5
+        ]
+      ],
+      "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+      "profile": {
+        "modelIdentity": "fake:m",
+        "dimensions": 2,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "fake:m",
+        "profileRevision": "1"
+      },
+      "usage": {
+        "status": "complete",
+        "tokens": {
+          "inputTokens": 3,
+          "totalTokens": 5
+        },
+        "batches": 1,
+        "batchesWithUsage": 1,
+        "providerAttempts": 1,
+        "inputsFromCache": 0,
+        "inputsFromProvider": 1
+      },
+      "warnings": []
+    },
+    {
+      "embeddings": [
+        [
+          1.5,
+          1.5
+        ]
+      ],
+      "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+      "profile": {
+        "modelIdentity": "fake:m",
+        "dimensions": 2,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "fake:m",
+        "profileRevision": "1"
+      },
+      "usage": {
+        "status": "complete",
+        "tokens": {
+          "inputTokens": 3,
+          "totalTokens": 5
+        },
+        "batches": 1,
+        "batchesWithUsage": 1,
+        "providerAttempts": 1,
+        "inputsFromCache": 0,
+        "inputsFromProvider": 1
+      },
+      "warnings": []
+    },
+    {
+      "embeddings": [
+        [
+          1.5,
+          1.5
+        ]
+      ],
+      "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+      "profile": {
+        "modelIdentity": "fake:m",
+        "dimensions": 2,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "fake:m",
+        "profileRevision": "1"
+      },
+      "usage": {
+        "status": "complete",
+        "tokens": {
+          "inputTokens": 3,
+          "totalTokens": 5
+        },
+        "batches": 1,
+        "batchesWithUsage": 1,
+        "providerAttempts": 1,
+        "inputsFromCache": 0,
+        "inputsFromProvider": 1
+      },
+      "warnings": []
+    },
+    {
+      "embeddings": [
+        [
+          1.5,
+          1.5
+        ],
+        [
+          3.5,
+          1.5
+        ]
+      ],
+      "space": "emb:1|fake:m|2|dense-float32|unknown|none|1",
+      "profile": {
+        "modelIdentity": "fake:m",
+        "dimensions": 2,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "fake:m",
+        "profileRevision": "1"
+      },
+      "usage": {
+        "status": "partial",
+        "batches": 2,
+        "batchesWithUsage": 1,
+        "providerAttempts": 2,
+        "inputsFromCache": 0,
+        "inputsFromProvider": 2
+      },
+      "warnings": [
+        {
+          "code": "usage-unreported",
+          "itemIndexes": [
+            1
+          ],
+          "message": "provider reported no usage for this batch; no token count was assumed"
+        }
+      ]
+    }
+  ],
+  "validations": [
+    {
+      "value": {},
+      "present": false,
+      "result": {
+        "invalidFields": [],
+        "complete": false,
+        "overflow": false
+      }
+    },
+    {
+      "value": {
+        "totalTokens": 1
+      },
+      "present": true,
+      "result": {
+        "invalidFields": [],
+        "complete": false,
+        "overflow": false
+      }
+    },
+    {
+      "value": {
+        "inputTokens": 0
+      },
+      "present": true,
+      "result": {
+        "reported": {
+          "inputTokens": 0
+        },
+        "invalidFields": [],
+        "complete": true,
+        "overflow": false
+      }
+    },
+    {
+      "value": {
+        "inputTokens": 4,
+        "totalTokens": 3
+      },
+      "present": true,
+      "result": {
+        "reported": {
+          "inputTokens": 4
+        },
+        "invalidFields": [
+          "totalTokens"
+        ],
+        "complete": false,
+        "overflow": false
+      }
+    },
+    {
+      "value": {
+        "inputTokens": 8,
+        "totalTokens": 8
+      },
+      "present": true,
+      "result": {
+        "reported": {
+          "inputTokens": 8,
+          "totalTokens": 8
+        },
+        "invalidFields": [],
+        "complete": true,
+        "overflow": false
+      }
+    },
+    {
+      "value": {
+        "inputTokens": 9007199254740992
+      },
+      "present": true,
+      "result": {
+        "invalidFields": [
+          "inputTokens"
+        ],
+        "complete": false,
+        "overflow": true
+      }
+    },
+    {
+      "value": {
+        "inputTokens": 4,
+        "totalTokens": 9007199254740992
+      },
+      "present": true,
+      "result": {
+        "reported": {
+          "inputTokens": 4
+        },
+        "invalidFields": [
+          "totalTokens"
+        ],
+        "complete": false,
+        "overflow": true
+      }
+    }
+  ],
+  "statuses": [
+    "missing",
+    "partial",
+    "complete",
+    "complete"
+  ],
+  "http": {
+    "trace": [
+      "key",
+      {
+        "get": "68fa627f768c48d07fd00c68bdd10c57ae3079f327a1b4b439ed1edac7d9e205"
+      },
+      {
+        "get": "2acc6a7bf12ddc85cb30c3037b637f64ea25316888838804ae56cb9ae66f5eff"
+      },
+      {
+        "get": "e5f7eb60d8a8e5428fea4ce2881ae64a6029eede0156b7ba246e02cbe0c777dd"
+      },
+      {
+        "get": "d508c04cd3b2dc9528d666834ee13aa90d727dd0bd7f74281448d0dcecd5506a"
+      },
+      {
+        "request": {
+          "model": "text-embedding-3-small",
+          "input": [
+            "hello",
+            "é🦋"
+          ],
+          "encoding_format": "float"
+        }
+      },
+      {
+        "set": "2acc6a7bf12ddc85cb30c3037b637f64ea25316888838804ae56cb9ae66f5eff",
+        "entry": {
+          "space": "emb:1|openai:text-embedding-3-small|2|dense-float32|unknown|none|1",
+          "values": [
+            5,
+            12
+          ]
+        }
+      },
+      {
+        "set": "68fa627f768c48d07fd00c68bdd10c57ae3079f327a1b4b439ed1edac7d9e205",
+        "entry": {
+          "space": "emb:1|openai:text-embedding-3-small|2|dense-float32|unknown|none|1",
+          "values": [
+            3,
+            4
+          ]
+        }
+      },
+      {
+        "request": {
+          "model": "text-embedding-3-small",
+          "input": [
+            "more",
+            "texts"
+          ],
+          "encoding_format": "float"
+        }
+      },
+      {
+        "set": "d508c04cd3b2dc9528d666834ee13aa90d727dd0bd7f74281448d0dcecd5506a",
+        "entry": {
+          "space": "emb:1|openai:text-embedding-3-small|2|dense-float32|unknown|none|1",
+          "values": [
+            5,
+            12
+          ]
+        }
+      },
+      {
+        "set": "e5f7eb60d8a8e5428fea4ce2881ae64a6029eede0156b7ba246e02cbe0c777dd",
+        "entry": {
+          "space": "emb:1|openai:text-embedding-3-small|2|dense-float32|unknown|none|1",
+          "values": [
+            3,
+            4
+          ]
+        }
+      },
+      "key",
+      {
+        "get": "2acc6a7bf12ddc85cb30c3037b637f64ea25316888838804ae56cb9ae66f5eff"
+      },
+      {
+        "get": "68fa627f768c48d07fd00c68bdd10c57ae3079f327a1b4b439ed1edac7d9e205"
+      }
+    ],
+    "first": {
+      "embeddings": [
+        [
+          3,
+          4
+        ],
+        [
+          5,
+          12
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          5,
+          12
+        ]
+      ],
+      "space": "emb:1|openai:text-embedding-3-small|2|dense-float32|unknown|none|1",
+      "profile": {
+        "modelIdentity": "openai:text-embedding-3-small",
+        "dimensions": 2,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "openai:text-embedding-3-small",
+        "profileRevision": "1"
+      },
+      "usage": {
+        "status": "complete",
+        "tokens": {
+          "inputTokens": 26,
+          "totalTokens": 26
+        },
+        "batches": 2,
+        "batchesWithUsage": 2,
+        "providerAttempts": 2,
+        "inputsFromCache": 0,
+        "inputsFromProvider": 4
+      },
+      "warnings": []
+    },
+    "second": {
+      "embeddings": [
+        [
+          5,
+          12
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "space": "emb:1|openai:text-embedding-3-small|2|dense-float32|unknown|none|1",
+      "profile": {
+        "modelIdentity": "openai:text-embedding-3-small",
+        "dimensions": 2,
+        "representation": "dense-float32",
+        "normalization": "unknown",
+        "documentRecipeRevision": "1",
+        "queryRecipeRevision": "1",
+        "compatibilityIdentity": "openai:text-embedding-3-small",
+        "profileRevision": "1"
+      },
+      "usage": {
+        "status": "missing",
+        "batches": 0,
+        "batchesWithUsage": 0,
+        "providerAttempts": 0,
+        "inputsFromCache": 2,
+        "inputsFromProvider": 0
+      },
+      "warnings": []
+    }
+  }
+}

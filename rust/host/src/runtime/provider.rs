@@ -1,12 +1,10 @@
 use super::{Gate, Runtime};
 use crate::{
-    EmbeddingModel, EmbeddingProvider, Error, Model, Purpose,
+    EmbeddingModel, Error, Model, Purpose,
     core::composition::{Candidate, Failover, RegistrationError, RouteMap},
-    embedding::{
-        BatchResult, CallOptions, Cancellation, Embedding, EmbeddingBatch, EmbeddingError, EmbeddingMany, ProviderError,
-    },
+    embedding::{CallOptions, Cancellation, Embedding, EmbeddingError, EmbeddingMany},
 };
-use std::{future::Future, pin::Pin, sync::Arc};
+use std::sync::Arc;
 
 pub(super) struct Providers<T> {
     routes: RouteMap,
@@ -72,27 +70,6 @@ impl Group {
     }
 }
 
-type Batch = Pin<Box<dyn Future<Output = Result<BatchResult, ProviderError>> + Send>>;
-
-#[derive(Clone)]
-pub(super) struct SharedEmbedding(Arc<dyn Fn(EmbeddingBatch) -> Batch + Send + Sync>);
-
-impl SharedEmbedding {
-    pub(super) fn new(provider: impl EmbeddingProvider) -> Self {
-        let provider = Arc::new(provider);
-        Self(Arc::new(move |batch| {
-            let provider = provider.clone();
-            Box::pin(async move { provider.embed_batch(batch).await })
-        }))
-    }
-}
-
-impl EmbeddingProvider for SharedEmbedding {
-    fn embed_batch(&self, batch: EmbeddingBatch) -> impl Future<Output = Result<BatchResult, ProviderError>> + Send {
-        (self.0)(batch)
-    }
-}
-
 /// An embedding model sharing the runtime's admission gate and provider.
 #[derive(Clone)]
 pub struct RuntimeEmbedding {
@@ -109,7 +86,7 @@ impl Runtime {
             .embeddings
             .resolve(route)
             .ok_or_else(|| EmbeddingError::Configuration(format!("missing embedding provider: {route}")))?;
-        let model = EmbeddingModel::builder(route, model).open(provider.clone())?;
+        let model = EmbeddingModel::builder(route, model).open_shared(provider.clone())?;
         Ok(RuntimeEmbedding {
             gate: self.inner.gate.clone(),
             model,

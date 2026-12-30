@@ -4,6 +4,10 @@ mod builder;
 mod http;
 pub use http::{EmbeddingEndpoint, EmbeddingSpec, HttpEmbedding, HttpReply, Service};
 mod counts;
+mod evidence;
+mod profile;
+pub use evidence::{CounterKey, UsageValidation};
+pub use profile::EmbeddingProfile;
 mod ports;
 pub use crate::Cancel;
 use crate::{Clock, Random};
@@ -24,6 +28,15 @@ pub use output::{Embedding, EmbeddingMany};
 
 /// An application-defined transport for one physical batch.
 pub trait EmbeddingProvider: Send + Sync + 'static {
+    /// Capture call-scoped credentials before any cache reads. The returned provider
+    /// handles every batch and retry of this call. Defaults to sharing the original.
+    fn prepare(self: Arc<Self>) -> impl Future<Output = Result<Arc<Self>, ProviderError>> + Send
+    where
+        Self: Sized,
+    {
+        std::future::ready(Ok(self))
+    }
+
     /// Perform exactly one attempt. The SDK handles retries and validates the result.
     fn embed_batch(&self, batch: EmbeddingBatch) -> impl Future<Output = Result<BatchResult, ProviderError>> + Send;
 }
@@ -116,6 +129,29 @@ pub struct CallOptions {
 
 type SendFuture = Pin<Box<dyn Future<Output = Result<BatchResult, ProviderError>> + Send>>;
 type Dispatch = dyn Fn(EmbeddingBatch) -> SendFuture + Send + Sync;
+type Preparation = Pin<Box<dyn Future<Output = Result<Arc<Dispatch>, ProviderError>> + Send>>;
+
+#[derive(Clone)]
+pub(crate) struct SharedEmbedding(Arc<dyn Fn() -> Preparation + Send + Sync>);
+
+impl SharedEmbedding {
+    pub(crate) fn new(provider: impl EmbeddingProvider) -> Self {
+        let provider = Arc::new(provider);
+        Self(Arc::new(move || Box::pin(prepare_batches(provider.clone()))))
+    }
+
+    fn prepare(&self) -> Preparation {
+        (self.0)()
+    }
+}
+
+async fn prepare_batches(provider: Arc<impl EmbeddingProvider>) -> Result<Arc<Dispatch>, ProviderError> {
+    let prepared = provider.prepare().await?;
+    Ok(Arc::new(move |batch| {
+        let prepared = prepared.clone();
+        Box::pin(async move { prepared.embed_batch(batch).await })
+    }))
+}
 
 /// A reusable model. Clones share the provider, store and optional physical send limit.
 #[derive(Clone)]
@@ -125,7 +161,7 @@ pub struct EmbeddingModel {
     model: Arc<str>,
     clock: Arc<dyn Clock>,
     random: Arc<dyn Random>,
-    dispatch: Arc<Dispatch>,
+    provider: SharedEmbedding,
     cache: Option<Arc<dyn EmbeddingCache>>,
     limiter: Option<Arc<Semaphore>>,
 }
