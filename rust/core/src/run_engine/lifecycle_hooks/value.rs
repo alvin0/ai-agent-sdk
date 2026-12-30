@@ -45,6 +45,32 @@ pub(super) enum Shape {
     },
 }
 
+impl Shape {
+    pub(super) fn from_data(input: &serde_json::Value) -> Self {
+        use serde_json::Value;
+        match input {
+            Value::Null => Self::Null,
+            Value::Bool(value) => Self::Boolean { value: *value },
+            Value::String(value) => Self::String { value: value.clone() },
+            Value::Number(number) => Self::Number {
+                value: number.as_f64().map_or_else(|| number.to_string(), |n| n.to_string()),
+            },
+            Value::Array(values) => Self::Array {
+                length: u64::try_from(values.len()).unwrap_or(u64::MAX),
+                entries: values
+                    .iter()
+                    .enumerate()
+                    .map(|(i, v)| (i.to_string(), Self::from_data(v)))
+                    .collect(),
+            },
+            Value::Object(values) => Self::Object {
+                null_prototype: false,
+                entries: values.iter().map(|(k, v)| (k.clone(), Self::from_data(v))).collect(),
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Shape;

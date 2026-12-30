@@ -10,7 +10,7 @@ use crate::{
 };
 pub use command::CommandHook;
 pub use http::HttpHook;
-pub use settings::{HookRegistration, HooksSettings, load_hooks_settings};
+pub use settings::{HookRegistration, HooksSettings, LoadHooksSettingsOptions, load_hooks_settings};
 use std::{path::PathBuf, sync::Arc};
 
 #[derive(Clone, Default)]

@@ -8,7 +8,11 @@ pub mod code_mode;
 pub mod hooks;
 pub use agent::context;
 pub use agent::execution;
-pub use hooks::{CommandHook, HookDiagnostic, HookRegistration, HooksSettings, HttpHook, load_hooks_settings};
+pub use core::run_engine::agent::{DEFAULT_HOOK_TIMEOUT_MS, DEFAULT_STOP_HOOK_CONTINUATION_LIMIT};
+pub use hooks::{
+    CommandHook, HookDiagnostic, HookRegistration, HooksSettings, HttpHook, LoadHooksSettingsOptions,
+    load_hooks_settings,
+};
 pub mod instructions;
 pub mod skills;
 pub use agent::ContextCompactor;
@@ -27,7 +31,11 @@ pub use core::run_engine::agent::controls::{
 };
 pub use core::run_engine::agent::pending::ApprovalDecision;
 pub use core::run_engine::agent::{DenialSource, PermissionDecision, PermissionDenied, PermissionRequest};
-pub use core::run_engine::agent::{Hook, HookEvent, HookFailurePolicy, HookInput, HookOutput};
+pub use core::run_engine::agent::{Hook, HookDecision, HookEvent, HookFailurePolicy, HookInput, HookOutput};
+pub use core::run_engine::agent::{
+    HookBatchItem, HookData, HookEnd, HookErrorInfo, HookLoadReason, HookNotification, HookReason, HookSwitch,
+    HookTask, HookTool,
+};
 pub use core::run_engine::agent::{
     HookEntry, HookEvents, HookSnapshot, TerminalRecoveryContext, TurnEndContext, TurnEndDecision,
 };

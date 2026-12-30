@@ -184,6 +184,7 @@ impl Hooks {
         let (mut result, _) = self.registry.settle(wave, reply).map_err(|_| PolicyFault::HookOrder)?;
         let stop = result.stop.take();
         let replacement = result.args.take();
+        let arguments = result.arguments.take();
         let (decision, reason) = result
             .decision
             .take()
@@ -206,7 +207,10 @@ impl Hooks {
             && !matches!(decision, Some(Decision::Deny | Decision::Abort))
         {
             self.pending = Some(Pending::Parse(choice));
-            return Ok(Next::Parse(Effect::ParseHook { handle: handle.0 }));
+            return Ok(Next::Parse(Effect::ParseHook {
+                handle: handle.0,
+                arguments,
+            }));
         }
         self.apply(choice, None)
     }

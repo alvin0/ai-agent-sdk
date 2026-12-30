@@ -1,6 +1,6 @@
 //! Admission, wire data and response policy shared with the remote hook adapters.
 use super::{command, limits, map, transport, wire};
-use crate::run_engine::agent::{Error, HookEvent, HookInput, HookOutput};
+use crate::run_engine::agent::{Error, HookInput, HookOutput};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
@@ -39,7 +39,7 @@ fn bound(name: &str, value: Option<u64>) -> Result<u64, Error> {
 
 fn checked(value: &Value) -> Result<(), Error> {
     if let Some(message) = value.get("hookError").and_then(Value::as_str) {
-        Err(Error::host(message))
+        Err(Error::hook_handler(message))
     } else {
         Ok(())
     }
@@ -68,23 +68,8 @@ pub struct Payload {
 impl Payload {
     /// Encode the same event fields as the TypeScript wire protocol.
     pub fn new(input: &HookInput, cwd: &str) -> Self {
-        let event = input.event.name();
-        let mut fields = json!({"hookEventName":event});
-        if let Some(id) = &input.conversation_id {
-            super::put(&mut fields, "conversationId", json!(id));
-        }
-        if let Some(id) = &input.run_id {
-            super::put(&mut fields, "runId", json!(id));
-        }
-        match input.event {
-            HookEvent::SessionStart => super::put(&mut fields, "source", json!(input.subject)),
-            HookEvent::UserPromptSubmit => super::put(&mut fields, "prompt", json!(input.prompt)),
-            HookEvent::Stop => {
-                if let Some(last) = &input.last_assistant_message {
-                    super::put(&mut fields, "lastAssistantMessage", json!(last));
-                }
-            }
-        }
+        let event = input.data().event().name();
+        let fields = json!(input);
         let text = wire(&json!({"fields":fields,"cwd":cwd})).to_string();
         Self { event, text }
     }
@@ -134,7 +119,7 @@ impl Payload {
 }
 
 pub(super) fn failure(value: Value) -> Error {
-    Error::host(value.get("message").and_then(Value::as_str).unwrap_or("Hook failed"))
+    Error::hook_handler(value.get("message").and_then(Value::as_str).unwrap_or("Hook failed"))
 }
 
 /// A subprocess exit and the bounded prefix of each pipe, including one overflow byte when present.
@@ -227,22 +212,22 @@ impl TransportKind {
     /// Report the elapsed transport deadline.
     pub fn timeout(self, time: Duration) -> Error {
         match self {
-            Self::Command => Error::host(command::timeout_message(time.as_secs_f64() * 1000.0)),
-            Self::Http => Error::host(super::http_timeout(u64::try_from(time.as_millis()).unwrap_or(u64::MAX))),
+            Self::Command => Error::hook_handler(command::timeout_message(time.as_secs_f64() * 1000.0)),
+            Self::Http => Error::hook_handler(super::http_timeout(u64::try_from(time.as_millis()).unwrap_or(u64::MAX))),
         }
     }
     /// Report an aborted transport.
     pub fn aborted(self) -> Error {
         match self {
-            Self::Command => Error::host(super::COMMAND_ABORTED),
-            Self::Http => Error::host(super::HTTP_ABORTED),
+            Self::Command => Error::hook_handler(super::COMMAND_ABORTED),
+            Self::Http => Error::hook_handler(super::HTTP_ABORTED),
         }
     }
     /// Report an unsuccessful process or network effect.
     pub fn failed(self) -> Error {
         match self {
-            Self::Command => Error::host(super::COMMAND_FAILED),
-            Self::Http => Error::host(super::HTTP_FAILED),
+            Self::Command => Error::hook_handler(super::COMMAND_FAILED),
+            Self::Http => Error::hook_handler(super::HTTP_FAILED),
         }
     }
 }

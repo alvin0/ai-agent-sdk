@@ -236,6 +236,11 @@ impl ToolCall {
         &self.raw_arguments
     }
 
+    /// Retain the original wire arguments for lifecycle hooks without copying the request.
+    pub fn into_raw_arguments(self) -> String {
+        self.raw_arguments
+    }
+
     /// Registered tool name.
     pub fn name(&self) -> &str {
         &self.tool_name

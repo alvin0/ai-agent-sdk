@@ -194,7 +194,7 @@ impl<'s> Run<'s> {
                 started: host.clock.now(),
                 stream: self.streaming,
             };
-            if host.handlers.approve.is_some() {
+            if host.handlers.approve.is_some() || host.handlers.lifecycle_enabled() {
                 self.work.tools.requests.run_id = Some(input.run_id.clone());
             }
             self.signals.start(host.requests.timeout())?;

@@ -44,6 +44,11 @@ pub enum Error {
         retry_after: Option<Duration>,
         status: Option<u16>,
     },
+    /// A lifecycle hook handler or transport failed.
+    HookHandler {
+        /// The handler diagnostic, without the request body.
+        message: String,
+    },
     /// A turn hook failed, timed out or did not stop within the teardown limit.
     Hook { code: String, message: String },
     /// A failure to prepare or run a tool.
@@ -60,6 +65,13 @@ impl Error {
     /// Invalid agent or session settings.
     pub fn config(message: impl Into<String>) -> Self {
         Self::Config {
+            message: message.into(),
+        }
+    }
+
+    /// Report a lifecycle hook transport or execution failure.
+    pub fn hook_handler(message: impl Into<String>) -> Self {
+        Self::HookHandler {
             message: message.into(),
         }
     }
@@ -108,7 +120,10 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Team(reason) => reason.fmt(f),
-            Self::Config { message } | Self::Hook { message, .. } | Self::Host { message } => f.write_str(message),
+            Self::HookHandler { message }
+            | Self::Config { message }
+            | Self::Hook { message, .. }
+            | Self::Host { message } => f.write_str(message),
             Self::Cancelled { reason } => f.write_str(reason),
             Self::Model { code, message, .. } | Self::Tool { code, message } | Self::Limit { code, message } => {
                 write!(f, "{code}: {message}")

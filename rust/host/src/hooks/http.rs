@@ -5,13 +5,17 @@ use crate::{
     core::node::hooks::native::{Headers, Response},
 };
 use reqwest::{Client, Url};
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc, time::Duration};
+
+type Reply = Pin<Box<dyn Future<Output = Result<reqwest::Response, Error>> + Send>>;
+type Fetch = dyn Fn(reqwest::Request) -> Reply + Send + Sync;
 
 /// A reusable HTTP hook. Environment expansion is disabled by default.
 #[derive(Clone)]
 pub struct HttpHook {
     url: Url,
     client: Client,
+    fetch: Option<Arc<Fetch>>,
     pub(super) headers: Headers,
     options: Options,
 }
@@ -24,9 +28,22 @@ impl HttpHook {
         Ok(Self {
             url,
             client,
+            fetch: None,
             headers: Headers::default(),
             options: Options::default(),
         })
+    }
+
+    /// Replace the built-in client for this hook. The default sends a POST with redirects disabled.
+    /// The callback must not follow redirects. Cancellation or timeout drops the response future.
+    /// Both transports apply the same status, byte limit and output checks.
+    pub fn fetch<F, Fut>(mut self, fetch: F) -> Self
+    where
+        F: Fn(reqwest::Request) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<reqwest::Response, Error>> + Send + 'static,
+    {
+        self.fetch = Some(Arc::new(move |request| Box::pin(fetch(request))));
+        self
     }
 
     /// Set a header template. The hook protocol supplies the JSON media type.
@@ -54,11 +71,14 @@ impl HttpHook {
         let mut payload = Payload::new(input, &cwd);
         let request = self.client.post(self.url.clone()).headers(self.header_map(&cwd)?);
         let failed = |_| TransportKind::Http.failed();
-        let mut reply = request
+        let request = request
             .body(std::mem::take(&mut payload.text))
-            .send()
-            .await
+            .build()
             .map_err(failed)?;
+        let mut reply = match &self.fetch {
+            Some(fetch) => fetch(request).await?,
+            None => self.client.execute(request).await.map_err(failed)?,
+        };
         let length = reply
             .headers()
             .get("content-length")

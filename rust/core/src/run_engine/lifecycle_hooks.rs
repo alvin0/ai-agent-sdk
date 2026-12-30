@@ -2,6 +2,12 @@
 mod aborted;
 pub(super) mod admission;
 mod callback;
+mod calls;
+pub(super) mod data;
+mod event;
+pub use event::Event;
+mod answer;
+mod input;
 use callback::CallbackReceipt;
 pub(super) mod compact;
 pub(super) mod dispatch;
@@ -27,31 +33,6 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(transparent)]
 pub(super) struct HookId(u32);
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-pub(super) enum Event {
-    SessionStart,
-    SessionEnd,
-    UserPromptSubmit,
-    PreToolUse,
-    PermissionRequest,
-    PermissionDenied,
-    PostToolUse,
-    PostToolUseFailure,
-    PostToolBatch,
-    Stop,
-    StopFailure,
-    PreCompact,
-    PostCompact,
-    SubagentStart,
-    SubagentStop,
-    TaskCreated,
-    TaskCompleted,
-    InstructionsLoaded,
-    PreModelSwitch,
-    PostModelSwitch,
-    Notification,
-}
-
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "lowercase")]
 /// Failure policy for an invalid result, callback error or elapsed deadline.
@@ -76,11 +57,18 @@ pub(super) struct Registration {
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Decision {
+/// Requested lifecycle action. An absent decision leaves the event unchanged.
+#[non_exhaustive]
+pub enum Decision {
+    /// Permit this action.
     Allow,
+    /// Ask the permission broker before using the tool.
     Ask,
+    /// Refuse this action.
     Deny,
+    /// Abort the enclosing request.
     Abort,
+    /// Block the event or continue at a stop hook.
     Block,
 }
 
@@ -132,6 +120,7 @@ pub(super) struct Resolution {
     decision: Option<(Decision, Option<String>)>,
     prompt: Option<String>,
     args: Option<HostValue>,
+    arguments: Option<Value>,
     result: Option<HostValue>,
     system: Vec<String>,
     context: Vec<String>,
@@ -141,7 +130,8 @@ pub(super) struct Resolution {
 }
 
 impl Event {
-    const fn match_field(self) -> Option<&'static str> {
+    /// The input field used for matching. None for unfiltered lifecycle events.
+    pub const fn match_field(self) -> Option<&'static str> {
         match self {
             Self::PreToolUse
             | Self::PermissionRequest
@@ -184,7 +174,8 @@ impl Event {
             .find(|&decision| self.permits(decision))
     }
 
-    pub(super) fn name(self) -> &'static str {
+    /// Stable name for the wire protocol and settings files.
+    pub fn name(self) -> &'static str {
         match self {
             Self::SessionStart => "SessionStart",
             Self::SessionEnd => "SessionEnd",
@@ -272,7 +263,10 @@ impl Resolution {
                 .or_else(|| Some(format!("{} hook stopped the run", event.name())));
         }
         self.prompt = output.updated_prompt.or(self.prompt.take());
-        self.args = output.updated_args.map(|value| value.handle).or(self.args);
+        if let Some(value) = output.updated_args {
+            self.args = Some(value.handle);
+            self.arguments = output.arguments;
+        }
         self.result = output.updated_result.map(|value| value.handle).or(self.result);
         self.instructions.extend(output.custom_instructions);
     }

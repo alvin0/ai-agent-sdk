@@ -7,6 +7,8 @@ use std::{collections::BTreeMap, time::Duration};
 
 /// Process-local effects needed while reading the files. No implicit files are read.
 pub trait Files {
+    /// Report a load diagnostic when encountered. Defaults to collecting it only in the return value.
+    fn diagnostic(&self, _item: &HookDiagnostic) {}
     /// Resolve a path in the selected project.
     fn resolve(&self, path: &str) -> String;
     /// Read one settings file. None indicates a read failure.
@@ -75,6 +77,8 @@ struct Common {
 /// One effective registration in file order.
 #[derive(Deserialize)]
 pub struct Entry {
+    /// Resolved file that contributed this registration.
+    pub file: String,
     /// Event at which to launch the handler.
     pub event: HookEvent,
     common: Common,
@@ -106,7 +110,7 @@ pub fn load(
     source: &impl Files,
 ) -> Result<(Vec<Entry>, Vec<HookDiagnostic>), Error> {
     let input = json!({"projectDir":project,"files":paths,"windows":windows,
-        "events":[HookEvent::SessionStart.name(),HookEvent::UserPromptSubmit.name(),HookEvent::Stop.name()]});
+        "events":HookEvent::all()});
     let mut reports = Vec::new();
     let rows = super::super::settings::plan(&input, &mut |kind, value| effect(kind, value, source, &mut reports))
         .map_err(failure)?;
@@ -125,6 +129,7 @@ fn effect(kind: &str, value: Value, source: &impl Files, reports: &mut Vec<HookD
         )),
         "diagnostic" => {
             if let Ok(warning) = serde_json::from_value(value) {
+                source.diagnostic(&warning);
                 reports.push(warning);
             }
             Ok(Value::Null)

@@ -1,6 +1,8 @@
 //! The outstanding future stays with Work when an event reader suspends a poll.
 mod checkpoint;
+mod wave;
 pub use checkpoint::{CheckpointContext, CheckpointRequest};
+pub(super) use wave::AfterBatch;
 pub(super) mod deadline;
 use crate::core::run_engine::agent::HookFrame;
 pub mod inbox;
@@ -152,10 +154,11 @@ fn call<I, O>(handler: &Option<Handler<I, O>>, input: I) -> Result<Task<O>, Erro
 
 #[derive(Default)]
 pub(super) struct Requests {
+    pub(super) started: BTreeMap<SlotId, tokio::time::Instant>,
     pub(super) hook: Option<Box<HookFrame>>,
     questions: BTreeMap<SlotId, questions::Prompt>,
     suspended: BTreeMap<(SlotId, InvocationId), (Paused<ToolDecision>, ArgumentAccess)>,
-    pub(super) calls: BTreeMap<SlotId, ToolReview>,
+    pub(super) calls: BTreeMap<SlotId, (ToolReview, String)>,
     brokers: BTreeMap<SlotId, Task<Result<ApprovalAnswer, Error>>>,
     pub(super) run_id: Option<String>,
 }
@@ -184,7 +187,7 @@ impl Requests {
     fn review(&self, slot: SlotId) -> Result<ToolReview, Error> {
         self.calls
             .get(&slot)
-            .cloned()
+            .map(|(review, _)| review.clone())
             .ok_or_else(|| Error::host("unknown tool review"))
     }
 
@@ -227,19 +230,13 @@ impl Requests {
         let work: Task<Completion> = match callback {
             Callback::Ask(id, slot, request, timeout) => self.ask(handlers, (id, slot), (request.into(), timeout))?,
             Callback::Answer(id, slot) => self.answer(id, slot)?,
-            Callback::Lifecycle(batch) => handlers.fire(batch)?,
+            Callback::Lifecycle(batch) => self.fire(host, batch)?,
+            Callback::ToolHooks(slot, wave) => self.fire_tool(host, slot, *wave)?,
+            Callback::ParseHook(..) => return Err(Error::host("missed replacement validation")),
             Callback::Step(id, step, projection) => handlers.before(id, step, (projection, self.take_frame()))?,
             Callback::Turn(id, hook, candidate) => handlers.turn(id, hook, (*candidate, self.take_frame()))?,
-            Callback::Batch(id, batch) => {
-                let frame = self.take_frame();
-                let task = call(&handlers.batch, (batch, frame.cancel.clone()))?;
-                let reply = deadline::invoke(frame, task);
-                Box::pin(async move {
-                    match reply.await {
-                        Ok(()) => Completion::HookComplete { id, hook: None },
-                        Err(error) => Completion::hook_failed(id, error),
-                    }
-                })
+            Callback::Batch(id, calls, wave) => {
+                return self.after_batch(host, id, (calls, wave)).map(Some);
             }
             Callback::Permission(slot, review) => return self.permission(handlers, slot, review).map(Some),
             Callback::Denied(slot, notice) => self.denied(handlers, slot, notice)?,
@@ -248,11 +245,11 @@ impl Requests {
             }
             Callback::Forward(receipt) => Box::pin(async move { *receipt }),
             Callback::After(slot, review) => {
-                let call = self
+                let (call, _) = self
                     .calls
                     .remove(&slot)
                     .ok_or_else(|| Error::host("missing reviewed tool"))?;
-                let task = AfterTool::new(call, review);
+                let task = AfterTool::new(call, review, self.started.remove(&slot));
                 return Ok(Some(Pending::Post(Box::new(task))));
             }
             Callback::Review(slot, mut request) => {

@@ -11,8 +11,6 @@ use crate::{
 };
 use serde_json::{Value, json};
 
-const CONTINUATION_LIMIT: u8 = 8;
-
 #[derive(Clone, Copy)]
 pub(in crate::run_engine) enum Consumer {
     BeforeTurnEnd,
@@ -132,7 +130,7 @@ impl AgentRun {
         let stop = stop.or_else(|| output.stop.take());
         let blocked = blocked.or_else(|| match (output.decision.take(), consumer) {
             (Some((Decision::Block, message)), Consumer::BeforeTurnEnd)
-                if run.stop_continuations < CONTINUATION_LIMIT =>
+                if run.stop_continuations < super::event::DEFAULT_STOP_HOOK_CONTINUATION_LIMIT =>
             {
                 Some((
                     event,

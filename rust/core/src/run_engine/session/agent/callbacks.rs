@@ -55,15 +55,14 @@ pub struct Callbacks {
 
 impl Callbacks {
     pub(super) fn configure(&self, config: &mut SessionConfig) -> Result<(), Error> {
-        let optimize = self.projection != Projection::Disabled;
         config.hook_timing = Some(
             super::super::hook_timing::Limits::native(self.hook_timeout, self.hook_teardown).map_err(Error::config)?,
         );
         config.hooks.checkpoint = self.checkpoint_tools;
         config.hooks.terminal_recovery = self.terminal_recovery;
         config.hooks.projection = self.projection;
-        config.hooks.before_step = self.before_step || optimize;
-        config.hooks.before_model = self.before_model_request || optimize;
+        config.hooks.before_step = self.before_step;
+        config.hooks.before_model = self.before_model_request;
         config.hooks.after_tool_batch = self.after_tool_batch;
         config.hooks.before_completion = self.before_completion;
         config.hooks.on_turn_end = self.on_turn_end;
@@ -181,7 +180,11 @@ pub enum Callback {
     /// Decide the next request.
     Step(EffectId, BeforeStep, Option<Arc<ProjectionInput>>),
     /// Notify the caller after the batch.
-    Batch(EffectId, Vec<BatchItem>),
+    Batch(EffectId, Vec<BatchItem>, Option<Box<super::HookBatch>>),
+    /// Run lifecycle handlers against the current validated arguments.
+    ToolHooks(SlotId, Box<super::ToolHooks>),
+    /// Validate the one replacement selected by the policy.
+    ParseHook(EffectId, SlotId, Value),
     /// Review an invocation.
     Review(SlotId, Interception),
     /// Consult a registered permission handler.
@@ -217,18 +220,7 @@ impl Effect {
                 timeout_ms,
             } => Ok(Callback::Ask(id, slot, request, timeout_ms)),
             Self::UserInputWait { id, slot } => Ok(Callback::Answer(id, slot)),
-            Self::LifecycleAdmission {
-                id,
-                request,
-                conversation_id,
-                run_id,
-                ..
-            } => Ok(Callback::Lifecycle(super::HookBatch::admission(
-                id,
-                *request,
-                conversation_id,
-                run_id,
-            )?)),
+            effect @ Self::LifecycleAdmission { .. } => Ok(Callback::Lifecycle(super::HookBatch::admission(effect)?)),
             Self::TerminalHook {
                 id,
                 hook,
@@ -334,7 +326,7 @@ impl Interception {
 }
 
 impl Completion {
-    fn policy_reply(id: EffectId, receipt: Receipt) -> Self {
+    pub(in crate::run_engine) fn policy_reply(id: EffectId, receipt: Receipt) -> Self {
         Self::ToolPolicy {
             id,
             receipts: vec![receipt],

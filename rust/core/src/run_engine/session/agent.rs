@@ -14,8 +14,9 @@ mod turn_hooks;
 pub use turn_hooks::{TurnEndContext, TurnEndDecision};
 /// How to treat a failed callback. Defaults to ignoring its result.
 pub type HookFailurePolicy = crate::run_engine::lifecycle_hooks::OnFailure;
+pub use crate::run_engine::lifecycle_hooks::data::*;
 pub use crate::run_engine::lifecycle_hooks::typed::{
-    Hook, HookBatch, HookCall, HookEvent, HookInput, HookOutput, HookReply, HookTicket,
+    Hook, HookBatch, HookCall, HookDecision, HookEvent, HookInput, HookOutput, HookReply, HookTicket,
 };
 mod chunk;
 mod compaction;

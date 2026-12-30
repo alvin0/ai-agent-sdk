@@ -30,6 +30,7 @@ pub(super) struct Work {
 }
 
 pub(super) enum Pending {
+    AfterBatch(super::callbacks::AfterBatch),
     Intercept(super::callbacks::Review),
     Permission(super::callbacks::PermissionWork),
     Broker(EffectId, super::callbacks::Task<Result<crate::ApprovalAnswer, Error>>),
@@ -93,7 +94,15 @@ impl Work {
                 }
                 Pending::Broker(id, reply) => Completion::broker_reply(*id, reply.as_mut().await)?,
                 Pending::Callback(reply) => reply.as_mut().await,
-                Pending::Post(review) => review.finish(&host.handlers).await?,
+                Pending::Post(review) => {
+                    review
+                        .finish(
+                            &host.handlers,
+                            (host.requests.conversation_id(), self.tools.requests.run_id.as_deref()),
+                        )
+                        .await?
+                }
+                Pending::AfterBatch(batch) => batch.finish(&host.handlers).await?,
                 Pending::Permission(work) => self.tools.permission(host, work).await,
                 Pending::Intercept(review) => self.tools.review(host, review).await,
                 Pending::Execute(id, tool) => Completion::executed(*id, tool.body.as_mut().await),

@@ -123,10 +123,9 @@ pub(in crate::run_engine::session) fn owned(
 ) -> Result<super::super::agent::Packet, super::WireFault> {
     use super::super::agent;
     let mut effects = value.step.effects.to_vec();
-    let snapshot = value.snapshot.map(agent::HookSnapshot::capture);
     let hook = value.hook_timing.map(|timing| {
         Box::new(agent::HookFrame {
-            snapshot: snapshot.unwrap_or_default(),
+            snapshot: value.snapshot.map(agent::HookSnapshot::capture).unwrap_or_default(),
             timing: Some(timing),
             finalizing: value.finalizing,
             cancel: Default::default(),

@@ -149,17 +149,15 @@ impl JsonSession {
     }
 
     fn effect_snapshot(&self, step: &Step) -> Option<Snapshot<'_>> {
+        let hooks = self.config.hooks;
+        // An optimizer can request both effects without registering a callback that sees the log.
         step.effects
             .iter()
-            .any(|effect| {
-                matches!(
-                    effect,
-                    Effect::BeforeStep { .. }
-                        | Effect::RequestError { .. }
-                        | Effect::CheckpointModel { .. }
-                        | Effect::CheckpointTool { .. }
-                        | Effect::TerminalHook { .. }
-                )
+            .any(|effect| match effect {
+                Effect::BeforeStep { .. } => hooks.before_step || hooks.caller_snapshot,
+                Effect::CheckpointModel { .. } => hooks.checkpoint || hooks.caller_snapshot || hooks.before_model,
+                Effect::RequestError { .. } | Effect::CheckpointTool { .. } | Effect::TerminalHook { .. } => true,
+                _ => false,
             })
             .then(|| self.log.snapshot())
     }

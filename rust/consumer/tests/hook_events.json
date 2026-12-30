@@ -1,0 +1,42 @@
+{
+  "events": ["SessionStart","SessionEnd","UserPromptSubmit","PreToolUse","PermissionRequest","PermissionDenied","PostToolUse","PostToolUseFailure","PostToolBatch","Stop","StopFailure","PreCompact","PostCompact","SubagentStart","SubagentStop","TaskCreated","TaskCompleted","InstructionsLoaded","PreModelSwitch","PostModelSwitch","Notification"],
+  "match": {"PreToolUse":"toolName","PermissionRequest":"toolName","PermissionDenied":"toolName","PostToolUse":"toolName","PostToolUseFailure":"toolName","SessionStart":"source","SessionEnd":"reason","PreCompact":"trigger","PostCompact":"trigger","SubagentStart":"agentType","SubagentStop":"agentType","StopFailure":"error.code","InstructionsLoaded":"loadReason","PreModelSwitch":"toModel","PostModelSwitch":"toModel","Notification":"notificationType"},
+  "timeout": 60000,
+  "continuations": 8,
+  "wire": [
+    {"hook_event_name":"SessionStart","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","source":"resume"},
+    {"hook_event_name":"SessionEnd","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","reason":"reset"},
+    {"hook_event_name":"UserPromptSubmit","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","prompt":"ask","message":{"role":"user","id":"ask","content":[{"type":"text","text":"ask"}]}},
+    {"hook_event_name":"PreToolUse","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","tool_name":"read","tool_use_id":"call","parent_tool_use_id":"program","tool_input":{"keepCase":5},"raw_arguments":"{\"keepCase\":5}"},
+    {"hook_event_name":"PermissionRequest","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","tool_name":"read","tool_use_id":"call","parent_tool_use_id":"program","tool_input":{"keepCase":5},"reason":"review"},
+    {"hook_event_name":"PermissionDenied","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","tool_name":"read","tool_use_id":"call","parent_tool_use_id":"program","tool_input":{"keepCase":5},"reason":"blocked","by":"approver"},
+    {"hook_event_name":"PostToolUse","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","tool_name":"read","tool_use_id":"call","parent_tool_use_id":"program","tool_input":{"keepCase":5},"tool_response":{"isError":false,"value":"ok","content":[{"type":"text","text":"ok"}]},"duration_ms":12},
+    {"hook_event_name":"PostToolUseFailure","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","tool_name":"read","tool_use_id":"call","parent_tool_use_id":"program","tool_input":{"keepCase":5},"error":{"code":"SERVER","message":"failed"},"tool_response":{"isError":true,"content":[],"error":{"code":"SERVER","message":"failed"}},"duration_ms":16},
+    {"hook_event_name":"PostToolBatch","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","tool_calls":[{"tool_name":"read","tool_use_id":"call","is_error":true}]},
+    {"hook_event_name":"Stop","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","last_assistant_message":"finished","stop_hook_active":true,"reason":{"kind":"completed"}},
+    {"hook_event_name":"StopFailure","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","error":{"code":"SERVER","message":"failed"},"reason":{"kind":"error","failure":{"code":"SERVER","message":"failed"}}},
+    {"hook_event_name":"PreCompact","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","trigger":"pressure","custom_instructions":null},
+    {"hook_event_name":"PostCompact","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","trigger":"manual","summary":"shorter","compact_summary":"shorter"},
+    {"hook_event_name":"SubagentStart","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","task":"proofread"},
+    {"hook_event_name":"SubagentStop","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","last_assistant_message":"finished","stop_hook_active":true},
+    {"hook_event_name":"TaskCreated","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","task_id":"job","task_subject":"compare","assignee":"writer","task_description":"two versions"},
+    {"hook_event_name":"TaskCompleted","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","task_id":"job","task_subject":"compare","assignee":"writer"},
+    {"hook_event_name":"InstructionsLoaded","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","source":"notes","load_reason":"skill-activated","id":"proofread"},
+    {"hook_event_name":"PreModelSwitch","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","from_provider":"local","from_model":"small","to_provider":"backup","to_model":"large"},
+    {"hook_event_name":"PostModelSwitch","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","from_provider":"local","from_model":"small","to_provider":"backup","to_model":"large"},
+    {"hook_event_name":"Notification","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","notification_type":"approval-pending","message":"authorize this call"}
+  ],
+  "command": {"hook_event_name":"PermissionDenied","agent_id":"writer","agent_type":"editor","turn":3,"step":4,"session_id":"chat","run_id":"work","tool_name":"read","tool_use_id":"call","parent_tool_use_id":"program","tool_input":{"keepCase":5},"reason":"blocked","by":"approver"},
+  "settings": ["InstructionsLoaded","Notification","PermissionDenied","PermissionRequest","PostCompact","PostModelSwitch","PostToolBatch","PostToolUse","PostToolUseFailure","PreCompact","PreModelSwitch","PreToolUse","SessionEnd","SessionStart","Stop","StopFailure","SubagentStart","SubagentStop","TaskCompleted","TaskCreated","UserPromptSubmit"],
+  "replies": [
+    {"decision":"ask","reason":"review","updatedArgs":{"path":"notes"}},
+    {"decision":"allow","updatedArgs":{"path":"safe"}},
+    {"updatedResult":[{"type":"text","text":"corrected"}]},
+    {"customInstructions":"keep the reasons"},
+    {"decision":"deny","reason":"keep selection"}
+  ],
+  "diagnostics": [
+    ["PermissionDenied",true,null,"Expected a command hook with command or an HTTP hook with url"],
+    ["PermissionDenied",true,"unknown","Unknown hook output field"]
+  ]
+}

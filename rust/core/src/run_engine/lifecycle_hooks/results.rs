@@ -16,8 +16,8 @@ type Replacements = BTreeMap<HostValue, Vec<ContentBlock>>;
 /// What the hooks of a tool batch read besides its calls.
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct Position {
-    turn: u32,
-    step: u32,
+    pub(super) turn: u32,
+    pub(super) step: u32,
 }
 
 impl AgentRun {
@@ -201,6 +201,19 @@ fn review_decision(inner: Post, output: Resolution, mut replacements: Replacemen
 fn validate_replacements(reply: &mut Reply) -> Result<Replacements, Fault> {
     let mut replacements = Replacements::new();
     for receipt in &mut reply.receipts {
+        if let Some(super::Returned::Typed(output)) = &mut receipt.result.output
+            && let Some(blocks) = output.blocks.take()
+        {
+            if !crate::history::content::valid_attachment(&json!(blocks)) {
+                receipt.result.output = None;
+                continue;
+            }
+            let handle = HostValue(receipt.id.0);
+            if replacements.insert(handle, blocks).is_some() {
+                return Err(Fault::CompletionOrder);
+            }
+            continue;
+        }
         let Some(super::Returned::Captured(output)) = &mut receipt.result.output else {
             continue;
         };

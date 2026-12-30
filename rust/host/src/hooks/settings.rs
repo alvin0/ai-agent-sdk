@@ -10,6 +10,7 @@ use crate::{
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 enum Handler {
@@ -55,7 +56,8 @@ impl HookRegistration {
         })
     }
 
-    fn build(root: &Path, row: Entry) -> Result<Self, Error> {
+    fn build(project: &Project, row: Entry) -> Result<Self, Error> {
+        let root = &project.0;
         let (policy, deadline, matcher) = row.registration()?;
         let matcher = matcher.to_owned();
         let handler = match row.transport {
@@ -76,6 +78,20 @@ impl HookRegistration {
                 };
                 Handler::Http(hook)
             }
+        };
+        let handler = if let Some(report) = project.1.clone() {
+            let event = row.event;
+            let listener = move |mut item: HookDiagnostic| {
+                item.file = Some(row.file.clone());
+                item.event = Some(event.name().into());
+                report(item)
+            };
+            match handler {
+                Handler::Command(cmd) => Handler::Command(cmd.on_diagnostic(listener)),
+                Handler::Http(http) => Handler::Http(http.on_diagnostic(listener)),
+            }
+        } else {
+            handler
         };
         Ok(Self {
             event: row.event,
@@ -113,8 +129,15 @@ impl SessionBuilder {
     }
 }
 
-struct Project(PathBuf);
+type Listener = Arc<dyn Fn(HookDiagnostic) + Send + Sync>;
+struct Project(PathBuf, Option<Listener>);
 impl Files for Project {
+    fn diagnostic(&self, item: &HookDiagnostic) {
+        if let Some(listener) = &self.1 {
+            listener(item.clone());
+        }
+    }
+
     fn resolve(&self, path: &str) -> String {
         self.0.join(path).to_string_lossy().into_owned()
     }
@@ -147,12 +170,59 @@ impl Files for Project {
 }
 
 /// Load only the given trusted files, in order. Paths are relative to the supplied project.
-/// Supports startup, prompt and stop registrations. Background execution defaults to off.
+/// Background execution defaults to off. Read load diagnostics through HooksSettings::diagnostics.
 pub fn load_hooks_settings(
     project: impl AsRef<Path>,
     files: impl IntoIterator<Item = impl AsRef<Path>>,
 ) -> Result<HooksSettings, Error> {
-    let project = Project(std::path::absolute(project).map_err(|e| Error::config(e.to_string()))?);
+    load(project.as_ref(), files, None)
+}
+
+/// Settings sources and diagnostic sink. No files are read before calling load.
+#[derive(Default)]
+pub struct LoadHooksSettingsOptions {
+    files: Vec<PathBuf>,
+    project: Option<PathBuf>,
+    listener: Option<Listener>,
+}
+
+impl LoadHooksSettingsOptions {
+    /// Read these trusted files in order. The default list is empty.
+    pub fn new(files: impl IntoIterator<Item = impl Into<PathBuf>>) -> Self {
+        Self {
+            files: files.into_iter().map(Into::into).collect(),
+            ..Self::default()
+        }
+    }
+
+    /// Resolve file names relative to this directory, defaulting to the process directory.
+    pub fn project_dir(mut self, project: impl Into<PathBuf>) -> Self {
+        self.project = Some(project.into());
+        self
+    }
+
+    /// Receive issues while loading and during each registered callback. No listener by default.
+    pub fn on_diagnostic(mut self, report: impl Fn(HookDiagnostic) + Send + Sync + 'static) -> Self {
+        self.listener = Some(Arc::new(report));
+        self
+    }
+
+    /// Load registrations, collecting non-fatal diagnostics even without a listener.
+    pub fn load(self) -> Result<HooksSettings, Error> {
+        let project = self.project.as_deref().unwrap_or_else(|| Path::new("."));
+        load(project, self.files, self.listener)
+    }
+}
+
+fn load(
+    project: &Path,
+    files: impl IntoIterator<Item = impl AsRef<Path>>,
+    report: Option<Listener>,
+) -> Result<HooksSettings, Error> {
+    let project = Project(
+        std::path::absolute(project).map_err(|e| Error::config(e.to_string()))?,
+        report,
+    );
     let paths = files
         .into_iter()
         .map(|path| path.as_ref().to_string_lossy().into_owned())
@@ -160,7 +230,7 @@ pub fn load_hooks_settings(
     let (plan, diagnostics) = settings::load(&project.0.to_string_lossy(), &paths, cfg!(windows), &project)?;
     let entries = plan
         .into_iter()
-        .map(|item| HookRegistration::build(&project.0, item))
+        .map(|item| HookRegistration::build(&project, item))
         .collect::<Result<_, _>>()?;
     Ok(HooksSettings { entries, diagnostics })
 }

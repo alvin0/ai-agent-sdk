@@ -1,36 +1,15 @@
 //! Typed registrations and replies enter the same registry and resolution as captured bindings.
-use super::{Decision, Event, HookId, OnFailure, Outcome, Output, Receipt, dispatch};
+use super::{Decision, HookId, OnFailure, Outcome, Output, Receipt, dispatch};
 use crate::run_engine::{
     Completion, EffectId,
     agent::{Cancel, Error},
 };
 use std::time::Duration;
 
-/// Lifecycle points exposed by the typed driver. No hooks run by default.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize)]
-#[non_exhaustive]
-pub enum HookEvent {
-    /// First use of the session. Match "startup" or "resume".
-    SessionStart,
-    /// Inspect the original prompt before appending it to the journal.
-    UserPromptSubmit,
-    /// Inspect a successful answer before returning it.
-    Stop,
-}
-
-impl HookEvent {
-    /// Event name sent on the wire.
-    pub fn name(self) -> &'static str {
-        self.event().name()
-    }
-    const fn event(self) -> Event {
-        match self {
-            Self::SessionStart => Event::SessionStart,
-            Self::UserPromptSubmit => Event::UserPromptSubmit,
-            Self::Stop => Event::Stop,
-        }
-    }
-}
+pub use super::Decision as HookDecision;
+pub use super::Event as HookEvent;
+use super::data::HookData;
+use serde::Serialize;
 
 /// One lifecycle registration. Defaults to foreground execution, all subjects and ignored failures.
 #[derive(Clone, Debug)]
@@ -54,6 +33,18 @@ impl Hook {
             timeout: None,
             failure: None,
         }
+    }
+
+    /// Whether the host needs to retain validated arguments for this registration.
+    pub fn uses_tool_call(&self) -> bool {
+        matches!(
+            self.event,
+            HookEvent::PreToolUse
+                | HookEvent::PermissionRequest
+                | HookEvent::PermissionDenied
+                | HookEvent::PostToolUse
+                | HookEvent::PostToolUseFailure
+        )
     }
 
     /// Match one subject or a pipe-separated list. "*" and omission both match all.
@@ -111,7 +102,7 @@ impl Hook {
             .transpose()
             .map_err(|_| Error::config("invalid hook timeout"))?;
         Ok(dispatch::Hook::Capture(
-            self.event.event(),
+            self.event,
             self.failure,
             self.background,
             self.matcher.clone(),
@@ -122,53 +113,59 @@ impl Hook {
 }
 
 /// Input shared by the selected handlers, before applying any of their answers.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct HookInput {
+    #[serde(flatten)]
+    pub(super) data: std::sync::Arc<HookData>,
+    /// Worker identity, absent on a lead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
+    /// Worker type, absent on a lead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_type: Option<String>,
+    /// Turn number when the event belongs to a turn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn: Option<u32>,
+    /// Step number when the event belongs to a step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<u32>,
     /// The lifecycle point being processed.
+    #[serde(skip)]
     pub event: HookEvent,
     /// Session shared across turns. Absent for a manually constructed handler input.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation_id: Option<String>,
     /// Run that requested the hook. Absent outside a run.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
     /// The field used by the matcher. Absent for prompt and stop hooks.
+    #[serde(skip)]
     pub subject: Option<String>,
     /// Original submitted text, only for UserPromptSubmit.
+    #[serde(skip)]
     pub prompt: Option<String>,
-    /// The most recent assistant text, only for Stop.
+    /// The most recent assistant text, for Stop and SubagentStop.
+    #[serde(skip)]
     pub last_assistant_message: Option<String>,
     /// A signal for work launched by the handler. Cancelled when its scope ends.
+    #[serde(skip)]
     pub cancel: Cancel,
 }
 
 /// A handler result. By default the run continues without changes.
 #[derive(Default)]
-pub struct HookOutput(Output);
+pub struct HookOutput(pub(super) Output);
 
 impl HookInput {
     /// Synthesize a session start input when invoking a handler independently of a session.
     pub fn session_start(source: impl Into<String>) -> Self {
-        Self {
-            event: HookEvent::SessionStart,
-            subject: Some(source.into()),
-            prompt: None,
-            conversation_id: None,
-            run_id: None,
-            last_assistant_message: None,
-            cancel: Cancel::new(),
-        }
+        Self::new(HookData::SessionStart { source: source.into() })
     }
 }
 
 impl HookOutput {
-    pub(crate) fn mapped(value: serde_json::Value) -> Result<Self, Error> {
-        if value.is_null() {
-            return Ok(Self::default());
-        }
-        serde_json::from_value(value)
-            .map(Self)
-            .map_err(|err| Error::host(err.to_string()))
-    }
-
     /// Message for the caller, absent by default.
     pub fn message(&self) -> Option<&str> {
         self.0.system_message.as_deref()
@@ -245,7 +242,7 @@ impl HookTicket {
         let timed_out = result.is_none();
         let output = result
             .and_then(Result::ok)
-            .map(|value| super::Returned::Typed(Box::new(value.0)));
+            .map(|value| super::Returned::Typed(Box::new(value.capture(self.0))));
         HookReply(Receipt {
             id: self.0,
             result: Outcome {
@@ -260,6 +257,7 @@ impl HookTicket {
 
 /// All handlers selected for one lifecycle point. Answers resolve in registration order.
 pub struct HookBatch {
+    pub(super) resume: super::calls::Resume,
     reply: dispatch::Reply,
     id: EffectId,
     /// Start each selected handler before waiting for the wave.
@@ -267,31 +265,40 @@ pub struct HookBatch {
 }
 
 impl HookBatch {
-    pub(in crate::run_engine) fn admission(
-        id: EffectId,
-        request: super::admission::Request,
-        conversation_id: String,
-        run_id: String,
-    ) -> Result<Self, Error> {
-        let (wave, prompt, last_assistant_message) = request.typed();
-        let event = match wave.event {
-            Event::SessionStart => HookEvent::SessionStart,
-            Event::UserPromptSubmit => HookEvent::UserPromptSubmit,
-            Event::Stop => HookEvent::Stop,
-            _ => return Err(Error::host("unexpected admission hook")),
+    pub(in crate::run_engine) fn admission(effect: crate::run_engine::Effect) -> Result<Self, Error> {
+        let crate::run_engine::Effect::LifecycleAdmission {
+            id,
+            request,
+            conversation_id,
+            run_id,
+            agent_id,
+            agent_type,
+            turn,
+            step,
+        } = effect
+        else {
+            return Err(Error::host("missing lifecycle admission"));
         };
+        let (wave, payload) = request.typed();
+        let mut input = HookInput::from_request(payload)?;
+        input.agent_id = input.agent_id.or(agent_id);
+        input.agent_type = input.agent_type.or(agent_type);
+        input.turn = turn;
+        input.step = step;
+        input.conversation_id = Some(conversation_id);
+        input.run_id = Some(run_id);
+        Self::wave(id, wave, input)
+    }
+
+    pub(super) fn wave(id: EffectId, wave: dispatch::Wave, mut template: HookInput) -> Result<Self, Error> {
+        template.subject = wave.subject;
         let mut calls = Vec::with_capacity(wave.handlers.len());
         for handler in wave.handlers {
             let id = handler.id;
             let slot = usize::try_from(id.0).map_err(|_| Error::host("invalid hook slot"))?;
             let input = HookInput {
-                conversation_id: Some(conversation_id.clone()),
-                run_id: Some(run_id.clone()),
-                event,
-                subject: wave.subject.clone(),
-                prompt: prompt.clone(),
-                last_assistant_message: last_assistant_message.clone(),
                 cancel: Cancel::new(),
+                ..template.clone()
             };
             calls.push(HookCall {
                 background: handler.background,
@@ -306,6 +313,7 @@ impl HookBatch {
             id,
             calls,
             reply: dispatch::Reply::foreground(Vec::new()),
+            resume: super::calls::Resume::Admission,
         })
     }
 
@@ -332,9 +340,6 @@ impl HookBatch {
     /// Return all foreground receipts to the requesting operation.
     pub fn complete(mut self, answers: Vec<HookReply>) -> Completion {
         self.reply.receipts = answers.into_iter().map(|answer| answer.0).collect();
-        Completion::LifecycleAdmission {
-            id: self.id,
-            reply: self.reply,
-        }
+        self.resume.complete(self.id, self.reply)
     }
 }

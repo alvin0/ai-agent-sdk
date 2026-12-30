@@ -44,7 +44,7 @@ impl<'a> TerminalFault<'a> {
                     message: &failure.message,
                 })
             }
-            Reason::Error { failure } if failure.code == "LIFECYCLE_HOOK_STOP" => Some(Self::LifecycleStopped {
+            Reason::Error { failure } if failure.code == ModelFailure::HOOK_STOP => Some(Self::LifecycleStopped {
                 message: &failure.message,
             }),
             Reason::Aborted
@@ -121,8 +121,9 @@ impl TerminalFault<'_> {
                 _ => Error::host(self.message(None)),
             },
             Cause::Invalid(text) => Error::config(text.map(str::to_owned).unwrap_or_else(|| self.message(None))),
-            Cause::Stop => Error::Cancelled {
-                reason: self.message(None),
+            Cause::Stop => Error::Hook {
+                code: ModelFailure::HOOK_STOP.into(),
+                message: self.message(None),
             },
             Cause::Retained => Error::host(self.message(None)),
         }

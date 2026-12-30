@@ -66,7 +66,7 @@ impl Group {
         work.review.answer(decision, |args| self.revise(host, work.slot, args))
     }
     fn revise(&mut self, host: &Resources, slot: SlotId, args: serde_json::Value) -> bool {
-        let Some(call) = self.requests.calls.get_mut(&slot) else {
+        let Some((call, _)) = self.requests.calls.get_mut(&slot) else {
             return false;
         };
         let Some(tool) = host.tools.get(&call.tool_name) else {
@@ -85,10 +85,10 @@ impl Group {
     fn prepare(
         &mut self,
         host: &Resources,
-        (slot, call): (SlotId, ToolCall),
+        (slot, call, exclusive): (SlotId, ToolCall, bool),
         (at, cancel): ((u32, u32), Cancel),
     ) -> Result<PreparedTool, Error> {
-        if !host.handlers.reviews_tools() {
+        if !host.handlers.reviews_tools() && !host.handlers.tool_hooks() {
             return host.prepare(call, at, cancel);
         }
         let tool = host
@@ -97,9 +97,9 @@ impl Group {
             .ok_or_else(|| Error::host("missing tool handle"))?;
         let review = call.review(at, cancel)?;
         let work = tool.prepare_with_policy(review.args.clone(), review.context.clone(), &|| {
-            host.handlers.rewrites_arguments(&review)
+            exclusive || host.handlers.rewrites_arguments(&review)
         })?;
-        self.requests.calls.insert(slot, review);
+        self.requests.calls.insert(slot, (review, call.into_raw_arguments()));
         Ok(work)
     }
 
@@ -121,17 +121,20 @@ impl Group {
             }
             Effect::PrepareTool {
                 id,
+                mode,
                 slot,
                 call,
                 step,
                 turn,
                 ..
             } => {
-                let mode = self.prepare(host, (slot, call), ((turn, step), cancel)).map(|tool| {
-                    let mode = tool.mode;
-                    self.prepared.insert(slot, tool);
-                    mode
-                });
+                let mode = self
+                    .prepare(host, (slot, call, mode.is_some()), ((turn, step), cancel))
+                    .map(|tool| {
+                        let mode = tool.mode;
+                        self.prepared.insert(slot, tool);
+                        mode
+                    });
                 replies.push(Completion::prepared(id, slot, mode));
                 Ok(None)
             }
@@ -147,6 +150,8 @@ impl Group {
                 self.launch(slot, (deadline, around), host)?;
                 if retain.is_none() {
                     self.requests.calls.remove(&slot);
+                } else if host.handlers.tool_hooks() {
+                    self.requests.started.insert(slot, tokio::time::Instant::now());
                 }
 
                 Ok(Some(match settle {
@@ -155,7 +160,13 @@ impl Group {
                 }))
             }
             Effect::SettleTools { id, slots, .. } => Ok(Some(Pending::Settle(id, slots))),
-            effect => self.requests.dispatch(host, effect.callback()?),
+            effect => match effect.callback()? {
+                crate::core::run_engine::agent::Callback::ParseHook(id, slot, args) => {
+                    replies.push(Completion::hook_parsed(id, slot, self.revise(host, slot, args)));
+                    Ok(None)
+                }
+                other => self.requests.dispatch(host, other),
+            },
         }
     }
 
@@ -169,7 +180,12 @@ impl Group {
             .prepared
             .remove(&slot)
             .ok_or_else(|| Error::host("unknown tool slot"))?;
-        let (work, deadline) = bodies::launch(work, deadline, around, (host, self.requests.calls.get(&slot)))?;
+        let (work, deadline) = bodies::launch(
+            work,
+            deadline,
+            around,
+            (host, self.requests.calls.get(&slot).map(|(review, _)| review)),
+        )?;
         let timer = deadline.map(|delay| Box::pin(tokio::time::sleep(delay)));
         self.running.insert(
             slot,

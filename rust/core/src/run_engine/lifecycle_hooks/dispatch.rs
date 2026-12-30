@@ -80,7 +80,7 @@ impl Hook {
                 timeout_ms,
             } => (registration, matcher, timeout_ms),
         };
-        let timeout = timeout.unwrap_or(60_000);
+        let timeout = timeout.unwrap_or(super::event::DEFAULT_HOOK_TIMEOUT_MS);
         if row.id != id || !(1..=2_147_483_647).contains(&timeout) {
             return Err(Fault::InvalidRegistration);
         }

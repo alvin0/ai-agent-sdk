@@ -5,6 +5,10 @@ use serde::{Deserialize, Deserializer};
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Output {
+    #[serde(skip)]
+    pub(super) arguments: Option<serde_json::Value>,
+    #[serde(skip)]
+    pub(super) blocks: Option<Vec<crate::model::ContentBlock>>,
     #[serde(rename = "continue")]
     #[serde(default, deserialize_with = "present")]
     pub(super) proceed: Option<bool>,

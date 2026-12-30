@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
-enum Payload {
+pub(super) enum Payload {
     Notification {
         notification_type: &'static str,
         message: String,
@@ -109,14 +109,8 @@ pub(in crate::run_engine) struct Admission {
 }
 
 impl Request {
-    pub(super) fn typed(self) -> (Wave, Option<String>, Option<String>) {
-        match self.payload {
-            Payload::UserPromptSubmit { prompt, .. } => (self.wave, Some(prompt), None),
-            Payload::Stop {
-                last_assistant_message, ..
-            } => (self.wave, None, Some(last_assistant_message)),
-            _ => (self.wave, None, None),
-        }
+    pub(super) fn typed(self) -> (Wave, Payload) {
+        (self.wave, self.payload)
     }
 
     pub(super) fn notification(wave: Wave, notification_type: &'static str, message: String) -> Self {

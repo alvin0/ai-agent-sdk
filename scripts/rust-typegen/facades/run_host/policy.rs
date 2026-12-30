@@ -27,13 +27,27 @@ fn cases(src: &str, ty: &str) -> Vec<(String, Option<String>)> {
         simple || attrs.contains("rename_all = \"camelCase\""),
         "missing casing contract for {ty}"
     );
-    // Comments and attributes do not change the names and types on the wire.
+    // A skipped named field is private to the Rust host, with no corresponding wire property.
+    let mut skip_field = false;
     let body: String = tail
         .split_once("\n}")
         .unwrap()
         .0
         .lines()
-        .filter(|line| !line.trim_start().starts_with("//") && !line.trim_start().starts_with("#["))
+        .filter(|line| {
+            let item = line.trim();
+            if item == "#[serde(skip)]" {
+                skip_field = true;
+            }
+            if item.is_empty() || item.starts_with("//") || item.starts_with("#[") {
+                return false;
+            }
+            if std::mem::take(&mut skip_field) {
+                assert!(item.contains(": ") && item.ends_with(','), "expected one skipped field");
+                return false;
+            }
+            true
+        })
         .collect::<Vec<_>>()
         .join("\n");
     let mut text = body.trim();

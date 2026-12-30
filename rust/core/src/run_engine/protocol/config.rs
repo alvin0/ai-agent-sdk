@@ -98,12 +98,15 @@ pub(in crate::run_engine) struct HookConfig {
 
 impl HookConfig {
     pub(in crate::run_engine) fn checkpoints_model(self) -> bool {
-        self.checkpoint || self.caller_snapshot || self.before_model
+        self.checkpoint
+            || self.caller_snapshot
+            || self.before_model
+            || self.projection != crate::memory::archive::Projection::Disabled
     }
 
     // Caller journals observe these snapshots even without optional user hooks.
     pub(in crate::run_engine) fn needs_before_step(self) -> bool {
-        self.before_step || self.caller_snapshot
+        self.before_step || self.caller_snapshot || self.projection != crate::memory::archive::Projection::Disabled
     }
 
     pub(in crate::run_engine) fn needs_turn_end(self) -> bool {

@@ -99,6 +99,9 @@ pub enum Effect {
     },
     ParseHook {
         handle: u32,
+        /// The replacement is owned locally on a typed host.
+        #[serde(skip)]
+        arguments: Option<serde_json::Value>,
     },
     Invoke {
         epoch: Epoch,

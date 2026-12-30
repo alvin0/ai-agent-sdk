@@ -103,8 +103,8 @@
     "modules": [
       "core/report_budget.rs"
     ]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "node/hooks",
-    "decision": "Executes Node commands, process cleanup, HTTP, file reads, RegExp construction and diagnostics.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "node/hooks",
+    "decision": "Drive Node child processes, fetch, file reads, registry objects and diagnostics. Both hosts use node/hooks for wire names, reply mapping, body bounds and settings order.",
     "modules": ["core/hook_command/child.rs", "core/hook_command.rs", "core/hook_http.rs", "core/hook_settings.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "run_engine/lifecycle_hooks",
     "decision": "Read inherited JavaScript fields with native null and undefined failures. Output::validate checks decisions.",

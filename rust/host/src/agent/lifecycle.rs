@@ -7,6 +7,7 @@ use super::{
 use crate::{Cancel, Error, Hook, HookInput, HookOutput, core::run_engine::Completion};
 use std::{
     future::{Future, poll_fn},
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, Mutex},
     task::Poll,
 };
@@ -88,6 +89,12 @@ impl Lifecycle {
 }
 
 impl Handlers {
+    pub(super) fn tool_hooks(&self) -> bool {
+        self.lifecycle.entries.iter().any(|entry| entry.hook.uses_tool_call())
+    }
+    pub(super) fn lifecycle_enabled(&self) -> bool {
+        !self.lifecycle.entries.is_empty()
+    }
     pub(super) fn registrations(&self) -> Result<Vec<Hook>, Error> {
         self.lifecycle
             .entries
@@ -122,7 +129,8 @@ impl Handlers {
         for call in batch.select(|slot, name| self.lifecycle.matches(slot, name))? {
             let callback = &self.lifecycle.get(call.slot)?.callback;
             let scope = Scope(call.input.cancel.clone());
-            let task = tokio::time::timeout(call.timeout, callback(call.input));
+            let future = catch_unwind(AssertUnwindSafe(|| callback(call.input)));
+            let task = tokio::time::timeout(call.timeout, guarded(future));
             let pending: Task<HookReply> = Box::pin(async move { call.ticket.resolve(scope.finish(task.await)) });
             tasks.push((call.background, Some(pending)));
         }
@@ -188,6 +196,18 @@ impl Background {
         poll_fn(|cx| self.poll_wave(cx, &mut tasks, &mut completed)).await;
         completed
     }
+}
+
+// Guard the very first poll as well as later polls in the background task. A handler
+// that unwinds must produce its own failed receipt, never a JoinError in the next turn.
+async fn guarded(task: std::thread::Result<Task<Result<HookOutput, Error>>>) -> Result<HookOutput, Error> {
+    let failed = |_| Error::host("lifecycle hook panicked");
+    let mut task = task.map_err(failed)?;
+    poll_fn(|cx| match catch_unwind(AssertUnwindSafe(|| task.as_mut().poll(cx))) {
+        Ok(result) => result,
+        Err(error) => Poll::Ready(Err(failed(error))),
+    })
+    .await
 }
 
 async fn timestamped(task: Task<HookReply>) -> Answer {

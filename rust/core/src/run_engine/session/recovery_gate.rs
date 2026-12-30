@@ -12,8 +12,8 @@ use crate::{
 use serde::Serialize;
 use serde_json::json;
 
-#[derive(Clone, Debug, Serialize)]
 /// A terminal formatter receives only text and the retained public excerpts from tools.
+#[derive(Clone, Debug, Serialize)]
 pub struct Context {
     reason: Reason,
     #[serde(flatten)]

@@ -6,7 +6,7 @@ use crate::run_engine::{
     authorization::PolicyId,
     continuation::ContinuationId,
     tool_after::Review,
-    tool_policy::{Effect, Receipt},
+    tool_policy::{Effect, Epoch, Receipt, Verdict},
     tool_post::Decision,
 };
 use std::sync::Arc;
@@ -65,8 +65,38 @@ impl From<crate::run_engine::authorization::Before> for super::ToolDecision {
 }
 
 impl Callback {
+    fn resolved((id, slot): (EffectId, SlotId), epoch: Epoch, request: ContinuationId, verdict: Verdict) -> Self {
+        let invocation = ContinuationId::forwarded(request);
+        if let Verdict::Decision { value } = verdict {
+            let inner = super::ToolDecision::from(value);
+            let request = super::Interception {
+                slot,
+                id,
+                epoch,
+                invocation,
+                index: None,
+                arguments: super::ArgumentAccess::initial(false),
+            };
+            return Self::Resume(slot, request, inner);
+        }
+        let receipt = Receipt::Return {
+            epoch,
+            invocation,
+            updated: None,
+            verdict,
+        };
+        Self::Forward(Box::new(Completion::policy_reply(id, receipt)))
+    }
+
     pub(super) fn review(id: EffectId, slot: SlotId, action: Option<Effect>) -> Result<Self, Error> {
         match action {
+            Some(action @ Effect::Hook { .. }) => Ok(Self::ToolHooks(
+                slot,
+                Box::new(super::super::ToolHooks::new(id, action)?),
+            )),
+            Some(Effect::ParseHook {
+                arguments: Some(args), ..
+            }) => Ok(Self::ParseHook(id, slot, args)),
             Some(Effect::Invoke {
                 epoch,
                 invocation,
@@ -97,28 +127,7 @@ impl Callback {
                 epoch,
                 request,
                 verdict,
-            }) => {
-                let invocation = ContinuationId::forwarded(request);
-                if let crate::run_engine::tool_policy::Verdict::Decision { value } = verdict {
-                    let inner = super::ToolDecision::from(value);
-                    let request = super::Interception {
-                        slot,
-                        id,
-                        epoch,
-                        invocation,
-                        index: None,
-                        arguments: super::ArgumentAccess::initial(false),
-                    };
-                    return Ok(Self::Resume(slot, request, inner));
-                }
-                let receipt = Receipt::Return {
-                    epoch,
-                    invocation,
-                    updated: None,
-                    verdict,
-                };
-                Ok(Self::Forward(Box::new(Completion::policy_reply(id, receipt))))
-            }
+            }) => Ok(Self::resolved((id, slot), epoch, request, verdict)),
             _ => Err(Error::host("unsupported tool callback")),
         }
     }
@@ -180,6 +189,8 @@ impl ToolResult {
 
 /// Remaining interceptor slots for a single tool result.
 pub struct ResultReview {
+    hook: Option<crate::run_engine::lifecycle_hooks::dispatch::Wave>,
+    elapsed: Option<std::time::Duration>,
     pub(super) suspended: usize,
     pub(super) id: EffectId,
     pub(super) result: Arc<ToolResult>,
@@ -188,6 +199,8 @@ pub struct ResultReview {
 
 /// The next application callback, or the receipt for the scheduler.
 pub enum NextReview {
+    /// All result interceptors settled. The registry now reviews the original output.
+    Lifecycle(Box<super::super::HookBatch>),
     /// Resume the last suspended handler with the inner decision.
     Return(PostToolDecision),
     /// Zero-based slot and its input.
@@ -197,6 +210,10 @@ pub enum NextReview {
 }
 
 impl ResultReview {
+    /// Record the observed tool duration if the host timed its execution.
+    pub fn elapsed(&mut self, duration: Option<std::time::Duration>) {
+        self.elapsed = duration;
+    }
     /// Await this layer's inner decision. The outer handler resumes after all inner handlers.
     pub fn suspend(&mut self) -> PostToolDecision {
         self.suspended = self.suspended.saturating_add(1);
@@ -238,6 +255,10 @@ impl ResultReview {
             },
         };
         let review = Review::Return { value };
+        if let Some(wave) = self.hook.take() {
+            let batch = super::super::HookBatch::after(self.id, wave, (call, &self.result, self.elapsed), review)?;
+            return Ok(NextReview::Lifecycle(Box::new(batch)));
+        }
         Ok(NextReview::Complete(Box::new(Completion::ToolAfter {
             id: self.id,
             hook: None,
@@ -251,11 +272,13 @@ impl crate::run_engine::Effect {
         match self {
             Self::AfterToolBatch {
                 id,
-                invoke: true,
+                invoke,
+                hook,
+                position,
                 calls,
                 ..
             } => {
-                let batch = calls
+                let batch: Vec<_> = calls
                     .into_iter()
                     .map(|call| super::BatchItem {
                         tool_name: call.tool_name,
@@ -263,7 +286,15 @@ impl crate::run_engine::Effect {
                         is_error: call.is_error,
                     })
                     .collect();
-                Ok(Callback::Batch(id, batch))
+                let hooks = hook
+                    .map(|wave| super::super::HookBatch::after_batch(id, wave, &batch, position))
+                    .transpose()?;
+                if invoke {
+                    return Ok(Callback::Batch(id, batch, hooks.map(Box::new)));
+                }
+                hooks
+                    .map(Callback::Lifecycle)
+                    .ok_or_else(|| Error::host("missing batch callback"))
             }
             Self::ToolPolicy { id, slot, mut actions } if actions.len() == 1 => {
                 Callback::review(id, slot, actions.pop())
@@ -273,12 +304,14 @@ impl crate::run_engine::Effect {
                 slot,
                 policies,
                 result,
-                hook: None,
+                hook,
                 ..
             } => Ok(Callback::After(
                 slot,
                 ResultReview {
                     id,
+                    hook,
+                    elapsed: None,
                     suspended: 0,
                     result: Arc::from(result),
                     policies: policies.into_iter(),

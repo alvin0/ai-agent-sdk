@@ -157,22 +157,33 @@ impl Handlers {
 pub(in crate::agent) struct AfterTool {
     call: ToolReview,
     review: ResultReview,
+    notice: Option<super::Task<Completion>>,
+    started: Option<tokio::time::Instant>,
     pending: Option<Layer<PostToolDecision>>,
     waiting: Vec<Paused<PostToolDecision>>,
 }
 
 impl AfterTool {
-    pub(super) fn new(call: ToolReview, review: ResultReview) -> Self {
+    pub(super) fn new(call: ToolReview, review: ResultReview, started: Option<tokio::time::Instant>) -> Self {
         Self {
             call,
             review,
             pending: None,
+            started,
+            notice: None,
             waiting: Vec::new(),
         }
     }
 
-    pub(in crate::agent) async fn finish(&mut self, handlers: &Handlers) -> Result<Completion, Error> {
+    pub(in crate::agent) async fn finish(
+        &mut self,
+        handlers: &Handlers,
+        identity: (Option<&str>, Option<&str>),
+    ) -> Result<Completion, Error> {
         loop {
+            if let Some(task) = &mut self.notice {
+                return Ok(task.await);
+            }
             let decision = match self.pending.as_mut() {
                 Some(pending) => match pending.advance().await {
                     Ok(answer) => answer,
@@ -183,7 +194,12 @@ impl AfterTool {
                 },
                 None => PostToolDecision::Continue,
             };
+            self.review.elapsed(self.started.map(|time| time.elapsed()));
             match self.review.advance(&self.call, decision)? {
+                NextReview::Lifecycle(mut wave) => {
+                    wave.identify(identity.0, identity.1);
+                    self.notice = Some(handlers.fire(*wave)?);
+                }
                 NextReview::Complete(receipt) => return Ok(*receipt),
                 NextReview::Call(slot, input) => {
                     let f = handlers
