@@ -34,6 +34,7 @@ impl Files {
                 let mut file = self.file.lock().await;
                 let file = file.as_mut().ok_or_else(|| HostError::Other("Missing file".into()))?;
                 file.write_all(b"new").await.map_err(file_error)?;
+                file.flush().await.map_err(file_error)?;
             }
             "close" | "discard" => {
                 self.file.lock().await.take();

@@ -123,7 +123,7 @@ impl Files {
                     .get(1)
                     .and_then(Value::as_str)
                     .ok_or_else(|| io::Error::other("missing serialized journal cursor"))?;
-                file.write_all(content.as_bytes()).await?;
+                write(&mut file, content.as_bytes()).await?;
                 Ok(Value::Null)
             }
             "append" => append(&mut file, input).await,
@@ -133,11 +133,18 @@ impl Files {
     }
 }
 
+// Tokio can return from write_all while the blocking write is still pending.
+// Observe its result here, independently of the journal's durability policy.
+async fn write(file: &mut File, bytes: &[u8]) -> io::Result<()> {
+    file.write_all(bytes).await?;
+    file.flush().await
+}
+
 async fn append(file: &mut File, input: &Value) -> io::Result<Value> {
     let offset = input.get("offset").and_then(Value::as_u64).unwrap_or_default();
     let line = input.get("line").and_then(Value::as_str).unwrap_or_default();
     file.seek(io::SeekFrom::Start(offset)).await?;
-    if let Err(error) = file.write_all(line.as_bytes()).await {
+    if let Err(error) = write(file, line.as_bytes()).await {
         file.set_len(offset).await?;
         file.sync_data().await?;
         return Err(error);
