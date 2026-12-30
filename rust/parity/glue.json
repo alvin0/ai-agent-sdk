@@ -223,7 +223,8 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "tool_output/spill/read",
     "decision": "Bind the store to the reader and append the descriptor after the core checks for conflicts.",
     "modules": ["core/tool_flow/spill.rs"]},
-  {"audited": false, "kind": "compatibility", "core": "a2a", "decision": "Map JavaScript values and identity for the core operation. Admit, cancel and finish A2A tasks.",
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "a2a/server",
+    "decision": "Capture JavaScript executor callbacks and options using the shared admission defaults.",
     "modules": [
       "core/a2a_executor.rs"
     ]},

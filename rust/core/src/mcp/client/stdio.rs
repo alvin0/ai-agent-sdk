@@ -76,6 +76,11 @@ pub struct Line {
 impl Line {
     /// Frame a single message for a child process.
     pub fn encode(rpc: Rpc) -> Result<Self, McpError> {
+        Self::frame(&rpc)
+    }
+
+    /// Encode a borrowed request, including the line terminator.
+    pub fn frame(rpc: &Rpc) -> Result<Self, McpError> {
         let mut bytes = serde_json::to_vec(&rpc.message).map_err(|_| McpError::new("Invalid stdio request"))?;
         bytes.push(b'\n');
         Ok(Self {

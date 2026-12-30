@@ -209,6 +209,46 @@
         "echo 1",
         "request2"
       ]
+    ],
+    "sources": [
+      {
+        "kind": "a2a-message",
+        "contextId": "THREAD",
+        "messageId": "request1",
+        "taskId": "TASK"
+      },
+      {
+        "kind": "a2a-message",
+        "contextId": "THREAD",
+        "messageId": "request2",
+        "taskId": "TASK"
+      }
     ]
-  }
+  },
+  "addresses": [
+    "/agents/a/.well-known/agent-card.json",
+    "/agents/.well-known/agent-card.json",
+    "/agents/a/custom/card.json"
+  ],
+  "limits": [
+    {
+      "state": 4,
+      "errors": [
+        "A2A input exceeds the 1-byte limit"
+      ],
+      "calls": 0
+    },
+    {
+      "state": 4,
+      "errors": [
+        "A2A response exceeds the 3-byte limit"
+      ],
+      "calls": 1
+    },
+    {
+      "state": 3,
+      "errors": [],
+      "calls": 1
+    }
+  ]
 }

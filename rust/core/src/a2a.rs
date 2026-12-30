@@ -7,6 +7,7 @@ mod messages;
 pub mod peer;
 mod policy;
 mod rpc;
+pub mod server;
 pub mod tasks;
 #[cfg(feature = "js-glue")]
 pub(crate) mod unary;

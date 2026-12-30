@@ -1,5 +1,5 @@
 //! A subprocess-backed MCP transport with one outstanding request.
-use super::{Client, ClientOptions, McpError, Rpc, Transport};
+use super::{Client, ClientOptions, Incoming, McpError, Rpc, Transport};
 pub use crate::core::mcp::client::stdio::StdioStartupError;
 use crate::core::mcp::client::stdio::{BUFFER_BYTES, Line, Program};
 use serde_json::Value;
@@ -97,30 +97,91 @@ pub struct Process {
 }
 
 struct Pipes {
-    input: ChildStdin,
-    output: BufReader<ChildStdout>,
-    limit: u32,
+    input: tokio::sync::mpsc::Sender<WriteLine>,
+    output: tokio::sync::mpsc::Receiver<Result<Value, McpError>>,
+}
+
+struct WriteLine {
+    line: Line,
+    result: tokio::sync::oneshot::Sender<()>,
 }
 
 impl Pipes {
-    fn send(&mut self, line: Line) -> Result<Option<Value>, McpError> {
-        let failed = |_| McpError::new("Could not write to the MCP process");
-        self.input.write_all(&line.bytes).map_err(failed)?;
-        self.input.flush().map_err(failed)?;
-        if !line.expects_reply {
+    fn open(child: &mut Child, limit: u32) -> Result<Self, McpError> {
+        let failure = || McpError::new("Could not open the MCP process pipes");
+        let stdin = child.stdin.take().ok_or_else(failure)?;
+        let stdout = child.stdout.take().ok_or_else(failure)?;
+        let (input, writes) = tokio::sync::mpsc::channel::<WriteLine>(1);
+        let (replies, output) = tokio::sync::mpsc::channel(1);
+        std::thread::Builder::new()
+            .spawn(move || writer(stdin, writes))
+            .map_err(|_| failure())?;
+        std::thread::Builder::new()
+            .spawn(move || reader(stdout, replies, limit))
+            .map_err(|_| failure())?;
+        Ok(Self { input, output })
+    }
+
+    async fn write(&self, rpc: &Rpc) -> Result<(), McpError> {
+        let failed = || McpError::new("Could not write to the MCP process");
+        let (result, ack) = tokio::sync::oneshot::channel();
+        self.input
+            .send(WriteLine {
+                line: Line::frame(rpc)?,
+                result,
+            })
+            .await
+            .map_err(|_| failed())?;
+        ack.await.map_err(|_| failed())
+    }
+
+    async fn send(&mut self, rpc: Rpc) -> Result<Option<Value>, McpError> {
+        self.write(&rpc).await?;
+        if rpc.message.get("id").is_none() {
             return Ok(None);
         }
-        let mut buffer = Vec::new();
-        loop {
-            buffer.clear();
-            self.output
-                .by_ref()
-                .take(u64::from(self.limit) + 1)
-                .read_until(b'\n', &mut buffer)
-                .map_err(|_| McpError::new("Could not read from the MCP process"))?;
-            if let Some(message) = Line::decode(&buffer, self.limit)? {
-                return Ok(Some(message));
+        while let Some(message) = self.output.recv().await {
+            match rpc.incoming(message?) {
+                Incoming::Matched(value) => return Ok(Some(value)),
+                Incoming::Answer(reply) => self.write(&reply).await?,
+                Incoming::Ignore => (),
             }
+        }
+        Err(McpError::new("MCP process closed the response stream"))
+    }
+}
+
+fn writer(mut stdin: ChildStdin, mut writes: tokio::sync::mpsc::Receiver<WriteLine>) {
+    while let Some(write) = writes.blocking_recv() {
+        if stdin.write_all(&write.line.bytes).and_then(|()| stdin.flush()).is_err() {
+            break;
+        }
+        let _received = write.result.send(());
+    }
+}
+
+fn reader(stdout: ChildStdout, replies: tokio::sync::mpsc::Sender<Result<Value, McpError>>, limit: u32) {
+    let mut reader = BufReader::new(stdout);
+    let mut buffer = Vec::new();
+    loop {
+        let message = read_line(&mut reader, &mut buffer, limit);
+        let failed = message.is_err();
+        if replies.blocking_send(message).is_err() || failed {
+            break;
+        }
+    }
+}
+
+fn read_line(reader: &mut BufReader<ChildStdout>, buffer: &mut Vec<u8>, limit: u32) -> Result<Value, McpError> {
+    loop {
+        buffer.clear();
+        reader
+            .by_ref()
+            .take(u64::from(limit) + 1)
+            .read_until(b'\n', buffer)
+            .map_err(|_| McpError::new("Could not read from the MCP process"))?;
+        if let Some(message) = Line::decode(buffer, limit)? {
+            return Ok(message);
         }
     }
 }
@@ -134,11 +195,7 @@ impl Process {
             pipes: None,
             grace: settings.close_grace,
         };
-        process.pipes = Some(Pipes {
-            input: process.child.stdin.take().ok_or_else(failure)?,
-            output: BufReader::new(process.child.stdout.take().ok_or_else(failure)?),
-            limit: settings.max_buffer_size,
-        });
+        process.pipes = Some(Pipes::open(&mut process.child, settings.max_buffer_size)?);
         Ok(process)
     }
 }
@@ -156,34 +213,26 @@ impl Drop for Process {
     }
 }
 
-// A cancelled read cannot be reused by a later RPC. Termination wakes the I/O worker.
-struct InFlight<'a>(Option<&'a mut Child>);
-impl Drop for InFlight<'_> {
-    fn drop(&mut self) {
-        if let Some(child) = self.0.take() {
-            terminate(child);
-        }
-    }
-}
-
 impl Transport for Process {
     fn discovery_probe(&self) -> bool {
         false
     }
 
     async fn exchange(&mut self, rpc: Rpc) -> Result<Option<Value>, McpError> {
-        let line = Line::encode(rpc)?;
-        let mut pipes = self.pipes.take().ok_or_else(|| McpError::new("MCP process closed"))?;
-        let mut guard = InFlight(Some(&mut self.child));
-        let (pipes, message) = tokio::task::spawn_blocking(move || {
-            let message = pipes.send(line)?;
-            Ok::<_, McpError>((pipes, message))
-        })
-        .await
-        .map_err(|_| McpError::new("MCP process worker stopped"))??;
-        self.pipes = Some(pipes);
-        guard.0 = None;
-        Ok(message)
+        self.pipes
+            .as_mut()
+            .ok_or_else(|| McpError::new("MCP process closed"))?
+            .send(rpc)
+            .await
+    }
+
+    async fn cancel(&mut self, rpc: Rpc) {
+        if let Some(pipes) = &self.pipes
+            && let Ok(line) = Line::encode(rpc)
+        {
+            let (result, _ack) = tokio::sync::oneshot::channel();
+            let _sent = pipes.input.try_send(WriteLine { line, result });
+        }
     }
 
     async fn close(&mut self) -> Result<(), McpError> {

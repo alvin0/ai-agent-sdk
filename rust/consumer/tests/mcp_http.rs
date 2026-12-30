@@ -233,3 +233,108 @@ async fn bearer_challenge_matches_typescript() -> Result {
     }
     Ok(())
 }
+
+async fn send_events(mut peer: TcpStream, id: &Value, tool_call: bool) -> Result {
+    let mut frames = Vec::new();
+    if id == &json!(1) {
+        frames.push(json!({"jsonrpc":"2.0","method":"ping","id":"p"}));
+        frames.push(json!({"jsonrpc":"2.0","method":"fixture/unknown","id":11}));
+        frames.push(json!({"jsonrpc":"2.0","result":{},"id":999}));
+    }
+    let data = if tool_call {
+        json!({"content":[{"type":"text","text":"🍎"}],"structuredContent":{"id":id}})
+    } else {
+        json!({"tools":[{"name":"echo","description":"Answer","inputSchema":{"type":"object"}}]})
+    };
+    frames.push(json!({"jsonrpc":"2.0","id":id,"result":data}));
+    let head = b"HTTP/1.1 200 test\r\ncontent-type: text/event-stream; charset=utf-8\r\nconnection: close\r\n\r\n";
+    peer.write_all(head).await?;
+    peer.write_all(b": hello\r\n\r\n").await?;
+    for frame in frames {
+        for byte in format!("event: message\r\ndata: {frame}\r\n\r\n").bytes() {
+            peer.write_u8(byte).await?;
+        }
+    }
+    // A server can leave the event stream open after sending the answer.
+    assert_eq!(peer.read(&mut [0]).await?, 0);
+    Ok(())
+}
+
+async fn interleaved_peer(listener: TcpListener) -> Result<Vec<Value>> {
+    let mut replies = Vec::new();
+    for _ in 0..3 {
+        let (mut peer, _) = listener.accept().await?;
+        let request = read(&mut peer).await?;
+        let (status, body) = reply(&request)?;
+        let headers = format!("HTTP/1.1 {status} test\r\ncontent-length: {}\r\n", body.len());
+        peer.write_all(headers.as_bytes()).await?;
+        peer.write_all(b"content-type: application/json\r\nconnection: close\r\n\r\n")
+            .await?;
+        peer.write_all(body.as_bytes()).await?;
+    }
+    for _ in 0..5 {
+        let (mut peer, _) = listener.accept().await?;
+        let call = read(&mut peer).await?;
+        let message = call.get("message").ok_or("missing request")?;
+        if let Some(method) = message.get("method") {
+            let id = message.get("id").ok_or("no id")?;
+            if id == &json!(1) {
+                // Dispatch ping replies on fresh connections before releasing this one.
+                send_frames_with_replies(&listener, peer, id, &mut replies).await?;
+            } else {
+                send_events(peer, id, method == "tools/call").await?;
+            }
+        } else {
+            return Err("unexpected message".into());
+        }
+        if message.get("method") == Some(&json!("tools/call")) {
+            break;
+        }
+    }
+    Ok(replies)
+}
+
+async fn send_frames_with_replies(
+    listener: &TcpListener,
+    peer: TcpStream,
+    id: &Value,
+    replies: &mut Vec<Value>,
+) -> Result {
+    let receive = async {
+        for _ in 0..2 {
+            let (mut peer, _) = listener.accept().await?;
+            let request = read(&mut peer).await?;
+            replies.push(request.get("message").ok_or("reply")?.clone());
+            peer.write_all(b"HTTP/1.1 202 ok\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                .await?;
+        }
+        Ok::<(), Box<dyn std::error::Error>>(())
+    };
+    tokio::try_join!(send_events(peer, id, false), receive)?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn streamed_server_requests_match_typescript() -> Result {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let mut http = HttpOptions::new(format!("http://{}/mcp", listener.local_addr()?));
+    http.require_https = false;
+    http.allow_private_network = true;
+    let mut options = ClientOptions::new("peer");
+    options.protocol = Protocol::Legacy;
+    let call = async move {
+        let mut client = connect_http(options, http).await?;
+        client.refresh().await?;
+        let name = client.tools().first().ok_or("tool")?.name.clone();
+        let result = client.call(&name, json!({})).await?;
+        client.close().await?;
+        Ok::<_, Box<dyn std::error::Error>>(result)
+    };
+    let (call, replies) = timeout(Duration::from_secs(6), async {
+        tokio::try_join!(call, interleaved_peer(listener))
+    })
+    .await??;
+    let fixture: Value = serde_json::from_str(include_str!("mcp_interleaving.json"))?;
+    assert_eq!(fixture.get("http"), Some(&json!({"replies":replies,"call":call})));
+    Ok(())
+}

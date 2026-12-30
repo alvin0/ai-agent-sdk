@@ -119,6 +119,15 @@ pub struct Task {
     pub parts: Vec<TaskPart>,
 }
 
+/// Terminal outcome before publishing the final snapshot.
+pub enum TaskOutcome {
+    /// Answer to publish in an artifact.
+    Completed(String),
+    /// Private failure, with no information sent to the peer.
+    Failed,
+    /// Canceled by a caller or transport.
+    Canceled,
+}
 impl Task {
     /// Open a task for a conversation. The initial state is submitted.
     pub fn submitted(id: String, context_id: String) -> Result<Self, A2aError> {
@@ -134,18 +143,44 @@ impl Task {
     /// Persist the submitted, working and final snapshots. Poll the run only
     /// after the store accepts the working transition.
     pub async fn drive(
-        mut self,
+        self,
         store: &impl TaskStore,
         caller: &ServerCallContext,
         (name, run): (&str, impl Future<Output = Result<String, A2aError>>),
+    ) -> Result<Self, A2aError> {
+        let result = async move {
+            match run.await {
+                Ok(answer) => TaskOutcome::Completed(answer),
+                Err(_) => TaskOutcome::Failed,
+            }
+        };
+        self.execute(store, caller, (name, result)).await
+    }
+
+    /// Store a refused submission without starting a run or disclosing the error.
+    pub async fn refuse(mut self, store: &impl TaskStore, caller: &ServerCallContext) -> Result<Self, A2aError> {
+        caller.validate()?;
+        store.save(&self, caller).await?;
+        self.state = TaskState::Failed;
+        store.save(&self, caller).await?;
+        Ok(self)
+    }
+
+    /// Publish lifecycle transitions including cancellation on the same storage port.
+    pub async fn execute(
+        mut self,
+        store: &impl TaskStore,
+        caller: &ServerCallContext,
+        (name, run): (&str, impl Future<Output = TaskOutcome>),
     ) -> Result<Self, A2aError> {
         caller.validate()?;
         store.save(&self, caller).await?;
         self.state = TaskState::Working;
         store.save(&self, caller).await?;
         match run.await {
-            Ok(answer) => self.complete(name, &answer)?,
-            Err(_) => self.state = TaskState::Failed,
+            TaskOutcome::Completed(answer) => self.complete(name, &answer)?,
+            TaskOutcome::Failed => self.state = TaskState::Failed,
+            TaskOutcome::Canceled => self.state = TaskState::Canceled,
         }
         store.save(&self, caller).await?;
         Ok(self)

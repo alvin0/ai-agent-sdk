@@ -3,6 +3,7 @@ mod server;
 use crate::core::a2a::peer::LinkState;
 pub use crate::core::a2a::{
     peer::{A2aError, AgentCard, AgentReply, Interface, LinkOptions, ReplyKind, SendMessage},
+    server::ServerOptions,
     tasks::{InMemoryTaskStore, PartContent, ServerCallContext, Task, TaskPart, TaskState, TaskStore},
 };
 use reqwest::{RequestBuilder, Url};
@@ -22,9 +23,11 @@ pub struct AgentLink {
 impl AgentLink {
     /// Discover a JSON-RPC 1.0 interface. Redirects are disabled for both requests.
     pub async fn connect(options: LinkOptions) -> Result<Self, A2aError> {
-        let mut base = url(&options, &options.base_url, "endpoint")?;
-        base.set_path("/.well-known/agent-card.json");
-        base.set_query(None);
+        let endpoint = url(&options, &options.base_url, "endpoint")?;
+        let address = endpoint
+            .join(&options.card_path)
+            .map_err(|_| A2aError("Invalid A2A card URL".into()))?;
+        let base = url(&options, address.as_str(), "card")?;
         let client = crate::client::new().map_err(|_| A2aError("Unable to build A2A client".into()))?;
         let response = send(client.get(base), &options).await?;
         let card: AgentCard = serde_json::from_slice(&response)?;

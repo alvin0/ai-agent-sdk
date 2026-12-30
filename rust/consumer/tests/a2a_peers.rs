@@ -137,7 +137,12 @@ async fn discovery_messages_and_tasks_match_typescript() -> Test {
     timeout(Duration::from_secs(6), compare()).await?
 }
 
-type Calls = Arc<Mutex<Vec<Vec<String>>>>;
+#[derive(Default)]
+struct Trace {
+    texts: Vec<Vec<String>>,
+    sources: Vec<Value>,
+}
+type Calls = Arc<Mutex<Trace>>;
 fn runtime(log: Calls) -> Test<Runtime> {
     let runtime = Runtime::builder()
         .model_provider("offline", move |request: ModelRequest| {
@@ -151,8 +156,10 @@ fn runtime(log: Calls) -> Test<Runtime> {
                 })
                 .collect();
             let mut calls = log.lock().unwrap_or_else(|e| e.into_inner());
-            calls.push(texts);
-            let answer = format!("echo {}", calls.len());
+            calls.texts.push(texts);
+            let source = request.messages.last().and_then(|m| m.extra.get("source"));
+            calls.sources.push(source.cloned().unwrap_or_default());
+            let answer = format!("echo {}", calls.texts.len());
             futures_util::stream::iter([Ok(Chunk::text_end(0, answer)), Ok(Chunk::Finish(Finish::Stop))])
         })
         .build()?;
@@ -171,7 +178,7 @@ async fn server_context_and_task_visibility_match_typescript() -> Test {
         .instructions("Test only")
         .build()?;
     let store = InMemoryTaskStore::default();
-    let mut handler = AgentServer::new(card, runtime.clone(), agent, store.clone());
+    let handler = AgentServer::new(card, runtime.clone(), agent, store.clone());
     let owner = ServerCallContext::authenticated("org", "worker");
     let peer = ServerCallContext::authenticated("org", "other");
     let outside = ServerCallContext::authenticated("different", "worker");
@@ -182,6 +189,14 @@ async fn server_context_and_task_visibility_match_typescript() -> Test {
         work.context_id = context.clone();
         let result = handler.send_message(&owner, work).await?;
         assert_eq!(result.state, TaskState::Completed);
+        {
+            let mut calls = calls.lock().map_err(|_| "trace poisoned")?;
+            let source = calls.sources.last_mut().ok_or("source")?;
+            assert_eq!(source.get("contextId"), Some(&json!(result.context_id)));
+            assert_eq!(source.get("taskId"), Some(&json!(result.id)));
+            *source.get_mut("contextId").ok_or("context")? = json!("THREAD");
+            *source.get_mut("taskId").ok_or("task")? = json!("TASK");
+        }
         context = Some(result.context_id.clone());
         let mut visible = Vec::new();
         for caller in [&owner, &peer, &outside] {
@@ -191,7 +206,10 @@ async fn server_context_and_task_visibility_match_typescript() -> Test {
     }
     runtime.close(Duration::from_secs(1)).await;
     let calls = calls.lock().map_err(|_| "trace poisoned")?;
-    assert_eq!(json!({"tasks":tasks,"calls":*calls}), fixture.server);
+    assert_eq!(
+        json!({"tasks":tasks,"calls":calls.texts,"sources":calls.sources}),
+        fixture.server
+    );
     Ok(())
 }
 
@@ -258,5 +276,70 @@ async fn persist_work_before_polling_and_do_not_publish_errors() -> Test {
         *store.0.lock().map_err(|_| "task trace")?,
         [TaskState::Submitted, TaskState::Working, TaskState::Failed]
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn relative_card_locations_match_typescript() -> Test {
+    let fixture: Value = serde_json::from_str(include_str!("a2a_peers.json"))?;
+    let mut paths = Vec::new();
+    for (path, custom) in [
+        ("/agents/a/", None),
+        ("/agents/a", None),
+        ("/agents/a/", Some("custom/card.json")),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let mut options = LinkOptions::new(format!("http://{}{path}", listener.local_addr()?));
+        if let Some(custom) = custom {
+            options.card_path = custom.into();
+        }
+        let card = fixture.get("card").ok_or("card")?.clone();
+        let (link, get) = tokio::join!(AgentLink::connect(options), serve_card(&listener, card));
+        link?;
+        let url = get?.get("url").and_then(Value::as_str).ok_or("url")?.to_owned();
+        paths.push(url.strip_prefix("https://peer.example").ok_or("origin")?.to_owned());
+    }
+    assert_eq!(fixture.get("addresses"), Some(&json!(paths)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn executor_limits_match_typescript() -> Test {
+    let fixture: Value = serde_json::from_str(include_str!("a2a_peers.json"))?;
+    let mut records = Vec::new();
+    let defaults = ai_agent_sdk::a2a::ServerOptions::default();
+    assert_eq!((defaults.max_running_tasks, defaults.max_tasks_per_session), (1000, 16));
+    assert_eq!(
+        (defaults.max_input_bytes, defaults.max_output_bytes),
+        (1048576, 1048576)
+    );
+    for (input, output) in [(1, 1000), (1000, 3), (1000, 6)] {
+        let calls = Calls::default();
+        let runtime = runtime(calls.clone())?;
+        let agent = Agent::builder("peer")
+            .model("offline", "test")
+            .instructions("Test only")
+            .build()?;
+        let card = AgentCard::new("peer", "https://peer.example/rpc")?;
+        let mut options = defaults;
+        options.max_input_bytes = input;
+        options.max_output_bytes = output;
+        let errors = Arc::new(Mutex::new(Vec::new()));
+        let report = errors.clone();
+        let handler = AgentServer::new(card, runtime.clone(), agent, InMemoryTaskStore::default())
+            .with_options(options)?
+            .on_error(move |error| {
+                report.lock().unwrap_or_else(|e| e.into_inner()).push(error.to_string());
+            });
+        let caller = ServerCallContext::authenticated("org", "worker");
+        let mut input = message("request", "request");
+        input.context_id = Some("context".into());
+        let task = handler.send_message(&caller, input).await?;
+        runtime.close(Duration::from_secs(1)).await;
+        let count = calls.lock().map_err(|_| "model")?.texts.len();
+        let errors = errors.lock().map_err(|_| "errors")?;
+        records.push(json!({"state":task.state.number(),"calls":count,"errors":*errors}));
+    }
+    assert_eq!(fixture.get("limits"), Some(&json!(records)));
     Ok(())
 }

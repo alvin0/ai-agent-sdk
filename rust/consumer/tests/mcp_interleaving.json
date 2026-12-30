@@ -1,0 +1,89 @@
+{
+  "cancel": {
+    "content": [
+      {
+        "type": "text",
+        "text": "🍎"
+      }
+    ],
+    "structuredContent": {
+      "replies": [
+        {
+          "jsonrpc": "2.0",
+          "method": "notifications/cancelled",
+          "params": {
+            "requestId": 3,
+            "reason": "stop"
+          }
+        }
+      ],
+      "id": 4
+    }
+  },
+  "ping": {
+    "content": [
+      {
+        "type": "text",
+        "text": "🍎"
+      }
+    ],
+    "structuredContent": {
+      "replies": [
+        {
+          "result": {},
+          "jsonrpc": "2.0",
+          "id": "p"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 11,
+          "error": {
+            "code": -32601,
+            "message": "Method not found"
+          }
+        }
+      ],
+      "id": 3
+    }
+  },
+  "stray": {
+    "content": [
+      {
+        "type": "text",
+        "text": "🍎"
+      }
+    ],
+    "structuredContent": {
+      "replies": [],
+      "id": 3
+    }
+  },
+  "http": {
+    "replies": [
+      {
+        "result": {},
+        "jsonrpc": "2.0",
+        "id": "p"
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "error": {
+          "code": -32601,
+          "message": "Method not found"
+        }
+      }
+    ],
+    "call": {
+      "content": [
+        {
+          "type": "text",
+          "text": "🍎"
+        }
+      ],
+      "structuredContent": {
+        "id": 3
+      }
+    }
+  }
+}

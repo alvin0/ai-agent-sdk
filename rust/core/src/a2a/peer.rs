@@ -162,6 +162,8 @@ pub struct AgentReply {
 pub struct LinkOptions {
     /// Base URL for well-known card discovery.
     pub base_url: String,
+    /// Card URL or relative path. Defaults to .well-known/agent-card.json.
+    pub card_path: String,
     /// Restrict discovery and all advertised interfaces. Unrestricted by default.
     pub allowed_origins: Option<Vec<String>>,
     /// Reject HTTP URLs. Disabled by default.
@@ -186,6 +188,7 @@ impl LinkOptions {
     pub fn new(base_url: impl Into<String>) -> Self {
         Self {
             base_url: base_url.into(),
+            card_path: ".well-known/agent-card.json".into(),
             allowed_origins: None,
             require_https: false,
             allow_private_network: true,

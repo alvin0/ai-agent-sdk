@@ -131,13 +131,14 @@ fn initialize<J: Js>(js: J, instance: J::Value, options: J::Value, hooks: J::Val
     }
     let options_snapshot = js.call(&js.global_value("Object")?, "freeze", &[captured])?;
     let limits = js.object()?;
+    let server = crate::a2a::server::ServerOptions::default();
     for (name, fallback) in [
-        ("maxSessions", 1_000.0),
-        ("maxRunningTasks", 1_000.0),
-        ("maxTasksPerSession", 16.0),
-        ("sessionTtlMs", 30.0 * 60_000.0),
-        ("maxInputBytes", 1_048_576.0),
-        ("maxOutputBytes", 1_048_576.0),
+        ("maxSessions", f64::from(server.max_sessions)),
+        ("maxRunningTasks", f64::from(server.max_running_tasks)),
+        ("maxTasksPerSession", f64::from(server.max_tasks_per_session)),
+        ("sessionTtlMs", f64::from(server.session_ttl_ms)),
+        ("maxInputBytes", f64::from(server.max_input_bytes)),
+        ("maxOutputBytes", f64::from(server.max_output_bytes)),
         ("disposeTimeoutMs", 30_000.0),
         ("taskTimeoutMs", 2_147_483_647.0),
         ("observerTimeoutMs", 5_000.0),

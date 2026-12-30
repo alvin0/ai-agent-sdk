@@ -1,6 +1,8 @@
 //! MCP negotiation and request state independent of the endpoint transport.
 pub mod auth;
 pub mod http;
+mod incoming;
+pub use incoming::Incoming;
 pub mod stdio;
 mod types;
 use serde_json::{Value, json};
@@ -30,6 +32,10 @@ pub trait Transport: Send {
 
     /// Write a request or notification and read the reply when required.
     fn exchange(&mut self, rpc: Rpc) -> impl Future<Output = Result<Option<Value>, McpError>> + Send;
+    /// Attempt to notify a peer of cancellation. A transport may drop this notification.
+    fn cancel(&mut self, _rpc: Rpc) -> impl Future<Output = ()> + Send {
+        std::future::ready(())
+    }
     /// Release the connection and stop any background work.
     fn close(&mut self) -> impl Future<Output = Result<(), McpError>> + Send;
 }

@@ -82,3 +82,42 @@ async fn oversized_reply_and_cancelled_start_reap_the_peer() -> Test {
     assert!(timeout(Duration::from_millis(80), pending).await.is_err());
     Ok(())
 }
+
+async fn exchange(mode: &str) -> Test<Value> {
+    let home = login_home::Home::create()?;
+    let mut child = StdioOptions::new(COMMAND)?;
+    child.env.insert("HOME".into(), home.0.to_string_lossy().into_owned());
+    child.args.push(mode.into());
+    let mut client = options();
+    client.protocol = ai_agent_sdk::mcp::Protocol::Legacy;
+    let mut client = connect_stdio(client, child).await?;
+    client.refresh().await?;
+    let name = client.tools().first().ok_or("missing tool")?.name.clone();
+    if mode == "cancel" {
+        let early = ai_agent_sdk::Cancel::new();
+        early.cancel("early");
+        let skipped = client.call_cancellable(&name, json!({}), &early).await;
+        assert_eq!(skipped.err().ok_or("not skipped")?.message, "early");
+        let signal = ai_agent_sdk::Cancel::new();
+        let stop = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            signal.cancel("stop");
+        };
+        let (call, ()) = tokio::join!(client.call_cancellable(&name, json!({}), &signal), stop);
+        let error = call.err().ok_or("not cancelled")?;
+        assert_eq!(error.message, "stop");
+    }
+    let reply = client.call(&name, json!({})).await?;
+    client.close().await?;
+    Ok(serde_json::to_value(reply)?)
+}
+
+#[tokio::test]
+async fn server_requests_and_late_responses_do_not_consume_the_next_reply() -> Test {
+    let fixture: Value = serde_json::from_str(include_str!("mcp_interleaving.json"))?;
+    for mode in ["ping", "stray", "cancel"] {
+        let result = timeout(Duration::from_secs(5), exchange(mode)).await??;
+        assert_eq!(fixture.get(mode), Some(&result));
+    }
+    Ok(())
+}

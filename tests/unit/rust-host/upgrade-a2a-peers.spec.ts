@@ -54,7 +54,9 @@ async function clientCases() {
 
 class Fake extends ModelAdapter {
   readonly calls: string[][] = []
+  readonly sources: unknown[] = []
   async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+    this.sources.push(options.messages.at(-1)?.source)
     this.calls.push(options.messages.flatMap(m => m.content.flatMap(c => c.type === 'text' ? [c.text] : [])))
     const text = 'echo ' + this.calls.length
     yield { type: 'text-delta', index: 0, text }
@@ -97,21 +99,56 @@ async function serverCases() {
   const server = createDefinedAgentA2AServer({ agent: definition, agentCard: card, registry })
   const owner = context('org', 'worker')
   const tasks = []
+  const sources = []
   let thread = ''
   try {
     for (const id of ['request1', 'request2']) {
       const result = await server.requestHandler.sendMessage(work(id, thread), owner)
       if (!('id' in result)) throw new Error('expected task')
       thread = result.contextId
+      const source = JSON.stringify(adapter.sources.at(-1)) ?? 'null'
+      sources.push(JSON.parse(source.replace(thread, 'THREAD').replace(result.id, 'TASK')))
       const contexts = [owner, context('org', 'other'), context('different', 'worker')]
       const visible = await Promise.all(contexts.map(async caller => !!await server.taskStore.load(result.id, caller)))
       tasks.push({ state: result.status?.state, parts: result.artifacts.flatMap(item => item.parts), visible })
     }
-    return { tasks, calls: adapter.calls }
+    return { tasks, calls: adapter.calls, sources }
+  } finally { await server.executor.disposeWithReport() }
+}
+
+async function addresses() {
+  const paths: string[] = []
+  for (const [base, cardPath] of [['/agents/a/'], ['/agents/a'], ['/agents/a/', 'custom/card.json']] as const) {
+    await createA2AAgentLink({
+      baseUrl: baseUrl + base, streaming: false, ...(cardPath ? { cardPath } : {}),
+      async fetch(input, init) {
+        paths.push(new URL(new Request(input, init).url).pathname)
+        return Response.json(card)
+      },
+    })
+  }
+  return paths
+}
+
+async function limited(maxInputBytes: number, maxOutputBytes: number) {
+  const adapter = new Fake()
+  const registry = new ModelRegistry()
+  registry.registerAdapter(['offline'], adapter)
+  const errors: string[] = []
+  const server = createDefinedAgentA2AServer({
+    agent: definition, agentCard: card, registry, maxInputBytes, maxOutputBytes,
+    onError(error) { errors.push(error instanceof Error ? error.message : 'unknown') },
+  })
+  try {
+    const result = await server.requestHandler.sendMessage(work('request', 'context'), context('org', 'worker'))
+    if (!('id' in result)) throw new Error('expected task')
+    return { state: result.status?.state, errors, calls: adapter.calls.length }
   } finally { await server.executor.disposeWithReport() }
 }
 
 it('compares A2A discovery, unary request metadata, message and completed task', async () => {
-  const report = { card, client: await clientCases(), server: await serverCases() }
+  const limits = [await limited(1, 1000), await limited(1000, 3), await limited(1000, 6)]
+  const report = { card, client: await clientCases(), server: await serverCases(),
+    addresses: await addresses(), limits }
   expect(report).toEqual(JSON.parse(readFileSync(fixture, 'utf8')))
 })

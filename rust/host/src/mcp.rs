@@ -1,7 +1,7 @@
 //! Connect to an MCP tool catalog. Requires the `companion-mcp` feature.
 use crate::core::mcp::client::http::Session;
 pub use crate::core::mcp::client::{
-    Client, ClientOptions, McpError, McpToolResult, Protocol, RemoteTool, Rpc, Transport,
+    Client, ClientOptions, Incoming, McpError, McpToolResult, Protocol, RemoteTool, Rpc, Transport,
     auth::{Authorization, BearerAuth, Challenge},
     http::HttpOptions,
 };
@@ -72,14 +72,39 @@ impl Http {
             .await
             .map_err(|_| McpError::new("MCP request failed"))
     }
+
+    async fn post(&mut self, rpc: &Rpc) -> Result<reqwest::Response, McpError> {
+        let body = serde_json::to_vec(&rpc.message).map_err(|e| McpError::new(e.to_string()))?;
+        let response = self.send(rpc, body).await?;
+        let id = response.headers().get("mcp-session-id").and_then(|v| v.to_str().ok());
+        self.session.accept(response.status().as_u16(), id)?;
+        Ok(response)
+    }
+
+    async fn streamed(&mut self, rpc: &Rpc, mut response: reqwest::Response) -> Result<Value, McpError> {
+        let mut stream = self.session.replies();
+        loop {
+            let chunk = response
+                .chunk()
+                .await
+                .map_err(|_| McpError::new("MCP response failed"))?;
+            for event in stream.feed(chunk.as_deref())? {
+                match rpc.incoming(event) {
+                    Incoming::Ignore => (),
+                    Incoming::Matched(value) => return Ok(value),
+                    Incoming::Answer(reply) => drop(self.post(&reply).await?),
+                }
+            }
+            if chunk.is_none() {
+                return Err(McpError::new("Missing MCP reply"));
+            }
+        }
+    }
 }
 
 impl Transport for Http {
     async fn exchange(&mut self, rpc: Rpc) -> Result<Option<Value>, McpError> {
-        let body = serde_json::to_vec(&rpc.message).map_err(|e| McpError::new(e.to_string()))?;
-        let mut response = self.send(&rpc, body).await?;
-        let id = response.headers().get("mcp-session-id").and_then(|v| v.to_str().ok());
-        self.session.accept(response.status().as_u16(), id)?;
+        let mut response = self.post(&rpc).await?;
         if rpc.subscribes() {
             self.notifications = self
                 .prepare(&rpc, true)
@@ -89,6 +114,10 @@ impl Transport for Http {
                 .ok()
                 .filter(|r| r.status().is_success());
             return Ok(None);
+        }
+        let media = response.headers().get("content-type").and_then(|v| v.to_str().ok());
+        if Session::streaming(media) {
+            return self.streamed(&rpc, response).await.map(Some);
         }
         let mut data = Vec::new();
         while let Some(chunk) = response
@@ -101,6 +130,10 @@ impl Transport for Http {
         }
         let reply = serde_json::from_slice(&data).map_err(|_| McpError::new("Invalid MCP reply"))?;
         Ok(Some(reply))
+    }
+
+    async fn cancel(&mut self, rpc: Rpc) {
+        let _sent = tokio::time::timeout(std::time::Duration::from_millis(250), self.post(&rpc)).await;
     }
 
     async fn close(&mut self) -> Result<(), McpError> {

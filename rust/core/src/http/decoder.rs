@@ -63,6 +63,11 @@ impl SseDecoder {
         append_packet(result, comments, events)
     }
 
+    /// Return typed SSE events from a read. Pass None for the final EOF.
+    pub fn events(&mut self, input: Option<&[u8]>) -> Result<std::collections::VecDeque<SseEvent>, SseError> {
+        self.decode(input, std::collections::VecDeque::new(), |_, result| result)
+    }
+
     pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<u8>, SseError> {
         self.decode(Some(bytes), Packet::default(), packet)
     }

@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest b69970a235a650d55c4c9185d2e4efec429a02ac9d6d7323dbc5e52eff75492e -->
+<!-- Source digest b0d399ae2d547fdf6b44befa3c60be5af65feb3f122589fea41ef378293e5efc -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -170,12 +170,12 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
-| Connect to an MCP server over HTTP | partial | mcp::ClientOptions, mcp::HttpOptions, mcp::Client, mcp::connect_http, mcp::McpToolResult | consumer/mcp_http::discovery_and_initialization_match_typescript, upgrade-mcp-http-client | Discovery and legacy initialization work with JSON replies. Add streaming notifications, cancellation, filtering and reconnect. |
-| Use MCP over standard input and output | partial | mcp::StdioStartupError, mcp::StdioClient, mcp::Process, mcp::StdioOptions, mcp::connect_stdio | consumer/mcp_stdio::stdio_matches_typescript, consumer/mcp_stdio::oversized_reply_and_cancelled_start_reap_the_peer, upgrade-mcp-peers | Process startup, refresh, tool calls and teardown work. Add stderr piping, notifications, reconnect and graceful signal escalation. |
+| Connect to an MCP server over HTTP | partial | mcp::ClientOptions, mcp::HttpOptions, mcp::Incoming, mcp::Client, mcp::connect_http, mcp::McpToolResult | consumer/mcp_http::discovery_and_initialization_match_typescript, consumer/mcp_http::streamed_server_requests_match_typescript, upgrade-mcp-http-client, upgrade-mcp-interleaving | JSON and SSE responses, server requests and cancellation work. Add notification subscriptions, filtering and reconnect. |
+| Use MCP over standard input and output | partial | mcp::StdioStartupError, mcp::StdioClient, mcp::Process, mcp::StdioOptions, mcp::connect_stdio | consumer/mcp_stdio::stdio_matches_typescript, consumer/mcp_stdio::oversized_reply_and_cancelled_start_reap_the_peer, consumer/mcp_stdio::server_requests_and_late_responses_do_not_consume_the_next_reply, upgrade-mcp-peers, upgrade-mcp-interleaving | RPCs handle cancellation, server pings and stray replies. Add stderr piping, notifications, reconnect and graceful signal escalation. |
 | Serve MCP tools and notifications | partial | mcp::McpHandler, mcp::McpRequest, mcp::McpResponse, mcp::McpServerOptions | consumer/mcp_handler::catalog_arguments_and_result_limits_match_typescript, upgrade-mcp-peers | The transport-neutral tool handler supports catalog and call limits. Add agents, approvals, HTTP hosting and notifications. |
 | Authenticate MCP calls and renew access | partial | mcp::BearerAuth, mcp::Authorization, mcp::Challenge, mcp::McpError | consumer/mcp_http::bearer_challenge_matches_typescript, upgrade-mcp-http-client | Bearer renewal and refusals work. Add OAuth state, scope authorization and callback resumption. |
-| Connect an A2A peer and send work | partial | a2a::AgentLink, a2a::LinkOptions, a2a::SendMessage, a2a::AgentReply, a2a::TaskState | consumer/a2a_peers::discovery_messages_and_tasks_match_typescript, consumer/a2a_peers::admission_precedes_discovery, upgrade-a2a-peers | Unary JSON-RPC, card discovery and context reuse work. Add streaming, team links, authentication and transport overrides. |
-| Serve A2A tasks and agent cards | partial | a2a::AgentServer, a2a::AgentCard, a2a::ServerCallContext, a2a::TaskStore, a2a::InMemoryTaskStore | consumer/a2a_peers::server_context_and_task_visibility_match_typescript, upgrade-a2a-peers | A server can run sessions and store tasks per principal and tenant. Add event subscriptions, cancellation and HTTP hosting. |
+| Connect an A2A peer and send work | partial | a2a::AgentLink, a2a::LinkOptions, a2a::SendMessage, a2a::AgentReply, a2a::TaskState | consumer/a2a_peers::discovery_messages_and_tasks_match_typescript, consumer/a2a_peers::relative_card_locations_match_typescript, consumer/a2a_peers::admission_precedes_discovery, upgrade-a2a-peers | Relative and custom card paths, unary JSON-RPC and context reuse work. Add streaming, team links, authentication and transport overrides. |
+| Serve A2A tasks and agent cards | partial | a2a::AgentServer, a2a::ServerOptions, a2a::AgentCard, a2a::ServerCallContext, a2a::TaskStore, a2a::InMemoryTaskStore | consumer/a2a_peers::server_context_and_task_visibility_match_typescript, consumer/a2a_peers::executor_limits_match_typescript, consumer/a2a_concurrent::two_conversations_can_rendezvous_inside_the_model, consumer/a2a_concurrent::explicit_cancel_and_drop_publish_canceled_to_the_store, upgrade-a2a-peers | Scoped task queues support limits and cancellation. Add event subscriptions, attachments, deadlines and HTTP hosting. |
 
 ## Execution and extensions
 

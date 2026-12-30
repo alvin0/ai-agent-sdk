@@ -159,6 +159,19 @@ pub(super) fn insert_state(result: &mut Value, state: Option<&Value>) {
     }
 }
 
+pub(super) fn user_message(input: &Value, context_id: &Value, metadata: Option<Value>) -> Value {
+    let mut message = json!({
+        "messageId":field(input,"messageId"),"contextId":context_id.as_str().unwrap_or_default(),"taskId":"",
+        "role":1,"parts":items(input,"content").iter().map(content_part).collect::<Vec<_>>(),
+    });
+    if let Some(value) = metadata {
+        insert(&mut message, "metadata", value);
+    }
+    insert(&mut message, "extensions", json!([]));
+    insert(&mut message, "referenceTaskIds", json!([]));
+    message
+}
+
 pub(super) fn send_request(input: &Value, context_id: &Value, options: &Value) -> Value {
     let metadata = json!({"teamId": field(input, "teamId"), "sender": field(input, "sender")});
     let mut message_metadata = metadata.clone();
@@ -173,13 +186,10 @@ pub(super) fn send_request(input: &Value, context_id: &Value, options: &Value) -
     if let Some(history) = options.get("historyLength") {
         insert(&mut configuration, "historyLength", history.clone());
     }
+    let message = user_message(input, context_id, Some(message_metadata));
     json!({
         "tenant": "",
-        "message": {
-            "messageId": field(input, "messageId"), "contextId": context_id.as_str().unwrap_or_default(),
-            "taskId": "", "role": 1, "parts": items(input, "content").iter().map(content_part).collect::<Vec<_>>(),
-            "metadata": message_metadata, "extensions": [], "referenceTaskIds": []
-        },
+        "message": message,
         "configuration": configuration, "metadata": options.get("requestMetadata").unwrap_or(&metadata)
     })
 }

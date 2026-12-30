@@ -124,3 +124,50 @@ impl Rpc {
         self.message.get("method").and_then(Value::as_str) == Some("notifications/initialized")
     }
 }
+
+/// Bounded incremental stream for replies to an MCP POST.
+pub struct Replies {
+    decoder: crate::http::SseDecoder,
+    bytes: usize,
+    limit: u32,
+}
+
+impl Session {
+    /// Check the response media type independently of its parameters.
+    pub fn streaming(content_type: Option<&str>) -> bool {
+        content_type
+            .and_then(|s| s.split(';').next())
+            .is_some_and(|s| s.trim().eq_ignore_ascii_case("text/event-stream"))
+    }
+
+    /// Open a response parser with the transport budget for the entire POST.
+    pub fn replies(&self) -> Replies {
+        let budget = usize::try_from(self.limit).unwrap_or(usize::MAX);
+        let limits = crate::http::SseLimits {
+            max_events: budget,
+            max_event_chars: budget,
+            display_name: "MCP".into(),
+            ..Default::default()
+        };
+        Replies {
+            decoder: crate::http::SseDecoder::new(&limits),
+            bytes: 0,
+            limit: self.limit,
+        }
+    }
+}
+
+impl Replies {
+    /// Decode each complete event in order. Supply None once on EOF.
+    pub fn feed(&mut self, chunk: Option<&[u8]>) -> Result<impl Iterator<Item = Value> + use<>, McpError> {
+        if let Some(input) = chunk {
+            self.bytes = self.bytes.saturating_add(input.len());
+            security::body_limit(&json!({"limit":self.limit,"bytes":self.bytes})).map_err(McpError::fault)?;
+        }
+        let events = self.decoder.events(chunk).map_err(|e| McpError::new(e.message))?;
+        Ok(events
+            .into_iter()
+            .filter(|event| event.event.as_deref().is_none_or(|s| s == "message"))
+            .filter_map(|event| serde_json::from_str::<Value>(&event.data).ok()))
+    }
+}

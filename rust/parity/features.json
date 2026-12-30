@@ -1082,10 +1082,10 @@
       "provider-openai:OpenAiEmbeddingProviderOptions": "allowInsecureHttp apiKey baseUrl fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks models organization project requestLoggerTimeoutMs requestTimeoutMs retryPolicy routes"
     }},
   {"id": "mcp-client", "title": "Connect to an MCP server over HTTP", "area": "Protocols", "state": "partial",
-   "open": "Discovery and legacy initialization work with JSON replies. Add streaming notifications, cancellation, filtering and reconnect.",
-   "rust": ["mcp::ClientOptions", "mcp::HttpOptions", "mcp::Client", "mcp::connect_http", "mcp::McpToolResult"],
-   "tests": ["consumer/mcp_http::discovery_and_initialization_match_typescript"],
-   "fixtures": ["upgrade-mcp-http-client"],
+   "open": "JSON and SSE responses, server requests and cancellation work. Add notification subscriptions, filtering and reconnect.",
+   "rust": ["mcp::ClientOptions", "mcp::HttpOptions", "mcp::Incoming", "mcp::Client", "mcp::connect_http", "mcp::McpToolResult"],
+   "tests": ["consumer/mcp_http::discovery_and_initialization_match_typescript", "consumer/mcp_http::streamed_server_requests_match_typescript"],
+   "fixtures": ["upgrade-mcp-http-client", "upgrade-mcp-interleaving"],
    "exports": {
       "mcp/client mcp": "McpCallToolResult McpClientConnection McpClientLifecycleOptions McpClientRuntimeOptions McpClientState McpClientStatus McpCloseReport McpConnectionError McpConnectionPublicShape McpFetch McpHttpClientOptions McpProtocolClient McpProtocolState McpReconnectOptions McpRemoteToolDefinition McpRemoteToolError McpSseTransportOptions McpStreamableHttpReconnectionOptions McpStreamableHttpTransportOptions McpToolResultValue McpTransport McpTransportFactory McpTransportKind McpVersionNegotiationMode ResolvedMcpReconnectOptions connectMcpHttp createMcpHttpClient resolveMcpReconnectOptions"
     },
@@ -1099,10 +1099,10 @@
       "mcp/client:McpStreamableHttpTransportOptions mcp:McpStreamableHttpTransportOptions": "authProvider fetch maxStepUpRetries onInsufficientScope protocolVersion reconnectionOptions reconnectionScheduler requestInit sessionId skipIssuerMetadataValidation"
     }},
   {"id": "mcp-stdio", "title": "Use MCP over standard input and output", "area": "Protocols", "state": "partial",
-   "open": "Process startup, refresh, tool calls and teardown work. Add stderr piping, notifications, reconnect and graceful signal escalation.",
+   "open": "RPCs handle cancellation, server pings and stray replies. Add stderr piping, notifications, reconnect and graceful signal escalation.",
    "rust": ["mcp::StdioStartupError", "mcp::StdioClient", "mcp::Process", "mcp::StdioOptions", "mcp::connect_stdio"],
-   "tests": ["consumer/mcp_stdio::stdio_matches_typescript", "consumer/mcp_stdio::oversized_reply_and_cancelled_start_reap_the_peer"],
-   "fixtures": ["upgrade-mcp-peers"],
+   "tests": ["consumer/mcp_stdio::stdio_matches_typescript", "consumer/mcp_stdio::oversized_reply_and_cancelled_start_reap_the_peer", "consumer/mcp_stdio::server_requests_and_late_responses_do_not_consume_the_next_reply"],
+   "fixtures": ["upgrade-mcp-peers", "upgrade-mcp-interleaving"],
    "exports": {"mcp-node": "McpCloseReport McpConnectionError McpStdioClientOptions McpStdioConnection connectMcpStdio createMcpStdioClient"},
    "fields": {
       "mcp-node:McpStdioClientOptions": "args clientName clientVersion closeTimeoutMs command cwd env logger maxBufferSize maxCatalogBytes maxToolResultBytes maxTools onStateChange operationTimeoutMs prefixToolNames protocol reconnect serverName signal stderr toolCallTimeoutMs toolFilter trustReadOnlyAnnotations"
@@ -1133,9 +1133,9 @@
     },
    "fields": {"mcp/client:McpOAuthCallbackOptions mcp:McpOAuthCallbackOptions": "expectedState signal"}},
   {"id": "a2a-client", "title": "Connect an A2A peer and send work", "area": "Protocols", "state": "partial",
-   "open": "Unary JSON-RPC, card discovery and context reuse work. Add streaming, team links, authentication and transport overrides.",
+   "open": "Relative and custom card paths, unary JSON-RPC and context reuse work. Add streaming, team links, authentication and transport overrides.",
    "rust": ["a2a::AgentLink", "a2a::LinkOptions", "a2a::SendMessage", "a2a::AgentReply", "a2a::TaskState"],
-   "tests": ["consumer/a2a_peers::discovery_messages_and_tasks_match_typescript", "consumer/a2a_peers::admission_precedes_discovery"],
+   "tests": ["consumer/a2a_peers::discovery_messages_and_tasks_match_typescript", "consumer/a2a_peers::relative_card_locations_match_typescript", "consumer/a2a_peers::admission_precedes_discovery"],
    "fixtures": ["upgrade-a2a-peers"],
    "exports": {
       "a2a/client": "A2AAgentLink A2AAgentLinkOptions A2ALinkableTeam A2AUnlinkReport AgentCard Client ClientFactory DefaultAgentCardResolver JsonRpcTransportFactory LinkA2AAgentOptions Message Part RequestOptions RestTransportFactory SendMessageRequest StreamResponse Task createA2AAgentLink linkA2AAgent",
@@ -1147,9 +1147,12 @@
       "a2a/client:RequestOptions a2a:RequestOptions": "context serviceParameters signal"
     }},
   {"id": "a2a-server", "title": "Serve A2A tasks and agent cards", "area": "Protocols", "state": "partial",
-   "open": "A server can run sessions and store tasks per principal and tenant. Add event subscriptions, cancellation and HTTP hosting.",
-   "rust": ["a2a::AgentServer", "a2a::AgentCard", "a2a::ServerCallContext", "a2a::TaskStore", "a2a::InMemoryTaskStore"],
-   "tests": ["consumer/a2a_peers::server_context_and_task_visibility_match_typescript"],
+   "open": "Scoped task queues support limits and cancellation. Add event subscriptions, attachments, deadlines and HTTP hosting.",
+   "rust": ["a2a::AgentServer", "a2a::ServerOptions", "a2a::AgentCard", "a2a::ServerCallContext", "a2a::TaskStore", "a2a::InMemoryTaskStore"],
+   "tests": ["consumer/a2a_peers::server_context_and_task_visibility_match_typescript",
+     "consumer/a2a_peers::executor_limits_match_typescript",
+     "consumer/a2a_concurrent::two_conversations_can_rendezvous_inside_the_model",
+     "consumer/a2a_concurrent::explicit_cancel_and_drop_publish_canceled_to_the_store"],
    "fixtures": ["upgrade-a2a-peers"],
    "exports": {
       "a2a/server": "A2ADisposeReport A2A_PROTOCOL_VERSION AgentCard AgentCardFromDefinitionOptions AgentEvent AgentExecutor DefaultExecutionEventBus DefaultExecutionEventBusManager DefaultRequestHandler DefinedAgentA2AExecutor DefinedAgentA2AExecutorOptions DefinedAgentA2AServer DefinedAgentA2AServerOptions ExecutionEventBus InMemoryTaskStore JsonRpcTransportHandler Message Part RequestContext Role ServerCallContext Task TaskState TaskStore createAgentCardFromDefinition createDefinedAgentA2AServer",
