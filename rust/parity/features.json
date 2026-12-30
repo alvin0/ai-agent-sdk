@@ -922,13 +922,14 @@
       "auth-node/copilot:GetCopilotTokenOptions provider-copilot:GetCopilotTokenOptions": "additionalSecrets allowInsecureIssuer editorHeaders fetch forceRefresh githubApiBaseUrl marginMs maxResponseBytes maxResponseChunks now providerId requestTimeoutMs signal tokenCache"
     }},
   {"id": "antigravity", "title": "Use Antigravity with a stored login", "area": "Providers and transport", "state": "partial",
-   "open": "Cloud Code generation supports a supplied catalog. Add live discovery, session correlation and replay metadata retention in agent history.",
+   "open": "Cloud Code generation retains session identity and signed replay through restore. Add live model discovery.",
    "rust": ["login::LoginFile", "login::AntigravityFile", "runtime::http::Antigravity", "runtime::http::HttpModel::antigravity", "runtime::http::HttpModel", "login::AntigravityLogin", "login::AntigravityOptions", "login::AntigravityIdentity", "login::LoginRecord", "login::LoginError"],
-   "tests": ["consumer/antigravity_provider::cloud_code_matches_typescript",
+   "tests": ["consumer/antigravity_replay::signed_replay_and_session_match_typescript",
+     "consumer/antigravity_provider::cloud_code_matches_typescript",
      "consumer/antigravity_login::login_and_renewal_match_typescript", "consumer/antigravity_login::invalid_browser_settings_match_typescript",
      "consumer/login_files::login_files_match_typescript", "consumer/login_files::rust_rotations_are_readable_by_typescript",
      "consumer/login_files::paths_are_selected_without_opening_a_store"],
-   "fixtures": ["upgrade-login-files", "upgrade-antigravity-settings", "upgrade-antigravity-login", "upgrade-antigravity-provider"],
+   "fixtures": ["upgrade-login-files", "upgrade-antigravity-settings", "upgrade-antigravity-login", "upgrade-antigravity-provider", "upgrade-antigravity-replay"],
    "exports": {
       "auth-node/antigravity": "ANTIGRAVITY_AUTHORIZATION_URL ANTIGRAVITY_AUTH_PATH_ENV ANTIGRAVITY_BASE_URL ANTIGRAVITY_BROWSER_CALLBACK_PATH ANTIGRAVITY_BROWSER_CALLBACK_PORT ANTIGRAVITY_CLIENT_ID_ENV ANTIGRAVITY_CLIENT_SECRET_ENV ANTIGRAVITY_SCOPES ANTIGRAVITY_TOKEN_URL ANTIGRAVITY_USER_AGENT AntigravityAuthFile AntigravityAuthPathOptions AntigravityAuthorization AntigravityBrowserLoginOptions AntigravityBrowserLoginProgress AntigravityCredentialStore AntigravityLoginResult AntigravityNodeProviderOptions AntigravityOAuthOptions AntigravityPluginOptions AntigravityProviderOptions DEFAULT_ANTIGRAVITY_AUTH_PATH antigravityAccountAuthPath antigravityAdapter antigravityFileRevision antigravityNodeAdapter antigravityNodeProviderPlugin antigravityPlugin completeAntigravityLogin createAntigravityAuthorization createAntigravityCredentialResolver fileAntigravityCredentialStore memoryAntigravityCredentialStore readAntigravityCredentialRevision resolveAntigravityAuthPath resolveAntigravityProject runAntigravityBrowserLogin serializeAntigravityRequest translateAntigravityStream validateAntigravityAuthFile",
       "auth-node": "bin/ai-agent-sdk-antigravity-login",

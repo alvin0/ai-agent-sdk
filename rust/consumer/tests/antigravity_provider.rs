@@ -33,6 +33,9 @@ struct FixtureModel(HttpModel);
 
 impl Model for FixtureModel {
     fn stream(&self, mut request: ModelRequest) -> ModelStream {
+        // The reference calls the adapter directly without a session. The
+        // companion replay test covers the full runtime correlation path.
+        request.session_id = None;
         request.system = "Test".into();
         self.0.stream(request)
     }

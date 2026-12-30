@@ -15,7 +15,8 @@ pub struct Antigravity {
     pub default_context_window: Option<u32>,
     /// Default output budget in tokens, if the model and request omit one.
     pub default_max_tokens: Option<u32>,
-    /// Override the session id. A fresh random UUID is used when no id is provided.
+    /// Override the conversation id. Defaults to the session's stable id, or a
+    /// fresh UUID on direct requests outside a session.
     pub session_id: Option<String>,
 }
 
@@ -56,7 +57,8 @@ impl ProviderCall {
             request.max_tokens = settings.resolve_model(&request.model)?.default_max_tokens;
         }
         let input = protocol_request(&request);
-        let payload = provider_antigravity::application_envelope(host, &json!(input), project, session_id.as_deref())
+        let session = session_id.as_deref().or(request.session_id.as_deref());
+        let payload = provider_antigravity::application_envelope(host, &json!(input), project, session)
             .map_err(crate::provider_http::policy::Fault::configuration)?;
         let wire = Encoding {
             id: "antigravity",

@@ -1,0 +1,155 @@
+{
+  "login": {
+    "version": 1,
+    "projectId": "fixture-project",
+    "clientId": "offline",
+    "obtainedAt": "2026-11-02T00:00:00.000Z",
+    "tokens": {
+      "access_token": "fixture-token",
+      "refresh_token": "fixture-refresh",
+      "expires_at": 2200000000000
+    }
+  },
+  "first": "data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Checking.\",\"thought\":true,\"thoughtSignature\":\"signed-🦋\"},{\"functionCall\":{\"name\":\"t\",\"id\":\"ask\",\"args\":{}},\"thoughtSignature\":\"call-signature\"}]},\"finishReason\":\"STOP\"}]}}\n\n",
+  "done": "data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"OK\"}]},\"finishReason\":\"STOP\"}]}}\n\n",
+  "inputs": [
+    [
+      {
+        "role": "user",
+        "parts": [
+          {
+            "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"lookup\"\n</task-memory>"
+          },
+          {
+            "text": "lookup"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "role": "user",
+        "parts": [
+          {
+            "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"lookup\"\n</task-memory>"
+          },
+          {
+            "text": "lookup"
+          }
+        ]
+      },
+      {
+        "role": "model",
+        "parts": [
+          {
+            "thought": true,
+            "text": "Checking.",
+            "thoughtSignature": "signed-🦋"
+          },
+          {
+            "functionCall": {
+              "id": "ask",
+              "name": "t",
+              "args": {}
+            },
+            "thoughtSignature": "call-signature"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "parts": [
+          {
+            "functionResponse": {
+              "id": "ask",
+              "name": "t",
+              "response": {
+                "output": "1"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "role": "user",
+        "parts": [
+          {
+            "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"lookup\"\n</task-memory>"
+          },
+          {
+            "text": "lookup"
+          }
+        ]
+      },
+      {
+        "role": "model",
+        "parts": [
+          {
+            "thought": true,
+            "text": "Checking.",
+            "thoughtSignature": "signed-🦋"
+          },
+          {
+            "functionCall": {
+              "id": "ask",
+              "name": "t",
+              "args": {}
+            },
+            "thoughtSignature": "call-signature"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "parts": [
+          {
+            "functionResponse": {
+              "id": "ask",
+              "name": "t",
+              "response": {
+                "output": "1"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "role": "model",
+        "parts": [
+          {
+            "text": "OK"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "parts": [
+          {
+            "text": "again"
+          }
+        ]
+      }
+    ]
+  ],
+  "events": [
+    [
+      "reasoning-delta",
+      "Checking.",
+      "content"
+    ],
+    [
+      "assistant-reasoning",
+      "Checking.",
+      "content"
+    ]
+  ],
+  "calls": [
+    "ask"
+  ],
+  "text": [
+    "OK",
+    "OK"
+  ]
+}
