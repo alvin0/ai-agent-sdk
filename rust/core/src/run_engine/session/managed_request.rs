@@ -11,9 +11,12 @@ use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum Context {
+/// Starting history for a delegated task.
+pub enum Context {
     #[default]
+    /// Start without earlier turns. This is the default.
     Fresh,
+    /// Carry the lead's available context into the worker.
     Fork,
 }
 
@@ -73,9 +76,9 @@ impl SpawnRequest {
             fork: None,
             name: Some(task.name),
             task: task.task,
-            context: None,
-            specialty: None,
-            role: None,
+            context: task.context,
+            specialty: task.specialty,
+            role: task.role,
             depends_on: Some(task.depends_on),
             writes: Some(task.writes),
         }

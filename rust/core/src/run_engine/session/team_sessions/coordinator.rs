@@ -5,7 +5,7 @@ mod caller_tools;
 pub(super) mod closing;
 mod collaboration;
 mod configuration;
-mod delivery;
+pub(super) mod delivery;
 mod dependencies;
 mod disclosure;
 mod disposal;

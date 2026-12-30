@@ -69,6 +69,9 @@ impl Team {
             .get(&member.0)
             .ok_or_else(|| Error::host("member no longer attached"))?;
         let mut definition = base.clone();
+        if let Some(board) = &self.state.0.managed {
+            board.specialize(member.0, &mut definition.instructions);
+        }
         if !entry.instructions.is_empty() {
             if !definition.instructions.is_empty() {
                 definition.instructions.push_str("\n\n");

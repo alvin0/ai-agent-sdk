@@ -20,6 +20,21 @@ pub struct Worker {
 }
 
 impl Worker {
+    /// Process unread input. No new message is sent. The reason defaults to Host.
+    pub async fn wake(&self) -> Result<(), Error> {
+        self.wake_for(super::TeamWakeReason::Host).await
+    }
+
+    /// Process unread input, recording the supplied reason for the next activation.
+    pub async fn wake_for(&self, reason: super::TeamWakeReason) -> Result<(), Error> {
+        let team = self.team.upgrade().ok_or(Error::Team(super::TeamError::Dropped))?;
+        let mut owner = team.lock().await;
+        owner.attached(self)?;
+        let now = owner.now();
+        let batch = owner.core.wake(self.member, reason, now)?;
+        owner.drive(batch).await
+    }
+
     /// The address used for messages and dependencies.
     pub fn name(&self) -> &str {
         &self.name

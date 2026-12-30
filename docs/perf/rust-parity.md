@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest fc476f77eb20fb9daca915c7ad606afa793f513997e82dfab64eee686e4d2fb3 -->
+<!-- Source digest 0697fd1e48d7c56906ac4d1522a7770bfe6ca19495babdb89841e2a44a2729e0 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -122,13 +122,13 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 |---|---|---|---|---|
 | Run in deep or human-in-the-loop mode | partial | AgentMode, AgentBuilder::mode | consumer/deep_control::modes_share_question_admission_and_submission_with_the_binding, upgrade-deep-control | Expose completion markers, exemption of sibling tools and action fusion. |
 | Control intermediate commentary | done | Commentary, AgentBuilder::commentary | consumer/deep_control::modes_share_question_admission_and_submission_with_the_binding, upgrade-deep-control |  |
-| Build a team of named agents | partial | Team, TeamBuilder, team::Task, team::Worker | consumer/team::parallel_mail_and_failure, upgrade-managed-rust | A single worker template is supported. Heterogeneous definitions, identities and role configuration remain open. |
-| Delegate work from the lead | partial | Team, team::Task, team::Worker | consumer/delegation::delegates_with_a_mock_model, consumer/delegation::delegates_over_loopback_http, upgrade-managed-tools | Automatic delegation works for a template. Strategies, roles and tool inheritance remain incomplete. |
-| Send messages and wait for workers | partial | Team::worker, team::Delivery, team::Worker::result | consumer/team::parallel_mail_and_failure, consumer/team::lead_runs_through_a_parked_wait, upgrade-managed-rust | Missing mailbox bounds, overflow selection and public message history. |
+| Build a team of named agents | partial | Team, TeamBuilder, team::Task, team::Worker, TeamBuilder::options, team::TeamOptions, team::WorkerRole, team::RoleMemory, team::SpawnContext | consumer/team::parallel_mail_and_failure, consumer/team_roles::worker_role_admission_and_every_request_match_typescript, upgrade-managed-rust, upgrade-team-roles | Add heterogeneous member definitions and caller-assigned team and conversation identities. |
+| Delegate work from the lead | partial | Team, team::Task, team::Worker, Team::from_lead, team::DelegationMode, team::WorkerTeamTools, team::ModelToolSurface, team::WriteScopePolicy | consumer/delegation::delegates_with_a_mock_model, consumer/delegation::delegates_over_loopback_http, consumer/team_roles::worker_role_admission_and_every_request_match_typescript, upgrade-managed-tools, upgrade-team-roles | Per-worker factory functions and dynamic worker-session options remain open. |
+| Send messages and wait for workers | partial | Team::worker, team::Delivery, team::Worker::result, Team::messages, team::TeamWakeReason, team::Worker::wake, team::Worker::wake_for, team::AgentMessage, team::AgentMessageRecord, team::SendAgentMessageResult, team::MailboxOptions, team::MailboxOverflow | consumer/team::parallel_mail_and_failure, consumer/team::lead_runs_through_a_parked_wait, consumer/team_mailbox::retained_mail_and_overflow_match_the_reference, upgrade-managed-rust, upgrade-team-mailbox | Expose an explicit application wake for an idle lead in addition to waking workers. |
 | Close workers and cancel the lead | partial | Team::close, Team::close_worker, team::TeamError | consumer/team::lead_cancels_while_waiting, consumer/team::closes_with_outstanding_work, upgrade-managed-rust | Disposal time limits and close diagnostics need public controls. |
 | Inspect per-worker and total usage | partial | Team::usage, Team::total_usage, team::MemberUsage, team::TeamUsage | consumer/delegation::delegates_over_loopback_http, consumer/team_maintenance::members_recover_under_pressure_and_after_overflow, consumer/team_maintenance::closing_joins_the_summary_stream_and_bills_progress, upgrade-managed-tools, upgrade-team-maintenance | Calls and usage include member summaries. Settlement and retained member reporting still need the full TypeScript record. |
-| Coordinate work on a shared task board | missing |  |  | Missing task claims, collaborative updates and board views. |
-| Share memory and notes across workers | missing |  |  | No public team memory channel. |
+| Coordinate work on a shared task board | partial | team::CollaborationOptions, team::TeamOptions, TeamBuilder::options | consumer/team_board::shared_claims_dependencies_and_revisions_match_the_team_board, upgrade-team-board | Expose independent typed task views and write operations, shared message channels and a durable board binding. |
+| Share memory and notes across workers | partial | team::TeamMemoryOptions, team::ManagedMemoryEntry, team::ManagedMemoryNote, team::ManagedMemoryKind, Team::memory | consumer/team_memory::note_is_reprojected_with_author_and_cannot_overfill_team_memory | Attach a durable memory binding and expose memory-only fork selection. |
 | Observe progress and wake order | missing |  |  | Team progress streams, snapshots and timeline callbacks are missing. |
 | Link remote peers to a team | missing |  |  | No public Rust peer transport or linking API. |
 

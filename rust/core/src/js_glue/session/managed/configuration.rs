@@ -1,5 +1,6 @@
 use super::{Js, JsResult, Live, from_ref};
 use crate::js_glue::Type;
+use crate::run_engine::resident::{DelegationMode, ModelToolSurface, WorkerTeamTools, WriteScopePolicy};
 impl<J: Js> Live<J> {
     pub(super) fn lead_options(&self, options: &J::Value) -> JsResult<J> {
         let js = self.team.js;
@@ -103,6 +104,17 @@ impl<J: Js> Live<J> {
         let tail = self.configuration_tail(&options, &plan)?;
         self.host("copyLayers", &[header, limits, worker, access, tail])
     }
+    fn worker_tools(&self, tools: J::Value) -> J::Value {
+        let js = self.team.js;
+        if js.nullish(&tools) {
+            return js.undefined();
+        }
+        match WorkerTeamTools::from_name(js.text(&tools).as_deref().unwrap_or_default()) {
+            WorkerTeamTools::Full => js.string("full"),
+            _ => tools,
+        }
+    }
+
     fn configuration_tail(&self, options: &J::Value, plan: &J::Value) -> JsResult<J> {
         let js = self.team.js;
         let [tools, progress] = js.read_slots(plan, ["workerTools", "progress"])?;
@@ -111,8 +123,8 @@ impl<J: Js> Live<J> {
                 .map(|value| if js.nullish(&value) { js.undefined() } else { value })
         };
         let limits = option("progressUpdates")?;
-        let choice = |value, allowed: &[&str]| {
-            if js.text(&value).is_some_and(|text| allowed.contains(&text.as_str())) {
+        let choice = |value, allowed: fn(&str) -> bool| {
+            if js.text(&value).is_some_and(|text| allowed(text.as_str())) {
                 value
             } else {
                 js.undefined()
@@ -120,27 +132,21 @@ impl<J: Js> Live<J> {
         };
         let mode = option("delegationMode")?;
         let context = option("defaultSpawnContext")?;
-        if !js.is_undefined(&mode) && !matches!(js.text(&mode).as_deref(), Some("proactive" | "explicit")) {
-            return Err(js.error("TypeError", "invalid managed delegationMode"));
+        if !js.is_undefined(&mode) {
+            DelegationMode::from_name(js.text(&mode).as_deref().unwrap_or_default())
+                .map_err(|message| js.error("TypeError", message))?;
         }
         js.record_static(&[
             ("roles", option("roles")?),
             ("delegationMode", mode),
             ("requireWorkerText", option("requireWorkerText")?),
             ("defaultSpawnContext", context),
-            (
-                "workerTools",
-                if js.nullish(&tools) {
-                    js.undefined()
-                } else if matches!(js.text(&tools).as_deref(), Some("disabled" | "reporting")) {
-                    tools
-                } else {
-                    js.string("full")
-                },
-            ),
+            ("workerTools", self.worker_tools(tools)),
             (
                 "modelToolSurface",
-                choice(option("modelToolSurface")?, &["lean", "legacy"]),
+                choice(option("modelToolSurface")?, |name| {
+                    ModelToolSurface::from_name(name).is_some()
+                }),
             ),
             (
                 "progressLimits",
@@ -156,7 +162,9 @@ impl<J: Js> Live<J> {
             ),
             (
                 "writeScopePolicy",
-                choice(option("writeScopePolicy")?, &["warn", "off", "reject"]),
+                choice(option("writeScopePolicy")?, |name| {
+                    WriteScopePolicy::from_name(name).is_some()
+                }),
             ),
         ])
     }

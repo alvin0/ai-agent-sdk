@@ -68,8 +68,8 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/team_sessions",
     "decision": "Prefer caller tools over managed controls. Pass the worker summary request to the same compaction host as a session.",
     "modules": ["core/session/flow/member/callbacks.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/team_sessions",
-    "decision": "Validate delegation mode and default worker tools, progress and write policy before team admission.",
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/session/team_sessions/resident/options",
+    "decision": "Capture caller options and callbacks. Use the coordinator enums for delegation, access, surface and write policy.",
     "modules": ["core/session/managed/configuration.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/team_sessions",
     "decision": "Keep the first position and last implementation for duplicate worker tool names while applying worker option layers.",
@@ -468,7 +468,7 @@
     "modules": [
       "core/agent/team_capabilities/worker.rs", "core/agent/team_capabilities.rs", "core/agent/team_helpers/capabilities.rs",
       "core/agent/team_input/job.rs", "core/agent/team_input.rs", "core/agent/team_internals.rs", "core/agent/team_model_surface/tools.rs",
-      "core/agent/team_model_surface.rs", "core/agent/team_observation/options.rs", "core/agent/team_tools/templates.rs", "core/core_surface/board.rs",
+      "core/agent/team_model_surface.rs", "core/agent/team_observation/options.rs", "core/agent/team_tools/templates.rs",
       "core/delegate.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "testkit", "decision": "Map JavaScript values and identity for the core operation. Order provider conformance probes and classify outcomes.",
@@ -733,6 +733,15 @@
       "core/session/flow/skills.rs", "core/session_skills.rs", "core/skill_filesystem.rs", "core/skill_filesystem_provider/plugin.rs",
       "core/skill_filesystem_provider.rs"
     ]},
+  {"audited": true, "kind": "business", "core": "team",
+    "decision": "The standalone task tools still check ID lists and select which members to wake.",
+    "modules": ["core/agent/team_helpers/board.rs"]},
+  {"audited": true, "kind": "runtime", "core": "team",
+    "decision": "Schedule the board change callbacks, serialize writes and keep snapshots frozen.",
+    "modules": ["core/agent/team_helpers/board_state.rs", "core/core_surface/board.rs"]},
+  {"audited": true, "kind": "compatibility", "core": "team",
+    "decision": "Number outcome objects by WeakMap identity and present receipt counts as JavaScript accessors.",
+    "modules": ["core/agent/team_helpers/claims.rs"]},
   {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Admit and retain managed workers, configure roles and close them.",
     "modules": [
       "core/composition/team/close.rs", "core/composition/team/controls.rs", "core/composition/team/staging.rs", "core/composition/team.rs",
@@ -746,7 +755,6 @@
     ]},
   {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Select members, board operations, ownership, progress and result policy.",
     "modules": [
-      "core/agent/team_helpers/board.rs", "core/agent/team_helpers/board_state.rs", "core/agent/team_helpers/claims.rs",
       "core/agent/team_helpers/coverage.rs", "core/agent/team_helpers/managed_input.rs", "core/agent/team_helpers/observation.rs",
       "core/agent/team_helpers/spawn_queue.rs", "core/agent/team_helpers/workers.rs", "core/agent/team_helpers.rs", "core/agent/team_observation.rs",
       "core/agent/team_progress/channel.rs", "core/agent/team_progress/effects.rs", "core/agent/team_progress.rs", "core/agent/team_remote/effects.rs",

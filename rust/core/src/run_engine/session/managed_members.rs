@@ -111,12 +111,16 @@ pub(super) struct Registration {
     writes: Vec<String>,
 }
 
-#[derive(Clone, Copy, Default, Deserialize, Eq, PartialEq)]
+/// Policy for overlapping declared write scopes.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum ScopePolicy {
+pub enum ScopePolicy {
+    /// Refuse the conflict at admission. This is the default.
     #[default]
     Reject,
+    /// Admit with a warning.
     Warn,
+    /// Do not check scopes for conflicts.
     Off,
 }
 
@@ -292,6 +296,10 @@ impl ManagedMembers {
 
     pub(super) fn worker_identity(&self, id: WorkerId) -> Option<(&str, &str, &str)> {
         Some(self.worker(id)?.registration.identity())
+    }
+
+    pub(super) fn specialty(&self, id: WorkerId) -> Option<&str> {
+        self.worker(id)?.registration.specialty.as_deref()
     }
 
     pub(super) fn worker_role(&self, id: WorkerId) -> Option<&str> {

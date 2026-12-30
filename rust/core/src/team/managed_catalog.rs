@@ -37,11 +37,14 @@ impl Schema {
     }
 }
 
-#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+/// How to present team controls and instructions to a model.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum Surface {
+pub enum Surface {
+    /// A compact set of controls. This is the default.
     #[default]
     Lean,
+    /// Use legacy team instructions and tool names.
     Legacy,
 }
 

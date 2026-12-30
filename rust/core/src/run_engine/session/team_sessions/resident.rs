@@ -2,7 +2,12 @@
 //! same batch protocol as the wire adapter. The host owns every pending future.
 mod batch;
 mod join;
+mod options;
 mod transition;
+pub use super::timeline::WakeReason as TeamWakeReason;
+pub use options::*;
+/// Lower bound for a requested worker wait when the application supplies no override.
+pub const DEFAULT_MIN_WAIT_TIMEOUT_MS: u32 = 10_000;
 use super::{Generation, JsonTeamSessions, ManagedFault, MemberId, coordinator};
 use crate::run_engine::{
     Fault, WireFault,
@@ -39,6 +44,10 @@ pub struct Settings {
     pub lead: String,
     /// Worker limits.
     pub limits: Limits,
+    /// Team policy, with no named roles by default.
+    pub options: TeamOptions,
+    /// True when the host reuses the lead as the worker definition.
+    pub generated: bool,
 }
 
 /// A named task. Worker names, dependencies and write scopes are checked at admission.
@@ -48,6 +57,12 @@ pub struct Task {
     pub name: String,
     /// Initial instructions delivered by the lead.
     pub task: String,
+    /// Optional declared role. No role by default.
+    pub role: Option<String>,
+    /// Optional specialization appended to the worker template.
+    pub specialty: Option<String>,
+    /// Override the initial context for this task. None uses the role or team default.
+    pub context: Option<SpawnContext>,
     /// Already admitted workers whose results are needed.
     pub depends_on: Vec<String>,
     /// Paths this worker intends to modify.
@@ -71,6 +86,7 @@ impl Member {
 }
 
 /// Delivery to a local team session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Delivery {
     /// Commit to history without starting a new run.
     Quiet,
@@ -181,7 +197,37 @@ impl Team {
         text: String,
         (delivery, now): (Delivery, Moment),
     ) -> Result<Batch, Error> {
-        let ready = self.state.resident_message(addresses, text, (delivery, now.into()))?;
+        self.send_message(addresses, text.into(), (delivery, now))
+            .map(|(_, batch)| batch)
+    }
+
+    /// Deliver text or blocks and return the receipt alongside any released worker effects.
+    pub fn send_message(
+        &mut self,
+        addresses: (&str, &str),
+        message: AgentMessage,
+        (delivery, now): (Delivery, Moment),
+    ) -> Result<(SendAgentMessageResult, Batch), Error> {
+        let (receipt, ready) = self
+            .state
+            .resident_message(addresses, message, (delivery, now.into()))?;
+        Ok((receipt, self.finish(batch::Output::default(), ready)?))
+    }
+
+    /// Snapshot of the retained local mailbox. Does not remove or acknowledge messages.
+    pub fn messages(&self) -> Vec<AgentMessageRecord> {
+        self.state
+            .0
+            .managed
+            .as_ref()
+            .map(|owner| owner.messages())
+            .unwrap_or_default()
+    }
+
+    /// Wake a worker generation without delivering an additional message.
+    pub fn wake(&mut self, member: Member, reason: TeamWakeReason, now: Moment) -> Result<Batch, Error> {
+        self.check(member)?;
+        let ready = self.state.0.wake_worker(member.0, reason, &now.into())?;
         self.finish(batch::Output::default(), ready)
     }
 

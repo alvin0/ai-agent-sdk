@@ -181,10 +181,10 @@ impl JsonTeamSessions {
     pub(in crate::run_engine::session::team_sessions) fn resident_message(
         &mut self,
         (from, target): (&str, &str),
-        text: String,
+        message: super::super::resident::AgentMessage,
         (delivery, stamp): (super::super::resident::Delivery, Stamp),
-    ) -> Result<Vec<MemberId>, ManagedFault> {
-        use super::super::resident::Delivery;
+    ) -> Result<(super::super::resident::SendAgentMessageResult, Vec<MemberId>), ManagedFault> {
+        use super::super::resident::{AgentMessage, Delivery};
         let delivery = match delivery {
             Delivery::Quiet => "quiet",
             Delivery::Wake => "wakeup",
@@ -193,7 +193,12 @@ impl JsonTeamSessions {
             from: from.into(),
             target: target.into(),
             delivery: delivery.into(),
-            message: text.into(),
+            message: match message {
+                AgentMessage::Text(text) => text.into(),
+                AgentMessage::Blocks(blocks) => {
+                    serde_json::to_value(blocks).map_err(|_| WireFault::Run(Fault::InvalidConfig))?
+                }
+            },
             stamp,
         };
         let (request, target) = self.check_message(raw).map_err(|failure| match failure {
@@ -211,6 +216,6 @@ impl JsonTeamSessions {
             (request.message, request.delivery),
             &request.stamp,
         )?;
-        Ok(answer.ready)
+        Ok((answer.receipt.into(), answer.ready))
     }
 }

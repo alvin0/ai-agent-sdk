@@ -16,6 +16,7 @@ use tokio::{
     time::Instant,
 };
 
+#[derive(Clone)]
 pub(super) struct Port {
     pub(super) host: Arc<Resources>,
     pub(super) definition: Arc<Definition>,

@@ -32,6 +32,26 @@ struct Definition {
     instructions: String,
 }
 
+fn specialize(instructions: &mut String, specialty: Option<&str>) {
+    if let Some(value) = specialty {
+        instructions.push_str(" Your specialization is: ");
+        instructions.push_str(value);
+        instructions.push('.');
+    }
+}
+
+impl super::Coordinator {
+    pub(in crate::run_engine::session::team_sessions) fn specialize(
+        &self,
+        member: MemberId,
+        instructions: &mut String,
+    ) {
+        if let Ok(id) = worker_id(member) {
+            specialize(instructions, self.members.specialty(id));
+        }
+    }
+}
+
 impl Started {
     fn definition(&self, name: &str, specialty: Option<&str>) -> Option<Definition> {
         let mut instructions = match self.source {
@@ -39,11 +59,7 @@ impl Started {
             Some(Source::Worker) => self.worker.clone()?,
             Some(Source::Lead | Source::Template) => self.lead.clone()?,
         };
-        if let Some(value) = specialty {
-            instructions.push_str(" Your specialization is: ");
-            instructions.push_str(value);
-            instructions.push('.');
-        }
+        specialize(&mut instructions, specialty);
         Some(Definition {
             id: name.to_owned(),
             name: name.to_owned(),

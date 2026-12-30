@@ -17,7 +17,7 @@ use crate::run_engine::{
     session::{Stamp, managed_queue::Status, managed_request::Context},
     wire::{WireFault, encode},
 };
-pub(super) use activation::WakeReason;
+pub use activation::WakeReason;
 pub(super) use budget::BudgetEvent;
 pub(super) use publications::{Item, NoticeRoute, SpawnRejection, WorkerStatus, YieldReason};
 use serde::Serialize;

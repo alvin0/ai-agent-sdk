@@ -11,7 +11,12 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 pub use crate::core::run_engine::agent::TeamError;
-pub use resident::{Delivery, Limits, MemberUsage, Task, TeamUsage};
+pub use resident::{
+    AgentMessage, AgentMessageRecord, CollaborationOptions, DEFAULT_MIN_WAIT_TIMEOUT_MS, DelegationMode, Delivery,
+    Limits, MailboxOptions, MailboxOverflow, ManagedMemoryEntry, ManagedMemoryKind, ManagedMemoryNote, MemberUsage,
+    ModelToolSurface, RoleMemory, SendAgentMessageResult, SpawnContext, Task, TeamMemoryOptions, TeamOptions,
+    TeamUsage, TeamWakeReason, WorkerRole, WorkerTeamTools, WriteScopePolicy,
+};
 pub use result::Worker;
 
 /// A team with one lead and a reusable worker template.
@@ -51,9 +56,10 @@ pub struct Team {
 /// Resources and admission policy for a new team.
 pub struct TeamBuilder {
     lead: SessionBuilder,
-    worker: SessionBuilder,
+    worker: Option<SessionBuilder>,
     name: String,
     limits: Limits,
+    options: TeamOptions,
 }
 
 impl TeamBuilder {
@@ -69,16 +75,25 @@ impl TeamBuilder {
         self
     }
 
+    /// Set delegation, role and progress policies. Default teams have no named roles.
+    pub fn options(mut self, options: TeamOptions) -> Self {
+        self.options = options;
+        self
+    }
+
     /// Validate the definitions and attach this team to the current Tokio runtime.
     pub fn open(self) -> Result<Team, Error> {
         let lead = Port::new(self.lead)?;
-        let worker = Port::new(self.worker)?;
+        let generated = self.worker.is_none();
+        let worker = self.worker.map(Port::new).transpose()?.unwrap_or_else(|| lead.clone());
         let address = self.name.clone();
         let settings = resident::Settings {
             id: lead.host.identity::<16>()?,
             seed: lead.host.identity::<16>()?,
             lead: self.name,
+            generated,
             limits: self.limits,
+            options: self.options,
         };
         let core = resident::Team::open((&lead.definition, &worker.definition), settings, lead.host.clock.now())?;
         Ok(Team {
@@ -109,10 +124,21 @@ impl Team {
     /// retain the runtime's admission, accounting and observation for every member run.
     pub fn builder(lead: SessionBuilder, worker: SessionBuilder) -> TeamBuilder {
         TeamBuilder {
+            worker: Some(worker),
+            ..Self::from_lead(lead)
+        }
+    }
+
+    /// Use the lead's providers, handlers and tools for each generated worker.
+    /// The coordinator filters inherited tools by the worker's role and the lead-only list.
+    /// For a separate set of resources or an optimizer per session use [Self::builder].
+    pub fn from_lead(lead: SessionBuilder) -> TeamBuilder {
+        TeamBuilder {
             lead,
-            worker,
+            worker: None,
             name: "lead".into(),
             limits: Limits::default(),
+            options: TeamOptions::default(),
         }
     }
 
@@ -135,11 +161,47 @@ impl Team {
         message: impl Into<String>,
         delivery: Delivery,
     ) -> Result<(), Error> {
+        self.send_message(addresses, AgentMessage::Text(message.into()), delivery)
+            .await
+            .map(|_| ())
+    }
+
+    /// Deliver text or a list of content blocks. Returns the acceptance receipt before a woken worker finishes.
+    pub async fn send_message(
+        &self,
+        addresses: (&str, &str),
+        message: impl Into<AgentMessage>,
+        delivery: Delivery,
+    ) -> Result<SendAgentMessageResult, Error> {
         let mut owner = self.inner.lock().await;
         owner.check()?;
         let now = owner.now();
-        let batch = owner.core.send(addresses, message.into(), (delivery, now))?;
-        owner.drive(batch).await
+        let (receipt, batch) = owner.core.send_message(addresses, message.into(), (delivery, now))?;
+        owner.drive(batch).await?;
+        Ok(receipt)
+    }
+
+    /// Read team memory in insertion order. Returns an error if memory was not enabled.
+    pub async fn memory(&self) -> Result<Vec<ManagedMemoryEntry>, Error> {
+        self.inner.lock().await.core.memory()
+    }
+
+    /// Ask the application to consolidate a snapshot, then apply its note to the current shared memory.
+    /// No team lock is held during the callback. A cancelled callback contributes nothing.
+    pub async fn consolidate_memory<F, Fut>(&self, review: F) -> Result<(), Error>
+    where
+        F: FnOnce(Vec<ManagedMemoryEntry>) -> Fut,
+        Fut: std::future::Future<Output = Result<ManagedMemoryNote, Error>>,
+    {
+        let note = review(self.memory().await?).await?;
+        let mut team = self.inner.lock().await;
+        let now = team.now();
+        team.core.consolidate(note, now)
+    }
+
+    /// Snapshot retained local messages in delivery order, including quiet messages and settlements.
+    pub async fn messages(&self) -> Vec<AgentMessageRecord> {
+        self.inner.lock().await.core.messages()
     }
 
     /// Resolve the current generation for a local worker.

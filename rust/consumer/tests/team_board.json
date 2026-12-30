@@ -1,0 +1,361 @@
+[
+  {
+    "kind": "dependency",
+    "script": [
+      [
+        "task_create",
+        {
+          "id": "a",
+          "title": "Review a",
+          "notes": "initial",
+          "blockedBy": []
+        }
+      ],
+      [
+        "task_create",
+        {
+          "id": "b",
+          "title": "Review b",
+          "notes": "initial",
+          "blockedBy": [
+            "a"
+          ]
+        }
+      ],
+      [
+        "task_list",
+        {
+          "ids": [
+            "a",
+            "b"
+          ]
+        }
+      ],
+      [
+        "task_update",
+        {
+          "id": "a",
+          "action": "claim",
+          "expectedRevision": 1
+        }
+      ],
+      [
+        "task_update",
+        {
+          "id": "a",
+          "action": "complete",
+          "expectedRevision": 2,
+          "result": "verified"
+        }
+      ],
+      [
+        "task_list",
+        {
+          "ids": [
+            "a",
+            "b"
+          ]
+        }
+      ]
+    ],
+    "replies": [
+      "{\n  \"id\": \"a\",\n  \"revision\": 1,\n  \"title\": \"Review a\",\n  \"status\": \"pending\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"ready\": true\n}",
+      "{\n  \"id\": \"b\",\n  \"revision\": 1,\n  \"title\": \"Review b\",\n  \"status\": \"pending\",\n  \"blockedBy\": [\n    \"a\"\n  ],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"ready\": false\n}",
+      "[\n  {\n    \"id\": \"a\",\n    \"revision\": 1,\n    \"title\": \"Review a\",\n    \"status\": \"pending\",\n    \"blockedBy\": [],\n    \"notes\": \"initial\",\n    \"result\": \"\",\n    \"ready\": true\n  },\n  {\n    \"id\": \"b\",\n    \"revision\": 1,\n    \"title\": \"Review b\",\n    \"status\": \"pending\",\n    \"blockedBy\": [\n      \"a\"\n    ],\n    \"notes\": \"initial\",\n    \"result\": \"\",\n    \"ready\": false\n  }\n]",
+      "{\n  \"id\": \"a\",\n  \"revision\": 2,\n  \"title\": \"Review a\",\n  \"status\": \"claimed\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"owner\": \"lead\",\n  \"ready\": true\n}",
+      "{\n  \"id\": \"a\",\n  \"revision\": 3,\n  \"title\": \"Review a\",\n  \"status\": \"completed\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"verified\",\n  \"owner\": \"lead\",\n  \"ready\": true\n}",
+      "[\n  {\n    \"id\": \"a\",\n    \"revision\": 3,\n    \"title\": \"Review a\",\n    \"status\": \"completed\",\n    \"blockedBy\": [],\n    \"notes\": \"initial\",\n    \"result\": \"verified\",\n    \"owner\": \"lead\",\n    \"ready\": true\n  },\n  {\n    \"id\": \"b\",\n    \"revision\": 1,\n    \"title\": \"Review b\",\n    \"status\": \"pending\",\n    \"blockedBy\": [\n      \"a\"\n    ],\n    \"notes\": \"initial\",\n    \"result\": \"\",\n    \"ready\": true\n  }\n]"
+    ],
+    "text": "end",
+    "total": 0
+  },
+  {
+    "kind": "stale",
+    "script": [
+      [
+        "task_create",
+        {
+          "id": "a",
+          "title": "Review a",
+          "notes": "initial",
+          "blockedBy": []
+        }
+      ],
+      [
+        "task_update",
+        {
+          "id": "a",
+          "action": "annotate",
+          "expectedRevision": 1,
+          "notes": "changed"
+        }
+      ],
+      [
+        "task_update",
+        {
+          "id": "a",
+          "action": "claim",
+          "expectedRevision": 1
+        }
+      ],
+      [
+        "task_list",
+        {
+          "ids": [
+            "a",
+            "b"
+          ]
+        }
+      ]
+    ],
+    "replies": [
+      "{\n  \"id\": \"a\",\n  \"revision\": 1,\n  \"title\": \"Review a\",\n  \"status\": \"pending\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"ready\": true\n}",
+      "{\n  \"id\": \"a\",\n  \"revision\": 2,\n  \"title\": \"Review a\",\n  \"status\": \"pending\",\n  \"blockedBy\": [],\n  \"notes\": \"changed\",\n  \"result\": \"\",\n  \"ready\": true\n}",
+      "[TOOL_FAILED] stale task 'a'; current revision is 2",
+      "[\n  {\n    \"id\": \"a\",\n    \"revision\": 2,\n    \"title\": \"Review a\",\n    \"status\": \"pending\",\n    \"blockedBy\": [],\n    \"notes\": \"changed\",\n    \"result\": \"\",\n    \"ready\": true\n  }\n]"
+    ],
+    "text": "end",
+    "total": 0
+  },
+  {
+    "kind": "release",
+    "script": [
+      [
+        "task_create",
+        {
+          "id": "a",
+          "title": "Review a",
+          "notes": "initial",
+          "blockedBy": []
+        }
+      ],
+      [
+        "task_update",
+        {
+          "id": "a",
+          "action": "claim",
+          "expectedRevision": 1
+        }
+      ],
+      [
+        "task_update",
+        {
+          "id": "a",
+          "action": "release",
+          "expectedRevision": 2
+        }
+      ],
+      [
+        "task_list",
+        {
+          "ids": [
+            "a",
+            "b"
+          ]
+        }
+      ]
+    ],
+    "replies": [
+      "{\n  \"id\": \"a\",\n  \"revision\": 1,\n  \"title\": \"Review a\",\n  \"status\": \"pending\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"ready\": true\n}",
+      "{\n  \"id\": \"a\",\n  \"revision\": 2,\n  \"title\": \"Review a\",\n  \"status\": \"claimed\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"owner\": \"lead\",\n  \"ready\": true\n}",
+      "{\n  \"id\": \"a\",\n  \"revision\": 3,\n  \"title\": \"Review a\",\n  \"status\": \"pending\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"ready\": true\n}",
+      "[\n  {\n    \"id\": \"a\",\n    \"revision\": 3,\n    \"title\": \"Review a\",\n    \"status\": \"pending\",\n    \"blockedBy\": [],\n    \"notes\": \"initial\",\n    \"result\": \"\",\n    \"ready\": true\n  }\n]"
+    ],
+    "text": "end",
+    "total": 0
+  },
+  {
+    "kind": "reopen",
+    "script": [
+      [
+        "task_create",
+        {
+          "id": "a",
+          "title": "Review a",
+          "notes": "initial",
+          "blockedBy": []
+        }
+      ],
+      [
+        "task_update",
+        {
+          "id": "a",
+          "action": "claim",
+          "expectedRevision": 1
+        }
+      ],
+      [
+        "task_update",
+        {
+          "id": "a",
+          "action": "complete",
+          "expectedRevision": 2
+        }
+      ],
+      [
+        "task_update",
+        {
+          "id": "a",
+          "action": "reopen",
+          "expectedRevision": 3
+        }
+      ],
+      [
+        "task_list",
+        {
+          "ids": [
+            "a",
+            "b"
+          ]
+        }
+      ]
+    ],
+    "replies": [
+      "{\n  \"id\": \"a\",\n  \"revision\": 1,\n  \"title\": \"Review a\",\n  \"status\": \"pending\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"ready\": true\n}",
+      "{\n  \"id\": \"a\",\n  \"revision\": 2,\n  \"title\": \"Review a\",\n  \"status\": \"claimed\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"owner\": \"lead\",\n  \"ready\": true\n}",
+      "{\n  \"id\": \"a\",\n  \"revision\": 3,\n  \"title\": \"Review a\",\n  \"status\": \"completed\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"owner\": \"lead\",\n  \"ready\": true\n}",
+      "{\n  \"id\": \"a\",\n  \"revision\": 4,\n  \"title\": \"Review a\",\n  \"status\": \"pending\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"ready\": true\n}",
+      "[\n  {\n    \"id\": \"a\",\n    \"revision\": 4,\n    \"title\": \"Review a\",\n    \"status\": \"pending\",\n    \"blockedBy\": [],\n    \"notes\": \"initial\",\n    \"result\": \"\",\n    \"ready\": true\n  }\n]"
+    ],
+    "text": "end",
+    "total": 0
+  },
+  {
+    "kind": "duplicate",
+    "script": [
+      [
+        "task_create",
+        {
+          "id": "a",
+          "title": "Review a",
+          "notes": "initial",
+          "blockedBy": []
+        }
+      ],
+      [
+        "task_create",
+        {
+          "id": "a",
+          "title": "Review a",
+          "notes": "initial",
+          "blockedBy": []
+        }
+      ],
+      [
+        "task_list",
+        {
+          "ids": [
+            "a",
+            "b"
+          ]
+        }
+      ]
+    ],
+    "replies": [
+      "{\n  \"id\": \"a\",\n  \"revision\": 1,\n  \"title\": \"Review a\",\n  \"status\": \"pending\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"ready\": true\n}",
+      "[TOOL_FAILED] task 'a' already exists",
+      "[\n  {\n    \"id\": \"a\",\n    \"revision\": 1,\n    \"title\": \"Review a\",\n    \"status\": \"pending\",\n    \"blockedBy\": [],\n    \"notes\": \"initial\",\n    \"result\": \"\",\n    \"ready\": true\n  }\n]"
+    ],
+    "text": "end",
+    "total": 0
+  },
+  {
+    "kind": "unknown",
+    "script": [
+      [
+        "task_create",
+        {
+          "id": "b",
+          "title": "Review b",
+          "notes": "initial",
+          "blockedBy": [
+            "a"
+          ]
+        }
+      ],
+      [
+        "task_list",
+        {
+          "ids": [
+            "a",
+            "b"
+          ]
+        }
+      ]
+    ],
+    "replies": [
+      "[TOOL_FAILED] missing blocker 'a'",
+      "[]"
+    ],
+    "text": "end",
+    "total": 0
+  },
+  {
+    "kind": "capacity",
+    "script": [
+      [
+        "task_create",
+        {
+          "id": "a",
+          "title": "Review a",
+          "notes": "initial",
+          "blockedBy": []
+        }
+      ],
+      [
+        "task_create",
+        {
+          "id": "b",
+          "title": "Review b",
+          "notes": "initial",
+          "blockedBy": []
+        }
+      ],
+      [
+        "task_list",
+        {
+          "ids": [
+            "a",
+            "b"
+          ]
+        }
+      ]
+    ],
+    "replies": [
+      "{\n  \"id\": \"a\",\n  \"revision\": 1,\n  \"title\": \"Review a\",\n  \"status\": \"pending\",\n  \"blockedBy\": [],\n  \"notes\": \"initial\",\n  \"result\": \"\",\n  \"ready\": true\n}",
+      "[TOOL_FAILED] task board capacity reached",
+      "[\n  {\n    \"id\": \"a\",\n    \"revision\": 1,\n    \"title\": \"Review a\",\n    \"status\": \"pending\",\n    \"blockedBy\": [],\n    \"notes\": \"initial\",\n    \"result\": \"\",\n    \"ready\": true\n  }\n]"
+    ],
+    "text": "end",
+    "total": 0
+  },
+  {
+    "kind": "bytes",
+    "script": [
+      [
+        "task_create",
+        {
+          "id": "a",
+          "title": "Review a",
+          "notes": "initial",
+          "blockedBy": []
+        }
+      ],
+      [
+        "task_list",
+        {
+          "ids": [
+            "a",
+            "b"
+          ]
+        }
+      ]
+    ],
+    "replies": [
+      "[TOOL_FAILED] task byte limit exceeded",
+      "[]"
+    ],
+    "text": "end",
+    "total": 0
+  }
+]

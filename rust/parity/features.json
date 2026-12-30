@@ -739,10 +739,14 @@
       "core/agent:AgentDefinitionInput core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "commentary"
     }},
   {"id": "team", "title": "Build a team of named agents", "area": "Modes and teams", "state": "partial",
-   "open": "A single worker template is supported. Heterogeneous definitions, identities and role configuration remain open.",
-   "rust": ["Team", "TeamBuilder", "team::Task", "team::Worker"],
-   "tests": ["consumer/team::parallel_mail_and_failure"],
-   "fixtures": ["upgrade-managed-rust"],
+   "open": "Add heterogeneous member definitions and caller-assigned team and conversation identities.",
+   "rust": ["Team", "TeamBuilder", "team::Task", "team::Worker",
+     "TeamBuilder::options", "team::TeamOptions", "team::WorkerRole",
+     "team::RoleMemory", "team::SpawnContext"],
+   "tests": ["consumer/team::parallel_mail_and_failure",
+     "consumer/team_roles::worker_role_admission_and_every_request_match_typescript"],
+   "fixtures": ["upgrade-managed-rust",
+     "upgrade-team-roles"],
    "exports": {
       "core/agent": "AgentTeam AgentTeamMember AgentTeamMemberInput AgentTeamMemberOptions AgentTeamOptions DefinedAgentTeam DefinedAgentTeamMemberInput DefinedAgentTeamOptions MANAGED_TEAM_FEATURES RuntimeAgentTeam RuntimeAgentTeamOptions TeamMemberAttachmentOptions TeamPort TeamSessionPort createDefinedAgentTeam",
       "core": "AgentTeamMemberInput RuntimeAgentTeam RuntimeAgentTeamOptions"
@@ -758,10 +762,14 @@
       "core/agent:TeamMemberAttachmentOptions": "description instructions name role tools"
     }},
   {"id": "delegate", "title": "Delegate work from the lead", "area": "Modes and teams", "state": "partial",
-   "open": "Automatic delegation works for a template. Strategies, roles and tool inheritance remain incomplete.",
-   "rust": ["Team", "team::Task", "team::Worker"],
-   "tests": ["consumer/delegation::delegates_with_a_mock_model", "consumer/delegation::delegates_over_loopback_http"],
-   "fixtures": ["upgrade-managed-tools"],
+   "open": "Per-worker factory functions and dynamic worker-session options remain open.",
+   "rust": ["Team", "team::Task", "team::Worker",
+     "Team::from_lead", "team::DelegationMode", "team::WorkerTeamTools",
+     "team::ModelToolSurface", "team::WriteScopePolicy"],
+   "tests": ["consumer/delegation::delegates_with_a_mock_model", "consumer/delegation::delegates_over_loopback_http",
+     "consumer/team_roles::worker_role_admission_and_every_request_match_typescript"],
+   "fixtures": ["upgrade-managed-tools",
+     "upgrade-team-roles"],
    "exports": {
       "core/agent": "AgentMemberOutcome DEFAULT_SPAWN_SETUP_TIMEOUT_MS DELEGATION_STRATEGY MANAGED_DELEGATION_RUNTIME ManagedAgentDelegationMode ManagedAgentRole ManagedAgentSpawnContext ManagedAgentSpawnRequest ManagedAgentTeam ManagedAgentTeamOptions ManagedAgentWorker ManagedAgentWorkerResult ManagedAgentWorkerStatus ResolvedManagedAgentSpawnRequest TeamSpawnRejection TeamToolAccess buildDelegationStrategy createManagedAgentTeam managedAgentRolePresets"
     },
@@ -769,10 +777,15 @@
       "core/agent:ManagedAgentTeamOptions": "allowModelWorkerCancellation autoLeadCoordination defaultSpawnContext delegationMode depth inheritLeadTools lead leadDescription leadName leadOnlyTools leadSessionOptions lifecycleHooks maxDependencyReportBytes maxDepth maxPendingInputs maxQueued maxRetainedWorkers maxSpecialtyBytes maxTaskBytes maxWorkers modelToolSurface observerTimeoutMs registry requireWorkerText roles spawnTimeoutMs team workerFactory workerSessionOptions workerSessionOptionsFactory workerTeamTools workerTemplate workerTimeoutMs writeScopePolicy"
     }},
   {"id": "mail", "title": "Send messages and wait for workers", "area": "Modes and teams", "state": "partial",
-   "open": "Missing mailbox bounds, overflow selection and public message history.",
-   "rust": ["Team::worker", "team::Delivery", "team::Worker::result"],
-   "tests": ["consumer/team::parallel_mail_and_failure", "consumer/team::lead_runs_through_a_parked_wait"],
-   "fixtures": ["upgrade-managed-rust"],
+   "open": "Expose an explicit application wake for an idle lead in addition to waking workers.",
+   "rust": ["Team::worker", "team::Delivery", "team::Worker::result",
+     "Team::messages", "team::TeamWakeReason", "team::Worker::wake",
+     "team::Worker::wake_for", "team::AgentMessage", "team::AgentMessageRecord",
+     "team::SendAgentMessageResult", "team::MailboxOptions", "team::MailboxOverflow"],
+   "tests": ["consumer/team::parallel_mail_and_failure", "consumer/team::lead_runs_through_a_parked_wait",
+     "consumer/team_mailbox::retained_mail_and_overflow_match_the_reference"],
+   "fixtures": ["upgrade-managed-rust",
+     "upgrade-team-mailbox"],
    "exports": {
       "core/agent": "AgentMessageDelivery AgentMessageRecord DEFAULT_MIN_WAIT_TIMEOUT_MS SendAgentMessageRequest SendAgentMessageResult TeamWakeReason",
       "core": "DeliveryMode"
@@ -793,8 +806,11 @@
      "consumer/team_maintenance::closing_joins_the_summary_stream_and_bills_progress"],
    "fixtures": ["upgrade-managed-tools", "upgrade-team-maintenance"],
    "exports": {"core/agent": "TeamSettlementUsage"}},
-  {"id": "board", "title": "Coordinate work on a shared task board", "area": "Modes and teams", "state": "missing",
-   "open": "Missing task claims, collaborative updates and board views.",
+  {"id": "board", "title": "Coordinate work on a shared task board", "area": "Modes and teams", "state": "partial",
+   "open": "Expose independent typed task views and write operations, shared message channels and a durable board binding.",
+   "rust": ["team::CollaborationOptions", "team::TeamOptions", "TeamBuilder::options"],
+   "tests": ["consumer/team_board::shared_claims_dependencies_and_revisions_match_the_team_board"],
+   "fixtures": ["upgrade-team-board"],
    "exports": {
       "core/agent": "CollaborationBoardSnapshot CollaborationTask CollaborationTaskView CreateCollaborationTask ManagedBoardChannel ManagedMessageBoardOptions ManagedTeamCollaborationOptions UpdateCollaborationTask"
     },
@@ -803,8 +819,11 @@
       "core/agent:ManagedMessageBoardOptions": "binding channels",
       "core/agent:ManagedTeamCollaborationOptions": "joinTimeoutMs maxBoardBytes maxPeerTurnsPerPair maxTaskBytes maxTasks"
     }},
-  {"id": "team-memory", "title": "Share memory and notes across workers", "area": "Modes and teams", "state": "missing",
-   "open": "No public team memory channel.",
+  {"id": "team-memory", "title": "Share memory and notes across workers", "area": "Modes and teams", "state": "partial",
+   "open": "Attach a durable memory binding and expose memory-only fork selection.",
+   "rust": ["team::TeamMemoryOptions", "team::ManagedMemoryEntry", "team::ManagedMemoryNote",
+     "team::ManagedMemoryKind", "Team::memory"],
+   "tests": ["consumer/team_memory::note_is_reprojected_with_author_and_cannot_overfill_team_memory"],
    "exports": {"core/agent": "ManagedMemoryEntry ManagedMemoryNote ManagedTeamMemoryOptions"},
    "fields": {"core/agent:ManagedAgentTeamOptions": "memory", "core/agent:ManagedTeamMemoryOptions": "binding maxInjectedChars maxItemChars maxItems maxStoredChars seed"}},
   {"id": "team-progress", "title": "Observe progress and wake order", "area": "Modes and teams", "state": "missing",

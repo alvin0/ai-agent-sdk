@@ -8,12 +8,19 @@ use store::Journal;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-enum Kind {
+/// A note's purpose and priority in the shared prompt.
+pub enum Kind {
+    /// What the team is trying to achieve.
     Objective,
+    /// A constraint that the team must observe.
     Constraint,
+    /// A choice made by the team.
     Decision,
+    /// A fact gathered during the run.
     Fact,
+    /// Work already done.
     Progress,
+    /// A suggested next action.
     NextStep,
 }
 
@@ -29,12 +36,31 @@ impl Kind {
         }
     }
 }
-#[derive(Deserialize)]
+/// A new team note. The coordinator assigns its author and timestamps.
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Note {
-    kind: Kind,
-    text: String,
-    id: Option<String>,
+pub struct Note {
+    /// Purpose of the note.
+    pub kind: Kind,
+    /// Text to share.
+    pub text: String,
+    /// A pinned identifier. Defaults to an automatically numbered, unpinned note.
+    pub id: Option<String>,
+}
+impl Note {
+    /// Create an unpinned note.
+    pub fn new(kind: Kind, text: impl Into<String>) -> Self {
+        Self {
+            kind,
+            text: text.into(),
+            id: None,
+        }
+    }
+    /// Assign an identifier and replace the previous note with this id, if present.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -44,16 +70,24 @@ struct Search {
     limit: Option<usize>,
 }
 
-#[derive(Clone, Serialize)]
+/// A note with its team-assigned identity and timestamps.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Record {
-    id: String,
-    kind: Kind,
-    author: String,
-    text: String,
-    pinned: bool,
-    created_at: String,
-    updated_at: String,
+pub struct Record {
+    /// Stable note identity.
+    pub id: String,
+    /// Purpose of the note.
+    pub kind: Kind,
+    /// Address of the last writer.
+    pub author: String,
+    /// Stored text.
+    pub text: String,
+    /// True when the writer supplied an explicit id.
+    pub pinned: bool,
+    /// Time of the first write.
+    pub created_at: String,
+    /// Time of the latest write.
+    pub updated_at: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -135,6 +169,9 @@ impl Config {
 }
 
 impl Memory {
+    pub(crate) fn records(&self) -> Vec<Record> {
+        self.rows.clone()
+    }
     pub(crate) fn snapshot(&self) -> Value {
         json!(self.rows)
     }
@@ -249,3 +286,37 @@ impl Memory {
 
 #[cfg(test)]
 mod tests;
+
+/// Team-wide memory limits. The team has no shared memory until these options are supplied.
+#[derive(Clone, Debug, Default)]
+pub struct TeamMemoryOptions {
+    /// Maximum number of records. Defaults to 1,024.
+    pub max_items: Option<usize>,
+    /// Maximum UTF-16 units in one note. Defaults to 65,536.
+    pub max_item_chars: Option<usize>,
+    /// Maximum UTF-16 units across stored notes. Defaults to 1,048,576.
+    pub max_stored_chars: Option<usize>,
+    /// Prompt projection budget in UTF-16 units. Defaults to 12,000.
+    pub max_injected_chars: Option<usize>,
+    /// Lead-authored notes to apply in order. Empty by default.
+    pub seed: Vec<Note>,
+}
+impl From<TeamMemoryOptions> for Config {
+    fn from(input: TeamMemoryOptions) -> Self {
+        let TeamMemoryOptions {
+            max_items,
+            max_item_chars,
+            max_stored_chars,
+            max_injected_chars,
+            seed,
+        } = input;
+        Self {
+            max_items,
+            max_item_chars,
+            max_stored_chars,
+            max_injected_chars,
+            seed,
+            binding: None,
+        }
+    }
+}

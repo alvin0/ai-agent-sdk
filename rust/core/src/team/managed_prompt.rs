@@ -6,20 +6,27 @@ use super::{
 };
 use serde::Deserialize;
 
-#[derive(Clone, Copy, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum Delegation {
+/// Guidance about when the lead should delegate.
+pub enum Delegation {
+    /// Ask the lead to delegate only on explicit request.
     Explicit,
+    /// Encourage delegation when appropriate. This is the default.
     #[default]
     Proactive,
 }
 
-#[derive(Clone, Copy, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum Tools {
+/// Team controls a worker may use, subject to role and depth restrictions.
+pub enum Tools {
+    /// Do not expose team controls to workers.
     Disabled,
+    /// Let a worker send updates. This is the default.
     #[default]
     Reporting,
+    /// Offer all applicable team controls, including delegation where allowed.
     Full,
 }
 

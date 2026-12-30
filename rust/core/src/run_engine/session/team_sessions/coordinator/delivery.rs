@@ -31,10 +31,13 @@ pub(super) struct DeliveryLimits {
     pub(super) mailbox_overflow: Overflow,
 }
 
-#[derive(Default, Deserialize)]
+/// Policy for a new message that would fill the mailbox beyond its count or byte budget.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub(super) enum Overflow {
+pub enum Overflow {
+    /// Refuse delivery without removing accepted messages.
     Reject,
+    /// Drop earlier records in order. This is the default.
     #[default]
     EvictOldest,
 }
@@ -45,7 +48,7 @@ impl Default for DeliveryLimits {
             depth: 0,
             parent_team_id: None,
             wait_timeout_ms: None,
-            min_wait_timeout_ms: 10_000,
+            min_wait_timeout_ms: super::super::resident::DEFAULT_MIN_WAIT_TIMEOUT_MS,
             max_messages: 10_000,
             max_members: None,
             max_metadata_bytes: 8 * 1024,
@@ -58,6 +61,18 @@ impl Default for DeliveryLimits {
 }
 
 impl DeliveryLimits {
+    pub(super) fn resident(options: super::super::resident::MailboxOptions) -> Self {
+        let defaults = Self::default();
+        Self {
+            max_messages: options.max_messages.unwrap_or(defaults.max_messages),
+            max_mailbox_bytes: options.max_mailbox_bytes.unwrap_or(defaults.max_mailbox_bytes),
+            min_wait_timeout_ms: options.min_wait_timeout_ms.unwrap_or(defaults.min_wait_timeout_ms),
+            wait_timeout_ms: options.wait_timeout_ms,
+            mailbox_overflow: options.overflow,
+            ..defaults
+        }
+    }
+
     pub(super) fn valid(&self) -> bool {
         let max_timer = crate::leaf::constants::MAX_TIMER_MS;
         self.max_messages > 0

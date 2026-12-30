@@ -17,7 +17,7 @@ use serde::Serialize;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Accepted {
-    receipt: OwnedReceipt,
+    pub(super) receipt: OwnedReceipt,
     #[serde(skip_serializing_if = "Option::is_none")]
     timeline: Option<Box<serde_json::value::RawValue>>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]

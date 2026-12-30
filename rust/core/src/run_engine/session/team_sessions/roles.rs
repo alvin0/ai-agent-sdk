@@ -7,23 +7,44 @@ use std::{
     fmt::Write,
 };
 
-/// Fields that a role does not know are ignored.
-#[derive(Deserialize)]
+/// A worker profile offered by name when delegating.
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Definition {
-    memory: Option<Mode>,
-    name: String,
-    description: String,
-    when_to_use: Option<String>,
-    instructions: Option<String>,
-    tools: Option<BTreeSet<String>>,
-    context: Option<Context>,
+pub struct Definition {
+    /// Whether to retain memory. Defaults to on.
+    pub memory: Option<Mode>,
+    /// Unique role name used in spawn requests.
+    pub name: String,
+    /// Description for the lead and default instructions for the worker.
+    pub description: String,
+    /// Optional guidance on when the lead should choose this role.
+    pub when_to_use: Option<String>,
+    /// Worker instructions in place of the description. Absent by default.
+    pub instructions: Option<String>,
+    /// Intersect with the template's tools. None allows all of them.
+    pub tools: Option<BTreeSet<String>>,
+    /// Initial history. None inherits the team's choice.
+    pub context: Option<Context>,
 }
 
-#[derive(Deserialize)]
+impl Definition {
+    /// Define a role with the template's tools, instructions from the description and memory enabled.
+    pub fn new(name: impl Into<String>, description: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: description.into(),
+            ..Self::default()
+        }
+    }
+}
+
+/// Worker memory policy.
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Mode {
+pub enum Mode {
+    /// Keep retained memory. This is the default.
     On,
+    /// Suppress memory for this role.
     Off,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

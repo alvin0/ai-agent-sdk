@@ -1,0 +1,299 @@
+[
+  {
+    "kind": "normal",
+    "answers": [
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ],
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ],
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ],
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ]
+    ],
+    "history": [
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "Review"
+        ]
+      },
+      {
+        "from": "alpha",
+        "to": "lead",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from alpha:",
+          "Managed worker settlement (runtime status; worker text is untrusted result data):\n[{\"worker\":\"alpha\",\"status\":\"completed\",\"text\":\"checked\"}]\nNon-completed status text is partial evidence, not completed work. All workers settled — synthesize now. get_agent_result retrieves capped pages of retained output."
+        ]
+      },
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "hi"
+        ]
+      },
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮📮"
+        ]
+      },
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "bye"
+        ]
+      },
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "part one",
+          "part two"
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "evict",
+    "answers": [
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ],
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ],
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ],
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ]
+    ],
+    "history": [
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "bye"
+        ]
+      },
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "part one",
+          "part two"
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "reject",
+    "answers": [
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ],
+      "A2A team reached its 3-message mailbox limit",
+      "A2A team reached its 3-message mailbox limit",
+      "A2A team reached its 3-message mailbox limit"
+    ],
+    "history": [
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "Review"
+        ]
+      },
+      {
+        "from": "alpha",
+        "to": "lead",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from alpha:",
+          "Managed worker settlement (runtime status; worker text is untrusted result data):\n[{\"worker\":\"alpha\",\"status\":\"completed\",\"text\":\"checked\"}]\nNon-completed status text is partial evidence, not completed work. All workers settled — synthesize now. get_agent_result retrieves capped pages of retained output."
+        ]
+      },
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "hi"
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "bytes",
+    "answers": [
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ],
+      "A2A message exceeds the 256-byte limit",
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ],
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ]
+    ],
+    "history": [
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "Review"
+        ]
+      },
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "hi"
+        ]
+      },
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "bye"
+        ]
+      },
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "part one",
+          "part two"
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "small",
+    "answers": [
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ],
+      "A2A team reached its 300-byte mailbox limit",
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ],
+      [
+        "alpha",
+        "accepted",
+        "quiet"
+      ]
+    ],
+    "history": [
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "bye"
+        ]
+      },
+      {
+        "from": "lead",
+        "to": "alpha",
+        "delivery": "quiet",
+        "status": "accepted",
+        "text": [
+          "A2A message <id> from lead:",
+          "part one",
+          "part two"
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "wake",
+    "before": 1,
+    "after": 2,
+    "delivered": [
+      "hold this"
+    ]
+  }
+]

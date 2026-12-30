@@ -5,11 +5,17 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(in crate::run_engine::session::team_sessions) enum WakeReason {
+/// Source of an explicit or automatic wake-up. Application wakes default to Host.
+pub enum WakeReason {
+    /// A member finished.
     Settlement,
+    /// The lead has enough information to assemble a reply.
     Synthesis,
+    /// The application requested another run.
     Host,
+    /// Delivery of a message with wake-up requested.
     Message,
+    /// The application supplied steering.
     Steering,
 }
 

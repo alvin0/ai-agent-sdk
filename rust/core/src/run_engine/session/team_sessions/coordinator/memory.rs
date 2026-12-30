@@ -12,6 +12,22 @@ use serde_json::{Value, json};
 
 use crate::run_engine::session::managed_request::SpawnRequest;
 impl Coordinator {
+    pub(in crate::run_engine::session::team_sessions) fn consolidate(
+        &mut self,
+        note: crate::team::memory::Note,
+        at: &str,
+    ) -> Result<(), &'static str> {
+        let author = self.author(MemberId::LEAD)?;
+        if self.closing {
+            return Err("team memory unavailable");
+        }
+        self.memory
+            .as_mut()
+            .ok_or("team memory unavailable")?
+            .write_note(note, &author, at)
+            .map(drop)
+    }
+
     fn author(&self, member: MemberId) -> Result<String, &'static str> {
         Ok(if member == MemberId::LEAD {
             "/root".to_owned()

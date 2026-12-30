@@ -45,7 +45,7 @@ impl JsonTeamSessions {
 
 impl TeamRun {
     /// A busy worker runs again if it does not read its input. An idle one starts now.
-    fn wake_worker(
+    pub(in crate::run_engine::session::team_sessions) fn wake_worker(
         &mut self,
         member: MemberId,
         reason: WakeReason,

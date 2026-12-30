@@ -149,6 +149,12 @@ impl Coordinator {
         Ok(())
     }
 
+    pub(in crate::run_engine::session::team_sessions) fn messages(
+        &self,
+    ) -> Vec<super::super::resident::AgentMessageRecord> {
+        self.mailbox.records()
+    }
+
     pub(in crate::run_engine::session::team_sessions) fn mailbox_view(&self) -> Result<String, WireFault> {
         self.mailbox.project()
     }

@@ -204,6 +204,10 @@ impl Memory {
     }
     pub(crate) fn note(&mut self, arguments: &str, author: &str, at: &str) -> Result<Value, &'static str> {
         let note: Note = serde_json::from_str(arguments).map_err(|_| "invalid memory_note arguments")?;
+        self.write_note(note, author, at)
+    }
+
+    pub(crate) fn write_note(&mut self, note: Note, author: &str, at: &str) -> Result<Value, &'static str> {
         let row = self.prepare(note, author, at)?;
         match &self.journal.state {
             State::Local => self.publish(row),

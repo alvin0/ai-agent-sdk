@@ -57,6 +57,26 @@ pub(super) struct OwnedReceipt {
     target: String,
 }
 
+impl From<Delivery> for super::resident::Delivery {
+    fn from(kind: Delivery) -> Self {
+        match kind {
+            Delivery::Quiet => Self::Quiet,
+            Delivery::Wakeup => Self::Wake,
+        }
+    }
+}
+
+impl From<OwnedReceipt> for super::resident::SendAgentMessageResult {
+    fn from(receipt: OwnedReceipt) -> Self {
+        Self {
+            message_id: receipt.message_id,
+            status: receipt.status,
+            delivery: receipt.delivery.into(),
+            target: receipt.target,
+        }
+    }
+}
+
 pub(super) struct Prepared {
     pub(super) record: Record,
     pub(super) message: Message,
@@ -194,6 +214,24 @@ impl Mailbox {
             evicted -= 1.0;
         }
         Ok(())
+    }
+
+    pub(super) fn records(&self) -> Vec<super::resident::AgentMessageRecord> {
+        self.records
+            .iter()
+            .map(|record| super::resident::AgentMessageRecord {
+                id: record.id.clone(),
+                team_id: record.team_id.clone(),
+                sender: record.sender.clone(),
+                sender_agent_id: record.sender_agent_id.clone(),
+                target: record.target.clone(),
+                target_agent_id: record.target_agent_id.clone(),
+                delivery: record.delivery.into(),
+                content: record.content.clone(),
+                status: record.status,
+                created_at: record.created_at.clone(),
+            })
+            .collect()
     }
 
     pub(super) fn project(&self) -> Result<String, WireFault> {
