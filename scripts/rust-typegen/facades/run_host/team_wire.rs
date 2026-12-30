@@ -84,6 +84,7 @@ const CASES: &[(&str, &[(&str, Fields)])] = &[
         "PeerReceipt",
         &[
             ("returned", &[("result", "LinkedAgentResult")]),
+            ("acknowledged", &[]),
             ("threw", &[("error", "string")]),
             ("injected", &[]),
             ("cancelled", &[]),
@@ -197,7 +198,10 @@ const RECORDS: &[(&str, Fields)] = &[
     (
         "PeerPublication",
         &[
-            ("completion", "'accept' | 'rejectResult' | 'rejectCause'"),
+            (
+                "completion",
+                "'accept' | 'rejectResult' | 'rejectCause' | 'acknowledge'",
+            ),
             ("event", "'member-run-end' | 'member-run-error' | null"),
             ("accepted", "AgentMessageRecord | null"),
             ("ready", "PeerEffect | null"),

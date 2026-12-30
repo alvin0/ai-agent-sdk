@@ -1,0 +1,33 @@
+[
+  {
+    "cancel": false,
+    "early": [
+      "end",
+      "disposed"
+    ],
+    "late": [
+      "end",
+      "disposed"
+    ],
+    "events": [
+      "end",
+      "disposed",
+      "released"
+    ]
+  },
+  {
+    "cancel": true,
+    "early": [
+      "end"
+    ],
+    "late": [
+      "end",
+      "disposed"
+    ],
+    "events": [
+      "end",
+      "disposed",
+      "released"
+    ]
+  }
+]

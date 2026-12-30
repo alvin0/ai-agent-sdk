@@ -1,7 +1,13 @@
 //! A Tokio host for the resident team. The coordinator owns the roster,
 //! inboxes, permissions, model controls, reporting and worker lifetimes.
 mod driver;
+mod links;
 mod observation;
+pub use links::{
+    LinkAgentOptions, LinkedAgent, LinkedAgentResult, LinkedAgentResultKind, LinkedAgentSendInput,
+    LinkedAgentTransport, SendMessageOptions,
+};
+pub use resident::{LinkedAgentMember, LinkedAgentOutcome};
 mod progress;
 pub use observation::TeamSubscription;
 pub use resident::{
@@ -68,6 +74,7 @@ pub struct Team {
 
 /// Resources and admission policy for a new team.
 pub struct TeamBuilder {
+    id: Option<String>,
     lead: SessionBuilder,
     worker: Option<SessionBuilder>,
     name: String,
@@ -77,6 +84,12 @@ pub struct TeamBuilder {
 }
 
 impl TeamBuilder {
+    /// Set the team id used in every delivery. Defaults to a random identifier.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
     /// Set the address other members use to message the lead.
     pub fn lead_name(mut self, name: impl Into<String>) -> Self {
         self.name = name.into();
@@ -103,7 +116,7 @@ impl TeamBuilder {
         let worker = self.worker.map(Port::new).transpose()?.unwrap_or_else(|| lead.clone());
         let address = self.name.clone();
         let settings = resident::Settings {
-            id: lead.host.identity::<16>()?,
+            id: self.id.map_or_else(|| lead.host.identity::<16>(), Ok)?,
             seed: lead.host.identity::<16>()?,
             lead: self.name,
             generated,
@@ -158,6 +171,7 @@ impl Team {
     /// For a separate set of resources or an optimizer per session use [Self::builder].
     pub fn from_lead(lead: SessionBuilder) -> TeamBuilder {
         TeamBuilder {
+            id: None,
             lead,
             worker: None,
             name: "lead".into(),
@@ -202,12 +216,15 @@ impl Team {
         message: impl Into<AgentMessage>,
         delivery: Delivery,
     ) -> Result<SendAgentMessageResult, Error> {
-        let mut owner = self.inner.lock().await;
-        owner.check()?;
-        let now = owner.now();
-        let (receipt, batch) = owner.core.send_message(addresses, message.into(), (delivery, now))?;
-        owner.drive(batch).await?;
-        Ok(receipt)
+        self.send_message_with_options(
+            addresses,
+            message,
+            SendMessageOptions {
+                delivery,
+                cancel: Cancel::new(),
+            },
+        )
+        .await
     }
 
     /// Read team memory in insertion order. Returns an error if memory was not enabled.

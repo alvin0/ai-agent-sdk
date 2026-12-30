@@ -54,10 +54,10 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
         "teamWaitOutcome" => Ok(wait_outcome(input)),
         "teamBatchAdmission" => batch_admission(input, host),
         "teamProgressHint" => super::progress::path_hint(host),
-        "teamRemoteAdmit" => Ok(json!(
-            integer(input.get("pending").unwrap_or(&Value::Null))?
-                < integer(input.get("limit").unwrap_or(&Value::Null))?
-        )),
+        "teamRemoteAdmit" => Ok(json!(super::linked::admits(
+            integer(input.get("pending").unwrap_or(&Value::Null))?,
+            integer(input.get("limit").unwrap_or(&Value::Null))?
+        ))),
         "teamEvictWorkers" => evict_workers(input, host),
         _ => Err(Fault::new("TypeError", "Unknown team policy operation")),
     }

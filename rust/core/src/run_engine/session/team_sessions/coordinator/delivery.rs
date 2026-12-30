@@ -61,9 +61,15 @@ impl Default for DeliveryLimits {
 }
 
 impl DeliveryLimits {
-    pub(super) fn resident(options: super::super::resident::MailboxOptions) -> Self {
+    pub(super) fn resident(options: super::super::resident::MailboxOptions, max_members: Option<u32>) -> Self {
         let defaults = Self::default();
         Self {
+            max_members,
+            max_metadata_bytes: options.max_metadata_bytes.unwrap_or(defaults.max_metadata_bytes),
+            max_linked_result_bytes: options
+                .max_linked_result_bytes
+                .unwrap_or(defaults.max_linked_result_bytes),
+            operation_timeout_ms: options.operation_timeout_ms,
             max_messages: options.max_messages.unwrap_or(defaults.max_messages),
             max_mailbox_bytes: options.max_mailbox_bytes.unwrap_or(defaults.max_mailbox_bytes),
             min_wait_timeout_ms: options.min_wait_timeout_ms.unwrap_or(defaults.min_wait_timeout_ms),

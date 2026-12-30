@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, value::RawValue};
 
 mod linked;
+pub(super) use linked::{Confirmed, Reply};
 pub(super) use linked::{LinkedInput, Reservation};
 use std::collections::VecDeque;
 
@@ -45,7 +46,7 @@ pub(super) struct Record {
     status: &'static str,
     created_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    result: Option<Box<RawValue>>,
+    result: Option<linked::Reply>,
 }
 
 #[derive(Serialize)]
@@ -66,9 +67,22 @@ impl From<Delivery> for super::resident::Delivery {
     }
 }
 
+impl Record {
+    pub(super) fn linked_receipt(&self) -> super::resident::SendAgentMessageResult {
+        super::resident::SendAgentMessageResult {
+            result: self.result.as_ref().and_then(linked::Reply::typed).cloned(),
+            message_id: self.id.clone(),
+            status: self.status,
+            delivery: self.delivery.into(),
+            target: self.target.clone(),
+        }
+    }
+}
+
 impl From<OwnedReceipt> for super::resident::SendAgentMessageResult {
     fn from(receipt: OwnedReceipt) -> Self {
         Self {
+            result: None,
             message_id: receipt.message_id,
             status: receipt.status,
             delivery: receipt.delivery.into(),
@@ -325,6 +339,7 @@ impl From<&Record> for super::resident::AgentMessageRecord {
             content: record.content.clone(),
             status: record.status,
             created_at: record.created_at.clone(),
+            result: record.result.as_ref().and_then(linked::Reply::typed).cloned(),
         }
     }
 }

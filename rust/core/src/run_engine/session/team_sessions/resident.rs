@@ -2,7 +2,9 @@
 //! same batch protocol as the wire adapter. The host owns every pending future.
 mod batch;
 mod join;
+mod links;
 mod observation;
+pub use links::*;
 mod options;
 pub use observation::*;
 mod transition;

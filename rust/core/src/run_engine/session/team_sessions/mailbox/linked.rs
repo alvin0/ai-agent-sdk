@@ -1,7 +1,55 @@
 //! The linked transport owns I/O and returns only one completion to the mailbox.
+use super::super::resident::LinkedAgentResult;
 use super::{ContentBlock, Delivery, Fault, Mailbox, Message, Prepared, RawValue, Record};
 use crate::run_engine::wire::WireFault;
 use serde::{Deserialize, Serialize};
+
+/// Wire replies retain the host's original fields. Typed replies stay owned.
+#[derive(Clone, Serialize)]
+#[serde(untagged)]
+pub(in crate::run_engine::session::team_sessions) enum Reply {
+    Wire(Box<RawValue>),
+    Typed(LinkedAgentResult),
+}
+
+impl Reply {
+    pub(super) fn typed(&self) -> Option<&LinkedAgentResult> {
+        match self {
+            Self::Typed(v) => Some(v),
+            Self::Wire(_) => None,
+        }
+    }
+
+    fn length(&self) -> Result<usize, Fault> {
+        match self {
+            Self::Wire(v) => Ok(crate::run_engine::wire::encoded_bytes(v.get())),
+            Self::Typed(v) => Ok(serde_json::to_vec(v).map_err(WireFault::Output)?.len()),
+        }
+    }
+
+    fn outcome(&self) -> Result<LinkedResult, Fault> {
+        match self {
+            Self::Wire(v) => Ok(serde_json::from_str(v.get()).map_err(WireFault::Input)?),
+            Self::Typed(v) => Ok(LinkedResult {
+                succeeded: v.succeeded,
+                text: v.text.clone().into(),
+                state: v.state.clone(),
+            }),
+        }
+    }
+}
+
+impl From<Box<RawValue>> for Reply {
+    fn from(value: Box<RawValue>) -> Self {
+        Self::Wire(value)
+    }
+}
+
+impl From<LinkedAgentResult> for Reply {
+    fn from(value: LinkedAgentResult) -> Self {
+        Self::Typed(value)
+    }
+}
 
 pub(in crate::run_engine::session::team_sessions) struct Reservation {
     record: Record,
@@ -13,11 +61,11 @@ pub(in crate::run_engine::session::team_sessions) struct Reservation {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::run_engine::session::team_sessions) struct LinkedInput<'a> {
-    team_id: &'a str,
-    message_id: &'a str,
-    sender: &'a str,
-    sender_agent_id: &'a str,
-    content: &'a [ContentBlock],
+    pub(in crate::run_engine::session::team_sessions) team_id: &'a str,
+    pub(in crate::run_engine::session::team_sessions) message_id: &'a str,
+    pub(in crate::run_engine::session::team_sessions) sender: &'a str,
+    pub(in crate::run_engine::session::team_sessions) sender_agent_id: &'a str,
+    pub(in crate::run_engine::session::team_sessions) content: &'a [ContentBlock],
 }
 
 #[derive(Deserialize)]
@@ -49,6 +97,15 @@ impl Reservation {
 
     fn reserved(&self) -> f64 {
         self.framed_bytes + f64::from(self.result_limit)
+    }
+}
+
+/// Validated transport outcome still awaiting its caller's mailbox turn.
+pub(in crate::run_engine::session::team_sessions) struct Confirmed(Reservation, u32);
+
+impl Confirmed {
+    pub(in crate::run_engine::session::team_sessions) fn record(&self) -> &Record {
+        &self.0.record
     }
 }
 
@@ -103,26 +160,38 @@ impl Mailbox {
         self.budget.release(lease.reserved());
     }
 
-    pub(in crate::run_engine::session::team_sessions) fn accept_linked(
+    pub(in crate::run_engine::session::team_sessions) fn stage_linked(
         &mut self,
         mut lease: Reservation,
-        result: Box<RawValue>,
-    ) -> Result<(&Record, LinkedResult), Fault> {
-        self.budget.release(lease.reserved());
-        let length = crate::run_engine::wire::encoded_bytes(result.get());
-        let bytes = u32::try_from(length).map_err(|_| Fault::LinkedResultLimit(lease.result_limit))?;
-        if bytes > lease.result_limit {
-            return Err(Fault::LinkedResultLimit(lease.result_limit));
-        }
-        let parsed = serde_json::from_str(result.get()).map_err(WireFault::Input)?;
+        result: impl Into<Reply>,
+    ) -> Result<(Confirmed, LinkedResult), Fault> {
+        let result = result.into();
+        let checked = check_reply(&lease, &result);
+        let (bytes, parsed) = checked.inspect_err(|_| self.budget.release(lease.reserved()))?;
         lease.record.result = Some(result);
+        Ok((Confirmed(lease, bytes), parsed))
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn commit_linked(
+        &mut self,
+        Confirmed(lease, bytes): Confirmed,
+    ) -> Result<&Record, Fault> {
+        self.budget.release(lease.reserved());
         self.budget.accept(lease.framed_bytes + f64::from(bytes));
         self.records.push_back(lease.record);
         self.records
             .back()
-            .map(|record| (record, parsed))
             .ok_or(Fault::Wire(WireFault::Run(crate::run_engine::Fault::HostFailure)))
     }
+}
+
+fn check_reply(lease: &Reservation, result: &Reply) -> Result<(u32, LinkedResult), Fault> {
+    let length = result.length()?;
+    let bytes = u32::try_from(length).map_err(|_| Fault::LinkedResultLimit(lease.result_limit))?;
+    if bytes > lease.result_limit {
+        return Err(Fault::LinkedResultLimit(lease.result_limit));
+    }
+    Ok((bytes, result.outcome()?))
 }
 
 #[cfg(test)]
@@ -163,15 +232,19 @@ mod tests {
             .reserve_linked(frame()?, 1)
             .map_err(|error| format!("reserve: {error:?}"))?;
         assert!(matches!(
-            mailbox.accept_linked(small, result.clone()),
+            mailbox.stage_linked(small, result.clone()),
             Err(Fault::LinkedResultLimit(1))
         ));
         let reserved = mailbox
             .reserve_linked(frame()?, 80)
             .map_err(|error| format!("reserve: {error:?}"))?;
-        let (record, parsed) = mailbox
-            .accept_linked(reserved, result)
+        let (confirmed, parsed) = mailbox
+            .stage_linked(reserved, result)
             .map_err(|error| format!("accept: {error:?}"))?;
+        assert!(mailbox.records.is_empty());
+        let record = mailbox
+            .commit_linked(confirmed)
+            .map_err(|error| format!("commit: {error:?}"))?;
         assert!(parsed.succeeded);
         assert_eq!(parsed.text, "done");
         assert!(serde_json::to_string(record)?.contains(r#""text":"done""#));

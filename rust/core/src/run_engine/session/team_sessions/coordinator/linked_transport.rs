@@ -1,6 +1,7 @@
 //! Reserve the mailbox and serialize linked sends without keeping a host promise in Rust.
 mod errors;
 mod settlement;
+pub(in crate::run_engine::session::team_sessions) mod typed;
 use super::super::{
     JsonTeamSessions,
     mailbox::{Address, Delivery, Input, LinkedInput, Prepared, Record, Reservation},
@@ -91,6 +92,7 @@ struct Started<'a> {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 enum ResultKind {
     Returned,
+    Acknowledged,
     Injected,
     Threw,
     Cancelled,
@@ -98,14 +100,14 @@ enum ResultKind {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Completion {
+struct Completion<T = Box<RawValue>> {
     peer: PeerId,
     id: SendId,
     kind: ResultKind,
     stamp: Option<Stamp>,
     #[serde(default)]
     started: bool,
-    result: Option<Box<RawValue>>,
+    result: Option<T>,
     error: Option<String>,
 }
 
@@ -123,19 +125,23 @@ struct Finished<'a> {
 impl JsonTeamSessions {
     pub fn link_peer(&mut self, input: &str) -> Result<String, ManagedFault> {
         let Link { metadata, transport } = decode(input)?;
-        self.0.coordinator()?.add_peer(metadata, Kind::Remote(transport))
+        self.0.coordinator()?.encoded_peer(metadata, Kind::Remote(transport))
     }
 
     pub fn attach_peer(&mut self, input: &str) -> Result<String, ManagedFault> {
         let Attach { metadata, session } = decode(input)?;
-        self.0.coordinator()?.add_peer(metadata, Kind::Local(session))
+        self.0.coordinator()?.encoded_peer(metadata, Kind::Local(session))
     }
 
     pub fn unlink_peer(&mut self, id: u32, running: bool) -> Result<String, ManagedFault> {
         let id = PeerId::from_wire(id).ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        Ok(encode(&self.drop_peer(id, running)?)?)
+    }
+
+    fn drop_peer(&mut self, id: PeerId, running: bool) -> Result<Vec<SendId>, ManagedFault> {
         let owner = self.0.coordinator()?;
         let Some(peer) = owner.hosted.get(id) else {
-            return Ok("[]".into());
+            return Ok(Vec::new());
         };
         let name = peer.metadata.name.clone();
         owner
@@ -147,7 +153,7 @@ impl JsonTeamSessions {
             owner.mailbox.cancel_linked(send);
             retired.push(id);
         }
-        Ok(encode(&retired)?)
+        Ok(retired)
     }
 
     pub fn finish_peer_wake(&mut self, input: &str) -> Result<String, ManagedFault> {
@@ -168,12 +174,23 @@ impl JsonTeamSessions {
         let Some(owner) = self.0.managed.as_mut() else {
             return Ok("null".into());
         };
-        owner.complete_linked(receipt)
+        if matches!(receipt.kind, ResultKind::Acknowledged) {
+            return Ok(encode(&owner.confirm_linked(receipt.peer, receipt.id)?)?);
+        }
+        let mut publication = owner.complete_linked(receipt)?;
+        if let Some(row) = &mut publication
+            && row.completion == Settlement::Acknowledge
+        {
+            row.accepted = None;
+        }
+        Ok(encode(&publication)?)
     }
 }
 
 impl TeamRun {
-    fn coordinator(&mut self) -> Result<&mut Coordinator, ManagedFault> {
+    pub(in crate::run_engine::session::team_sessions) fn coordinator(
+        &mut self,
+    ) -> Result<&mut Coordinator, ManagedFault> {
         self.managed
             .as_mut()
             .filter(|owner| !owner.closing)
@@ -182,7 +199,13 @@ impl TeamRun {
 }
 
 impl Coordinator {
-    fn add_peer(&mut self, metadata: Metadata, kind: Kind) -> Result<String, ManagedFault> {
+    fn encoded_peer(&mut self, metadata: Metadata, kind: Kind) -> Result<String, ManagedFault> {
+        let id = self.add_peer(metadata, kind)?;
+        let peer = self.hosted.get(id).ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        Ok(encode(&(id, peer.view(None)))?)
+    }
+
+    fn add_peer(&mut self, metadata: Metadata, kind: Kind) -> Result<PeerId, ManagedFault> {
         let name = metadata.name.clone();
         let taken = self.address(&name).is_some();
         let (reserved, limit) = self.places();
@@ -205,12 +228,15 @@ impl Coordinator {
                 ),
                 error => rejection(name, error),
             })?;
-        let peer = self.hosted.get(id).ok_or(WireFault::Run(Fault::InvalidConfig))?;
         self.catalog_disclosed = true;
-        Ok(encode(&(id, peer.view(None)))?)
+        Ok(id)
     }
 
-    pub(super) fn begin_linked(&mut self, (request, peer): (Request, PeerId)) -> Result<String, ManagedFault> {
+    pub(super) fn begin_linked(&mut self, input: (Request, PeerId)) -> Result<String, ManagedFault> {
+        Ok(encode(&self.reserve_link(input)?)?)
+    }
+
+    fn reserve_link(&mut self, (request, peer): (Request, PeerId)) -> Result<Started<'_>, ManagedFault> {
         if self.closing {
             return Err(WireFault::Run(Fault::Finished).into());
         }
@@ -240,13 +266,13 @@ impl Coordinator {
         })?;
         let lease = self.reserve_host_delivery(frame, remote)?;
         let ready = self.linked_sends.submit(peer, id, lease);
-        Ok(encode(&Started {
+        Ok(Started {
             kind: "linked",
             send_id: id,
             peer,
             ready: ready.then(|| linked_effect(&self.linked_sends, peer)).flatten(),
             timeout_ms: self.delivery.operation_timeout_ms,
-        })?)
+        })
     }
 
     fn reserve_host_delivery(&mut self, frame: Prepared, remote: bool) -> Result<Reservation, ManagedFault> {
@@ -283,11 +309,14 @@ impl Coordinator {
         Ok(lease.map(|lease| (lease, active)))
     }
 
-    fn complete_linked(&mut self, completion: Completion) -> Result<String, ManagedFault> {
+    fn complete_linked<T: Into<super::super::mailbox::Reply>>(
+        &mut self,
+        completion: Completion<T>,
+    ) -> Result<Option<Finished<'_>>, ManagedFault> {
         let (peer, id, kind) = (completion.peer, completion.id, completion.kind);
         let (started, result) = (completion.started, completion.result);
         let Some((lease, active)) = self.collect_delivery((peer, id), (&kind, result.is_some()))? else {
-            return Ok("null".into());
+            return Ok(None);
         };
         let Some(member) = self.hosted.get_mut(peer) else {
             return Err(WireFault::Run(Fault::CompletionOrder).into());
@@ -298,24 +327,23 @@ impl Coordinator {
         let mut error = completion.error.filter(|_| !cancelled);
         let mut wake = None;
         let returned = matches!(kind, ResultKind::Returned);
-        let accepted = match (kind, result) {
-            (ResultKind::Returned, Some(result)) => match self.mailbox.accept_linked(lease, result) {
-                Ok((record, outcome)) => {
+        let accepted = match result {
+            Some(result) => match self.mailbox.stage_linked(lease, result) {
+                Ok((delivery, outcome)) => {
                     member.outcome = Some(HostOutcome::remote(
                         outcome.succeeded,
                         Some(outcome.text),
                         outcome.state,
                     ));
                     member.transport_error = None;
-                    self.timeline.record();
-                    Some(record)
+                    Some(self.confirmations.entry((peer, id)).or_insert(delivery).record())
                 }
                 Err(fault) => {
                     error = Some(ManagedFault::from(fault).to_string());
                     None
                 }
             },
-            (ResultKind::Injected, None) => {
+            None if matches!(kind, ResultKind::Injected) => {
                 let (message, wakeup) = self.mailbox.accept_attached(lease)?;
                 if wakeup {
                     wake = member.request_wake(id).map(|id| Wake::new(peer, id));
@@ -323,13 +351,9 @@ impl Coordinator {
                 self.timeline.record();
                 Some(message)
             }
-            (ResultKind::Threw | ResultKind::Cancelled, None) => {
+            None => {
                 self.mailbox.cancel_linked(lease);
                 None
-            }
-            _ => {
-                self.mailbox.cancel_linked(lease);
-                return Err(WireFault::Run(Fault::CompletionKind).into());
             }
         };
         if active && let Some(error) = &error {
@@ -341,7 +365,12 @@ impl Coordinator {
                 .remote_settled(&member.metadata.name, outcome.status(), &stamp);
         }
         let ready = active.then(|| linked_effect(&self.linked_sends, peer)).flatten();
-        settlement::finish((started, returned), (accepted, error), self.closing, (wake, ready))
+        Ok(Some(settlement::finish(
+            (started, returned),
+            (accepted, error),
+            self.closing,
+            (wake, ready),
+        )))
     }
 }
 
@@ -360,8 +389,8 @@ fn send_fault(fault: linked_delivery::Fault) -> ManagedFault {
         linked_delivery::Fault::Exhausted => WireFault::Run(Fault::IdExhausted).into(),
         linked_delivery::Fault::OutOfOrder => WireFault::Run(Fault::CompletionOrder).into(),
         linked_delivery::Fault::PendingLimit => argument(
-            "TEAM_REMOTE_PENDING_LIMIT",
-            "Remote member has too many unsettled sends".into(),
+            crate::team::linked::PENDING_LIMIT.0,
+            crate::team::linked::PENDING_LIMIT.1.into(),
         ),
     }
 }

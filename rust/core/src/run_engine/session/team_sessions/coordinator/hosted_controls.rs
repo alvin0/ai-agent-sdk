@@ -1,4 +1,5 @@
 //! Managed tools and snapshots read the same peer identities as the public roster.
+mod snapshot;
 use super::super::waits::Compatibility;
 use super::hosted_peers::PeerId;
 use super::{Coordinator, Fault, ManagedFault, MemberId, Stamp, WireFault, decode, encode};
@@ -10,8 +11,7 @@ impl Coordinator {
     }
 
     pub(super) fn with_hosted_timeline(&self, packet: String, stamp: &Stamp) -> Result<String, ManagedFault> {
-        let peers = self.hosted.timeline();
-        if peers.is_empty() {
+        if self.hosted.empty() {
             return Ok(packet);
         }
         let mut snapshot: Value = decode(&packet)?;
@@ -19,39 +19,25 @@ impl Coordinator {
             .get_mut("members")
             .and_then(Value::as_array_mut)
             .ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let mut previous = Vec::new();
-        for peer in peers {
-            if !peer.attached
-                && members
-                    .iter()
-                    .any(|row| row.get("name").is_some_and(|v| v == &peer.metadata.name))
-            {
-                continue;
-            }
-            let status = match peer.status {
-                _ if peer.attached && self.peer_busy(peer.id) => json!("running"),
-                Some(outcome) => json!(outcome),
-                None => json!("idle"),
-            };
-            let mut row = json!({
-                "name":peer.metadata.name,"role":"peer","attached":peer.attached,
-                "status":status,"activeRuns":0,"runs":0,"modelCalls":0,"durationMs":0,
-                "attachedAt":peer.metadata.attached_at.as_ref().unwrap_or(&stamp.at),
-            });
-            let fields = row.as_object_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-            if let Some(agent) = &peer.metadata.agent_id {
-                fields.insert("agentId".into(), json!(agent));
-            }
-            if let Some(conversation) = peer.conversation {
-                fields.insert("conversationId".into(), json!(conversation));
-            }
-            if peer.metadata.previous {
-                previous.push(row);
-            } else {
-                members.push(row);
-            }
-        }
-        members.splice(..0, previous);
+        self.extend_members(
+            members,
+            |row, name| row.get("name").is_some_and(|v| v == name),
+            |peer, status| {
+                let mut row = json!({
+                    "name":peer.metadata.name,"role":"peer","attached":peer.attached,
+                    "status":status,"activeRuns":0,"runs":0,"modelCalls":0,"durationMs":0,
+                    "attachedAt":peer.metadata.attached_at.as_ref().unwrap_or(&stamp.at),
+                });
+                let fields = row.as_object_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+                if let Some(agent) = &peer.metadata.agent_id {
+                    fields.insert("agentId".into(), json!(agent));
+                }
+                if let Some(conversation) = peer.conversation {
+                    fields.insert("conversationId".into(), json!(conversation));
+                }
+                Ok(row)
+            },
+        )?;
         Ok(encode(&snapshot)?)
     }
 

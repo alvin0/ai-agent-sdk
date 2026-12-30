@@ -5,6 +5,7 @@ use crate::{
     run_engine::{Reason, ToolResult, session::response},
 };
 
+use crate::run_engine::report::OwnedUsageReport as RunUsageReport;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -71,6 +72,7 @@ impl EndReason {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Report {
+    usage_report: RunUsageReport,
     /// Unique ID of this run.
     pub run_id: String,
     /// Correlation for this run's events.
@@ -99,6 +101,7 @@ pub struct Report {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Response {
+    outcome: Arc<response::Captured>,
     /// Early budget boundary, absent for ordinary completion or a hard cap.
     pub budget_trigger: Option<super::BudgetTrigger>,
     /// Text projected by the engine.
@@ -117,6 +120,14 @@ pub struct Response {
     pub messages: Vec<Arc<Message>>,
 }
 
+impl Response {
+    /// Borrow the serializable session outcome, including the turn trace and usage coverage.
+    /// Completion is omitted when the mode supplied none.
+    pub fn outcome(&self) -> impl serde::Serialize + '_ {
+        self.outcome.as_ref()
+    }
+}
+
 /// Terminal accounting is present even if no answer was produced.
 #[derive(Debug)]
 pub struct End {
@@ -127,26 +138,30 @@ pub struct End {
 }
 
 impl Report {
+    /// Full bill including coverage and estimates. Absent counters remain absent.
+    pub fn usage_report(&self) -> &RunUsageReport {
+        &self.usage_report
+    }
+
     pub(in crate::run_engine::session) fn capture(
         report: &crate::run_engine::report::RunReport<'_>,
         steps: u32,
         tool_calls: u32,
     ) -> Arc<Self> {
+        let usage_report = report.usage.to_team_report();
         Arc::new(Report {
             run_id: report.run_id.into(),
             trace_id: report.trace_id.into(),
             duration_ms: report.duration_ms,
             model_calls: report.model_calls.len(),
-            estimated: report.usage.estimated.as_ref().map(Usage::from),
-            budget_tokens: report
-                .usage
-                .budget_tokens
-                .and_then(|n| super::tokens::counter(&Value::from(n))),
+            estimated: usage_report.estimated(),
+            budget_tokens: usage_report.budget_tokens(),
             attempts: report.model_calls.iter().flat_map(|call| call.bills()).collect(),
-            authoritative: report.usage.authoritative,
+            authoritative: usage_report.authoritative(),
             steps,
             tool_calls,
-            usage: Usage::from(report.usage.reported.as_ref()),
+            usage: usage_report.reported(),
+            usage_report,
         })
     }
 }
@@ -159,6 +174,7 @@ impl End {
         let outcome = response.outcome.turn.facts;
         let report = Report::capture(&response.report, outcome.steps, outcome.tool_calls);
         let result = EndReason::from_engine(&outcome.reason, fault).map(|reason| Response {
+            outcome: Arc::new(response.outcome.capture()),
             budget_trigger: match &outcome.reason {
                 Reason::BudgetExhausted { trigger, .. } => *trigger,
                 _ => None,

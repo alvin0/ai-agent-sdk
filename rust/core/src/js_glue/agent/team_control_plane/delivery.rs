@@ -1,11 +1,16 @@
 use super::super::team_wake_state::Wake;
 use super::{Js, JsResult, Team, overlay};
+use crate::team::{
+    composed_runtime::Observation,
+    coordination::{self, WaitOwner},
+    member_support,
+};
 
 impl<J: Js> Team<J> {
     pub(super) fn send(&self, request: J::Value) -> JsResult<J> {
         let js = self.js;
         self.active()?;
-        if js.equal(&js.get(&request, "delivery")?, &js.string("wakeup")) {
+        if Observation::wakes(js.text(&js.get(&request, "delivery")?).as_deref()) {
             self.for_set("wakeGuards", |guard| {
                 js.invoke(&guard, &js.undefined(), &[js.get(&request, "target")?])?;
                 Ok(())
@@ -68,7 +73,7 @@ impl<J: Js> Team<J> {
             ("from", from),
             ("target", target),
             ("message", message),
-            ("delivery", js.string("wakeup")),
+            ("delivery", js.string(coordination::FOLLOW_UP)),
         ])?;
         if !js.is_undefined(&signal) {
             js.define(&request, "signal", &signal)?;
@@ -84,13 +89,13 @@ impl<J: Js> Team<J> {
         })?;
         let member = self.local(name.clone())?;
         let reason = if js.is_undefined(&reason) {
-            js.string("host")
+            js.string(coordination::HOST_WAKE)
         } else {
             reason
         };
         self.part("observation", "wake", &[name, reason])?;
         let requested = Wake::get(js, &member)?.requested()?;
-        let seq = js.number(js.numeric(&requested).unwrap_or_default() + 1.0);
+        let seq = js.number(coordination::next_wake(js.numeric(&requested)));
         self.schedule_wake(member, seq)
     }
 
@@ -106,7 +111,7 @@ impl<J: Js> Team<J> {
         let controller = js.get(&member, "steerController")?;
         js.set(&member, "steerController", &js.undefined())?;
         if !js.nullish(&controller) {
-            let reason = js.new_instance("Error", &[js.string("user input steered into the active turn")])?;
+            let reason = js.new_instance("Error", &[js.string(coordination::STEERED)])?;
             js.call(&controller, "abort", &[reason])?;
         }
         Ok(js.undefined())
@@ -126,7 +131,14 @@ impl<J: Js> Team<J> {
             let member = if js.is_undefined(&outcome) {
                 member
             } else {
-                overlay(js, member, &[("status", js.string("idle")), ("outcome", outcome)])?
+                overlay(
+                    js,
+                    member,
+                    &[
+                        ("status", js.string(member_support::member_status(false, false, false))),
+                        ("outcome", outcome),
+                    ],
+                )?
             };
             members.push(member);
         }
@@ -136,7 +148,7 @@ impl<J: Js> Team<J> {
     pub(super) fn capture_results(self, [sender, targets, retained, _]: [J::Value; 4]) -> JsResult<J> {
         let js = self.js;
         let retained = if js.is_undefined(&retained) {
-            js.boolean(true)
+            js.boolean(WaitOwner::Team.retain())
         } else {
             retained
         };
@@ -145,11 +157,12 @@ impl<J: Js> Team<J> {
 
     pub(super) fn release_slot(&self, name: J::Value) -> JsResult<J> {
         let js = self.js;
-        if js.truthy(&self.part("roster", "releaseSlot", std::slice::from_ref(&name))?) {
+        let changed = js.truthy(&self.part("roster", "releaseSlot", std::slice::from_ref(&name))?);
+        if let Some(kind) = coordination::slot_event(changed) {
             self.part(
                 "observation",
                 "record",
-                &[js.record(&[("kind", js.string("slot-released")), ("member", name)])?],
+                &[js.record(&[("kind", js.string(kind)), ("member", name)])?],
             )?;
         }
         Ok(js.undefined())
@@ -173,16 +186,26 @@ impl<J: Js> Team<J> {
         self.helper("executeTeamWait", &[host, caller, args, context])
     }
 
-    pub(super) fn tools_host(&self, idle: J::Value, batch: bool) -> JsResult<J> {
-        let js = self.js;
-        let capture: super::Callback<J> = if batch {
+    fn capture_for(owner: WaitOwner) -> super::Callback<J> {
+        if matches!(owner, WaitOwner::Batch) {
             |team, [sender, _, _, _]| {
                 let js = team.js;
-                team.capture_results([sender, js.array(&[])?, js.boolean(false), js.undefined()])
+                team.capture_results([
+                    sender,
+                    js.array(&[])?,
+                    js.boolean(WaitOwner::Batch.retain()),
+                    js.undefined(),
+                ])
             }
         } else {
             Self::capture_results
-        };
+        }
+    }
+
+    pub(super) fn tools_host(&self, idle: J::Value, batch: bool) -> JsResult<J> {
+        let js = self.js;
+        let owner = WaitOwner::new(batch);
+        let capture = Self::capture_for(owner);
         let mut bindings: Vec<(&str, super::Callback<J>)> = vec![
             ("assertActive", |team, _| team.active()),
             ("members", |team, _| team.member_list()),
@@ -200,7 +223,7 @@ impl<J: Js> Team<J> {
                     .call(&team.js.get(&team.get("roster")?, "locals")?, "get", &[name])
             }),
         ];
-        if !batch {
+        if matches!(owner, WaitOwner::Team) {
             bindings.extend([
                 (
                     "beginWait",
@@ -213,11 +236,18 @@ impl<J: Js> Team<J> {
                 ),
             ]);
         }
-        let host = self.callbacks(if batch { "batchTools" } else { "tools" }, &bindings)?;
+        let host = self.callbacks(
+            if matches!(owner, WaitOwner::Batch) {
+                "batchTools"
+            } else {
+                "tools"
+            },
+            &bindings,
+        )?;
         for key in ["waitTimeoutMs", "minWaitTimeoutMs"] {
             js.set(&host, key, &self.get(key)?)?;
         }
-        if batch {
+        if matches!(owner, WaitOwner::Batch) {
             js.set(&host, "whenIdle", &idle)?;
             js.set(
                 &host,

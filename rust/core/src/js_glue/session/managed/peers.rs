@@ -166,9 +166,21 @@ impl<J: Js> Live<J> {
             if js.equal(&js.get_static(&s.arg(args, 0), "tail")?, &promise) {
                 s.host("dropTail", from_ref(&s.arg(args, 0)))?;
             }
-            js.call_static(&s.arg(args, 1), "resolve", &[])
+            // Opening the successor precedes the predecessor's mailbox continuation.
+            // Even a synchronous transport failure must release the completed lifetime.
+            let ready = s.arg(args, 2);
+            let error = if js.truthy(&ready) {
+                s.deliver_peer(ready).err().map(|e| js.caught(e)).transpose()?
+            } else {
+                None
+            };
+            let result = js.call_static(&s.arg(args, 1), "resolve", &[])?;
+            error.map_or(Ok(result), |cause| Err(js.throw(cause)))
         })?;
-        js.call_static(&run()?, "then", &[done.clone(), done])?;
+        let release = self.bind(std::slice::from_ref(&done), |s, args| {
+            s.team.js.invoke(&s.arg(args, 0), &s.team.js.undefined(), &[])
+        })?;
+        js.call_static(&run()?, "then", &[done, release])?;
         Ok(())
     }
     fn peer_activity(&self, _: &[J::Value]) -> JsResult<J> {

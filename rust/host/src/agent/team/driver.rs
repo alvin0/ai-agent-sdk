@@ -25,7 +25,8 @@ pub(super) struct Port {
 
 pub(super) struct Driver {
     pub(super) core: resident::Team,
-    lead: Port,
+    pub(super) lead: Port,
+    pub(super) links: super::links::Links,
     worker: Port,
     sender: task::Mail,
     active: BTreeMap<Member, Activity>,
@@ -57,6 +58,7 @@ impl Driver {
             Mutex::new(Self {
                 core,
                 lead,
+                links: Default::default(),
                 worker,
                 sender,
                 active: BTreeMap::new(),
@@ -143,6 +145,7 @@ impl Driver {
             run_id: host.identity::<16>()?,
             trace_id: host.identity::<16>()?,
             span_id: host.identity::<8>()?,
+            turn_trace_id: host.identity::<16>()?,
             started: host.clock.now(),
             stream: self.listeners.notify(observer).is_some(),
         };
@@ -343,12 +346,15 @@ impl Driver {
             resident::TeamProgressStopReason::Closed,
         ))?;
         self.closed = true;
+        self.listeners.begin_close();
+        self.close_links().await;
         for member in self.active.keys().copied().collect::<Vec<_>>() {
             if self.active.contains_key(&member) {
                 let batch = self.interrupt(member, super::TeamError::Closed.to_string()).await?;
                 self.drive(batch).await?;
             }
         }
+        self.listeners.drain().await;
         self.results.clear();
         self.core.finish_dispose(self.now())?;
         self.publish();

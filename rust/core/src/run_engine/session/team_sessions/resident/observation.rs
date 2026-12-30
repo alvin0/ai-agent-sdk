@@ -17,7 +17,7 @@ impl Team {
             .managed
             .as_ref()
             .ok_or_else(|| Error::host("team unavailable"))?;
-        Ok(owner.timeline.owned(owner.team_id(), &now.into()))
+        Ok(owner.peer_snapshot(&now.into())?)
     }
 
     /// Enable delivery to a timeline subscriber. Turning it off discards unclaimed events.
@@ -112,6 +112,8 @@ pub enum AgentTeamEvent {
     Progress(TeamProgressEvent),
     /// A local member joined the team.
     MemberAttached(AgentTeamMember),
+    /// A remote agent acquired a team address.
+    MemberLinked(super::LinkedAgentMember),
     /// The target accepted an input.
     MessageAccepted(AgentMessageRecord),
     /// The team started an inbox run on behalf of this member.
@@ -190,6 +192,12 @@ impl TeamObserver {
 pub const DEFAULT_OBSERVER_MS: u32 = 1_000;
 
 impl TeamObserver {
+    /// Disposal lets already pending end callbacks finish independently. Cancellation still
+    /// owes any end callbacks that it starts, up to the per-event observer timeout.
+    pub const fn detach_previous(self, disposing: bool) -> bool {
+        disposing && matches!(self, Self::Worker)
+    }
+
     /// Check that an explicit bound fits in a whole number of timer-safe milliseconds.
     pub fn timeout(value: Option<std::time::Duration>) -> Result<std::time::Duration, Error> {
         let timeout = value.unwrap_or_else(|| std::time::Duration::from_millis(u64::from(DEFAULT_OBSERVER_MS)));

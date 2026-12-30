@@ -143,3 +143,41 @@ pub(crate) fn terminal_event(started: bool, cancelled: bool, failed: bool) -> Op
         (false, false, _) => None,
     }
 }
+
+/// An explicit wake advances the member's sequence once, even if the host coalesces the run.
+pub fn next_wake(requested: Option<f64>) -> f64 {
+    requested.unwrap_or_default() + 1.0
+}
+
+/// Default reason for an explicit wake.
+pub const HOST_WAKE: &str = "host";
+/// A follow-up targets the next turn of the recipient.
+pub const FOLLOW_UP: &str = "wakeup";
+/// Steering interrupts the previous request for user input.
+pub const STEERED: &str = "user input steered into the active turn";
+
+/// A wait over a frozen batch has already captured its targets and owns its wait barrier.
+#[derive(Clone, Copy)]
+pub enum WaitOwner {
+    /// Use the live wait graph, including its idle barrier and retained outcomes.
+    Team,
+    /// Skip recapture and use the supplied idle barrier.
+    Batch,
+}
+
+impl WaitOwner {
+    /// Select the source of the wait and its capture policy.
+    pub const fn new(batch: bool) -> Self {
+        if batch { Self::Batch } else { Self::Team }
+    }
+
+    /// By default, results survive a live capture but a batch cannot claim them twice.
+    pub const fn retain(self) -> bool {
+        matches!(self, Self::Team)
+    }
+}
+
+/// Release becomes visible on the first successful slot transition.
+pub const fn slot_event(changed: bool) -> Option<&'static str> {
+    if changed { Some("slot-released") } else { None }
+}

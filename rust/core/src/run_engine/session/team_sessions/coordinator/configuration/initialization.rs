@@ -35,6 +35,7 @@ impl Coordinator {
             mailbox: config.delivery.mailbox(),
             hosted: super::super::hosted_peers::HostedPeers::default(),
             host_waits: super::super::host_waits::HostWaits::default(),
+            confirmations: Default::default(),
             linked_sends: super::super::linked_delivery::Sends::default(),
             delivery: config.delivery,
             worker_tools: config.worker_tools,

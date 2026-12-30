@@ -191,6 +191,7 @@ impl<'s> Run<'s> {
                 run_id: host.identity::<16>()?,
                 trace_id: host.identity::<16>()?,
                 span_id: host.identity::<8>()?,
+                turn_trace_id: host.identity::<16>()?,
                 started: host.clock.now(),
                 stream: self.streaming,
             };

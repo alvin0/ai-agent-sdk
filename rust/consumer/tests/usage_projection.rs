@@ -52,6 +52,12 @@ async fn observers_and_restored_history_keep_the_selected_providers_bill() -> Te
     let mut session = runtime.session(&agent).open()?;
     let result = session.run("hello").await?;
     assert_eq!(result.usage, counters());
+    let usage: &ai_agent_sdk::team::RunUsageReport = result.report.usage_report();
+    assert_eq!(usage.reported(), counters());
+    assert_eq!(usage.coverage().logical_calls, result.report.model_calls);
+    assert_eq!(usage.estimated(), result.report.estimated);
+    assert_eq!(usage.budget_tokens(), result.report.budget_tokens);
+    assert_eq!(usage.authoritative(), result.report.authoritative);
     let expected = json!(counters());
     assert_eq!(timeout(BOUND, observed.recv()).await?, Some(expected.clone()));
     let snapshot = serde_json::to_value(session.snapshot()?)?;
@@ -111,4 +117,40 @@ async fn provisional_mock_usage_is_not_lost_on_failure() -> Test {
     assert_eq!(bill.usage, counters());
     assert!(!bill.authoritative);
     Ok(())
+}
+
+#[tokio::test]
+async fn answer_exposes_the_original_public_outcome() -> Test {
+    let agent = Agent::builder("actor")
+        .model("offline", "gpt-6-luna")
+        .compaction(None)
+        .build()?;
+    let mut session = agent
+        .session()
+        .model_provider("offline", |_: ModelRequest| {
+            model_stream([
+                Chunk::text_end(0, "reply"),
+                Chunk::Usage(counters()),
+                Chunk::Finish(Finish::Stop),
+            ])
+        })
+        .open()?;
+    let reply = session.run("hello").await?;
+    let mut outcome = serde_json::to_value(reply.outcome())?;
+    let trace = outcome.get_mut("traceId").ok_or("trace id")?;
+    assert_ne!(trace.as_str(), Some(reply.report.trace_id.as_str()));
+    assert_eq!(trace.as_str().map(str::len), Some(32));
+    *trace = json!("trace");
+    let expected: Value = serde_json::from_str(include_str!("usage_outcome.json"))?;
+    assert_eq!(js_numbers(outcome), js_numbers(expected));
+    Ok(())
+}
+
+// JavaScript records integral counters as integers even when supplied as doubles.
+fn js_numbers(value: Value) -> Value {
+    match value {
+        Value::Number(n) => json!(n.as_f64()),
+        Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k, js_numbers(v))).collect()),
+        other => other,
+    }
 }

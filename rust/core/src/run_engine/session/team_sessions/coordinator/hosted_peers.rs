@@ -44,7 +44,7 @@ pub(super) struct Metadata {
     pub(super) attached_at: Option<String>,
     #[serde(default)]
     pub(super) previous: bool,
-    description: Option<String>,
+    pub(super) description: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -72,7 +72,7 @@ pub(super) enum ToolAccess {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Remote {
-    protocol: Option<String>,
+    pub(super) protocol: Option<String>,
 }
 
 pub(super) enum Kind {
@@ -100,11 +100,11 @@ pub(super) struct View<'a> {
     agent_id: Option<&'a str>,
     kind: &'static str,
     role: &'static str,
-    status: &'static str,
+    pub(super) status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) conversation_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    protocol: Option<&'a str>,
+    pub(super) protocol: Option<&'a str>,
     deliveries: &'static [&'static str],
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<&'a str>,
@@ -216,6 +216,10 @@ pub(super) struct HostedPeers {
 }
 
 impl HostedPeers {
+    pub(super) fn empty(&self) -> bool {
+        self.peers.is_empty() && self.detached.is_empty()
+    }
+
     pub(super) fn lookup(&self, name: &str) -> Option<PeerId> {
         self.by_name.get(name).copied()
     }

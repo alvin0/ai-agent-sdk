@@ -130,14 +130,13 @@ fn peer(f: &Value) -> Result<Value, Fault> {
         return Err(Fault::new("Error", "linked agent is no longer attached"));
     }
     match f["operation"].as_str() {
-        Some("unlink") if f["pending"] != 0 => {
+        Some("unlink") => {
             let name = f["name"].as_str().unwrap_or_default();
-            Err(Fault::new(
-                "Error",
-                format!("cannot unlink running A2A member '{name}'"),
-            ))
+            if let Some(message) = crate::team::linked::unlink_refusal(name, f["pending"] != 0) {
+                return Err(Fault::new("Error", message));
+            }
+            Ok(Value::Null)
         }
-        Some("unlink") => Ok(Value::Null),
         Some("detach") => Ok(json!(f["kind"] == "attached")),
         Some("link") => {
             crate::team::validation::validate(&json!({

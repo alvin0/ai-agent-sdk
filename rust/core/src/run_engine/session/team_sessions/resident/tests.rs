@@ -13,6 +13,7 @@ fn input() -> RunInput {
         input: String::new().into(),
         run_id: "r1".into(),
         trace_id: "t1".into(),
+        turn_trace_id: "turn1".into(),
         span_id: "1234567890abcdef".into(),
         started: now(),
         stream: false,

@@ -58,7 +58,7 @@ impl Config {
             spawn_timeout_ms: options.spawn_timeout_ms,
             worker_factory_effects: false,
             live_settlement: false,
-            delivery: super::DeliveryLimits::resident(options.mailbox),
+            delivery: super::DeliveryLimits::resident(options.mailbox, options.max_members),
             message_byte_limit: options.mailbox.max_message_bytes.unwrap_or_else(default_message_limit),
             require_worker_text: options.require_worker_text,
             lead,

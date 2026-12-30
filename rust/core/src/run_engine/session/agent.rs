@@ -113,21 +113,7 @@ impl From<Moment> for Stamp {
     }
 }
 
-/// Input to a fresh run. Identity and timestamps come from the host.
-pub struct RunInput {
-    /// Application prompt.
-    pub input: UserInput,
-    /// Unique run identity.
-    pub run_id: String,
-    /// Trace identity.
-    pub trace_id: String,
-    /// Nonzero 16-digit hexadecimal span ID.
-    pub span_id: String,
-    /// Beginning of the run.
-    pub started: Moment,
-    /// Deliver public events along with each group of effects.
-    pub stream: bool,
-}
+pub use inputs::RunInput;
 
 /// Host timing for a terminal model receipt.
 pub struct CallTiming {

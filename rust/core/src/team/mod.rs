@@ -53,6 +53,7 @@ pub use receipts::Receipts;
 mod roster;
 pub use roster::Roster;
 
+pub mod linked;
 mod remote;
 pub use remote::{remote_task, send_remote};
 

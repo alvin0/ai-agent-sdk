@@ -28,6 +28,7 @@ struct State {
 
 /// Admission and completion shared by all resources of one runtime.
 pub(crate) struct Gate {
+    pub(crate) logger: Option<crate::observability::Logger>,
     lost: AtomicU64,
     state: Mutex<State>,
     drained: Notify,
@@ -35,8 +36,9 @@ pub(crate) struct Gate {
 }
 
 impl Gate {
-    pub(super) fn new(observers: Option<Arc<Observers>>) -> Self {
+    pub(super) fn new(observers: Option<Arc<Observers>>, logger: Option<crate::observability::Logger>) -> Self {
         Self {
+            logger,
             lost: AtomicU64::default(),
             state: Mutex::new(State {
                 observers,

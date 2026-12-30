@@ -169,10 +169,7 @@ impl From<Fault> for ManagedFault {
                 "TEAM_MESSAGE_LIMIT",
                 format!("A2A message exceeds the {limit}-byte limit"),
             ),
-            Fault::LinkedResultLimit(limit) => (
-                "TEAM_LINKED_RESULT_LIMIT",
-                format!("linked A2A result exceeds the {limit}-byte limit"),
-            ),
+            Fault::LinkedResultLimit(limit) => ("TEAM_LINKED_RESULT_LIMIT", crate::team::linked::oversize(limit)),
             Fault::MailboxLimit(error, limit) => {
                 let unit = match error {
                     crate::interop::MailboxLimit::Messages => "message",

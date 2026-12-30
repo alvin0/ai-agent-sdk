@@ -82,7 +82,7 @@ impl HostOutcome {
         } else {
             Tagged::Failed {
                 text,
-                message: message.unwrap_or_else(|| "Remote task failed".into()),
+                message: message.unwrap_or_else(|| crate::team::linked::TASK_FAILED.into()),
             }
         };
         Self {
@@ -90,6 +90,20 @@ impl HostOutcome {
             status: None,
             structured: None,
             claimed: BTreeSet::new(),
+        }
+    }
+
+    pub(super) fn linked(&self) -> Option<super::team_sessions::resident::LinkedAgentOutcome> {
+        use super::team_sessions::resident::LinkedAgentOutcome;
+        match &self.terminal {
+            Terminal::Tagged(Tagged::Completed { text }) => Some(LinkedAgentOutcome::Completed {
+                text: text.as_str()?.into(),
+            }),
+            Terminal::Tagged(Tagged::Failed { text, message }) => Some(LinkedAgentOutcome::Failed {
+                text: text.as_ref().and_then(Value::as_str).map(str::to_owned),
+                message: message.clone(),
+            }),
+            Terminal::Untagged { .. } => None,
         }
     }
 

@@ -1,0 +1,405 @@
+{
+  "rows": [
+    {
+      "mode": "message",
+      "errors": [
+        "A2A member 'remote' is already attached or linked",
+        "A2A team 'linked' reached its 2-member limit"
+      ],
+      "requests": [
+        {
+          "teamId": "linked",
+          "sender": "lead",
+          "senderAgentId": "lead",
+          "body": [
+            {
+              "type": "text",
+              "text": "work"
+            }
+          ]
+        }
+      ],
+      "replies": [
+        "remote A2A member 'remote' cannot accept quiet injection; use followup_task or delivery 'wakeup'",
+        {
+          "status": "accepted",
+          "target": "remote",
+          "result": {
+            "kind": "message",
+            "succeeded": true,
+            "text": "answer",
+            "contextId": "ctx"
+          }
+        }
+      ],
+      "history": [
+        {
+          "targetAgentId": "peer",
+          "sender": "lead",
+          "delivery": "wakeup",
+          "result": {
+            "kind": "message",
+            "succeeded": true,
+            "text": "answer",
+            "contextId": "ctx"
+          }
+        }
+      ],
+      "view": {
+        "status": "idle",
+        "outcome": {
+          "kind": "completed",
+          "text": "answer"
+        }
+      },
+      "usage": null,
+      "status": "completed",
+      "events": [
+        "member-linked remote",
+        "member-run-start remote",
+        "member-run-end remote",
+        "message-accepted remote",
+        "member-linked other"
+      ]
+    },
+    {
+      "mode": "task",
+      "errors": [
+        "A2A member 'remote' is already attached or linked",
+        "A2A team 'linked' reached its 2-member limit"
+      ],
+      "requests": [
+        {
+          "teamId": "linked",
+          "sender": "lead",
+          "senderAgentId": "lead",
+          "body": [
+            {
+              "type": "text",
+              "text": "work"
+            }
+          ]
+        }
+      ],
+      "replies": [
+        "remote A2A member 'remote' cannot accept quiet injection; use followup_task or delivery 'wakeup'",
+        {
+          "status": "accepted",
+          "target": "remote",
+          "result": {
+            "kind": "task",
+            "succeeded": true,
+            "text": "finished",
+            "contextId": "ctx",
+            "taskId": "t",
+            "state": "completed"
+          }
+        }
+      ],
+      "history": [
+        {
+          "targetAgentId": "peer",
+          "sender": "lead",
+          "delivery": "wakeup",
+          "result": {
+            "kind": "task",
+            "succeeded": true,
+            "text": "finished",
+            "contextId": "ctx",
+            "taskId": "t",
+            "state": "completed"
+          }
+        }
+      ],
+      "view": {
+        "status": "idle",
+        "outcome": {
+          "kind": "completed",
+          "text": "finished"
+        }
+      },
+      "usage": null,
+      "status": "completed",
+      "events": [
+        "member-linked remote",
+        "member-run-start remote",
+        "member-run-end remote",
+        "message-accepted remote",
+        "member-linked other"
+      ]
+    },
+    {
+      "mode": "failed",
+      "errors": [
+        "A2A member 'remote' is already attached or linked",
+        "A2A team 'linked' reached its 2-member limit"
+      ],
+      "requests": [
+        {
+          "teamId": "linked",
+          "sender": "lead",
+          "senderAgentId": "lead",
+          "body": [
+            {
+              "type": "text",
+              "text": "work"
+            }
+          ]
+        }
+      ],
+      "replies": [
+        "remote A2A member 'remote' cannot accept quiet injection; use followup_task or delivery 'wakeup'",
+        {
+          "status": "accepted",
+          "target": "remote",
+          "result": {
+            "kind": "task",
+            "succeeded": false,
+            "text": "failure",
+            "contextId": "ctx",
+            "taskId": "t",
+            "state": "failed"
+          }
+        }
+      ],
+      "history": [
+        {
+          "targetAgentId": "peer",
+          "sender": "lead",
+          "delivery": "wakeup",
+          "result": {
+            "kind": "task",
+            "succeeded": false,
+            "text": "failure",
+            "contextId": "ctx",
+            "taskId": "t",
+            "state": "failed"
+          }
+        }
+      ],
+      "view": {
+        "status": "idle",
+        "outcome": {
+          "kind": "failed",
+          "text": "failure",
+          "message": "failed"
+        }
+      },
+      "usage": null,
+      "status": "failed",
+      "events": [
+        "member-linked remote",
+        "member-run-start remote",
+        "member-run-end remote",
+        "message-accepted remote",
+        "member-linked other"
+      ]
+    },
+    {
+      "mode": "throw",
+      "errors": [
+        "A2A member 'remote' is already attached or linked",
+        "A2A team 'linked' reached its 2-member limit"
+      ],
+      "requests": [
+        {
+          "teamId": "linked",
+          "sender": "lead",
+          "senderAgentId": "lead",
+          "body": [
+            {
+              "type": "text",
+              "text": "work"
+            }
+          ]
+        }
+      ],
+      "replies": [
+        "remote A2A member 'remote' cannot accept quiet injection; use followup_task or delivery 'wakeup'",
+        "offline"
+      ],
+      "history": [],
+      "view": {
+        "status": "failed",
+        "outcome": {
+          "kind": "failed",
+          "message": "offline"
+        }
+      },
+      "usage": null,
+      "status": "failed",
+      "events": [
+        "member-linked remote",
+        "member-run-start remote",
+        "member-run-error remote",
+        "member-linked other"
+      ]
+    },
+    {
+      "mode": "limit",
+      "errors": [
+        "A2A member 'remote' is already attached or linked",
+        "A2A team 'linked' reached its 2-member limit"
+      ],
+      "requests": [
+        {
+          "teamId": "linked",
+          "sender": "lead",
+          "senderAgentId": "lead",
+          "body": [
+            {
+              "type": "text",
+              "text": "work"
+            }
+          ]
+        }
+      ],
+      "replies": [
+        "remote A2A member 'remote' cannot accept quiet injection; use followup_task or delivery 'wakeup'",
+        "linked A2A result exceeds the 8-byte limit"
+      ],
+      "history": [],
+      "view": {
+        "status": "failed",
+        "outcome": {
+          "kind": "failed",
+          "message": "linked A2A result exceeds the 8-byte limit"
+        }
+      },
+      "usage": null,
+      "status": "failed",
+      "events": [
+        "member-linked remote",
+        "member-run-start remote",
+        "member-run-error remote",
+        "member-linked other"
+      ]
+    }
+  ],
+  "deadline": {
+    "reason": "The operation was aborted due to timeout",
+    "cancelled": true,
+    "events": [
+      "member-linked remote",
+      "member-run-start remote",
+      "member-run-error remote"
+    ],
+    "retained": 0
+  },
+  "queues": [
+    {
+      "kind": "serial",
+      "refusal": null,
+      "before": [
+        "first"
+      ],
+      "seen": [
+        "first",
+        "second"
+      ],
+      "answers": [
+        "accepted",
+        "accepted",
+        "A2A team reached its 2-message mailbox limit"
+      ],
+      "aborted": [
+        false,
+        false
+      ],
+      "retained": 2,
+      "events": [
+        "member-linked remote",
+        "member-run-start remote",
+        "member-run-end remote",
+        "member-run-start remote",
+        "member-run-end remote",
+        "message-accepted remote",
+        "message-accepted remote"
+      ]
+    },
+    {
+      "kind": "unlink",
+      "refusal": "cannot unlink running A2A member 'remote'",
+      "before": [
+        "first"
+      ],
+      "seen": [
+        "first",
+        "second"
+      ],
+      "answers": [
+        "accepted",
+        "accepted",
+        "A2A team reached its 2-message mailbox limit"
+      ],
+      "aborted": [
+        false,
+        false
+      ],
+      "retained": 2,
+      "events": [
+        "member-linked remote",
+        "member-run-start remote",
+        "member-run-end remote",
+        "member-run-start remote",
+        "member-run-end remote",
+        "message-accepted remote",
+        "message-accepted remote"
+      ]
+    },
+    {
+      "kind": "cancel",
+      "refusal": null,
+      "before": [
+        "first"
+      ],
+      "seen": [
+        "first"
+      ],
+      "answers": [
+        "cancelled",
+        "cancelled",
+        "A2A team reached its 2-message mailbox limit"
+      ],
+      "aborted": [
+        true
+      ],
+      "retained": 0,
+      "events": [
+        "member-linked remote",
+        "member-run-start remote",
+        "member-run-error remote"
+      ]
+    },
+    {
+      "kind": "slow",
+      "refusal": null,
+      "before": [
+        "first"
+      ],
+      "seen": [
+        "first",
+        "second"
+      ],
+      "answers": [
+        "accepted",
+        "accepted",
+        "A2A team reached its 2-message mailbox limit"
+      ],
+      "aborted": [
+        false,
+        false
+      ],
+      "retained": 2,
+      "events": [
+        "member-linked remote",
+        "member-run-start remote",
+        "member-run-end remote",
+        "member-run-start remote",
+        "message-accepted remote",
+        "member-run-end remote",
+        "message-accepted remote"
+      ]
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 use super::{Js, JsResult, Remote, bind_callback, overlay, promise};
+use crate::team::linked;
 
 impl<J: Js> Remote<J> {
     pub(super) fn task(&self, task: J::Value) -> JsResult<J> {
@@ -33,16 +34,16 @@ impl<J: Js> Remote<J> {
             }),
             "remote.start" => {
                 self.check_abort()?;
-                self.emit("member-run-start", None)?;
+                self.emit(linked::START, None)?;
                 self.put("started", &js.boolean(true))?;
                 Ok(js.undefined())
             }
             "remote.send" => self.send(),
             "remote.oversize" => {
                 let message = js.call(
-                    &js.string("linked A2A result exceeds the "),
+                    &js.string(linked::RESULT_PREFIX),
                     "concat",
-                    &[self.option("maxLinkedResultBytes")?, js.string("-byte limit")],
+                    &[self.option("maxLinkedResultBytes")?, js.string(linked::RESULT_SUFFIX)],
                 )?;
                 Err(js.throw(js.new_instance("Error", &[message])?))
             }
@@ -71,14 +72,11 @@ impl<J: Js> Remote<J> {
         let js = self.js;
         let result = self.get("result")?;
         let text = js.get(&result, "text")?;
-        let outcome = js.record(&[
-            ("kind", js.string(if succeeded { "completed" } else { "failed" })),
-            ("text", text),
-        ])?;
+        let outcome = js.record(&[("kind", js.string(linked::outcome(succeeded))), ("text", text)])?;
         if !succeeded {
             let message = js.get(&result, "state")?;
             let message = if js.nullish(&message) {
-                js.string("Remote task failed")
+                js.string(linked::TASK_FAILED)
             } else {
                 message
             };
@@ -87,18 +85,21 @@ impl<J: Js> Remote<J> {
         let member = self.get("member")?;
         js.set(&member, "outcome", &outcome)?;
         js.set(&member, "error", &js.undefined())?;
-        self.emit("member-run-end", None)
+        self.emit(linked::END, None)
     }
 
     pub(super) fn failed(&self, error: J::Value) -> JsResult<J> {
         let js = self.js;
-        if js.truthy(&self.get("started")?) {
+        if let Some(event) = linked::terminal(js.truthy(&self.get("started")?), false) {
             let member = self.get("member")?;
             let message = self.helper("errorMessage", std::slice::from_ref(&error))?;
             js.set(&member, "error", &message)?;
-            let outcome = js.record(&[("kind", js.string("failed")), ("message", js.get(&member, "error")?)])?;
+            let outcome = js.record(&[
+                ("kind", js.string(linked::outcome(false))),
+                ("message", js.get(&member, "error")?),
+            ])?;
             js.set(&member, "outcome", &outcome)?;
-            self.emit("member-run-error", Some(js.get(&member, "error")?))?;
+            self.emit(event, Some(js.get(&member, "error")?))?;
         }
         Err(js.throw(error))
     }

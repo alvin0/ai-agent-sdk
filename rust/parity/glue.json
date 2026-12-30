@@ -1,4 +1,8 @@
 [
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team",
+    "decision": "Bind controllers and wait handles for team::coordination::WaitOwner and team::linked transport outcomes.",
+    "modules": ["core/session/managed/peers/delivery.rs", "core/session/managed/peers/wake.rs",
+      "core/session/managed/peers.rs", "core/agent/team_control_plane/delivery.rs", "core/agent/team_remote.rs", "core/agent/team_remote/effects.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "mode",
     "decision": "Bind calls and completion handles for mode::ProgressEvent and mode::advance_progress.",
     "modules": ["core/agent/progress.rs"]},
@@ -254,7 +258,7 @@
     ]},
   {"audited": false, "kind": "business", "core": "team", "decision": "Select members, board operations, ownership, progress and result policy.",
     "modules": [
-      "core/agent/team_control_plane/configuration.rs", "core/agent/team_control_plane/delivery.rs",
+      "core/agent/team_control_plane/configuration.rs",
       "core/agent/team_control_plane/receiver.rs", "core/agent/team_control_plane.rs",
       "core/agent/team_results/compact.rs", "core/host_helpers/roles.rs", "core/session/flow/join.rs", "core/team_slot_store.rs"
     ]},
@@ -767,7 +771,7 @@
   {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Admit and retain managed workers, configure roles and close them.",
     "modules": [
       "core/composition/team/close.rs", "core/composition/team/controls.rs", "core/composition/team.rs",
-      "core/session/managed/caller.rs", "core/session/managed/peers/delivery.rs", "core/session/managed/peers/wake.rs", "core/session/managed/peers.rs",
+      "core/session/managed/caller.rs",
       "core/session/managed/public.rs", "core/session/managed/setup/hooks.rs", "core/session/managed/setup.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Deliver pending messages, settle waits and schedule wakeups.",
@@ -779,8 +783,8 @@
     "modules": [
       "core/agent/team_helpers/coverage.rs", "core/agent/team_helpers/managed_input.rs", "core/agent/team_helpers/observation.rs",
       "core/agent/team_helpers/spawn_queue.rs", "core/agent/team_helpers/workers.rs", "core/agent/team_helpers.rs", "core/agent/team_observation.rs",
-      "core/agent/team_progress/channel.rs", "core/agent/team_progress/effects.rs", "core/agent/team_progress.rs", "core/agent/team_remote/effects.rs",
-      "core/agent/team_remote.rs", "core/agent/team_result_tools/dependency.rs", "core/agent/team_result_tools.rs", "core/agent/team_results/capture.rs",
+      "core/agent/team_progress/channel.rs", "core/agent/team_progress/effects.rs", "core/agent/team_progress.rs",
+      "core/agent/team_result_tools/dependency.rs", "core/agent/team_result_tools.rs", "core/agent/team_results/capture.rs",
       "core/agent/team_results.rs", "core/agent/team_roster.rs", "core/agent/team_support/response.rs", "core/agent/team_support.rs",
       "core/agent/team_tools.rs", "core/agent/team_work/lifecycle.rs", "core/agent/team_work.rs", "core/agent/team_write_scopes.rs",
       "core/session/flow/linked.rs", "core/session/flow/member/settlement.rs",

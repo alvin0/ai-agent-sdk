@@ -38,7 +38,7 @@ impl<T> Default for Sends<T> {
 
 impl<T> Sends<T> {
     pub(super) fn authorize(&self, peer: PeerId, maximum: usize) -> Result<SendId, Fault> {
-        if self.by_peer.get(&peer).map_or(0, BTreeSet::len) >= maximum {
+        if !crate::team::linked::admits(self.by_peer.get(&peer).map_or(0, BTreeSet::len), maximum) {
             return Err(Fault::PendingLimit);
         }
         self.last

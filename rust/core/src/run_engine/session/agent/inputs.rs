@@ -1,6 +1,24 @@
 //! Typed command construction and terminal history projection shared by agents and teams.
 use super::super::{Input, TraceDetails, commands::CutOff};
-use super::{AbortStep, Arc, CallTiming, Message, Moment, Packet, RunInput, Stamp, Start};
+use super::{AbortStep, Arc, CallTiming, Message, Moment, Packet, Stamp, Start};
+
+/// Input to a fresh run. Identity and timestamps come from the host.
+pub struct RunInput {
+    /// Application prompt.
+    pub input: super::UserInput,
+    /// Unique run identity.
+    pub run_id: String,
+    /// Trace identity of the run report and runtime observers.
+    pub trace_id: String,
+    /// Independent trace identity of the turn returned in the public outcome.
+    pub turn_trace_id: String,
+    /// Nonzero 16-digit hexadecimal span ID.
+    pub span_id: String,
+    /// Beginning of the run.
+    pub started: Moment,
+    /// Deliver public events along with each group of effects.
+    pub stream: bool,
+}
 
 impl Start {
     pub(in crate::run_engine::session) fn typed(
@@ -28,7 +46,8 @@ impl Start {
             structured_output: settings.structured,
             validate_output: settings.validate,
             tools_disabled: settings.disabled,
-            trace_id: input.trace_id,
+            trace_id: input.turn_trace_id,
+            report_trace_id: Some(input.trace_id),
             span_id: Some(input.span_id),
             stamp: input.started.into(),
             trace_details,

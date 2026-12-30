@@ -33,6 +33,7 @@ export type PeerDelivery =
   | { kind: 'attached'; message: UserMessage }
 export type PeerReceipt =
   | { kind: 'returned'; result: LinkedAgentResult }
+  | { kind: 'acknowledged' }
   | { kind: 'threw'; error: string }
   | { kind: 'injected' }
   | { kind: 'cancelled' }
@@ -107,7 +108,7 @@ export interface LinkedStart {
   timeoutMs: number | null
 }
 export interface PeerPublication {
-  completion: 'accept' | 'rejectResult' | 'rejectCause'
+  completion: 'accept' | 'rejectResult' | 'rejectCause' | 'acknowledge'
   event: 'member-run-end' | 'member-run-error' | null
   accepted: AgentMessageRecord | null
   ready: PeerEffect | null

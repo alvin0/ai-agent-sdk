@@ -178,12 +178,12 @@ impl JsonTeamSessions {
 }
 
 impl JsonTeamSessions {
-    pub(in crate::run_engine::session::team_sessions) fn resident_message(
-        &mut self,
+    fn resident_request(
+        &self,
         (from, target): (&str, &str),
         message: super::super::resident::AgentMessage,
         (delivery, stamp): (super::super::resident::Delivery, Stamp),
-    ) -> Result<(super::super::resident::SendAgentMessageResult, Vec<MemberId>), ManagedFault> {
+    ) -> Result<(Request, Address), ManagedFault> {
         use super::super::resident::{AgentMessage, Delivery};
         let delivery = match delivery {
             Delivery::Quiet => "quiet",
@@ -208,6 +208,29 @@ impl JsonTeamSessions {
                 message: fault.message,
             },
         })?;
+        Ok((request, target))
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn reserve_remote(
+        &mut self,
+        (from, target): (&str, &str),
+        message: super::super::resident::AgentMessage,
+        (delivery, stamp): (super::super::resident::Delivery, Stamp),
+    ) -> Result<super::super::resident::LinkedReservation, ManagedFault> {
+        let (request, target) = self.resident_request((from, target), message, (delivery, stamp))?;
+        let Address::Linked(peer) = target else {
+            return Err(WireFault::Run(Fault::InvalidConfig).into());
+        };
+        self.0.coordinator()?.enqueue(request, peer)
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn resident_message(
+        &mut self,
+        (from, target): (&str, &str),
+        message: super::super::resident::AgentMessage,
+        (delivery, stamp): (super::super::resident::Delivery, Stamp),
+    ) -> Result<(super::super::resident::SendAgentMessageResult, Vec<MemberId>), ManagedFault> {
+        let (request, target) = self.resident_request((from, target), message, (delivery, stamp))?;
         let Address::Local(member) = target else {
             return Err(WireFault::Run(Fault::InvalidConfig).into());
         };

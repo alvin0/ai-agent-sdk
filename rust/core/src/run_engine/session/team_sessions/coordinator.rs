@@ -21,7 +21,7 @@ mod identity;
 mod input_queue;
 mod lead_join;
 mod linked_delivery;
-mod linked_transport;
+pub(super) mod linked_transport;
 mod local;
 mod local_mail;
 pub(super) mod meeting;
@@ -142,6 +142,8 @@ pub(super) struct Coordinator {
     mailbox: super::mailbox::Mailbox,
     hosted: hosted_peers::HostedPeers,
     host_waits: host_waits::HostWaits,
+    confirmations:
+        std::collections::BTreeMap<(hosted_peers::PeerId, linked_delivery::SendId), super::mailbox::Confirmed>,
     linked_sends: linked_delivery::Sends<super::mailbox::Reservation>,
     delivery: DeliveryLimits,
     worker_tools: managed_prompt::Tools,

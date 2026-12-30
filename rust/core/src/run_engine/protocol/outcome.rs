@@ -3,7 +3,7 @@ use super::ModelFailure;
 use crate::{model::UsageCounters, run_engine::usage::UsageEvidence};
 use serde::Serialize;
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     pub(in crate::run_engine) reason: Reason,
@@ -32,7 +32,7 @@ pub struct Outcome {
 }
 
 /// What the trace of a turn says that a callback broke off.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::run_engine) enum BrokeOff {
     /// The error of the callback.
     Thrown(crate::run_engine::FailureDiagnostic),

@@ -45,6 +45,7 @@ pub use provider::RuntimeEmbedding;
 /// A set of reusable providers and observers. Explicit routes and failover groups are fixed at build time.
 #[derive(Default)]
 pub struct RuntimeBuilder {
+    logger: Option<crate::observability::Logger>,
     registry: Option<ModelRegistry>,
     models: Providers<Arc<dyn Model>>,
     embeddings: Providers<SharedEmbedding>,
@@ -55,6 +56,12 @@ pub struct RuntimeBuilder {
 }
 
 impl RuntimeBuilder {
+    /// Supply the scoped logger for linked team operations. Disabled by default.
+    pub fn logger(mut self, logger: crate::observability::Logger) -> Self {
+        self.logger = Some(logger);
+        self
+    }
+
     /// Resolve new sessions against a live registry after checking explicit runtime routes.
     /// Defaults to no shared registry. Already open sessions keep their model.
     /// Failover members resolve against one snapshot when building the runtime.
@@ -147,7 +154,7 @@ impl RuntimeBuilder {
             registry: self.registry,
             models: self.models,
             embeddings: self.embeddings,
-            gate: Arc::new(Gate::new(Observers::start(self.observers, self.calls)?)),
+            gate: Arc::new(Gate::new(Observers::start(self.observers, self.calls)?, self.logger)),
         };
         Ok(Runtime { inner: Arc::new(inner) })
     }

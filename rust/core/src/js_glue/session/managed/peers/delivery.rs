@@ -116,8 +116,8 @@ impl<J: Js> Live<J> {
                 "finishPeerSend",
                 &[
                     self.get("engine")?,
-                    id,
-                    peer,
+                    id.clone(),
+                    peer.clone(),
                     receipt.clone(),
                     js.get_static(&work, "started")?,
                 ],
@@ -125,9 +125,16 @@ impl<J: Js> Live<J> {
             if js.equal(&publication, &js.null()) {
                 return js.call_static(&result, "reject", from_ref(&cause));
             }
+            if js.equal(&js.get_static(&publication, "completion")?, &js.string("acknowledge")) {
+                self.confirm_after_release([id, peer], &member, &result)?;
+            }
             self.publish_peer(&publication, &result, [js.get_static(&member, "name")?, cause.clone()])
         };
-        if let Err(e) = finish() {
+        let e = match finish() {
+            Ok(ready) => return Ok(ready),
+            Err(e) => e,
+        };
+        {
             let error = js.caught(e)?;
             let action = self.policy("teamPortPeerFailure", js.get_static(&receipt, "kind")?)?;
             js.call_static(
@@ -142,6 +149,31 @@ impl<J: Js> Live<J> {
         }
         Ok(js.undefined())
     }
+    // The transport's tail and the caller's result are different promises. Release the
+    // successor from the first and resume the mailbox from the caller's continuation.
+    fn confirm_after_release(&self, ids: [J::Value; 2], member: &J::Value, result: &J::Value) -> JsResult<J, ()> {
+        let js = self.team.js;
+        let [id, peer] = ids;
+        let transport = js.get_static(member, "tail")?;
+        let released = self.host("waitForHost", &[transport])?;
+        let confirm = self.bind(&[id, peer, result.clone()], |s, a| {
+            let js = s.team.js;
+            let reply = s.arg(a, 2);
+            let ack = js.record_static(&[("kind", js.string("acknowledged"))])?;
+            let publication = s.host(
+                "finishPeerSend",
+                &[s.get("engine")?, s.arg(a, 0), s.arg(a, 1), ack, js.boolean(false)],
+            )?;
+            if js.equal(&publication, &js.null()) {
+                return js.call_static(&reply, "reject", &[s.host("detachedPeer", &[])?]);
+            }
+            s.publish_peer(&publication, &reply, [js.undefined(), js.undefined()])
+        })?;
+        let pending = js.call_static(&released, "then", &[confirm])?;
+        js.call_static(&pending, "catch", &[js.get_static(result, "reject")?])?;
+        Ok(())
+    }
+
     fn publish_peer(&self, publication: &J::Value, result: &J::Value, [member, cause]: [J::Value; 2]) -> JsResult<J> {
         let js = self.team.js;
         let [event, error, wake, ready] = js.read_slots(publication, ["event", "error", "wake", "ready"])?;
@@ -158,6 +190,7 @@ impl<J: Js> Live<J> {
             _ => {}
         }
         match js.text(&js.get_static(publication, "completion")?).as_deref() {
+            Some("acknowledge") => return Ok(ready),
             Some("accept") => {
                 let message = self.host("deepFreeze", &[js.get_static(publication, "accepted")?])?;
                 self.call(

@@ -54,8 +54,8 @@ impl<J: Js> Remote<J> {
             let error = js.construct(
                 &js.get(&self.get("hooks")?, "AgentSdkError")?,
                 &[
-                    js.string("Remote member has too many unsettled sends"),
-                    js.string("TEAM_REMOTE_PENDING_LIMIT"),
+                    js.string(crate::team::linked::PENDING_LIMIT.1),
+                    js.string(crate::team::linked::PENDING_LIMIT.0),
                 ],
             )?;
             return Err(js.throw(error));

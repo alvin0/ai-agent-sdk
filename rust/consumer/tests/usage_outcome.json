@@ -1,0 +1,41 @@
+{
+  "reason": {
+    "kind": "completed"
+  },
+  "text": "reply",
+  "steps": 1,
+  "toolCalls": 0,
+  "traceId": "trace",
+  "usageReport": {
+    "reported": {
+      "inputTokens": 3,
+      "outputTokens": 2,
+      "totalTokens": 31,
+      "cacheReadTokens": 7,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 1
+    },
+    "budgetTokens": 31,
+    "coverage": {
+      "logicalCalls": 1,
+      "attempts": 0,
+      "complete": 1,
+      "partial": 0,
+      "estimated": 0,
+      "missing": 0,
+      "notApplicable": 0,
+      "possiblyBilledAttemptsWithoutUsage": 0
+    },
+    "authoritative": true
+  },
+  "usage": {
+    "inputTokens": 3,
+    "outputTokens": 2,
+    "totalTokens": 31,
+    "cacheReadTokens": 7,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 1
+  },
+  "mode": "basic",
+  "completed": true
+}

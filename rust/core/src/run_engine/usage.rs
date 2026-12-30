@@ -4,7 +4,7 @@ use crate::{
 };
 use serde_json::Value;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct UsageEvidence {
     pub(super) reported: UsageCounters,
     pub(super) authoritative: bool,

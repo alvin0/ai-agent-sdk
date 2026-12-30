@@ -291,3 +291,77 @@ async fn finish_schedule(team: &Team, reason: &str) -> Result<(), Error> {
     }
     Ok(())
 }
+
+async fn close_observer(cancel: bool) -> Test<Value> {
+    let agent = Agent::builder("lead")
+        .model("offline", "gpt-6-luna")
+        .compaction(None)
+        .build()?;
+    let ready = Arc::new(Notify::new());
+    let model = ready.clone();
+    let session = agent.session().model_provider("offline", move |_: ModelRequest| {
+        if cancel {
+            model.notify_one();
+        }
+        stream::once(async move {
+            if cancel {
+                std::future::pending::<()>().await
+            }
+        })
+        .flat_map(|()| model_stream([Chunk::text_end(0, "Done."), Chunk::Finish(Finish::Stop)]))
+    });
+    let observed = ready.clone();
+    let entries = Arc::new(Mutex::new(Vec::new()));
+    let output = entries.clone();
+    let team = Team::from_lead(session)
+        .observer_timeout(Duration::from_millis(40))
+        .on_worker_event(move |_, event| {
+            let end = matches!(event, Event::AgentEnd);
+            if end {
+                output.lock().unwrap_or_else(|e| e.into_inner()).push("end");
+                observed.notify_one();
+            }
+            async move {
+                if end {
+                    std::future::pending::<()>().await
+                }
+                Ok(())
+            }
+        })
+        .open()?;
+    let _worker = team
+        .spawn(Task {
+            name: "alpha".into(),
+            task: "send".into(),
+            ..Task::default()
+        })
+        .await?;
+    tokio::time::timeout(Duration::from_secs(1), ready.notified()).await?;
+    let close = async {
+        team.close().await?;
+        entries.lock().map_err(|_| "log")?.push("disposed");
+        Test::Ok(())
+    };
+    tokio::pin!(close);
+    let early = tokio::time::timeout(Duration::from_millis(5), &mut close).await;
+    let at_start = entries.lock().map_err(|_| "log")?.clone();
+    match early {
+        Ok(result) => result?,
+        Err(_) => tokio::time::timeout(Duration::from_millis(50), close).await??,
+    }
+    let at_end = entries.lock().map_err(|_| "log")?.clone();
+    Ok(json!({"cancel":cancel,"early":at_start,"late":at_end}))
+}
+
+#[tokio::test(start_paused = true)]
+async fn disposal_drains_new_worker_observations_within_the_deadline() -> Test {
+    let reference: Vec<Value> = serde_json::from_str(include_str!("team_observer_close.json"))?;
+    for row in reference {
+        let cancel = row.get("cancel").and_then(Value::as_bool).ok_or("cancel")?;
+        let actual = close_observer(cancel).await?;
+        for field in ["early", "late"] {
+            assert_eq!(actual.get(field), row.get(field), "cancel={cancel}")
+        }
+    }
+    Ok(())
+}

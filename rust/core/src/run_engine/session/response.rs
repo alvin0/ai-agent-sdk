@@ -25,23 +25,42 @@ pub(super) struct Response<'a> {
     thrown: Option<&'a crate::run_engine::FailureDiagnostic>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(in crate::run_engine) struct PublicOutcome<'a> {
+pub(in crate::run_engine) struct Answer<T, S> {
     #[serde(flatten)]
-    pub(in crate::run_engine) turn: TurnOutcome<'a>,
+    pub(in crate::run_engine) turn: T,
     mode: &'static str,
     completed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    completion: Option<&'a crate::run_engine::deep::Submission>,
+    completion: Option<S>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(in crate::run_engine) struct TurnOutcome<'a> {
+pub(in crate::run_engine) struct Turn<F, U> {
     #[serde(flatten)]
-    pub(in crate::run_engine) facts: &'a Outcome,
-    usage_report: UsageReport<'a>,
+    pub(in crate::run_engine) facts: F,
+    usage_report: U,
+}
+
+pub(in crate::run_engine) type TurnOutcome<'a> = Turn<&'a Outcome, UsageReport<'a>>;
+pub(in crate::run_engine) type PublicOutcome<'a> = Answer<TurnOutcome<'a>, &'a crate::run_engine::deep::Submission>;
+pub(super) type Captured =
+    Answer<Turn<Outcome, crate::run_engine::report::OwnedUsageReport>, crate::run_engine::deep::Submission>;
+
+impl PublicOutcome<'_> {
+    pub(super) fn capture(self) -> Captured {
+        Answer {
+            turn: Turn {
+                facts: self.turn.facts.clone(),
+                usage_report: self.turn.usage_report.to_team_report(),
+            },
+            mode: self.mode,
+            completed: self.completed,
+            completion: self.completion.cloned(),
+        }
+    }
 }
 
 pub(super) fn turn_outcome<'a>(active: &'a Active, outcome: &'a Outcome) -> TurnOutcome<'a> {

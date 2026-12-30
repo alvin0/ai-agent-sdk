@@ -21,6 +21,8 @@ pub type WriteScopePolicy = crate::run_engine::session::managed_members::ScopePo
 /// Policy for a lead and its worker template.
 #[derive(Clone, Debug, Default)]
 pub struct TeamOptions {
+    /// Maximum number of addresses, including the lead. Defaults to no additional limit.
+    pub max_members: Option<u32>,
     /// Whether to expose team tools as needed. Enabled on lean teams by default.
     pub progressive_tool_disclosure: Option<bool>,
     /// Shared notes and prompt budget. Disabled by default.
@@ -69,6 +71,12 @@ pub type MailboxOverflow = super::super::coordinator::delivery::Overflow;
 /// Per-team bounds checked by the coordinator on admission.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MailboxOptions {
+    /// Per-result byte limit on remote deliveries, default 1 MiB.
+    pub max_linked_result_bytes: Option<u32>,
+    /// Per-member metadata limit, default 8 KiB.
+    pub max_metadata_bytes: Option<u32>,
+    /// Deadline including time in the send queue, in milliseconds. None by default.
+    pub operation_timeout_ms: Option<u32>,
     /// Maximum framed message size in UTF-8 bytes. Defaults to 65,536.
     pub max_message_bytes: Option<u32>,
     /// Maximum retained records. Defaults to 10,000.
@@ -86,6 +94,8 @@ pub struct MailboxOptions {
 /// One retained message in delivery order. Content includes the team header.
 #[derive(Clone, Debug)]
 pub struct AgentMessageRecord {
+    /// Remote reply. Absent for local messages.
+    pub result: Option<super::LinkedAgentResult>,
     /// Message identity used in the team header.
     pub id: String,
     /// Team that owns this record.
@@ -137,6 +147,8 @@ impl From<Vec<crate::model::ContentBlock>> for AgentMessage {
 /// Receipt for a local delivery accepted by the coordinator.
 #[derive(Debug)]
 pub struct SendAgentMessageResult {
+    /// Remote reply. Absent for local messages.
+    pub result: Option<super::LinkedAgentResult>,
     /// Id of the delivered message.
     pub message_id: String,
     /// Local acceptance status.

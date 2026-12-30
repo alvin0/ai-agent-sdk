@@ -26,6 +26,8 @@ pub enum RuntimeAgentTeamEvent<'a> {
     Progress(&'a TeamProgressEvent),
     /// A local member joined, identified by its address.
     MemberAttached(&'a str),
+    /// A remote member joined, identified by address and protocol.
+    MemberLinked(&'a str, &'a str),
     /// Accepted message identity and target, without content.
     MessageAccepted {
         /// Message identity in the mailbox.
@@ -48,6 +50,7 @@ impl AgentTeamEvent {
     pub fn runtime(&self) -> Option<RuntimeAgentTeamEvent<'_>> {
         Some(match self {
             Self::Progress(row) => RuntimeAgentTeamEvent::Progress(row),
+            Self::MemberLinked(row) => RuntimeAgentTeamEvent::MemberLinked(&row.name, &row.protocol),
             Self::MemberAttached(row) => RuntimeAgentTeamEvent::MemberAttached(&row.name),
             Self::MessageAccepted(row) => RuntimeAgentTeamEvent::MessageAccepted {
                 message_id: &row.id,

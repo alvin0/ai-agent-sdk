@@ -1,3 +1,4 @@
+import type { ManagedAgentTeamOptions } from "../../agent/team/managed-types.ts"
 import { memberCallScope, workerAdmissionScope, workerCallScope } from "./run-team-scopes.ts"
 import { mailDriver } from "./run-team-mail.ts"
 import { deferred } from "./executor.ts"
@@ -13,6 +14,7 @@ type Worker = { name: string; timeoutMs?: number }
 type Prepared = { worker: Worker }
 type Source = { transport: Port; timeoutMs: number | undefined; prepared?: Prepared }
 type Entry = {
+  detachObserver?: () => void
   generation: number
   previous: Entry | undefined
   execute: Port | undefined
@@ -33,7 +35,7 @@ type State = {
   memberEntries: Map<Id, Entry>
   team: { failStart(id: Id, generation: number, message: string): void; finishMail(replies: never[]): void }
   reportWake: unknown
-  reportWorker: unknown
+  reportWorker: ManagedAgentTeamOptions["onWorkerEvent"]
   hosted?: boolean
   driveMember(worker: Prepared, port: Port, signal: Scope, observer: unknown): Effect
 }
@@ -108,10 +110,23 @@ function reservations(state: State, effects: Callbacks) {
     admit: (worker: Worker & { member: Id }, port: Port) => attach(worker.member, worker, port, worker.timeoutMs) }
 }
 
+type WorkerObserver = ManagedAgentTeamOptions["onWorkerEvent"]
+
+function observeWorker(entry: Entry, receive: WorkerObserver): WorkerObserver {
+  if (!receive) return receive
+  return (name, event) => {
+    if (event.type !== "agent-end") return receive(name, event)
+    const slot = deferred<void>()
+    entry.detachObserver = slot.resolve
+    const result = receive(name, event)
+    return result && Promise.race([result, slot.promise])
+  }
+}
+
 function runner(state: State, effects: Callbacks, ensure: ReturnType<typeof reservations>["ensure"]) {
-  type Request = { id: Id; port: Port; action: Execute }
-  function drive({ action, port }: Request, worker: Prepared, signal: Scope) {
-    const observer = action.wake ? state.reportWake : state.reportWorker
+  type Request = { id: Id; port: Port; action: Execute; entry: Entry }
+  function drive({ action, port, entry }: Request, worker: Prepared, signal: Scope) {
+    const observer = action.wake ? state.reportWake : observeWorker(entry, state.reportWorker)
     const active = effects.callerPort(worker, port)
     const { driveMember } = state
     return driveMember(worker, active, signal, observer)
@@ -211,7 +226,7 @@ function launches(state: State, effects: Callbacks, setup: ReturnType<typeof res
       if (action.kind === "stop") return response.resolve()
       const timeout = action.wake ? effects.wakeLimit() : entry.timeoutMs
       scope = memberCallScope(cancellation, action.setup ? undefined : timeout)
-      await execute({ id, port, action }, entry, scope.signal, timeout)
+      await execute({ id, port, action, entry }, entry, scope.signal, timeout)
       response.resolve()
       if (action.wake) await afterIdle(state, id)
     } catch (error) { fail(state, id, entry, error) }
@@ -236,12 +251,13 @@ function launches(state: State, effects: Callbacks, setup: ReturnType<typeof res
 
 function cancellations(state: State, effects: Callbacks) {
   const { memberEntries } = state
-  async function drain(id: Id, reason: unknown) {
+  async function drain(id: Id, reason: unknown, disposing = false) {
     const chain: Entry[] = []
     for (let entry = memberEntries.get(id); entry; entry = entry.previous) chain.push(entry)
     if (!chain.length) return
-    const cancel = { started: chain.map(entry => entry.execute === undefined) }
-    const { indices } = plan<{ kind: "release"; indices: number[] }>({ cancel })
+    const cancel = { disposing, started: chain.map(entry => entry.execute === undefined) }
+    const { indices, detach } = plan<{ kind: "release"; indices: number[]; detach: boolean }>({ cancel })
+    if (detach) for (const entry of chain) entry.detachObserver?.()
     for (const entry of chain) entry.cancellation.abort(reason)
     for (const index of indices) {
       const entry = chain[index]!
@@ -255,7 +271,7 @@ function cancellations(state: State, effects: Callbacks) {
     return close ? pending.then(() => effects.endMember(id)) : pending
   }
   async function dispose(reason: unknown) {
-    await Promise.all(Array.from(memberEntries.keys(), id => cancel(id, reason)))
+    await Promise.all(Array.from(memberEntries.keys(), id => drain(id, reason, true)))
   }
   return { cancel, dispose }
 }

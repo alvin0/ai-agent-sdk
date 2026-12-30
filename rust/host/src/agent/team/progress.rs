@@ -150,6 +150,17 @@ impl Driver {
 }
 
 impl Listeners {
+    pub(super) fn begin_close(&mut self) {
+        if TeamObserver::Worker.detach_previous(true) {
+            self.terminal.detach_all();
+            self.last = None;
+        }
+    }
+
+    pub(super) async fn drain(&mut self) {
+        while self.terminal.join_next().await.is_some() {}
+    }
+
     pub(super) fn emit(&self, event: &AgentTeamEvent) -> bool {
         self.event.as_ref().is_none_or(|handler| handler(event).is_ok())
     }
