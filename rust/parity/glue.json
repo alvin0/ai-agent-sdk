@@ -545,11 +545,14 @@
     ]},
   {"audited": false, "kind": "runtime", "core": "a2a", "decision": "Run callbacks and manage handles for this core responsibility. Admit, cancel and finish A2A tasks.",
     "modules": [
-      "core/a2a_executor/dispose.rs", "core/a2a_executor/linked/c1s_scope.rs", "core/a2a_executor/linked/discovery.rs",
+      "core/a2a_executor/dispose.rs", "core/a2a_executor/linked/c1s_scope.rs",
       "core/a2a_executor/linked/redirect.rs", "core/a2a_executor/linked/rpc_transport/stream.rs", "core/a2a_executor/linked/rpc_transport.rs",
       "core/a2a_executor/linked/send.rs", "core/a2a_executor/linked/surface.rs",
       "core/a2a_executor/linked/unary.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "a2a/links",
+    "decision": "Read client inputs, await factories and retain removal callbacks. Core decides source admission and unlink diagnostics.",
+    "modules": ["core/a2a_executor/linked/discovery.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "a2a/updates",
     "decision": "Drive JS stream delivery, validation hooks and the SDK client factory. Rust admits response sizes and events and projects the final reply.",
     "modules": [

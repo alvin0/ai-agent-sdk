@@ -148,7 +148,7 @@ impl SendMessage {
             messages::parts_to_content(&json!(self.parts))
         }
     }
-    fn frame(&self, context: Option<String>, options: &LinkOptions) -> Value {
+    fn frame(&self, options: &LinkOptions) -> Value {
         let mut input = json!({"teamId":self.team_id,"sender":self.sender,"messageId":self.message_id,
             "content":[{"type":"text","text":self.text}]});
         let mut config = json!({});
@@ -161,7 +161,7 @@ impl SendMessage {
         if let Some(length) = options.history_length {
             messages::insert(&mut config, "historyLength", json!(length));
         }
-        let context = self.context_id.as_ref().or(context.as_ref());
+        let context = &self.context_id;
         let mut frame = messages::send_request(&input, &json!(context), &config);
         if !self.parts.is_empty()
             && let Some(message) = frame.get_mut("message")
@@ -291,23 +291,7 @@ impl LinkOptions {
         let policy = json!({"requireHttps":self.require_https,"allowedOrigins":self.allowed_origins,
             "allowPrivateNetwork":self.allow_private_network});
         cards::endpoint(&url, &policy, label).map_err(A2aError)?;
-        for (name, count) in [
-            ("timeoutMs", self.timeout_ms),
-            ("teardownTimeoutMs", self.teardown_timeout_ms),
-            ("maxStreamEvents", self.max_stream_events),
-            ("maxStreamBytes", self.max_stream_bytes),
-            ("historyLength", self.history_length.unwrap_or(1)),
-            ("maxContexts", self.max_contexts),
-            ("contextTtlMs", self.context_ttl_ms),
-            ("maxRequestBytes", self.max_request_bytes),
-            ("maxResponseBytes", self.max_response_bytes),
-            ("maxTransportBytes", self.max_transport_bytes),
-        ] {
-            if count == 0 {
-                return Err(A2aError(format!("{name} must be a positive integer")));
-            }
-        }
-        Ok(())
+        self.validate_limits()
     }
 
     /// Enforce the transport limit before appending a chunk.
@@ -319,6 +303,8 @@ impl LinkOptions {
 /// A pending unary call and its encoded envelope.
 pub struct Outbound {
     key: String,
+    /// Typed logical message including any remembered context.
+    pub message: Option<SendMessage>,
     pub(super) id: u64,
     /// Complete JSON-RPC payload.
     pub body: Vec<u8>,
@@ -340,7 +326,9 @@ impl LinkState {
             .reserve(&key, time, limits)
             .map_err(|()| A2aError(format!("A2A link reached its {}-context limit", options.max_contexts)))?;
         self.contexts.release(&key);
-        let frame = input.frame(context, options);
+        let mut input = input;
+        input.context_id = input.context_id.or(context);
+        let frame = input.frame(options);
         check("request", serde_json::to_vec(&frame)?.len(), options.max_request_bytes)?;
         self.next = self
             .next
@@ -349,6 +337,7 @@ impl LinkState {
         let id = self.next;
         let packet = options.binding.encode(&frame, id, options.streaming == Some(true));
         Ok(Outbound {
+            message: Some(input),
             key,
             id,
             body: serde_json::to_vec(&packet)?,
@@ -377,7 +366,7 @@ impl LinkState {
         self.adopt(call, updates.projection()?, (options, time))
     }
 
-    fn adopt(
+    pub(super) fn adopt(
         &mut self,
         call: Outbound,
         projection: Value,

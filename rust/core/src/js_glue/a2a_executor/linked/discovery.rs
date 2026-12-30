@@ -67,13 +67,7 @@ fn validate_source<J: Js>(js: J, options: &J::Value) -> JsResult<J, ()> {
     for key in ["client", "agentCard", "baseUrl"] {
         sources += u8::from(!js.is_undefined(&js.get(options, key)?));
     }
-    if sources != 1 {
-        return Err(js.error(
-            "TypeError",
-            "createA2AAgentLink requires exactly one of client, agentCard, or baseUrl",
-        ));
-    }
-    Ok(())
+    crate::a2a::links::source(sources).map_err(|error| js.error("TypeError", &error.0))
 }
 
 async fn create_card_link<J: Js>(
@@ -206,12 +200,12 @@ fn remove<J: Js>(js: J, data: &J::Value, reporting: bool) -> JsResult<J> {
     let operation = start_operation(js, &hooks, logger, "unlink")?;
     let result = (|| {
         js.invoke(&js.get(data, "remove")?, &js.undefined(), &[])?;
-        save_report(js, &hooks, data, "unlinked")?;
+        save_report(js, &hooks, data, crate::a2a::links::UnlinkStatus::Unlinked)?;
         succeeded(js, &operation, "success")?;
         Ok(js.undefined())
     })();
     if let Err(error) = result {
-        let report = save_report(js, &hooks, data, "failed")?;
+        let report = save_report(js, &hooks, data, crate::a2a::links::UnlinkStatus::Failed)?;
         let reason = js.caught(error)?;
         failed(js, &hooks, &operation, &reason)?;
         return if reporting { Ok(report) } else { Err(js.throw(reason)) };
@@ -223,8 +217,18 @@ fn remove<J: Js>(js: J, data: &J::Value, reporting: bool) -> JsResult<J> {
     }
 }
 
-fn save_report<J: Js>(js: J, hooks: &J::Value, data: &J::Value, status: &str) -> JsResult<J> {
-    let report = invoke(js, hooks, "unlinkReport", &[js.string(status), js.boolean(false)])?;
+fn save_report<J: Js>(
+    js: J,
+    hooks: &J::Value,
+    data: &J::Value,
+    status: crate::a2a::links::UnlinkStatus,
+) -> JsResult<J> {
+    let report = invoke(
+        js,
+        hooks,
+        "unlinkReport",
+        &[js.string(status.name()), js.boolean(false)],
+    )?;
     js.set(data, "report", &report)?;
     Ok(report)
 }

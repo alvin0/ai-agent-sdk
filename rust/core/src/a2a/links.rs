@@ -1,4 +1,5 @@
 //! Link negotiation and bounded HTTP and stream policies.
+pub use super::messages::OUTPUT_MODES;
 use super::{
     messages::field,
     peer::{A2aError, AgentCard, LinkOptions},
@@ -56,15 +57,55 @@ impl Breach {
     }
 }
 
+/// Exactly one source is needed, including for injected clients.
+pub fn source(count: u8) -> Result<(), A2aError> {
+    if count != 1 {
+        return Err(A2aError(
+            "createA2AAgentLink requires exactly one of client, agentCard, or baseUrl".into(),
+        ));
+    }
+    Ok(())
+}
+
 impl LinkOptions {
-    /// Resolve the linked id and select streaming only when configured or advertised.
-    pub fn resolve(&mut self, card: &AgentCard) -> Result<String, A2aError> {
+    /// Check positive budgets even when there is no HTTP endpoint.
+    pub fn validate_limits(&self) -> Result<(), A2aError> {
+        for (name, count) in [
+            ("timeoutMs", self.timeout_ms),
+            ("teardownTimeoutMs", self.teardown_timeout_ms),
+            ("maxStreamEvents", self.max_stream_events),
+            ("maxStreamBytes", self.max_stream_bytes),
+            ("historyLength", self.history_length.unwrap_or(1)),
+            ("maxContexts", self.max_contexts),
+            ("contextTtlMs", self.context_ttl_ms),
+            ("maxRequestBytes", self.max_request_bytes),
+            ("maxResponseBytes", self.max_response_bytes),
+            ("maxTransportBytes", self.max_transport_bytes),
+        ] {
+            if count == 0 {
+                return Err(A2aError(format!("{name} must be a positive integer")));
+            }
+        }
+        Ok(())
+    }
+
+    /// Resolve a supplied id for a client that has no card.
+    pub fn direct_id(&self) -> Result<String, A2aError> {
+        self.id(None)
+    }
+    fn id(&self, card: Option<&AgentCard>) -> Result<String, A2aError> {
         let id = linked_id(
             self.agent_id.as_ref(),
-            || Ok(Some(&card.name)),
+            || Ok(card.map(|c| &c.name)),
             || Ok::<_, A2aError>(&self.base_url),
         )?;
         policy::key(&json!(id), "A2A linked agent id", false).map_err(A2aError)?;
+        Ok(id.clone())
+    }
+
+    /// Resolve the linked id and select streaming only when configured or advertised.
+    pub fn resolve(&mut self, card: &AgentCard) -> Result<String, A2aError> {
+        let id = self.id(Some(card))?;
         self.streaming.get_or_insert_with(|| {
             card.fields
                 .get("capabilities")
@@ -72,7 +113,7 @@ impl LinkOptions {
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or_default()
         });
-        Ok(id.clone())
+        Ok(id)
     }
     /// Attach a bearer credential on calls to this agent. It is never sent during card discovery.
     pub fn bearer(&mut self, token: &str) {
@@ -123,5 +164,54 @@ pub(crate) fn linked_id<T, E>(
     match advertised()? {
         Some(id) => Ok(id),
         None => base(),
+    }
+}
+
+/// First outcome of removing a team registration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnlinkStatus {
+    /// The registration was removed.
+    Unlinked,
+    /// The first removal failed. No further removal will be attempted.
+    Failed,
+}
+/// Content-free result returned even after a failed first attempt.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnlinkReport {
+    /// Outcome of the first operation.
+    pub status: UnlinkStatus,
+    /// True on subsequent calls, even after failure.
+    pub already_unlinked: bool,
+    /// Diagnostic without the underlying team error. Absent on success.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<super::dispose::DisposeError>,
+}
+impl UnlinkStatus {
+    /// Public protocol name for this outcome.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Unlinked => "unlinked",
+            Self::Failed => "failed",
+        }
+    }
+    /// Report the original outcome with the current invocation flag.
+    pub fn report(self, already_unlinked: bool) -> UnlinkReport {
+        let error = (self == Self::Failed).then(|| {
+            let [code, stage, message] = UNLINK_FAILURE;
+            super::dispose::DisposeError {
+                code,
+                stage,
+                message,
+                usage_coverage: Default::default(),
+                possibly_billed_attempts_without_usage: 0,
+            }
+        });
+        UnlinkReport {
+            status: self,
+            already_unlinked,
+            error,
+        }
     }
 }

@@ -86,13 +86,7 @@ impl Incoming {
 
     /// Format one JSON-RPC stream event as an SSE record.
     pub fn event(&self, name: &str, event: &TaskEvent) -> Result<Vec<u8>, A2aError> {
-        let result = match event {
-            TaskEvent::Snapshot(task) => json!({"task":to_wire(name,task)}),
-            TaskEvent::Status(task) => json!({"statusUpdate":{"taskId":task.id,"contextId":task.context_id,
-                "status":field(&to_wire(name,task),"status")}}),
-            TaskEvent::Artifact(task) => json!({"artifactUpdate":{"taskId":task.id,"contextId":task.context_id,
-                "artifact":to_wire(name,task).pointer("/artifacts/0"),"lastChunk":true}}),
-        };
+        let result = event.payload(name);
         let frame = json!({"jsonrpc":"2.0","id":self.id,"result":result});
         Ok(format!("data: {frame}\n\n").into_bytes())
     }
@@ -144,6 +138,16 @@ pub enum TaskEvent {
     Status(Task),
 }
 impl TaskEvent {
+    pub(super) fn payload(&self, name: &str) -> Value {
+        match self {
+            TaskEvent::Snapshot(task) => json!({"task":to_wire(name,task)}),
+            TaskEvent::Status(task) => json!({"statusUpdate":{"taskId":task.id,"contextId":task.context_id,
+                "status":field(&to_wire(name,task),"status")}}),
+            TaskEvent::Artifact(task) => json!({"artifactUpdate":{"taskId":task.id,"contextId":task.context_id,
+                "artifact":to_wire(name,task).pointer("/artifacts/0"),"lastChunk":true}}),
+        }
+    }
+
     /// Project a saved task into its ordered stream updates.
     pub fn published(task: &Task) -> Vec<Self> {
         match task.state {

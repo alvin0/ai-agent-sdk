@@ -8,6 +8,7 @@ pub mod definition;
 pub mod dispose;
 pub mod executor;
 pub mod handler;
+pub mod injected;
 pub mod links;
 mod messages;
 pub mod peer;

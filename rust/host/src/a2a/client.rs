@@ -1,5 +1,13 @@
 //! Discovery and request effects for JSON-RPC peers.
+mod injected;
+pub use injected::*;
 mod team;
+pub use crate::core::a2a::{
+    injected::{ClientEvent, ClientEvents, ClientResponse},
+    links::{UnlinkReport, UnlinkStatus},
+};
+use crate::observability::Logger;
+pub use team::A2aRegistration;
 mod transport;
 use super::{A2aError, AgentCard, AgentReply, HttpRequest, HttpResponse, LinkOptions, SendMessage, evidence};
 pub use crate::core::a2a::binding::Binding;
@@ -23,7 +31,10 @@ type Listener = Arc<dyn Fn(&StreamResponse) + Send + Sync>;
 pub struct LinkBuilder {
     options: LinkOptions,
     card: Option<AgentCard>,
+    factory: Option<ClientFactory>,
     io: Transport,
+    client: Option<Client>,
+    logger: Option<Logger>,
     listen: Listener,
     events: evidence::Observer,
 }
@@ -60,12 +71,24 @@ impl LinkBuilder {
     }
     /// Connect using the supplied card or the default well-known location.
     pub async fn connect(self) -> Result<AgentLink> {
-        let operation = self.events.begin("a2a-client-link", &["agent-card-resolve"]);
+        let operation = self
+            .events
+            .scoped(self.logger.clone())
+            .begin("a2a-client-link", &["agent-card-resolve"]);
         let result = self.resolve().await;
         operation.finish(status(&result));
         result.map_err(Failure::error)
     }
     async fn resolve(mut self) -> Outcome<AgentLink> {
+        let count = u8::from(self.client.is_some())
+            + u8::from(self.card.is_some())
+            + u8::from(!self.options.base_url.is_empty());
+        crate::core::a2a::links::source(count)?;
+        self.options.validate_limits()?;
+        if self.client.is_some() {
+            let id = self.options.direct_id()?;
+            return Ok(self.connected(id, None, String::new()));
+        }
         self.io.init()?;
         let card = match self.card.take() {
             Some(card) => card,
@@ -79,7 +102,17 @@ impl LinkBuilder {
         self.options.binding = binding;
         let endpoint = address.to_owned();
         let id = self.options.resolve(&card)?;
-        Ok(AgentLink {
+        if let Some(factory) = self.factory.take() {
+            let limit = Limit::new(&self.options, None);
+            self.client = Some(limit.run(factory(card.clone())).await?);
+        }
+        Ok(self.connected(id, Some(card), endpoint))
+    }
+    fn connected(self, id: String, card: Option<AgentCard>, endpoint: String) -> AgentLink {
+        AgentLink {
+            logger: self.logger,
+            client: self.client,
+
             card,
             options: self.options,
             id,
@@ -89,7 +122,7 @@ impl LinkBuilder {
             start: Instant::now(),
             events: self.events,
             listen: self.listen,
-        })
+        }
     }
     async fn discover(&self) -> Outcome<AgentCard> {
         let endpoint = self.io.endpoint(&self.options, &self.options.base_url)?;
@@ -112,11 +145,13 @@ impl LinkBuilder {
 
 /// A discovered agent with an owned HTTP pool and context cache.
 pub struct AgentLink {
-    card: AgentCard,
+    card: Option<AgentCard>,
     options: LinkOptions,
     id: String,
     endpoint: String,
     io: Transport,
+    client: Option<Client>,
+    logger: Option<Logger>,
     link: LinkState,
     start: Instant,
     events: evidence::Observer,
@@ -132,6 +167,9 @@ impl AgentLink {
         LinkBuilder {
             options,
             card: None,
+            factory: None,
+            client: None,
+            logger: None,
             io: Transport::default(),
             listen: Arc::new(|_| ()),
             events: Default::default(),
@@ -145,28 +183,35 @@ impl AgentLink {
     pub fn agent_id(&self) -> &str {
         &self.id
     }
-    /// The supplied or discovered card.
-    pub fn agent_card(&self) -> &AgentCard {
-        &self.card
+    /// The supplied or discovered card. Absent on a directly injected client.
+    pub fn agent_card(&self) -> Option<&AgentCard> {
+        self.card.as_ref()
     }
 
     /// Send a message, reducing events to one reply when the peer supports streaming.
     pub async fn send(&mut self, input: SendMessage) -> Result<AgentReply> {
-        self.execute(input, &self.events.clone(), None).await
+        self.send_with_options(input, RequestOptions::default()).await
     }
     /// Send with per-call cancellation. Interrupted reads wait up to the configured teardown limit.
     pub async fn send_with_signal(&mut self, input: SendMessage, signal: &crate::Cancel) -> Result<AgentReply> {
-        self.execute(input, &self.events.clone(), Some(signal)).await
+        self.send_with_options(
+            input,
+            RequestOptions {
+                signal: signal.clone(),
+                ..Default::default()
+            },
+        )
+        .await
     }
 
     async fn execute(
         &mut self,
         input: SendMessage,
         events: &evidence::Observer,
-        signal: Option<&crate::Cancel>,
+        options: RequestOptions,
     ) -> Result<AgentReply> {
         let operation = events.begin("a2a-client-link", &["send"]);
-        let result = self.dispatch(input, events, signal).await;
+        let result = self.dispatch(input, events, options).await;
         operation.finish(status(&result));
         result.map_err(Failure::error)
     }
@@ -174,18 +219,22 @@ impl AgentLink {
         &mut self,
         input: SendMessage,
         events: &evidence::Observer,
-        signal: Option<&crate::Cancel>,
+        options: RequestOptions,
     ) -> Outcome<AgentReply> {
-        if let Some(reason) = signal.and_then(crate::Cancel::reason) {
+        if let Some(reason) = options.signal.reason() {
             return Err(Failure::abort(reason));
         }
         let now = || self.start.elapsed().as_secs_f64() * 1000.0;
         let mut call = self.link.prepare(input, &self.options, now())?;
         let stream = self.options.streaming == Some(true);
         let log = stream.then(|| events.begin("a2a-client-link", &["stream"]));
-        let request = self.request(&mut call, stream);
-        let limit = Limit::new(&self.options, signal);
+        let signal = options.signal.clone();
+        let limit = Limit::new(&self.options, Some(&signal));
         let result = async {
+            if let Some(client) = &self.client {
+                return self.invoke(client, &mut call, (options, &limit)).await;
+            }
+            let request = self.request(&mut call, stream, options);
             let mut body = limit.run(self.io.open(&self.options, request)).await?;
             let read = self.read(&call, body.body()?, &limit).await;
             body.finish(read.is_err()).await?;
@@ -197,11 +246,12 @@ impl AgentLink {
         }
         Ok(match result? {
             Reply::Stream(updates) => self.link.finish_stream(call, *updates, (&self.options, now())),
+            Reply::Typed(event) => self.link.finish_event(call, *event, (&self.id, &self.options, now())),
             Reply::Unary(bytes) => self.link.finish(call, &bytes, (&self.options, now())),
         }?)
     }
-    fn request(&self, call: &mut Outbound, stream: bool) -> HttpRequest {
-        let mut headers = self.options.service_parameters.clone();
+    fn request(&self, call: &mut Outbound, stream: bool, options: RequestOptions) -> HttpRequest {
+        let mut headers = options.service_parameters;
         let binding = self.options.binding;
         let accept = binding.accept(stream);
         headers.insert("a2a-version".into(), binding.version().into());
@@ -237,6 +287,7 @@ impl AgentLink {
     }
 }
 enum Reply {
+    Typed(Box<ClientEvent>),
     Unary(Vec<u8>),
     Stream(Box<Updates>),
 }

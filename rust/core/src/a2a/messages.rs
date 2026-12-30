@@ -173,6 +173,8 @@ pub(super) fn user_message(input: &Value, context_id: &Value, metadata: Option<V
     message
 }
 
+/// Default accepted output types in preference order.
+pub const OUTPUT_MODES: [&str; 2] = ["text/plain", "application/json"];
 pub(super) fn send_request(input: &Value, context_id: &Value, options: &Value) -> Value {
     let metadata = json!({"teamId": field(input, "teamId"), "sender": field(input, "sender")});
     let mut message_metadata = metadata.clone();
@@ -181,7 +183,7 @@ pub(super) fn send_request(input: &Value, context_id: &Value, options: &Value) -
     }
     let mut configuration = json!({
         "acceptedOutputModes": options.get("acceptedOutputModes")
-            .cloned().unwrap_or_else(|| json!(["text/plain", "application/json"])),
+            .cloned().unwrap_or_else(|| json!(OUTPUT_MODES)),
         "returnImmediately": false
     });
     if let Some(history) = options.get("historyLength") {

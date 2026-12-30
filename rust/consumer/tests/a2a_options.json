@@ -1,0 +1,144 @@
+{
+  "direct": {
+    "evidence": [
+      ["agent-card-resolve", "logical-start", null, null],
+      ["agent-card-resolve", "attempt-start", null, null],
+      ["agent-card-resolve", "attempt-terminal", "success", null],
+      ["agent-card-resolve", "logical-terminal", "success", null],
+      ["send", "logical-start", null, null],
+      ["send", "attempt-start", null, null],
+      ["send", "attempt-terminal", "success", null],
+      ["send", "logical-terminal", "success", null],
+      ["send", "logical-start", null, null],
+      ["send", "attempt-start", null, null],
+      ["send", "attempt-terminal", "success", null],
+      ["send", "logical-terminal", "success", null]
+    ],
+    "calls": [
+      ["one", "", {"teamId": "t", "sender": "lead", "senderAgentId": "chief"}, {"x-tenant": "demo"}, false],
+      [
+        "two",
+        "ctx",
+        {"teamId": "t", "sender": "lead", "senderAgentId": "chief"},
+        {"x-tenant": "demo"},
+        false
+      ]
+    ],
+    "results": [
+      {"kind": "message", "succeeded": true, "text": "OK", "contextId": "ctx"},
+      {"kind": "message", "succeeded": true, "text": "OK", "contextId": "ctx"}
+    ],
+    "id": "peer",
+    "card": null
+  },
+  "factory": {
+    "evidence": [
+      ["agent-card-resolve", "logical-start", null, null],
+      ["agent-card-resolve", "attempt-start", null, null],
+      ["agent-card-resolve", "attempt-terminal", "success", null],
+      ["agent-card-resolve", "logical-terminal", "success", null],
+      ["send", "logical-start", null, null],
+      ["send", "attempt-start", null, null],
+      ["send", "attempt-terminal", "success", null],
+      ["send", "logical-terminal", "success", null],
+      ["send", "logical-start", null, null],
+      ["send", "attempt-start", null, null],
+      ["send", "attempt-terminal", "success", null],
+      ["send", "logical-terminal", "success", null]
+    ],
+    "calls": [
+      ["factory", "peer"],
+      ["one", "", {"teamId": "t", "sender": "lead", "senderAgentId": "chief"}, {"x-tenant": "demo"}, false],
+      [
+        "two",
+        "ctx",
+        {"teamId": "t", "sender": "lead", "senderAgentId": "chief"},
+        {"x-tenant": "demo"},
+        false
+      ]
+    ],
+    "results": [
+      {"kind": "message", "succeeded": true, "text": "OK", "contextId": "ctx"},
+      {"kind": "message", "succeeded": true, "text": "OK", "contextId": "ctx"}
+    ],
+    "id": "peer",
+    "card": "peer"
+  },
+  "ok": {
+    "evidence": [
+      ["link", "logical-start", null, null],
+      ["link", "attempt-start", null, null],
+      ["agent-card-resolve", "logical-start", null, null],
+      ["agent-card-resolve", "attempt-start", null, null],
+      ["agent-card-resolve", "attempt-terminal", "success", null],
+      ["agent-card-resolve", "logical-terminal", "success", null],
+      ["link", "attempt-terminal", "success", null],
+      ["link", "logical-terminal", "success", null],
+      ["unlink", "logical-start", null, null],
+      ["unlink", "attempt-start", null, null],
+      ["unlink", "attempt-terminal", "success", null],
+      ["unlink", "logical-terminal", "success", null]
+    ],
+    "reports": [{"status": "unlinked", "alreadyUnlinked": false}, {"status": "unlinked", "alreadyUnlinked": true}],
+    "removals": 1
+  },
+  "failed": {
+    "evidence": [
+      ["link", "logical-start", null, null],
+      ["link", "attempt-start", null, null],
+      ["agent-card-resolve", "logical-start", null, null],
+      ["agent-card-resolve", "attempt-start", null, null],
+      ["agent-card-resolve", "attempt-terminal", "success", null],
+      ["agent-card-resolve", "logical-terminal", "success", null],
+      ["link", "attempt-terminal", "success", null],
+      ["link", "logical-terminal", "success", null],
+      ["unlink", "logical-start", null, null],
+      ["unlink", "attempt-start", null, null],
+      ["unlink", "attempt-terminal", "error", "A2A_OPERATION_FAILED"],
+      ["unlink", "logical-terminal", "error", "A2A_OPERATION_FAILED"]
+    ],
+    "reports": [
+      {
+        "status": "failed",
+        "alreadyUnlinked": false,
+        "error": {
+          "code": "A2A_UNLINK_FAILED",
+          "stage": "a2a-unlink",
+          "message": "A2A link removal failed",
+          "usageCoverage": {
+            "logicalCalls": 0,
+            "attempts": 0,
+            "complete": 0,
+            "partial": 0,
+            "estimated": 0,
+            "missing": 0,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 0
+          },
+          "possiblyBilledAttemptsWithoutUsage": 0
+        }
+      },
+      {
+        "status": "failed",
+        "alreadyUnlinked": true,
+        "error": {
+          "code": "A2A_UNLINK_FAILED",
+          "stage": "a2a-unlink",
+          "message": "A2A link removal failed",
+          "usageCoverage": {
+            "logicalCalls": 0,
+            "attempts": 0,
+            "complete": 0,
+            "partial": 0,
+            "estimated": 0,
+            "missing": 0,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 0
+          },
+          "possiblyBilledAttemptsWithoutUsage": 0
+        }
+      }
+    ],
+    "removals": 1
+  }
+}
