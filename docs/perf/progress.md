@@ -2,6 +2,20 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Full parity, P2aa to P2acd, P3m to P3uv, P7ab — options, structured answers, registry, MCP client (2026-12-30)
+
+- **Range:** `31499daa` to `3551a024`, nine parts of two lanes. Core ABI stays 1035.
+- **Matrix:** 122 capabilities: 17 done, 62 partial, 39 missing, 4 only for JavaScript.
+- **Requests:** an agent or a run sets reasoning effort, output limit, tool choice, tools of the provider, and extra headers and body fields. An answer can follow a JSON schema, is read as a Rust type and can be checked before it is accepted. Context windows and output ceilings of a model limit the request before it is sent.
+- **Models:** a registry whose entries can change while the program runs, and a policy that says when another model takes over.
+- **Embeddings:** OpenAI and Gemini over HTTP with cache, token counts and profile.
+- **Transport:** HTTP/2 as a feature, and the name of the application in requests.
+- **MCP:** a client over HTTP and stdio with limits and bearer renewal, and a handler that serves Rust tools.
+- **Fixed on the way:** the signed state of one member of a failover went to the next member (`d3d9736a`). The build without the feature `decision` works again (`3bb6e087`).
+- **Found in review, open:** over stdio, a request of the server such as `ping` is taken for the reply, and later calls read the wrong line. Replies over HTTP as an event stream are not read yet. Both are the next MCP part.
+- **CI:** green up to `9761f73d`, the run of `3551a024` is not finished.
+- **Not measured yet:** the effect on speed and memory of all parity parts since `3b7e32cb`.
+
 ## Full parity, P1fg to P1j, P2r and P3h to P3l — journals, four more providers, retry, TypeSafe (2026-12-30)
 
 - **Range:** `3a6a9d84` to `31499daa`, fourteen parts of two lanes. Core ABI stays 1035.
