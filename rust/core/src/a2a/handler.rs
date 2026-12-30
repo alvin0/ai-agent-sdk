@@ -1,135 +1,271 @@
 //! Unary and streaming JSON-RPC requests for an authenticated A2A server.
 use super::{
+    fault::Fault,
+    list::ListTasksRequest,
     messages::{self, field, items, text},
-    peer::{A2aError, SendMessage},
+    peer::{AgentCard, SendMessage},
     tasks::{Role, ServerCallContext, Task, TaskState},
     wire::decode_part,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-/// Operation for the transport to dispatch after authenticating the caller.
+/// One server operation after envelope and card validation.
 pub enum Method {
-    /// Run a text message.
+    /// Submit a unary or streaming message.
     Send(SendMessage),
-    /// Start execution and stream a task followed by updates.
-    Stream(SendMessage),
-    /// Subscribe to visible active work.
+    /// Subscribe to active work.
     Subscribe(String),
     /// Look up a visible snapshot.
     Get(String),
     /// Interrupt running or queued work.
     Cancel(String),
-    /// Reject the input without accessing storage.
-    Refuse,
+    /// Query this caller's visible tasks.
+    List(ListTasksRequest),
+    /// Request the authenticated agent card.
+    Extended,
 }
-
-/// Parsed request. The reply always echoes the input id.
+/// Request with a validated envelope. The response always echoes its id.
 pub struct Incoming {
-    id: Value,
-    envelope: Value,
-    method: String,
+    pub(super) id: Value,
+    pub(super) envelope: Value,
+    pub(super) method: String,
 }
-
+/// Optional settings from the sender.
+#[derive(Default, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+#[non_exhaustive]
+pub struct MessageConfiguration {
+    /// Requested media types in order. Empty means no preference.
+    pub accepted_output_modes: Vec<String>,
+    /// Maximum history to return. None leaves it untrimmed.
+    pub history_length: Option<u32>,
+    /// Return a submitted snapshot before execution finishes. Defaults to false.
+    pub return_immediately: bool,
+}
 /// Additional message fields retained by the server for JSON-RPC task lookup.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct History {
     request: Value,
     reply_id: String,
-    timestamp: String,
+    pub(super) timestamp: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    earlier: Vec<Value>,
 }
-
+pub(super) fn history_length(params: &Value) -> Option<u32> {
+    params
+        .get("historyLength")?
+        .as_i64()
+        .map(|n| u32::try_from(n.max(0)).unwrap_or(u32::MAX))
+}
 impl Incoming {
-    /// Decode one JSON object with a string or numeric request id.
-    pub fn parse(body: &[u8], limit: u32) -> Result<Self, A2aError> {
-        super::server::check("input", body.len(), limit)?;
-        let packet: Value = serde_json::from_slice(body)?;
-        let id = field(&packet, "id");
-        if text(&packet, "jsonrpc") != "2.0" || !(id.is_string() || id.is_number()) {
-            return Err(A2aError("Invalid JSON-RPC request".into()));
+    /// A transport-supplied tenant takes precedence over request parameters.
+    pub fn caller(&self, mut caller: ServerCallContext) -> ServerCallContext {
+        if caller.tenant.is_empty() {
+            caller.tenant = text(&self.envelope, "tenant").to_owned();
         }
-        Ok(Self {
-            id: id.clone(),
-            envelope: field(&packet, "params").clone(),
-            method: text(&packet, "method").into(),
-        })
+        caller
     }
-
-    /// Resolve a unary request using the identity authenticated by its host.
-    pub fn method(&self, caller: &ServerCallContext) -> Result<Method, A2aError> {
-        caller.validate()?;
+    /// Retrieve sender settings without mutating the stored history.
+    pub fn configuration(&self) -> MessageConfiguration {
+        let options = field(&self.envelope, "configuration");
+        MessageConfiguration {
+            accepted_output_modes: items(options, "acceptedOutputModes")
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+            history_length: history_length(options),
+            return_immediately: field(options, "returnImmediately") == true,
+        }
+    }
+    /// Streaming is a property of the method.
+    pub fn streaming(&self) -> bool {
+        matches!(self.method.as_str(), "SendStreamingMessage" | "SubscribeToTask")
+    }
+    /// Optional task target supplied with a follow-up message.
+    pub fn target(&self) -> Option<&str> {
+        self.envelope
+            .pointer("/message/taskId")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+    }
+    /// Check the method and its arguments before consulting the task store.
+    pub fn method(&self, caller: &ServerCallContext, card: &AgentCard) -> Result<Method, Fault> {
+        if self.streaming() && !card.streaming() {
+            return Err(Fault::unsupported(format!(
+                "Method {} requires streaming capability.",
+                self.method
+            )));
+        }
         let id = text(&self.envelope, "id");
         Ok(match self.method.as_str() {
-            "GetTask" if !id.is_empty() => Method::Get(id.into()),
-            "CancelTask" if !id.is_empty() => Method::Cancel(id.into()),
-            "SendMessage" => Method::Send(self.send(caller)?),
-            "SendStreamingMessage" => Method::Stream(self.send(caller)?),
-            "SubscribeToTask" if !id.is_empty() => Method::Subscribe(id.into()),
-            _ => Method::Refuse,
+            "SendMessage" | "SendStreamingMessage" => Method::Send(self.send(caller)?),
+            "GetTask" => Method::Get(id.into()),
+            "CancelTask" => Method::Cancel(id.into()),
+            "SubscribeToTask" => Method::Subscribe(id.into()),
+            "ListTasks" => Method::List(ListTasksRequest::parse(&self.envelope)?),
+            "GetExtendedAgentCard" => Method::Extended,
+            "CreateTaskPushNotificationConfig"
+            | "GetTaskPushNotificationConfig"
+            | "DeleteTaskPushNotificationConfig"
+            | "ListTaskPushNotificationConfigs" => return Err(Fault::push()),
+            _ => return Err(Fault::method()),
         })
     }
-
-    fn send(&self, caller: &ServerCallContext) -> Result<SendMessage, A2aError> {
+    fn send(&self, caller: &ServerCallContext) -> Result<SendMessage, Fault> {
         let message = field(&self.envelope, "message");
-        let role = text(message, "role");
         let id = text(message, "messageId");
-        let parts = items(message, "parts");
-        if role != "ROLE_USER" || id.is_empty() || parts.is_empty() {
-            return Err(A2aError("Invalid A2A message".into()));
+        if id.is_empty() {
+            let suffix = if self.streaming() { " for streaming" } else { "" };
+            return Err(Fault::params(format!("message.messageId is required{suffix}.")));
         }
-        let mut message_input = SendMessage::text(&caller.tenant, &caller.principal, id, "");
-        message_input.parts = parts.iter().map(decode_part).collect::<Result<_, _>>()?;
+        let mut input = SendMessage::text(&caller.tenant, &caller.principal, id, "");
+        input.parts = items(message, "parts")
+            .iter()
+            .map(decode_part)
+            .collect::<Result<_, _>>()
+            .map_err(|_| Fault::params("Invalid A2A message part."))?;
         let context = text(message, "contextId");
-        message_input.context_id = (!context.is_empty()).then(|| context.to_owned());
-        Ok(message_input)
+        input.context_id = (!context.is_empty()).then(|| context.to_owned());
+        Ok(input)
     }
-
+    /// Check completion and context affinity for a subscription or second turn.
+    pub fn check_target(&self, task: &Task) -> Result<(), Fault> {
+        if !task.active() && !matches!(task.state, TaskState::InputRequired | TaskState::AuthRequired) {
+            let op = if self.target().is_some() {
+                "modified"
+            } else {
+                "subscribed to"
+            };
+            return Err(Fault::unsupported(format!(
+                "Task {} is in a terminal state ({}) and cannot be {op}.",
+                task.id,
+                task.state.number()
+            )));
+        }
+        let context = text(field(&self.envelope, "message"), "contextId");
+        if !context.is_empty() && context != task.context_id {
+            return Err(Fault::params(format!(
+                "contextId mismatch: message contextId '{context}' does not match task '{}' contextId '{}'",
+                task.id, task.context_id
+            )));
+        }
+        Ok(())
+    }
     /// Format one JSON-RPC stream event as an SSE record.
-    pub fn event(&self, name: &str, event: &TaskEvent) -> Result<Vec<u8>, A2aError> {
-        let result = event.payload(name);
-        let frame = json!({"jsonrpc":"2.0","id":self.id,"result":result});
-        Ok(format!("data: {frame}\n\n").into_bytes())
+    pub fn event(&self, name: &str, event: &TaskEvent) -> Vec<u8> {
+        let frame = json!({"jsonrpc":"2.0","id":self.id,"result":event.payload(name)});
+        format!("data: {frame}\n\n").into_bytes()
     }
-    /// Preserve submitted message parts and stable reply ids across GetTask calls.
-    pub fn history(&self, reply_id: String, timestamp: String) -> History {
+    /// Keep previous history and stable reply ids on task lookup.
+    pub fn history(&self, reply_id: String, timestamp: String, prior: Option<&Task>) -> History {
         let message = field(&self.envelope, "message");
         let request = json!({"role":Role::User,"messageId":field(message,"messageId"),"parts":field(message,"parts")});
+        let earlier = prior.map_or_else(Vec::new, |task| items(&to_wire("", task), "history").to_vec());
         History {
             request,
             reply_id,
             timestamp,
+            earlier,
         }
     }
-
-    /// Encode the reply or the protocol's not-found and unknown-method errors.
-    pub fn reply(&self, name: &str, task: Option<&Task>) -> Result<Vec<u8>, A2aError> {
-        let mut packet = json!({"jsonrpc":"2.0","id":self.id});
-        if let Some(task) = task {
-            let value = to_wire(name, task);
-            let result = if self.method == "SendMessage" {
-                json!({"task":value})
-            } else {
-                value
-            };
-            messages::insert(&mut packet, "result", result);
+    /// Return a task with the requested history window.
+    pub fn reply(&self, name: &str, task: &Task) -> Vec<u8> {
+        let send = self.method == "SendMessage";
+        let length = if send {
+            self.configuration().history_length
         } else {
-            let error = if matches!(self.method.as_str(), "GetTask" | "CancelTask") {
-                let id = text(&self.envelope, "id");
-                json!({"code":-32001,"message":format!("Task not found: {id}"),
-                 "data":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo",
-                 "reason":"TASK_NOT_FOUND","domain":"a2a-protocol.org"}]})
-            } else {
-                json!({"code":-32601,"message":"Invalid method."})
-            };
-            messages::insert(&mut packet, "error", error);
+            history_length(&self.envelope)
+        };
+        let value = limited(name, task, length);
+        self.result(if send { json!({"task":value}) } else { value })
+    }
+    /// Return a public extended card, or the protocol refusal when no card was installed.
+    pub fn extended(&self, card: Option<&AgentCard>) -> Result<Vec<u8>, Fault> {
+        let value = card.ok_or_else(|| Fault::unsupported("Agent does not support authenticated extended card."))?;
+        Ok(self.result(json!(value)))
+    }
+}
+impl AgentCard {
+    /// Whether the card advertises streaming.
+    pub fn streaming(&self) -> bool {
+        self.fields
+            .get("capabilities")
+            .is_some_and(|caps| field(caps, "streaming") == true)
+    }
+    /// Configure an advertised capability, preserving all other card metadata.
+    pub fn set_capability(&mut self, name: &str, enabled: bool) {
+        let fields = self.fields.entry("capabilities").or_insert_with(|| json!({}));
+        messages::insert(fields, name, json!(enabled));
+    }
+}
+
+pub(super) fn limited(name: &str, task: &Task, length: Option<u32>) -> Value {
+    let mut value = to_wire(name, task);
+    if let Some(count) = length.and_then(|n| usize::try_from(n).ok())
+        && let Some(object) = value.as_object_mut()
+    {
+        if count == 0 {
+            object.remove("history");
+        } else if let Some(history) = object.get_mut("history").and_then(Value::as_array_mut) {
+            history.drain(..history.len().saturating_sub(count));
         }
-        Ok(serde_json::to_vec(&packet)?)
+    }
+    value
+}
+
+/// Standalone agent reply. It has no task id and is never stored as a task.
+#[derive(Clone)]
+pub struct AgentMessage {
+    /// Unique response id.
+    pub message_id: String,
+    /// Conversation to continue.
+    pub context_id: String,
+    /// Ordered text and attachments.
+    pub parts: Vec<super::tasks::TaskPart>,
+}
+impl AgentMessage {
+    fn describe(part: &mut Value, input: &super::tasks::TaskPart) {
+        if input.media_type.is_empty()
+            && let Some(obj) = part.as_object_mut()
+        {
+            obj.remove("mediaType");
+        }
+        if !input.filename.is_empty() {
+            messages::insert(part, "filename", json!(input.filename));
+        }
+    }
+    fn payload(&self) -> Value {
+        let mut parts = super::wire::parts(&json!({"parts":self.parts}));
+        if let Some(items) = parts.as_array_mut() {
+            for (part, input) in items.iter_mut().zip(&self.parts) {
+                Self::describe(part, input);
+            }
+        }
+        json!({"message":{"messageId":self.message_id,"contextId":self.context_id,"role":Role::Agent,"parts":parts}})
+    }
+}
+/// Response from an application executor. The built-in executor always returns a task.
+#[derive(Clone)]
+pub enum ServerReply {
+    /// A stored task.
+    Task(Task),
+    /// A direct message.
+    Message(AgentMessage),
+}
+impl Incoming {
+    /// Encode a standalone message from an application executor.
+    pub fn message(&self, message: &AgentMessage) -> Vec<u8> {
+        self.result(message.payload())
     }
 }
 
 /// Ordered public events for one execution.
 #[derive(Clone)]
 pub enum TaskEvent {
+    /// Standalone message, both initial and terminal.
+    Message(AgentMessage),
     /// Initial state at submission or subscription.
     Snapshot(Task),
     /// One newly available result.
@@ -140,6 +276,7 @@ pub enum TaskEvent {
 impl TaskEvent {
     pub(super) fn payload(&self, name: &str) -> Value {
         match self {
+            TaskEvent::Message(message) => message.payload(),
             TaskEvent::Snapshot(task) => json!({"task":to_wire(name,task)}),
             TaskEvent::Status(task) => json!({"statusUpdate":{"taskId":task.id,"contextId":task.context_id,
                 "status":field(&to_wire(name,task),"status")}}),
@@ -159,7 +296,7 @@ impl TaskEvent {
 }
 fn to_wire(name: &str, task: &Task) -> Value {
     let mut status = json!({"state":task.state});
-    let mut history = Vec::new();
+    let mut history = task.history.as_ref().map(|h| h.earlier.clone()).unwrap_or_default();
     let mut result = json!({"id":task.id,"contextId":task.context_id});
     if let Some(data) = &task.history {
         let mut input = data.request.clone();

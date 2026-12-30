@@ -1,0 +1,742 @@
+{
+  "early": {
+    "jsonrpc": "2.0",
+    "id": "q",
+    "result": {
+      "task": {
+        "id": "ID",
+        "contextId": "early",
+        "status": {"state": "TASK_STATE_SUBMITTED", "timestamp": "at"},
+        "history": [
+          {
+            "messageId": "m",
+            "contextId": "early",
+            "taskId": "ID",
+            "role": "ROLE_USER",
+            "parts": [{"text": "hello"}]
+          }
+        ]
+      }
+    }
+  },
+  "errors": [
+    {
+      "request": "{",
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": null,
+        "error": {
+          "code": -32602,
+          "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": null,
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": null,
+        "error": {
+          "code": -32602,
+          "message": "Invalid request body type.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": null,
+        "error": {
+          "code": -32602,
+          "message": "Invalid JSON-RPC Request.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": false, "method": "SendMessage", "params": {}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": false,
+        "error": {
+          "code": -32602,
+          "message": "Invalid JSON-RPC Request.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "1.0", "id": "q", "method": "GetTask", "params": {}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32602,
+          "message": "Invalid JSON-RPC Request.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "method": "GetTask", "params": {}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": null,
+        "error": {
+          "code": -32001,
+          "message": "Task not found: ",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "TASK_NOT_FOUND",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "GetTask", "params": []},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32602,
+          "message": "Invalid method parameters.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "GetTask", "params": {"": "bad"}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32602,
+          "message": "Invalid method parameters.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "Unknown", "params": {}},
+      "reply": {"jsonrpc": "2.0", "id": "q", "error": {"code": -32601, "message": "Invalid method."}}
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "SendMessage", "params": {}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32602,
+          "message": "message.messageId is required.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "SendMessage", "params": {"message": {}}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32602,
+          "message": "message.messageId is required.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "method": "SendMessage",
+        "params": {
+          "message": {
+            "messageId": "m",
+            "contextId": "thread",
+            "role": "ROLE_USER",
+            "parts": [{"text": "hello"}],
+            "taskId": "absent"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32001,
+          "message": "Task not found: absent",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "TASK_NOT_FOUND",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "SubscribeToTask", "params": {"id": "absent"}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32001,
+          "message": "Task not found: absent",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "TASK_NOT_FOUND",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "GetExtendedAgentCard", "params": {}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32004,
+          "message": "Agent does not support authenticated extended card.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "UNSUPPORTED_OPERATION",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "ListTasks", "params": {"pageSize": 0}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32602,
+          "message": "pageSize must be between 1 and 100",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "ListTasks", "params": {"pageSize": 101}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32602,
+          "message": "pageSize must be between 1 and 100",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "ListTasks", "params": {"statusTimestampAfter": "bogus"}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32602,
+          "message": "statusTimestampAfter must be a valid ISO 8601 date string",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "ListTasks", "params": {"pageToken": "bogus"}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32602,
+          "message": "Invalid page token format.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "INVALID_PARAMS",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "CreateTaskPushNotificationConfig", "params": {}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32003,
+          "message": "Push Notification is not supported",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "PUSH_NOTIFICATION_NOT_SUPPORTED",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "GetTaskPushNotificationConfig", "params": {}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32003,
+          "message": "Push Notification is not supported",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "PUSH_NOTIFICATION_NOT_SUPPORTED",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "DeleteTaskPushNotificationConfig", "params": {}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32003,
+          "message": "Push Notification is not supported",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "PUSH_NOTIFICATION_NOT_SUPPORTED",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {"jsonrpc": "2.0", "id": "q", "method": "ListTaskPushNotificationConfigs", "params": {}},
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32003,
+          "message": "Push Notification is not supported",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "PUSH_NOTIFICATION_NOT_SUPPORTED",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "methods": {
+    "before": [
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "task": {
+            "id": "ID",
+            "contextId": "thread",
+            "status": {
+              "state": "TASK_STATE_COMPLETED",
+              "message": {
+                "messageId": "REPLY",
+                "contextId": "thread",
+                "taskId": "ID",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "echo 2", "mediaType": "text/plain"}]
+              },
+              "timestamp": "at"
+            },
+            "artifacts": [
+              {
+                "artifactId": "ID",
+                "name": "peer result",
+                "description": "Final result produced by peer",
+                "parts": [{"text": "echo 2", "mediaType": "text/plain"}]
+              }
+            ],
+            "history": [
+              {
+                "messageId": "REPLY",
+                "contextId": "thread",
+                "taskId": "ID",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "echo 2", "mediaType": "text/plain"}]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32001,
+          "message": "Task not found: ID",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "TASK_NOT_FOUND",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "id": "ID",
+          "contextId": "thread",
+          "status": {
+            "state": "TASK_STATE_COMPLETED",
+            "message": {
+              "messageId": "REPLY",
+              "contextId": "thread",
+              "taskId": "ID",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "echo 2", "mediaType": "text/plain"}]
+            },
+            "timestamp": "at"
+          },
+          "artifacts": [
+            {
+              "artifactId": "ID",
+              "name": "peer result",
+              "description": "Final result produced by peer",
+              "parts": [{"text": "echo 2", "mediaType": "text/plain"}]
+            }
+          ]
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "id": "ID",
+          "contextId": "thread",
+          "status": {
+            "state": "TASK_STATE_COMPLETED",
+            "message": {
+              "messageId": "REPLY",
+              "contextId": "thread",
+              "taskId": "ID",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "echo 2", "mediaType": "text/plain"}]
+            },
+            "timestamp": "at"
+          },
+          "artifacts": [
+            {
+              "artifactId": "ID",
+              "name": "peer result",
+              "description": "Final result produced by peer",
+              "parts": [{"text": "echo 2", "mediaType": "text/plain"}]
+            }
+          ],
+          "history": [
+            {
+              "messageId": "REPLY",
+              "contextId": "thread",
+              "taskId": "ID",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "echo 2", "mediaType": "text/plain"}]
+            }
+          ]
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32002,
+          "message": "Task not cancelable: ID",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "TASK_NOT_CANCELABLE",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32004,
+          "message": "Task ID is in a terminal state (3) and cannot be subscribed to.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "UNSUPPORTED_OPERATION",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "error": {
+          "code": -32004,
+          "message": "Task ID is in a terminal state (3) and cannot be modified.",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "UNSUPPORTED_OPERATION",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "task": {
+            "id": "ID",
+            "contextId": "thread",
+            "status": {
+              "state": "TASK_STATE_COMPLETED",
+              "message": {
+                "messageId": "REPLY",
+                "contextId": "thread",
+                "taskId": "ID",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "echo 3", "mediaType": "text/plain"}]
+              },
+              "timestamp": "at"
+            },
+            "artifacts": [
+              {
+                "artifactId": "ID",
+                "name": "peer result",
+                "description": "Final result produced by peer",
+                "parts": [{"text": "echo 3", "mediaType": "text/plain"}]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "after": [
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "tasks": [
+            {
+              "id": "ID",
+              "contextId": "thread",
+              "status": {
+                "state": "TASK_STATE_COMPLETED",
+                "message": {
+                  "messageId": "REPLY",
+                  "contextId": "thread",
+                  "taskId": "ID",
+                  "role": "ROLE_AGENT",
+                  "parts": [{"text": "echo 3", "mediaType": "text/plain"}]
+                },
+                "timestamp": "at"
+              }
+            }
+          ],
+          "nextPageToken": "cursor",
+          "pageSize": 1,
+          "totalSize": 2
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "tasks": [
+            {
+              "id": "ID",
+              "contextId": "thread",
+              "status": {
+                "state": "TASK_STATE_COMPLETED",
+                "message": {
+                  "messageId": "REPLY",
+                  "contextId": "thread",
+                  "taskId": "ID",
+                  "role": "ROLE_AGENT",
+                  "parts": [{"text": "echo 2", "mediaType": "text/plain"}]
+                },
+                "timestamp": "at"
+              },
+              "artifacts": [
+                {
+                  "artifactId": "ID",
+                  "name": "peer result",
+                  "description": "Final result produced by peer",
+                  "parts": [{"text": "echo 2", "mediaType": "text/plain"}]
+                }
+              ]
+            }
+          ],
+          "nextPageToken": "",
+          "pageSize": 1,
+          "totalSize": 2
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {"tasks": [], "nextPageToken": "", "pageSize": 50, "totalSize": 2}
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {"tasks": [], "nextPageToken": "", "pageSize": 50, "totalSize": 0}
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {"tasks": [], "nextPageToken": "", "pageSize": 50, "totalSize": 0}
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {"tasks": [], "nextPageToken": "", "pageSize": 50, "totalSize": 0}
+      }
+    ]
+  },
+  "streaming": {
+    "jsonrpc": "2.0",
+    "id": "q",
+    "error": {
+      "code": -32004,
+      "message": "Method SendStreamingMessage requires streaming capability.",
+      "data": [
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          "reason": "UNSUPPORTED_OPERATION",
+          "domain": "a2a-protocol.org"
+        }
+      ]
+    }
+  },
+  "calls": [["hello"], ["hello"], ["hello", "echo 2", "hello"]],
+  "custom": {
+    "calls": [["org", "thread", ["audio/mpeg"], "m"]],
+    "direct": {
+      "jsonrpc": "2.0",
+      "id": "q",
+      "result": {
+        "message": {"messageId": "reply", "contextId": "direct", "role": "ROLE_AGENT", "parts": [{"text": "hello"}]}
+      }
+    }
+  },
+  "recovery": {
+    "states": ["TASK_STATE_COMPLETED", "TASK_STATE_FAILED", "TASK_STATE_COMPLETED"],
+    "calls": [
+      ["first"],
+      ["first", "ok", "expire"],
+      [
+        "first",
+        "ok",
+        "expire",
+        "interrupted output",
+        "The previous request was interrupted before it finished. Use the next message to determine what to do next.",
+        "next"
+      ]
+    ]
+  },
+  "continuation": {
+    "prior": [[null, "m", "thread"], [6, "more", "thread"]],
+    "same": true,
+    "states": ["TASK_STATE_INPUT_REQUIRED", "TASK_STATE_COMPLETED", "TASK_STATE_FAILED"],
+    "message": "Agent execution error: fixture executor refused work"
+  }
+}

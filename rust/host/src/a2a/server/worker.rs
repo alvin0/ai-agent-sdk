@@ -1,4 +1,5 @@
 //! Each worker owns its task. No host callback runs under the session table lock.
+use super::ServerReply;
 use super::{
     A2aError, Active, Arc, Duration, Instant, Job, Key, Mutex, Publisher, Result, Scope, SessionCell, Slot, Task,
     TaskContext, TaskOutcome, TaskState, TaskStore, Ticket, UserMessage, Worker, oneshot,
@@ -42,13 +43,35 @@ impl<S: TaskStore> Worker<S> {
         tokio::spawn(async move {
             let result = reservation.worker.process(&job, end).await;
             if let Some(id) = reservation.task.take() {
-                reservation.worker.release(&id, result.as_ref().ok());
+                let task = match &result {
+                    Ok(ServerReply::Task(task)) => Some(task),
+                    _ => None,
+                };
+                reservation.worker.release(&id, task);
             }
             let _published = job.result.send(result);
         });
     }
 
-    async fn process(&self, job: &Job, end: Instant) -> Result<Task> {
+    async fn process(&self, job: &Job, end: Instant) -> Result<ServerReply> {
+        let ctx = &job.context;
+        let result = self.execute(job, end).await;
+        let status = match &result {
+            Ok(
+                ServerReply::Message(_)
+                | ServerReply::Task(Task {
+                    state: TaskState::Completed,
+                    ..
+                }),
+            ) => IntegrationStatus::Success,
+            _ if ctx.signal.reason().is_some() => IntegrationStatus::Aborted,
+            _ => IntegrationStatus::Error,
+        };
+        finish(&job.log, status);
+        result
+    }
+
+    pub(super) async fn drive(&self, job: &Job, end: Instant) -> Result<Task> {
         let ctx = job.context.clone();
         let ready = async {
             tokio::select! {
@@ -63,18 +86,10 @@ impl<S: TaskStore> Worker<S> {
         };
         let store = Publisher(self.store.clone(), job.bus.clone());
         let run = |started| self.run(&ctx, started, end);
-        let result = ctx
-            .task
+        ctx.task
             .clone()
             .queued(&store, &ctx.caller, (&self.name, ready, run))
-            .await;
-        let status = match result.as_ref().map(|task| task.state) {
-            Ok(TaskState::Completed) => IntegrationStatus::Success,
-            _ if ctx.signal.reason().is_some() => IntegrationStatus::Aborted,
-            _ => IntegrationStatus::Error,
-        };
-        finish(&job.log, status);
-        result
+            .await
     }
 
     async fn acquire(&self, ctx: &Arc<TaskContext>) -> Result<Ready> {
@@ -122,7 +137,7 @@ impl<S: TaskStore> Worker<S> {
         TaskOutcome::Failed(public)
     }
 
-    async fn expired(&self, ctx: &Arc<TaskContext>) -> TaskOutcome {
+    pub(super) async fn expired(&self, ctx: &Arc<TaskContext>) -> TaskOutcome {
         let message = "The operation was aborted due to timeout";
         ctx.signal.cancel(message);
         self.failed(ctx, A2aError(message.into())).await

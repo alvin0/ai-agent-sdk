@@ -1,5 +1,6 @@
 //! Subscribe atomically with the latest published snapshot. Never hold a lock across storage.
 use super::{A2aError, AgentServer, Arc, Mutex, Result, ServerCallContext, Task, TaskStore};
+use super::{AgentMessage, ServerReply};
 pub use crate::core::a2a::handler::TaskEvent;
 use tokio::sync::broadcast;
 
@@ -7,6 +8,7 @@ use tokio::sync::broadcast;
 pub(super) struct Bus(Arc<Mutex<Channel>>);
 struct Channel {
     latest: Option<Task>,
+    message: Option<AgentMessage>,
     tx: broadcast::Sender<TaskEvent>,
 }
 
@@ -18,6 +20,20 @@ pub struct TaskStream {
     rx: broadcast::Receiver<TaskEvent>,
 }
 impl TaskStream {
+    pub(super) fn snapshot(task: Task) -> Self {
+        let (_, mut stream) = Bus::open();
+        stream.first = Some(task);
+        stream.terminal = true;
+        stream
+    }
+    pub(super) async fn initial(&mut self) -> Result<ServerReply> {
+        match self.next_event().await? {
+            Some(TaskEvent::Snapshot(task)) => Ok(ServerReply::Task(task)),
+            Some(TaskEvent::Message(value)) => Ok(ServerReply::Message(value)),
+            _ => Err(A2aError("A2A executor did not publish a task".into())),
+        }
+    }
+
     /// Read the next update. A closed sender before the terminal status means storage failed.
     pub async fn next_event(&mut self) -> Result<Option<TaskEvent>> {
         if let Some(task) = self.first.take() {
@@ -25,7 +41,8 @@ impl TaskStream {
         }
         match self.rx.recv().await {
             Ok(event) => {
-                self.terminal = matches!(&event,TaskEvent::Status(task) if !task.active());
+                self.terminal = matches!(&event, TaskEvent::Message(_))
+                    || matches!(&event,TaskEvent::Status(task) if !task.active());
                 Ok(Some(event))
             }
             Err(broadcast::error::RecvError::Closed) if self.terminal => Ok(None),
@@ -35,11 +52,35 @@ impl TaskStream {
     }
 }
 impl Bus {
+    pub(super) fn message(&self, value: AgentMessage) -> Result<()> {
+        let mut bus = self.0.lock().map_err(|_| A2aError("A2A publisher failed".into()))?;
+        if bus.latest.is_some() || bus.message.is_some() {
+            return Err(A2aError("A2A message must be the only event".into()));
+        }
+        bus.message = Some(value.clone());
+        let _listeners = bus.tx.send(TaskEvent::Message(value));
+        Ok(())
+    }
+    pub(super) fn result(&self) -> Result<ServerReply> {
+        let bus = self.0.lock().map_err(|_| A2aError("A2A publisher failed".into()))?;
+        if let Some(message) = &bus.message {
+            return Ok(ServerReply::Message(message.clone()));
+        }
+        bus.latest
+            .clone()
+            .filter(|task| !task.active())
+            .map(ServerReply::Task)
+            .ok_or_else(|| A2aError("A2A executor stopped before completion".into()))
+    }
     pub(super) fn open() -> (Self, TaskStream) {
-        // A single execution publishes at most submitted, working, artifact, status.
+        // The default executor publishes submitted, working, artifact and status.
         let (tx, rx) = broadcast::channel(4);
         (
-            Self(Arc::new(Mutex::new(Channel { latest: None, tx }))),
+            Self(Arc::new(Mutex::new(Channel {
+                latest: None,
+                message: None,
+                tx,
+            }))),
             TaskStream {
                 terminal: false,
                 first: None,

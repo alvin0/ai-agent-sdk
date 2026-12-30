@@ -15,11 +15,15 @@ impl ServerBody {
             Body::Json(bytes) => Ok(bytes.take()),
             Body::Stream(state) => {
                 let (rpc, name, stream) = state.as_mut();
-                stream
-                    .next_event()
-                    .await?
-                    .map(|event| rpc.event(name, &event))
-                    .transpose()
+                match stream.next_event().await {
+                    Ok(update) => Ok(update.map(|event| rpc.event(name, &event))),
+                    Err(error) => {
+                        let bytes = rpc.error(error.into());
+                        let frame = format!("data: {}\n\n", String::from_utf8_lossy(&bytes));
+                        self.0 = Body::Json(None);
+                        Ok(Some(frame.into_bytes()))
+                    }
+                }
             }
         }
     }
@@ -48,41 +52,133 @@ impl<S: TaskStore + 'static> AgentServer<S> {
         Ok(response(200, body))
     }
 
-    /// Serve a unary JSON-RPC 2.0 request. Use handle_http for SSE.
+    /// Serve a unary JSON-RPC 2.0 request. Protocol failures are encoded in the response.
     pub async fn handle_json_rpc(&self, caller: &ServerCallContext, body: &[u8]) -> Result<Vec<u8>> {
-        let rpc = Incoming::parse(body, self.options.max_input_bytes)?;
-        self.unary(caller, &rpc, rpc.method(caller)?).await
+        let request = match Incoming::parse(body, self.options.max_input_bytes) {
+            Ok(rpc) => rpc,
+            Err(bytes) => return Ok(bytes),
+        };
+        let owner = request.caller(caller.clone());
+        if request.streaming() {
+            return Ok(request.error(Fault::unsupported("Streaming requires the HTTP transport.")));
+        }
+        let reply = self.route(&request, &owner).await.unwrap_or_else(|e| request.error(e));
+        Ok(reply)
+    }
+    async fn rpc(&self, caller: &ServerCallContext, body: &[u8]) -> Result<Body> {
+        let request = match Incoming::parse(body, self.options.max_input_bytes) {
+            Ok(rpc) => rpc,
+            Err(bytes) => return Ok(Body::Json(Some(bytes))),
+        };
+        let owner = request.caller(caller.clone());
+        if request.streaming() {
+            return Ok(match self.stream(&request, &owner).await {
+                Ok(stream) => Body::Stream(Box::new((request, self.card.name.clone(), stream))),
+                Err(fault) => Body::Json(Some(request.error(fault))),
+            });
+        }
+        let reply = self.route(&request, &owner).await.unwrap_or_else(|e| request.error(e));
+        Ok(Body::Json(Some(reply)))
+    }
+    async fn stream(&self, request: &Incoming, owner: &ServerCallContext) -> Rpc<TaskStream> {
+        match request.method(owner, &self.card)? {
+            Method::Send(input) => Ok(self.start(request, owner, input).await?.stream),
+            Method::Subscribe(id) => {
+                let stream = self.subscribe_to_task(owner, &id).await;
+                if let Ok(stream) = stream {
+                    return Ok(stream);
+                }
+                let task = self.lookup(owner, &id).await?;
+                request.check_target(&task)?;
+                Ok(TaskStream::snapshot(task))
+            }
+            _ => Err(Fault::unsupported("Not a streaming operation.")),
+        }
+    }
+    async fn canceled_task(&self, owner: &ServerCallContext, id: &str) -> Rpc<super::Task> {
+        if let Some(task) = self.cancel_and_wait(owner, id).await? {
+            return Ok(task);
+        }
+        let task = self.lookup(owner, id).await?;
+        if task.state != super::TaskState::Canceled {
+            return Err(Fault::finished(id));
+        }
+        Ok(task)
+    }
+    async fn route(&self, request: &Incoming, owner: &ServerCallContext) -> Rpc<Vec<u8>> {
+        let task = match request.method(owner, &self.card)? {
+            Method::Send(input) => {
+                let mut pending = self.start(request, owner, input).await?;
+                let reply = if request.configuration().return_immediately {
+                    pending.stream.initial().await?
+                } else {
+                    pending.wait().await?
+                };
+                match reply {
+                    super::ServerReply::Task(task) => task,
+                    super::ServerReply::Message(message) => return Ok(request.message(&message)),
+                }
+            }
+            Method::Get(id) => self.lookup(owner, &id).await?,
+            Method::Cancel(id) => self.canceled_task(owner, &id).await?,
+            Method::List(query) => {
+                let page = self.store.list(&query, owner).await?;
+                return Ok(request.page(&self.card.name, &query, page));
+            }
+            Method::Extended => {
+                let card = self
+                    .extended
+                    .as_ref()
+                    .map(|extended| if owner.is_authenticated() { extended } else { &self.card });
+                return request.extended(card);
+            }
+            Method::Subscribe(_) => return Err(Fault::unsupported("Subscription requires streaming.")),
+        };
+        Ok(request.reply(&self.card.name, &task))
+    }
+    async fn lookup(&self, owner: &ServerCallContext, id: &str) -> Rpc<super::Task> {
+        self.store.load(id, owner).await?.ok_or_else(|| Fault::missing(id))
+    }
+    async fn start(
+        &self,
+        request: &Incoming,
+        owner: &ServerCallContext,
+        mut input: super::SendMessage,
+    ) -> Rpc<super::Pending> {
+        let prior = match request.target() {
+            None => None,
+            Some(id) => {
+                let task = self.lookup(owner, id).await?;
+                request.check_target(&task)?;
+                input.context_id = Some(task.context_id.clone());
+                Some(task)
+            }
+        };
+        let time = crate::login::timestamp(std::time::SystemTime::now())
+            .map_err(|_| A2aError("Invalid system time".into()))?;
+        let history = request.history(identifier()?, time, prior.as_ref());
+        let seed = super::Submission {
+            prior,
+            history: Some(history),
+            configuration: request.configuration(),
+        };
+        Ok(self.dispatch(owner, input, seed).await?)
     }
 
-    async fn rpc(&self, caller: &ServerCallContext, body: &[u8]) -> Result<Body> {
-        let rpc = Incoming::parse(body, self.options.max_input_bytes)?;
-        let stream = match rpc.method(caller)? {
-            Method::Stream(input) => self.dispatch(caller, input, Some(history(&rpc)?)).await?.stream,
-            Method::Subscribe(id) => self.subscribe_to_task(caller, &id).await?,
-            method => return Ok(Body::Json(Some(self.unary(caller, &rpc, method).await?))),
-        };
-        Ok(Body::Stream(Box::new((rpc, self.card.name.clone(), stream))))
+    /// Disable streaming for this HTTP interface. The default comes from the supplied card.
+    pub fn streaming(mut self, enabled: bool) -> Self {
+        self.card.set_capability("streaming", enabled);
+        self
     }
-    async fn unary(&self, caller: &ServerCallContext, request: &Incoming, method: Method) -> Result<Vec<u8>> {
-        let task = match method {
-            Method::Send(input) => Some(
-                self.dispatch(caller, input, Some(history(request)?))
-                    .await?
-                    .wait()
-                    .await?,
-            ),
-            Method::Get(id) => self.store.load(&id, caller).await?,
-            Method::Cancel(id) => self.cancel_and_wait(caller, &id).await?,
-            Method::Refuse | Method::Stream(_) | Method::Subscribe(_) => None,
-        };
-        request.reply(&self.card.name, task.as_ref())
+    /// Return an extended card only to authenticated callers. Disabled by default.
+    pub fn extended_card(mut self, card: super::AgentCard) -> Self {
+        self.card.set_capability("extendedAgentCard", true);
+        self.extended = Some(card);
+        self
     }
 }
-fn history(request: &Incoming) -> Result<super::History> {
-    let time =
-        crate::login::timestamp(std::time::SystemTime::now()).map_err(|_| A2aError("Invalid system time".into()))?;
-    Ok(request.history(identifier()?, time))
-}
+use crate::core::a2a::fault::Fault;
+type Rpc<T> = std::result::Result<T, Fault>;
 fn response(status: u16, body: Body) -> HttpResponse<ServerBody> {
     let media = match body {
         Body::Stream(_) => "text/event-stream",

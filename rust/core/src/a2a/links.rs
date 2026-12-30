@@ -106,13 +106,7 @@ impl LinkOptions {
     /// Resolve the linked id and select streaming only when configured or advertised.
     pub fn resolve(&mut self, card: &AgentCard) -> Result<String, A2aError> {
         let id = self.id(Some(card))?;
-        self.streaming.get_or_insert_with(|| {
-            card.fields
-                .get("capabilities")
-                .and_then(|v| v.get("streaming"))
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or_default()
-        });
+        self.streaming.get_or_insert_with(|| card.streaming());
         Ok(id)
     }
     /// Attach a bearer credential on calls to this agent. It is never sent during card discovery.

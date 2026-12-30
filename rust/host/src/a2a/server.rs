@@ -2,9 +2,20 @@
 mod dispose;
 use super::DisposeStatus;
 mod events;
+mod executor;
 mod hooks;
 mod http;
 mod worker;
+use super::{AgentMessage, MessageConfiguration, ServerReply};
+pub use executor::{AgentExecutor, DefinedAgentExecutor, TaskPublisher};
+
+#[derive(Default)]
+struct Submission {
+    prior: Option<Task>,
+    configuration: MessageConfiguration,
+    history: Option<History>,
+}
+
 use super::evidence::{Observer, Scope};
 use super::identifier;
 use super::{A2aError, AgentCard, SendMessage, ServerCallContext, ServerOptions, Task, TaskState, TaskStore};
@@ -32,6 +43,8 @@ type Result<T> = std::result::Result<T, A2aError>;
 /// An A2A executor with scoped, ordered queues. Different conversations run in parallel.
 /// Sessions expire after 30 idle minutes by default. Dropping a request cancels its work.
 pub struct AgentServer<S> {
+    executor: Arc<dyn executor::Dispatch>,
+    extended: Option<AgentCard>,
     card: AgentCard,
     create: Hook<Session>,
     owner: Hook<ServerCallContext>,
@@ -86,11 +99,12 @@ impl Slot {
 struct Job {
     context: Arc<TaskContext>,
     bus: Bus,
-    result: oneshot::Sender<Result<Task>>,
+    result: oneshot::Sender<Result<ServerReply>>,
     log: Arc<Mutex<Option<Scope>>>,
 }
 
 struct Worker<S> {
+    executor: Arc<dyn executor::Dispatch>,
     name: String,
     store: Arc<S>,
     sessions: Arc<Mutex<Sessions>>,
@@ -113,13 +127,22 @@ impl Drop for Interrupt {
 impl<S: TaskStore + 'static> AgentServer<S> {
     /// Start with an empty conversation cache. The caller owns runtime shutdown.
     pub fn new(card: AgentCard, runtime: Runtime, agent: Agent, store: S) -> Self {
-        Self {
+        Self::configured(
             card,
-            create: Arc::new(move |_| {
+            store,
+            Arc::new(move |_| {
                 Box::pin(std::future::ready(
                     runtime.session(&agent).open().map_err(|e| A2aError(e.to_string())),
                 ))
             }),
+        )
+    }
+    fn configured(card: AgentCard, store: S, create: Hook<Session>) -> Self {
+        Self {
+            card,
+            create,
+            executor: Arc::new(DefinedAgentExecutor),
+            extended: None,
             owner: Arc::new(|ctx| Box::pin(std::future::ready(Ok(ctx.caller.clone())))),
             shutdown: Default::default(),
             store: Arc::new(store),
@@ -211,32 +234,46 @@ impl<S: TaskStore + 'static> AgentServer<S> {
     /// Submit work and wait for a terminal snapshot. The worker persists a canceled
     /// task even when the waiting future is dropped, provided the Tokio runtime stays live.
     pub async fn send_message(&self, caller: &ServerCallContext, input: SendMessage) -> Result<Task> {
-        self.dispatch(caller, input, None).await?.wait().await
+        match self.send(caller, input).await? {
+            ServerReply::Task(task) => Ok(task),
+            ServerReply::Message(_) => Err(A2aError("The executor returned a direct message".into())),
+        }
+    }
+
+    /// Wait for either a direct message or a stored task.
+    pub async fn send(&self, caller: &ServerCallContext, input: SendMessage) -> Result<ServerReply> {
+        self.dispatch(caller, input, Submission::default()).await?.wait().await
     }
 
     /// Start a task and receive its submitted snapshot and all later updates.
     pub async fn send_message_stream(&self, caller: &ServerCallContext, input: SendMessage) -> Result<TaskStream> {
-        Ok(self.dispatch(caller, input, None).await?.stream)
+        Ok(self.dispatch(caller, input, Submission::default()).await?.stream)
     }
 
     async fn dispatch(
         &self,
         caller: &ServerCallContext,
         input: SendMessage,
-        history: Option<History>,
+        submission: Submission,
     ) -> Result<Pending> {
         caller.validate()?;
         let context = match &input.context_id {
             Some(value) => value.clone(),
             None => identifier()?,
         };
-        let mut task = Task::submitted(identifier()?, context)?;
-        task.history = history;
+        let id = match &submission.prior {
+            Some(task) => task.id.clone(),
+            None => identifier()?,
+        };
+        let mut task = Task::submitted(id, context)?;
+        task.history = submission.history;
         let cancel = Cancel::new();
         let (result, receive) = oneshot::channel();
         let (bus, stream) = Bus::open();
         let log = Arc::new(Mutex::new(Some(self.scope(&["request", "execute"]))));
         let context = Arc::new(TaskContext {
+            previous: submission.prior,
+            configuration: submission.configuration,
             task: task.clone(),
             input,
             signal: cancel.clone(),
@@ -253,7 +290,7 @@ impl<S: TaskStore + 'static> AgentServer<S> {
             let store = Publisher(self.store.clone(), bus);
             let (tx, rx) = oneshot::channel();
             task.failure = Some(self.options.failure(&error));
-            let _published = tx.send(task.refuse(&store, caller).await);
+            let _published = tx.send(task.refuse(&store, caller).await.map(ServerReply::Task));
             rx
         } else {
             receive
@@ -286,6 +323,7 @@ impl<S: TaskStore + 'static> AgentServer<S> {
         );
         drop(sessions);
         let worker = Worker {
+            executor: self.executor.clone(),
             name: self.card.name.clone(),
             store: self.store.clone(),
             sessions: self.sessions.clone(),
@@ -301,11 +339,11 @@ impl<S: TaskStore + 'static> AgentServer<S> {
 
 struct Pending {
     cancel: Cancel,
-    receive: oneshot::Receiver<Result<Task>>,
+    receive: oneshot::Receiver<Result<ServerReply>>,
     stream: TaskStream,
 }
 impl Pending {
-    async fn wait(self) -> Result<Task> {
+    async fn wait(self) -> Result<ServerReply> {
         let mut guard = Interrupt(Some(self.cancel));
         let result = self
             .receive

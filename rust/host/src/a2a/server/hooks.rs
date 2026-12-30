@@ -9,6 +9,10 @@ pub(super) type Report = Arc<dyn Fn(A2aError, Arc<TaskContext>) -> Work<()> + Se
 /// The request that selected this conversation. Always scoped to the verified caller.
 #[non_exhaustive]
 pub struct TaskContext {
+    /// Configuration received with the request. Defaults to blocking delivery and full history.
+    pub configuration: super::MessageConfiguration,
+    /// Previously stored task when the sender continues paused work.
+    pub previous: Option<Task>,
     /// Task identity and submitted snapshot.
     pub task: Task,
     /// User message with the supplied attachments.

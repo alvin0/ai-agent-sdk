@@ -266,6 +266,12 @@ impl Task {
     pub fn active(&self) -> bool {
         matches!(self.state, TaskState::Submitted | TaskState::Working)
     }
+    /// Present a public executor error in the A2A task format, without an artifact.
+    pub fn execution_error(&mut self, error: A2aError) {
+        self.parts.clear();
+        self.failure = Some(format!("Agent execution error: {error}"));
+        self.state = TaskState::Failed;
+    }
     /// Format the final answer as the shared agent artifact.
     pub fn complete(&mut self, name: &str, text: &str) -> Result<(), A2aError> {
         let context = json!({"contextId":self.context_id,"taskId":self.id});
@@ -320,6 +326,14 @@ impl ServerCallContext {
 
 /// Persistent storage port. Implementations must partition reads and writes by caller.
 pub trait TaskStore: Send + Sync {
+    /// Query one caller's tasks. Stores without listing support return a private failure by default.
+    fn list(
+        &self,
+        _query: &super::list::ListTasksRequest,
+        _scope: &ServerCallContext,
+    ) -> impl Future<Output = Result<super::list::TaskPage, A2aError>> + Send {
+        std::future::ready(Err(A2aError("This task store does not implement list".into())))
+    }
     /// Retrieve a visible task, returning None for an absent or hidden id.
     fn load(&self, id: &str, scope: &ServerCallContext) -> impl Future<Output = Result<Option<Task>, A2aError>> + Send;
     /// Upsert the snapshot within this scope.
@@ -339,6 +353,19 @@ impl InMemoryTaskStore {
 }
 
 impl TaskStore for InMemoryTaskStore {
+    async fn list(
+        &self,
+        query: &super::list::ListTasksRequest,
+        scope: &ServerCallContext,
+    ) -> Result<super::list::TaskPage, A2aError> {
+        let tasks = self
+            .records()?
+            .iter()
+            .filter(|((caller, _), _)| caller == scope)
+            .map(|(_, task)| task.clone())
+            .collect();
+        Ok(query.page(tasks))
+    }
     async fn load(&self, id: &str, scope: &ServerCallContext) -> Result<Option<Task>, A2aError> {
         Ok(self.records()?.get(&(scope.clone(), id.to_owned())).cloned())
     }

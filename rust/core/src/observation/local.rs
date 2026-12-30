@@ -85,7 +85,7 @@ fn metadata(node: Option<&Value>) -> Value {
 }
 
 // Extended-year strings are left to the general host Date implementation.
-pub(super) fn canonical_date(text: &str) -> bool {
+pub(crate) fn canonical_date(text: &str) -> bool {
     if text.len() != 24
         || !text.bytes().zip(b"0000-00-00T00:00:00.000Z").all(|(ch, expected)| {
             if *expected == b'0' {
