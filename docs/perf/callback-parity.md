@@ -46,6 +46,7 @@ The generator found 12 cases. They were accepted as known differences on 2026-12
 | `meta` of a tool is a `Date` | the run completes with the text of the date | the run fails: `meta` must be an object. An object that contains a `Date` works |
 | `parse` of a tool that a program calls throws a revoked proxy | the run rejects | the model reads a failed tool result |
 | The user input broker answers with a value that JSON cannot hold | the run rejects with `LEDGER_LIMIT_EXCEEDED` | the model reads a failed tool result |
+| The user input broker gives an answer that does not fit the questions, in a session of a runtime (found on 2026-12-31) | the run rejects with `TOOL_FAILED`, the report is `unknown` | the model reads a failed tool result, the report is `success`. A session without a runtime goes on in both, only the report differs in the same way |
 
 ## Same outcome, other details
 

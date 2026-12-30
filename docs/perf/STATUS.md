@@ -55,7 +55,7 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of 
 
 **Rust alone**, CPU after warm-up: 0.07 ms for a simple request, 0.13 ms with one tool, 0.51 ms for 3 steps with 4 tools, 0.43 ms for a team with two workers, 0.72 ms for a request over a real HTTP connection, 8 to 13 MB of peak memory. Start of a runtime 2.4 ms, which is too slow.
 
-**Open regressions against 0.1.19 in behaviour**, found on 2026-12-31 and not fixed yet: `PostToolUse.durationMs` contains the time of result interceptors, and the hook `InstructionsLoaded` does not report a skill that the model loads during a run.
+**Open regressions against 0.1.19 in behaviour**, found on 2026-12-31 and not fixed yet: `PostToolUse.durationMs` contains the time of result interceptors. The hook `InstructionsLoaded` does not report a skill that the model loads during a run or that a resumed session brings along. The hooks of a managed lead see the raw arguments of the team controls (`wait_agents`, `get_agent_result`, `send_input`, `spawn_agents`) instead of the checked ones, and hooks and approvals also run for a call with invalid arguments. `PostToolBatch` of a team worker has no `agentId` and `agentType`. A comparison of the hook inputs with 0.1.19 in about 100 scenes found no others.
 
 **Open regressions against 0.1.19 in cost:** start of a runtime (2.6 ms instead of 1.3 ms), direct runs (1.19 / 1.35×), HTTP requests in a long-running process (1.19×), peak memory after a few operations. On WASM the first operations of a process as well (1.3 to 4.7×), because V8 compiles 27 MB of code. The lane works on them now.
 
