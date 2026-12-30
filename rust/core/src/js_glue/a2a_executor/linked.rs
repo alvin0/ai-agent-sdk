@@ -111,13 +111,13 @@ fn initialize<J: Js>(js: J, instance: &J::Value, args: &J::Value, hooks: J::Valu
     for (key, fallback) in [
         ("timeoutMs", 2_147_483_647.0),
         ("teardownTimeoutMs", 30_000.0),
-        ("maxRequestBytes", 1_048_576.0),
-        ("maxResponseBytes", 1_048_576.0),
-        ("maxTransportBytes", 16_777_216.0),
+        ("maxRequestBytes", f64::from(crate::a2a::peer::MESSAGE_BYTES)),
+        ("maxResponseBytes", f64::from(crate::a2a::peer::MESSAGE_BYTES)),
+        ("maxTransportBytes", f64::from(crate::a2a::peer::WIRE_BYTES)),
         ("maxStreamEvents", 10_000.0),
         ("maxStreamBytes", 8_388_608.0),
-        ("maxContexts", 1_000.0),
-        ("contextTtlMs", 30.0 * 60_000.0),
+        ("maxContexts", f64::from(crate::a2a::peer::CONTEXTS)),
+        ("contextTtlMs", f64::from(crate::a2a::peer::CONTEXT_TTL)),
     ] {
         let value = checked_limit(js, &hooks, &options, (key, fallback))?;
         js.set(&limits, key, &value)?;

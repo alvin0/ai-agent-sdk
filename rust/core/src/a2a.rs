@@ -1,14 +1,16 @@
 //! A2A message and task projections, agent cards, and bounded streams.
 
 mod cards;
-#[cfg(feature = "js-glue")]
 pub(crate) mod contexts;
 pub mod executor;
 mod messages;
+pub mod peer;
 mod policy;
 mod rpc;
+pub mod tasks;
 #[cfg(feature = "js-glue")]
 pub(crate) mod unary;
+mod wire;
 pub use rpc::Sse;
 mod stream;
 

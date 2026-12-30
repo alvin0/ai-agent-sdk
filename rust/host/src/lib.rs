@@ -33,6 +33,8 @@ pub use core::tool_output::reduction::{
     EvidenceRequest, EvidenceStatus, ProposedEvidence, diagnostic_line_numbers,
 };
 pub use team::{Team, TeamBuilder};
+#[cfg(feature = "companion-a2a")]
+pub mod a2a;
 #[cfg(feature = "http2")]
 pub mod http2;
 pub mod login;

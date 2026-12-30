@@ -1,7 +1,8 @@
 use serde_json::{Value, json};
 
 pub(super) const AGENT: u64 = 2;
-pub(super) const COMPLETED: u64 = 3;
+use super::tasks::TaskState;
+pub(super) const COMPLETED: u64 = TaskState::Completed.number().unsigned_abs();
 
 pub(super) fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
@@ -150,26 +151,11 @@ pub(super) fn insert(object: &mut Value, key: &str, value: Value) {
 
 pub(super) fn insert_state(result: &mut Value, state: Option<&Value>) {
     if let Some(state) = state {
-        let name = match state.as_i64() {
-            Some(-1) => "UNRECOGNIZED",
-            Some(0) => "TASK_STATE_UNSPECIFIED",
-            Some(1) => "TASK_STATE_SUBMITTED",
-            Some(2) => "TASK_STATE_WORKING",
-            Some(3) => "TASK_STATE_COMPLETED",
-            Some(4) => "TASK_STATE_FAILED",
-            Some(5) => "TASK_STATE_CANCELED",
-            Some(6) => "TASK_STATE_INPUT_REQUIRED",
-            Some(7) => "TASK_STATE_REJECTED",
-            Some(8) => "TASK_STATE_AUTH_REQUIRED",
-            _ => {
-                return insert(
-                    result,
-                    "state",
-                    json!(state.as_str().map_or_else(|| state.to_string(), str::to_owned)),
-                );
-            }
-        };
-        insert(result, "state", json!(name));
+        let name = state.as_i64().and_then(TaskState::from_number).map_or_else(
+            || json!(state.as_str().map_or_else(|| state.to_string(), str::to_owned)),
+            |value| json!(value),
+        );
+        insert(result, "state", name);
     }
 }
 
@@ -207,13 +193,14 @@ pub(super) fn agent_message(context: &Value, message_id: &Value, answer: &Value)
 
 pub(super) fn server_status(phase: &str, timestamp: &Value, message: &Value) -> Value {
     let state = match phase {
-        "submitted" => 1,
-        "working" => 2,
-        "completed" => COMPLETED,
-        "failed" => 4,
-        "canceled" => 5,
-        _ => 0,
-    };
+        "submitted" => TaskState::Submitted,
+        "working" => TaskState::Working,
+        "completed" => TaskState::Completed,
+        "failed" => TaskState::Failed,
+        "canceled" => TaskState::Canceled,
+        _ => TaskState::Unspecified,
+    }
+    .number();
     let mut status = json!({"state": state, "timestamp": timestamp});
     if !message.is_null() {
         insert(&mut status, "message", message.clone());

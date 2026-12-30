@@ -1,0 +1,214 @@
+{
+  "card": {
+    "name": "peer",
+    "description": "peer powered by ai-agent-sdk",
+    "supportedInterfaces": [
+      {
+        "url": "https://peer.example/rpc",
+        "protocolBinding": "JSONRPC",
+        "tenant": "",
+        "protocolVersion": "1.0"
+      }
+    ],
+    "version": "1.0.0",
+    "capabilities": {
+      "streaming": true,
+      "pushNotifications": false,
+      "extensions": [],
+      "extendedAgentCard": false
+    },
+    "securitySchemes": {},
+    "securityRequirements": [],
+    "defaultInputModes": [
+      "text/plain",
+      "image/*",
+      "application/json"
+    ],
+    "defaultOutputModes": [
+      "text/plain"
+    ],
+    "skills": [
+      {
+        "id": "peer",
+        "name": "peer",
+        "description": "peer powered by ai-agent-sdk",
+        "tags": [
+          "peer"
+        ],
+        "examples": [],
+        "inputModes": [
+          "text/plain",
+          "image/*",
+          "application/json"
+        ],
+        "outputModes": [
+          "text/plain"
+        ],
+        "securityRequirements": []
+      }
+    ],
+    "signatures": []
+  },
+  "client": {
+    "agentId": "peer",
+    "calls": [
+      {
+        "url": "https://peer.example/.well-known/agent-card.json",
+        "method": "GET"
+      },
+      {
+        "url": "https://peer.example/rpc",
+        "method": "POST",
+        "headers": {
+          "a2a-version": "1.0",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "SendMessage",
+          "params": {
+            "message": {
+              "messageId": "m1",
+              "role": "ROLE_USER",
+              "parts": [
+                {
+                  "text": "job m1",
+                  "mediaType": "text/plain"
+                }
+              ],
+              "metadata": {
+                "teamId": "team",
+                "sender": "lead",
+                "senderAgentId": "lead"
+              }
+            },
+            "configuration": {
+              "acceptedOutputModes": [
+                "text/plain",
+                "application/json"
+              ],
+              "historyLength": 3
+            },
+            "metadata": {
+              "teamId": "team",
+              "sender": "lead"
+            }
+          },
+          "id": "number"
+        }
+      },
+      {
+        "url": "https://peer.example/rpc",
+        "method": "POST",
+        "headers": {
+          "a2a-version": "1.0",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "SendMessage",
+          "params": {
+            "message": {
+              "messageId": "m2",
+              "contextId": "thread",
+              "role": "ROLE_USER",
+              "parts": [
+                {
+                  "text": "job m2",
+                  "mediaType": "text/plain"
+                }
+              ],
+              "metadata": {
+                "teamId": "team",
+                "sender": "lead",
+                "senderAgentId": "lead"
+              }
+            },
+            "configuration": {
+              "acceptedOutputModes": [
+                "text/plain",
+                "application/json"
+              ],
+              "historyLength": 3
+            },
+            "metadata": {
+              "teamId": "team",
+              "sender": "lead"
+            }
+          },
+          "id": "number"
+        }
+      }
+    ],
+    "results": [
+      {
+        "kind": "message",
+        "succeeded": true,
+        "text": "received",
+        "contextId": "thread"
+      },
+      {
+        "kind": "task",
+        "succeeded": true,
+        "text": "complete",
+        "contextId": "thread",
+        "taskId": "finished",
+        "state": "TASK_STATE_COMPLETED"
+      }
+    ]
+  },
+  "server": {
+    "tasks": [
+      {
+        "state": 3,
+        "parts": [
+          {
+            "content": {
+              "$case": "text",
+              "value": "echo 1"
+            },
+            "mediaType": "text/plain",
+            "filename": ""
+          }
+        ],
+        "visible": [
+          true,
+          false,
+          false
+        ]
+      },
+      {
+        "state": 3,
+        "parts": [
+          {
+            "content": {
+              "$case": "text",
+              "value": "echo 2"
+            },
+            "mediaType": "text/plain",
+            "filename": ""
+          }
+        ],
+        "visible": [
+          true,
+          false,
+          false
+        ]
+      }
+    ],
+    "calls": [
+      [
+        "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"request1\"\n</task-memory>",
+        "request1"
+      ],
+      [
+        "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"request1\"\n</task-memory>",
+        "request1",
+        "echo 1",
+        "request2"
+      ]
+    ]
+  }
+}

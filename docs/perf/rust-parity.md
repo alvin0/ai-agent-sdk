@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 22d69aea03e93656ec8496bc9804045ed5f52c5c33d5837e2da70ffebbfed549 -->
+<!-- Source digest b69970a235a650d55c4c9185d2e4efec429a02ac9d6d7323dbc5e52eff75492e -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -174,8 +174,8 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Use MCP over standard input and output | partial | mcp::StdioStartupError, mcp::StdioClient, mcp::Process, mcp::StdioOptions, mcp::connect_stdio | consumer/mcp_stdio::stdio_matches_typescript, consumer/mcp_stdio::oversized_reply_and_cancelled_start_reap_the_peer, upgrade-mcp-peers | Process startup, refresh, tool calls and teardown work. Add stderr piping, notifications, reconnect and graceful signal escalation. |
 | Serve MCP tools and notifications | partial | mcp::McpHandler, mcp::McpRequest, mcp::McpResponse, mcp::McpServerOptions | consumer/mcp_handler::catalog_arguments_and_result_limits_match_typescript, upgrade-mcp-peers | The transport-neutral tool handler supports catalog and call limits. Add agents, approvals, HTTP hosting and notifications. |
 | Authenticate MCP calls and renew access | partial | mcp::BearerAuth, mcp::Authorization, mcp::Challenge, mcp::McpError | consumer/mcp_http::bearer_challenge_matches_typescript, upgrade-mcp-http-client | Bearer renewal and refusals work. Add OAuth state, scope authorization and callback resumption. |
-| Connect an A2A peer and send work | missing |  |  | Client, remote discovery and agent linking require public Rust APIs. |
-| Serve A2A tasks and agent cards | missing |  |  | Missing public server, execution event bus and task storage. |
+| Connect an A2A peer and send work | partial | a2a::AgentLink, a2a::LinkOptions, a2a::SendMessage, a2a::AgentReply, a2a::TaskState | consumer/a2a_peers::discovery_messages_and_tasks_match_typescript, consumer/a2a_peers::admission_precedes_discovery, upgrade-a2a-peers | Unary JSON-RPC, card discovery and context reuse work. Add streaming, team links, authentication and transport overrides. |
+| Serve A2A tasks and agent cards | partial | a2a::AgentServer, a2a::AgentCard, a2a::ServerCallContext, a2a::TaskStore, a2a::InMemoryTaskStore | consumer/a2a_peers::server_context_and_task_visibility_match_typescript, upgrade-a2a-peers | A server can run sessions and store tasks per principal and tenant. Add event subscriptions, cancellation and HTTP hosting. |
 
 ## Execution and extensions
 

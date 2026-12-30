@@ -1132,8 +1132,11 @@
       "mcp/client mcp": "McpAuthenticationKind McpAuthenticationProvider McpAuthorizationState McpBearerAuthProvider McpOAuthCallbackOptions"
     },
    "fields": {"mcp/client:McpOAuthCallbackOptions mcp:McpOAuthCallbackOptions": "expectedState signal"}},
-  {"id": "a2a-client", "title": "Connect an A2A peer and send work", "area": "Protocols", "state": "missing",
-   "open": "Client, remote discovery and agent linking require public Rust APIs.",
+  {"id": "a2a-client", "title": "Connect an A2A peer and send work", "area": "Protocols", "state": "partial",
+   "open": "Unary JSON-RPC, card discovery and context reuse work. Add streaming, team links, authentication and transport overrides.",
+   "rust": ["a2a::AgentLink", "a2a::LinkOptions", "a2a::SendMessage", "a2a::AgentReply", "a2a::TaskState"],
+   "tests": ["consumer/a2a_peers::discovery_messages_and_tasks_match_typescript", "consumer/a2a_peers::admission_precedes_discovery"],
+   "fixtures": ["upgrade-a2a-peers"],
    "exports": {
       "a2a/client": "A2AAgentLink A2AAgentLinkOptions A2ALinkableTeam A2AUnlinkReport AgentCard Client ClientFactory DefaultAgentCardResolver JsonRpcTransportFactory LinkA2AAgentOptions Message Part RequestOptions RestTransportFactory SendMessageRequest StreamResponse Task createA2AAgentLink linkA2AAgent",
       "a2a": "A2AAgentLink A2AAgentLinkOptions A2ALinkableTeam A2AUnlinkReport Client ClientFactory DefaultAgentCardResolver JsonRpcTransportFactory LinkA2AAgentOptions RequestOptions RestTransportFactory SendMessageRequest createA2AAgentLink linkA2AAgent"
@@ -1143,8 +1146,11 @@
       "a2a/client:LinkA2AAgentOptions a2a:LinkA2AAgentOptions": "acceptedOutputModes agentCard agentId allowPrivateNetwork allowRedirects allowedOrigins baseUrl cardPath client clientFactory contextTtlMs description fetch historyLength legacyCompat logger maxContexts maxRequestBytes maxResponseBytes maxStreamBytes maxStreamEvents maxTransportBytes name onStreamEvent requireHttps serviceParameters streaming teardownTimeoutMs timeoutMs validateEndpoint",
       "a2a/client:RequestOptions a2a:RequestOptions": "context serviceParameters signal"
     }},
-  {"id": "a2a-server", "title": "Serve A2A tasks and agent cards", "area": "Protocols", "state": "missing",
-   "open": "Missing public server, execution event bus and task storage.",
+  {"id": "a2a-server", "title": "Serve A2A tasks and agent cards", "area": "Protocols", "state": "partial",
+   "open": "A server can run sessions and store tasks per principal and tenant. Add event subscriptions, cancellation and HTTP hosting.",
+   "rust": ["a2a::AgentServer", "a2a::AgentCard", "a2a::ServerCallContext", "a2a::TaskStore", "a2a::InMemoryTaskStore"],
+   "tests": ["consumer/a2a_peers::server_context_and_task_visibility_match_typescript"],
+   "fixtures": ["upgrade-a2a-peers"],
    "exports": {
       "a2a/server": "A2ADisposeReport A2A_PROTOCOL_VERSION AgentCard AgentCardFromDefinitionOptions AgentEvent AgentExecutor DefaultExecutionEventBus DefaultExecutionEventBusManager DefaultRequestHandler DefinedAgentA2AExecutor DefinedAgentA2AExecutorOptions DefinedAgentA2AServer DefinedAgentA2AServerOptions ExecutionEventBus InMemoryTaskStore JsonRpcTransportHandler Message Part RequestContext Role ServerCallContext Task TaskState TaskStore createAgentCardFromDefinition createDefinedAgentA2AServer",
       "a2a": "A2ADisposeReport A2A_PROTOCOL_VERSION AgentCardFromDefinitionOptions AgentEvent AgentExecutor DefaultExecutionEventBus DefaultExecutionEventBusManager DefaultRequestHandler DefinedAgentA2AExecutor DefinedAgentA2AExecutorOptions DefinedAgentA2AServer DefinedAgentA2AServerOptions ExecutionEventBus InMemoryTaskStore JsonRpcTransportHandler RequestContext Role ServerCallContext StreamResponse TaskState TaskStore createAgentCardFromDefinition createDefinedAgentA2AServer"
