@@ -212,10 +212,13 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "memory/token_cost",
     "decision": "Measure JavaScript strings and JSON values, preserve custom reducers and capture indexed array lengths.",
     "modules": ["core/context_estimator.rs"]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "tool_output/reduction",
+    "decision": "Capture log authority, guard cancellation and invoke the generator. The core checks limits, lines and verdict.",
+    "modules": ["core/evidence_reduce.rs"]},
   {"audited": false, "kind": "compatibility", "core": "context_section", "decision": "Map JavaScript values and identity for the core operation. Resolve context order, estimates and selected milestones.",
     "modules": [
       "core/context_observations.rs", "core/context_sections/reconcile.rs", "core/context_sections.rs",
-      "core/evidence_reduce.rs", "core/milestones.rs"
+      "core/milestones.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "decision", "decision": "Map JavaScript values and identity for the core operation. Choose the decision backend, validate gates and recover malformed answers.",
     "modules": [

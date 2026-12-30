@@ -96,9 +96,6 @@ fn proposal<J: Js>(
     ])
 }
 
-const DEFAULT_INPUT_BYTES: f64 = 256.0 * 1024.0;
-const DEFAULT_OUTPUT_BYTES: f64 = 64.0 * 1024.0;
-
 fn or_default<J: Js>(js: J, value: J::Value, fallback: f64) -> J::Value {
     if js.nullish(&value) { js.number(fallback) } else { value }
 }
@@ -107,9 +104,18 @@ fn or_default<J: Js>(js: J, value: J::Value, fallback: f64) -> J::Value {
 pub(super) fn model_reducer<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let options = js.get_static(args, "0")?;
     let hooks = js.get_static(args, "1")?;
+    let defaults = crate::tool_output::reduction::EvidenceModelLimits::default();
     let bounds = js.array(&[
-        or_default(js, js.get_static(&options, "maxInputBytes")?, DEFAULT_INPUT_BYTES),
-        or_default(js, js.get_static(&options, "maxOutputBytes")?, DEFAULT_OUTPUT_BYTES),
+        or_default(
+            js,
+            js.get_static(&options, "maxInputBytes")?,
+            f64::from(defaults.max_input_bytes),
+        ),
+        or_default(
+            js,
+            js.get_static(&options, "maxOutputBytes")?,
+            f64::from(defaults.max_output_bytes),
+        ),
     ])?;
     let limits = js.call(&hooks, "agentPolicy", &[js.string("evidenceLimits"), bounds])?;
     let generate = js.get_static(&options, "generate")?;

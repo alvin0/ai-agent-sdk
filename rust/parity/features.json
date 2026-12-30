@@ -222,8 +222,17 @@
       "core/memory core": "estimateContextTokens estimateMessageTokens",
       "core/tools": "TruncatedText estimateTextBlockTokens estimateTextTokens truncateMiddleToTokens"
     }},
-  {"id": "evidence", "title": "Reduce model evidence", "area": "Observation and recovery", "state": "missing",
-   "open": "The application cannot select or run the evidence reducer.",
+  {"id": "evidence", "title": "Reduce model evidence", "area": "Observation and recovery", "state": "done",
+   "rust": ["EvidenceReducer", "EvidenceModelLimits", "EvidenceInput", "EvidenceLine", "EvidenceStatus",
+     "ProposedEvidence", "EvidenceReduction", "EvidenceRequest", "EvidenceReason",
+     "diagnostic_line_numbers", "reduce_evidence",
+     "IntegrationOperation", "IntegrationStatus", "InvalidIntegrationEvidence", "OperationEvidence",
+     "IntegrationOperation::start", "IntegrationOperation::terminal", "OperationEvidence::outcome"],
+   "tests": ["consumer/evidence::an_unverified_reduction_returns_the_original_log",
+     "consumer/evidence::evidence_protocol_and_request_limits_match_the_reference",
+     "consumer/evidence::verifier_distinguishes_invalid_lines_from_failure_and_cancellation",
+     "consumer/integration::metadata_and_attempt_bounds_match_the_public_logger"],
+   "fixtures": ["upgrade-optimizer-evidence", "upgrade-integration-evidence"],
    "exports": {
       "core/agent core/tools": "EvidenceLine EvidenceReducer EvidenceReductionInput EvidenceReductionResult createModelEvidenceReducer diagnosticLineNumbers reduceEvidence",
       "core/observability": "IntegrationOperationEvidenceFields"

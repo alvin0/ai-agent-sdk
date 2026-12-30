@@ -3,6 +3,8 @@ mod callbacks;
 mod cancellation;
 pub(crate) mod clock;
 mod compact;
+mod evidence;
+pub use evidence::{EvidenceReducer, reduce_evidence};
 mod standalone;
 pub use standalone::ContextCompactor;
 mod retry;

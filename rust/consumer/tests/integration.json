@@ -1,0 +1,57 @@
+[
+  {
+    "integrationSchemaVersion": 1,
+    "integrationFamily": "example",
+    "integrationOperation": "read",
+    "operationId": "request",
+    "kind": "logical-start"
+  },
+  {
+    "integrationSchemaVersion": 1,
+    "integrationFamily": "example",
+    "integrationOperation": "read",
+    "operationId": "request",
+    "attemptId": "a",
+    "attemptNumber": 1,
+    "kind": "attempt-start"
+  },
+  {
+    "integrationSchemaVersion": 1,
+    "integrationFamily": "example",
+    "integrationOperation": "read",
+    "operationId": "request",
+    "attemptId": "a",
+    "attemptNumber": 1,
+    "kind": "attempt-terminal",
+    "status": "error",
+    "durationMs": 2.5,
+    "errorCode": "FAIL"
+  },
+  {
+    "integrationSchemaVersion": 1,
+    "integrationFamily": "example",
+    "integrationOperation": "read",
+    "operationId": "request",
+    "kind": "logical-terminal",
+    "status": "success",
+    "durationMs": 0
+  },
+  {
+    "integrationSchemaVersion": 1,
+    "integrationFamily": "éééééééééééééééééééééééééééééééé",
+    "integrationOperation": "read",
+    "operationId": "request",
+    "kind": "logical-start"
+  },
+  "Invalid integration evidence",
+  "Invalid integration evidence",
+  "Invalid integration evidence",
+  "Invalid integration evidence",
+  "Invalid integration evidence",
+  "Invalid integration evidence",
+  "Invalid integration evidence",
+  "Invalid integration evidence",
+  "Invalid integration evidence",
+  "Invalid integration evidence",
+  "Invalid integration evidence"
+]

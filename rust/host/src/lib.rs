@@ -20,10 +20,16 @@ pub use ai_agent_sdk_core as core;
 mod agent;
 pub use agent::ContextCompactor;
 pub use agent::team;
+pub use agent::{EvidenceReducer, reduce_evidence};
+pub use core::composition::{IntegrationOperation, IntegrationStatus, InvalidIntegrationEvidence, OperationEvidence};
 pub use core::memory::compaction_text::COMPACTION_INSTRUCTION;
 pub use core::run_engine::CompactionStatus;
 pub use core::run_engine::agent::{CompactionDecision, select_compactable_prefix};
 pub use core::run_engine::agent::{CompactionEvent, CompactionStep};
+pub use core::tool_output::reduction::{
+    EvidenceInput, EvidenceLine, EvidenceModelLimits, EvidenceReason, EvidenceReduction, EvidenceReply,
+    EvidenceRequest, EvidenceStatus, ProposedEvidence, diagnostic_line_numbers,
+};
 pub use team::{Team, TeamBuilder};
 pub mod login;
 pub mod runtime;

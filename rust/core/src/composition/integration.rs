@@ -137,67 +137,14 @@ fn result(status: &str, reason: &str) -> Value {
     json!({"status": status, "reason": reason})
 }
 
-/// Check one captured integration log record without calling back into the logger.
+pub(super) mod record;
+
+/// Check a captured schema marker without invoking the logger or cloning the record.
 pub(super) fn validate(fields: &Value) -> PolicyResult {
-    let Some(marker) = fields.get("integrationSchemaVersion") else {
+    if fields.get("integrationSchemaVersion").is_none() {
         return Ok(json!(false));
-    };
-    if marker.as_f64() != Some(1.0) {
-        return Err(invalid_evidence());
     }
-    for (key, limit) in [
-        ("integrationFamily", 64),
-        ("integrationOperation", 64),
-        ("operationId", 128),
-    ] {
-        evidence_text(fields.get(key), limit)?;
-    }
-    let kind = fields.get("kind").and_then(Value::as_str);
-    match kind {
-        Some("attempt-start" | "attempt-terminal") => validate_attempt(fields)?,
-        Some("logical-start" | "logical-terminal") => (),
-        _ => return Err(invalid_evidence()),
-    }
-    if matches!(kind, Some("attempt-terminal" | "logical-terminal")) {
-        validate_terminal(fields)?;
-    }
-    Ok(json!(true))
-}
-
-fn evidence_text(value: Option<&Value>, limit: usize) -> Result<(), Value> {
-    value
-        .and_then(|value| super::bounded_text(value, limit))
-        .map(|_| ())
-        .ok_or_else(invalid_evidence)
-}
-
-fn validate_attempt(fields: &Value) -> Result<(), Value> {
-    evidence_text(fields.get("attemptId"), 128)?;
-    let attempt = fields.get("attemptNumber").and_then(Value::as_f64).unwrap_or_default();
-    if attempt < 1.0 || !crate::accounting::is_safe_integer(attempt) {
-        return Err(invalid_evidence());
-    }
-    Ok(())
-}
-
-fn validate_terminal(fields: &Value) -> Result<(), Value> {
-    let status = fields.get("status").and_then(Value::as_str);
-    if !matches!(status, Some("success" | "error" | "aborted" | "rejected" | "unknown")) {
-        return Err(invalid_evidence());
-    }
-    if fields
-        .get("durationMs")
-        .and_then(Value::as_f64)
-        .is_none_or(|duration| duration < 0.0)
-    {
-        return Err(invalid_evidence());
-    }
-    if let Some(code) = fields.get("errorCode") {
-        evidence_text(Some(code), 128)?;
-    }
-    Ok(())
-}
-
-fn invalid_evidence() -> Value {
-    crate::io::bridge::policy_fault("TypeError", "Invalid integration evidence")
+    record::Facts::read(fields, super::string_is_bounded)
+        .map(|_| json!(true))
+        .map_err(|e| crate::io::bridge::policy_fault("TypeError", e.to_string()))
 }

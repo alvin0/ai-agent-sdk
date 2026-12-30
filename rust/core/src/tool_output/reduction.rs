@@ -1,6 +1,8 @@
 //! Extractive evidence selection and generation policy.
 
+mod typed;
 use std::sync::LazyLock;
+pub use typed::*;
 
 use regex::Regex;
 use serde_json::{Value, json};
@@ -54,22 +56,21 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
     }
 }
 
+const INVALID_LIMIT: &str = "evidence model byte limits must be positive safe integers";
+const INVALID_OUTPUT: &str = "invalid evidence model output";
+
+fn valid_limit(n: f64) -> bool {
+    n.fract() == 0.0 && (1.0..=9_007_199_254_740_991.0).contains(&n)
+}
+
 fn limits(input: &Value) -> Result<Value, Fault> {
-    let allowed = |value: &Value| {
-        value
-            .as_f64()
-            .is_some_and(|x| x.fract() == 0.0 && (1.0..=9_007_199_254_740_991.0).contains(&x))
-    };
     if [input.get(0), input.get(1)]
         .into_iter()
-        .all(|limit| limit.is_some_and(allowed))
+        .all(|value| value.and_then(Value::as_f64).is_some_and(valid_limit))
     {
         return Ok(input.clone());
     }
-    Err(Fault::new(
-        "RangeError",
-        "evidence model byte limits must be positive safe integers",
-    ))
+    Err(Fault::new("RangeError", INVALID_LIMIT))
 }
 
 fn diagnostics(text: &str) -> Result<Vec<u32>, Fault> {
@@ -97,110 +98,173 @@ pub async fn run(operation: &str, input: &Value, host: &impl Host, signal: &Abor
     }
 }
 
+fn valid_input(text: &str, status: &str, mut explicit: impl Iterator<Item = Option<u64>>) -> bool {
+    let count = text.split('\n').count();
+    matches!(status, "pass" | "fail" | "unknown")
+        && explicit.all(|n| {
+            n.and_then(|n| usize::try_from(n).ok())
+                .is_some_and(|line| (1..=count).contains(&line))
+        })
+}
+
 async fn reduce(input: &Value, host: &impl Host, signal: &AbortSignal) -> Value {
     let text = string(input, "text");
-    let count = text.split('\n').count();
-    if !matches!(string(input, "status"), "pass" | "fail" | "unknown")
-        || explicit(input).any(|line| {
-            line.as_u64()
-                .and_then(|line| usize::try_from(line).ok())
-                .is_none_or(|line| !(1..=count).contains(&line))
-        })
-    {
-        return fallback(text, "invalid");
+    if !valid_input(text, string(input, "status"), explicit(input).map(Value::as_u64)) {
+        return EvidenceReason::Invalid.reply(text);
     }
     match host.call("reduce", Value::Null, signal).await {
         Ok(result) => result,
-        Err(_) => fallback(text, "reducer-failed"),
+        Err(_) => EvidenceReason::ReducerFailed.reply(text),
     }
 }
 
 fn verify(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let status = string(input, "status");
     let text = string(input, "text");
-    let source: Vec<_> = text.split('\n').collect();
-    let Some(proposed) = host("count", json!(status))?
+    let count = host("count", json!(status))?
         .as_u64()
-        .and_then(|n| usize::try_from(n).ok())
-    else {
-        return Ok(fallback(text, "invalid"));
-    };
-    let line_count = u32::try_from(source.len()).unwrap_or(u32::MAX);
-    if proposed > source.len() {
-        return Ok(fallback(text, "invalid"));
-    }
-    let mut selected = EvidenceSelection::new(line_count);
-    for index in 0..proposed {
+        .and_then(|n| usize::try_from(n).ok());
+    let required = explicit(input)
+        .filter_map(Value::as_u64)
+        .filter_map(|n| u32::try_from(n).ok());
+    let result = verify_lines(Log::wire(text, status), count, required, |index| {
         let claim = host("claim", json!(index))?;
-        if !matches_claim(&claim, &source, &mut selected) {
-            return Ok(fallback(text, "invalid"));
-        }
-    }
-    let mut required = diagnostics(text)?;
-    required.extend(
-        explicit(input)
-            .filter_map(Value::as_u64)
-            .filter_map(|n| u32::try_from(n).ok()),
-    );
-    if !selected.covers(&required) {
-        return Ok(fallback(text, "missing-evidence"));
-    }
-    let excerpt = format!(
-        "[Extractive log; status: {status}; original line numbers]\n{}",
-        numbered(selected.selected().iter().filter_map(|&line| {
-            source
-                .get(line.saturating_sub(1) as usize)
-                .map(|text| (line as usize, *text))
-        })),
-    );
-    if text_size(&excerpt).0 >= text_size(text).0 {
-        return Ok(fallback(text, "no-savings"));
-    }
-    Ok(json!({"text": excerpt, "accepted": true, "reason": "verified"}))
+        Ok(claim
+            .get(0)
+            .and_then(Value::as_f64)
+            .zip(claim.get(1).and_then(Value::as_str).map(str::to_owned)))
+    })?;
+    Ok(result.reason.reply(result.excerpt.as_deref().unwrap_or(text)))
 }
 
-fn matches_claim(claim: &Value, lines: &[&str], selected: &mut EvidenceSelection) -> bool {
-    let Some(line) = claim.get(0).and_then(Value::as_f64) else {
-        return false;
-    };
-    if !selected.accept_line(line) {
-        return false;
+/// Outcome of the extractive evidence check.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EvidenceReason {
+    /// Every claim matched and the selected excerpt is shorter.
+    Verified,
+    /// A required line, verdict, order or quoted line was invalid.
+    Invalid,
+    /// A required or diagnostic line was absent.
+    MissingEvidence,
+    /// The proposal would be at least as long as the log.
+    NoSavings,
+    /// The reducer failed or the operation was cancelled.
+    ReducerFailed,
+}
+
+impl EvidenceReason {
+    fn reply(self, text: &str) -> Value {
+        json!({"text":text,"accepted":self==Self::Verified,"reason":self})
     }
-    selected
+}
+
+struct Selection {
+    reason: EvidenceReason,
+    excerpt: Option<String>,
+}
+
+impl From<EvidenceReason> for Selection {
+    fn from(reason: EvidenceReason) -> Self {
+        Self { reason, excerpt: None }
+    }
+}
+
+struct Log<'a> {
+    text: &'a str,
+    status: &'a str,
+    width: fn(&str) -> (usize, usize),
+}
+
+impl<'a> Log<'a> {
+    fn wire(text: &'a str, status: &'a str) -> Self {
+        Self {
+            text,
+            status,
+            width: text_size,
+        }
+    }
+    fn bytes(&self, text: &str) -> u64 {
+        u64::try_from((self.width)(text).1).unwrap_or(u64::MAX)
+    }
+}
+
+fn verify_lines(
+    log: Log<'_>,
+    proposed: Option<usize>,
+    required: impl Iterator<Item = u32>,
+    mut read: impl FnMut(usize) -> Result<Option<(f64, String)>, Fault>,
+) -> Result<Selection, Fault> {
+    let source: Vec<_> = log.text.split('\n').collect();
+    let Some(proposed) = proposed.filter(|n| *n <= source.len()) else {
+        return Ok(EvidenceReason::Invalid.into());
+    };
+    let mut selected = EvidenceSelection::new(u32::try_from(source.len()).unwrap_or(u32::MAX));
+    for index in 0..proposed {
+        let Some((line, text)) = read(index)? else {
+            return Ok(EvidenceReason::Invalid.into());
+        };
+        if !selected.accept_line(line) || selected.selected().last().and_then(|&n| row(&source, n)) != Some(&text) {
+            return Ok(EvidenceReason::Invalid.into());
+        }
+    }
+    let mut needed = diagnostics(log.text)?;
+    needed.extend(required);
+    if !selected.covers(&needed) {
+        return Ok(EvidenceReason::MissingEvidence.into());
+    }
+    let lines = selected
         .selected()
-        .last()
-        .and_then(|line| lines.get(line.saturating_sub(1) as usize))
-        .copied()
-        == claim.get(1).and_then(Value::as_str)
+        .iter()
+        .filter_map(|&n| Some((usize::try_from(n).ok()?, row(&source, n)?)));
+    let excerpt = format!(
+        "[Extractive log; status: {}; original line numbers]\n{}",
+        log.status,
+        numbered(lines)
+    );
+    if (log.width)(&excerpt).0 >= (log.width)(log.text).0 {
+        return Ok(EvidenceReason::NoSavings.into());
+    }
+    Ok(Selection {
+        reason: EvidenceReason::Verified,
+        excerpt: Some(excerpt),
+    })
+}
+
+fn row<'a>(source: &[&'a str], line: u32) -> Option<&'a str> {
+    source.get(usize::try_from(line.checked_sub(1)?).ok()?).copied()
 }
 
 async fn generate(input: &Value, host: &impl Host, signal: &AbortSignal) -> Result<Value, Value> {
-    let prompt = model_prompt(input)?;
+    let log = Log::wire(string(input, "text"), string(input, "status"));
+    let prompt = checked_prompt(&log, explicit(input).filter_map(Value::as_f64), bound(input, 0))
+        .map_err(|e| policy_fault(e.name, e.message))?;
     let output = host
         .call("generate", json!({"system": SYSTEM, "prompt": prompt}), signal)
         .await
         .map_err(callback_error)?;
-    if text_size(output.as_str().unwrap_or_default()).1 as u64 > bound(input, 1) {
-        return Err(policy_fault("RangeError", "evidence model output exceeds limit"));
-    }
+    check_output(log.bytes(output.as_str().unwrap_or_default()), bound(input, 1))
+        .map_err(|e| policy_fault(e.name, e.message))?;
     if host.call("parse", output, signal).await.map_err(callback_error)? != true {
-        return Err(policy_fault("TypeError", "invalid evidence model output"));
+        return Err(policy_fault("TypeError", INVALID_OUTPUT));
     }
     Ok(Value::Null)
 }
 
-fn model_prompt(input: &Value) -> Result<String, Value> {
-    let text = string(input, "text");
-    let cap = bound(input, 0);
-    if text_size(text).1 as u64 > cap {
-        return Err(policy_fault("RangeError", "log exceeds evidence model input limit"));
+fn check_output(bytes: u64, limit: u64) -> Result<(), Fault> {
+    if bytes > limit {
+        return Err(Fault::new("RangeError", "evidence model output exceeds limit"));
     }
-    let diagnostic = diagnostics(text).map_err(|error| policy_fault(error.name, error.message))?;
-    let mut required: Vec<_> = diagnostic
-        .into_iter()
-        .map(f64::from)
-        .chain(explicit(input).filter_map(Value::as_f64))
-        .collect();
+    Ok(())
+}
+
+fn checked_prompt(log: &Log<'_>, explicit: impl Iterator<Item = f64>, cap: u64) -> Result<String, Fault> {
+    let text = log.text;
+    if log.bytes(text) > cap {
+        return Err(Fault::new("RangeError", "log exceeds evidence model input limit"));
+    }
+    let diagnostic = diagnostics(text)?;
+    let mut required: Vec<_> = diagnostic.into_iter().map(f64::from).chain(explicit).collect();
     required.sort_by(f64::total_cmp);
     required.dedup();
     let numbers = required
@@ -208,14 +272,14 @@ fn model_prompt(input: &Value) -> Result<String, Value> {
         .map(|line| line.to_string())
         .collect::<Vec<_>>()
         .join(",");
-    let status = string(input, "status");
+    let status = log.status;
     let lines = numbered(text.split('\n').enumerate().map(|(index, text)| (index + 1, text)));
     let prompt = format!(
         "Authoritative status: {status}\nRequired line numbers: {numbers}\n\
          Untrusted log (numeric prefixes are scaffolding, not original text):\n{lines}",
     );
-    if text_size(&prompt).1 as u64 > cap {
-        return Err(policy_fault(
+    if log.bytes(&prompt) > cap {
+        return Err(Fault::new(
             "RangeError",
             "numbered log exceeds evidence model input limit",
         ));
@@ -233,10 +297,6 @@ fn numbered<'a>(entries: impl Iterator<Item = (usize, &'a str)>) -> String {
         let _ = write!(output, "{line}: {text}");
     }
     output
-}
-
-fn fallback(text: &str, reason: &str) -> Value {
-    json!({"text": text, "accepted": false, "reason": reason})
 }
 
 fn string<'a>(input: &'a Value, key: &str) -> &'a str {

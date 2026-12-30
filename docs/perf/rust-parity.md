@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest b6ef4ad3a8cf9344e0aa1b0bcc191fe48a150b95d4c45db8839c00b3be767fef -->
+<!-- Source digest 3346a075cf1c5d14334c6fbd25abd293557b07982f047e972abe7cf188375a0c -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -44,7 +44,7 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
-| Reduce model evidence | missing |  |  | The application cannot select or run the evidence reducer. |
+| Reduce model evidence | done | EvidenceReducer, EvidenceModelLimits, EvidenceInput, EvidenceLine, EvidenceStatus, ProposedEvidence, EvidenceReduction, EvidenceRequest, EvidenceReason, diagnostic_line_numbers, reduce_evidence, IntegrationOperation, IntegrationStatus, InvalidIntegrationEvidence, OperationEvidence, IntegrationOperation::start, IntegrationOperation::terminal, OperationEvidence::outcome | consumer/evidence::an_unverified_reduction_returns_the_original_log, consumer/evidence::evidence_protocol_and_request_limits_match_the_reference, consumer/evidence::verifier_distinguishes_invalid_lines_from_failure_and_cancellation, consumer/integration::metadata_and_attempt_bounds_match_the_public_logger, upgrade-optimizer-evidence, upgrade-integration-evidence |  |
 | Observe calls and traces | partial | runtime::Observer, runtime::ObservationEvent, runtime::CallSpan | consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill | Full tracing, resource attributes, projection and processor APIs remain open. |
 | Queue, deliver and flush observations | partial | runtime::Runtime::lost_observations |  | No pluggable exporter with queue, overflow, flush and shutdown parity. |
 | Export observations by HTTP | missing |  |  | No public HTTP delivery adapter. |
