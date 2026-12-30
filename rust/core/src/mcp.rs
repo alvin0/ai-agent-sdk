@@ -1,4 +1,7 @@
 mod agent_result;
+pub mod client;
+mod defaults;
+pub mod handler;
 #[cfg(feature = "js-glue")]
 mod projected;
 #[cfg(feature = "js-glue")]
@@ -9,6 +12,8 @@ mod dispatch;
 mod effects;
 pub(crate) mod lifecycle;
 mod options;
+#[cfg(feature = "js-glue")]
+pub(crate) use options::public_name;
 mod remote_tool;
 mod request_body;
 mod result;

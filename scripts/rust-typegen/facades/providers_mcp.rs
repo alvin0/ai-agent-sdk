@@ -9,6 +9,9 @@ use super::super::{
 use super::a2a::{Params, Surface, hooks, surfaces};
 use super::codex_surface::{comment, verbatim};
 
+#[path = "../../../rust/core/src/mcp/defaults.rs"]
+mod defaults;
+
 const INDEX: &str = "../internal/rust-runtime/index.ts";
 const CORE: &str = "@alvin0/ai-agent-sdk-core";
 const TOOLS: &str = "@alvin0/ai-agent-sdk-core/tools";
@@ -238,14 +241,16 @@ pub(super) fn config(module: &mut Module) {
     );
     module.line("export const MCP_CLIENT_DEFAULTS = Object.freeze({");
     module.line("  // Opt-in: a long remote tool call (or its HTTP/SSE response) is never cut by default.");
+    let count = format!("{}_{:03}", defaults::MAX_TOOLS / 1000, defaults::MAX_TOOLS % 1000);
+    let mib = |size: u32| format!("{} * 1024 * 1024", size / (1024 * 1024));
     let fields = [
         ("toolCallTimeoutMs", "MCP_NO_DEADLINE_MS"),
         ("operationTimeoutMs", "MCP_NO_DEADLINE_MS"),
         ("closeTimeoutMs", "30_000"),
-        ("maxTools", "1_024"),
-        ("maxCatalogBytes", "4 * 1024 * 1024"),
-        ("maxToolResultBytes", "4 * 1024 * 1024"),
-        ("maxTransportBytes", "16 * 1024 * 1024"),
+        ("maxTools", count.as_str()),
+        ("maxCatalogBytes", &mib(defaults::CATALOG)),
+        ("maxToolResultBytes", &mib(defaults::RESULT)),
+        ("maxTransportBytes", &mib(defaults::TRANSPORT)),
         ("maxRedirectHops", "10"),
     ];
     for (key, value) in fields {

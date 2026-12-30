@@ -1,0 +1,114 @@
+//! The same typed tool can be used in an agent and served over MCP.
+use ai_agent_sdk::{
+    Cancel, Tool,
+    mcp::{McpHandler, McpRequest, McpServerOptions},
+    tool,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
+
+type Test = Result<(), Box<dyn std::error::Error>>;
+#[derive(Deserialize)]
+struct Fixture {
+    servers: Vec<Server>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Server {
+    max_output_bytes: u32,
+    trace: Vec<String>,
+    calls: Vec<Case>,
+}
+
+#[derive(Deserialize)]
+struct Case {
+    request: McpRequest,
+    reply: Value,
+}
+
+#[derive(Deserialize)]
+struct Echo {
+    word: String,
+}
+
+#[derive(Default, Clone)]
+struct Trace(Arc<Mutex<Vec<String>>>);
+impl Trace {
+    fn values(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn echo(&self) -> impl Tool + 'static {
+        let trace = self.clone();
+        let schema = json!({
+            "type":"object","properties":{"word":{"type":"string"}},"required":["word"],
+            "additionalProperties":false
+        });
+        tool("echo", "Repeat a word", schema, move |arg: Echo, _| {
+            let trace = trace.clone();
+            async move {
+                trace.values().push(arg.word.clone());
+                Ok(json!({"echo":arg.word}))
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn catalog_arguments_and_result_limits_match_typescript() -> Test {
+    let fixture: Fixture = serde_json::from_str(include_str!("mcp_peers.json"))?;
+    assert_eq!(fixture.servers.len(), 2);
+    for case in fixture.servers {
+        let trace = Trace::default();
+        let mut options = McpServerOptions::new("test", "1.0");
+        options.max_input_bytes = 30;
+        options.max_output_bytes = case.max_output_bytes;
+        let handler = McpHandler::new(options).tool(trace.echo())?;
+        for call in case.calls {
+            let reply = handler
+                .handle(call.request, Cancel::new())
+                .await
+                .ok_or("missing reply")?;
+            assert_eq!(serde_json::to_value(reply)?, call.reply);
+        }
+        assert_eq!(*trace.values(), case.trace);
+    }
+    Ok(())
+}
+
+use ai_agent_sdk::mcp::{Client, ClientOptions, McpError, Protocol, Rpc, Transport};
+struct Direct(McpHandler);
+
+impl Transport for Direct {
+    async fn exchange(&mut self, rpc: Rpc) -> Result<Option<Value>, McpError> {
+        let invalid = |error: serde_json::Error| McpError::new(error.to_string());
+        let request = serde_json::from_value(rpc.message).map_err(invalid)?;
+        self.0
+            .handle(request, Cancel::new())
+            .await
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(invalid)
+    }
+
+    async fn close(&mut self) -> Result<(), McpError> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn both_protocols_round_trip_without_an_http_or_node_host() -> Test {
+    let trace = Trace::default();
+    for protocol in [Protocol::Legacy, Protocol::Auto] {
+        let mut options = ClientOptions::new("local");
+        options.protocol = protocol;
+        let transport = Direct(McpHandler::new(McpServerOptions::new("test", "1.0")).tool(trace.echo())?);
+        let mut client = Client::connect(options, transport).await?;
+        let result = client.call("mcp__local__echo", json!({"word":"hi"})).await?;
+        assert_eq!(result.structured_content, Some(json!({"echo":"hi"})));
+        client.close().await?;
+    }
+    assert_eq!(*trace.values(), ["hi", "hi"]);
+    Ok(())
+}

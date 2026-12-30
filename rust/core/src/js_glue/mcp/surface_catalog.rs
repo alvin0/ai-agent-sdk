@@ -217,7 +217,8 @@ fn tool_prefix<J: Js>(js: J, server: J::Value, prefixed: bool) -> JsResult<J> {
     if !prefixed {
         return Ok(js.string(""));
     }
-    js.call_static(&js.string("mcp__"), "concat", &[server, js.string("__")])
+    let name = js.text(&text(js, &[server])?).unwrap_or_default();
+    Ok(js.string(&crate::mcp::public_name(&name, "", prefixed)))
 }
 
 pub(super) fn bridge_tool<J: Js>(

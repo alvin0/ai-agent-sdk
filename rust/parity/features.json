@@ -1062,8 +1062,11 @@
       "provider-gemini:GeminiEmbeddingProviderOptions": "allowInsecureHttp apiKey baseUrl defaultModel fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks models requestLoggerTimeoutMs requestTimeoutMs retryPolicy routes",
       "provider-openai:OpenAiEmbeddingProviderOptions": "allowInsecureHttp apiKey baseUrl fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks models organization project requestLoggerTimeoutMs requestTimeoutMs retryPolicy routes"
     }},
-  {"id": "mcp-client", "title": "Connect to an MCP server over HTTP", "area": "Protocols", "state": "missing",
-   "open": "Internal protocol support needs a typed public client and independent HTTP tests.",
+  {"id": "mcp-client", "title": "Connect to an MCP server over HTTP", "area": "Protocols", "state": "partial",
+   "open": "Discovery and legacy initialization work with JSON replies. Add streaming notifications, cancellation, filtering and reconnect.",
+   "rust": ["mcp::ClientOptions", "mcp::HttpOptions", "mcp::Client", "mcp::connect_http", "mcp::McpToolResult"],
+   "tests": ["consumer/mcp_http::discovery_and_initialization_match_typescript"],
+   "fixtures": ["upgrade-mcp-http-client"],
    "exports": {
       "mcp/client mcp": "McpCallToolResult McpClientConnection McpClientLifecycleOptions McpClientRuntimeOptions McpClientState McpClientStatus McpCloseReport McpConnectionError McpConnectionPublicShape McpFetch McpHttpClientOptions McpProtocolClient McpProtocolState McpReconnectOptions McpRemoteToolDefinition McpRemoteToolError McpSseTransportOptions McpStreamableHttpReconnectionOptions McpStreamableHttpTransportOptions McpToolResultValue McpTransport McpTransportFactory McpTransportKind McpVersionNegotiationMode ResolvedMcpReconnectOptions connectMcpHttp createMcpHttpClient resolveMcpReconnectOptions"
     },
@@ -1076,14 +1079,20 @@
       "mcp/client:McpStreamableHttpReconnectionOptions mcp:McpStreamableHttpReconnectionOptions": "initialReconnectionDelay maxReconnectionDelay maxRetries reconnectionDelayGrowFactor",
       "mcp/client:McpStreamableHttpTransportOptions mcp:McpStreamableHttpTransportOptions": "authProvider fetch maxStepUpRetries onInsufficientScope protocolVersion reconnectionOptions reconnectionScheduler requestInit sessionId skipIssuerMetadataValidation"
     }},
-  {"id": "mcp-stdio", "title": "Use MCP over standard input and output", "area": "Protocols", "state": "missing",
-   "open": "No public subprocess transport.",
+  {"id": "mcp-stdio", "title": "Use MCP over standard input and output", "area": "Protocols", "state": "partial",
+   "open": "Process startup, refresh, tool calls and teardown work. Add stderr piping, notifications, reconnect and graceful signal escalation.",
+   "rust": ["mcp::StdioStartupError", "mcp::StdioClient", "mcp::Process", "mcp::StdioOptions", "mcp::connect_stdio"],
+   "tests": ["consumer/mcp_stdio::stdio_matches_typescript", "consumer/mcp_stdio::oversized_reply_and_cancelled_start_reap_the_peer"],
+   "fixtures": ["upgrade-mcp-peers"],
    "exports": {"mcp-node": "McpCloseReport McpConnectionError McpStdioClientOptions McpStdioConnection connectMcpStdio createMcpStdioClient"},
    "fields": {
       "mcp-node:McpStdioClientOptions": "args clientName clientVersion closeTimeoutMs command cwd env logger maxBufferSize maxCatalogBytes maxToolResultBytes maxTools onStateChange operationTimeoutMs prefixToolNames protocol reconnect serverName signal stderr toolCallTimeoutMs toolFilter trustReadOnlyAnnotations"
     }},
-  {"id": "mcp-server", "title": "Serve MCP tools and notifications", "area": "Protocols", "state": "missing",
-   "open": "Missing public MCP server and transport-neutral handler.",
+  {"id": "mcp-server", "title": "Serve MCP tools and notifications", "area": "Protocols", "state": "partial",
+   "open": "The transport-neutral tool handler supports catalog and call limits. Add agents, approvals, HTTP hosting and notifications.",
+   "rust": ["mcp::McpHandler", "mcp::McpRequest", "mcp::McpResponse", "mcp::McpServerOptions"],
+   "tests": ["consumer/mcp_handler::catalog_arguments_and_result_limits_match_typescript"],
+   "fixtures": ["upgrade-mcp-peers"],
    "exports": {
       "mcp-node-server": "McpNodeServerCloseReport McpNodeServerHandle McpServerDefinition McpWebServer NodeMcpRequestHandler ToNodeHandlerOptions createMcpServer hostHeaderValidation localhostHostValidation localhostOriginValidation originValidation serveMcpStdio serveSdkMcpStdio toNodeHandler toNodeMcpHandler",
       "mcp-server mcp/server": "McpAgentSessionContext McpAgentTool McpServerDefinition McpServerErrorContext McpWebServer SdkMcpCallContext SdkMcpCallToolResult SdkMcpEventBus SdkMcpHandlerOptions SdkMcpHandlerRequestOptions SdkMcpHttpHandler SdkMcpNotifier SdkMcpRequestContext SdkMcpServer SdkMcpServerOptions createMcpServer createSdkMcpHandler createSdkMcpServer"
@@ -1094,8 +1103,11 @@
       "mcp-server:SdkMcpHandlerRequestOptions mcp/server:SdkMcpHandlerRequestOptions": "authInfo parsedBody",
       "mcp-server:SdkMcpServerOptions mcp/server:SdkMcpServerOptions": "agents approvals exposeInternalErrors instructions integrationFamily interceptors logger maxDefinitionBytes maxExports maxInputBytes maxOutputBytes name observerTimeoutMs onError operationTimeoutMs teardownTimeoutMs tools version"
     }},
-  {"id": "mcp-auth", "title": "Authenticate MCP calls and renew access", "area": "Protocols", "state": "missing",
-   "open": "Missing bearer and OAuth callbacks, session handling and public options.",
+  {"id": "mcp-auth", "title": "Authenticate MCP calls and renew access", "area": "Protocols", "state": "partial",
+   "open": "Bearer renewal and refusals work. Add OAuth state, scope authorization and callback resumption.",
+   "rust": ["mcp::BearerAuth", "mcp::Authorization", "mcp::Challenge", "mcp::McpError"],
+   "tests": ["consumer/mcp_http::bearer_challenge_matches_typescript"],
+   "fixtures": ["upgrade-mcp-http-client"],
    "exports": {
       "mcp-server mcp/server": "McpRequestAuthInfo",
       "mcp/client mcp": "McpAuthenticationKind McpAuthenticationProvider McpAuthorizationState McpBearerAuthProvider McpOAuthCallbackOptions"

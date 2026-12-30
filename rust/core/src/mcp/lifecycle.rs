@@ -6,13 +6,18 @@ use super::{JsonField, dispatch::error, effects::call};
 
 pub(super) fn unauthorized(input: &Value) -> Value {
     let kind = input.field("kind").as_str().unwrap_or("unknown");
-    let retain = kind == "oauth" && input.field("capable").as_bool() == Some(true);
+    let (status, reason, retain) = classify(kind, input.field("capable").as_bool() == Some(true));
+    json!({"status": status, "authorization": {"kind": kind, "reason": reason}, "retain": retain})
+}
+
+pub(super) fn classify(kind: &str, capable: bool) -> (&'static str, &'static str, bool) {
+    let retain = kind == "oauth" && capable;
     let (status, reason) = match (kind, retain) {
         ("oauth", true) => ("oauth-authorization-required", "authorization-code-required"),
         ("bearer", _) => ("authentication-failed", "invalid-credentials"),
         _ => ("authentication-required", "credentials-required"),
     };
-    json!({"status": status, "authorization": {"kind": kind, "reason": reason}, "retain": retain})
+    (status, reason, retain)
 }
 
 pub(super) fn oauth_callback(input: &Value) -> Result<Value, Value> {

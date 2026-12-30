@@ -34,7 +34,7 @@ pub(super) fn error_message(input: &Value) -> Value {
 }
 
 /// JavaScript's trim includes the BOM and excludes NEL.
-fn trim(value: &str) -> &str {
+pub(super) fn trim(value: &str) -> &str {
     value.trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{0085}'))
 }
 

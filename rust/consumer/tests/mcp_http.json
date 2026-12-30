@@ -1,0 +1,225 @@
+{
+  "http": [
+    {
+      "calls": [
+        {
+          "method": "POST",
+          "message": {
+            "jsonrpc": "2.0",
+            "id": "server-discover-probe-1",
+            "method": "server/discover",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "demo",
+                  "version": "1.0"
+                },
+                "io.modelcontextprotocol/clientCapabilities": {}
+              }
+            }
+          },
+          "headers": {
+            "accept": "application/json, text/event-stream",
+            "authorization": "Bearer offline-1",
+            "content-type": "application/json",
+            "mcp-method": "server/discover",
+            "mcp-protocol-version": "2026-07-28"
+          }
+        },
+        {
+          "method": "POST",
+          "message": {
+            "method": "tools/list",
+            "jsonrpc": "2.0",
+            "id": 0,
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "demo",
+                  "version": "1.0"
+                },
+                "io.modelcontextprotocol/clientCapabilities": {}
+              }
+            }
+          },
+          "headers": {
+            "accept": "application/json, text/event-stream",
+            "authorization": "Bearer offline-2",
+            "content-type": "application/json",
+            "mcp-method": "tools/list",
+            "mcp-protocol-version": "2026-07-28"
+          }
+        },
+        {
+          "method": "POST",
+          "message": {
+            "method": "tools/call",
+            "params": {
+              "name": "add",
+              "arguments": {
+                "a": 2,
+                "b": 40
+              },
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "demo",
+                  "version": "1.0"
+                },
+                "io.modelcontextprotocol/clientCapabilities": {}
+              }
+            },
+            "jsonrpc": "2.0",
+            "id": 1
+          },
+          "headers": {
+            "accept": "application/json, text/event-stream",
+            "authorization": "Bearer offline-3",
+            "content-type": "application/json",
+            "mcp-method": "tools/call",
+            "mcp-name": "add",
+            "mcp-protocol-version": "2026-07-28"
+          }
+        }
+      ],
+      "tokens": 3,
+      "catalogRevision": 1,
+      "names": [
+        "mcp__math__add"
+      ],
+      "status": "ready",
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "42"
+          }
+        ],
+        "structuredContent": {
+          "sum": 42
+        },
+        "ttlMs": 0,
+        "cacheScope": "private"
+      }
+    },
+    {
+      "calls": [
+        {
+          "method": "POST",
+          "message": {
+            "method": "initialize",
+            "params": {
+              "protocolVersion": "2025-11-25",
+              "capabilities": {},
+              "clientInfo": {
+                "name": "demo",
+                "version": "1.0"
+              }
+            },
+            "jsonrpc": "2.0",
+            "id": 0
+          },
+          "headers": {
+            "accept": "application/json, text/event-stream",
+            "content-type": "application/json"
+          }
+        },
+        {
+          "method": "POST",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "notifications/initialized"
+          },
+          "headers": {
+            "accept": "application/json, text/event-stream",
+            "content-type": "application/json",
+            "mcp-protocol-version": "2025-11-25"
+          }
+        },
+        {
+          "method": "GET",
+          "message": null,
+          "headers": {
+            "accept": "text/event-stream",
+            "mcp-protocol-version": "2025-11-25"
+          }
+        },
+        {
+          "method": "POST",
+          "message": {
+            "method": "tools/list",
+            "jsonrpc": "2.0",
+            "id": 1
+          },
+          "headers": {
+            "accept": "application/json, text/event-stream",
+            "content-type": "application/json",
+            "mcp-protocol-version": "2025-11-25"
+          }
+        },
+        {
+          "method": "POST",
+          "message": {
+            "method": "tools/call",
+            "params": {
+              "name": "add",
+              "arguments": {
+                "a": 2,
+                "b": 40
+              }
+            },
+            "jsonrpc": "2.0",
+            "id": 2
+          },
+          "headers": {
+            "accept": "application/json, text/event-stream",
+            "content-type": "application/json",
+            "mcp-protocol-version": "2025-11-25"
+          }
+        }
+      ],
+      "tokens": 0,
+      "catalogRevision": 1,
+      "names": [
+        "mcp__math__add"
+      ],
+      "status": "ready",
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "42"
+          }
+        ],
+        "structuredContent": {
+          "sum": 42
+        }
+      }
+    }
+  ],
+  "refused": [
+    {
+      "trace": [
+        "token",
+        "Bearer offline-invalid"
+      ],
+      "status": "authentication-failed",
+      "authorization": {
+        "kind": "bearer",
+        "reason": "invalid-credentials"
+      }
+    },
+    {
+      "trace": [
+        "token",
+        "Bearer offline-invalid",
+        "refused-401",
+        "token",
+        "Bearer offline-invalid"
+      ],
+      "status": "failed"
+    }
+  ]
+}

@@ -3,8 +3,14 @@ use super::{Js, JsResult, Scope, Startup, bind_callback, from_ref, invoke, text}
 pub(super) fn create<J: Js>(js: J, host: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let options = js.get(host, "options")?;
     let identity = js.record(&[
-        ("name", default(js, js.get(&options, "clientName")?, "ai-agent-sdk")),
-        ("version", default(js, js.get(&options, "clientVersion")?, "0.0.0")),
+        (
+            "name",
+            default(js, js.get(&options, "clientName")?, crate::mcp::client::CLIENT),
+        ),
+        (
+            "version",
+            default(js, js.get(&options, "clientVersion")?, crate::mcp::client::VERSION),
+        ),
     ])?;
     let state = js.record(&[("host", host.clone()), ("hooks", hooks.clone())])?;
     let changed = bind_callback(js, &state, move |[state, error, items]| {

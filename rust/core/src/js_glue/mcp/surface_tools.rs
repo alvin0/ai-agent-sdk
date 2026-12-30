@@ -141,7 +141,7 @@ fn description<J: Js>(js: J, owner: &J::Value, remote: &J::Value) -> JsResult<J>
     }
     let parts = [js.get_static(remote, "name")?, js.get_static(owner, "serverName")?];
     let [tool, server] = parts.map(|part| text(js, &[part]).map(|value| js.text(&value).unwrap_or_default()));
-    Ok(js.string(&format!("Tool '{}' from MCP server '{}'.", tool?, server?)))
+    Ok(js.string(&crate::mcp::client::fallback_description(&tool?, &server?)))
 }
 
 pub(super) fn execute_remote_tool<J: Js>(js: J, target: J::Value, args: J::Value, context: J::Value) -> JsResult<J> {

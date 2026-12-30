@@ -1,0 +1,376 @@
+{
+  "stdio": {
+    "errors": [
+      "MCP stdio command must not be empty",
+      "MCP stdio command must not be empty",
+      "MCP stdio command must not be empty"
+    ],
+    "failed": {
+      "code": "MCP_CONNECT_FAILED",
+      "stage": "unknown",
+      "failure": {
+        "code": "MCP_CONNECT_FAILED",
+        "stage": "stdio-connect",
+        "message": "MCP stdio connection startup failed",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    },
+    "success": {
+      "first": 1,
+      "catalogRevision": 2,
+      "names": [
+        "mcp__math__add"
+      ],
+      "status": "ready",
+      "result": {
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "calculator",
+            "version": "1.0"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "42"
+          }
+        ],
+        "structuredContent": {
+          "trace": [
+            {
+              "method": "tools/list",
+              "jsonrpc": "2.0",
+              "id": 0,
+              "params": {
+                "_meta": {
+                  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                  "io.modelcontextprotocol/clientInfo": {
+                    "name": "demo",
+                    "version": "1.0"
+                  },
+                  "io.modelcontextprotocol/clientCapabilities": {}
+                }
+              }
+            },
+            {
+              "method": "tools/list",
+              "jsonrpc": "2.0",
+              "id": 1,
+              "params": {
+                "_meta": {
+                  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                  "io.modelcontextprotocol/clientInfo": {
+                    "name": "demo",
+                    "version": "1.0"
+                  },
+                  "io.modelcontextprotocol/clientCapabilities": {}
+                }
+              }
+            },
+            {
+              "method": "tools/call",
+              "params": {
+                "name": "add",
+                "arguments": {
+                  "a": 2,
+                  "b": 40
+                },
+                "_meta": {
+                  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                  "io.modelcontextprotocol/clientInfo": {
+                    "name": "demo",
+                    "version": "1.0"
+                  },
+                  "io.modelcontextprotocol/clientCapabilities": {}
+                }
+              },
+              "jsonrpc": "2.0",
+              "id": 2
+            }
+          ],
+          "marker": "🍎"
+        },
+        "ttlMs": 0,
+        "cacheScope": "private"
+      }
+    }
+  },
+  "servers": [
+    {
+      "maxOutputBytes": 1024,
+      "trace": [
+        "hello",
+        "last"
+      ],
+      "calls": [
+        {
+          "request": {
+            "jsonrpc": "2.0",
+            "id": "catalog",
+            "method": "tools/list",
+            "params": {}
+          },
+          "reply": {
+            "result": {
+              "tools": [
+                {
+                  "name": "echo",
+                  "description": "Repeat a word",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "word": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "word"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              ]
+            },
+            "jsonrpc": "2.0",
+            "id": "catalog"
+          }
+        },
+        {
+          "request": {
+            "jsonrpc": "2.0",
+            "id": 0,
+            "method": "tools/call",
+            "params": {
+              "name": "echo",
+              "arguments": {
+                "word": "hello"
+              }
+            }
+          },
+          "reply": {
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\n  \"echo\": \"hello\"\n}"
+                }
+              ],
+              "structuredContent": {
+                "echo": "hello"
+              }
+            },
+            "jsonrpc": "2.0",
+            "id": 0
+          }
+        },
+        {
+          "request": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "echo",
+              "arguments": {
+                "word": "🍎🍎🍎🍎🍎🍎🍎🍎🍎🍎🍎🍎"
+              }
+            }
+          },
+          "reply": {
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Error: tool input exceeds the 30-byte limit"
+                }
+              ],
+              "structuredContent": {
+                "error": {
+                  "message": "tool input exceeds the 30-byte limit",
+                  "code": "INPUT_TOO_LARGE"
+                }
+              },
+              "isError": true
+            },
+            "jsonrpc": "2.0",
+            "id": 1
+          }
+        },
+        {
+          "request": {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+              "name": "echo",
+              "arguments": {
+                "word": "last"
+              }
+            }
+          },
+          "reply": {
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\n  \"echo\": \"last\"\n}"
+                }
+              ],
+              "structuredContent": {
+                "echo": "last"
+              }
+            },
+            "jsonrpc": "2.0",
+            "id": 2
+          }
+        }
+      ]
+    },
+    {
+      "maxOutputBytes": 2,
+      "trace": [
+        "hello",
+        "last"
+      ],
+      "calls": [
+        {
+          "request": {
+            "jsonrpc": "2.0",
+            "id": "catalog",
+            "method": "tools/list",
+            "params": {}
+          },
+          "reply": {
+            "result": {
+              "tools": [
+                {
+                  "name": "echo",
+                  "description": "Repeat a word",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "word": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "word"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              ]
+            },
+            "jsonrpc": "2.0",
+            "id": "catalog"
+          }
+        },
+        {
+          "request": {
+            "jsonrpc": "2.0",
+            "id": 0,
+            "method": "tools/call",
+            "params": {
+              "name": "echo",
+              "arguments": {
+                "word": "hello"
+              }
+            }
+          },
+          "reply": {
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Error: tool result exceeds the 2-byte limit"
+                }
+              ],
+              "structuredContent": {
+                "error": {
+                  "message": "tool result exceeds the 2-byte limit",
+                  "code": "OUTPUT_TOO_LARGE"
+                }
+              },
+              "isError": true
+            },
+            "jsonrpc": "2.0",
+            "id": 0
+          }
+        },
+        {
+          "request": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "echo",
+              "arguments": {
+                "word": "🍎🍎🍎🍎🍎🍎🍎🍎🍎🍎🍎🍎"
+              }
+            }
+          },
+          "reply": {
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Error: tool input exceeds the 30-byte limit"
+                }
+              ],
+              "structuredContent": {
+                "error": {
+                  "message": "tool input exceeds the 30-byte limit",
+                  "code": "INPUT_TOO_LARGE"
+                }
+              },
+              "isError": true
+            },
+            "jsonrpc": "2.0",
+            "id": 1
+          }
+        },
+        {
+          "request": {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+              "name": "echo",
+              "arguments": {
+                "word": "last"
+              }
+            }
+          },
+          "reply": {
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Error: tool result exceeds the 2-byte limit"
+                }
+              ],
+              "structuredContent": {
+                "error": {
+                  "message": "tool result exceeds the 2-byte limit",
+                  "code": "OUTPUT_TOO_LARGE"
+                }
+              },
+              "isError": true
+            },
+            "jsonrpc": "2.0",
+            "id": 2
+          }
+        }
+      ]
+    }
+  ]
+}

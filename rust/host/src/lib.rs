@@ -34,6 +34,8 @@ pub use team::{Team, TeamBuilder};
 #[cfg(feature = "http2")]
 pub mod http2;
 pub mod login;
+#[cfg(feature = "companion-mcp")]
+pub mod mcp;
 pub mod runtime;
 pub mod spill;
 pub use agent::{Agent, AgentBuilder, MemoryStore, RequestError, Run, Session, SessionBuilder, StoreFuture};

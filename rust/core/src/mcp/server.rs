@@ -29,7 +29,7 @@ fn tool_error(code: &str, message: &str) -> Value {
     })
 }
 
-fn failure(code: &str, message: &str) -> Value {
+pub(super) fn failure(code: &str, message: &str) -> Value {
     json!({"failure": code, "result": tool_error(code, message)})
 }
 
@@ -100,7 +100,7 @@ pub(crate) fn output_too_large(limit: impl std::fmt::Display) -> Value {
     )
 }
 
-fn finish_tool(reply: &Value, output_limit: u64, encoding: TextEncoding) -> Value {
+pub(super) fn finish_tool(reply: &Value, output_limit: u64, encoding: TextEncoding) -> Value {
     if reply.field("bytes").as_u64().unwrap_or_default() > output_limit {
         return output_too_large(output_limit);
     }

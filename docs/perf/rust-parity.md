@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest a73b93a0770f9c73de18bc8b877ff326c7369648ad2af35563dcbfb542d4eb39 -->
+<!-- Source digest 80e7b7562fbf89b5bd7f350fdd3c129b59d5185e61e17a2da231e750ef69f879 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -170,10 +170,10 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
-| Connect to an MCP server over HTTP | missing |  |  | Internal protocol support needs a typed public client and independent HTTP tests. |
-| Use MCP over standard input and output | missing |  |  | No public subprocess transport. |
-| Serve MCP tools and notifications | missing |  |  | Missing public MCP server and transport-neutral handler. |
-| Authenticate MCP calls and renew access | missing |  |  | Missing bearer and OAuth callbacks, session handling and public options. |
+| Connect to an MCP server over HTTP | partial | mcp::ClientOptions, mcp::HttpOptions, mcp::Client, mcp::connect_http, mcp::McpToolResult | consumer/mcp_http::discovery_and_initialization_match_typescript, upgrade-mcp-http-client | Discovery and legacy initialization work with JSON replies. Add streaming notifications, cancellation, filtering and reconnect. |
+| Use MCP over standard input and output | partial | mcp::StdioStartupError, mcp::StdioClient, mcp::Process, mcp::StdioOptions, mcp::connect_stdio | consumer/mcp_stdio::stdio_matches_typescript, consumer/mcp_stdio::oversized_reply_and_cancelled_start_reap_the_peer, upgrade-mcp-peers | Process startup, refresh, tool calls and teardown work. Add stderr piping, notifications, reconnect and graceful signal escalation. |
+| Serve MCP tools and notifications | partial | mcp::McpHandler, mcp::McpRequest, mcp::McpResponse, mcp::McpServerOptions | consumer/mcp_handler::catalog_arguments_and_result_limits_match_typescript, upgrade-mcp-peers | The transport-neutral tool handler supports catalog and call limits. Add agents, approvals, HTTP hosting and notifications. |
+| Authenticate MCP calls and renew access | partial | mcp::BearerAuth, mcp::Authorization, mcp::Challenge, mcp::McpError | consumer/mcp_http::bearer_challenge_matches_typescript, upgrade-mcp-http-client | Bearer renewal and refusals work. Add OAuth state, scope authorization and callback resumption. |
 | Connect an A2A peer and send work | missing |  |  | Client, remote discovery and agent linking require public Rust APIs. |
 | Serve A2A tasks and agent cards | missing |  |  | Missing public server, execution event bus and task storage. |
 

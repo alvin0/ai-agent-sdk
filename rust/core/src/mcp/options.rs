@@ -76,10 +76,14 @@ pub(super) fn reconnect(input: &Value) -> Result<Value, Value> {
 
 pub(super) fn tool_name(input: &Value) -> Value {
     let remote = input.field("remoteName").as_str().unwrap_or_default();
-    if input.field("prefixed") == true {
-        let server = input.field("serverName").as_str().unwrap_or_default();
-        json!(format!("mcp__{server}__{remote}"))
+    let server = input.field("serverName").as_str().unwrap_or_default();
+    json!(public_name(server, remote, input.field("prefixed") == true))
+}
+
+pub(crate) fn public_name(server: &str, remote: &str, prefixed: bool) -> String {
+    if prefixed {
+        format!("mcp__{server}__{remote}")
     } else {
-        json!(remote)
+        remote.to_owned()
     }
 }
