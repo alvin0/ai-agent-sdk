@@ -3,7 +3,7 @@ pub mod approval;
 mod callbacks;
 pub mod execution;
 pub use callbacks::inbox::{InteractiveUserInputBroker, UserInputSubscription};
-pub use callbacks::{NextDecision, ToolInterceptor};
+pub use callbacks::{CheckpointContext, CheckpointRequest, NextDecision, ToolInterceptor};
 mod estimation;
 pub(crate) mod lifecycle;
 pub use estimation::{UsageEstimationInput, UsageEstimator, UsagePolicy};

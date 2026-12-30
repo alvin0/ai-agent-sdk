@@ -71,8 +71,8 @@ pub(super) struct HistoryLog {
 
 #[derive(Serialize)]
 pub(super) struct Snapshot<'a> {
-    version: u8,
-    entries: &'a [Row<HistoryEvent>],
+    pub(super) version: u8,
+    pub(super) entries: &'a [Row<HistoryEvent>],
 }
 
 #[derive(Serialize)]

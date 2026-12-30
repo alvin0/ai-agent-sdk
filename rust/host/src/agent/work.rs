@@ -4,7 +4,7 @@ use crate::{
     Cancel, Error, ModelStream, PreparedTool,
     core::run_engine::{
         Completion, Effect, EffectId, Messages, ModelStage, SlotId,
-        agent::{CallTiming, ModelPoll, Receipts},
+        agent::{CallTiming, ModelPoll, Packet, Receipts},
     },
 };
 use std::{collections::VecDeque, time::Duration};
@@ -37,16 +37,17 @@ pub(super) enum Pending {
     Callback(std::pin::Pin<Box<dyn Future<Output = Completion> + Send>>),
     Read(EffectId, f64, Option<Instant>),
     Execute(EffectId, PreparedTool),
-    Review(EffectId, retry::Review),
     Started(EffectId),
     Settle(EffectId, Vec<SlotId>),
 }
 
 impl Work {
-    pub(super) fn accept(&mut self, effects: Vec<Effect>, wait_ms: Option<f64>) {
+    pub(super) fn accept(&mut self, packet: &mut Packet) {
         self.performed = false;
-        self.wait_ms = wait_ms;
-        self.effects = effects.into();
+        self.wait_ms = packet.model_wait_ms;
+        self.estimation.due = packet.estimate_usage.take();
+        self.tools.requests.hook = packet.hook.take();
+        self.effects = std::mem::take(&mut packet.effects).into();
     }
 
     pub(super) fn maintenance(&self) -> Option<EffectId> {
@@ -96,12 +97,6 @@ impl Work {
                 Pending::Permission(work) => self.tools.permission(host, work).await,
                 Pending::Intercept(review) => self.tools.review(host, review).await,
                 Pending::Execute(id, tool) => Completion::executed(*id, tool.body.as_mut().await),
-                Pending::Review(id, review) => Completion::RetryDecision {
-                    id: *id,
-                    decision: review.as_mut().await,
-                    failure: None,
-                    events: Vec::new(),
-                },
                 Pending::Started(id) => self.tools.started(*id).await,
                 Pending::Settle(id, slots) => self.tools.settle(*id, slots).await?,
             },
@@ -163,6 +158,7 @@ impl Work {
 
     fn dispatch(&mut self, effect: Effect, host: &Resources, cancel: Cancel) -> Result<(), Error> {
         match effect {
+            Effect::TerminalRecovery { id, context } => self.replies.push(host.handlers.recover(id, &context)),
             Effect::ResolveModelInput { id } => {
                 let template = self.template.as_ref().unwrap_or(&host.requests);
                 self.replies
@@ -174,8 +170,13 @@ impl Work {
             }
             Effect::CheckpointModel { id, stage, messages } => {
                 let request = self.request(host, (stage, messages), cancel)?;
-                self.waiting = Some(Pending::Callback(host.handlers.persist(id, &request)));
+                let frame = self.tools.requests.take_frame();
+                self.waiting = Some(Pending::Callback(host.handlers.persist(id, &request, frame)));
                 self.checkpoint = Some(Box::new((id, request)));
+            }
+            Effect::CheckpointTool { id, call, .. } => {
+                let frame = self.tools.requests.take_frame();
+                self.waiting = Some(Pending::Callback(host.handlers.persist_call(id, call, frame)));
             }
             Effect::DispatchModel { id, request, .. } => {
                 let saved = self.take_checkpoint(request)?;
@@ -197,23 +198,9 @@ impl Work {
                 );
             }
             Effect::Pull { id } => self.start_read(id, host)?,
-            Effect::RequestError {
-                id,
-                step,
-                turn,
-                failure,
-                consecutive_failures,
-                retries,
-            } => {
-                let request = retry::RequestError {
-                    step,
-                    turn,
-                    failure: failure.into(),
-                    consecutive_failures,
-                    retries,
-                    cancel,
-                };
-                self.review(host, id, request)?;
+            failure @ Effect::RequestError { .. } => {
+                let frame = self.tools.requests.take_frame();
+                self.waiting = Some(retry::review(host.on_error.as_ref(), failure, frame)?);
             }
             Effect::CloseModel { id, .. } => {
                 self.model = None;
@@ -221,15 +208,6 @@ impl Work {
             }
             effect => self.waiting = self.tools.dispatch(host, effect, (cancel, &mut self.replies))?,
         }
-        Ok(())
-    }
-
-    fn review(&mut self, host: &Resources, id: EffectId, request: retry::RequestError) -> Result<(), Error> {
-        let handler = host
-            .on_error
-            .as_ref()
-            .ok_or_else(|| Error::host("missing request error handler"))?;
-        self.waiting = Some(Pending::Review(id, handler(request)));
         Ok(())
     }
 

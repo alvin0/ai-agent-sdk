@@ -39,6 +39,12 @@ impl Default for Prepend {
     }
 }
 
+impl From<Vec<Arc<Message>>> for Prepend {
+    fn from(messages: Vec<Arc<Message>>) -> Self {
+        Self(Some(messages))
+    }
+}
+
 impl Prepend {
     pub(in crate::run_engine) fn resolve(self, memory: bool) -> Result<Vec<Arc<Message>>, Fault> {
         self.0

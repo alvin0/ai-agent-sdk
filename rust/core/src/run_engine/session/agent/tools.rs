@@ -226,6 +226,16 @@ impl Tool for FunctionTool {
 }
 
 impl ToolCall {
+    /// Provider-assigned call identifier.
+    pub fn call_id(&self) -> &str {
+        &self.call_id
+    }
+
+    /// Arguments as originally received, before preparation or rewriting.
+    pub fn raw_arguments(&self) -> &str {
+        &self.raw_arguments
+    }
+
     /// Registered tool name.
     pub fn name(&self) -> &str {
         &self.tool_name

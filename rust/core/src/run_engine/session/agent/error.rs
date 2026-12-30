@@ -44,6 +44,8 @@ pub enum Error {
         retry_after: Option<Duration>,
         status: Option<u16>,
     },
+    /// A turn hook failed, timed out or did not stop within the teardown limit.
+    Hook { code: String, message: String },
     /// A failure to prepare or run a tool.
     Tool { code: String, message: String },
     /// A hard limit stopped work.
@@ -106,7 +108,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Team(reason) => reason.fmt(f),
-            Self::Config { message } | Self::Host { message } => f.write_str(message),
+            Self::Config { message } | Self::Hook { message, .. } | Self::Host { message } => f.write_str(message),
             Self::Cancelled { reason } => f.write_str(reason),
             Self::Model { code, message, .. } | Self::Tool { code, message } | Self::Limit { code, message } => {
                 write!(f, "{code}: {message}")

@@ -42,8 +42,7 @@ impl Driver {
             .get_mut(&member)
             .ok_or_else(|| Error::host("inactive team member"))?;
         run.work.template = template;
-        run.work.estimation.due = packet.estimate_usage;
-        run.work.accept(packet.effects, packet.model_wait_ms);
+        run.work.accept(&mut packet);
         if let Some(id) = run.work.maintenance()
             && let (_, Some(receipts)) = run.work.prepare_summary(id, self.core.maintenance(member)?, &host)?
         {

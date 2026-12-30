@@ -171,12 +171,11 @@ impl<'s> Run<'s> {
             .ok_or_else(|| Error::host("missing terminal packet"))?
     }
 
-    fn accept(&mut self, packet: Packet) {
+    fn accept(&mut self, mut packet: Packet) {
         if let Some(permit) = &mut self.permit {
             permit.dispatch(&packet);
         }
-        self.work.estimation.due = packet.estimate_usage;
-        self.work.accept(packet.effects, packet.model_wait_ms);
+        self.work.accept(&mut packet);
         self.events = packet.events.into();
         self.result = packet.end.map(|end| end.result);
         self.active = self.result.is_none();
@@ -238,6 +237,7 @@ impl<'s> Run<'s> {
     fn after_summary(&mut self, events: Vec<Event>, receipts: Option<agent::Receipts>) -> Result<Packet, Error> {
         let Some(receipts) = receipts else {
             return Ok(Packet {
+                hook: None,
                 events,
                 effects: Vec::new(),
                 end: None,

@@ -40,7 +40,10 @@ impl EndReason {
         }
     }
 
-    pub(super) fn from_engine(reason: &Reason, fault: Option<&response::TerminalFault<'_>>) -> Result<Self, Error> {
+    pub(in crate::run_engine::session) fn from_engine(
+        reason: &Reason,
+        fault: Option<&response::TerminalFault<'_>>,
+    ) -> Result<Self, Error> {
         if let Some(fault) = fault {
             return Err(fault.error());
         }
@@ -174,6 +177,12 @@ impl End {
         let outcome = response.outcome.turn.facts;
         let report = Report::capture(&response.report, outcome.steps, outcome.tool_calls);
         let reason = match (fault, response.thrown) {
+            (Some(response::TerminalFault::HostFailure { .. }), Some(diagnostic)) if diagnostic.name == "HookError" => {
+                Err(Error::Hook {
+                    code: diagnostic.code().unwrap_or("AGENT_RUN_FAILED").into(),
+                    message: diagnostic.message().into(),
+                })
+            }
             (Some(response::TerminalFault::HostFailure { .. }), Some(diagnostic)) if diagnostic.name == "ToolError" => {
                 let failure = diagnostic.tool_failure();
                 Err(Error::Tool {

@@ -405,8 +405,11 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "memory", "decision": "Map JavaScript values and identity for the core operation. Choose compaction windows, summary limits, retry and checkpoint publication.",
     "modules": [
-      "core/compaction_checkpoint.rs", "core/compaction_config.rs", "core/compaction_state.rs", "core/surface_compaction.rs"
+      "core/compaction_checkpoint.rs", "core/compaction_state.rs", "core/surface_compaction.rs"
     ]},
+  {"audited": true, "kind": "compatibility", "core": "compaction_config",
+   "decision": "Read observable JS properties, handle overridden numeric intrinsics and freeze the result. validate_compaction_config owns validation and defaults.",
+   "modules": ["core/compaction_config.rs"]},
   {"audited": false, "kind": "compatibility", "core": "memory", "decision": "Map JavaScript values and identity for the core operation. Resolve capture limits, memory revisions and writes.",
     "modules": [
       "core/memory_render.rs"
@@ -518,8 +521,11 @@
       "core/agent/agent_helpers/loop_host.rs", "core/agent/finalize_window.rs", "core/agent/model_round_request/projection.rs",
       "core/agent/model_round_request/summary.rs", "core/agent/model_round_request.rs", "core/agent/model_round_result.rs",
       "core/agent/repeat_recovery.rs", "core/agent/turn_content/events.rs", "core/agent/turn_state/context.rs", "core/agent/turn_state.rs",
-      "core/agent/turn_support/notes.rs", "core/agent/turn_support/rounds.rs", "core/agent/turn_support.rs", "core/turn_helpers.rs", "core/turn_hook.rs"
+      "core/agent/turn_support/notes.rs", "core/agent/turn_support/rounds.rs", "core/agent/turn_support.rs", "core/turn_helpers.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "dead", "core": "agent_loop",
+    "decision": "Only the old turn facade and its raw identity and settlement replay use this task adapter.",
+    "modules": ["core/turn_hook.rs"]},
   {"audited": false, "kind": "dead", "core": "routing", "decision": "Superseded bridge route. Preserve raw test assertions before removal.",
     "modules": [
       "core/host_helpers/routes.rs"

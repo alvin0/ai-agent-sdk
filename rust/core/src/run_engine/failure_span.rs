@@ -36,7 +36,7 @@ impl super::Reason {
 }
 
 impl Diagnostic {
-    fn new(name: &str, message: String, code: Option<String>) -> Self {
+    pub(super) fn new(name: &str, message: String, code: Option<String>) -> Self {
         Self {
             name: name.into(),
             message,

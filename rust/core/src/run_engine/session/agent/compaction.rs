@@ -75,11 +75,19 @@ impl Default for Compaction {
     }
 }
 
+/// Resolve a policy without opening a session. Pass Compaction::default() for all defaults.
+/// The retention ratio defaults to 0.2 only when no absolute token budget was supplied.
+/// Returns the same configuration error as opening a session with invalid settings.
+pub fn resolve_compaction_config(mut options: Compaction) -> Result<Compaction, Error> {
+    options.validate()?;
+    if options.retain_tokens.is_none() {
+        options.retain_ratio.get_or_insert(compaction_config::RETAIN_RATIO);
+    }
+    Ok(options)
+}
+
 impl Compaction {
     pub(super) fn validate(&self) -> Result<(), Error> {
-        if !self.threshold_ratio.is_finite() || self.retain_ratio.is_some_and(|ratio| !ratio.is_finite()) {
-            return Err(Error::config("compaction ratios must be finite"));
-        }
         if let Some(error) =
             compaction_config::validate_compaction_config(|fact, fallback| Ok::<_, Error>(self.fact(fact, fallback)))?
         {
@@ -89,6 +97,8 @@ impl Compaction {
     }
 
     fn fact(&self, fact: Fact, fallback: f64) -> f64 {
+        // Infinity is the internal marker for a host-validated value, never a native input.
+        let ratio = |value: f64| if value.is_finite() { value } else { f64::NAN };
         let invalid = |value: &Option<String>| f64::from(value.as_ref().is_some_and(|s| s.trim().is_empty()));
         match fact {
             Fact::HasRetainRatio => f64::from(self.retain_ratio.is_some()),
@@ -98,8 +108,8 @@ impl Compaction {
             Fact::HasSummaryTimeout => f64::from(self.summary_timeout.is_some()),
             Fact::Auto => f64::from(self.auto),
             Fact::MaxInputTokens => self.max_input_tokens.map_or(f64::NEG_INFINITY, f64::from),
-            Fact::ThresholdRatio => self.threshold_ratio,
-            Fact::RetainRatio => self.retain_ratio.unwrap_or(fallback),
+            Fact::ThresholdRatio => ratio(self.threshold_ratio),
+            Fact::RetainRatio => ratio(self.retain_ratio.unwrap_or(fallback)),
             Fact::RetainTokens => self.retain_tokens.map_or(f64::NEG_INFINITY, f64::from),
             Fact::Provider => invalid(&self.summarization_provider),
             Fact::Model => invalid(&self.summarization_model),

@@ -38,13 +38,26 @@ impl TryFrom<RawLimits> for Limits {
 #[serde(rename_all = "camelCase")]
 pub(super) struct Timing {
     id: EffectId,
-    name: Cow<'static, str>,
+    pub(super) name: Cow<'static, str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    timeout_ms: Option<u32>,
-    teardown_ms: u64,
+    pub(super) timeout_ms: Option<u32>,
+    pub(super) teardown_ms: u64,
 }
 
 impl Limits {
+    pub(super) fn native(
+        timeout: Option<std::time::Duration>,
+        teardown: Option<std::time::Duration>,
+    ) -> Result<Self, &'static str> {
+        let timeout_ms = timeout.map(|d| u32::try_from(d.as_millis()).unwrap_or(u32::MAX));
+        let teardown_ms = teardown.map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        RawLimits {
+            timeout_ms,
+            teardown_ms,
+        }
+        .try_into()
+    }
+
     pub(super) fn for_effects(self, effects: &[Effect]) -> Option<Timing> {
         let [effect] = effects else { return None };
         let (id, name) = match effect {

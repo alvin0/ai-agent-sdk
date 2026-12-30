@@ -72,6 +72,8 @@ impl Group {
         let Some(tool) = host.tools.get(&call.tool_name) else {
             return false;
         };
+        // The group has already been scheduled. A revision revalidates the arguments only,
+        // so the parallelism answer no longer affects admission.
         let Ok(work) = tool.prepare_with_policy(args.clone(), call.context.clone(), &|| true) else {
             return false;
         };
@@ -153,7 +155,7 @@ impl Group {
                 }))
             }
             Effect::SettleTools { id, slots, .. } => Ok(Some(Pending::Settle(id, slots))),
-            effect => self.requests.dispatch(host, effect.callback()?, cancel),
+            effect => self.requests.dispatch(host, effect.callback()?),
         }
     }
 

@@ -1,12 +1,16 @@
 //! Present the existing terminal gate to application callbacks.
-use super::{Cancel, EndReason, Error, Message};
-use crate::run_engine::{Completion, Effect, EffectId, Outcome, TerminalDecision};
+use super::{Cancel, EndReason, Error, HookSnapshot, Message, Usage};
+use crate::run_engine::{Completion, Effect, EffectId, TerminalDecision};
+use crate::run_engine::{report::OwnedUsageReport, session::response};
 use std::sync::Arc;
 
 /// A candidate answer, before it is committed. The callback may add messages while capacity remains.
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct TurnEndContext {
+    candidate: Arc<response::Candidate>,
+    /// Journal before admission of this answer, including the final assistant message if present.
+    pub snapshot: HookSnapshot,
     /// Why the turn would finish, or the underlying failure.
     pub reason: Result<EndReason, Error>,
     /// Latest assistant text. Empty if the model did not supply any.
@@ -19,6 +23,29 @@ pub struct TurnEndContext {
     pub can_continue: bool,
     /// Cancellation scope for this invocation.
     pub cancel: Cancel,
+}
+
+impl TurnEndContext {
+    /// The entire candidate as it would be supplied to a turn hook.
+    pub fn outcome(&self) -> impl serde::Serialize + '_ {
+        self.candidate.as_ref()
+    }
+    /// The stable identity of this turn.
+    pub fn trace_id(&self) -> &str {
+        &self.candidate.facts.trace_id
+    }
+    /// Counters when all required model steps reported usage, otherwise absent.
+    pub fn usage(&self) -> Option<Usage> {
+        self.candidate.facts.usage.as_deref().map(Usage::from)
+    }
+    /// Accounting including partial usage and estimates.
+    pub fn usage_report(&self) -> &OwnedUsageReport {
+        &self.candidate.usage_report
+    }
+    /// Whether an earlier hook yielded, false by default.
+    pub fn yielded(&self) -> bool {
+        self.candidate.facts.yielded.unwrap_or_default()
+    }
 }
 
 impl std::fmt::Debug for TurnEndContext {
@@ -61,14 +88,21 @@ impl TurnEndDecision {
 }
 
 impl Effect {
-    pub(in crate::run_engine::session) fn supply_candidate(&mut self, outcome: &Outcome) {
+    pub(in crate::run_engine::session) fn supply_candidate(
+        &mut self,
+        turn: &response::TurnOutcome<'_>,
+        snapshot: &HookSnapshot,
+    ) {
         if let Self::TerminalHook {
             candidate,
             can_continue,
             ..
         } = self
         {
+            let outcome = turn.facts;
             *candidate = Some(Box::new(TurnEndContext {
+                candidate: Arc::new(turn.candidate()),
+                snapshot: snapshot.clone(),
                 reason: EndReason::from_engine(&outcome.reason, None),
                 text: outcome.text.to_string(),
                 steps: outcome.steps,

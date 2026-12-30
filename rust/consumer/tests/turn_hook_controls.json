@@ -1,0 +1,245 @@
+[
+  {"kind": "success", "requests": 2, "status": "success",
+   "outcome": {"text":"done"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["checkpoint","before-tool-dispatch",[[1,"user"],[2,"assistant"],[3,"tool-call"]]],
+     "body",
+     ["batch",[["t","a",false]]],
+     ["step",2,2,"standard",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["checkpoint","before-model-request",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["before",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":1,"yielded":false,"usage":{"inputTokens":10,"outputTokens":4,"totalTokens":14},"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}],
+     ["end",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":1,"yielded":false,"usage":{"inputTokens":10,"outputTokens":4,"totalTokens":14},"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}]
+   ]},
+  {"kind": "plain-step-failure", "requests": 0, "status": "error",
+   "outcome": {"code":"AGENT_RUN_FAILED","message":"step failed"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]]
+   ]},
+  {"kind": "plain-retry-timeout", "requests": 1, "status": "error",
+   "outcome": {"code":"HOOK_TIMEOUT","message":"turn hook 'onRequestError' exceeded 50ms"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["retry","SERVER",1,0,[[1,"user"]]]
+   ]},
+  {"kind": "plain-before-model-request", "requests": 0, "status": "error",
+   "outcome": {"code":"CHECKPOINT_FAILED","message":"history checkpoint failed: checkpoint failed"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["retry","CHECKPOINT_FAILED",1,0,[[1,"user"]]],
+     ["end",{"text":"","reason":{"kind":"error","failure":{"message":"history checkpoint failed: checkpoint failed","code":"CHECKPOINT_FAILED"}},"steps":1,"toolCalls":0,"yielded":false,"usage":{"inputTokens":0,"outputTokens":0,"totalTokens":0},"traced":true,"canContinue":false,"snapshot":[[1,"user"]],"report":["authoritative","coverage","reported"]}]
+   ]},
+  {"kind": "recovery", "requests": 2, "status": "error",
+   "outcome": {"code":"SERVER","message":"bad"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["checkpoint","before-tool-dispatch",[[1,"user"],[2,"assistant"],[3,"tool-call"]]],
+     "body",
+     ["batch",[["t","a",false]]],
+     ["step",2,2,"standard",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["checkpoint","before-model-request",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["retry","SERVER",1,0,[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nRecorded tool results:\n\n- t: 7\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[{"toolName":"t","text":"7"}]],
+     ["end",{"text":"restored","reason":{"kind":"error","failure":{"code":"SERVER","message":"bad","retryable":true}},"steps":2,"toolCalls":1,"yielded":false,"usage":null,"traced":true,"canContinue":false,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}]
+   ]},
+  {"kind": "recovery-error", "requests": 2, "status": "error",
+   "outcome": {"code":"SERVER","message":"bad"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["checkpoint","before-tool-dispatch",[[1,"user"],[2,"assistant"],[3,"tool-call"]]],
+     "body",
+     ["batch",[["t","a",false]]],
+     ["step",2,2,"standard",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["checkpoint","before-model-request",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["retry","SERVER",1,0,[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nRecorded tool results:\n\n- t: 7\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[{"toolName":"t","text":"7"}]],
+     ["end",{"text":"The request is not fully completed: execution could not finish.\n\nRecorded tool results:\n\n- t: 7\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.","reason":{"kind":"error","failure":{"code":"SERVER","message":"bad","retryable":true}},"steps":2,"toolCalls":1,"yielded":false,"usage":null,"traced":true,"canContinue":false,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}]
+   ]},
+  {"kind": "retry-emit", "requests": 2, "status": "success",
+   "outcome": {"text":"done"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["compaction-start","step-1"],
+     ["compaction-end","step-1"],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["retry","SERVER",1,0,[[1,"user"]]],
+     ["compaction-start","retry"],
+     ["compaction-end","retry"],
+     ["step",2,1,"standard",[[1,"user"]]],
+     ["compaction-start","step-2"],
+     ["compaction-end","step-2"],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["before",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":0,"yielded":false,"usage":null,"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}],
+     ["end",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":0,"yielded":false,"usage":null,"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}]
+   ]},
+  {"kind": "step-teardown", "requests": 0, "status": "error",
+   "outcome": {"code":"HOOK_TEARDOWN_TIMEOUT","message":"turn hook 'beforeStep' ignored cancellation for more than 500ms"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[]]
+   ]},
+  {"kind": "retry", "requests": 2, "status": "success",
+   "outcome": {"text":"done"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["retry","SERVER",1,0,[[1,"user"]]],
+     ["step",2,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["before",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":0,"yielded":false,"usage":null,"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}],
+     ["end",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":0,"yielded":false,"usage":null,"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}]
+   ]},
+  {"kind": "retry-error", "requests": 1, "status": "error",
+   "outcome": {"code":"TURN_RUNTIME_ERROR","message":"retry failed"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["retry","SERVER",1,0,[[1,"user"]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[]]
+   ]},
+  {"kind": "retry-timeout", "requests": 1, "status": "error",
+   "outcome": {"code":"HOOK_TIMEOUT","message":"turn hook 'onRequestError' exceeded 50ms"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["retry","SERVER",1,0,[[1,"user"]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[]]
+   ]},
+  {"kind": "before-model-request", "requests": 0, "status": "error",
+   "outcome": {"code":"CHECKPOINT_FAILED","message":"history checkpoint failed: checkpoint failed"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["retry","CHECKPOINT_FAILED",1,0,[[1,"user"]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[]],
+     ["end",{"text":"restored","reason":{"kind":"error","failure":{"message":"history checkpoint failed: checkpoint failed","code":"CHECKPOINT_FAILED"}},"steps":1,"toolCalls":0,"yielded":false,"usage":{"inputTokens":0,"outputTokens":0,"totalTokens":0},"traced":true,"canContinue":false,"snapshot":[[1,"user"],[2,"assistant"]],"report":["authoritative","coverage","reported"]}]
+   ]},
+  {"kind": "before-tool-dispatch", "requests": 2, "status": "success",
+   "outcome": {"text":"done"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["checkpoint","before-tool-dispatch",[[1,"user"],[2,"assistant"],[3,"tool-call"]]],
+     ["batch",[["t","a",true]]],
+     ["step",2,2,"standard",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["checkpoint","before-model-request",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["before",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":0,"yielded":false,"usage":{"inputTokens":10,"outputTokens":4,"totalTokens":14},"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}],
+     ["end",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":0,"yielded":false,"usage":{"inputTokens":10,"outputTokens":4,"totalTokens":14},"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}]
+   ]},
+  {"kind": "coded", "requests": 0, "status": "error",
+   "outcome": {"code":"CUSTOM","message":"step blocked"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[]]
+   ]},
+  {"kind": "abort", "requests": 0, "status": "error",
+   "outcome": {"code":"TOOL_ABORTED","message":"interrupted"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]]
+   ]},
+  {"kind": "stop", "requests": 0, "status": "error",
+   "outcome": {"code":"LIFECYCLE_HOOK_STOP","message":"stop"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]]
+   ]},
+  {"kind": "step-failure", "requests": 0, "status": "error",
+   "outcome": {"code":"TURN_RUNTIME_ERROR","message":"step failed"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[]]
+   ]},
+  {"kind": "step-timeout", "requests": 0, "status": "error",
+   "outcome": {"code":"HOOK_TIMEOUT","message":"turn hook 'beforeStep' exceeded 50ms"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[]]
+   ]},
+  {"kind": "checkpoint-timeout", "requests": 0, "status": "error",
+   "outcome": {"code":"CHECKPOINT_FAILED","message":"history checkpoint failed: turn hook 'checkpoint' exceeded 50ms"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["retry","CHECKPOINT_FAILED",1,0,[[1,"user"]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[]],
+     ["end",{"text":"restored","reason":{"kind":"error","failure":{"message":"history checkpoint failed: turn hook 'checkpoint' exceeded 50ms","code":"CHECKPOINT_FAILED"}},"steps":1,"toolCalls":0,"yielded":false,"usage":{"inputTokens":0,"outputTokens":0,"totalTokens":0},"traced":true,"canContinue":false,"snapshot":[[1,"user"],[2,"assistant"]],"report":["authoritative","coverage","reported"]}]
+   ]},
+  {"kind": "batch-failure", "requests": 1, "status": "error",
+   "outcome": {"code":"TURN_RUNTIME_ERROR","message":"batch failed"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["checkpoint","before-tool-dispatch",[[1,"user"],[2,"assistant"],[3,"tool-call"]]],
+     "body",
+     ["batch",[["t","a",false]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nRecorded tool results:\n\n- t: 7\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[{"toolName":"t","text":"7"}]]
+   ]},
+  {"kind": "batch-timeout", "requests": 1, "status": "error",
+   "outcome": {"code":"HOOK_TIMEOUT","message":"turn hook 'afterToolBatch' exceeded 50ms"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["checkpoint","before-tool-dispatch",[[1,"user"],[2,"assistant"],[3,"tool-call"]]],
+     "body",
+     ["batch",[["t","a",false]]],
+     ["recover","","The request is not fully completed: execution could not finish.\n\nRecorded tool results:\n\n- t: 7\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[{"toolName":"t","text":"7"}]]
+   ]},
+  {"kind": "complete-failure", "requests": 2, "status": "error",
+   "outcome": {"code":"TURN_RUNTIME_ERROR","message":"review failed"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["checkpoint","before-tool-dispatch",[[1,"user"],[2,"assistant"],[3,"tool-call"]]],
+     "body",
+     ["batch",[["t","a",false]]],
+     ["step",2,2,"standard",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["checkpoint","before-model-request",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["before",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":1,"yielded":false,"usage":{"inputTokens":10,"outputTokens":4,"totalTokens":14},"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}],
+     ["recover","done","The request is not fully completed: execution could not finish.\n\nSaved answer so far:\n\ndone\n\nRecorded tool results:\n\n- t: 7\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[{"toolName":"t","text":"7"}]]
+   ]},
+  {"kind": "complete-timeout", "requests": 2, "status": "error",
+   "outcome": {"code":"HOOK_TIMEOUT","message":"turn hook 'beforeCompletion' exceeded 50ms"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["checkpoint","before-tool-dispatch",[[1,"user"],[2,"assistant"],[3,"tool-call"]]],
+     "body",
+     ["batch",[["t","a",false]]],
+     ["step",2,2,"standard",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["checkpoint","before-model-request",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["before",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":1,"yielded":false,"usage":{"inputTokens":10,"outputTokens":4,"totalTokens":14},"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}],
+     ["recover","done","The request is not fully completed: execution could not finish.\n\nSaved answer so far:\n\ndone\n\nRecorded tool results:\n\n- t: 7\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[{"toolName":"t","text":"7"}]]
+   ]},
+  {"kind": "end-failure", "requests": 2, "status": "error",
+   "outcome": {"code":"TURN_RUNTIME_ERROR","message":"end failed"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["checkpoint","before-tool-dispatch",[[1,"user"],[2,"assistant"],[3,"tool-call"]]],
+     "body",
+     ["batch",[["t","a",false]]],
+     ["step",2,2,"standard",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["checkpoint","before-model-request",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["before",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":1,"yielded":false,"usage":{"inputTokens":10,"outputTokens":4,"totalTokens":14},"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}],
+     ["end",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":1,"yielded":false,"usage":{"inputTokens":10,"outputTokens":4,"totalTokens":14},"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}],
+     ["recover","done","The request is not fully completed: execution could not finish.\n\nSaved answer so far:\n\ndone\n\nRecorded tool results:\n\n- t: 7\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[{"toolName":"t","text":"7"}]]
+   ]},
+  {"kind": "end-timeout", "requests": 2, "status": "error",
+   "outcome": {"code":"HOOK_TIMEOUT","message":"turn hook 'onTurnEnd' exceeded 50ms"},
+   "log": [
+     ["step",1,1,"standard",[[1,"user"]]],
+     ["checkpoint","before-model-request",[[1,"user"]]],
+     ["checkpoint","before-tool-dispatch",[[1,"user"],[2,"assistant"],[3,"tool-call"]]],
+     "body",
+     ["batch",[["t","a",false]]],
+     ["step",2,2,"standard",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["checkpoint","before-model-request",[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"]]],
+     ["before",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":1,"yielded":false,"usage":{"inputTokens":10,"outputTokens":4,"totalTokens":14},"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}],
+     ["end",{"text":"done","reason":{"kind":"completed"},"steps":2,"toolCalls":1,"yielded":false,"usage":{"inputTokens":10,"outputTokens":4,"totalTokens":14},"traced":true,"canContinue":true,"snapshot":[[1,"user"],[2,"assistant"],[3,"tool-call"],[4,"tool-result"],[5,"assistant"]],"report":["authoritative","budgetTokens","coverage","reported"]}],
+     ["recover","done","The request is not fully completed: execution could not finish.\n\nSaved answer so far:\n\ndone\n\nRecorded tool results:\n\n- t: 7\n\nThe remaining work is unverified. Completed tool results remain in the conversation history for continuation; they must not be repeated just because this run ended.",[{"toolName":"t","text":"7"}]]
+   ]}
+]

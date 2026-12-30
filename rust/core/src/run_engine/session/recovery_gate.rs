@@ -13,10 +13,33 @@ use serde::Serialize;
 use serde_json::json;
 
 #[derive(Clone, Debug, Serialize)]
+/// A terminal formatter receives only text and the retained public excerpts from tools.
 pub struct Context {
     reason: Reason,
     #[serde(flatten)]
     recovery: Recovery,
+}
+
+impl Context {
+    /// The reason recovery was requested, including a model error when present.
+    pub fn reason(&self) -> Result<super::agent::EndReason, super::agent::Error> {
+        super::agent::EndReason::from_engine(&self.reason, None)
+    }
+    /// Text returned before recovery. Empty if no text was returned.
+    pub fn text(&self) -> &str {
+        &self.recovery.text
+    }
+    /// Message used when the formatter fails or returns empty text.
+    pub fn default_text(&self) -> &str {
+        &self.recovery.default_text
+    }
+    /// Recorded tool names and public result excerpts in recovery order.
+    pub fn evidence(&self) -> impl ExactSizeIterator<Item = (&str, &str)> {
+        self.recovery
+            .evidence
+            .iter()
+            .map(|item| (item.tool_name.as_str(), item.text.as_str()))
+    }
 }
 
 pub(super) struct Waiting {
@@ -52,6 +75,13 @@ impl JsonSession {
         let active = self.active.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
         if !active.run.config.hooks.terminal_recovery
             || !active.run.opened.turn
+            || matches!(
+                step.host_failure
+                    .as_ref()
+                    .and_then(|failure| failure.diagnostic.as_ref())
+                    .and_then(|cause| cause.code()),
+                Some("TOOL_ABORTED" | ModelFailure::HOOK_STOP)
+            )
             || active.recovered
             || active.pending_recovery.is_some()
         {
@@ -130,12 +160,16 @@ fn token_stop_reason(stop: &crate::run_engine::token_budget::Stop) -> Reason {
 }
 
 fn public_host_failure(step: &mut Step) -> Reason {
-    let message = step.host_failure.take().and_then(|error| error.diagnostic).map_or_else(
-        || "Agent operation failed".into(),
-        |failure| failure.message().to_owned(),
-    );
+    let diagnostic = step.host_failure.take().and_then(|error| error.diagnostic);
+    let code = diagnostic
+        .as_ref()
+        .and_then(|cause| cause.code())
+        .unwrap_or("TURN_RUNTIME_ERROR");
+    let message = diagnostic
+        .as_ref()
+        .map_or(crate::agent_loop::run_errors::UNKNOWN, |cause| cause.message());
     Reason::Error {
-        failure: ModelFailure::local("OPERATION_FAILED", message),
+        failure: ModelFailure::local(code, message.to_owned()),
     }
 }
 

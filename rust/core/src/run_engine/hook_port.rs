@@ -69,20 +69,47 @@ pub(crate) fn launch(input: &Value) -> Value {
         .unwrap_or_else(|error| json!({"error":error.message}))
 }
 
+pub(crate) fn teardown_wait<T: From<u32> + PartialOrd>(ms: T) -> T {
+    if ms > T::from(2_147_483_647) { T::from(1) } else { ms }
+}
+
+pub(crate) fn expiry(name: &str, timeout: u64, teardown: u64, settled: bool) -> (&'static str, String) {
+    if matches!(failure(settled, false), Failure::Timeout) {
+        ("HOOK_TIMEOUT", format!("turn hook '{name}' exceeded {timeout}ms"))
+    } else {
+        (
+            "HOOK_TEARDOWN_TIMEOUT",
+            format!("turn hook '{name}' ignored cancellation for more than {teardown}ms"),
+        )
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Failure {
+    Teardown,
+    Abort,
+    Timeout,
+}
+
+fn failure(settled: bool, parent: bool) -> Failure {
+    match (settled, parent) {
+        (false, _) => Failure::Teardown,
+        (_, true) => Failure::Abort,
+        _ => Failure::Timeout,
+    }
+}
+
 /// The callback, abort and timer can race in one host reaction.
 pub(crate) fn deadline(input: &Value) -> Value {
     let yes = |k: &str| input.get(k).and_then(Value::as_bool) == Some(true);
     if input.get("settled").is_some() {
-        return match (yes("settled"), yes("parent")) {
-            (false, _) => json!("teardown"),
-            (_, true) => json!("abort"),
-            _ => json!("timeout"),
-        };
+        return json!(failure(yes("settled"), yes("parent")));
     }
     if yes("cancelled") || yes("aborted") {
         let limit = input.get("teardownMs").and_then(Value::as_f64).unwrap_or_default();
         // A host timer reads a longer delay as an immediate one.
-        return json!({"wait":if limit>2_147_483_647.0 {1.0} else {limit}});
+        return json!({"wait":teardown_wait(limit)});
     }
     if yes("rejected") {
         json!("throw")

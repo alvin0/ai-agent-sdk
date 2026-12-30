@@ -50,30 +50,23 @@ impl<H: Host> Hook<'_, H> {
 
     async fn cancelled(&self, deadline: bool, timeout: Option<u64>, teardown: u64) -> Result<Value, Value> {
         let cause = self.effect("cancel", json!(deadline)).await?;
-        let wait = if teardown > 2_147_483_647 { 1 } else { teardown };
-        let (code, message) = match race(self.effect("settle", Value::Null), self.sleep(wait)).await {
+        let wait = crate::run_engine::hook_port::teardown_wait(teardown);
+        let settled = match race(self.effect("settle", Value::Null), self.sleep(wait)).await {
             Ok(result) => {
                 result?;
                 if !deadline || self.caller.is_aborted() {
                     self.end("aborted", Some(&cause)).await?;
                     return self.effect("reject", cause).await;
                 }
-                (
-                    "HOOK_TIMEOUT",
-                    format!("turn hook '{}' exceeded {}ms", self.name, timeout.unwrap_or_default()),
-                )
+                true
             }
             Err(result) => {
                 result?;
-                (
-                    "HOOK_TEARDOWN_TIMEOUT",
-                    format!(
-                        "turn hook '{}' ignored cancellation for more than {teardown}ms",
-                        self.name
-                    ),
-                )
+                false
             }
         };
+        let (code, message) =
+            crate::run_engine::hook_port::expiry(self.name, timeout.unwrap_or_default(), teardown, settled);
         let failure = json!({ "code": code, "message": message, "cause": cause });
         self.end("error", Some(&failure)).await?;
         self.effect("reject", failure).await

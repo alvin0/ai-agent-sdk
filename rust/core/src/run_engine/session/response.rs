@@ -41,7 +41,7 @@ pub(in crate::run_engine) struct Answer<T, S> {
 pub(in crate::run_engine) struct Turn<F, U> {
     #[serde(flatten)]
     pub(in crate::run_engine) facts: F,
-    usage_report: U,
+    pub(super) usage_report: U,
 }
 
 pub(in crate::run_engine) type TurnOutcome<'a> = Turn<&'a Outcome, UsageReport<'a>>;
@@ -49,13 +49,21 @@ pub(in crate::run_engine) type PublicOutcome<'a> = Answer<TurnOutcome<'a>, &'a c
 pub(super) type Captured =
     Answer<Turn<Outcome, crate::run_engine::report::OwnedUsageReport>, crate::run_engine::deep::Submission>;
 
+pub(super) type Candidate = Turn<Outcome, crate::run_engine::report::OwnedUsageReport>;
+
+impl TurnOutcome<'_> {
+    pub(super) fn candidate(&self) -> Candidate {
+        Turn {
+            facts: self.facts.clone(),
+            usage_report: self.usage_report.to_team_report(),
+        }
+    }
+}
+
 impl PublicOutcome<'_> {
     pub(super) fn capture(self) -> Captured {
         Answer {
-            turn: Turn {
-                facts: self.turn.facts.clone(),
-                usage_report: self.turn.usage_report.to_team_report(),
-            },
+            turn: self.turn.candidate(),
             mode: self.mode,
             completed: self.completed,
             completion: self.completion.cloned(),

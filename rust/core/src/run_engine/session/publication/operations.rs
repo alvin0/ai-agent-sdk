@@ -123,9 +123,20 @@ pub(in crate::run_engine::session) fn owned(
 ) -> Result<super::super::agent::Packet, super::WireFault> {
     use super::super::agent;
     let mut effects = value.step.effects.to_vec();
+    let snapshot = value.snapshot.map(agent::HookSnapshot::capture);
+    let hook = value.hook_timing.map(|timing| {
+        Box::new(agent::HookFrame {
+            snapshot: snapshot.unwrap_or_default(),
+            timing: Some(timing),
+            finalizing: value.finalizing,
+            cancel: Default::default(),
+        })
+    });
     if let Some(turn) = &value.turn_outcome {
         for effect in &mut effects {
-            effect.supply_candidate(turn.facts);
+            if let Some(frame) = &hook {
+                effect.supply_candidate(turn, &frame.snapshot);
+            }
         }
     }
     let refusal = value.admission_failure.and_then(|failure| {
@@ -143,6 +154,7 @@ pub(in crate::run_engine::session) fn owned(
         })
     });
     Ok(agent::Packet {
+        hook,
         estimate_usage: value.estimate_usage.map(|request| request.owned()),
         effects,
         events: value.typed,

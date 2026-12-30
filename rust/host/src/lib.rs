@@ -16,6 +16,7 @@ pub use agent::ContextOptimizer;
 pub use agent::approval::{
     ApprovalBroker, ApprovalRequest, ApprovalStateStore, ApprovalSubscription, InteractiveApprovalBroker,
 };
+pub use agent::{CheckpointContext, CheckpointRequest};
 pub use agent::{InteractiveUserInputBroker, UserInputSubscription};
 pub use agent::{NextDecision, ToolInterceptor};
 pub use core::memory::archive::LogInfo;
@@ -27,8 +28,11 @@ pub use core::run_engine::agent::controls::{
 pub use core::run_engine::agent::pending::ApprovalDecision;
 pub use core::run_engine::agent::{DenialSource, PermissionDecision, PermissionDenied, PermissionRequest};
 pub use core::run_engine::agent::{Hook, HookEvent, HookFailurePolicy, HookInput, HookOutput};
+pub use core::run_engine::agent::{
+    HookEntry, HookEvents, HookSnapshot, TerminalRecoveryContext, TurnEndContext, TurnEndDecision,
+};
 pub use core::run_engine::agent::{PostToolDecision, PostToolReview};
-pub use core::run_engine::agent::{TurnEndContext, TurnEndDecision};
+pub use core::run_engine::{ModelStage, ToolCall};
 /// Validated settings and tool schemas shared by an agent's sessions.
 pub type AgentDefinition = core::run_engine::agent::Definition;
 pub use agent::team;
@@ -36,7 +40,7 @@ pub use agent::{EvidenceReducer, reduce_evidence};
 pub use core::composition::{IntegrationOperation, IntegrationStatus, InvalidIntegrationEvidence, OperationEvidence};
 pub use core::memory::compaction_text::COMPACTION_INSTRUCTION;
 pub use core::run_engine::CompactionStatus;
-pub use core::run_engine::agent::{CompactionDecision, select_compactable_prefix};
+pub use core::run_engine::agent::{CompactionDecision, resolve_compaction_config, select_compactable_prefix};
 pub use core::run_engine::agent::{CompactionEvent, CompactionStep};
 pub use core::tool_output::reduction::{
     EvidenceInput, EvidenceLine, EvidenceModelLimits, EvidenceReason, EvidenceReduction, EvidenceReply,

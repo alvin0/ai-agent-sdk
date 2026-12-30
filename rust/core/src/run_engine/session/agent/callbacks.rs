@@ -21,6 +21,14 @@ use std::sync::Arc;
 /// Callbacks bound by the embedding application.
 #[derive(Clone, Debug, Default)]
 pub struct Callbacks {
+    /// Format partial results on an incomplete run. Disabled by default.
+    pub terminal_recovery: bool,
+    /// Per-invocation deadline, unlimited by default.
+    pub hook_timeout: Option<std::time::Duration>,
+    /// Maximum time to settle after cancellation. Defaults to thirty seconds.
+    pub hook_teardown: Option<std::time::Duration>,
+    /// Persist pending tool calls before dispatch. Off by default.
+    pub checkpoint_tools: bool,
     /// A question handler is installed. Disabled by default.
     pub user_input: bool,
     /// Broker timeout. No deadline when omitted.
@@ -48,6 +56,11 @@ pub struct Callbacks {
 impl Callbacks {
     pub(super) fn configure(&self, config: &mut SessionConfig) -> Result<(), Error> {
         let optimize = self.projection != Projection::Disabled;
+        config.hook_timing = Some(
+            super::super::hook_timing::Limits::native(self.hook_timeout, self.hook_teardown).map_err(Error::config)?,
+        );
+        config.hooks.checkpoint = self.checkpoint_tools;
+        config.hooks.terminal_recovery = self.terminal_recovery;
         config.hooks.projection = self.projection;
         config.hooks.before_step = self.before_step || optimize;
         config.hooks.before_model = self.before_model_request || optimize;
@@ -74,6 +87,16 @@ impl Callbacks {
 
 /// Context at a model step.
 pub struct BeforeStep {
+    /// Notifications to deliver with the decision. Empty by default.
+    pub events: super::HookEvents,
+    /// Request stage, standard by default.
+    pub phase: crate::run_engine::ModelStage,
+    /// Whether the request is in the confirmation window. False by default.
+    pub finalizing: bool,
+    /// Journal before projection into the request.
+    pub snapshot: super::HookSnapshot,
+    /// Cancelled when this invocation ends.
+    pub cancel: super::Cancel,
     /// Current turn number.
     pub turn: u32,
     /// Model step within this turn.
@@ -90,6 +113,8 @@ pub enum StepAction {
     /// Continue with the original messages.
     #[default]
     Proceed,
+    /// Prepend messages to this request. History retains the original messages.
+    Prepend(Vec<Arc<Message>>),
     /// Stop before the model request.
     Reject(String),
     /// Replace the messages of this request.
@@ -215,6 +240,7 @@ impl Effect {
                 message,
             }),
             Self::BeforeStep {
+                stage,
                 projection,
                 id,
                 turn,
@@ -225,6 +251,11 @@ impl Effect {
             } => Ok(Callback::Step(
                 id,
                 BeforeStep {
+                    events: Default::default(),
+                    phase: stage,
+                    finalizing: false,
+                    snapshot: Default::default(),
+                    cancel: Default::default(),
                     turn,
                     step,
                     work_step,
@@ -314,6 +345,10 @@ impl Completion {
     pub fn step_answer(id: EffectId, answer: StepAction) -> Self {
         let decision = match answer {
             StepAction::Proceed => None,
+            StepAction::Prepend(messages) => Some(StepDecision::Proceed {
+                messages: None,
+                prepend: messages.into(),
+            }),
             StepAction::Reject(reason) => Some(StepDecision::Reject { reason }),
             StepAction::Replace(messages) => Some(StepDecision::Proceed {
                 messages: Some(messages),
@@ -345,46 +380,4 @@ impl Completion {
     }
 }
 
-impl StepAction {
-    /// Continue a successful application hook using the edited messages when supplied.
-    pub async fn projected<F, Fut>(self, id: EffectId, original: Vec<Arc<Message>>, optimize: F) -> Completion
-    where
-        F: FnOnce(Vec<Arc<Message>>) -> Fut,
-        Fut: Future<Output = Result<Vec<Arc<Message>>, Error>>,
-    {
-        let result = crate::memory::optimizer_policy::after_application(
-            Ok(self),
-            |answer| Ok(matches!(answer, Self::Reject(_))),
-            move |answer| async move {
-                let messages = if let Self::Replace(list) = answer {
-                    list
-                } else {
-                    original
-                };
-                optimize(messages).await.map(Self::Replace)
-            },
-        )
-        .await;
-        Completion::step_answer(id, result.unwrap_or_else(|error| Self::Reject(error.to_string())))
-    }
-}
-
-impl Completion {
-    /// Acknowledge only persisted requests. A failed checkpoint is reported before dispatch.
-    pub async fn model_checkpoint(id: EffectId, result: Result<(), Error>, expose: impl FnOnce()) -> Self {
-        let answer = crate::memory::optimizer_policy::after_application(
-            result,
-            |_| Ok(false),
-            |()| async move {
-                expose();
-                Ok(())
-            },
-        )
-        .await;
-        Self::CheckpointModel {
-            id,
-            failure: answer.err().map(|error| error.to_string()),
-            diagnostic: None,
-        }
-    }
-}
+mod step;

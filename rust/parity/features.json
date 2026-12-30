@@ -170,10 +170,10 @@
    "fields": {
       "core/agent:ContextCompactorOptions core/memory:ContextCompactorOptions core:ContextCompactorOptions": "config history lifecycle pinnedMessages policy registry system tools"
     }},
-  {"id": "auto-compact", "title": "Compact a session under pressure or after overflow", "area": "Context", "state": "partial",
-   "open": "Expose resolveCompactionConfig for validating and resolving settings outside a session.",
+  {"id": "auto-compact", "title": "Compact a session under pressure or after overflow", "area": "Context", "state": "done",
    "for": {
      "AgentCompactionConfig": "Compaction",
+     "resolveCompactionConfig": "resolve_compaction_config",
      "AgentCompactionOptions": "Compaction",
      "CompactionBackoffReason": "CompactionBackoff",
      "auto": "Compaction::auto",
@@ -183,12 +183,13 @@
      "thresholdRatio": "Compaction::threshold_ratio",
      "compaction": ["AgentBuilder::compaction", "SessionBuilder::compaction"]
    },
-   "rust": ["Compaction", "CompactionTrigger", "CompactionBackoff", "AgentBuilder::compaction", "SessionBuilder::compaction"],
-   "tests": ["consumer/maintenance::pressure_overflow_backoff_and_billing_match_the_reference",
+   "rust": ["resolve_compaction_config", "Compaction", "CompactionTrigger", "CompactionBackoff", "AgentBuilder::compaction", "SessionBuilder::compaction"],
+   "tests": ["consumer/compaction_config::resolve_defaults_overrides_and_errors_without_a_session",
+     "consumer/maintenance::pressure_overflow_backoff_and_billing_match_the_reference",
      "consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol",
      "consumer/maintenance::interrupted_summary_retains_billed_progress_and_releases_its_provider",
      "consumer/maintenance::a_shortened_prefix_does_not_hide_messages_of_the_current_turn"],
-   "fixtures": ["upgrade-maintenance", "upgrade-compaction"],
+   "fixtures": ["upgrade-maintenance", "upgrade-compaction", "upgrade-compaction-config"],
    "exports": {
       "core/agent": "AgentCompactionConfig AgentCompactionOptions CompactionBackoffReason resolveCompactionConfig",
       "core/memory": "AgentCompactionConfig AgentCompactionOptions resolveCompactionConfig",
@@ -693,12 +694,28 @@
       "core": "ToolExecutionBackend ToolExecutionCapabilities ToolExecutionRequest ToolExecutionStore ToolOperation ToolOperationClaim createOperationId localToolExecutionBackend"
     }},
   {"id": "hooks", "title": "Invoke step and batch hooks", "area": "Tools and callbacks", "state": "partial",
-   "open": "Expose the complete candidate snapshot, per-hook deadlines and retry and checkpoint failure policies.",
-   "rust": ["BeforeStep", "StepAction", "TurnEndContext", "TurnEndDecision",
-     "SessionBuilder"],
+   "open": "Deliver the remaining HooksConfig events for tools, compaction, failures, sessions and teams.",
+   "for": {
+     "BeforeStepContext": "BeforeStep",
+     "HooksConfig": ["SessionBuilder::lifecycle_hook", "SessionBuilder::hook_settings"],
+     "StepDecision": "StepAction",
+     "TurnEndContext": "TurnEndContext",
+     "TurnEndDecision": "TurnEndDecision",
+     "TurnEndReason": ["EndReason", "Error"],
+     "TurnHooks": ["SessionBuilder::try_before_step", "SessionBuilder::try_after_tool_batch", "SessionBuilder::try_on_request_error", "SessionBuilder::try_before_completion", "SessionBuilder::try_on_turn_end", "SessionBuilder::on_terminal_recovery", "SessionBuilder::checkpoint"],
+     "hooks": ["SessionBuilder::try_before_step", "SessionBuilder::try_after_tool_batch", "SessionBuilder::try_on_request_error", "SessionBuilder::try_before_completion", "SessionBuilder::try_on_turn_end", "SessionBuilder::on_terminal_recovery", "SessionBuilder::checkpoint", "SessionBuilder::lifecycle_hook", "SessionBuilder::hook_settings"],
+     "hookTeardownTimeoutMs": "SessionBuilder::hook_teardown_timeout",
+     "hookTimeoutMs": "SessionBuilder::hook_timeout",
+     "SessionStart": "SessionBuilder::lifecycle_hook",
+     "UserPromptSubmit": "SessionBuilder::lifecycle_hook",
+     "Stop": "SessionBuilder::lifecycle_hook"
+   },
+   "rust": ["BeforeStep", "StepAction", "TurnEndContext", "TurnEndDecision", "TurnEndContext::outcome", "HookSnapshot", "HookEntry", "HookEvents", "RequestError", "CheckpointContext", "CheckpointRequest", "TerminalRecoveryContext", "SessionBuilder::hook_timeout", "SessionBuilder::hook_teardown_timeout", "SessionBuilder"],
    "tests": ["consumer/agent::callbacks_follow_the_shared_interceptor_and_broker_order",
-     "consumer/turn_decisions::completion_and_turn_end_observe_the_same_capacity_and_journal"],
-   "fixtures": ["upgrade-rust-callbacks", "upgrade-turn-decisions"],
+     "consumer/turn_decisions::completion_and_turn_end_observe_the_same_capacity_and_journal",
+     "consumer/turn_hook_controls::a_team_lead_gets_the_same_step_deadline_and_snapshot",
+     "consumer/turn_hook_controls::turn_hooks_observe_the_candidate_turn_and_preserve_checkpoint_failures"],
+   "fixtures": ["upgrade-rust-callbacks", "upgrade-turn-decisions", "upgrade-turn-hook-controls"],
    "exports": {"core/agent": "BeforeStepContext HooksConfig StepDecision TurnEndContext TurnEndDecision TurnEndReason TurnHooks"},
    "fields": {
       "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "hooks",

@@ -59,7 +59,7 @@ function validateGlue(glue, modules) {
 
 // 2026-12-31 name-by-name audit. Remove each exception as soon as the row closes.
 // Only an older summary without the new evidence can move from done to partial.
-const reopened = new Set(['auto-compact', 'intercept', 'a2a-client'])
+const reopened = new Set(['intercept', 'a2a-client'])
 
 export function checkProgress(rows, previous, exceptions = reopened) {
   const current = new Map(rows.map(row => [row.id, row.state]))

@@ -2,7 +2,12 @@
 //! Construction and transitions use the same functions as the wire carrier.
 mod budgets;
 pub mod controls;
+pub use super::TerminalRecoveryContext;
 pub use budgets::ToolBudget;
+mod hook_events;
+pub use hook_events::HookEvents;
+mod frame;
+pub use frame::{HookEntry, HookFrame, HookSnapshot};
 mod callbacks;
 pub use callbacks::pending;
 mod turn_hooks;
@@ -15,7 +20,7 @@ pub use crate::run_engine::lifecycle_hooks::typed::{
 mod chunk;
 mod compaction;
 pub mod context;
-pub use compaction::Compaction;
+pub use compaction::{Compaction, resolve_compaction_config};
 mod document;
 mod inputs;
 mod projection;
@@ -187,6 +192,8 @@ impl From<Receipts> for Resume {
 
 /// An owned publication. Deliver events before performing the next work.
 pub struct Packet {
+    /// Context and timing for a single application callback. Absent for regular model and tool work.
+    pub hook: Option<Box<HookFrame>>,
     /// A local estimate due before this model result is admitted. Usually absent.
     pub estimate_usage: Option<Box<EstimateUsage>>,
     /// Dispatch in engine order.

@@ -34,8 +34,8 @@ fn public_text(value: &str) -> String {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Evidence {
-    tool_name: String,
-    text: String,
+    pub(crate) tool_name: String,
+    pub(crate) text: String,
 }
 
 impl Evidence {
@@ -58,9 +58,9 @@ impl Evidence {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Recovery {
-    text: String,
-    default_text: String,
-    evidence: Vec<Evidence>,
+    pub(crate) text: String,
+    pub(crate) default_text: String,
+    pub(crate) evidence: Vec<Evidence>,
 }
 
 impl Recovery {

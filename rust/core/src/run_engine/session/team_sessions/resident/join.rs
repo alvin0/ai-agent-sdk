@@ -90,6 +90,7 @@ fn park_lead() -> Dispatch {
         settled: false,
         tools: Vec::new(),
         packet: Ok(Packet {
+            hook: None,
             effects: Vec::new(),
             events: Vec::new(),
             model_wait_ms: None,

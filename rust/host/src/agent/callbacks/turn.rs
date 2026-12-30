@@ -6,22 +6,58 @@ use crate::{
 };
 use std::future::Future;
 
+pub(super) type Formatter = Box<dyn Fn(&crate::TerminalRecoveryContext) -> Result<String, Error> + Send + Sync>;
+
 impl SessionBuilder {
+    /// Supply a recovery message without starting another request. Disabled by default.
+    /// An empty result or an error selects the engine's default text.
+    pub fn on_terminal_recovery<F>(mut self, format: F) -> Self
+    where
+        F: Fn(&crate::TerminalRecoveryContext) -> Result<String, Error> + Send + Sync + 'static,
+    {
+        self.handlers.recovery = Some(Box::new(format));
+        self
+    }
+
     /// Review an answer when more work can be admitted. Defaults to accepting the answer.
-    pub fn before_completion<F, Fut>(mut self, callback: F) -> Self
+    pub fn before_completion<F, Fut>(self, callback: F) -> Self
     where
         F: Fn(TurnEndContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = TurnEndDecision> + Send + 'static,
+    {
+        self.try_before_completion(move |input| {
+            let reply = callback(input);
+            async move { Ok(reply.await) }
+        })
+    }
+
+    /// Review a candidate or fail the run. Accepts by default.
+    pub fn try_before_completion<F, Fut>(mut self, callback: F) -> Self
+    where
+        F: Fn(TurnEndContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<TurnEndDecision, Error>> + Send + 'static,
     {
         self.handlers.before_completion = Some(Box::new(move |input| Box::pin(callback(input))));
         self
     }
 
     /// Inspect the final outcome even when no steps remain. Defaults to ending the turn.
-    pub fn on_turn_end<F, Fut>(mut self, callback: F) -> Self
+    pub fn on_turn_end<F, Fut>(self, callback: F) -> Self
     where
         F: Fn(TurnEndContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = TurnEndDecision> + Send + 'static,
+    {
+        self.try_on_turn_end(move |input| {
+            let reply = callback(input);
+            async move { Ok(reply.await) }
+        })
+    }
+
+    /// Review any terminal outcome or fail the run. Ends by default.
+    pub fn try_on_turn_end<F, Fut>(mut self, callback: F) -> Self
+    where
+        F: Fn(TurnEndContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<TurnEndDecision, Error>> + Send + 'static,
     {
         self.handlers.on_turn_end = Some(Box::new(move |input| Box::pin(callback(input))));
         self
@@ -29,22 +65,28 @@ impl SessionBuilder {
 }
 
 impl Handlers {
+    pub(in crate::agent) fn recover(&self, id: EffectId, context: &crate::TerminalRecoveryContext) -> Completion {
+        let formatted = self.recovery.as_ref().and_then(|handler| handler(context).ok());
+        Completion::TerminalRecovered { id, formatted }
+    }
+
     pub(super) fn turn(
         &self,
         id: EffectId,
         hook: TerminalHook,
-        context: TurnEndContext,
+        (mut context, frame): (TurnEndContext, crate::core::run_engine::agent::HookFrame),
     ) -> Result<Task<Completion>, Error> {
         let handler = match hook {
             TerminalHook::BeforeCompletion => &self.before_completion,
             TerminalHook::OnTurnEnd => &self.on_turn_end,
         };
-        let scope = super::super::lifecycle::Scope(context.cancel.clone());
-        let work = call(handler, context)?;
+        context.cancel = frame.cancel.clone();
+        let work = super::deadline::invoke(frame, call(handler, context)?);
         Ok(Box::pin(async move {
-            let result = work.await;
-            drop(scope);
-            result.complete(id)
+            match work.await {
+                Ok(result) => result.complete(id),
+                Err(error) => Completion::hook_failed(id, error),
+            }
         }))
     }
 }

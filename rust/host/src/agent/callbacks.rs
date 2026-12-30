@@ -1,5 +1,8 @@
 //! The outstanding future stays with Work when an event reader suspends a poll.
 mod checkpoint;
+pub use checkpoint::{CheckpointContext, CheckpointRequest};
+pub(super) mod deadline;
+use crate::core::run_engine::agent::HookFrame;
 pub mod inbox;
 mod interceptors;
 mod next;
@@ -23,6 +26,7 @@ use std::{collections::BTreeMap, future::Future, pin::Pin};
 
 pub(super) type Task<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 type Handler<I, O> = Box<dyn Fn(I) -> Task<O> + Send + Sync>;
+type FallibleHandler<I, O> = Handler<I, Result<O, Error>>;
 
 #[derive(Default)]
 pub(super) struct Handlers {
@@ -31,19 +35,27 @@ pub(super) struct Handlers {
     interceptors: Vec<ToolInterceptor>,
     pub(super) lifecycle: super::lifecycle::Lifecycle,
     optimizer: Option<crate::ContextOptimizer>,
-    checkpoint: Option<Handler<crate::ModelRequest, Result<(), Error>>>,
+    checkpoint: Option<FallibleHandler<CheckpointContext, ()>>,
+    hook_timeout: Option<std::time::Duration>,
+    hook_teardown: Option<std::time::Duration>,
+    checkpoint_tools: bool,
+    recovery: Option<turn::Formatter>,
     pub(super) sections: super::context::Sections,
-    step: Option<Handler<BeforeStep, StepAction>>,
-    before_completion: Option<Handler<TurnEndContext, TurnEndDecision>>,
-    on_turn_end: Option<Handler<TurnEndContext, TurnEndDecision>>,
-    batch: Option<Handler<Vec<BatchItem>, ()>>,
+    step: Option<FallibleHandler<BeforeStep, StepAction>>,
+    before_completion: Option<FallibleHandler<TurnEndContext, TurnEndDecision>>,
+    on_turn_end: Option<FallibleHandler<TurnEndContext, TurnEndDecision>>,
+    batch: Option<FallibleHandler<(Vec<BatchItem>, crate::Cancel), ()>>,
     review: Option<Handler<ToolReview, ToolDecision>>,
-    pub(super) approve: Option<Handler<Approval, Result<ApprovalAnswer, Error>>>,
+    pub(super) approve: Option<FallibleHandler<Approval, ApprovalAnswer>>,
 }
 
 impl Handlers {
     pub(super) fn profile(&self) -> Callbacks {
         Callbacks {
+            checkpoint_tools: self.checkpoint_tools,
+            terminal_recovery: self.recovery.is_some(),
+            hook_timeout: self.hook_timeout,
+            hook_teardown: self.hook_teardown,
             user_input: self.ask.is_some(),
             user_input_timeout: self.input_timeout,
             projection: self.projection(),
@@ -61,22 +73,49 @@ impl Handlers {
 
 impl SessionBuilder {
     /// Decide how to proceed before a model step.
-    pub fn before_step<F, Fut>(mut self, hook: F) -> Self
+    pub fn before_step<F, Fut>(self, hook: F) -> Self
     where
         F: Fn(BeforeStep) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = StepAction> + Send + 'static,
+    {
+        self.try_before_step(move |input| {
+            let reply = hook(input);
+            async move { Ok(reply.await) }
+        })
+    }
+
+    /// Edit, reject or fail before a request. Proceeds by default.
+    pub fn try_before_step<F, Fut>(mut self, hook: F) -> Self
+    where
+        F: Fn(BeforeStep) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<StepAction, Error>> + Send + 'static,
     {
         self.handlers.step = Some(Box::new(move |step| Box::pin(hook(step))));
         self
     }
 
     /// Observe the calls in each completed batch in model order.
-    pub fn after_tool_batch<F, Fut>(mut self, hook: F) -> Self
+    pub fn after_tool_batch<F, Fut>(self, hook: F) -> Self
     where
         F: Fn(Vec<BatchItem>) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
-        self.handlers.batch = Some(Box::new(move |batch| Box::pin(hook(batch))));
+        self.try_after_tool_batch(move |calls, _| {
+            let reply = hook(calls);
+            async move {
+                reply.await;
+                Ok(())
+            }
+        })
+    }
+
+    /// Observe a completed batch or fail the run. No callback by default.
+    pub fn try_after_tool_batch<F, Fut>(mut self, hook: F) -> Self
+    where
+        F: Fn(Vec<BatchItem>, crate::Cancel) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), Error>> + Send + 'static,
+    {
+        self.handlers.batch = Some(Box::new(move |(calls, cancel)| Box::pin(hook(calls, cancel))));
         self
     }
 
@@ -113,6 +152,7 @@ fn call<I, O>(handler: &Option<Handler<I, O>>, input: I) -> Result<Task<O>, Erro
 
 #[derive(Default)]
 pub(super) struct Requests {
+    pub(super) hook: Option<Box<HookFrame>>,
     questions: BTreeMap<SlotId, questions::Prompt>,
     suspended: BTreeMap<(SlotId, InvocationId), (Paused<ToolDecision>, ArgumentAccess)>,
     pub(super) calls: BTreeMap<SlotId, ToolReview>,
@@ -127,6 +167,10 @@ pub(super) struct Review {
 }
 
 impl Requests {
+    pub(super) fn take_frame(&mut self) -> HookFrame {
+        *self.hook.take().unwrap_or_default()
+    }
+
     pub(super) async fn advance(&mut self, review: &mut Review) -> ToolDecision {
         match review.reply.advance().await {
             Ok(answer) => answer,
@@ -178,24 +222,23 @@ impl Requests {
         Ok(Box::pin(async move { request }))
     }
 
-    pub(super) fn dispatch(
-        &mut self,
-        host: &Resources,
-        callback: Callback,
-        cancel: crate::Cancel,
-    ) -> Result<Option<Pending>, Error> {
+    pub(super) fn dispatch(&mut self, host: &Resources, callback: Callback) -> Result<Option<Pending>, Error> {
         let handlers = &host.handlers;
         let work: Task<Completion> = match callback {
             Callback::Ask(id, slot, request, timeout) => self.ask(handlers, (id, slot), (request.into(), timeout))?,
             Callback::Answer(id, slot) => self.answer(id, slot)?,
             Callback::Lifecycle(batch) => handlers.fire(batch)?,
-            Callback::Step(id, step, projection) => handlers.before(id, step, (projection, cancel))?,
-            Callback::Turn(id, hook, candidate) => handlers.turn(id, hook, *candidate)?,
+            Callback::Step(id, step, projection) => handlers.before(id, step, (projection, self.take_frame()))?,
+            Callback::Turn(id, hook, candidate) => handlers.turn(id, hook, (*candidate, self.take_frame()))?,
             Callback::Batch(id, batch) => {
-                let reply = call(&handlers.batch, batch)?;
+                let frame = self.take_frame();
+                let task = call(&handlers.batch, (batch, frame.cancel.clone()))?;
+                let reply = deadline::invoke(frame, task);
                 Box::pin(async move {
-                    reply.await;
-                    Completion::HookComplete { id, hook: None }
+                    match reply.await {
+                        Ok(()) => Completion::HookComplete { id, hook: None },
+                        Err(error) => Completion::hook_failed(id, error),
+                    }
                 })
             }
             Callback::Permission(slot, review) => return self.permission(handlers, slot, review).map(Some),

@@ -108,6 +108,7 @@ impl Replies for Output {
 
     fn park(&mut self, id: MemberId, waiting: Waiting) -> Result<(), ManagedFault> {
         let packet = Packet {
+            hook: None,
             effects: Vec::new(),
             events: Vec::new(),
             model_wait_ms: None,
