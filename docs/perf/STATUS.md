@@ -6,21 +6,21 @@ Rules: [WORKFLOW.md](WORKFLOW.md). **Primary objective: [full parity of the Rust
 
 The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP without JavaScript, and most of the runtime is decided in the core. On 2026-12-29 the maintainer put six findings before any further migration: token accounting, Rust CI, streaming under backpressure, a complete team in Rust, performance evidence and the documents. Their state is in [rust-core-first.md](../plans/rust-core-first.md#findings-that-come-first). Two lanes work since 11:27 on 2026-12-30.
 
-On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. At `67a4dab1` it has 121 rows: 6 done, 49 partial, 62 missing, and 4 exist only for JavaScript.
+On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. At `3a6a9d84` it has 122 rows: 11 done, 54 partial, 53 missing, and 4 exist only for JavaScript.
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
 | Runs and turns | **yes** | the binding performs effects | kept | simple 0.54 / 0.63×, one tool 0.55 / 0.56× | 2.80 / 0.65×, 1.64 / 0.72× | peak memory |
 | Streaming of a run | **yes** | the binding performs effects | kept | 0.95 / 0.88× | 1.31 / 1.01× | – |
 | Direct run | engine only | the binding performs effects | kept | 1.19 / 1.35× | 3.24 / 1.80× | cost |
-| Tools, permission, approval | **yes** | durable operations and the spill store are in `js_glue` | kept | 3×4 0.56 / 0.41×, 8×12 0.28 / 0.22× | 1.41 / 0.61×, 0.42 / 0.28× | spill store for Rust |
+| Tools, permission, approval | **yes** | durable operations are in `js_glue` | kept | 3×4 0.56 / 0.41×, 8×12 0.28 / 0.22× | 1.41 / 0.61×, 0.42 / 0.28× | durable operations for Rust |
 | Sessions | **yes**: snapshot, restore, store, hooks | the binding performs effects | kept | create 0.19 / 0.96× | 0.18 / 0.79× | – |
-| History, memory, compaction | in part: compaction on request, at the threshold and after an overflow | public classes keep their own rows | kept | see final-benchmark.md | – | standalone compactor, optimizer, limits of the history |
+| History, memory, compaction | in part: compaction on request, at the threshold and after an overflow, spill store, image retention, limits, a journal without a session | public classes keep their own rows | kept | see final-benchmark.md | – | standalone compactor, optimizer |
 | Teams | **yes**, workers with tools, mock model and HTTP | linked and remote members use `js_glue` | kept, bursts of more than 8 refused spawns can differ | 2 workers, steady 0.62×; 3 workers 0.54 / 0.56× (one run) | 2 workers, steady 0.82× | linked and remote members |
 | Model call, retry, failover | **yes** for four wire formats | the binding performs the request | kept | – | – | – |
 | Token accounting | **yes** since `adb1002b` | none in a decision | kept, 28 cases on one fixture | – | – | – |
 | Protocol codecs | yes, JSON in and out | – | kept | – | – | typed request and chunks |
-| Providers, login, registry | in part: installation and prepared calls are rules of the core | logins, catalog | kept | – | – | logins (paused) |
+| Providers, login, registry | in part: OpenAI, Anthropic, Gemini and Codex by name, renewable credentials, sign-in for Codex and Copilot | Antigravity sign-in, catalog refresh | kept | – | – | requests with Copilot, Antigravity, Typesafe, registry |
 | Embedding | **yes** | none in a decision | kept, except for [two getters](callback-parity.md#embeddings) | 3 texts 0.57 / 0.69×, 256 texts 0.73 / 0.67× (one run) | no valid run | – |
 | `AgentRuntime` | **yes** | start reads caller objects | kept | request 0.95 / 1.19×, start 1.50 / 1.60× | 3.09 / 1.54×, 4.74 / 2.04× | cost of request and start |
 | Observation, journals | in part: observer with spans for runs, model and tool calls | advanced journal | kept | with an exporter 0.84 / 0.62× (one run) | no valid run | one journal (paused) |

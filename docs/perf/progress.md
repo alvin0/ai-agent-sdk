@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Full parity, P1b to P1de and P3a to P3g — context, providers and logins (2026-12-30)
+
+- **Range:** `9301d136` to `3a6a9d84`, twelve parts of two lanes. Core ABI stays 1035.
+- **Matrix:** 122 capabilities: 11 done, 54 partial, 53 missing, 4 only for JavaScript.
+- **Context:** a store for large tool results with the search of ECMAScript, sessions that move large results there and read them back, image retention, limits and a view of the history, and a conversation journal that works without a session. Estimates of tokens are public.
+- **Providers:** renewable credentials with one renewal for many callers, OpenAI, Chat Completions, Anthropic and Gemini by name with their official addresses, and Codex with a stored login.
+- **Logins:** the files of Codex, Copilot and Antigravity are shared with the TypeScript SDK in both directions. Codex signs in through the browser or a device code and renews its grant, also when another process writes the same file. Copilot signs in through the device flow. Requests with a Copilot login follow.
+- **One implementation:** the rules of these parts serve both languages. The TypeScript binding calls them and keeps its behaviour, checked against recordings from 0.1.19.
+- **CI:** green up to `bbaf95d2`. The parts after it run in one job for the first time together.
+- **Not measured yet:** the effect on speed and memory.
+
 ## Full parity, slices P0 and P1 — matrix and compaction (2026-12-30)
 
 - **Range:** `a75bfdf3` to `67a4dab1`. Core ABI stays 1035.
