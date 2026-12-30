@@ -125,8 +125,12 @@ jobs:
           tar -xzf "$RUNNER_TEMP/native.tgz"
           pnpm workspace:build
           pnpm build:cli
+      - &archive
+        name: Archive compiled workspace for forced backend tests
+        run: |
           tar -czf "$RUNNER_TEMP/sdk-rust-unit-build.tgz" dist-cli \
-            packages/*/dist packages/*/dist-node packages/*/dist-edge packages/*/dist-web \
+            packages/core/src/internal/rust-runtime/core-bindings.generated.d.ts \
+            packages/*/dist packages/*/dist-node packages/*/dist-edge packages/*/dist-edge-light packages/*/dist-web \
             target/sdk-wasm target/sdk-wasm-protocol-* target/sdk-wasm-{a2a,mcp,sandbox} rust/npm/linux-x64-gnu/sdk.node
       - name: Share compiled workspace
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
@@ -338,11 +342,7 @@ jobs:
 
       - name: Build workspace and CLI
         run: pnpm workspace:build && pnpm build:cli
-      - name: Archive compiled workspace for forced backend tests
-        run: |
-          tar -czf "$RUNNER_TEMP/sdk-rust-unit-build.tgz" dist-cli \
-            packages/*/dist packages/*/dist-node packages/*/dist-edge packages/*/dist-web \
-            target/sdk-wasm target/sdk-wasm-protocol-* target/sdk-wasm-{a2a,mcp,sandbox} rust/npm/linux-x64-gnu/sdk.node
+      - *archive
       - name: Stage compiled workspace for forced backend tests
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:

@@ -3,6 +3,20 @@ import { runAgent, runTurn } from "@alvin0/ai-agent-sdk-core/agent"
 import { direct, entries } from "./upgrade-direct-fixture"
 import { fixture } from "./upgrade-fixture"
 
+// Node 22 exposes the symbol but omits the method on native async generators (including 0.1.19).
+// Both Rust bindings supply the method themselves, even on that host.
+async function dispose(iterator: AsyncGenerator<unknown, unknown>) {
+  const ordinary = (async function* () { yield 1 })()
+  if (process.env.SDK_TEST_RUST_BACKEND) expect(typeof iterator[Symbol.asyncDispose]).toBe("function")
+  if (typeof iterator[Symbol.asyncDispose] === "function") {
+    await iterator[Symbol.asyncDispose]()
+    return
+  }
+  expect(ordinary[Symbol.asyncDispose]).toBeUndefined()
+  expect(iterator[Symbol.asyncDispose]).toBeUndefined()
+  await iterator.return(undefined)
+}
+
 async function exercise(start: boolean, action: "return" | "throw" | "dispose") {
   const { session } = await fixture()
   const handle = session.stream("hi")
@@ -16,7 +30,7 @@ async function exercise(start: boolean, action: "return" | "throw" | "dispose") 
   } else if (action === "return") {
     outcome = await it.return(Promise.resolve(23))
   } else {
-    await it[Symbol.asyncDispose]()
+    await dispose(it)
   }
   const read = (await Promise.all(pending)).map(item => (item.value as { type: string }).type)
   return [Object.prototype.toString.call(it), read, outcome, await it.next(), await result]
