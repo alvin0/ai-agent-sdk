@@ -174,13 +174,13 @@ impl<J: Js> Decision<J> {
     fn retry_after(&self, value: J::Value) -> JsResult<J> {
         let js = self.js;
         let seconds = js.global_call("Number", std::slice::from_ref(&value))?;
-        if let Some(seconds) = js.numeric(&seconds).filter(|v| v.is_finite()) {
-            return Ok(js.number(seconds * 1000.0));
+        if let Some(delay) = js.numeric(&seconds).and_then(crate::decision::hooks::seconds_delay) {
+            return Ok(js.number(delay));
         }
         let date = js.global_value("Date")?;
         let parsed = js.numeric(&js.call(&date, "parse", &[value])?).unwrap_or(f64::NAN);
         let now = js.numeric(&js.call(&date, "now", &[])?).unwrap_or(f64::NAN);
-        Ok(js.number(parsed - now))
+        Ok(js.number(crate::decision::hooks::date_delay(parsed, now)))
     }
 
     fn http_fetch(&self, data: J::Value, args: &[J::Value]) -> JsResult<J> {

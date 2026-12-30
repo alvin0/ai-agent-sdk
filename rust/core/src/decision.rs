@@ -1,9 +1,12 @@
 //! Portable planning, validation and execution for decision adapters.
 
+pub mod client;
 mod execution;
 mod gates;
+pub(crate) mod hooks;
 mod input;
 mod llm;
+pub mod types;
 #[cfg(feature = "js-glue")]
 pub(crate) use llm::JsStream;
 mod plugin;

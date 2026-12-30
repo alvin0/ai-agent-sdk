@@ -23,7 +23,7 @@ impl Provider {
         }
     }
 
-    fn label(self) -> &'static str {
+    pub(super) fn label(self) -> &'static str {
         match self {
             Self::Typesafe => "TypeSafe",
             Self::OpenAi => "OpenAI Decisions",
@@ -60,7 +60,7 @@ pub(super) fn policy(op: &str, input: &Value, text: TextMode) -> Outcome {
 
 pub(super) use decode::{decode, usage};
 
-fn config(provider: Provider, input: &Value, text: TextMode) -> Outcome {
+pub(super) fn config(provider: Provider, input: &Value, text: TextMode) -> Outcome {
     let label = provider.label();
     if get(input, "validUrl") != true {
         return Err(json!({ "type": "Error", "message":
@@ -97,7 +97,7 @@ fn config(provider: Provider, input: &Value, text: TextMode) -> Outcome {
     Ok(options)
 }
 
-fn headers(provider: Provider, input: &Value) -> Outcome {
+pub(super) fn headers(provider: Provider, input: &Value) -> Outcome {
     let label = provider.label();
     let typesafe = provider == Provider::Typesafe;
     let header_label = if typesafe { "custom headers" } else { "headers" };
@@ -175,7 +175,7 @@ fn catalog(provider: Provider, input: &Value, text: TextMode) -> Outcome {
     Ok(json!(models))
 }
 
-fn target(provider: Provider, input: &Value, text: TextMode) -> Result<(), Value> {
+pub(super) fn target(provider: Provider, input: &Value, text: TextMode) -> Result<(), Value> {
     let label = provider.label();
     for field in ["provider", "model"] {
         if !get(input, field)
@@ -188,7 +188,7 @@ fn target(provider: Provider, input: &Value, text: TextMode) -> Result<(), Value
     Ok(())
 }
 
-fn plan(provider: Provider, input: &Value, text: TextMode) -> Outcome {
+pub(super) fn plan(provider: Provider, input: &Value, text: TextMode) -> Outcome {
     let label = provider.label();
     target(provider, input, text)?;
     let body = if provider == Provider::Typesafe {

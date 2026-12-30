@@ -1,0 +1,404 @@
+{
+  "state": {
+    "message": "Refund urgently please"
+  },
+  "model": "jev-latest",
+  "traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+  "cases": [
+    {
+      "status": 200,
+      "body": {
+        "model": "jev-1.13.0",
+        "answers": {
+          "route": {
+            "type": "choice",
+            "choice": "billing",
+            "probabilities": {
+              "billing": 0.9,
+              "support": 0.1
+            },
+            "confidence": 0.8
+          },
+          "urgency": {
+            "type": "score",
+            "score": 0.9,
+            "legend": {
+              "0": "low",
+              "1": "high"
+            },
+            "probabilities": {
+              "0": 0.1,
+              "1": 0.9
+            },
+            "confidence": 0.8
+          },
+          "urgent": {
+            "type": "noul",
+            "noul": 0.95
+          }
+        },
+        "usage": {
+          "input_tokens": 123,
+          "output_tokens": 17
+        }
+      },
+      "log": [
+        {
+          "start": {
+            "provider": "typesafe",
+            "model": "jev-latest",
+            "method": "POST",
+            "origin": "https://api.typesafe.ai"
+          }
+        },
+        {
+          "method": "POST",
+          "url": "https://api.typesafe.ai/v1/systemone",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer offline",
+            "content-type": "application/json",
+            "traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-fixture": "offline"
+          },
+          "body": {
+            "questions": {
+              "route": {
+                "type": "choice",
+                "instructions": "Choose department",
+                "criteria": {
+                  "billing": "Refunds",
+                  "support": "Bugs"
+                }
+              },
+              "urgency": {
+                "type": "score",
+                "instructions": "Urgency?",
+                "criteria": [
+                  "low",
+                  "high"
+                ]
+              },
+              "urgent": {
+                "type": "noul",
+                "instructions": "Is urgent?",
+                "criteria": {
+                  "true": "time sensitive",
+                  "false": "routine"
+                }
+              }
+            },
+            "model": "jev-latest",
+            "state": {
+              "message": "Refund urgently please"
+            }
+          }
+        },
+        {
+          "end": {
+            "status": "success",
+            "dispatchState": "sent",
+            "httpStatus": 200,
+            "providerRequestId": "req-test",
+            "reported": {
+              "inputTokens": 123,
+              "outputTokens": 17
+            },
+            "usageFinal": true
+          }
+        }
+      ],
+      "answer": {
+        "model": "jev-1.13.0",
+        "answers": {
+          "route": {
+            "type": "choice",
+            "choice": "billing",
+            "probabilities": {
+              "billing": 0.9,
+              "support": 0.1
+            },
+            "probabilitySource": "provider",
+            "confidence": 0.8
+          },
+          "urgency": {
+            "type": "score",
+            "score": 0.9,
+            "probabilities": {
+              "0": 0.1,
+              "1": 0.9
+            },
+            "probabilitySource": "provider",
+            "confidence": 0.8
+          },
+          "urgent": {
+            "type": "boolean",
+            "value": true,
+            "probabilityTrue": 0.95,
+            "probabilitySource": "provider"
+          }
+        },
+        "usage": {
+          "inputTokens": 123,
+          "outputTokens": 17
+        },
+        "providerRequestId": "req-test"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "model": "jev-1.13.0",
+        "answers": {},
+        "usage": {
+          "input_tokens": 123,
+          "output_tokens": 17
+        }
+      },
+      "log": [
+        {
+          "start": {
+            "provider": "typesafe",
+            "model": "jev-latest",
+            "method": "POST",
+            "origin": "https://api.typesafe.ai"
+          }
+        },
+        {
+          "method": "POST",
+          "url": "https://api.typesafe.ai/v1/systemone",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer offline",
+            "content-type": "application/json",
+            "traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-fixture": "offline"
+          },
+          "body": {
+            "questions": {
+              "route": {
+                "type": "choice",
+                "instructions": "Choose department",
+                "criteria": {
+                  "billing": "Refunds",
+                  "support": "Bugs"
+                }
+              },
+              "urgency": {
+                "type": "score",
+                "instructions": "Urgency?",
+                "criteria": [
+                  "low",
+                  "high"
+                ]
+              },
+              "urgent": {
+                "type": "noul",
+                "instructions": "Is urgent?",
+                "criteria": {
+                  "true": "time sensitive",
+                  "false": "routine"
+                }
+              }
+            },
+            "model": "jev-latest",
+            "state": {
+              "message": "Refund urgently please"
+            }
+          }
+        },
+        {
+          "end": {
+            "status": "error",
+            "dispatchState": "sent",
+            "httpStatus": 200,
+            "providerRequestId": "req-test",
+            "reported": {
+              "inputTokens": 123,
+              "outputTokens": 17
+            },
+            "usageFinal": true,
+            "error": {
+              "type": "ModelError",
+              "message": "TypeSafe request failed",
+              "code": "MALFORMED_RESPONSE"
+            }
+          }
+        }
+      ],
+      "answer": {
+        "code": "MALFORMED_RESPONSE",
+        "message": "Unexpected TypeSafe answer ids",
+        "failure": {
+          "message": "Unexpected TypeSafe answer ids",
+          "code": "MALFORMED_RESPONSE"
+        }
+      }
+    },
+    {
+      "status": 401,
+      "body": {},
+      "log": [
+        {
+          "start": {
+            "provider": "typesafe",
+            "model": "jev-latest",
+            "method": "POST",
+            "origin": "https://api.typesafe.ai"
+          }
+        },
+        {
+          "method": "POST",
+          "url": "https://api.typesafe.ai/v1/systemone",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer offline",
+            "content-type": "application/json",
+            "traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-fixture": "offline"
+          },
+          "body": {
+            "questions": {
+              "route": {
+                "type": "choice",
+                "instructions": "Choose department",
+                "criteria": {
+                  "billing": "Refunds",
+                  "support": "Bugs"
+                }
+              },
+              "urgency": {
+                "type": "score",
+                "instructions": "Urgency?",
+                "criteria": [
+                  "low",
+                  "high"
+                ]
+              },
+              "urgent": {
+                "type": "noul",
+                "instructions": "Is urgent?",
+                "criteria": {
+                  "true": "time sensitive",
+                  "false": "routine"
+                }
+              }
+            },
+            "model": "jev-latest",
+            "state": {
+              "message": "Refund urgently please"
+            }
+          }
+        },
+        {
+          "end": {
+            "status": "error",
+            "dispatchState": "sent",
+            "httpStatus": 401,
+            "providerRequestId": "req-test",
+            "error": {
+              "type": "ModelError",
+              "message": "TypeSafe request failed",
+              "code": "AUTH"
+            }
+          }
+        }
+      ],
+      "answer": {
+        "code": "AUTH",
+        "message": "TypeSafe HTTP request failed (401)",
+        "failure": {
+          "message": "TypeSafe HTTP request failed (401)",
+          "code": "AUTH",
+          "status": 401,
+          "requestId": "req-test"
+        }
+      }
+    },
+    {
+      "status": 429,
+      "body": {},
+      "log": [
+        {
+          "start": {
+            "provider": "typesafe",
+            "model": "jev-latest",
+            "method": "POST",
+            "origin": "https://api.typesafe.ai"
+          }
+        },
+        {
+          "method": "POST",
+          "url": "https://api.typesafe.ai/v1/systemone",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer offline",
+            "content-type": "application/json",
+            "traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+            "user-agent": "ai-agent-sdk/0.1.19 (+https://github.com/dinh-ai/ai-agent-sdk)",
+            "x-fixture": "offline"
+          },
+          "body": {
+            "questions": {
+              "route": {
+                "type": "choice",
+                "instructions": "Choose department",
+                "criteria": {
+                  "billing": "Refunds",
+                  "support": "Bugs"
+                }
+              },
+              "urgency": {
+                "type": "score",
+                "instructions": "Urgency?",
+                "criteria": [
+                  "low",
+                  "high"
+                ]
+              },
+              "urgent": {
+                "type": "noul",
+                "instructions": "Is urgent?",
+                "criteria": {
+                  "true": "time sensitive",
+                  "false": "routine"
+                }
+              }
+            },
+            "model": "jev-latest",
+            "state": {
+              "message": "Refund urgently please"
+            }
+          }
+        },
+        {
+          "end": {
+            "status": "error",
+            "dispatchState": "sent",
+            "httpStatus": 429,
+            "providerRequestId": "req-test",
+            "error": {
+              "type": "ModelError",
+              "message": "TypeSafe request failed",
+              "code": "RATE_LIMIT"
+            }
+          }
+        }
+      ],
+      "answer": {
+        "code": "RATE_LIMIT",
+        "message": "TypeSafe HTTP request failed (429)",
+        "failure": {
+          "message": "TypeSafe HTTP request failed (429)",
+          "code": "RATE_LIMIT",
+          "status": 429,
+          "providerRetryAfterMs": 1250,
+          "requestId": "req-test"
+        }
+      }
+    }
+  ]
+}

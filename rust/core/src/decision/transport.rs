@@ -1,9 +1,19 @@
+use super::hooks::Hooks;
 use super::{Outcome, TextMode, execution, fault, host_failure, malformed, providers, put, string};
 use crate::decision::get;
 use crate::io::{AbortSignal, ByteStream, Host, HostError, HttpRequest, ReadChunk};
 use serde_json::{Value, json};
 
 pub(super) async fn run(host: &impl Host, plan: &Value, parent: &AbortSignal, text: TextMode) -> Outcome {
+    dispatch(host, plan, parent, (text, Hooks::Binding)).await
+}
+
+pub(super) async fn dispatch(
+    host: &impl Host,
+    plan: &Value,
+    parent: &AbortSignal,
+    (text, hooks): (TextMode, Hooks<'_>),
+) -> Outcome {
     let label = string(get(plan, "label"));
     execution::deadline(
         host,
@@ -11,13 +21,11 @@ pub(super) async fn run(host: &impl Host, plan: &Value, parent: &AbortSignal, te
         (get(plan, "timeout").as_u64(), &format!("{label} request timed out")),
         |signal| async move {
             let mut attempt = Attempt::default();
-            let result = request(host, plan, &signal, (&mut attempt, text)).await;
+            let result = request(host, plan, &signal, (&mut attempt, text, hooks)).await;
             let result = signal.reason().map_or(result, Err);
             if attempt.admitted {
                 let end = attempt.end(label, result.as_ref().err());
-                host.call("endAttempt", end, &AbortSignal::default())
-                    .await
-                    .map_err(host_failure)?;
+                hooks.end(host, end).await?;
             }
             finish(plan, result?, text)
         },
@@ -94,7 +102,7 @@ async fn request(
     host: &impl Host,
     plan: &Value,
     signal: &AbortSignal,
-    (attempt, text): (&mut Attempt, TextMode),
+    (attempt, text, hooks): (&mut Attempt, TextMode, Hooks<'_>),
 ) -> Outcome {
     let label = string(get(plan, "label"));
     let body = plan
@@ -103,18 +111,8 @@ async fn request(
         .map(|body| text.restore(body.into(), false));
     let method = if body.is_some() { "POST" } else { "GET" };
     let url = format!("{}/{}", string(get(plan, "baseUrl")), string(get(plan, "path")));
-    let credential = host
-        .call("credential", Value::Null, signal)
-        .await
-        .map_err(host_failure)?;
-    let head = host
-        .call(
-            "startAttempt",
-            json!({ "provider": get(plan, "provider"), "model": get(plan, "model"), "method": method }),
-            signal,
-        )
-        .await
-        .map_err(host_failure)?;
+    let facts = json!({"provider":get(plan,"provider"),"model":get(plan,"model"),"method":method});
+    let (credential, head) = hooks.start(host, signal, facts).await?;
     attempt.admitted = !head.is_null();
     if let Some(reason) = signal.reason() {
         return Err(reason);
@@ -133,7 +131,7 @@ async fn request(
         return Err(http_error(
             host,
             (label, status),
-            (attempt.request_id.as_deref(), retry_after),
+            (attempt.request_id.as_deref(), retry_after, hooks),
             signal,
         )
         .await?);
@@ -188,7 +186,7 @@ fn http_request(
 async fn http_error(
     host: &impl Host,
     (label, status): (&str, u16),
-    (id, retry_after): (Option<&str>, Option<String>),
+    (id, retry_after, hooks): (Option<&str>, Option<String>, Hooks<'_>),
     signal: &AbortSignal,
 ) -> Outcome {
     let mut error = fault(status_code(status), format!("{label} HTTP request failed ({status})"));
@@ -197,10 +195,7 @@ async fn http_error(
         put(&mut error, "requestId", json!(id));
     }
     if let Some(value) = retry_after {
-        let delay = host
-            .call("retryAfter", json!(value), signal)
-            .await
-            .map_err(host_failure)?;
+        let delay = hooks.retry_after(host, signal, value).await?;
         if delay.as_f64().is_some_and(|delay| delay > 0.0 && delay.is_finite()) {
             put(&mut error, "providerRetryAfterMs", delay);
         }

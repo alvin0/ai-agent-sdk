@@ -861,8 +861,12 @@
       "provider-gemini:GeminiPluginOptions": "allowInsecureHttp apiKey authHeader baseUrl body defaultContextWindow defaultMaxTokens displayName fetch headers maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes store streamIdleTimeoutMs transformRequest",
       "provider-gemini:GeminiProviderOptions": "allowInsecureHttp apiKey authHeader baseUrl body defaultContextWindow defaultMaxTokens defaultModel displayName fetch headers id maxErrorBodyBytes maxRequestBytes maxResponseBytes maxResponseChunks maxSseEventChars maxSseEvents models path query requestLogger requestLoggerTimeoutMs requestTimeoutMs responseLogger retryPolicy routes store streamIdleTimeoutMs transformRequest"
     }},
-  {"id": "typesafe", "title": "Configure the Typesafe provider", "area": "Providers and transport", "state": "missing",
-   "open": "Missing provider registration and adapter options.",
+  {"id": "typesafe", "title": "Configure the Typesafe provider", "area": "Providers and transport", "state": "partial",
+   "open": "Direct evaluation and typed evidence are available. Add decision runtime registration and retry policies.",
+   "rust": ["decision::Typesafe", "decision::TypesafeOptions", "decision::Decision", "decision::Question", "decision::Answer", "decision::Evaluation"],
+   "tests": ["consumer/typesafe::decisions_and_attempts_match_typescript",
+             "consumer/typesafe::dropping_an_evaluation_closes_the_connection"],
+   "fixtures": ["upgrade-typesafe-provider"],
    "exports": {"provider-typesafe": "TypesafeAdapterOptions TypesafePluginOptions typesafeAdapter typesafePlugin"},
    "fields": {
       "provider-typesafe:TypesafeAdapterOptions": "allowInsecureHttp apiKey baseUrl fetch headers maxRequestBytes maxResponseBytes requestTimeoutMs retryPolicy",

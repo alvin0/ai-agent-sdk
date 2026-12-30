@@ -67,6 +67,7 @@ pub use core::run_engine::{
 };
 pub use runtime::{Observer, Runtime};
 
+pub mod decision;
 pub mod embedding;
 pub use embedding::{EmbeddingModel, EmbeddingProvider, Purpose};
 

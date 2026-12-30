@@ -444,9 +444,16 @@
     "modules": [
       "core/instructions_node/host.rs", "core/instructions_node.rs"
     ]},
+  {"audited": true, "kind": "runtime", "core": "decision/client",
+    "decision": "Run credential, attempt, number and date callbacks for the shared decision transport.",
+    "modules": ["core/decision/http.rs"]},
+  {"audited": true, "kind": "business", "core": "decision/client", "decision": "Capture JavaScript decision plugin options and direct requests. TypeSafe validation, wire data and attempt accounting are shared.",
+    "modules": [
+      "core/decision/native.rs"
+    ]},
   {"audited": false, "kind": "runtime", "core": "decision", "decision": "Run callbacks and manage handles for this core responsibility. Choose the decision backend, validate gates and recover malformed answers.",
     "modules": [
-      "core/decision/http.rs", "core/decision/llm/stream.rs", "core/decision/llm.rs", "core/decision/native.rs", "core/decision/signal.rs",
+      "core/decision/llm/stream.rs", "core/decision/llm.rs", "core/decision/signal.rs",
       "core/decision/task_host.rs", "core/decision/workflows.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "embedding", "decision": "Run callbacks and manage handles for this core responsibility. Select embedding models, batches, vector formats and usage handling.",

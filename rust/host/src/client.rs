@@ -1,4 +1,5 @@
 //! Share the system certificates across clients, never their connections or TLS session state.
+pub(crate) mod worker;
 use crate::core::io::HostError;
 use reqwest::{Certificate, Client, redirect::Policy};
 use std::sync::{Arc, Mutex};

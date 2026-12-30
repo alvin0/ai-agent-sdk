@@ -8,7 +8,7 @@ impl<J: Js> Decision<J> {
         let label = js.string(if typesafe { "TypeSafe" } else { "OpenAI Decisions" });
         let url = nullish(js, js.get(&options, "baseUrl")?, || {
             js.string(if typesafe {
-                "https://api.typesafe.ai/v1"
+                crate::decision::client::TYPESAFE_ROOT
             } else {
                 crate::provider_openai::constants::OPENAI_BASE_URL
             })
@@ -379,9 +379,10 @@ fn valid_url<J: Js>(js: J, url: &J::Value, options: &J::Value) -> JsResult<J, bo
         }
     }
     let protocol = js.get(url, "protocol")?;
-    Ok(js.equal(&protocol, &js.string("https:"))
-        || js.equal(&protocol, &js.string("http:"))
-            && js.equal(&js.get(options, "allowInsecureHttp")?, &js.boolean(true)))
+    let insecure =
+        js.equal(&protocol, &js.string("http:")) && js.equal(&js.get(options, "allowInsecureHttp")?, &js.boolean(true));
+    let scheme = js.text(&protocol).unwrap_or_default();
+    Ok(crate::decision::client::valid_root(&scheme, false, insecure))
 }
 
 fn normalize_header_values<J: Js>(js: J, entries: &J::Value) -> JsResult<J, ()> {

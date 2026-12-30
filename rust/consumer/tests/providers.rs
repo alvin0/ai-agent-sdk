@@ -226,7 +226,7 @@ async fn concurrent_refusals_do_not_replay() -> Test {
     Ok(())
 }
 
-fn verify_request(request: provider_peer::Request, path: &str, send: &Send) {
+fn verify_request(request: provider_peer::read::Request, path: &str, send: &Send) {
     assert_eq!(request.path, format!("/{path}"));
     let mut headers = request.headers;
     headers.remove("host");
