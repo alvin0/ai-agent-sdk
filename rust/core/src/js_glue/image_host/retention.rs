@@ -148,11 +148,11 @@ fn number<J: Js>(js: J, value: &J::Value) -> f64 {
 }
 
 pub(super) fn pre_limits<J: Js>(js: J, limits: &J::Value) -> JsResult<J> {
-    let max_entries = number(js, &js.get_static(limits, "maxEntries")?).max(100_000.0);
-    let max_entry = number(js, &js.get_static(limits, "maxEntryBytes")?).max(16_777_216.0);
-    let max_bytes = number(js, &js.get_static(limits, "maxBytes")?)
-        .max(134_217_728.0)
-        .max(max_entry);
+    let [max_entries, max_entry, max_bytes] = crate::history::storage::pre_retention(
+        number(js, &js.get_static(limits, "maxEntries")?),
+        number(js, &js.get_static(limits, "maxEntryBytes")?),
+        number(js, &js.get_static(limits, "maxBytes")?),
+    );
     super::super::session::freeze(
         js,
         js.record(&[

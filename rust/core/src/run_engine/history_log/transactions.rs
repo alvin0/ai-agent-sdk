@@ -186,8 +186,8 @@ impl HistoryLog {
         self.admit_size(bytes, size)
     }
 
-    fn admit_size(&self, bytes: u64, size: u64) -> Result<u64, WireFault> {
-        if size > self.limits.entry_bytes {
+    pub(super) fn admit_size(&self, bytes: u64, size: u64) -> Result<u64, WireFault> {
+        if crate::history::storage::entry_too_large(size, self.limits.entry_bytes) {
             return Err(WireFault::Run(Fault::HistoryEntryBytes {
                 limit: self.limits.entry_bytes,
             }));

@@ -1,0 +1,26 @@
+[
+  [
+    {
+      "op": "replace",
+      "from": 1,
+      "to": 4,
+      "targets": [
+        3,
+        2
+      ]
+    },
+    [
+      1,
+      5,
+      4
+    ]
+  ],
+  [
+    "history replace targets must stay within its inclusive sequence range",
+    4
+  ],
+  [
+    "history replace targets must be unique earlier sequence numbers",
+    4
+  ]
+]

@@ -60,9 +60,9 @@ pub enum Append {
 /// An inclusive range or an exact selection of visible sequence numbers.
 pub struct Replacement {
     pub(super) op: Replace,
-    /// Smallest selected sequence.
+    /// Inclusive lower bound of the selection.
     pub from: Sequence,
-    /// Largest selected sequence.
+    /// Inclusive upper bound of the selection.
     pub to: Sequence,
     #[serde(skip_serializing_if = "Option::is_none")]
     /// Exact visible targets. When absent all visible nodes in the range are selected.

@@ -45,12 +45,9 @@ pub(super) fn claim<J: Js>(js: J, state: &J::Value, kind: &str, id: J::Value) ->
         _ => "nativeToolIds",
     };
     let ids = js.get_static(state, key)?;
-    if js.truthy(&js.call_static(&ids, "has", std::slice::from_ref(&id))?) {
-        let message = js.call_static(
-            &js.string(&format!("duplicate {kind} id '")),
-            "concat",
-            &[id, js.string("'")],
-        )?;
+    let seen = js.truthy(&js.call_static(&ids, "has", std::slice::from_ref(&id))?);
+    if let Some(prefix) = crate::history::admission::duplicate(kind, seen) {
+        let message = js.call_static(&js.string(&prefix), "concat", &[id, js.string("'")])?;
         return Err(js.throw(js.new_instance("TypeError", &[message])?));
     }
     js.call_static(&ids, "add", &[id])?;

@@ -23,6 +23,7 @@ mod failure_span;
 mod final_answer;
 mod history_log;
 pub use history_log::{Checkpoint as HistorySnapshot, History, HistoryEntry, HistorySurfaceNode, HistoryWrite};
+pub use history_log::{project_history_surface, project_messages};
 pub use history_surface::{
     Append as HistoryAppend, Operation as SurfaceOp, Replacement as HistoryReplacement, Sequence as HistorySequence,
 };

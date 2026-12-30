@@ -1,0 +1,138 @@
+{
+  "before": {
+    "policy": null,
+    "stats": null,
+    "messages": [
+      [
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "YQ=="
+          }
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        }
+      ]
+    ]
+  },
+  "after": {
+    "policy": [
+      1,
+      "drop-pruned"
+    ],
+    "stats": {
+      "keepLatest": 1,
+      "persist": "drop-pruned",
+      "imagesRetained": 1,
+      "imagesPruned": 2,
+      "bytesSaved": 20,
+      "requestImagesPruned": 2,
+      "requestBytesSaved": 20,
+      "persistedImagesPruned": 1,
+      "persistedBytesSaved": 20
+    },
+    "messages": [
+      [
+        {
+          "type": "text",
+          "text": "[Image omitted by retention policy.]"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        }
+      ]
+    ]
+  },
+  "again": {
+    "policy": [
+      0,
+      "drop-pruned"
+    ],
+    "stats": {
+      "keepLatest": 0,
+      "persist": "drop-pruned",
+      "imagesRetained": 0,
+      "imagesPruned": 2,
+      "bytesSaved": 20,
+      "requestImagesPruned": 2,
+      "requestBytesSaved": 20,
+      "persistedImagesPruned": 2,
+      "persistedBytesSaved": 40
+    },
+    "messages": [
+      [
+        {
+          "type": "text",
+          "text": "[Image omitted by retention policy.]"
+        },
+        {
+          "type": "text",
+          "text": "[Image omitted by retention policy.]"
+        }
+      ]
+    ]
+  },
+  "source": {
+    "policy": null,
+    "stats": null,
+    "messages": [
+      [
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "YQ=="
+          }
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "Yg=="
+          }
+        }
+      ]
+    ]
+  },
+  "projected": {
+    "policy": [
+      0,
+      "drop-pruned"
+    ],
+    "stats": {
+      "keepLatest": 0,
+      "persist": "drop-pruned",
+      "imagesRetained": 0,
+      "imagesPruned": 0,
+      "bytesSaved": 0,
+      "requestImagesPruned": 0,
+      "requestBytesSaved": 0,
+      "persistedImagesPruned": 1,
+      "persistedBytesSaved": 4016
+    },
+    "messages": [
+      [
+        {
+          "type": "text",
+          "text": "[Image omitted by retention policy.]"
+        }
+      ]
+    ]
+  },
+  "error": "history snapshot entry exceeds the 1024-byte limit"
+}

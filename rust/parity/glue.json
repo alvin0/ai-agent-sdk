@@ -238,8 +238,8 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "history/prefix",
     "decision": "The shared prefix now tracks tool groups. Skill diagnostics and model budget fallback still live here.",
     "modules": ["core/agent/agent_helpers/budget.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "history/replacement",
-    "decision": "Replacement bounds and errors use the core. Snapshot shape, identity sets and admission order still use JS.",
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "history/replacement",
+    "decision": "Observe snapshot shape and sparse JS arrays in order. Forward lengths, target membership and byte counts to core checks.",
     "modules": ["core/history_validation.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/history_pairing",
     "decision": "Keep caller objects by reference. The shared plan orders repairs and provides missing result text and ID prefix.",
@@ -247,10 +247,11 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "history/event_validation",
     "decision": "Capture ordered field reads, absent properties and non-numeric values for core admission.",
     "modules": ["core/history_metadata.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "history/admission",
-    "decision": "The index, metadata and diagnostics are shared. Live event shape and claim sequencing remain here.",
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "history/admission/ordered",
+    "decision": "Read live fields in the order requested by the admission plan. Keep UTF-16 keys and host exceptions intact.",
     "modules": ["core/history_validation/event.rs"]},
-  {"audited": false, "kind": "compatibility", "core": "history", "decision": "Map JavaScript values and identity for the core operation. Validate message order, tool pairing and transaction boundaries.",
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "history",
+    "decision": "Capture detached rows and live IDs, clone and freeze values, maintain JS identity when publishing core transactions.",
     "modules": [
       "core/history_host/linked.rs", "core/history_host/shared.rs",
       "core/history_host/transaction.rs", "core/history_validation/batch.rs",
@@ -470,9 +471,12 @@
     "modules": [
       "core/history_journal/indexes.rs", "core/history_journal.rs", "core/runtime_journal/delivery.rs", "core/runtime_journal.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "history/storage",
+    "decision": "Apply the core image window and snapshot limits to live objects. Invoke placeholders and publish frozen counters.",
+    "modules": ["core/image_host/retention.rs"]},
   {"audited": false, "kind": "runtime", "core": "image_retention", "decision": "Run callbacks and manage handles for this core responsibility. Resolve image retention and projection bounds.",
     "modules": [
-      "core/image_host/batch.rs", "core/image_host/messages.rs", "core/image_host/project.rs", "core/image_host/retention.rs", "core/image_host/width.rs",
+      "core/image_host/batch.rs", "core/image_host/messages.rs", "core/image_host/project.rs", "core/image_host/width.rs",
       "core/image_host.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "io", "decision": "Dispatch host methods, callbacks and handle lookups. The host owns lifetimes.",

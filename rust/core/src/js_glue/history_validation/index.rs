@@ -57,11 +57,7 @@ fn invoke<J: Js>(
             return match method {
                 "compactionGuard" => Ok(js.number(f64::from(index.borrow().compaction_guard(&id, step)))),
                 "finishCompaction" => {
-                    let mut index = index.borrow_mut();
-                    let outcome = index.compaction_outcome(&id, step);
-                    if outcome == 0 {
-                        index.record_compaction(&id, 3);
-                    }
+                    let outcome = index.borrow_mut().finish_compaction(&id, step);
                     Ok(js.number(f64::from(outcome)))
                 }
                 _ => {

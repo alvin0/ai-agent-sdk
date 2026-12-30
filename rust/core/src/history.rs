@@ -104,6 +104,16 @@ impl HistoryIndex {
     }
 
     #[must_use]
+    pub(crate) fn finish_compaction(&mut self, id: &[u16], flags: u32) -> u32 {
+        let outcome = self.compaction_outcome(id, flags);
+        if outcome == 0 {
+            self.record_compaction(id, END);
+        }
+        outcome
+    }
+
+    /// Resolve terminal compaction metadata without committing a new record.
+    #[must_use]
     pub fn compaction_outcome(&self, id: &[u16], flags: u32) -> u32 {
         compaction_outcome(self.compactions.get(id), flags)
     }
@@ -361,14 +371,6 @@ mod tests {
             Some(true)
         );
         assert_eq!(index.record_user_input_range(u32::MAX, &[], u32::MAX), Some(false));
-    }
-
-    #[test]
-    fn non_ascii_input_batches_are_rejected_before_recording() {
-        let mut index = HistoryIndex::default();
-        assert_eq!(index.record_user_input_range(0, "\u{00E9}\u{0001}".as_bytes(), 0), None);
-        assert_eq!(index.record_user_input_range(0, &[1, u8::MAX], 0), None);
-        assert!(!index.task_changed_since(0));
     }
 
     #[test]

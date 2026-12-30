@@ -37,7 +37,9 @@ impl std::fmt::Display for Fault {
             | Self::LifecycleStopped { message }
             | Self::LifecycleRouteDenied { message } => f.write_str(message),
             Self::HistoryEntries { limit } => write!(f, "history reached its {limit}-entry limit"),
-            Self::HistoryEntryBytes { limit } => write!(f, "history entry exceeds the {limit}-byte limit"),
+            Self::HistoryEntryBytes { limit } => {
+                write!(f, "{}{limit}-byte limit", crate::history::storage::ENTRY_PREFIX)
+            }
             Self::HistoryBytes { limit } => write!(f, "history reached its {limit}-byte limit"),
             _ => write!(f, "Agent run engine: {self:?}"),
         }

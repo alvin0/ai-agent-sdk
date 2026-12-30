@@ -42,3 +42,11 @@ fn terminal_rejects_an_invalid_batch_without_recording_either_class() {
     assert_eq!(index.terminal_input_state(true), 1);
     assert!(!index.task_changed_since(0));
 }
+
+#[test]
+fn non_ascii_input_batches_are_rejected_before_recording() {
+    let mut index = HistoryIndex::default();
+    assert_eq!(index.record_user_input_range(0, "\u{00E9}\u{0001}".as_bytes(), 0), None);
+    assert_eq!(index.record_user_input_range(0, &[1, u8::MAX], 0), None);
+    assert!(!index.task_changed_since(0));
+}

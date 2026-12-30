@@ -48,7 +48,6 @@ pub(crate) fn carries_message(yes: bool) -> Result<(), Violation> {
     yes.then_some(()).ok_or(Violation::NoMessage)
 }
 
-#[cfg(feature = "js-glue")]
 pub(crate) fn present(yes: bool) -> Result<(), Violation> {
     yes.then_some(()).ok_or(Violation::Invisible)
 }

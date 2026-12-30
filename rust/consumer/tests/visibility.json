@@ -1,0 +1,17 @@
+[
+  [
+    "history replace targets must reference current visible messages",
+    2,
+    1
+  ],
+  [
+    "history replace targets must reference current visible messages",
+    2,
+    1
+  ],
+  [
+    "history entry 4 tool-call.name must be a non-empty string",
+    2,
+    1
+  ]
+]

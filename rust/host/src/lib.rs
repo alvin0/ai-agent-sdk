@@ -55,9 +55,13 @@ pub use core::run_engine::estimate::{
     TruncatedText, estimate_context_tokens, estimate_message_tokens, estimate_text_block_tokens, estimate_text_tokens,
     truncate_middle_to_tokens,
 };
-pub use core::run_engine::retention::{ImagePersistence, ImageRetention, ImageRetentionInfo, ImageRetentionSnapshot};
+pub use core::run_engine::retention::{
+    ImagePersistence, ImageRetention, ImageRetentionInfo, ImageRetentionMetrics, ImageRetentionSnapshot,
+};
 pub use core::run_engine::{CompactionBackoff, CompactionTrigger, ToolMode, ToolResult};
-pub use core::run_engine::{History, HistorySnapshot, HistoryWrite, normalize_tool_pairing};
+pub use core::run_engine::{
+    History, HistorySnapshot, HistoryWrite, normalize_tool_pairing, project_history_surface, project_messages,
+};
 pub use core::run_engine::{
     HistoryAppend, HistoryEntry, HistoryReplacement, HistorySequence, HistorySurfaceNode, SurfaceOp,
 };

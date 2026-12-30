@@ -87,6 +87,15 @@ fn prune(event: &mut HistoryEvent, excess: usize, window: &Window) -> Result<Cou
 }
 
 impl HistoryLog {
+    pub(super) fn image_policy(&self) -> Option<crate::run_engine::retention::ImageRetention> {
+        let policy = self.retention.as_ref()?;
+        Some(crate::run_engine::retention::ImageRetention::current(
+            policy.window.latest,
+            policy.drops,
+            &policy.window.placeholder,
+        ))
+    }
+
     /// Set the retention of this journal. Rows that it already holds are
     /// pruned once. Its counts continue.
     pub(in crate::run_engine) fn configure_images(&mut self, images: Option<Images>) -> Result<(), WireFault> {

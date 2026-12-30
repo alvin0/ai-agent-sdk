@@ -1,19 +1,8 @@
 use super::{content, reject, validate_targets};
+use crate::history::admission::ordered::{Entry, Kind, Record, Terminal};
 use crate::history::admission::{self, Violation};
-use crate::history::index_codes::{END, START, SUMMARY};
 use crate::js_glue::{Js, JsResult, Type, history_metadata, sync_policy};
 use serde_json::{Value, json};
-
-pub(super) const EVENT_KINDS: &[&str] = &[
-    "user",
-    "assistant",
-    "tool-call",
-    "tool-result",
-    "compaction-start",
-    "compaction-prune",
-    "compaction-summary",
-    "compaction-end",
-];
 
 pub(super) fn validate<J: Js>(
     js: J,
@@ -27,7 +16,7 @@ pub(super) fn validate<J: Js>(
         "concat",
         &[seq.clone(), js.string(" "), kind.clone()],
     )?;
-    let view = Event {
+    let mut view = Event {
         js,
         event,
         path,
@@ -35,23 +24,10 @@ pub(super) fn validate<J: Js>(
         state,
         native_clone,
     };
-    match js.text(&kind).as_deref() {
-        Some("user") => view.message().map(|_| ()),
-        Some("assistant") => {
-            view.message()?;
-            view.metadata("assistant", (view.event.clone(), view.path.clone()), js.undefined())
-        }
-        Some("tool-call") => view.tool_call(),
-        Some("tool-result") => view.tool_result(),
-        Some("compaction-start") => view.start(),
-        Some("compaction-prune") => {
-            view.nonempty("callId")?;
-            view.metadata("prune", (view.event.clone(), view.path.clone()), view.seq.clone())
-        }
-        Some("compaction-summary") => view.summary(),
-        Some("compaction-end") => view.end(),
-        _ => Ok(()),
-    }
+    let Some(kind) = js.text(&kind).and_then(|name| Kind::parse(&name)) else {
+        return Ok(());
+    };
+    kind.admit(&mut view)
 }
 
 struct Event<'a, J: Js> {
@@ -81,7 +57,7 @@ impl<J: Js> Event<'_, J> {
         Ok(value)
     }
 
-    fn message(&self) -> JsResult<J> {
+    fn validate_content(&self) -> JsResult<J> {
         let message = self.get("message")?;
         let path = self.suffix(".message")?;
         validate_message(self.js, message.clone(), &path, (self.state, self.native_clone))?;
@@ -92,9 +68,9 @@ impl<J: Js> Event<'_, J> {
         history_metadata::check(self.js, phase, (value, path), extra)
     }
 
-    fn tool_call(&self) -> JsResult<J, ()> {
+    fn tool_call(&self, id: J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        let id = self.nonempty("callId")?;
+
         let ids = js.get_static(self.state, "toolCallEventIds")?;
         let duplicate = js.call_static(&ids, "has", std::slice::from_ref(&id))?;
         self.metadata("toolCall", (self.event.clone(), self.path.clone()), duplicate)?;
@@ -102,9 +78,7 @@ impl<J: Js> Event<'_, J> {
         Ok(())
     }
 
-    fn tool_result(&self) -> JsResult<J, ()> {
-        let call = self.nonempty("callId")?;
-        self.message()?;
+    fn tool_result(&self, call: J::Value) -> JsResult<J, ()> {
         self.metadata("toolResult", (self.get("message")?, self.suffix(".message")?), call)?;
         content::validate(
             self.js,
@@ -113,23 +87,37 @@ impl<J: Js> Event<'_, J> {
             (&self.suffix(".result")?, self.state),
         )
     }
+}
 
-    fn start(&self) -> JsResult<J, ()> {
-        let id = self.nonempty("compactionId")?;
-        self.guard(&id, START)?;
-        self.choice("trigger", &["pressure", "context-overflow", "manual"])?;
-        self.timestamp()?;
-        self.record(id, START)
+impl<J: Js> Entry for Event<'_, J> {
+    type Error = J::Error;
+    type Id = J::Value;
+    fn message(&mut self) -> JsResult<J, ()> {
+        self.validate_content().map(drop)
     }
-
-    fn guard(&self, id: &J::Value, action: u32) -> JsResult<J, ()> {
+    fn call_id(&self) -> JsResult<J> {
+        self.nonempty("callId")
+    }
+    fn check(&mut self, record: Record<Self::Id>) -> JsResult<J, ()> {
+        let data = || (self.event.clone(), self.path.clone());
+        match record {
+            Record::Assistant => self.metadata("assistant", data(), self.js.undefined()),
+            Record::Call(id) => self.tool_call(id),
+            Record::Result(id) => self.tool_result(id),
+            Record::Prune => self.metadata("prune", data(), self.seq.clone()),
+            Record::Summary => self.summary(),
+            Record::End => self.metadata("end", data(), self.js.undefined()),
+        }
+    }
+    fn guard(&self, action: u32) -> JsResult<J> {
+        let id = self.nonempty("compactionId")?;
         let js = self.js;
         let index = js.get_static(self.state, "index")?;
         let code = js.call_static(&index, "compactionGuard", &[id.clone(), js.number(f64::from(action))])?;
         let label = match admission::guard(ordinal(js.numeric(&code))) {
             Some(Violation::Field(suffix)) => return reject(js, self.suffix(suffix)?),
             Some(Violation::Duplicate(label)) => label,
-            None => return Ok(()),
+            None => return Ok(id),
         };
         reject(
             js,
@@ -137,20 +125,11 @@ impl<J: Js> Event<'_, J> {
         )
     }
 
-    fn record(&self, id: J::Value, action: u32) -> JsResult<J, ()> {
+    fn record(&mut self, id: J::Value, action: u32) -> JsResult<J, ()> {
         let js = self.js;
         let index = js.get_static(self.state, "index")?;
         js.call_static(&index, "recordCompaction", &[id, js.number(f64::from(action))])?;
         Ok(())
-    }
-
-    fn choice(&self, key: &'static str, choices: &[&str]) -> JsResult<J, ()> {
-        let js = self.js;
-        let value = self.get(key)?;
-        if choices.iter().any(|choice| js.equal(&value, &js.string(choice))) {
-            return Ok(());
-        }
-        reject(js, self.suffix(&format!(".{key} is invalid"))?)
     }
 
     fn timestamp(&self) -> JsResult<J, ()> {
@@ -174,10 +153,33 @@ impl<J: Js> Event<'_, J> {
         Ok(())
     }
 
+    fn terminal(&self) -> JsResult<J, Terminal> {
+        self.outcome()
+    }
+    fn finish(&mut self, id: J::Value, flags: u32) -> JsResult<J, ()> {
+        self.close(id, flags)
+    }
+    fn trigger(&self, choices: &[&str]) -> JsResult<J, ()> {
+        self.choice("trigger", choices)
+    }
+    fn status(&self, choices: &[&str]) -> JsResult<J, ()> {
+        self.choice("status", choices)
+    }
+}
+
+impl<J: Js> Event<'_, J> {
+    fn choice(&self, key: &'static str, choices: &[&str]) -> JsResult<J, ()> {
+        let js = self.js;
+        let value = self.get(key)?;
+        if choices.iter().any(|choice| js.equal(&value, &js.string(choice))) {
+            return Ok(());
+        }
+        reject(js, self.suffix(&format!(".{key} is invalid"))?)
+    }
+
     fn summary(&self) -> JsResult<J, ()> {
         let js = self.js;
-        let id = self.nonempty("compactionId")?;
-        self.guard(&id, SUMMARY)?;
+
         self.nonempty("summary")?;
         let seq = js.numeric(&self.seq).unwrap_or(f64::NAN);
         let targets = self.get("shadowedSeqs")?;
@@ -195,27 +197,29 @@ impl<J: Js> Event<'_, J> {
             let prefix = self.suffix(admission::INVISIBLE)?;
             return reject(js, js.call_static(&prefix, "concat", &[seq])?);
         }
-        self.metadata("summary", (self.event.clone(), self.path.clone()), js.undefined())?;
-        self.record(id, SUMMARY)
+        self.metadata("summary", (self.event.clone(), self.path.clone()), js.undefined())
     }
+}
 
-    fn end(&self) -> JsResult<J, ()> {
+impl<J: Js> Event<'_, J> {
+    fn outcome(&self) -> JsResult<J, Terminal> {
         let js = self.js;
-        let id = self.nonempty("compactionId")?;
-        self.guard(&id, END)?;
-        self.choice("status", &["completed", "failed"])?;
-        self.timestamp()?;
-        self.metadata("end", (self.event.clone(), self.path.clone()), js.undefined())?;
-        let flags = if js.equal(&self.get("status")?, &js.string("completed")) {
-            admission::completed(!js.is_undefined(&self.get("error")?))
+        Ok(if js.equal(&self.get("status")?, &js.string("completed")) {
+            Terminal::Completed {
+                error: !js.is_undefined(&self.get("error")?),
+            }
         } else {
             self.nonempty("error")?;
-            admission::failed(
-                !js.is_undefined(&self.get("backoffReason")?)
+            Terminal::Failed {
+                completed_metrics: !js.is_undefined(&self.get("backoffReason")?)
                     || !js.is_undefined(&self.get("thresholdTokens")?)
                     || !js.is_undefined(&self.get("estimatedNonCompactableTokens")?),
-            )
-        };
+            }
+        })
+    }
+
+    fn close(&self, id: J::Value, flags: u32) -> JsResult<J, ()> {
+        let js = self.js;
         let index = js.get_static(self.state, "index")?;
         let outcome = js.call_static(&index, "finishCompaction", &[id, js.number(f64::from(flags))])?;
         let Some(suffix) = admission::outcome(ordinal(js.numeric(&outcome))) else {

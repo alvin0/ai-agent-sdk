@@ -69,7 +69,39 @@ impl fmt::Debug for ImageRetention {
     }
 }
 
+/// Additional pruning performed for a model request. Both values default to zero.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ImageRetentionMetrics {
+    /// Number of images replaced by placeholders.
+    pub images_pruned: usize,
+    /// UTF-8 bytes saved by these replacements.
+    pub bytes_saved: usize,
+}
+
 impl ImageRetention {
+    /// Number of recent images retained, supplied when creating the policy.
+    pub const fn keep_latest(&self) -> u32 {
+        self.latest
+    }
+
+    /// Whether persistence is affected. The default is [ImagePersistence::Keep].
+    pub const fn persistence(&self) -> ImagePersistence {
+        self.persist
+    }
+
+    pub(super) fn current(latest: u32, drops: bool, placeholder: &Placeholder) -> Self {
+        let persist = if drops {
+            ImagePersistence::DropPruned
+        } else {
+            ImagePersistence::Keep
+        };
+        Self {
+            latest,
+            persist,
+            factory: placeholder.factory(),
+        }
+    }
+
     /// Keep the newest 0 to 100,000 images. The session validates the limit when opened.
     pub const fn new(keep_latest: u32) -> Self {
         Self {

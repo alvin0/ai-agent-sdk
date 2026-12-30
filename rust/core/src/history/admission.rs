@@ -1,4 +1,5 @@
 //! Journal diagnostics shared by typed records and the live object adapter.
+pub(crate) mod ordered;
 use super::index_codes;
 
 pub(crate) const COUNTERS: [&str; 6] = [
@@ -123,4 +124,8 @@ impl Reply {
 
 fn flag(value: bool) -> f64 {
     f64::from(u8::from(value))
+}
+
+pub(crate) fn duplicate(kind: &str, occupied: bool) -> Option<String> {
+    occupied.then(|| format!("duplicate {kind} id '"))
 }

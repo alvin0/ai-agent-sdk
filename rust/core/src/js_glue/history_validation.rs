@@ -188,7 +188,8 @@ fn snapshot_entry<J: Js>(js: J, entry: &J::Value, index: u32, native: bool) -> J
     let label = js.global_call("String", &[kind])?;
     if !js
         .text(&label)
-        .is_some_and(|kind| event::EVENT_KINDS.contains(&kind.as_str()))
+        .and_then(|kind| crate::history::admission::ordered::Kind::parse(&kind))
+        .is_some()
     {
         return Err(js.error("TypeError", &format!("unknown history event kind at index {index}")));
     }

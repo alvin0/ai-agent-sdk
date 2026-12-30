@@ -1,14 +1,15 @@
 //! Validate standalone events against the staged journal before publishing any rows.
+mod native;
 use super::super::identifiers::{Claims, HistoryIdentifiers, Kind};
 use super::{HistoryEvent, HistoryLog, HistoryWrite, Operation, WireFault, Write};
 use crate::{
     history::{
         self, HistoryIndex,
-        admission::{self, Fields, Violation},
+        admission::{self, Fields, ordered},
         index_codes,
     },
     model::{Message, UsageCounters},
-    run_engine::{CompactionStatus, EndRecord, Fault, SummaryRecord, agent::Usage},
+    run_engine::{EndRecord, Fault, SummaryRecord, agent::Usage},
 };
 use serde_json::Value;
 use std::collections::HashSet;
@@ -42,28 +43,33 @@ pub(super) struct Admission<'a> {
     identifiers: &'a HistoryIdentifiers,
     pub(super) claims: Claims,
     records: HistoryIndex,
-    summaries: bool,
+    track_surface: bool,
 }
 
 impl<'a> Admission<'a> {
     pub(super) fn new(journal: &'a HistoryLog, writes: &[Write<HistoryEvent>]) -> Self {
         let mut records = HistoryIndex::default();
-        let summaries = writes
+        let track_surface = writes
             .iter()
-            .any(|w| matches!(w.event, HistoryEvent::CompactionSummary(_)));
+            .rev()
+            .skip(1)
+            .any(|w| matches!(w.surface_op, Operation::Replace(_)))
+            || writes
+                .iter()
+                .any(|w| matches!(w.event, HistoryEvent::CompactionSummary(_)));
         if writes.iter().any(|w| reference(&w.event).is_some()) {
             for (id, action) in journal.views().filter_map(|row| reference(&row.event)) {
                 records.record_compaction(&key(id), action);
             }
         }
-        if summaries {
+        if track_surface {
             for row in journal.surface() {
                 records.record_message(row.seq.value());
             }
         }
         Self {
             records,
-            summaries,
+            track_surface,
             identifiers: &journal.identifiers,
             claims: Claims::default(),
         }
@@ -75,47 +81,26 @@ impl<'a> Admission<'a> {
             seq,
             kind: event.kind(),
         };
-        if let Some((id, action)) = reference(event) {
-            row.nonempty("compactionId", id)?;
-            let units = key(id);
-            match admission::guard(self.records.compaction_guard(&units, action)) {
-                Some(Violation::Duplicate(prefix)) => return Err(invalid(format!("{prefix}{id}'"))),
-                Some(Violation::Field(message)) => return Err(row.fault(message)),
-                None => {}
+        let kind = ordered::Kind::parse(row.kind).ok_or_else(|| invalid("invalid history event".into()))?;
+        kind.admit(&mut native::Typed {
+            event,
+            row,
+            state: self,
+        })?;
+        if let Operation::Replace(op) = &write.surface_op {
+            super::validate(op, f64::from(seq), event.message().is_some()).map_err(super::refusal)?;
+            if self.track_surface {
+                let visible = match &op.targets {
+                    Some(targets) => targets
+                        .iter()
+                        .all(|t| self.records.missing_message(&[t.value()]).is_none()),
+                    None => self.records.has_visible_in_range(op.from.value(), op.to.value()),
+                };
+                history::replacement::present(visible).map_err(super::refusal)?;
             }
-            row.checkpoint(event, &self.records)?;
-            self.records.record_compaction(&units, action);
-        } else {
-            self.claims(event, &row)?;
-            row.content(event)?;
         }
-        if self.summaries && event.message().is_some() {
+        if self.track_surface && event.message().is_some() {
             self.publish(seq, &write.surface_op);
-        }
-        Ok(())
-    }
-
-    fn claims(&mut self, event: &HistoryEvent, row: &Row) -> Check {
-        match event {
-            HistoryEvent::ToolCall { call_id, .. } => {
-                row.nonempty("callId", call_id)?;
-                self.identifiers
-                    .record(&mut self.claims, Kind::ToolCallEvent, call_id)
-                    .map_err(invalid)?;
-            }
-            HistoryEvent::ToolResult { call_id, .. } => row.nonempty("callId", call_id)?,
-            _ => {}
-        }
-        if let Some(message) = event.message() {
-            use crate::io::bridge::policy::Fault;
-            let path = format!("history entry {} {}.message", row.seq, row.kind);
-            history::content::validate_stored(message, &path, &mut |kind, id| {
-                let kind = Kind::from_claim(kind).ok_or_else(|| Fault::new("TypeError", "unknown history ID"))?;
-                self.identifiers
-                    .record(&mut self.claims, kind, id)
-                    .map_err(|message| Fault::new("TypeError", message))
-            })
-            .map_err(|e| invalid(e.message))?;
         }
         Ok(())
     }
@@ -153,15 +138,6 @@ impl Row {
         Ok(())
     }
 
-    fn checkpoint(&self, event: &HistoryEvent, index: &HistoryIndex) -> Check {
-        match event {
-            HistoryEvent::CompactionStart { at, .. } => self.timestamp(at),
-            HistoryEvent::CompactionSummary(record) => self.summary(record, index),
-            HistoryEvent::CompactionEnd(record) => self.end(record, index),
-            _ => Ok(()),
-        }
-    }
-
     fn timestamp(&self, at: &str) -> Check {
         history::storage::check_date(".at", Some(at), |text| {
             Ok(crate::accounting::terminal::format::timestamp(text))
@@ -193,28 +169,14 @@ impl Row {
         self.validate(Fields::Summary, 5, &facts)
     }
 
-    fn end(&self, record: &EndRecord<f64>, index: &HistoryIndex) -> Check {
-        self.timestamp(&record.at)?;
+    fn end(&self, record: &EndRecord<f64>) -> Check {
         let code = history::validate_history_end_fields(
             record.threshold_tokens.unwrap_or(ABSENT),
             record.estimated_non_compactable_tokens.unwrap_or(ABSENT),
             flag(record.backoff_reason.is_some()),
             record.cooldown_steps.map_or(ABSENT, f64::from),
         );
-        self.diagnostic(Fields::End, code)?;
-        let flags = match record.status {
-            CompactionStatus::Completed => admission::completed(record.error.is_some()),
-            CompactionStatus::Failed => {
-                self.nonempty("error", record.error.as_deref().unwrap_or_default())?;
-                admission::failed(
-                    record.backoff_reason.is_some()
-                        || record.threshold_tokens.is_some()
-                        || record.estimated_non_compactable_tokens.is_some(),
-                )
-            }
-        };
-        let code = index.compaction_outcome(&key(&record.compaction_id), flags);
-        admission::outcome(code).map_or(Ok(()), |suffix| Err(self.fault(suffix)))
+        self.diagnostic(Fields::End, code)
     }
 
     fn content(&self, event: &HistoryEvent) -> Check {
@@ -237,32 +199,20 @@ impl Row {
             HistoryEvent::ToolCall { name, .. } => {
                 self.diagnostic(Fields::Call, admission::call(false, width(name), true))
             }
-            HistoryEvent::ToolResult {
-                call_id,
-                message,
-                result,
-                ..
-            } => {
-                self.reply(call_id, message)?;
-                result.validate().map_err(WireFault::Run)
-            }
             HistoryEvent::CompactionPrune {
-                call_id,
+                call_id: _,
                 original_seq,
                 chars_before,
                 chars_after,
-            } => {
-                self.nonempty("callId", call_id)?;
-                self.diagnostic(
-                    Fields::Prune,
-                    history::validate_history_prune_fields(
-                        f64::from(*original_seq),
-                        f64::from(self.seq),
-                        f64::from(*chars_before),
-                        f64::from(*chars_after),
-                    ),
-                )
-            }
+            } => self.diagnostic(
+                Fields::Prune,
+                history::validate_history_prune_fields(
+                    f64::from(*original_seq),
+                    f64::from(self.seq),
+                    f64::from(*chars_before),
+                    f64::from(*chars_after),
+                ),
+            ),
             _ => Ok(()),
         }
     }

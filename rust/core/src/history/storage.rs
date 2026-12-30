@@ -2,9 +2,9 @@
 use crate::io::bridge::policy::{Effect, Fault};
 use serde_json::{Value, json};
 
-const DEFAULT_ENTRIES: u64 = 100_000;
-const DEFAULT_ENTRY_BYTES: u64 = 16 * 1024 * 1024;
-const DEFAULT_BYTES: u64 = 128 * 1024 * 1024;
+const DEFAULT_ENTRIES: u32 = 100_000;
+const DEFAULT_ENTRY_BYTES: u32 = 16 * 1024 * 1024;
+const DEFAULT_BYTES: u32 = 128 * 1024 * 1024;
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// Limits on committed journal entries, including hidden entries. Byte sizes are serialized UTF-8.
@@ -29,14 +29,38 @@ pub(crate) struct Resolved {
 impl HistoryLimits {
     pub(crate) fn resolve(&self) -> Result<Resolved, Fault> {
         Resolved::new(
-            count("maxEntries", self.max_entries.unwrap_or(DEFAULT_ENTRIES))?,
-            count("maxEntryBytes", self.max_entry_bytes.unwrap_or(DEFAULT_ENTRY_BYTES))?,
-            count("maxBytes", self.max_bytes.unwrap_or(DEFAULT_BYTES))?,
+            count("maxEntries", self.max_entries.unwrap_or(u64::from(DEFAULT_ENTRIES)))?,
+            count(
+                "maxEntryBytes",
+                self.max_entry_bytes.unwrap_or(u64::from(DEFAULT_ENTRY_BYTES)),
+            )?,
+            count("maxBytes", self.max_bytes.unwrap_or(u64::from(DEFAULT_BYTES)))?,
         )
     }
 }
 
+/// The preflight budget accepts input up to the larger of the caller and default limits.
+/// The final budget applies after pruning. Neither pass can remove rows.
+pub(crate) fn pre_retention<T: Copy + PartialOrd + From<u32>>(entries: T, entry: T, total: T) -> [T; 3] {
+    let larger = |value: T, floor: T| if value > floor { value } else { floor };
+    let entry = larger(entry, DEFAULT_ENTRY_BYTES.into());
+    [
+        larger(entries, DEFAULT_ENTRIES.into()),
+        entry,
+        larger(larger(total, DEFAULT_BYTES.into()), entry),
+    ]
+}
+
 impl Resolved {
+    pub(crate) fn before_pruning(&self) -> Self {
+        let [entries, entry_bytes, bytes] = pre_retention(self.entries, self.entry_bytes, self.bytes);
+        Self {
+            entries,
+            entry_bytes,
+            bytes,
+        }
+    }
+
     fn new(entries: u64, entry_bytes: u64, bytes: u64) -> Result<Self, Fault> {
         if entry_bytes > bytes {
             return Err(Fault::new(
@@ -74,9 +98,9 @@ pub(crate) fn limits(host: &mut Effect<'_>) -> Result<Value, Fault> {
         }
         read_limit(Some(&value), name, default)
     };
-    let max_entries = read("maxEntries", DEFAULT_ENTRIES)?;
-    let max_entry_bytes = read("maxEntryBytes", DEFAULT_ENTRY_BYTES)?;
-    let max_bytes = read("maxBytes", DEFAULT_BYTES)?;
+    let max_entries = read("maxEntries", u64::from(DEFAULT_ENTRIES))?;
+    let max_entry_bytes = read("maxEntryBytes", u64::from(DEFAULT_ENTRY_BYTES))?;
+    let max_bytes = read("maxBytes", u64::from(DEFAULT_BYTES))?;
     Resolved::new(max_entries, max_entry_bytes, max_bytes)?;
     Ok(json!({ "maxEntries": max_entries, "maxEntryBytes": max_entry_bytes, "maxBytes": max_bytes }))
 }
@@ -92,7 +116,7 @@ fn restore(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let length = length
         .as_u64()
         .ok_or_else(|| Fault::new("TypeError", "history snapshot entries must be an array"))?;
-    let max_entries = read_limit(input.get("maxEntries"), "maxEntries", DEFAULT_ENTRIES)?;
+    let max_entries = read_limit(input.get("maxEntries"), "maxEntries", u64::from(DEFAULT_ENTRIES))?;
     snapshot_length(length, max_entries)?;
     Ok(Value::Null)
 }
@@ -147,10 +171,15 @@ pub(crate) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) ->
     }
 }
 
+pub(crate) const ENTRY_PREFIX: &str = "history entry exceeds the ";
+pub(crate) fn entry_too_large<T: PartialOrd>(bytes: T, maximum: T) -> bool {
+    bytes > maximum
+}
+
 /// Measure entry and aggregate limits in journal order.
 pub fn check_bytes(sizes: &[f64], mut total: f64, max_entry_bytes: f64, max_bytes: f64) -> [f64; 2] {
     for &size in sizes {
-        if size > max_entry_bytes {
+        if entry_too_large(size, max_entry_bytes) {
             return [1.0, total];
         }
         total += size;

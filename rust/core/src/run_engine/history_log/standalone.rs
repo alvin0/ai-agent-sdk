@@ -10,7 +10,7 @@ use crate::{
         WireFault,
         agent::Error,
         history_surface::{Operation, Replace, Replacement, Sequence},
-        retention::{ImageRetention, ImageRetentionSnapshot},
+        retention::{ImagePersistence, ImageRetention, ImageRetentionMetrics, ImageRetentionSnapshot},
     },
 };
 use std::{ops::RangeInclusive, sync::Arc};
@@ -59,14 +59,32 @@ impl HistoryWrite {
         Ok(self)
     }
 
-    /// Select exact visible positions. The new message replaces the first selected position.
-    pub fn replace_targets(mut self, targets: impl IntoIterator<Item = u32>) -> Result<Self, Error> {
-        let positions = targets
+    fn positions(targets: impl IntoIterator<Item = u32>) -> Result<Vec<Sequence>, Error> {
+        targets
             .into_iter()
             .map(Sequence::checked)
             .collect::<Result<_, _>>()
+            .map_err(|_| Error::config(Violation::Targets.message()))
+    }
+
+    /// Keep an explicit enclosing range and select just these positions, in the supplied order.
+    /// When only the targets matter, use [Self::replace_targets] to infer the range.
+    pub fn replace_within(
+        self,
+        range: RangeInclusive<u32>,
+        targets: impl IntoIterator<Item = u32>,
+    ) -> Result<Self, Error> {
+        let mut write = self.replace(range)?;
+        if let Operation::Replace(op) = &mut write.0.surface_op {
+            op.targets = Some(Self::positions(targets)?);
+        }
+        Ok(write)
+    }
+
+    /// Select exact visible positions. The new message replaces the first selected position.
+    pub fn replace_targets(mut self, targets: impl IntoIterator<Item = u32>) -> Result<Self, Error> {
+        let selection = Replacement::explicit(Self::positions(targets)?)
             .map_err(|_| Error::config(Violation::Targets.message()))?;
-        let selection = Replacement::explicit(positions).map_err(|_| Error::config(Violation::Targets.message()))?;
         self.0.surface_op = Operation::Replace(selection);
         Ok(self)
     }
@@ -84,8 +102,31 @@ impl History {
 
     /// Rebuild indexes and visible messages. Image retention is disabled until configured.
     pub fn from_snapshot(snapshot: Checkpoint, limits: HistoryLimits) -> Result<Self, Error> {
+        Self::restore(snapshot, limits, None)
+    }
+
+    /// Restore under an image policy. By default a policy only changes requests.
+    /// With [ImagePersistence::DropPruned], the destination byte limits apply to the pruned journal.
+    pub fn restore_with_images(
+        snapshot: Checkpoint,
+        limits: HistoryLimits,
+        policy: ImageRetention,
+    ) -> Result<Self, Error> {
+        Self::restore(snapshot, limits, Some(policy))
+    }
+
+    fn restore(snapshot: Checkpoint, limits: HistoryLimits, policy: Option<ImageRetention>) -> Result<Self, Error> {
         let mut history = Self::new(limits)?;
+        let drops = policy
+            .as_ref()
+            .is_some_and(|policy| policy.persistence() == ImagePersistence::DropPruned);
+        if let Some(policy) = policy {
+            history.configure_image_retention(policy)?;
+        }
         snapshot.check_length(history.0.limits.entries)?;
+        if drops {
+            history.0.preflight_images(&snapshot).map_err(restoring)?;
+        }
         history.0.restore_application(snapshot).map_err(restoring)?;
         Ok(history)
     }
@@ -143,6 +184,19 @@ impl History {
         Ok(self.0.configure_images(Some(retention.policy()))?)
     }
 
+    /// Current policy with its original callback. None until a policy is configured.
+    pub fn image_retention_policy(&self) -> Option<ImageRetention> {
+        self.0.image_policy()
+    }
+
+    /// Record request substitutions. Without a policy the journal ignores these metrics.
+    pub fn record_image_retention(&mut self, metrics: ImageRetentionMetrics) -> Result<(), Error> {
+        Ok(self.0.record_images(crate::run_engine::request_images::Counts {
+            images: metrics.images_pruned,
+            saved: metrics.bytes_saved,
+        })?)
+    }
+
     /// Summary since opening, absent for an unconfigured journal.
     pub fn image_retention_stats(&self) -> Result<Option<ImageRetentionSnapshot>, Error> {
         Ok(self.0.image_stats()?)
@@ -182,9 +236,6 @@ pub(super) fn check(journal: &HistoryLog, writes: &[Write<HistoryEvent>], throug
     let mut admission = metadata::Admission::new(journal, writes);
     for (write, position) in writes.iter().zip(start..through) {
         admission.check(write, position + 1)?;
-        if let Operation::Replace(op) = &write.surface_op {
-            validate(op, f64::from(position) + 1., write.event.message().is_some()).map_err(refusal)?;
-        }
     }
     Ok(admission.claims)
 }

@@ -104,8 +104,9 @@ impl HistoryIdentifiers {
             return Err(format!("{} id must be non-empty", kind.label()));
         }
         let key = (kind, id.to_owned());
-        if self.0.contains(&key) || !claims.insert(key) {
-            return Err(format!("duplicate {} id '{id}'", kind.label()));
+        let seen = self.0.contains(&key) || !claims.insert(key);
+        if let Some(prefix) = crate::history::admission::duplicate(kind.label(), seen) {
+            return Err(format!("{prefix}{id}'"));
         }
         Ok(())
     }

@@ -131,6 +131,13 @@ impl From<Info> for super::retention::ImageRetentionInfo {
 }
 
 impl Placeholder {
+    pub(super) fn factory(&self) -> Option<super::retention::Factory> {
+        match &self.0.as_ref()?.renderer {
+            Renderer::Native(factory) => Some(factory.clone()),
+            Renderer::Slot(_) => None,
+        }
+    }
+
     pub(super) fn native(render: super::retention::Factory) -> Self {
         Self(Some(Arc::new(Custom {
             renderer: Renderer::Native(render),

@@ -65,6 +65,16 @@ struct Row {
 }
 
 impl HistoryLog {
+    pub(super) fn preflight_images(&self, snapshot: &Checkpoint) -> Result<(), WireFault> {
+        let budget = Self::empty(self.limits.before_pruning());
+        let mut total = 0;
+        for row in &snapshot.entries {
+            let size = budget.entry_size(&row.event, row.seq, &row.surface_op)?;
+            total = budget.admit_size(total, size)?;
+        }
+        Ok(())
+    }
+
     pub(in crate::run_engine) fn owned_checkpoint(
         &self,
         waiting: &crate::run_engine::injected::Queue,

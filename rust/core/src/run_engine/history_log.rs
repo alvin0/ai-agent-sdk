@@ -7,6 +7,8 @@ mod generated_images;
 mod identifiers;
 mod images;
 mod order;
+mod projection;
+pub use projection::{project_history_surface, project_messages};
 mod queued;
 mod restored;
 mod standalone;

@@ -80,9 +80,13 @@ impl<J: Js> Candidate<J> {
 
     fn check(&self, bytes: J::Value) -> JsResult<J> {
         let js = self.js;
-        if js.numeric(&bytes).unwrap_or(f64::NAN) > js.numeric(&self.limit).unwrap_or(f64::NAN) {
+        use crate::history::storage::{ENTRY_PREFIX, entry_too_large};
+        if entry_too_large(
+            js.numeric(&bytes).unwrap_or(f64::NAN),
+            js.numeric(&self.limit).unwrap_or(f64::NAN),
+        ) {
             let message = js.call_static(
-                &js.string("history entry exceeds the "),
+                &js.string(ENTRY_PREFIX),
                 "concat",
                 &[self.limit.clone(), js.string("-byte limit")],
             )?;
