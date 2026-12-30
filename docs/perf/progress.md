@@ -2,6 +2,20 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Full parity, P4ab to P4e, P8ab to P9d and P3wh — hooks, approvals, observation, sandbox, protocols (2026-12-30)
+
+- **Range:** `f506df78` to `fbd95621`, ten parts of two lanes and one lockfile fix. Core ABI stays 1035.
+- **Matrix:** 122 capabilities: 21 done, 90 partial, 7 missing, 4 only for JavaScript. Three rows were closed, 16 were opened. The remaining work is mostly inside the partial rows.
+- **Hooks and interceptors:** session start, submitted prompt and stop, with matcher, deadline and failure policy; hooks at the end of a turn; reviews of tool calls and results with `next()`; hooks as commands and HTTP requests, and settings files.
+- **Approvals and questions:** fixed, own and interactive brokers with one queue and one limit, a journal before a tool may run, deep and interactive mode, typed questions.
+- **Observation:** a bounded queue with content policy, delivery in the background, named exporters with requirement and durability, checkpoints; sinks for the journal, HTTP, memory and OpenTelemetry spans.
+- **Execution:** sandbox policy with one-shot and session grants, a supervisor for confined commands with a scrubbed environment, programs through an executor of the application, gates for decisions, conformance checks for providers.
+- **Protocols:** wire protocols of the application on the bounded HTTP exchange, typed wire options, an SSE reader, limits per HTTP/2 session.
+- **Differences from 0.1.19 found in review, still open:** the budget of a bus shutdown starts too late, a confined command gets no SIGTERM before SIGKILL, a command hook does not name the signal that ended it, hook settings refuse regular expressions.
+- **Merge:** both lanes had added `errno` to the lockfiles, which Cargo refuses. Fixed in `fbd95621` before the push. Host, consumer and all their tests compile on the merged sources.
+- **CI:** green up to `ba6c2329`. The run of `fbd95621` has started.
+- **Not measured yet:** the effect on speed and memory of all parity parts since `3b7e32cb`.
+
 ## Full parity, P2aef to P1l, P5ab, P7c and P7d — optimizer, limits, skills, A2A (2026-12-30)
 
 - **Range:** `3551a024` to `84c7f218`, seven parts of two lanes and one build fix. Core ABI stays 1035.

@@ -6,14 +6,14 @@ Rules: [WORKFLOW.md](WORKFLOW.md). **Primary objective: [full parity of the Rust
 
 The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP without JavaScript, and most of the runtime is decided in the core. On 2026-12-29 the maintainer put six findings before any further migration: token accounting, Rust CI, streaming under backpressure, a complete team in Rust, performance evidence and the documents. Their state is in [rust-core-first.md](../plans/rust-core-first.md#findings-that-come-first). Two lanes work since 11:27 on 2026-12-30.
 
-On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. At `84c7f218` it has 122 rows: 18 done, 74 partial, 26 missing, and 4 exist only for JavaScript.
+On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. At `fbd95621` it has 122 rows: 21 done, 90 partial, 7 missing, and 4 exist only for JavaScript.
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
 | Runs and turns | **yes** | the binding performs effects | kept | simple 0.54 / 0.63×, one tool 0.55 / 0.56× | 2.80 / 0.65×, 1.64 / 0.72× | peak memory |
 | Streaming of a run | **yes** | the binding performs effects | kept | 0.95 / 0.88× | 1.31 / 1.01× | – |
 | Direct run | engine only | the binding performs effects | kept | 1.19 / 1.35× | 3.24 / 1.80× | cost |
-| Tools, permission, approval | **yes** | durable operations are in `js_glue` | kept | 3×4 0.56 / 0.41×, 8×12 0.28 / 0.22× | 1.41 / 0.61×, 0.42 / 0.28× | durable operations for Rust |
+| Tools, permission, approval | **yes**, with lifecycle hooks, interceptors, approval brokers and a journal | durable operations are in `js_glue` | kept | 3×4 0.56 / 0.41×, 8×12 0.28 / 0.22× | 1.41 / 0.61×, 0.42 / 0.28× | durable operations for Rust |
 | Sessions | **yes**: snapshot, restore, store, hooks | the binding performs effects | kept | create 0.19 / 0.96× | 0.18 / 0.79× | – |
 | History, memory, compaction | in part: compaction in a session and of a journal alone, spill store, image retention, limits, verified log extracts, optimizer with archive | public classes keep their own rows | kept | see final-benchmark.md | – | shared memory of a team, options that are still missing in the matrix |
 | Teams | **yes**, workers with tools, mock model and HTTP | linked and remote members use `js_glue` | kept, bursts of more than 8 refused spawns can differ | 2 workers, steady 0.62×; 3 workers 0.54 / 0.56× (one run) | 2 workers, steady 0.82× | linked and remote members |
@@ -23,11 +23,11 @@ On 2026-12-30 the maintainer made complete functional parity of an independent R
 | Providers, login, registry | in part: OpenAI, Anthropic, Gemini, Codex, Copilot, Antigravity and TypeSafe by name, sign-in and renewal, retry policy, registry of models | catalog refresh | kept | – | – | live catalogs, registration of plugins |
 | Embedding | **yes**, OpenAI and Gemini over HTTP with cache | none in a decision | kept, except for [two getters](callback-parity.md#embeddings) | 3 texts 0.57 / 0.69×, 256 texts 0.73 / 0.67× (one run) | no valid run | – |
 | `AgentRuntime` | **yes** | start reads caller objects | kept | request 0.95 / 1.19×, start 1.50 / 1.60× | 3.09 / 1.54×, 4.74 / 2.04× | cost of request and start |
-| Observation, journals | in part: observer with spans for runs, model and tool calls | advanced journal | kept | with an exporter 0.84 / 0.62× (one run) | no valid run | one journal (paused) |
+| Observation, journals | in part: observer, bounded queue with background delivery, exporters for journal, HTTP, memory and spans, checkpoints | advanced journal | kept | with an exporter 0.84 / 0.62× (one run) | no valid run | one journal (paused) |
 | MCP | in part: client over HTTP and stdio, event streams, bearer renewal, tool handler | session pool, catalog swap | kept | – | – | notifications, reconnect, OAuth, hosting |
 | A2A | in part: discovery by card, messages, tasks per conversation | – | kept | – | – | HTTP hosting, state of queued tasks |
 | Skills, project instructions | in part: catalog, activation, folders | admission of skills | kept | – | – | options that are still missing in the matrix |
-| Sandbox, decision, code mode | parts | – | kept | – | – | in work |
+| Sandbox, decision, code mode | in part: policy, grants and supervised commands on Unix, evidence gates, programs through an executor of the application | – | kept | – | – | code mode inside a session, an interpreter for Rust |
 
 CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of three valid runs of `3b7e32cb` in [product-benchmark.md](product-benchmark.md), where not marked "one run". "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. "Rust independent" means that a Rust application can use it today.
 
