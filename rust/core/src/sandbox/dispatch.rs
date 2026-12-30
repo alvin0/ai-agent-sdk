@@ -226,7 +226,7 @@ fn number(value: &Value) -> Option<f64> {
     value.as_f64().or_else(|| value.as_str()?.parse().ok())
 }
 
-fn resource_case(any: bool, first: &Value, second: &Value) -> Result<Value, String> {
+pub(super) fn resource_case(any: bool, first: &Value, second: &Value) -> Result<Value, String> {
     let (usage, limits) = if any { (&Value::Null, first) } else { (first, second) };
     let limit_names = ["wallClockMs", "processes", "memoryBytes", "cpuMs"];
     let usage_names = ["wallClockMs", "peakProcesses", "peakMemoryBytes", "cpuMs"];

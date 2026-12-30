@@ -7,19 +7,26 @@ pub(super) async fn call(effect: &str, input: &Value) -> Result<Value, HostError
     let path = super::path(input);
     Ok(match effect {
         "join" => super::joined(input, false).map_err(|error| HostError::Other(error.to_string()))?,
-        "canonical" => fs::canonicalize(path)
-            .await
-            .ok()
-            .map_or(Value::Null, |path| json!(path.to_string_lossy())),
+        "canonical" => match fs::canonicalize(path).await {
+            Ok(real) => path_value(&real)?,
+            Err(_) => Value::Null,
+        },
         "readdir" => list(path).await.unwrap_or(Value::Null),
         "lstat" => info(path).await.unwrap_or(Value::Null),
-        "realpath" => json!(realpath(path).await.to_string_lossy()),
-        "dirname" => json!(dirname(path).to_string_lossy()),
+        "realpath" => path_value(&realpath(path).await)?,
+        "dirname" => path_value(dirname(path))?,
         "exists" => json!(fs::symlink_metadata(path).await.is_ok()),
         "isDirectory" => json!(fs::metadata(path).await.is_ok_and(|meta| meta.is_dir())),
         "isReadableDirectory" => json!(fs::read_dir(path).await.is_ok()),
         _ => return Err(HostError::Other(format!("Unknown sandbox profile effect: {effect}"))),
     })
+}
+
+fn path_value(value: &Path) -> Result<Value, HostError> {
+    value
+        .to_str()
+        .map(|text| json!(text))
+        .ok_or_else(|| HostError::Other("Sandbox path must be UTF-8".into()))
 }
 
 fn dirname(path: &Path) -> &Path {
@@ -50,7 +57,12 @@ async fn list(path: &Path) -> std::io::Result<Value> {
     let mut entries = fs::read_dir(path).await?;
     let mut names = Vec::new();
     while let Some(entry) = entries.next_entry().await? {
-        names.push(entry.file_name().to_string_lossy().into_owned());
+        names.push(
+            entry
+                .file_name()
+                .into_string()
+                .map_err(|_| std::io::Error::other("Sandbox entry must be UTF-8"))?,
+        );
     }
     Ok(json!(names))
 }

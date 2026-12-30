@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 27b2a40395c523db075cb12f682fca2101ebcda98d3b67ebc927a91892b77d29 -->
+<!-- Source digest d21f88e61792361aa213746b1dd7b059e0b7fae05d6af0f54219d27db3562928 -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -181,9 +181,9 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 
 | Capability | State | Rust API | Tests and comparisons | Open |
 |---|---|---|---|---|
-| Apply confinement, file and network policy | missing |  |  | Sandbox features exist internally without an independent typed public contract. |
-| Choose a sandbox backend and run locally | missing |  |  | Expose backend discovery, platform selection, execution and supervision. |
-| Approve a sandbox escalation | missing |  |  | Missing scoped grants, consumption and escalation checks. |
+| Apply confinement, file and network policy | partial | sandbox::SandboxMode, sandbox::SandboxPolicyDefaults, sandbox::SandboxPolicyRequest, sandbox::SandboxExecutionPolicy, sandbox::FileSystemEntry, sandbox::Grants, sandbox::NetworkMode | consumer/sandbox_contract::grant_layers_and_restrictions_match_typescript, upgrade-sandbox-contract | Typed layers, access and network policy work. Add alternate collation and file-open and write guards. |
+| Choose a sandbox backend and run locally | partial | sandbox::LocalSandbox, sandbox::SandboxBackend, sandbox::ConfinedArgv, sandbox::ResourceLimits, sandbox::classify_exec, sandbox::platform_chain | consumer/sandbox_contract::runner_order_version_commands_and_breaches_match_typescript, consumer/sandbox_contract::a_local_command_only_reaches_a_verified_supervisor, upgrade-sandbox-contract | Runner probes and full profiles use an application supervisor. Add built-in process supervision, partial runners and diagnostics. |
+| Approve a sandbox escalation | partial | sandbox::SandboxApproval, sandbox::SandboxApprovalGrant, sandbox::ApprovalScope | consumer/sandbox_contract::approval_scope_expiry_and_spending_match_typescript, upgrade-sandbox-contract | Grant expiry, escalation and one-shot or session consumption work. Add application approval callback integration. |
 | Execute code and nested programs | missing |  |  | No public execution bridge, nested tool host, grants or limits. |
 | Run code with QuickJS | missing |  |  | Missing equivalent local executor and supervision API. |
 | Evaluate constrained decisions | missing |  |  | No typed decision provider, evaluation, gate or score validation. |

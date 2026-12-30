@@ -42,7 +42,7 @@ fn secret_name(name: &str) -> bool {
     })
 }
 
-fn bwrap_version(value: &str) -> bool {
+pub(super) fn bwrap_version(value: &str) -> bool {
     static VERSION: OnceLock<Option<Regex>> = OnceLock::new();
     let value: String = value
         .chars()

@@ -1,0 +1,753 @@
+{
+  "cases": [
+    {
+      "policy": {
+        "mode": "workspace-write",
+        "workspaceRoot": "/work/project",
+        "network": "loopback",
+        "entries": [
+          {
+            "path": "/tmp/staging",
+            "access": "write"
+          },
+          {
+            "path": "/work/project/private",
+            "access": "deny"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "path": "/work/project",
+          "access": "write",
+          "origin": "mode"
+        },
+        {
+          "path": "/tmp/staging",
+          "access": "write",
+          "origin": "entry"
+        },
+        {
+          "path": "/work/project/.aws",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.git",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.hg",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.netrc",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.npmrc",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.ssh",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.svn",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/private",
+          "access": "deny",
+          "origin": "entry"
+        }
+      ],
+      "access": [
+        "write",
+        "read",
+        "deny",
+        "write",
+        "read"
+      ],
+      "writable": {
+        "roots": [
+          "/work/project",
+          "/tmp/staging"
+        ],
+        "denied": [
+          "/work/project/.aws",
+          "/work/project/.git",
+          "/work/project/.hg",
+          "/work/project/.netrc",
+          "/work/project/.npmrc",
+          "/work/project/.ssh",
+          "/work/project/.svn",
+          "/work/project/private"
+        ]
+      },
+      "unreadable": [
+        "/work/project/private"
+      ]
+    },
+    {
+      "policy": {
+        "mode": "read-only",
+        "workspaceRoot": "/work/project",
+        "network": "deny",
+        "entries": [
+          {
+            "path": "/tmp/staging",
+            "access": "write"
+          },
+          {
+            "path": "/work/project/private",
+            "access": "deny"
+          }
+        ],
+        "sessionId": "t"
+      },
+      "layers": [
+        {
+          "path": "/tmp/staging",
+          "access": "write",
+          "origin": "entry"
+        },
+        {
+          "path": "/work/project/private",
+          "access": "deny",
+          "origin": "entry"
+        }
+      ],
+      "access": [
+        "read",
+        "read",
+        "deny",
+        "write",
+        "read"
+      ],
+      "writable": {
+        "roots": [
+          "/tmp/staging"
+        ],
+        "denied": [
+          "/work/project/private"
+        ]
+      },
+      "unreadable": [
+        "/work/project/private"
+      ]
+    },
+    {
+      "policy": {
+        "mode": "workspace-write",
+        "workspaceRoot": "/work/project",
+        "network": "loopback",
+        "entries": [
+          {
+            "path": "/tmp/staging",
+            "access": "write"
+          },
+          {
+            "path": "/work/project/private",
+            "access": "deny"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "path": "/work/project",
+          "access": "write",
+          "origin": "mode"
+        },
+        {
+          "path": "/tmp/staging",
+          "access": "write",
+          "origin": "entry"
+        },
+        {
+          "path": "/work/project/.aws",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.git",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.hg",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.netrc",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.npmrc",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.ssh",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.svn",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/private",
+          "access": "deny",
+          "origin": "entry"
+        }
+      ],
+      "access": [
+        "write",
+        "read",
+        "deny",
+        "write",
+        "read"
+      ],
+      "writable": {
+        "roots": [
+          "/work/project",
+          "/tmp/staging"
+        ],
+        "denied": [
+          "/work/project/.aws",
+          "/work/project/.git",
+          "/work/project/.hg",
+          "/work/project/.netrc",
+          "/work/project/.npmrc",
+          "/work/project/.ssh",
+          "/work/project/.svn",
+          "/work/project/private"
+        ]
+      },
+      "unreadable": [
+        "/work/project/private"
+      ]
+    },
+    {
+      "policy": {
+        "mode": "workspace-write",
+        "workspaceRoot": "/work/project",
+        "network": "loopback",
+        "entries": [
+          {
+            "path": "/tmp/staging",
+            "access": "write"
+          },
+          {
+            "path": "/work/project/private",
+            "access": "deny"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "path": "/work/project",
+          "access": "write",
+          "origin": "mode"
+        },
+        {
+          "path": "/tmp/staging",
+          "access": "write",
+          "origin": "entry"
+        },
+        {
+          "path": "/work/project/.aws",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.git",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.hg",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.netrc",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.npmrc",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.ssh",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/.svn",
+          "access": "read",
+          "origin": "protected"
+        },
+        {
+          "path": "/work/project/private",
+          "access": "deny",
+          "origin": "entry"
+        }
+      ],
+      "access": [
+        "write",
+        "read",
+        "deny",
+        "write",
+        "read"
+      ],
+      "writable": {
+        "roots": [
+          "/work/project",
+          "/tmp/staging"
+        ],
+        "denied": [
+          "/work/project/.aws",
+          "/work/project/.git",
+          "/work/project/.hg",
+          "/work/project/.netrc",
+          "/work/project/.npmrc",
+          "/work/project/.ssh",
+          "/work/project/.svn",
+          "/work/project/private"
+        ]
+      },
+      "unreadable": [
+        "/work/project/private"
+      ]
+    },
+    {
+      "error": "Sandbox workspace root must be absolute, received 'relative'"
+    },
+    {
+      "policy": {
+        "mode": "workspace-write",
+        "workspaceRoot": "/work/project",
+        "network": "loopback",
+        "entries": [
+          {
+            "path": "/tmp/staging",
+            "access": "write"
+          },
+          {
+            "path": "/work/project/private",
+            "access": "deny"
+          }
+        ],
+        "restrictions": [
+          {
+            "path": "/work/project/src",
+            "access": "read"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "path": "/tmp/staging",
+          "access": "write",
+          "origin": "restriction"
+        },
+        {
+          "path": "/work/project",
+          "access": "write",
+          "origin": "restriction"
+        },
+        {
+          "path": "/work/project/.aws",
+          "access": "read",
+          "origin": "restriction"
+        },
+        {
+          "path": "/work/project/.git",
+          "access": "read",
+          "origin": "restriction"
+        },
+        {
+          "path": "/work/project/.hg",
+          "access": "read",
+          "origin": "restriction"
+        },
+        {
+          "path": "/work/project/.netrc",
+          "access": "read",
+          "origin": "restriction"
+        },
+        {
+          "path": "/work/project/.npmrc",
+          "access": "read",
+          "origin": "restriction"
+        },
+        {
+          "path": "/work/project/.ssh",
+          "access": "read",
+          "origin": "restriction"
+        },
+        {
+          "path": "/work/project/.svn",
+          "access": "read",
+          "origin": "restriction"
+        },
+        {
+          "path": "/work/project/private",
+          "access": "deny",
+          "origin": "restriction"
+        },
+        {
+          "path": "/work/project/src",
+          "access": "read",
+          "origin": "restriction"
+        }
+      ],
+      "access": [
+        "read",
+        "read",
+        "deny",
+        "write",
+        "read"
+      ],
+      "writable": {
+        "roots": [
+          "/tmp/staging",
+          "/work/project"
+        ],
+        "denied": [
+          "/work/project/.aws",
+          "/work/project/.git",
+          "/work/project/.hg",
+          "/work/project/.netrc",
+          "/work/project/.npmrc",
+          "/work/project/.ssh",
+          "/work/project/.svn",
+          "/work/project/private",
+          "/work/project/src"
+        ]
+      },
+      "unreadable": [
+        "/work/project/private"
+      ]
+    },
+    {
+      "error": "A requested entry may not grant write access to '/work/project/src'; widening a policy requires an approval minted by approveSandboxEscalation()"
+    }
+  ],
+  "tokens": [
+    {
+      "first": {
+        "policy": {
+          "mode": "danger-full-access",
+          "workspaceRoot": "/work/project",
+          "network": "allow-all",
+          "entries": [
+            {
+              "path": "/tmp/staging",
+              "access": "write"
+            },
+            {
+              "path": "/work/project/private",
+              "access": "deny"
+            }
+          ]
+        }
+      },
+      "spent": true,
+      "next": {
+        "error": "This sandbox approval was already used; a grant given for one operation cannot be replayed for the next"
+      }
+    },
+    {
+      "first": {
+        "policy": {
+          "mode": "workspace-write",
+          "workspaceRoot": "/work/project",
+          "network": "deny",
+          "entries": [
+            {
+              "path": "/tmp/staging",
+              "access": "write"
+            },
+            {
+              "path": "/work/project/private",
+              "access": "deny"
+            }
+          ],
+          "approvedEntries": [
+            {
+              "path": "/work/project/private/data",
+              "access": "read"
+            }
+          ]
+        },
+        "layers": [
+          {
+            "path": "/work/project",
+            "access": "write",
+            "origin": "mode"
+          },
+          {
+            "path": "/tmp/staging",
+            "access": "write",
+            "origin": "entry"
+          },
+          {
+            "path": "/work/project/.aws",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.git",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.hg",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.netrc",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.npmrc",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.ssh",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.svn",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/private",
+            "access": "deny",
+            "origin": "entry"
+          },
+          {
+            "path": "/work/project/private/data",
+            "access": "read",
+            "origin": "approval"
+          }
+        ],
+        "access": [
+          "write",
+          "read",
+          "deny",
+          "write",
+          "read"
+        ],
+        "writable": {
+          "roots": [
+            "/work/project",
+            "/tmp/staging"
+          ],
+          "denied": [
+            "/work/project/.aws",
+            "/work/project/.git",
+            "/work/project/.hg",
+            "/work/project/.netrc",
+            "/work/project/.npmrc",
+            "/work/project/.ssh",
+            "/work/project/.svn",
+            "/work/project/private",
+            "/work/project/private/data"
+          ]
+        },
+        "unreadable": [
+          "/work/project/private"
+        ]
+      },
+      "spent": false,
+      "next": {
+        "policy": {
+          "mode": "workspace-write",
+          "workspaceRoot": "/work/project",
+          "network": "deny",
+          "entries": [
+            {
+              "path": "/tmp/staging",
+              "access": "write"
+            },
+            {
+              "path": "/work/project/private",
+              "access": "deny"
+            }
+          ],
+          "approvedEntries": [
+            {
+              "path": "/work/project/private/data",
+              "access": "read"
+            }
+          ]
+        },
+        "layers": [
+          {
+            "path": "/work/project",
+            "access": "write",
+            "origin": "mode"
+          },
+          {
+            "path": "/tmp/staging",
+            "access": "write",
+            "origin": "entry"
+          },
+          {
+            "path": "/work/project/.aws",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.git",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.hg",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.netrc",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.npmrc",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.ssh",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/.svn",
+            "access": "read",
+            "origin": "protected"
+          },
+          {
+            "path": "/work/project/private",
+            "access": "deny",
+            "origin": "entry"
+          },
+          {
+            "path": "/work/project/private/data",
+            "access": "read",
+            "origin": "approval"
+          }
+        ],
+        "access": [
+          "write",
+          "read",
+          "deny",
+          "write",
+          "read"
+        ],
+        "writable": {
+          "roots": [
+            "/work/project",
+            "/tmp/staging"
+          ],
+          "denied": [
+            "/work/project/.aws",
+            "/work/project/.git",
+            "/work/project/.hg",
+            "/work/project/.netrc",
+            "/work/project/.npmrc",
+            "/work/project/.ssh",
+            "/work/project/.svn",
+            "/work/project/private",
+            "/work/project/private/data"
+          ]
+        },
+        "unreadable": [
+          "/work/project/private"
+        ]
+      }
+    },
+    {
+      "first": {
+        "error": "This sandbox approval has expired; an escalation outliving the moment it was granted is an escalation nobody is still watching"
+      },
+      "spent": false,
+      "next": {
+        "error": "This sandbox approval has expired; an escalation outliving the moment it was granted is an escalation nobody is still watching"
+      }
+    }
+  ],
+  "chains": [
+    [
+      "bwrap",
+      "bwrap-restricted"
+    ],
+    [
+      "seatbelt"
+    ],
+    [],
+    []
+  ],
+  "versions": [
+    false,
+    true,
+    false
+  ],
+  "commands": [
+    {
+      "capability": "observe",
+      "outcome": "allow",
+      "program": "pwd",
+      "reason": "reports state without changing it",
+      "parts": []
+    },
+    {
+      "capability": "use",
+      "outcome": "allow-scoped",
+      "program": "git",
+      "reason": "project tooling, scoped by the file policy",
+      "parts": []
+    },
+    {
+      "capability": "modify",
+      "outcome": "ask-approval",
+      "program": "mkdir",
+      "reason": "changes files",
+      "parts": []
+    },
+    {
+      "capability": "unknown",
+      "outcome": "ask-approval",
+      "program": "fixture-tool",
+      "reason": "not a command this policy recognises",
+      "parts": []
+    }
+  ],
+  "breaches": [
+    "wall-clock",
+    "memory",
+    null,
+    "processes"
+  ]
+}

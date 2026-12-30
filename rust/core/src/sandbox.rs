@@ -1,3 +1,6 @@
+pub mod backend;
+pub mod commands;
+pub mod contract;
 mod dispatch;
 mod exec;
 mod fence;

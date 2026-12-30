@@ -1295,8 +1295,11 @@
       "observability-node/diagnostic:DiagnosticWireLoggerOptions observability-node:DiagnosticWireLoggerOptions": "allowWireBodies content now rootDir",
       "observability-node/journal:NodeLifecycleOptions observability-node:NodeLifecycleOptions": "onFailure signals target"
     }},
-  {"id": "sandbox", "title": "Apply confinement, file and network policy", "area": "Execution and extensions", "state": "missing",
-   "open": "Sandbox features exist internally without an independent typed public contract.",
+  {"id": "sandbox", "title": "Apply confinement, file and network policy", "area": "Execution and extensions", "state": "partial",
+   "open": "Typed layers, access and network policy work. Add alternate collation and file-open and write guards.",
+   "rust": ["sandbox::SandboxMode", "sandbox::SandboxPolicyDefaults", "sandbox::SandboxPolicyRequest", "sandbox::SandboxExecutionPolicy", "sandbox::FileSystemEntry", "sandbox::Grants", "sandbox::NetworkMode"],
+   "tests": ["consumer/sandbox_contract::grant_layers_and_restrictions_match_typescript"],
+   "fixtures": ["upgrade-sandbox-contract"],
    "exports": {
       "sandbox": "BASELINE_ACCESS CommandOutcome ConfinedArgv ConfinedSandboxMode DEFAULT_EXEC_OUTCOMES ExecCapability ExecClassification ExecOutcome FileSystemAccess FileSystemEntry FsFence GrantLayer GrantOrigin NETWORK_MODES NetworkEnforcement NetworkMode PROTECTED_SUBPATHS PathFlavor PathResolver ResourceBreach ResourceEnforcement ResourceLimits ResourceUsage RunnerFailureRule SANDBOX_MODES SandboxClassification SandboxClassificationInput SandboxDeniedError SandboxEnforcement SandboxExecutionPolicy SandboxMode SandboxOutcomeKind SandboxPolicy SandboxPolicyDefaults SandboxPolicyError SandboxPolicyRequest SandboxProvider SandboxUnavailableError SandboxViolation SandboxViolationBackend SandboxViolationReason WritableRootOptions WritableRootSet accessFor accessInLayers ancestorPaths annotateStderr breachedLimit classifyExec classifyOutcome confiningPolicy containsPath createFsFence dedupeRoots detectFlavor entriesWithin grantLayers hasResourceLimits isAbsolutePath isConfinedMode isNetworkMode isSandboxMode joinPath modeAuthority narrowNetwork narrowPolicy networkAuthority normalizePath orderEntries parentPath pathDepth pathSegments resolveSandboxPolicy samePath sandboxViolation splitCommands tokenizeScript unreadablePaths writableRoots"
     },
@@ -1305,8 +1308,11 @@
       "sandbox:SandboxClassificationInput": "denialSignatures runnerFailureRules",
       "sandbox:WritableRootOptions": "allowAliasedWrites deniedPaths protectSubpaths tempRoots"
     }},
-  {"id": "sandbox-run", "title": "Choose a sandbox backend and run locally", "area": "Execution and extensions", "state": "missing",
-   "open": "Expose backend discovery, platform selection, execution and supervision.",
+  {"id": "sandbox-run", "title": "Choose a sandbox backend and run locally", "area": "Execution and extensions", "state": "partial",
+   "open": "Runner probes and full profiles use an application supervisor. Add built-in process supervision, partial runners and diagnostics.",
+   "rust": ["sandbox::LocalSandbox", "sandbox::SandboxBackend", "sandbox::ConfinedArgv", "sandbox::ResourceLimits", "sandbox::classify_exec", "sandbox::platform_chain"],
+   "tests": ["consumer/sandbox_contract::runner_order_version_commands_and_breaches_match_typescript", "consumer/sandbox_contract::a_local_command_only_reaches_a_verified_supervisor"],
+   "fixtures": ["upgrade-sandbox-contract"],
    "exports": {
       "sandbox-node": "AliasScan AliasScanOptions BASELINE_ENV_NAMES BWRAP_STATUS_FD BwrapVariant ConfinedEnvOptions ConfinedOpenOptions LocalSandboxOptions MINIMUM_SAFE_BWRAP_VERSION PLATFORM_CHAINS RunnerDescriptor RunnerId SANDBOX_ENV_VAR SANDBOX_MODE_ENV_VAR SEATBELT_RUNNER_FAILURE_RULES SandboxDependencyReport SandboxSpawnInput SandboxSpawnOptions SuperviseOptions Supervision SupervisionResult TerminateOptions TerminateResult WINDOWS_UNAVAILABLE_REASON bwrapNetworkEnforcement checkSandboxDependencies confinedEnv defaultTempRoots descendantsOf findAliasedPaths hardenedDeniedPaths insideSandbox isSafeBubblewrapVersion isSecretEnvName localSandbox nodePathResolver openConfinedWrite parseCpuTime platformChain probeRunner resourceEnforcement runnerDescriptor sampleTree sandboxChildStarted sandboxEnv sandboxSpawnOptions sandboxUnavailableReason seatbeltNetworkEnforcement seatbeltProfileAccepted superviseConfined terminateConfined writeConfinedFile"
     },
@@ -1320,8 +1326,11 @@
       "sandbox-node:SuperviseOptions": "cpuMs intervalMs memoryBytes platform processes wallClockMs",
       "sandbox-node:TerminateOptions": "graceMs platform sweep"
     }},
-  {"id": "sandbox-approval", "title": "Approve a sandbox escalation", "area": "Execution and extensions", "state": "missing",
-   "open": "Missing scoped grants, consumption and escalation checks.",
+  {"id": "sandbox-approval", "title": "Approve a sandbox escalation", "area": "Execution and extensions", "state": "partial",
+   "open": "Grant expiry, escalation and one-shot or session consumption work. Add application approval callback integration.",
+   "rust": ["sandbox::SandboxApproval", "sandbox::SandboxApprovalGrant", "sandbox::ApprovalScope"],
+   "tests": ["consumer/sandbox_contract::approval_scope_expiry_and_spending_match_typescript"],
+   "fixtures": ["upgrade-sandbox-contract"],
    "exports": {"sandbox": "SandboxApproval SandboxApprovalGrant SandboxApprovalScope approveSandboxEscalation isSandboxApproval isSandboxApprovalSpent requireSandboxApproval"}},
   {"id": "code", "title": "Execute code and nested programs", "area": "Execution and extensions", "state": "missing",
    "open": "No public execution bridge, nested tool host, grants or limits.",

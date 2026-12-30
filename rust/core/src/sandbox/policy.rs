@@ -5,19 +5,24 @@ use super::{
     path::{self, Collator},
 };
 
-#[derive(Clone, Copy)]
-enum Mode {
+/// Deployment and session filesystem authority.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SandboxMode {
+    /// No implicit writable workspace.
     ReadOnly,
+    /// Permit writes to the workspace except protected subpaths.
     WorkspaceWrite,
-    FullAccess,
+    /// Disable process confinement.
+    DangerFullAccess,
 }
 
-impl Mode {
+impl SandboxMode {
     const fn token(self) -> &'static str {
         match self {
             Self::ReadOnly => "read-only",
             Self::WorkspaceWrite => "workspace-write",
-            Self::FullAccess => "danger-full-access",
+            Self::DangerFullAccess => "danger-full-access",
         }
     }
 
@@ -25,22 +30,26 @@ impl Mode {
         match self {
             Self::ReadOnly => 0,
             Self::WorkspaceWrite => 1,
-            Self::FullAccess => 2,
+            Self::DangerFullAccess => 2,
         }
     }
 }
 
 pub const MODES: &[&str] = &[
-    Mode::ReadOnly.token(),
-    Mode::WorkspaceWrite.token(),
-    Mode::FullAccess.token(),
+    SandboxMode::ReadOnly.token(),
+    SandboxMode::WorkspaceWrite.token(),
+    SandboxMode::DangerFullAccess.token(),
 ];
 
 pub fn mode_rank(value: &str) -> i32 {
-    [Mode::ReadOnly, Mode::WorkspaceWrite, Mode::FullAccess]
-        .into_iter()
-        .find(|mode| mode.token() == value)
-        .map_or(-1, Mode::rank)
+    [
+        SandboxMode::ReadOnly,
+        SandboxMode::WorkspaceWrite,
+        SandboxMode::DangerFullAccess,
+    ]
+    .into_iter()
+    .find(|mode| mode.token() == value)
+    .map_or(-1, SandboxMode::rank)
 }
 pub const NETWORK: &[&str] = &["deny", "loopback", "allow-all"];
 

@@ -48,6 +48,8 @@ pub mod login;
 pub mod mcp;
 pub mod observability;
 pub mod runtime;
+#[cfg(feature = "companion-sandbox")]
+pub mod sandbox;
 pub mod spill;
 pub use agent::{Agent, AgentBuilder, MemoryStore, RequestError, Run, Session, SessionBuilder, StoreFuture};
 pub use agent::{DirectRun, run_agent, run_turn};
