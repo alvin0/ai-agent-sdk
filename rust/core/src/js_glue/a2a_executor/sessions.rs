@@ -1,4 +1,5 @@
 use super::{Executor, Js, JsResult, callback_with, from_ref, map_values, now, policy, text};
+use crate::a2a::capacity::{ANONYMOUS, Capacity, SessionUse};
 use crate::js_glue::promise::{Scope, promise};
 
 impl<J: Js> Executor<J> {
@@ -12,20 +13,16 @@ impl<J: Js> Executor<J> {
         self.prune(&time)?;
         let slot = self.slot([context, signal], &key, &time)?;
         let active = js.get(&slot, "active")?;
-        self.check_capacity(
-            active.clone(),
-            "maxTasksPerSession",
-            ("A2A session reached its ", "-task limit"),
-        )?;
-        self.update_active(&slot, &active, 1.0)?;
+        self.check_capacity(active.clone(), Capacity::Tasks)?;
+        self.update_active(&slot, &active, SessionUse::Acquire)?;
         js.set(&slot, "lastAccess", &time)?;
         let pending = js.get(&slot, "pending")?;
         let result = scope.wait_result(self.abortable(pending, signal)).await;
         match result {
             Ok(session) => js.record(&[("key", key), ("slot", slot), ("state", session)]),
             Err(error) => {
-                let active = self.update_active(&slot, &js.get(&slot, "active")?, -1.0)?;
-                if active == 0.0 && js.truthy(&js.get(signal, "aborted")?) {
+                let last = self.update_active(&slot, &js.get(&slot, "active")?, SessionUse::Rejected)?;
+                if last && js.truthy(&js.get(signal, "aborted")?) {
                     remove_slot(js, &self.sessions, &key, &slot)?;
                 }
                 Err(error)
@@ -57,11 +54,7 @@ impl<J: Js> Executor<J> {
         if !js.is_undefined(&slot) {
             return Ok(slot);
         }
-        self.check_capacity(
-            js.get(&self.sessions, "size")?,
-            "maxSessions",
-            ("A2A executor reached its ", "-session limit"),
-        )?;
+        self.check_capacity(js.get(&self.sessions, "size")?, Capacity::Sessions)?;
         let pending = self.create_session(context.clone(), key.clone(), signal.clone())?;
         let slot = js.record(&[
             ("pending", pending.clone()),
@@ -87,29 +80,29 @@ impl<J: Js> Executor<J> {
         Ok(slot)
     }
 
-    fn check_capacity(&self, count: J::Value, key: &str, (prefix, suffix): (&str, &str)) -> JsResult<J, ()> {
+    fn check_capacity(&self, count: J::Value, kind: Capacity) -> JsResult<J, ()> {
         let js = self.js;
-        let limit = self.limit(key)?;
+        let limit = self.limit(kind.field())?;
         if js.truthy(&policy(js, "atCapacity", &[count, limit.clone()])?) {
-            let message = text(js, &[js.string(prefix), limit, js.string(suffix)])?;
-            return Err(js.throw(js.new_instance("Error", &[message])?));
+            let display = text(js, &[limit])?;
+            let message = kind.message(&js.text(&display).unwrap_or_default());
+            return Err(js.throw(js.new_instance("Error", &[js.string(&message)])?));
         }
         Ok(())
     }
-
-    fn update_active(&self, slot: &J::Value, active: &J::Value, change: f64) -> JsResult<J, f64> {
+    fn update_active(&self, slot: &J::Value, active: &J::Value, change: SessionUse) -> JsResult<J, bool> {
         let js = self.js;
-        let next = js.numeric(active).unwrap_or_default() + change;
+        let (next, remove) = change.change(js.numeric(active).unwrap_or_default());
         js.set(slot, "active", &js.number(next))?;
-        Ok(next)
+        Ok(remove)
     }
 
     pub(super) fn release(&self, acquired: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         let slot = js.get(acquired, "slot")?;
-        let active = self.update_active(&slot, &js.get(&slot, "active")?, -1.0)?;
+        let underflow = self.update_active(&slot, &js.get(&slot, "active")?, SessionUse::Release)?;
         js.set(&slot, "lastAccess", &now(js)?)?;
-        if active < 0.0 && remove_slot(js, &self.sessions, &js.get(acquired, "key")?, &slot)? {
+        if underflow && remove_slot(js, &self.sessions, &js.get(acquired, "key")?, &slot)? {
             return Err(js.error("Error", "A2A session reference count underflow"));
         }
         Ok(())
@@ -145,7 +138,7 @@ impl<J: Js> Executor<J> {
             return self.helper("boundedKey", &[owner, js.string("A2A session owner")]);
         }
         if !js.equal(&js.opt_get(&user, "isAuthenticated")?, &js.boolean(true)) {
-            return Ok(js.string("anonymous"));
+            return Ok(js.string(ANONYMOUS));
         }
         self.helper("boundedKey", &[js.get(&user, "userName")?, js.string("A2A principal")])
     }

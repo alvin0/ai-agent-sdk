@@ -139,9 +139,9 @@ fn initialize<J: Js>(js: J, instance: J::Value, options: J::Value, hooks: J::Val
         ("sessionTtlMs", f64::from(server.session_ttl_ms)),
         ("maxInputBytes", f64::from(server.max_input_bytes)),
         ("maxOutputBytes", f64::from(server.max_output_bytes)),
-        ("disposeTimeoutMs", 30_000.0),
-        ("taskTimeoutMs", 2_147_483_647.0),
-        ("observerTimeoutMs", 5_000.0),
+        ("disposeTimeoutMs", f64::from(server.dispose_timeout_ms)),
+        ("taskTimeoutMs", f64::from(server.task_timeout_ms)),
+        ("observerTimeoutMs", f64::from(server.observer_timeout_ms)),
     ] {
         let value = invoke(
             js,

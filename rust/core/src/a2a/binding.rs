@@ -80,7 +80,7 @@ impl Binding {
             let mut update = value.take();
             let variant = match text(&update, "kind") {
                 "message" => {
-                    insert(&mut update, "role", json!("ROLE_AGENT"));
+                    insert(&mut update, "role", json!(super::tasks::Role::Agent));
                     "message"
                 }
                 "artifact-update" => "artifactUpdate",

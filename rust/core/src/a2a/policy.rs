@@ -74,5 +74,6 @@ pub(super) fn at_capacity(count: &Value, limit: &Value) -> bool {
 }
 
 pub(super) fn expired(now: &Value, touched: &Value, ttl: &Value) -> bool {
-    now.as_f64().unwrap_or_default() - touched.as_f64().unwrap_or_default() >= ttl.as_f64().unwrap_or_default()
+    let age = now.as_f64().unwrap_or_default() - touched.as_f64().unwrap_or_default();
+    super::capacity::expired(false, age, ttl.as_f64().unwrap_or_default())
 }

@@ -27,6 +27,9 @@ impl Observer {
             log(logger.clone(), &event);
         })
     }
+    pub(super) fn server(&self, names: &[&str]) -> Scope {
+        self.begin("a2a-server", names)
+    }
     pub(super) fn begin(&self, family: &str, names: &[&str]) -> Scope {
         let mut scope = Scope {
             observer: self.clone(),

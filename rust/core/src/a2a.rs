@@ -1,9 +1,13 @@
 //! A2A message and task projections, agent cards, and bounded streams.
 
 pub mod binding;
+pub mod capacity;
 mod cards;
 pub(crate) mod contexts;
+pub mod definition;
+pub mod dispose;
 pub mod executor;
+pub mod handler;
 pub mod links;
 mod messages;
 pub mod peer;

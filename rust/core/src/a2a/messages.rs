@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-pub(super) const AGENT: u64 = 2;
+pub(super) const AGENT: u64 = super::tasks::Role::Agent.number().unsigned_abs();
 use super::tasks::TaskState;
 pub(super) const COMPLETED: u64 = TaskState::Completed.number().unsigned_abs();
 
@@ -162,7 +162,8 @@ pub(super) fn insert_state(result: &mut Value, state: Option<&Value>) {
 pub(super) fn user_message(input: &Value, context_id: &Value, metadata: Option<Value>) -> Value {
     let mut message = json!({
         "messageId":field(input,"messageId"),"contextId":context_id.as_str().unwrap_or_default(),"taskId":"",
-        "role":1,"parts":items(input,"content").iter().map(content_part).collect::<Vec<_>>(),
+        "role":super::tasks::Role::User.number(),
+        "parts":items(input,"content").iter().map(content_part).collect::<Vec<_>>(),
     });
     if let Some(value) = metadata {
         insert(&mut message, "metadata", value);

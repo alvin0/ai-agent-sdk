@@ -7,6 +7,35 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+/// Sender of an A2A protocol message. Serde uses the protocol names on JSON transports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Role {
+    /// Unknown numeric role.
+    #[serde(rename = "UNRECOGNIZED")]
+    Unrecognized,
+    /// No role supplied.
+    #[serde(rename = "ROLE_UNSPECIFIED")]
+    Unspecified,
+    /// Message sent to the agent.
+    #[serde(rename = "ROLE_USER")]
+    User,
+    /// Message from the agent.
+    #[serde(rename = "ROLE_AGENT")]
+    Agent,
+}
+
+impl Role {
+    /// Protocol number for hosts using numeric enums.
+    pub const fn number(self) -> i64 {
+        match self {
+            Self::Unrecognized => -1,
+            Self::Unspecified => 0,
+            Self::User => 1,
+            Self::Agent => 2,
+        }
+    }
+}
+
 /// A2A lifecycle states in their wire representation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TaskState {
@@ -128,14 +157,20 @@ pub struct Task {
     pub state: TaskState,
     /// Final artifact parts. Empty before completion.
     pub parts: Vec<TaskPart>,
+    /// Original message and reply identity for tasks submitted via JSON-RPC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<super::handler::History>,
+    /// Error message safe to send to this caller. Absent before failure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<String>,
 }
 
 /// Terminal outcome before publishing the final snapshot.
 pub enum TaskOutcome {
     /// Answer to publish in an artifact.
     Completed(String),
-    /// Private failure, with no information sent to the peer.
-    Failed,
+    /// Failure with a public explanation.
+    Failed(String),
     /// Canceled by a caller or transport.
     Canceled,
 }
@@ -148,6 +183,8 @@ impl Task {
             context_id,
             state: TaskState::Submitted,
             parts: Vec::new(),
+            history: None,
+            failure: None,
         })
     }
 
@@ -162,7 +199,7 @@ impl Task {
         let result = async move {
             match run.await {
                 Ok(answer) => TaskOutcome::Completed(answer),
-                Err(_) => TaskOutcome::Failed,
+                Err(_) => TaskOutcome::Failed(super::server::FAILURE.into()),
             }
         };
         self.execute(store, caller, (name, result)).await
@@ -171,7 +208,9 @@ impl Task {
     /// Store a refused submission without starting a run or disclosing the error.
     pub async fn refuse(mut self, store: &impl TaskStore, caller: &ServerCallContext) -> Result<Self, A2aError> {
         caller.validate()?;
+        let reason = self.failure.take();
         store.save(&self, caller).await?;
+        self.failure = reason;
         self.state = TaskState::Failed;
         store.save(&self, caller).await?;
         Ok(self)
@@ -179,24 +218,54 @@ impl Task {
 
     /// Publish lifecycle transitions including cancellation on the same storage port.
     pub async fn execute(
-        mut self,
+        self,
         store: &impl TaskStore,
         caller: &ServerCallContext,
         (name, run): (&str, impl Future<Output = TaskOutcome>),
     ) -> Result<Self, A2aError> {
+        self.queued(store, caller, (name, std::future::ready(Ok(())), |()| run))
+            .await
+    }
+
+    /// Persist submission before waiting for the conversation. A canceled waiter
+    /// goes straight to a terminal snapshot without starting a model or tool.
+    pub async fn queued<T, F: Future<Output = TaskOutcome>>(
+        mut self,
+        store: &impl TaskStore,
+        caller: &ServerCallContext,
+        (name, ready, run): (&str, impl Future<Output = Result<T, TaskOutcome>>, impl FnOnce(T) -> F),
+    ) -> Result<Self, A2aError> {
         caller.validate()?;
         store.save(&self, caller).await?;
-        self.state = TaskState::Working;
-        store.save(&self, caller).await?;
-        match run.await {
+        enum Stop {
+            Store(A2aError),
+            BeforeRun(TaskOutcome),
+        }
+        let admission = async { ready.await.map_err(Stop::BeforeRun) };
+        let working = async {
+            self.state = TaskState::Working;
+            store.save(&self, caller).await.map_err(Stop::Store)
+        };
+        let outcome = match super::executor::sequence(admission, working, run).await {
+            Ok(outcome) | Err(Stop::BeforeRun(outcome)) => outcome,
+            Err(Stop::Store(error)) => return Err(error),
+        };
+        match outcome {
             TaskOutcome::Completed(answer) => self.complete(name, &answer)?,
-            TaskOutcome::Failed => self.state = TaskState::Failed,
+            TaskOutcome::Failed(message) => {
+                self.failure = Some(message);
+                self.state = TaskState::Failed;
+            }
             TaskOutcome::Canceled => self.state = TaskState::Canceled,
         }
         store.save(&self, caller).await?;
         Ok(self)
     }
 
+    /// Is the task still open for subscriptions?
+    pub fn active(&self) -> bool {
+        matches!(self.state, TaskState::Submitted | TaskState::Working)
+    }
     /// Format the final answer as the shared agent artifact.
     pub fn complete(&mut self, name: &str, text: &str) -> Result<(), A2aError> {
         let context = json!({"contextId":self.context_id,"taskId":self.id});
@@ -216,6 +285,7 @@ pub struct ServerCallContext {
     pub tenant: String,
     /// Authenticated user or service identity.
     pub principal: String,
+    authenticated: bool,
 }
 
 impl ServerCallContext {
@@ -224,7 +294,21 @@ impl ServerCallContext {
         Self {
             tenant: tenant.into(),
             principal: user.into(),
+            authenticated: true,
         }
+    }
+
+    /// An unauthenticated principal, partitioned from authenticated principals of the same name.
+    pub fn anonymous(tenant: &str) -> Self {
+        Self {
+            tenant: tenant.into(),
+            principal: super::capacity::ANONYMOUS.into(),
+            authenticated: false,
+        }
+    }
+    /// Whether the host verified this identity.
+    pub const fn is_authenticated(&self) -> bool {
+        self.authenticated
     }
 
     /// Reject identities outside the session key limit.

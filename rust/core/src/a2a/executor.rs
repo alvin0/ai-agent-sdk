@@ -20,10 +20,21 @@ pub async fn execute(host: &impl Host, signal: &AbortSignal) -> Result<Value, Va
 }
 
 async fn run(host: &impl Host, signal: &AbortSignal) -> Result<Value, Value> {
-    for step in ["acquire", "publishWorking", "runSession", "succeed"] {
-        call(host, signal, step, Value::Null).await?;
-    }
+    let phase = |step| call(host, signal, step, Value::Null);
+    sequence(phase("acquire"), phase("publishWorking"), |_| phase("runSession")).await??;
+    phase("succeed").await?;
     Ok(Value::Null)
+}
+
+/// A refused or interrupted queue admission must never reach working or invoke the model.
+pub(super) async fn sequence<Step, E, T, Published, F: Future<Output = T>>(
+    ready: impl Future<Output = Result<Step, E>>,
+    working: impl Future<Output = Result<Published, E>>,
+    run: impl FnOnce(Step) -> F,
+) -> Result<T, E> {
+    let item = ready.await?;
+    working.await?;
+    Ok(run(item).await)
 }
 
 async fn fail(host: &impl Host, signal: &AbortSignal, error: Value) -> Result<Value, Value> {

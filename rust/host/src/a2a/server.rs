@@ -1,58 +1,103 @@
 //! Drive one FIFO per authenticated conversation without a global execution lock.
-use super::{A2aError, AgentCard, SendMessage, ServerCallContext, ServerOptions, Task, TaskStore};
-use crate::{Agent, Cancel, MessageSource, Runtime, Session, UserMessage, core::a2a::tasks::TaskOutcome};
+mod dispose;
+use super::DisposeStatus;
+mod events;
+mod hooks;
+mod http;
+mod worker;
+use super::evidence::{Observer, Scope};
+use super::identifier;
+use super::{A2aError, AgentCard, SendMessage, ServerCallContext, ServerOptions, Task, TaskState, TaskStore};
+use crate::IntegrationStatus;
+use crate::{Agent, Cancel, Runtime, Session, UserMessage, core::a2a::tasks::TaskOutcome};
+use events::{Bus, Publisher};
+pub use events::{TaskEvent, TaskStream};
+pub use hooks::TaskContext;
+use hooks::{Hook, Report};
+pub use http::ServerBody;
 use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard, Weak},
+    collections::{HashMap, VecDeque},
+    sync::{Arc, Mutex, MutexGuard},
 };
 use tokio::{
-    sync::{mpsc, oneshot},
+    sync::{oneshot, watch},
     time::{Duration, Instant},
 };
 
+use crate::core::a2a::handler::{History, Incoming, Method};
 type Key = (ServerCallContext, String);
-type Report = Arc<dyn Fn(&A2aError) + Send + Sync>;
+type SessionCell = Arc<tokio::sync::Mutex<Option<Session>>>;
 type Result<T> = std::result::Result<T, A2aError>;
 
 /// An A2A executor with scoped, ordered queues. Different conversations run in parallel.
 /// Sessions expire after 30 idle minutes by default. Dropping a request cancels its work.
 pub struct AgentServer<S> {
     card: AgentCard,
-    runtime: Runtime,
-    agent: Agent,
+    create: Hook<Session>,
+    owner: Hook<ServerCallContext>,
+    shutdown: tokio::sync::OnceCell<DisposeStatus>,
     store: Arc<S>,
     sessions: Arc<Mutex<Sessions>>,
     options: ServerOptions,
     report: Report,
+    events: Observer,
+    logger: Option<crate::observability::Logger>,
 }
 
 #[derive(Default)]
 struct Sessions {
+    disposed: bool,
     slots: HashMap<Key, Slot>,
-    active: HashMap<String, (ServerCallContext, Cancel)>,
+    active: HashMap<String, Active>,
+}
+struct Active {
+    key: Option<Key>,
+    owner: ServerCallContext,
+    signal: Cancel,
+    bus: Bus,
+    finished: watch::Sender<Option<Task>>,
 }
 
 struct Slot {
     last: Instant,
-    count: u32,
-    sender: mpsc::UnboundedSender<Job>,
+    order: VecDeque<Ticket>,
+    session: SessionCell,
+}
+
+struct Ticket {
+    id: String,
+    ready: Option<oneshot::Sender<()>>,
+}
+
+impl Slot {
+    fn advance(&mut self) {
+        if let Some(active) = self.order.front_mut()
+            && let Some(ready) = active.ready.take()
+        {
+            let _delivered = ready.send(());
+        }
+    }
+
+    fn count(&self) -> u32 {
+        u32::try_from(self.order.len()).unwrap_or(u32::MAX)
+    }
 }
 
 struct Job {
-    task: Task,
-    input: UserMessage,
-    cancel: Cancel,
+    context: Arc<TaskContext>,
+    bus: Bus,
     result: oneshot::Sender<Result<Task>>,
+    log: Arc<Mutex<Option<Scope>>>,
 }
 
 struct Worker<S> {
     name: String,
     store: Arc<S>,
-    sessions: Weak<Mutex<Sessions>>,
+    sessions: Arc<Mutex<Sessions>>,
     options: ServerOptions,
     report: Report,
-    key: Key,
-    session: Session,
+    create: Hook<Session>,
+    owner: Hook<ServerCallContext>,
 }
 
 struct Interrupt(Option<Cancel>);
@@ -70,12 +115,19 @@ impl<S: TaskStore + 'static> AgentServer<S> {
     pub fn new(card: AgentCard, runtime: Runtime, agent: Agent, store: S) -> Self {
         Self {
             card,
-            runtime,
-            agent,
+            create: Arc::new(move |_| {
+                Box::pin(std::future::ready(
+                    runtime.session(&agent).open().map_err(|e| A2aError(e.to_string())),
+                ))
+            }),
+            owner: Arc::new(|ctx| Box::pin(std::future::ready(Ok(ctx.caller.clone())))),
+            shutdown: Default::default(),
             store: Arc::new(store),
             sessions: Arc::default(),
             options: Default::default(),
-            report: Arc::new(|_| ()),
+            report: Arc::new(|_, _| Box::pin(std::future::ready(()))),
+            events: Observer::default(),
+            logger: None,
         }
     }
 
@@ -86,15 +138,30 @@ impl<S: TaskStore + 'static> AgentServer<S> {
         Ok(self)
     }
 
-    /// Observe private errors without publishing them to the peer. Disabled by default.
-    pub fn on_error(mut self, report: impl Fn(&A2aError) + Send + Sync + 'static) -> Self {
-        self.report = Arc::new(report);
+    /// Receive ordered integration operation records without request or response content. Disabled by default.
+    pub fn on_evidence(mut self, callback: impl Fn(crate::OperationEvidence) + Send + Sync + 'static) -> Self {
+        self.events = Observer::new(callback);
         self
+    }
+
+    /// Send server integration records to an SDK logger in addition to the observer. Disabled by default.
+    pub fn logger(mut self, logger: crate::observability::Logger) -> Self {
+        self.logger = Some(logger);
+        self
+    }
+
+    fn scope(&self, names: &[&str]) -> Scope {
+        self.events.scoped(self.logger.clone()).server(names)
     }
 
     /// The publicly advertised identity.
     pub fn agent_card(&self) -> &AgentCard {
         &self.card
+    }
+
+    /// Access the installed store, including when this server owns the only reference.
+    pub fn task_store(&self) -> &S {
+        &self.store
     }
 
     fn sessions(&self) -> Result<MutexGuard<'_, Sessions>> {
@@ -106,161 +173,145 @@ impl<S: TaskStore + 'static> AgentServer<S> {
     /// Request cancellation of an active task owned by this caller.
     /// Returns false for hidden, absent or terminal tasks.
     pub fn cancel_task(&self, caller: &ServerCallContext, id: &str) -> Result<bool> {
+        self.interrupt(caller, id).map(|pending| pending.is_some())
+    }
+
+    fn interrupt(&self, caller: &ServerCallContext, id: &str) -> Result<Option<watch::Receiver<Option<Task>>>> {
         caller.validate()?;
-        let sessions = self.sessions()?;
-        let Some((owner, signal)) = sessions.active.get(id) else {
-            return Ok(false);
+        let (receiver, first) = {
+            let sessions = self.sessions()?;
+            let Some(active) = sessions.active.get(id).filter(|active| &active.owner == caller) else {
+                return Ok(None);
+            };
+            let receiver = active.finished.subscribe();
+            let first = active.signal.reason().is_none();
+            active.signal.cancel("A2A task canceled");
+            (receiver, first)
         };
-        if owner != caller {
-            return Ok(false);
+        if first {
+            self.scope(&["cancel"]).finish(IntegrationStatus::Success);
         }
-        signal.cancel("A2A task canceled");
-        Ok(true)
+        Ok(Some(receiver))
+    }
+
+    /// Cancel a visible queued or working task and wait for the terminal save.
+    /// Returns None for absent, hidden and already finished tasks.
+    pub async fn cancel_and_wait(&self, caller: &ServerCallContext, id: &str) -> Result<Option<Task>> {
+        let Some(mut saved) = self.interrupt(caller, id)? else {
+            return Ok(None);
+        };
+        saved
+            .changed()
+            .await
+            .map_err(|_| A2aError("A2A task store failed".into()))?;
+        let task = saved.borrow_and_update().clone();
+        Ok(task)
     }
 
     /// Submit work and wait for a terminal snapshot. The worker persists a canceled
     /// task even when the waiting future is dropped, provided the Tokio runtime stays live.
     pub async fn send_message(&self, caller: &ServerCallContext, input: SendMessage) -> Result<Task> {
+        self.dispatch(caller, input, None).await?.wait().await
+    }
+
+    /// Start a task and receive its submitted snapshot and all later updates.
+    pub async fn send_message_stream(&self, caller: &ServerCallContext, input: SendMessage) -> Result<TaskStream> {
+        Ok(self.dispatch(caller, input, None).await?.stream)
+    }
+
+    async fn dispatch(
+        &self,
+        caller: &ServerCallContext,
+        input: SendMessage,
+        history: Option<History>,
+    ) -> Result<Pending> {
         caller.validate()?;
         let context = match &input.context_id {
             Some(value) => value.clone(),
             None => identifier()?,
         };
-        let task = Task::submitted(identifier()?, context)?;
+        let mut task = Task::submitted(identifier()?, context)?;
+        task.history = history;
         let cancel = Cancel::new();
         let (result, receive) = oneshot::channel();
-        let work = Job {
-            input: UserMessage::new()
-                .source(MessageSource::A2aMessage {
-                    context_id: task.context_id.clone(),
-                    message_id: input.message_id.clone(),
-                    task_id: Some(task.id.clone()),
-                })
-                .text(input.text.clone()),
+        let (bus, stream) = Bus::open();
+        let log = Arc::new(Mutex::new(Some(self.scope(&["request", "execute"]))));
+        let context = Arc::new(TaskContext {
             task: task.clone(),
-            cancel: cancel.clone(),
+            input,
+            signal: cancel.clone(),
+            caller: caller.clone(),
+        });
+        let job = Job {
+            context,
+            bus: bus.clone(),
             result,
+            log: log.clone(),
         };
-        let admission = self.options.input(&input).and_then(|()| self.enqueue(caller, work));
-        if let Err(error) = admission {
-            (self.report)(&error);
-            return task.refuse(self.store.as_ref(), caller).await;
-        }
-        let mut guard = Interrupt(Some(cancel));
-        let result = receive.await.map_err(|_| A2aError("A2A executor stopped".into()))?;
-        guard.0 = None;
-        result
+        let receive = if let Err(error) = self.reserve(job) {
+            worker::finish(&log, IntegrationStatus::Error);
+            let store = Publisher(self.store.clone(), bus);
+            let (tx, rx) = oneshot::channel();
+            task.failure = Some(self.options.failure(&error));
+            let _published = tx.send(task.refuse(&store, caller).await);
+            rx
+        } else {
+            receive
+        };
+        Ok(Pending {
+            cancel,
+            receive,
+            stream,
+        })
     }
 
-    fn enqueue(&self, caller: &ServerCallContext, job: Job) -> Result<()> {
+    fn reserve(&self, job: Job) -> Result<()> {
         let mut sessions = self.sessions()?;
-        let key = (caller.clone(), job.task.context_id.clone());
-        let id = job.task.id.clone();
-        let cancel = job.cancel.clone();
-        self.options
-            .admit(sessions.active.len(), &id, sessions.active.contains_key(&id))?;
-        let ttl = Duration::from_millis(u64::from(self.options.session_ttl_ms));
-        sessions
-            .slots
-            .retain(|_, slot| slot.count != 0 || slot.last.elapsed() < ttl);
-        self.options
-            .session(sessions.slots.len(), sessions.slots.get(&key).map(|s| s.count))?;
-        if !sessions.slots.contains_key(&key) {
-            sessions.slots.insert(key.clone(), self.start(key.clone())?);
-        }
-        let slot = sessions
-            .slots
-            .get_mut(&key)
-            .ok_or_else(|| A2aError("Missing A2A session".into()))?;
-        slot.sender
-            .send(job)
-            .map_err(|_| A2aError("A2A worker stopped".into()))?;
-        slot.count += 1;
-        sessions.active.insert(id, (caller.clone(), cancel));
-        Ok(())
-    }
-
-    fn start(&self, key: Key) -> Result<Slot> {
-        let session = self
-            .runtime
-            .session(&self.agent)
-            .open()
-            .map_err(|error| A2aError(error.to_string()))?;
+        let ctx = &job.context;
+        let id = &ctx.task.id;
+        self.options.admit(
+            sessions.active.len(),
+            id,
+            (sessions.active.contains_key(id), sessions.disposed),
+        )?;
+        sessions.active.insert(
+            id.clone(),
+            Active {
+                owner: ctx.caller.clone(),
+                key: None,
+                bus: job.bus.clone(),
+                signal: ctx.signal.clone(),
+                finished: watch::Sender::new(None),
+            },
+        );
+        drop(sessions);
         let worker = Worker {
             name: self.card.name.clone(),
             store: self.store.clone(),
-            sessions: Arc::downgrade(&self.sessions),
+            sessions: self.sessions.clone(),
             options: self.options,
             report: self.report.clone(),
-            key,
-            session,
+            owner: self.owner.clone(),
+            create: self.create.clone(),
         };
-        // Admission bounds both active and queued jobs before a send.
-        let (sender, receiver) = mpsc::unbounded_channel();
-        tokio::spawn(worker.process(receiver));
-        Ok(Slot {
-            last: Instant::now(),
-            count: 0,
-            sender,
-        })
+        worker.start(job);
+        Ok(())
     }
 }
 
-impl<S: TaskStore> Worker<S> {
-    async fn process(mut self, mut queue: mpsc::UnboundedReceiver<Job>) {
-        while let Some(job) = queue.recv().await {
-            let id = job.task.id.clone();
-            let execution = Self::run(&mut self.session, job.input, job.cancel, (&self.options, &self.report));
-            let result = job
-                .task
-                .execute(self.store.as_ref(), &self.key.0, (&self.name, execution))
-                .await;
-            self.release(&id);
-            let _published = job.result.send(result);
-        }
-    }
-
-    async fn run(
-        session: &mut Session,
-        input: UserMessage,
-        cancel: Cancel,
-        (options, report): (&ServerOptions, &Report),
-    ) -> TaskOutcome {
-        if cancel.reason().is_some() {
-            return TaskOutcome::Canceled;
-        }
-        let result = session.run_with_cancel(input, cancel.clone()).await;
-        if cancel.reason().is_some() {
-            return TaskOutcome::Canceled;
-        }
-        let reply = result.map_err(|e| A2aError(e.to_string())).and_then(|response| {
-            options.output(&response.text)?;
-            Ok(response.text)
-        });
-        match reply {
-            Ok(text) => TaskOutcome::Completed(text),
-            Err(error) => {
-                report(&error);
-                TaskOutcome::Failed
-            }
-        }
-    }
-
-    fn release(&self, id: &str) {
-        if let Some(sessions) = self.sessions.upgrade()
-            && let Ok(mut sessions) = sessions.lock()
-        {
-            sessions.active.remove(id);
-            if let Some(slot) = sessions.slots.get_mut(&self.key) {
-                slot.last = Instant::now();
-                slot.count = slot.count.saturating_sub(1);
-            }
-        }
-    }
+struct Pending {
+    cancel: Cancel,
+    receive: oneshot::Receiver<Result<Task>>,
+    stream: TaskStream,
 }
-
-fn identifier() -> Result<String> {
-    let mut bytes = [0; 16];
-    getrandom::fill(&mut bytes).map_err(|_| A2aError("Could not allocate A2A identifier".into()))?;
-    Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
+impl Pending {
+    async fn wait(self) -> Result<Task> {
+        let mut guard = Interrupt(Some(self.cancel));
+        let result = self
+            .receive
+            .await
+            .map_err(|_| A2aError("A2A executor stopped".into()))?;
+        guard.0 = None;
+        result
+    }
 }

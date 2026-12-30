@@ -2,8 +2,8 @@
 use ai_agent_sdk::{
     Agent, Cancel, Chunk, Error, Finish, ModelRequest, Runtime, Team,
     a2a::{
-        AgentCard, AgentLink, AgentServer, HttpRequest, HttpResponse, InMemoryTaskStore, LinkOptions, PartContent,
-        ReadFuture, ResponseBody, SendMessage, ServerCallContext, ServerOptions, Task, TaskState,
+        AgentCard, AgentLink, AgentServer, HttpRequest, HttpResponse, InMemoryTaskStore, LinkOptions, ReadFuture,
+        ResponseBody, ServerCallContext, ServerOptions, Task, TaskState, TaskStore,
     },
     model_stream,
     observability::{BusOptions, LogLevel, MemoryObservationExporter, ObservationBus},
@@ -25,34 +25,11 @@ use tokio::{
 mod peer;
 type Test<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-fn envelope(task: &Task) -> Test<Value> {
-    let mut result = json!({"id":task.id,"contextId":task.context_id,"status":{"state":task.state}});
-    if task.state == TaskState::Completed {
-        let part = task.parts.first().ok_or("no answer")?;
-        let PartContent::Text(text) = &part.content else {
-            return Err("expected text".into());
-        };
-        let parts = json!([{"text":text,"mediaType":part.media_type}]);
-        result
-            .as_object_mut()
-            .ok_or("task")?
-            .insert("artifacts".into(), json!([{"artifactId":"answer","parts":parts}]));
-    } else {
-        assert_eq!(task.state, TaskState::Failed);
-        let status = result
-            .get_mut("status")
-            .and_then(Value::as_object_mut)
-            .ok_or("status")?;
-        status.insert(
-            "message".into(),
-            json!({"role":"ROLE_AGENT","messageId":"failure",
-            "parts":[{"text":"Agent execution failed","mediaType":"text/plain"}]}),
-        );
-    }
-    Ok(result)
-}
-
-async fn serve(listener: &TcpListener, server: &AgentServer<InMemoryTaskStore>) -> Test<(Value, Task)> {
+async fn serve(
+    listener: &TcpListener,
+    server: &AgentServer<InMemoryTaskStore>,
+    store: &InMemoryTaskStore,
+) -> Test<(Value, Task)> {
     let (mut socket, _) = listener.accept().await?;
     let call = peer::request(&mut socket).await?;
     assert_eq!(call.path, "/rpc");
@@ -62,22 +39,40 @@ async fn serve(listener: &TcpListener, server: &AgentServer<InMemoryTaskStore>) 
     );
     assert_eq!(call.body.get("method"), Some(&json!("SendMessage")));
     let message = call.body.pointer("/params/message").ok_or("message")?;
-    let id = message.get("messageId").and_then(Value::as_str).ok_or("id")?;
-    let text = message.pointer("/parts/1/text").and_then(Value::as_str).ok_or("text")?;
     let owner = ServerCallContext::authenticated("org", "lead");
-    let task = server
-        .send_message(&owner, SendMessage::text("linked", "lead", id, text))
-        .await?;
-    let value = json!({"id":call.body.get("id"),"jsonrpc":"2.0","result":{"task":envelope(&task)?}});
-    let raw = serde_json::to_vec(&value)?;
+    let request = HttpRequest {
+        method: "POST".into(),
+        url: call.path,
+        headers: call.headers.into_iter().collect(),
+        body: Some(serde_json::to_vec(&call.body)?),
+    };
+    let mut response = server.handle_http(&owner, request).await?;
+    assert_eq!(response.status, 200);
+    let raw = response.body.next_chunk().await?.ok_or("no response")?;
+    assert!(response.body.next_chunk().await?.is_none());
+    let task = stored_task(store, &owner, &raw).await?;
+    assert!(server.task_store().load(&task.id, &owner).await?.is_some());
+    write_reply(&mut socket, &raw).await?;
+    Ok((message.clone(), task))
+}
+
+async fn write_reply(socket: &mut tokio::net::TcpStream, raw: &[u8]) -> Test {
     let headers = format!(
         "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
         raw.len()
     );
     socket.write_all(headers.as_bytes()).await?;
-    socket.write_all(&raw).await?;
+    socket.write_all(raw).await?;
     socket.shutdown().await?;
-    Ok((message.clone(), task))
+    Ok(())
+}
+
+async fn stored_task(store: &InMemoryTaskStore, owner: &ServerCallContext, raw: &[u8]) -> Test<Task> {
+    let value: Value = serde_json::from_slice(raw)?;
+    let id = value.pointer("/result/task/id").and_then(Value::as_str).ok_or("task")?;
+    let task = store.load(id, owner).await?.ok_or("missing persisted task")?;
+    assert_eq!(value.pointer("/result/task/status/state"), Some(&json!(task.state)));
+    Ok(task)
 }
 
 fn logs(sink: &MemoryObservationExporter, message_id: &str) -> Test<Vec<Value>> {
@@ -125,14 +120,20 @@ async fn exchange(limit: u32) -> Test<Value> {
     team.link_agent(LinkAgentOptions::new("remote", link)).await?;
     let mut options = ServerOptions::default();
     options.max_output_bytes = limit;
-    let server =
-        AgentServer::new(card, runtime.clone(), agent("peer")?, InMemoryTaskStore::default()).with_options(options)?;
+    let store = InMemoryTaskStore::default();
+    let server = AgentServer::new(card, runtime.clone(), agent("peer")?, store.clone()).with_options(options)?;
     let (row, captured) = tokio::join!(
         team.send_message(("lead", "remote"), "work", Delivery::Wake),
-        serve(&listener, &server)
+        serve(&listener, &server, &store)
     );
     let (message, task) = captured?;
     let row = row?;
+    let state = if limit == 1 {
+        TaskState::Failed
+    } else {
+        TaskState::Completed
+    };
+    assert_eq!(task.state, state);
     team.close().await?;
     runtime.close(Duration::from_secs(1)).await;
     bus.shutdown().await?;

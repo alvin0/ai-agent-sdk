@@ -6,6 +6,7 @@ use ai_agent_sdk::{
     },
 };
 use futures_util::{StreamExt, stream};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::{sync::Arc, time::Duration};
 use tokio::{
     sync::{Barrier, mpsc},
@@ -25,8 +26,16 @@ impl TaskStore for Changes {
 }
 
 fn peer(barrier: Arc<Barrier>) -> Test<(AgentServer<Changes>, mpsc::UnboundedReceiver<Task>, Runtime)> {
+    counted_peer(barrier, Arc::default())
+}
+
+fn counted_peer(
+    barrier: Arc<Barrier>,
+    count: Arc<AtomicU32>,
+) -> Test<(AgentServer<Changes>, mpsc::UnboundedReceiver<Task>, Runtime)> {
     let runtime = Runtime::builder()
         .model_provider("offline", move |_: ModelRequest| {
+            count.fetch_add(1, Ordering::Relaxed);
             let gate = barrier.clone();
             stream::once(async move {
                 gate.wait().await;
@@ -120,34 +129,87 @@ async fn session_fifo_and_global_capacity_include_waiting_work() -> Test {
     options.max_running_tasks = 2;
     let server = server.with_options(options)?;
     let caller = ServerCallContext::authenticated("org", "worker");
-    let check = async {
+    timeout(Duration::from_secs(3), async {
+        let mut first = Box::pin(server.send_message(&caller, message("one")));
+        let (start, working) = tokio::select! {
+            _=&mut first=>return Err("premature result".into()),
+            pair=async{(rx.recv().await,rx.recv().await)}=>pair,
+        };
+        let mut second = Box::pin(server.send_message(&caller, message("one")));
+        let waiting = tokio::select! {
+            _=&mut second=>return Err("premature second result".into()),
+            task=rx.recv()=>task,
+        };
         let excess = server.send_message(&caller, message("other")).await?;
         assert_eq!(excess.state, TaskState::Failed);
         barrier.wait().await;
         barrier.wait().await;
-        Ok::<_, A2aError>(excess.id)
-    };
-    let (first, second, rejected) = timeout(Duration::from_secs(3), async {
-        tokio::try_join!(biased;
-            server.send_message(&caller,message("one")),
-            server.send_message(&caller,message("one")),
-            check,
-        )
+        let first = first.await?;
+        let second = second.await?;
+        let states = [start, working, waiting]
+            .into_iter()
+            .flatten()
+            .chain(std::iter::from_fn(|| rx.try_recv().ok()))
+            .filter(|v| v.id != excess.id)
+            .map(|v| (v.id, v.state))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            states,
+            [
+                (first.id.clone(), TaskState::Submitted),
+                (first.id.clone(), TaskState::Working),
+                (second.id.clone(), TaskState::Submitted),
+                (first.id, TaskState::Completed),
+                (second.id.clone(), TaskState::Working),
+                (second.id, TaskState::Completed),
+            ]
+        );
+        Ok::<_, Box<dyn std::error::Error>>(())
     })
     .await??;
-    let mut states = Vec::new();
-    while let Ok(snapshot) = rx.try_recv() {
-        if snapshot.id != rejected {
-            states.push((snapshot.id, snapshot.state));
-        }
-    }
-    let expected = [first.id, second.id]
-        .into_iter()
-        .flat_map(|id| {
-            [TaskState::Submitted, TaskState::Working, TaskState::Completed].map(|state| (id.clone(), state))
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(states, expected);
+    runtime.close(Duration::from_secs(1)).await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn queued_cancellation_precedes_the_previous_result() -> Test {
+    let barrier = Arc::new(Barrier::new(2));
+    let calls = Arc::new(AtomicU32::new(0));
+    let (server, mut rx, runtime) = counted_peer(barrier.clone(), calls.clone())?;
+    let caller = ServerCallContext::authenticated("org", "worker");
+    let mut first = Box::pin(server.send_message(&caller, message("thread")));
+    let mut second = Box::pin(server.send_message(&caller, message("thread")));
+    let record = async {
+        let working = tokio::select! {
+            _=&mut first=>return Err("first completed before release".into()),
+            task=async{rx.recv().await;rx.recv().await}=>task.ok_or("no working task")?,
+        };
+        assert_eq!(working.state, TaskState::Working);
+        let before = tokio::select! {
+            _=&mut second=>return Err("not queued".into()),
+            task=rx.recv()=>task.ok_or("no submitted task")?,
+        };
+        assert_ne!(working.id, before.id);
+        let cancel = server
+            .cancel_and_wait(&caller, &before.id)
+            .await?
+            .ok_or("no cancel result")?;
+        let early = rx.recv().await.ok_or("missing cancel")?;
+        let result = second.await?;
+        assert_eq!(before.id, early.id);
+        assert_eq!(early.id, result.id);
+        barrier.wait().await;
+        assert_eq!(first.await?.state, TaskState::Completed);
+        Ok::<_, Box<dyn std::error::Error>>(serde_json::json!({
+            "before":before.state.number(),"early":early.state.number(),"cancel":cancel.state.number(),
+            "result":result.state.number(),"calls":calls.load(Ordering::Relaxed),
+        }))
+    };
+    let fixture: serde_json::Value = serde_json::from_str(include_str!("a2a_handler.json"))?;
+    assert_eq!(
+        Some(&timeout(Duration::from_secs(3), record).await??),
+        fixture.get("queued")
+    );
     runtime.close(Duration::from_secs(1)).await;
     Ok(())
 }

@@ -89,7 +89,8 @@ pub(super) fn parts(input: &Value) -> Value {
 }
 
 pub(super) fn outgoing(input: &Value) -> Value {
-    let mut message = json!({"role":"ROLE_USER","messageId":field(input,"messageId"),"parts":parts(input)});
+    let mut message =
+        json!({"role":super::tasks::Role::User,"messageId":field(input,"messageId"),"parts":parts(input)});
     if !text(input, "contextId").is_empty() {
         insert(&mut message, "contextId", field(input, "contextId").clone());
     }

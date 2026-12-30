@@ -104,7 +104,7 @@ impl<T: LoginDocument> LoginFile<T> {
     }
 }
 
-fn timestamp(when: std::time::SystemTime) -> Result<String, LoginError> {
+pub(crate) fn timestamp(when: std::time::SystemTime) -> Result<String, LoginError> {
     use std::time::SystemTime;
     let elapsed = when
         .duration_since(SystemTime::UNIX_EPOCH)

@@ -196,3 +196,9 @@ async fn checked_body(response: HttpResponse<Body>, options: &LinkOptions) -> Re
         teardown_ms: options.teardown_timeout_ms,
     })
 }
+
+impl ResponseBody for super::super::ServerBody {
+    fn next_chunk(&mut self) -> ReadFuture<'_, Option<Vec<u8>>> {
+        Box::pin(self.next_chunk())
+    }
+}

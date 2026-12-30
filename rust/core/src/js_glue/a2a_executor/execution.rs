@@ -76,10 +76,10 @@ impl<J: Js> Executor<J> {
 
     fn publish_failure(&self, context: &J::Value, bus: &J::Value, error: J::Value) -> JsResult<J> {
         let js = self.js;
-        let message = if js.equal(&self.option("exposeInternalErrors")?, &js.boolean(true)) {
-            self.helper("errorMessage", &[error])?
-        } else {
-            js.string("Agent execution failed")
+        let expose = js.equal(&self.option("exposeInternalErrors")?, &js.boolean(true));
+        let message = match crate::a2a::server::public_failure(expose) {
+            Some(fixed) => js.string(fixed),
+            None => self.helper("errorMessage", &[error])?,
         };
         let ids = ids(js, context)?;
         let message = self.helper("agentMessage", &[context.clone(), message])?;
@@ -113,14 +113,15 @@ impl<J: Js> Executor<J> {
     fn assert_access(&self, context: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         let user = js.get(&js.get(context, "context")?, "user")?;
-        if js.equal(&self.option("requireAuthenticated")?, &js.boolean(true))
-            && !js.equal(&js.opt_get(&user, "isAuthenticated")?, &js.boolean(true))
-        {
-            return Err(js.error("Error", "A2A authentication is required"));
-        }
+        let required = js.equal(&self.option("requireAuthenticated")?, &js.boolean(true));
+        let verified = required && js.equal(&js.opt_get(&user, "isAuthenticated")?, &js.boolean(true));
+        crate::a2a::server::authenticate(required, verified).map_err(|e| js.error("Error", &e.0))?;
         let input = self.helper("byteLength", &[js.get(context, "userMessage")?])?;
         let limit = self.limit("maxInputBytes")?;
-        if js.numeric(&input).unwrap_or_default() > js.numeric(&limit).unwrap_or_default() {
+        if crate::a2a::server::oversized(
+            js.numeric(&input).unwrap_or_default(),
+            js.numeric(&limit).unwrap_or_default(),
+        ) {
             let message = text(
                 js,
                 &[js.string("A2A input exceeds the "), limit, js.string("-byte limit")],

@@ -101,22 +101,13 @@ fn conversation_id<J: Js>(js: J, key: J::Value) -> JsResult<J> {
 
 fn dispose_report<J: Js>(js: J, [status, already, error]: [J::Value; 3], hooks: &J::Value) -> JsResult<J> {
     let phase = js.text(&status).unwrap_or_default();
-    let error = if js.is_undefined(&error) && phase != "disposed" {
-        let timed_out = phase == "timed-out";
-        let code = if timed_out {
-            "A2A_DISPOSE_TIMEOUT"
-        } else {
-            "A2A_DISPOSE_FAILED"
-        };
-        let message = if timed_out {
-            "A2A executor cleanup timed out"
-        } else {
-            "A2A executor cleanup failed"
-        };
+    let error = if js.is_undefined(&error)
+        && let Some(info) = crate::a2a::dispose::DisposeStatus::phase(&phase).diagnostic()
+    {
         cleanup_failure(
             js,
             hooks,
-            [js.string(code), js.string("a2a-dispose"), js.string(message)],
+            [js.string(info.code), js.string(info.stage), js.string(info.message)],
         )?
     } else {
         error

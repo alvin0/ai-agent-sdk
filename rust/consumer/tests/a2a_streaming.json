@@ -1,0 +1,536 @@
+{
+  "card": {
+    "name": "peer",
+    "description": "peer powered by ai-agent-sdk",
+    "supportedInterfaces": [
+      {
+        "url": "https://peer.example/rpc",
+        "protocolBinding": "JSONRPC",
+        "tenant": "",
+        "protocolVersion": "1.0"
+      }
+    ],
+    "provider": {"organization": "Example", "url": "https://peer.example"},
+    "version": "1.2.3",
+    "documentationUrl": "https://peer.example/docs",
+    "capabilities": {"streaming": true, "pushNotifications": false, "extensions": [], "extendedAgentCard": false},
+    "securitySchemes": {},
+    "securityRequirements": [],
+    "defaultInputModes": ["text/plain", "image/*", "application/json"],
+    "defaultOutputModes": ["text/plain"],
+    "skills": [
+      {
+        "id": "peer",
+        "name": "peer",
+        "description": "peer powered by ai-agent-sdk",
+        "tags": ["echo"],
+        "examples": ["hello"],
+        "inputModes": ["text/plain", "image/*", "application/json"],
+        "outputModes": ["text/plain"],
+        "securityRequirements": []
+      }
+    ],
+    "signatures": []
+  },
+  "owner": {
+    "all": [
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "task": {
+            "id": "ID",
+            "contextId": "ctx",
+            "status": {"state": "TASK_STATE_SUBMITTED", "timestamp": "at"},
+            "history": [
+              {
+                "messageId": "m1",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_USER",
+                "parts": [
+                  {"text": "hello"},
+                  {"data": {"x": 2}, "mediaType": "application/json"},
+                  {"url": "https://example.invalid/info", "mediaType": "text/csv"},
+                  {"raw": "QQ==", "mediaType": "application/octet-stream"}
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "statusUpdate": {
+            "taskId": "ID",
+            "contextId": "ctx",
+            "status": {
+              "state": "TASK_STATE_FAILED",
+              "message": {
+                "messageId": "REPLY",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "The operation was aborted due to timeout", "mediaType": "text/plain"}]
+              },
+              "timestamp": "at"
+            }
+          }
+        }
+      }
+    ],
+    "extra": [],
+    "errors": ["ctx", "The operation was aborted due to timeout"],
+    "evidence": [
+      ["request", "logical-start", null, null],
+      ["request", "attempt-start", null, null],
+      ["execute", "logical-start", null, null],
+      ["execute", "attempt-start", null, null],
+      ["request", "attempt-terminal", "aborted", null],
+      ["request", "logical-terminal", "aborted", null],
+      ["execute", "attempt-terminal", "aborted", null],
+      ["execute", "logical-terminal", "aborted", null],
+      ["dispose", "logical-start", null, null],
+      ["dispose", "attempt-start", null, null],
+      ["dispose", "attempt-terminal", "success", null],
+      ["dispose", "logical-terminal", "success", null]
+    ],
+    "calls": []
+  },
+  "factory": {
+    "all": [
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "task": {
+            "id": "ID",
+            "contextId": "ctx",
+            "status": {"state": "TASK_STATE_SUBMITTED", "timestamp": "at"},
+            "history": [
+              {
+                "messageId": "m1",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_USER",
+                "parts": [
+                  {"text": "hello"},
+                  {"data": {"x": 2}, "mediaType": "application/json"},
+                  {"url": "https://example.invalid/info", "mediaType": "text/csv"},
+                  {"raw": "QQ==", "mediaType": "application/octet-stream"}
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "statusUpdate": {
+            "taskId": "ID",
+            "contextId": "ctx",
+            "status": {
+              "state": "TASK_STATE_FAILED",
+              "message": {
+                "messageId": "REPLY",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "The operation was aborted due to timeout", "mediaType": "text/plain"}]
+              },
+              "timestamp": "at"
+            }
+          }
+        }
+      }
+    ],
+    "extra": [],
+    "errors": ["ctx", "The operation was aborted due to timeout"],
+    "evidence": [
+      ["request", "logical-start", null, null],
+      ["request", "attempt-start", null, null],
+      ["execute", "logical-start", null, null],
+      ["execute", "attempt-start", null, null],
+      ["request", "attempt-terminal", "aborted", null],
+      ["request", "logical-terminal", "aborted", null],
+      ["execute", "attempt-terminal", "aborted", null],
+      ["execute", "logical-terminal", "aborted", null],
+      ["dispose", "logical-start", null, null],
+      ["dispose", "attempt-start", null, null],
+      ["dispose", "attempt-terminal", "success", null],
+      ["dispose", "logical-terminal", "success", null]
+    ],
+    "calls": []
+  },
+  "teardown": [
+    {
+      "status": "timed-out",
+      "alreadyDisposed": false,
+      "error": {
+        "code": "A2A_DISPOSE_TIMEOUT",
+        "stage": "a2a-dispose",
+        "message": "A2A executor cleanup timed out",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    },
+    {
+      "status": "timed-out",
+      "alreadyDisposed": true,
+      "error": {
+        "code": "A2A_DISPOSE_TIMEOUT",
+        "stage": "a2a-dispose",
+        "message": "A2A executor cleanup timed out",
+        "usageCoverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    }
+  ],
+  "cancellation": {
+    "state": "TASK_STATE_CANCELED",
+    "evidence": [
+      ["cancel", "logical-start", null, null],
+      ["cancel", "attempt-start", null, null],
+      ["cancel", "attempt-terminal", "success", null],
+      ["cancel", "logical-terminal", "success", null]
+    ]
+  },
+  "parts": [
+    {"text": "hello"},
+    {"data": {"x": 2}, "mediaType": "application/json"},
+    {"url": "https://example.invalid/info", "mediaType": "text/csv"},
+    {"raw": "QQ==", "mediaType": "application/octet-stream"}
+  ],
+  "success": {
+    "all": [
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "task": {
+            "id": "ID",
+            "contextId": "ctx",
+            "status": {"state": "TASK_STATE_SUBMITTED", "timestamp": "at"},
+            "history": [
+              {
+                "messageId": "m1",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_USER",
+                "parts": [
+                  {"text": "hello"},
+                  {"data": {"x": 2}, "mediaType": "application/json"},
+                  {"url": "https://example.invalid/info", "mediaType": "text/csv"},
+                  {"raw": "QQ==", "mediaType": "application/octet-stream"}
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "statusUpdate": {"taskId": "ID", "contextId": "ctx", "status": {"state": "TASK_STATE_WORKING", "timestamp": "at"}}
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "artifactUpdate": {
+            "taskId": "ID",
+            "contextId": "ctx",
+            "artifact": {
+              "artifactId": "ID",
+              "name": "peer result",
+              "description": "Final result produced by peer",
+              "parts": [{"text": "echo 1", "mediaType": "text/plain"}]
+            },
+            "lastChunk": true
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "statusUpdate": {
+            "taskId": "ID",
+            "contextId": "ctx",
+            "status": {
+              "state": "TASK_STATE_COMPLETED",
+              "message": {
+                "messageId": "REPLY",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "echo 1", "mediaType": "text/plain"}]
+              },
+              "timestamp": "at"
+            }
+          }
+        }
+      }
+    ],
+    "extra": [
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "task": {
+            "id": "ID",
+            "contextId": "ctx",
+            "status": {"state": "TASK_STATE_WORKING", "timestamp": "at"},
+            "history": [
+              {
+                "messageId": "m1",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_USER",
+                "parts": [
+                  {"text": "hello"},
+                  {"data": {"x": 2}, "mediaType": "application/json"},
+                  {"url": "https://example.invalid/info", "mediaType": "text/csv"},
+                  {"raw": "QQ==", "mediaType": "application/octet-stream"}
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "artifactUpdate": {
+            "taskId": "ID",
+            "contextId": "ctx",
+            "artifact": {
+              "artifactId": "ID",
+              "name": "peer result",
+              "description": "Final result produced by peer",
+              "parts": [{"text": "echo 1", "mediaType": "text/plain"}]
+            },
+            "lastChunk": true
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "statusUpdate": {
+            "taskId": "ID",
+            "contextId": "ctx",
+            "status": {
+              "state": "TASK_STATE_COMPLETED",
+              "message": {
+                "messageId": "REPLY",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "echo 1", "mediaType": "text/plain"}]
+              },
+              "timestamp": "at"
+            }
+          }
+        }
+      }
+    ],
+    "errors": [],
+    "evidence": [
+      ["request", "logical-start", null, null],
+      ["request", "attempt-start", null, null],
+      ["execute", "logical-start", null, null],
+      ["execute", "attempt-start", null, null],
+      ["request", "attempt-terminal", "success", null],
+      ["request", "logical-terminal", "success", null],
+      ["execute", "attempt-terminal", "success", null],
+      ["execute", "logical-terminal", "success", null],
+      ["dispose", "logical-start", null, null],
+      ["dispose", "attempt-start", null, null],
+      ["dispose", "attempt-terminal", "success", null],
+      ["dispose", "logical-terminal", "success", null]
+    ],
+    "calls": [
+      [
+        {"type": "text", "text": "hello"},
+        {"type": "text", "text": "{\"x\":2}"},
+        {"type": "text", "text": "[A2A attachment text/csv: https://example.invalid/info]"},
+        {"type": "text", "text": "[A2A attachment application/octet-stream]"}
+      ]
+    ]
+  },
+  "denied": {
+    "all": [
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "task": {
+            "id": "ID",
+            "contextId": "ctx",
+            "status": {"state": "TASK_STATE_SUBMITTED", "timestamp": "at"},
+            "history": [
+              {
+                "messageId": "m1",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_USER",
+                "parts": [
+                  {"text": "hello"},
+                  {"data": {"x": 2}, "mediaType": "application/json"},
+                  {"url": "https://example.invalid/info", "mediaType": "text/csv"},
+                  {"raw": "QQ==", "mediaType": "application/octet-stream"}
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "statusUpdate": {
+            "taskId": "ID",
+            "contextId": "ctx",
+            "status": {
+              "state": "TASK_STATE_FAILED",
+              "message": {
+                "messageId": "REPLY",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "A2A authentication is required", "mediaType": "text/plain"}]
+              },
+              "timestamp": "at"
+            }
+          }
+        }
+      }
+    ],
+    "extra": [],
+    "errors": ["A2A authentication is required"],
+    "evidence": [
+      ["request", "logical-start", null, null],
+      ["request", "attempt-start", null, null],
+      ["execute", "logical-start", null, null],
+      ["execute", "attempt-start", null, null],
+      ["request", "attempt-terminal", "error", "A2A_OPERATION_FAILED"],
+      ["request", "logical-terminal", "error", "A2A_OPERATION_FAILED"],
+      ["execute", "attempt-terminal", "error", "A2A_OPERATION_FAILED"],
+      ["execute", "logical-terminal", "error", "A2A_OPERATION_FAILED"],
+      ["dispose", "logical-start", null, null],
+      ["dispose", "attempt-start", null, null],
+      ["dispose", "attempt-terminal", "success", null],
+      ["dispose", "logical-terminal", "success", null]
+    ],
+    "calls": []
+  },
+  "deadline": {
+    "all": [
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "task": {
+            "id": "ID",
+            "contextId": "ctx",
+            "status": {"state": "TASK_STATE_SUBMITTED", "timestamp": "at"},
+            "history": [
+              {
+                "messageId": "m1",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_USER",
+                "parts": [
+                  {"text": "hello"},
+                  {"data": {"x": 2}, "mediaType": "application/json"},
+                  {"url": "https://example.invalid/info", "mediaType": "text/csv"},
+                  {"raw": "QQ==", "mediaType": "application/octet-stream"}
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "statusUpdate": {"taskId": "ID", "contextId": "ctx", "status": {"state": "TASK_STATE_WORKING", "timestamp": "at"}}
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "statusUpdate": {
+            "taskId": "ID",
+            "contextId": "ctx",
+            "status": {
+              "state": "TASK_STATE_FAILED",
+              "message": {
+                "messageId": "REPLY",
+                "contextId": "ctx",
+                "taskId": "ID",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "The operation was aborted due to timeout", "mediaType": "text/plain"}]
+              },
+              "timestamp": "at"
+            }
+          }
+        }
+      }
+    ],
+    "extra": [],
+    "errors": ["The operation was aborted due to timeout"],
+    "evidence": [
+      ["request", "logical-start", null, null],
+      ["request", "attempt-start", null, null],
+      ["execute", "logical-start", null, null],
+      ["execute", "attempt-start", null, null],
+      ["request", "attempt-terminal", "aborted", null],
+      ["request", "logical-terminal", "aborted", null],
+      ["execute", "attempt-terminal", "aborted", null],
+      ["execute", "logical-terminal", "aborted", null],
+      ["dispose", "logical-start", null, null],
+      ["dispose", "attempt-start", null, null],
+      ["dispose", "attempt-terminal", "success", null],
+      ["dispose", "logical-terminal", "success", null]
+    ],
+    "calls": [
+      [
+        {"type": "text", "text": "hello"},
+        {"type": "text", "text": "{\"x\":2}"},
+        {"type": "text", "text": "[A2A attachment text/csv: https://example.invalid/info]"},
+        {"type": "text", "text": "[A2A attachment application/octet-stream]"}
+      ]
+    ]
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "queued": {"before": 1, "early": 5, "cancel": 5, "result": 5, "calls": 1},
+  "rpc": {
+    "message": {"messageId": "m1", "contextId": "thread", "role": "ROLE_USER", "parts": [{"text": "hello"}]},
+    "views": [
+      {"jsonrpc": "2.0", "id": 9, "error": {"code": -32601, "message": "Invalid method."}},
+      {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "error": {
+          "code": -32001,
+          "message": "Task not found: absent",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "TASK_NOT_FOUND",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "error": {
+          "code": -32001,
+          "message": "Task not found: absent",
+          "data": [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              "reason": "TASK_NOT_FOUND",
+              "domain": "a2a-protocol.org"
+            }
+          ]
+        }
+      }
+    ],
+    "normalized": {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "result": {
+        "task": {
+          "id": "ID",
+          "contextId": "thread",
+          "status": {
+            "state": "TASK_STATE_COMPLETED",
+            "message": {
+              "messageId": "REPLY",
+              "contextId": "thread",
+              "taskId": "ID",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "echo 1", "mediaType": "text/plain"}]
+            },
+            "timestamp": "at"
+          },
+          "artifacts": [
+            {
+              "artifactId": "ID",
+              "name": "peer result",
+              "description": "Final result produced by peer",
+              "parts": [{"text": "echo 1", "mediaType": "text/plain"}]
+            }
+          ],
+          "history": [
+            {
+              "messageId": "m1",
+              "contextId": "thread",
+              "taskId": "ID",
+              "role": "ROLE_USER",
+              "parts": [{"text": "hello"}]
+            },
+            {
+              "messageId": "REPLY",
+              "contextId": "thread",
+              "taskId": "ID",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "echo 1", "mediaType": "text/plain"}]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

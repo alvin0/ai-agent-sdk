@@ -94,9 +94,10 @@
     "modules": [
       "core/adapter_defaults.rs", "core/model_metadata/catalog.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "a2a", "decision": "Admit, cancel and finish A2A tasks.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "a2a/server",
+    "decision": "Operate JS session promises, AbortSignals and callbacks. Core ServerOptions, Capacity, SessionUse and tasks decide admission, lifetime and publication.",
     "modules": [
-      "core/a2a_executor/execution.rs", "core/a2a_executor/sessions.rs"
+      "core/a2a_executor/execution.rs", "core/a2a_executor/sessions.rs", "core/a2a_executor/linked/surface_server.rs"
     ]},
   {"audited": false, "kind": "business", "core": "accounting", "decision": "Accumulate usage, commit ledger records and enforce report budgets.",
     "modules": [
@@ -541,7 +542,7 @@
       "core/a2a_executor/dispose.rs", "core/a2a_executor/linked/c1s_scope.rs", "core/a2a_executor/linked/discovery.rs",
       "core/a2a_executor/linked/redirect.rs", "core/a2a_executor/linked/rpc_transport/stream.rs", "core/a2a_executor/linked/rpc_transport.rs",
       "core/a2a_executor/linked/send.rs", "core/a2a_executor/linked/surface.rs",
-      "core/a2a_executor/linked/surface_server.rs", "core/a2a_executor/linked/unary.rs"
+      "core/a2a_executor/linked/unary.rs"
     ]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "a2a/updates",
     "decision": "Drive JS stream delivery, validation hooks and the SDK client factory. Rust admits response sizes and events and projects the final reply.",
