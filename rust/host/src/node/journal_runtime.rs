@@ -114,7 +114,7 @@ fn clock(host: &TokioHost, input: &Value) -> Result<Value, HostError> {
     Ok(json!(date(days)))
 }
 
-fn date(days: u64) -> String {
+pub(crate) fn date(days: u64) -> String {
     let mut year = 1970 + days / 146_097 * 400;
     let mut days = days % 146_097;
     while days >= days_in_year(year) {

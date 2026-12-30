@@ -41,7 +41,7 @@ impl LoginError {
         }
     }
 
-    fn from_fault(error: Value) -> Self {
+    pub(crate) fn from_fault(error: Value) -> Self {
         Self {
             code: error
                 .get("code")

@@ -95,7 +95,7 @@
     ]},
   {"audited": false, "kind": "business", "core": "provider_codex", "decision": "Select Codex login, device authorization, credential refresh and persistence.",
     "modules": [
-      "core/provider/codex_device.rs", "core/provider/codex_oauth.rs", "core/provider/codex_refresh.rs"
+      "core/provider/codex_oauth.rs", "core/provider/codex_refresh.rs"
     ]},
   {"audited": false, "kind": "business", "core": "provider_copilot", "decision": "Route Copilot exchanges, cache tokens and refresh device credentials.",
     "modules": [
@@ -498,7 +498,11 @@
     ]},
   {"audited": false, "kind": "runtime", "core": "provider_codex", "decision": "Run callbacks and manage handles for this core responsibility. Select Codex login, device authorization, credential refresh and persistence.",
     "modules": [
-      "core/provider/codex_browser.rs", "core/provider/codex_http.rs", "core/provider/codex_store.rs"
+      "core/provider/codex_store.rs"
+    ]},
+  {"audited": true, "kind": "runtime", "core": "provider_codex/login", "decision": "Execute device and browser plans, JS progress callbacks, HTTP body reads and abort handling.",
+    "modules": [
+      "core/provider/codex_device.rs", "core/provider/codex_browser.rs", "core/provider/codex_http.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "provider_copilot", "decision": "Run callbacks and manage handles for this core responsibility. Route Copilot exchanges, cache tokens and refresh device credentials.",
     "modules": [

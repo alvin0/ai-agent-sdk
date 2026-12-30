@@ -4,6 +4,7 @@ use crate::js_glue::{
     callback::callback_with,
     promise::{Scope, promise},
 };
+use crate::provider_codex::login::{MAX_BYTES, MAX_CHUNKS, TIMEOUT_MS};
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, args: [J::Value; 3], hooks: J::Value) -> JsResult<J> {
     let [first, second, third] = args;
@@ -62,7 +63,7 @@ async fn fetch<J: Js>(js: J, scope: &Scope<J>, hooks: &J::Value, [options, input
     let url = js.new_instance("URL", &[input])?;
     let origin = js.array(&[js.get(&url, "origin")?, js.get(&issuer, "origin")?])?;
     policy((js, hooks), "oauthOrigin", origin, None)?;
-    let timeout = limit((js, hooks), &options, "requestTimeoutMs", 30_000.0)?;
+    let timeout = limit((js, hooks), &options, "requestTimeoutMs", f64::from(TIMEOUT_MS))?;
     let fetch = default(js, js.get(&options, "fetch")?, || js.global_value("fetch"))?;
     if js.type_of(&fetch) != Type::Function {
         return Err(js.error("TypeError", "Codex OAuth requires fetch"));
@@ -145,7 +146,7 @@ fn fetch_effect<J: Js>(js: J, data: J::Value, effect: J::Value) -> JsResult<J> {
                     response.clone(),
                     js.get(&url, "href")?,
                     js.string("OAuth"),
-                    js.number(30_000.0),
+                    js.number(f64::from(TIMEOUT_MS)),
                 ],
             ))
             .await?;
@@ -166,13 +167,16 @@ async fn read<J: Js>(js: J, scope: &Scope<J>, hooks: &J::Value, [response, optio
     let settings = js.record(&[
         (
             "maxBytes",
-            limit((js, hooks), &options, "maxResponseBytes", 1_048_576.0)?,
+            limit((js, hooks), &options, "maxResponseBytes", f64::from(MAX_BYTES))?,
         ),
         (
             "maxChunks",
-            limit((js, hooks), &options, "maxResponseChunks", 10_000.0)?,
+            limit((js, hooks), &options, "maxResponseChunks", f64::from(MAX_CHUNKS))?,
         ),
-        ("timeoutMs", limit((js, hooks), &options, "requestTimeoutMs", 30_000.0)?),
+        (
+            "timeoutMs",
+            limit((js, hooks), &options, "requestTimeoutMs", f64::from(TIMEOUT_MS))?,
+        ),
         ("what", js.string("OAuth response")),
         ("mode", js.string("text")),
     ])?;

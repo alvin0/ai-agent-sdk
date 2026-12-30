@@ -2,11 +2,13 @@
 //!
 //! Use an explicit path for isolated applications. Reading a file performs
 //! no provider requests. A writer must supply its last observed revision.
+mod codex;
 pub use crate::core::composition::login::{
     AntigravityFile, AntigravityTokens, CodexFile, CodexTokens, CopilotFile, GitHubGrant, LoginDocument, LoginError,
     LoginField, LoginProvider, LoginRecord,
 };
 use crate::{TokioHost, core::composition::login::FilePlan};
+pub use codex::*;
 use std::{
     marker::PhantomData,
     path::{Path, PathBuf},

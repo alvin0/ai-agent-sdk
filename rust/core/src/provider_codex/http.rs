@@ -195,3 +195,13 @@ pub(crate) fn host_error(error: HostError, what: &str) -> Value {
 pub(crate) fn fault(kind: &str, message: impl Into<String>) -> Value {
     json!({ "endpointProviderError": true, "type": kind, "message": message.into() })
 }
+
+pub(super) async fn oauth_text(response: HttpResponse<impl ByteStream>, signal: &AbortSignal) -> Result<String, Value> {
+    let reader = ResponseReader {
+        what: "OAuth response",
+        max_bytes: u64::from(super::login::MAX_BYTES),
+        max_chunks: u64::from(super::login::MAX_CHUNKS),
+        allow_empty_body: true,
+    };
+    reader.text(response, signal).await
+}

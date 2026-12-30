@@ -1,0 +1,96 @@
+{
+  "device": [
+    {
+      "path": "/api/accounts/deviceauth/usercode",
+      "method": "POST",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"client_id\":\"offline\"}"
+    },
+    {
+      "prompt": {
+        "verificationUrl": "https://offline.invalid/codex/device",
+        "userCode": "AABBCC",
+        "deviceAuthId": "offline-device",
+        "intervalSeconds": 1
+      }
+    },
+    "poll",
+    {
+      "path": "/api/accounts/deviceauth/token",
+      "method": "POST",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"device_auth_id\":\"offline-device\",\"user_code\":\"AABBCC\"}"
+    },
+    {
+      "path": "/oauth/token",
+      "method": "POST",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "grant_type=authorization_code&code=offline-code&redirect_uri=https%3A%2F%2Foffline.invalid%2Fdeviceauth%2Fcallback&client_id=offline&code_verifier=offline-verifier"
+    },
+    {
+      "id_token": "offline-id",
+      "access_token": "offline-access",
+      "refresh_token": "offline-refresh",
+      "account_id": null
+    },
+    {
+      "path": "/oauth/token",
+      "method": "POST",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"client_id\":\"offline\",\"grant_type\":\"refresh_token\",\"refresh_token\":\"offline-refresh\"}"
+    },
+    {
+      "id_token": "offline-id",
+      "access_token": "offline-rotated",
+      "refresh_token": "offline-refresh",
+      "account_id": null
+    }
+  ],
+  "browser": [
+    {
+      "url": "https://offline.invalid/oauth/authorize?response_type=code&client_id=offline&redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback&scope=openid+profile+email+offline_access&code_challenge=%7Bchallenge%7D&code_challenge_method=S256&id_token_add_organizations=true&codex_cli_simplified_flow=true&state=%7Bstate%7D&originator=codex_cli_rs&allowed_workspace_id=fixture-workspace",
+      "state": 43,
+      "verifier": 86
+    },
+    {
+      "code": "CODEX_AUTH_STATE_MISMATCH",
+      "message": "browser login callback does not match this login (state mismatch)"
+    },
+    {
+      "path": "/oauth/token",
+      "method": "POST",
+      "headers": {
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      "body": "grant_type=authorization_code&code=fixture&redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback&client_id=offline&code_verifier={verifier}"
+    },
+    {
+      "id_token": "offline-id",
+      "access_token": "offline-access",
+      "refresh_token": "offline-refresh",
+      "account_id": null
+    }
+  ],
+  "deviceCode": {
+    "device_auth_id": "offline-device",
+    "user_code": "AABBCC",
+    "interval": "1"
+  },
+  "deviceGrant": {
+    "authorization_code": "offline-code",
+    "code_verifier": "offline-verifier"
+  },
+  "tokens": {
+    "id_token": "offline-id",
+    "access_token": "offline-access",
+    "refresh_token": "offline-refresh"
+  }
+}

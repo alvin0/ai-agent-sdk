@@ -60,7 +60,7 @@ fn store_string(input: &Value) -> Result<Value, Fault> {
     )))
 }
 
-fn status(input: &Value, operation: &str) -> Result<Value, Fault> {
+pub(super) fn status(input: &Value, operation: &str) -> Result<Value, Fault> {
     let code = input.get(0).and_then(Value::as_u64).unwrap_or_default();
     if (200..300).contains(&code) {
         return Ok(Value::Null);
@@ -78,7 +78,7 @@ fn status(input: &Value, operation: &str) -> Result<Value, Fault> {
     ))
 }
 
-fn device_code(input: &Value) -> Result<Value, Fault> {
+pub(super) fn device_code(input: &Value) -> Result<Value, Fault> {
     let issuer = string(input.get(0));
     let raw = input.pointer("/1/interval");
     let interval = raw
@@ -106,7 +106,7 @@ fn device_code(input: &Value) -> Result<Value, Fault> {
     )
 }
 
-fn exchange_form(input: &Value) -> Value {
+pub(super) fn exchange_form(input: &Value) -> Value {
     let issuer = string(input.get(0));
     let redirect = input
         .get(3)
@@ -123,13 +123,15 @@ fn exchange_form(input: &Value) -> Value {
 
 fn auth_file(input: &Value, host: &mut PolicyHost<'_>) -> Result<Value, Fault> {
     let tokens = host.call("tokens", Value::Null)?;
+    Ok(document(tokens, host.call("randomId", Value::Null)?, input))
+}
+
+pub(super) fn document(tokens: Value, id: Value, input: &Value) -> Value {
     let account = super::auth::account(&tokens);
     let mut tokens = tokens.as_object().cloned().unwrap_or_default();
     tokens.insert("account_id".into(), account);
-    Ok(
-        json!({ "auth_mode": "chatgpt", "loginId": host.call("randomId", Value::Null)?,
-        "OPENAI_API_KEY": null, "tokens": tokens, "last_refresh": input }),
-    )
+    json!({ "auth_mode": "chatgpt", "loginId":id,
+        "OPENAI_API_KEY": null, "tokens": tokens, "last_refresh": input })
 }
 
 pub(crate) fn browser_authorization(host: &impl Host, input: &Value) -> Result<Value, Value> {
@@ -164,7 +166,7 @@ pub(crate) fn browser_authorization(host: &impl Host, input: &Value) -> Result<V
     Ok(json!({ "query": query, "redirectUri": redirect, "state": state, "codeVerifier": verifier }))
 }
 
-fn browser_callback(input: &Value) -> Result<Value, Fault> {
+pub(super) fn browser_callback(input: &Value) -> Result<Value, Fault> {
     let actual = string(input.get(0)).encode_utf16();
     let expected = string(input.get(1)).encode_utf16();
     if actual.clone().count() != expected.clone().count()
@@ -208,21 +210,8 @@ pub(crate) async fn poll(host: &impl Host, input: &Value, signal: &AbortSignal) 
         if (200..300).contains(&status) {
             return Ok(reply.get("grant").cloned().unwrap_or_default());
         }
-        if !matches!(status, 403 | 404) {
-            return Err(sdk_error(
-                "CODEX_AUTH_FAILED",
-                format!("device-code polling failed (HTTP {status})"),
-            ));
-        }
-        let remaining = f64::from(DEVICE_WAIT_MS) - (host.now_ms() - started);
-        if remaining <= 0.0 {
-            return Err(sdk_error(
-                "CODEX_AUTH_TIMEOUT",
-                "device-code login timed out after 15 minutes without approval",
-            ));
-        }
-        let delay = (interval * 1_000.0).min(remaining).max(0.0);
-        let delay = delay.floor().to_string().parse::<u64>().unwrap_or_default();
+        poll_status(status)?;
+        let delay = super::login::poll_delay(interval, host.now_ms() - started)?;
         if let Err(error) = signal.race(host.sleep(delay, signal)).await {
             return Err(if signal.is_aborted() {
                 sdk_error("ABORTED", "device-code login cancelled")
@@ -233,6 +222,16 @@ pub(crate) async fn poll(host: &impl Host, input: &Value, signal: &AbortSignal) 
     }
 }
 
-fn sdk_error(code: &str, message: impl Into<String>) -> Value {
+pub(super) fn sdk_error(code: &str, message: impl Into<String>) -> Value {
     json!({ "endpointProviderError": true, "type": "AgentSdkError", "code": code, "message": message.into() })
+}
+
+pub(super) fn poll_status(status: u64) -> Result<(), Value> {
+    if (200..300).contains(&status) || super::login::pending(status) {
+        return Ok(());
+    }
+    Err(sdk_error(
+        "CODEX_AUTH_FAILED",
+        format!("device-code polling failed (HTTP {status})"),
+    ))
 }

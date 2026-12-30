@@ -1,6 +1,8 @@
 //! provider-codex facades over the `codexSurface` glue: runtime wrappers, constants,
 //! error classes, the redirect guard, usage and image endpoints, and adapter wiring.
 
+#[path = "../../../rust/core/src/provider_codex/login/defaults.rs"]
+mod defaults;
 use super::super::{
     Binding::{Type, Value},
     DefaultValue, Docs, Module, Parameter, Signature, applied, link, named,
@@ -143,12 +145,12 @@ pub(super) fn oauth_types(module: &mut Module) {
     );
     companion::oauth_types::emit_0(module);
     let src = &["OpenAI's auth issuer."];
-    constant(module, src, "DEFAULT_CODEX_ISSUER", "https://auth.openai.com");
+    constant(module, src, "DEFAULT_CODEX_ISSUER", defaults::ISSUER);
     constant(
         module,
         &["The public OAuth client id the Codex CLI uses; not a secret."],
         "CODEX_CLIENT_ID",
-        "app_EMoamEEZ73f0CkXaXp7hrann",
+        defaults::CLIENT_ID,
     );
     comment(module, &["The device code expires server-side after this long."], 0);
     module.line("export const DEVICE_CODE_MAX_WAIT_MS: number = 900000");

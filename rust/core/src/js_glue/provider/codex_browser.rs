@@ -1,6 +1,7 @@
 //! Codex browser OAuth helpers and the usage body/header parsers.
 
 use crate::js_glue::{Js, JsResult, Type, callback::bind_callback, promise::promise};
+use crate::provider_codex::login::{AUTHORIZE, has_scheme};
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, inputs: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let input = |index: &'static str| js.get_static(inputs, index);
@@ -43,7 +44,7 @@ fn authorization<J: Js>(js: J, options: J::Value, hooks: J::Value) -> JsResult<J
         let query = js.new_instance("URLSearchParams", &[js.get(&result, "query")?])?;
         let query = js.text(&js.call(&query, "toString", &[])?).unwrap_or_default();
         let issuer = js.text(&issuer).unwrap_or_default();
-        let output = js.record(&[("url", js.string(&format!("{issuer}/oauth/authorize?{query}")))])?;
+        let output = js.record(&[("url", js.string(&format!("{issuer}{AUTHORIZE}?{query}")))])?;
         let rest = js.object()?;
         js.copy_except(&rest, &result, &["query"])?;
         js.spread(&output, rest)?;
@@ -66,16 +67,6 @@ fn callback_params<J: Js>(js: J, callback: J::Value) -> JsResult<J> {
     }
     let query = text.strip_prefix('?').unwrap_or(text);
     js.new_instance("URLSearchParams", &[js.string(query)])
-}
-
-/// `/^[a-z][a-z\d+.-]*:\/\//i`
-fn has_scheme(text: &str) -> bool {
-    let Some((scheme, _)) = text.split_once("://") else {
-        return false;
-    };
-    let mut chars = scheme.chars();
-    chars.next().is_some_and(|first| first.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
 }
 
 fn dates<J: Js>(js: J, observed: &J::Value) -> JsResult<J> {

@@ -5,6 +5,7 @@ mod catalog;
 mod endpoint;
 pub mod http;
 mod image;
+pub mod login;
 mod oauth;
 mod refresh;
 mod standalone;

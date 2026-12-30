@@ -7,6 +7,7 @@ use crate::js_glue::{
     callback::callback_with,
     promise::{Scope, promise},
 };
+use crate::provider_codex::login::Grant;
 use std::slice::from_ref;
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, args: [J::Value; 3], hooks: J::Value) -> JsResult<J> {
@@ -25,9 +26,9 @@ pub(super) fn dispatch<J: Js>(js: J, action: &str, args: [J::Value; 3], hooks: J
 
 async fn request<J: Js>(js: J, scope: &Scope<J>, hooks: &J::Value, options: J::Value) -> JsResult<J> {
     let issuer = js.call(hooks, "issuerOf", from_ref(&options))?;
-    let url = js.call(&issuer, "concat", &[js.string("/api/accounts/deviceauth/usercode")])?;
+    let url = js.call(&issuer, "concat", &[js.string(Grant::Device.path())])?;
     let fields = js.record(&[("client_id", js.call(hooks, "clientIdOf", from_ref(&options))?)])?;
-    let init = post(js, "application/json", js.stringify(fields)?)?;
+    let init = post(js, Grant::Device, js.stringify(fields)?)?;
     let response = scope
         .wait_result(js.call(hooks, "oauthFetch", &[options.clone(), url, init]))
         .await?;
@@ -51,7 +52,7 @@ async fn poll<J: Js>(
     scope: &Scope<J>,
 ) -> JsResult<J> {
     let issuer = js.call(hooks, "issuerOf", from_ref(&options))?;
-    let url = js.call(&issuer, "concat", &[js.string("/api/accounts/deviceauth/token")])?;
+    let url = js.call(&issuer, "concat", &[js.string(Grant::Poll.path())])?;
     let plan = js.record(&[("interval", js.get(&code, "intervalSeconds")?)])?;
     let data = js.record(&[
         ("hooks", hooks.clone()),
@@ -90,7 +91,7 @@ async fn poll_effect<J: Js>(js: J, scope: &Scope<J>, data: J::Value, [elapsed, s
         ("device_auth_id", js.get(&code, "deviceAuthId")?),
         ("user_code", js.get(&code, "userCode")?),
     ])?;
-    let init = post(js, "application/json", js.stringify(fields)?)?;
+    let init = post(js, Grant::Poll, js.stringify(fields)?)?;
     let response = scope
         .wait_result(js.call(&hooks, "oauthFetch", &[options, url, init]))
         .await?;
@@ -134,12 +135,8 @@ async fn exchange<J: Js>(
         js.call(hooks, "clientIdOf", from_ref(&options))?,
     ])?;
     let form = js.new_instance("URLSearchParams", &[policy((js, hooks), "exchangeForm", facts, None)?])?;
-    let url = js.call(&issuer, "concat", &[js.string("/oauth/token")])?;
-    let init = post(
-        js,
-        "application/x-www-form-urlencoded",
-        js.call(&form, "toString", &[])?,
-    )?;
+    let url = js.call(&issuer, "concat", &[js.string(Grant::Exchange.path())])?;
+    let init = post(js, Grant::Exchange, js.call(&form, "toString", &[])?)?;
     let response = scope
         .wait_result(js.call(hooks, "oauthFetch", &[options.clone(), url, init]))
         .await?;
@@ -187,7 +184,11 @@ fn with_signal<J: Js>(js: J, data: &J::Value, signal: &J::Value) -> JsResult<J> 
     Ok(options)
 }
 
-fn post<J: Js>(js: J, content_type: &str, body: J::Value) -> JsResult<J> {
-    let headers = js.record(&[("content-type", js.string(content_type))])?;
-    js.record(&[("method", js.string("POST")), ("headers", headers), ("body", body)])
+fn post<J: Js>(js: J, grant: Grant, body: J::Value) -> JsResult<J> {
+    let headers = js.record(&[("content-type", js.string(grant.content_type()))])?;
+    js.record(&[
+        ("method", js.string(grant.method())),
+        ("headers", headers),
+        ("body", body),
+    ])
 }

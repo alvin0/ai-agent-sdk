@@ -115,7 +115,7 @@ fn host_error(error: HostError) -> Value {
     }
 }
 
-fn uuid(host: &impl Host) -> Result<String, HostError> {
+pub(crate) fn uuid(host: &impl Host) -> Result<String, HostError> {
     let mut bytes = [0; 16];
     host.random_bytes(&mut bytes)?;
     let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = bytes;

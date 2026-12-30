@@ -828,12 +828,13 @@
       "provider-typesafe:TypesafePluginOptions": "allowInsecureHttp apiKey baseUrl fetch headers id maxRequestBytes maxResponseBytes requestTimeoutMs retryPolicy routes"
     }},
   {"id": "codex", "title": "Use Codex with a stored login", "area": "Providers and transport", "state": "partial",
-   "open": "Interoperable file storage is available. Add interactive login, token refresh and the named model provider.",
-   "rust": ["login::LoginFile", "login::CodexFile", "login::LoginRecord", "login::LoginError"],
-   "tests": ["consumer/login_files::login_files_match_typescript", "consumer/login_files::rust_rotations_are_readable_by_typescript",
+   "open": "Browser and device login write interoperable files. Add automatic token refresh and the named model provider.",
+   "rust": ["login::LoginFile", "login::CodexFile", "login::CodexLogin", "login::BrowserLogin", "login::LoginRecord", "login::LoginError"],
+   "tests": ["consumer/codex_flows::device_login_matches_typescript", "consumer/codex_flows::browser_login_matches_typescript",
+     "consumer/login_files::login_files_match_typescript", "consumer/login_files::rust_rotations_are_readable_by_typescript",
      "consumer/login_files::paths_are_selected_without_opening_a_store",
      "consumer/login_files::invalid_grants_are_not_overwritten", "consumer/login_files::another_process_cannot_commit_a_stale_refresh"],
-   "fixtures": ["upgrade-login-files"],
+   "fixtures": ["upgrade-login-files", "upgrade-codex-flows"],
    "exports": {
       "auth-node/codex": "ACCESS_TOKEN_REFRESH_WINDOW_MS CODEX_AUTH_PATH_ENV CODEX_BASE_URL CODEX_BROWSER_CALLBACK_PATH CODEX_BROWSER_CALLBACK_PORT CODEX_CLIENT_ID CODEX_CLIENT_VERSION CODEX_ORIGINATOR CodexAdapterOptions CodexAdditionalRateLimit CodexAuthFile CodexAuthPathOptions CodexAuthStore CodexBrowserAuthorization CodexBrowserAuthorizationOptions CodexBrowserCallback CodexBrowserLoginOptions CodexBrowserLoginProgress CodexCredentialStore CodexCredits CodexDeviceCode CodexImageError CodexImageOptions CodexImageResult CodexJwtClaims CodexLoginProgress CodexLoginResult CodexModelAvailability CodexNodeAdapterOptions CodexNodeImageOptions CodexNodePluginOptions CodexNodeProviderOptions CodexNodeUsageOptions CodexOAuthOptions CodexPluginOptions CodexRateLimit CodexRefreshError CodexTokens CodexUsage CodexUsageError CodexUsageWindow DEFAULT_CODEX_AUTH_PATH DEFAULT_CODEX_ISSUER GenerateCodexImageOptions GetCodexTokensOptions GetCodexUsageOptions LAST_REFRESH_MAX_AGE_MS RefreshFailureKind codexAccountAuthPath codexAdapter codexNodeAdapter codexNodeImageTool codexNodePlugin codexNodeProviderPlugin codexPlugin codexUsageUrl completeBrowserLogin createBrowserAuthorization fileCodexAuthStore fileCodexCredentialStore generateCodexNodeImage getCodexNodeUsage getCodexTokens isFedrampAccount memoryCodexAuthStore memoryCodexCredentialStore parseCodexUsageBody parseCodexUsageHeaders readJwtClaims refreshCodexTokens requestDeviceCode requireTokens resolveAccountId resolveCodexAuthPath runBrowserLogin runDeviceCodeLogin shouldRefresh",
       "auth-node": "bin/ai-agent-sdk-codex-login",
