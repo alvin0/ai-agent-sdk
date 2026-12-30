@@ -46,6 +46,24 @@ Set by the maintainer. They replace the order of the slices below, the contents 
 
 In every part the business modules of `js_glue` that belong to the same area move into the core. `rust/parity/glue.json` lists 101 modules of kind `business` at this point, 25 of them audited. An entry changes its kind only when the decision has left the module, and it names the item of the core that took it over.
 
+### Parts of P2
+
+Every partial row belongs to one part. A part ends when its rows are `done` and the listed modules of `js_glue` have lost their decisions. A row that stays open keeps the exact missing point in `open` and moves to the next part by name, it is never closed with a narrower title. Two lanes work at the same time and own different files.
+
+| Part | Rows (identity in `features.json`) | Business modules of `js_glue` that go with it |
+|---|---|---|
+| S1 callbacks | intercept, hooks, lifecycle, commands, http-hooks, hook-config, questions, code | approval broker of the standalone path, user input tool, code mode and program grants |
+| S2 tools | tools, parallel, tool-output, catalog, repetition, history | tool execution and admission, stream admission |
+| S3 request | adapter, messages, effort, tools-choice, structured, images, documents, modalities, native-tools, provider-options, override-model, direct, standalone-compactor, estimation | definition host, identity checks, model metadata, compaction windows, compactor, history budget |
+| S4 session and runtime | definition, copy, session, events, snapshot, runtime, errors, clock, limits, reports, counter-api, optimize | publication order, report budget, manual compaction, session options |
+| S5 teams | deep, team, delegate, team-close, board, team-memory | managed workers, team control plane, results, roles, completion of a mode, action fusion |
+| T1 protocols | mcp-client, mcp-stdio, mcp-server, mcp-auth, a2a-server | A2A executor and sessions, MCP catalog, tools and sign-in |
+| T2 providers | registry, credentials, http, retry, failover, openai, anthropic, gemini, codex, copilot, antigravity, http2 | failover and discovery, retry policy, sign-in of Codex, Copilot and Antigravity, catalogs, HTTP surface |
+| T3 wire formats | wire, responses, chat, anthropic-wire, gemini-wire | generation dispatch of the provider families |
+| T4 observation | observe, export, fetch-export, otel, journal, privacy, logger | journal, privacy, observation lifecycle |
+| T5 knowledge | context, instructions, skills, skill-files, memory, store | skill catalog, definitions and tools, memory capacity |
+| T6 decisions and execution | decisions, typesafe, embedding, embed-http, conformance, sandbox, sandbox-run, sandbox-approval | decision runtime and client |
+
 ## Order
 
 Each slice goes from the core to the public Rust API, the Rust test, the binding and the removal of the old decision. A slice is delivered in parts of at most a few hours.
