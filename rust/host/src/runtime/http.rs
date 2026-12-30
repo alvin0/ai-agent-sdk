@@ -7,9 +7,17 @@ mod codex;
 mod copilot;
 #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
 pub use copilot::CopilotModel;
+mod antigravity;
 mod effects;
+mod stream;
+/// A decoded provider event before conversion to an agent chunk.
+pub use crate::core::model::StreamChunk;
 
 enum Material {
+    Project {
+        project: String,
+        token: String,
+    },
     Token(String),
     #[cfg(feature = "wire-responses")]
     Headers(Vec<(String, String)>),
@@ -23,15 +31,14 @@ impl From<String> for Material {
 
 pub use crate::core::provider_http::call::named::*;
 use crate::{
-    Error, Model, ModelRequest, ModelStream, TokioHost,
+    Error, ModelRequest, TokioHost,
     core::{
         io::Host,
-        model::StreamChunk,
         provider_http::call::{self, ProviderCall},
     },
 };
 use reqwest::Url;
-use std::{future::Future, pin::Pin, rc::Rc, sync::Arc, task::Poll, time::Duration};
+use std::{future::Future, pin::Pin, rc::Rc, sync::Arc, time::Duration};
 use tokio::{
     runtime::Builder,
     sync::{mpsc, oneshot},
@@ -50,7 +57,7 @@ struct Limits {
     head: Option<Duration>,
     attempt_ms: Option<u64>,
     body: Option<(usize, usize)>,
-    stream: SseLimits,
+    stream: Option<SseLimits>,
 }
 
 type Resolve = dyn Fn() -> Pin<Box<dyn Future<Output = Result<Material, Error>> + Send>> + Send + Sync;
@@ -92,6 +99,7 @@ struct Provider {
 /// raw protocol events.
 #[derive(Clone)]
 pub struct HttpModel {
+    observer: Option<stream::Observer>,
     plan: Option<Arc<PreparedProvider>>,
     jobs: mpsc::UnboundedSender<Job>,
     retry: Retry,
@@ -200,6 +208,7 @@ impl HttpModel {
         Ok(Self {
             plan,
             jobs,
+            observer: None,
             retry: Retry::default(),
             limits: Limits::default(),
         })
@@ -219,7 +228,7 @@ impl HttpModel {
 
     /// Configure response bytes, idle timeout, chunks, events and event size.
     pub fn with_stream_limits(mut self, limits: SseLimits) -> Self {
-        self.limits.stream = limits;
+        self.limits.stream = Some(limits);
         self
     }
 
@@ -274,58 +283,6 @@ fn validate(protocol: ModelProtocol, endpoint: &str) -> Result<Url, Error> {
     }
 }
 
-impl Model for HttpModel {
-    fn stream(&self, request: ModelRequest) -> ModelStream {
-        let (output, mut input) = mpsc::channel(1);
-        let (end, mut terminal) = oneshot::channel();
-        let cancel = request.cancel.clone();
-        let mut rows = Vec::new().into_iter();
-        let job = Job {
-            request,
-            output,
-            end,
-            retry: self.retry.clone(),
-            limits: self.limits.clone(),
-        };
-        let mut pending = Some((self.jobs.clone(), job));
-        let mut consumed: Option<oneshot::Sender<()>> = None;
-        let mut done = false;
-        call::model_stream(move |cx| {
-            if done {
-                return Poll::Ready(None);
-            }
-            if let Some((jobs, job)) = pending.take() {
-                let _ = jobs.send(job);
-            }
-            // A terminal receipt retires all pending delivery tickets.
-            if let Poll::Ready(result) = Pin::new(&mut terminal).poll(cx) {
-                done = true;
-                let status = result.unwrap_or_else(|_| Err(Error::host("HTTP provider worker stopped")));
-                return Poll::Ready(status.err().map(Err));
-            }
-            if cancel.reason().is_some() {
-                return Poll::Pending;
-            }
-            if let Some(chunk) = rows.next() {
-                return Poll::Ready(Some(Ok(chunk)));
-            }
-            if let Some(previous) = consumed.take() {
-                let _ = previous.send(());
-            }
-            match input.poll_recv(cx) {
-                Poll::Ready(Some((batch, ack))) => {
-                    consumed = Some(ack);
-                    rows = batch.into_iter();
-                    let first = rows.next().ok_or_else(|| Error::host("Empty HTTP delivery"));
-                    Poll::Ready(Some(first))
-                }
-                // The sender can disappear just before the worker posts its result.
-                _ => Poll::Pending,
-            }
-        })
-    }
-}
-
 async fn serve(provider: Rc<Provider>, mut jobs: mpsc::UnboundedReceiver<Job>) {
     while let Some(job) = jobs.recv().await {
         let provider = provider.clone();
@@ -351,20 +308,19 @@ async fn serve(provider: Rc<Provider>, mut jobs: mpsc::UnboundedReceiver<Job>) {
 
 impl Provider {
     async fn run(&self, request: ModelRequest, output: &Output, (retry, limits): (Retry, Limits)) -> Result<(), Error> {
-        let target = &self.target;
-        let url = target.to_string();
-        let origin = target.origin().ascii_serialization();
-        let mut call = match self.plan.as_ref() {
-            Some(plan) => ProviderCall::named(plan, request, url, origin),
-            None => ProviderCall::model(self.protocol, request, url, origin),
-        }?
-        .retry(retry)
-        .limits(limits.stream, limits.attempt_ms);
+        let mut effects = effects::Effects::new(self.host.clone(), limits.head);
+        let stream = limits
+            .stream
+            .unwrap_or_else(|| self.protocol.stream_defaults(&request.model));
+        let mut call = self
+            .prepare(request, &mut effects)
+            .await?
+            .retry(retry)
+            .limits(stream, limits.attempt_ms);
         if let Some((request, error)) = limits.body {
             call = call.body_limits(request, error);
         }
         let mut exchange = call.start(self.clock());
-        let mut effects = effects::Effects::new(self.host.clone(), limits.head);
         loop {
             let packet = exchange.poll().map_err(invalid)?;
             for action in packet.actions {

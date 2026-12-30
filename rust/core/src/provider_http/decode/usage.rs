@@ -48,6 +48,16 @@ fn normalize(session: &mut Session<'_, impl Host>, chunk: &mut Value) -> bool {
         return false;
     }
     let counters = validation.counters;
+    // After validation every present counter is a nonnegative safe integer.
+    // Expose that representation to Rust protocol observers while keeping
+    // the original provider report in the attempt evidence above.
+    let report = |value| {
+        if session.portable {
+            Value::from(crate::composition::observation_counter(value, 0.0))
+        } else {
+            json!(value)
+        }
+    };
     let reported = [
         ("inputTokens", counters.input_tokens),
         ("outputTokens", counters.output_tokens),
@@ -57,7 +67,7 @@ fn normalize(session: &mut Session<'_, impl Host>, chunk: &mut Value) -> bool {
         ("reasoningTokens", counters.reasoning_tokens),
     ]
     .into_iter()
-    .filter_map(|(key, value)| value.map(|value| (key.into(), json!(value))))
+    .filter_map(|(key, value)| value.map(|value| (key.into(), report(value))))
     .collect::<serde_json::Map<_, _>>();
     if reported.is_empty() {
         return false;

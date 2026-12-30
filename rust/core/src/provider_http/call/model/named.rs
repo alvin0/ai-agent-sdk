@@ -1,5 +1,6 @@
 //! Named HTTP providers. Configure once and reuse the same admitted settings on each request.
 mod catalog;
+pub use super::cloud::Antigravity;
 #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
 mod copilot;
 #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
@@ -122,6 +123,10 @@ pub struct PreparedProvider {
 }
 
 impl PreparedProvider {
+    pub(super) fn dialect(&self) -> &Dialect {
+        &self.config.dialect
+    }
+
     /// Selected codec and default credential scheme.
     pub fn protocol(&self) -> ModelProtocol {
         self.config.dialect.protocol()

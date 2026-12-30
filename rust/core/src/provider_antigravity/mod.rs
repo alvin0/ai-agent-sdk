@@ -4,8 +4,10 @@ mod auth;
 mod catalog;
 pub mod constants;
 mod http;
+pub use http::public_headers;
 pub mod login;
 mod oauth;
+pub mod path;
 mod provider;
 mod request;
 mod schema;
@@ -129,4 +131,38 @@ pub(crate) fn uuid_bytes(bytes: [u8; 16]) -> String {
     let i = (i & 0x3f) | 0x80;
     let tail = format!("{k:02x}{l:02x}{m:02x}{n:02x}{o:02x}{p:02x}");
     format!("{a:02x}{b:02x}{c:02x}{d:02x}-{e:02x}{f:02x}-{g:02x}{h:02x}-{i:02x}{j:02x}-{tail}")
+}
+
+/// Validate the application-facing API root using the discovery policy.
+pub fn generation_root(options: &login::AntigravityOptions) -> Result<String, Fault> {
+    http::base_url(&json!(options))
+}
+
+/// Serialize one Cloud Code request with the same routing envelope as the binding.
+pub fn application_envelope(
+    host: &impl Host,
+    input: &Value,
+    project: &str,
+    session: Option<&str>,
+) -> Result<Value, Fault> {
+    let failed = |_| Fault::model("TRANSPORT", "Unable to generate Antigravity identifiers");
+    let session = match session {
+        Some(key) => key.to_owned(),
+        None => uuid(host).map_err(failed)?,
+    };
+    let body = request::serialize(input)?;
+    let model = input.pointer("/options/model");
+    let envelope = json!({"body":body,"sessionId":session,"model":model,
+        "projectId":project,"uuid":uuid(host).map_err(failed)?});
+    Ok(provider::envelope(&envelope))
+}
+
+/// Use Cloud Code's larger SSE event ceiling for image models, unless the
+/// application provided explicit response limits.
+pub fn stream_defaults(model: &str) -> crate::http::SseLimits {
+    let mut defaults = crate::http::SseLimits::default();
+    if image_model(model) {
+        defaults.max_event_chars = provider::IMAGE_LIMIT;
+    }
+    defaults
 }

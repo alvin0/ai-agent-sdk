@@ -1,0 +1,203 @@
+{
+  "login": {
+    "version": 1,
+    "projectId": "fixture-project",
+    "clientId": "offline",
+    "obtainedAt": "2026-11-02T00:00:00.000Z",
+    "tokens": {
+      "access_token": "fixture-token",
+      "refresh_token": "offline",
+      "expires_at": 2200000000000
+    }
+  },
+  "catalog": [
+    {
+      "provider": "antigravity",
+      "id": "gemini-account-model",
+      "name": "Example"
+    }
+  ],
+  "resolved": {
+    "provider": "antigravity",
+    "id": "gemini-account-model",
+    "name": "Example"
+  },
+  "sends": [
+    {
+      "url": "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse",
+      "headers": {
+        "accept": "text/event-stream",
+        "authorization": "Bearer fixture-token",
+        "content-type": "application/json",
+        "user-agent": "antigravity/hub/2.24.0 (aidev_client)"
+      },
+      "body": {
+        "project": "fixture-project",
+        "model": "gemini-account-model",
+        "requestType": "agent",
+        "userAgent": "antigravity",
+        "requestId": "<request>",
+        "request": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "generationConfig": {},
+          "systemInstruction": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Test"
+              }
+            ]
+          },
+          "sessionId": "<session>"
+        }
+      }
+    },
+    {
+      "url": "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse",
+      "headers": {
+        "accept": "text/event-stream",
+        "authorization": "Bearer fixture-token",
+        "content-type": "application/json",
+        "user-agent": "antigravity/hub/2.24.0 (aidev_client)"
+      },
+      "body": {
+        "project": "fixture-project",
+        "model": "gemini-account-model",
+        "requestType": "agent",
+        "userAgent": "antigravity",
+        "requestId": "<request>",
+        "request": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "generationConfig": {},
+          "systemInstruction": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Test"
+              }
+            ]
+          },
+          "sessionId": "<session>"
+        }
+      }
+    },
+    {
+      "url": "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse",
+      "headers": {
+        "accept": "text/event-stream",
+        "authorization": "Bearer fixture-token",
+        "content-type": "application/json",
+        "user-agent": "antigravity/hub/2.24.0 (aidev_client)"
+      },
+      "body": {
+        "project": "fixture-project",
+        "model": "gemini-account-model",
+        "requestType": "agent",
+        "userAgent": "antigravity",
+        "requestId": "<request>",
+        "request": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "hello"
+                }
+              ]
+            }
+          ],
+          "generationConfig": {},
+          "systemInstruction": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Test"
+              }
+            ]
+          },
+          "sessionId": "<session>"
+        }
+      }
+    }
+  ],
+  "failures": [
+    {
+      "code": "AUTH",
+      "status": 401
+    },
+    {
+      "code": "AUTH",
+      "status": 401
+    }
+  ],
+  "success": [
+    {
+      "type": "usage-progress",
+      "usage": {
+        "inputTokens": 3,
+        "outputTokens": 2,
+        "totalTokens": 5
+      }
+    },
+    {
+      "type": "block-start",
+      "index": 0,
+      "blockType": "text"
+    },
+    {
+      "type": "text-delta",
+      "index": 0,
+      "text": "Aé🦋"
+    },
+    {
+      "type": "block-end",
+      "index": 0,
+      "block": {
+        "type": "text",
+        "text": "Aé🦋"
+      }
+    },
+    {
+      "type": "usage",
+      "usage": {
+        "inputTokens": 3,
+        "outputTokens": 2,
+        "totalTokens": 5
+      }
+    },
+    {
+      "type": "finish",
+      "reason": {
+        "kind": "stop"
+      },
+      "replayState": {
+        "response": {
+          "protocol": "antigravity"
+        },
+        "blocks": [
+          {}
+        ]
+      }
+    }
+  ],
+  "data": "data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Aé🦋\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":3,\"candidatesTokenCount\":2,\"totalTokenCount\":5}}}\n\n",
+  "unique": 6
+}

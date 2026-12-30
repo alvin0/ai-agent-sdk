@@ -93,6 +93,13 @@ impl From<Codex> for Dialect {
 #[derive(Clone)]
 #[non_exhaustive]
 pub enum Dialect {
+    /// Google Cloud Code. Normally set by the Antigravity login.
+    Antigravity {
+        /// Session override. Generate a UUID when absent.
+        session_id: Option<String>,
+        /// Client identifier sent to Google.
+        user_agent: String,
+    },
     /// Copilot wire endpoint and session cache key.
     #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
     Copilot(super::CopilotEndpoint, String),
@@ -152,6 +159,8 @@ impl Dialect {
 
     pub(super) fn protocol(&self) -> ModelProtocol {
         match self {
+            Self::Antigravity { .. } => ModelProtocol::Antigravity,
+
             #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
             Self::Copilot(endpoint, _) => endpoint.protocol(),
             #[cfg(feature = "wire-responses")]
@@ -169,6 +178,12 @@ impl Dialect {
         #[cfg(any(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
         use crate::provider_openai::constants::OPENAI_BASE_URL;
         match self {
+            Self::Antigravity { .. } => (
+                "antigravity",
+                crate::provider_antigravity::constants::BASE_URL,
+                crate::provider_antigravity::path::GENERATE,
+            ),
+
             #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
             Self::Copilot(endpoint, _) => ("copilot", crate::provider_copilot::selection::BASE_URL, endpoint.path()),
             #[cfg(feature = "wire-responses")]
@@ -194,6 +209,8 @@ impl Dialect {
 
     pub(super) fn configure(&self, options: &mut Value) {
         match self {
+            Self::Antigravity { .. } => {}
+
             #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
             Self::Copilot(_, key) => put(options, "promptCacheKey", json!(key)),
             #[cfg(feature = "wire-responses")]
@@ -240,6 +257,8 @@ impl Dialect {
 
     pub(super) fn bearer(&self) -> bool {
         match self {
+            Self::Antigravity { .. } => true,
+
             #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
             Self::Copilot(..) => true,
             #[cfg(feature = "wire-responses")]
@@ -255,6 +274,8 @@ impl Dialect {
 
     pub(super) fn account(&self) -> (Option<&str>, Option<&str>) {
         match self {
+            Self::Antigravity { .. } => (None, None),
+
             #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
             Self::Copilot(..) => (None, None),
             #[cfg(feature = "wire-responses")]

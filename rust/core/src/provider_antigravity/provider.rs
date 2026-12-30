@@ -23,6 +23,8 @@ pub(super) fn check_body(body: &Value) -> Result<Value, Fault> {
     Ok(Value::Null)
 }
 
+pub(super) const IMAGE_LIMIT: usize = 12 * 1_048_576;
+
 pub(super) fn stream_limit(input: &Value) -> Value {
     if let Some(limit) = input.get("limit") {
         return json!({ "maxSseEventChars": limit });
@@ -34,7 +36,7 @@ pub(super) fn stream_limit(input: &Value) -> Value {
                 .find(|entry| text(entry, "id") == model)
                 .is_some_and(|entry| array(entry, "outputModalities").iter().any(|value| value == "image")))
     {
-        return json!({ "maxSseEventChars": 12 * 1_048_576 });
+        return json!({ "maxSseEventChars": IMAGE_LIMIT });
     }
     json!({})
 }

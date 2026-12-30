@@ -153,10 +153,16 @@ pub async fn request_json(
 }
 
 pub(super) fn headers(access: &str, options: &Value) -> Vec<(String, String)> {
-    vec![
-        ("authorization".into(), format!("Bearer {access}")),
+    let mut headers = vec![("authorization".into(), format!("Bearer {access}"))];
+    headers.extend(public_headers(option(options, "userAgent", USER_AGENT)));
+    headers
+}
+
+/// Shared Google request headers without the bearer token.
+pub fn public_headers(user_agent: &str) -> [(String, String); 2] {
+    [
         ("content-type".into(), "application/json".into()),
-        ("user-agent".into(), option(options, "userAgent", USER_AGENT).into()),
+        ("user-agent".into(), user_agent.into()),
     ]
 }
 

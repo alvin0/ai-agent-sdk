@@ -17,6 +17,11 @@ pub struct AntigravityLogin {
 }
 
 impl AntigravityLogin {
+    /// The same root and OAuth options used by project discovery.
+    pub fn options(&self) -> &AntigravityOptions {
+        &self.settings
+    }
+
     /// Bind the credential store. A client id is needed only for sign-in.
     pub fn new(file: LoginFile<AntigravityFile>, settings: AntigravityOptions) -> Self {
         Self { file, settings }

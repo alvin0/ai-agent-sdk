@@ -38,6 +38,11 @@ pub(super) struct Effects {
 }
 
 impl Effects {
+    pub(super) fn preload(&mut self, scheme: Credential, token: &str) -> Result<(), Error> {
+        self.credential = vec![token_header(scheme, token)?];
+        Ok(())
+    }
+
     /// Own the resources for a single exchange.
     pub(super) fn new(host: Rc<TokioHost>, head: Option<Duration>) -> Self {
         Self {
@@ -53,9 +58,10 @@ impl Effects {
     /// Run I/O concurrently with any deadline that was issued in the same turn.
     pub(super) async fn issue(&mut self, action: Action, provider: &Provider, output: &Output) -> Result<(), Error> {
         match action {
+            Action::Credential(ticket, _) if !self.credential.is_empty() => self.complete(ticket, Receipt::Ready),
             Action::Credential(ticket, scheme) => {
                 self.credential = match (provider.credential)().await? {
-                    Material::Token(token) => vec![token_header(scheme, &token)?],
+                    Material::Project { token, .. } | Material::Token(token) => vec![token_header(scheme, &token)?],
                     #[cfg(feature = "wire-responses")]
                     Material::Headers(headers) => headers,
                 };

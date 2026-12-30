@@ -1,4 +1,5 @@
 //! Adapt typed model input and wire output to a provider exchange.
+mod cloud;
 pub mod named;
 use super::{Credential, Generation, ProviderCall, Target};
 use crate::{
@@ -15,6 +16,8 @@ use std::task::{Context, Poll};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ModelProtocol {
+    /// Google Cloud Code, requiring a project and a revisioned login.
+    Antigravity,
     /// OpenAI Responses with bearer authentication.
     #[cfg(feature = "wire-responses")]
     Responses,
@@ -40,6 +43,7 @@ struct Encoding {
 impl ModelProtocol {
     fn defaults(self) -> Value {
         match self {
+            Self::Antigravity => json!({}),
             #[cfg(feature = "wire-responses")]
             Self::Responses => crate::wire::responses::default_dialect(),
             #[cfg(feature = "wire-openai-chat-completions")]
@@ -66,6 +70,7 @@ impl ModelProtocol {
             Error::model("INVALID_REQUEST", error.to_string())
         }
         match self {
+            Self::Antigravity => Err(Error::config("Antigravity requires a Cloud Code login")),
             #[cfg(feature = "wire-responses")]
             Self::Responses => {
                 use crate::wire::responses;
