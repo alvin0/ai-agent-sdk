@@ -191,14 +191,7 @@ impl Driver {
             }
             Err(error) => {
                 let mut batch = self.interrupt(member, error.to_string()).await?;
-                for dispatch in &mut batch.dispatches {
-                    if dispatch.member == member
-                        && let Ok(packet) = &mut dispatch.packet
-                        && let Some(end) = &mut packet.end
-                    {
-                        end.result = Err(error.clone());
-                    }
-                }
+                fail_member(&mut batch, member, &error);
                 batch
             }
         };
@@ -296,15 +289,20 @@ impl Driver {
                 self.results.retain(|id, _| !id.same_session(removed));
             }
             for cancellation in batch.cancellations {
-                for &member in &cancellation.targets {
-                    if self.active.contains_key(&member) {
-                        waves.push_back(self.interrupt(member, "worker stopped".into()).await?);
-                    }
-                }
+                self.stop_workers(&cancellation.targets, &mut waves).await?;
                 waves.push_back(self.core.acknowledge(cancellation, self.now())?);
             }
             for member in batch.ready {
                 waves.push_back(self.start(member, String::new(), None)?);
+            }
+        }
+        Ok(())
+    }
+
+    async fn stop_workers(&mut self, targets: &[Member], waves: &mut VecDeque<Batch>) -> Result<(), Error> {
+        for &member in targets {
+            if self.active.contains_key(&member) {
+                waves.push_back(self.interrupt(member, "worker stopped".into()).await?);
             }
         }
         Ok(())
@@ -374,5 +372,16 @@ impl Driver {
         }
         self.results.clear();
         self.core.finish_dispose(self.now())
+    }
+}
+
+fn fail_member(batch: &mut Batch, member: Member, error: &Error) {
+    for dispatch in &mut batch.dispatches {
+        if dispatch.member == member
+            && let Ok(packet) = &mut dispatch.packet
+            && let Some(end) = &mut packet.end
+        {
+            end.result = Err(error.clone());
+        }
     }
 }

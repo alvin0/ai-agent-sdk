@@ -81,15 +81,7 @@ impl<'s> Run<'s> {
                 return result.as_ref().err().cloned().map(Err);
             }
             match self.advance().await {
-                Ok(packet) => {
-                    if let Some(permit) = &mut self.permit {
-                        permit.dispatch(&packet);
-                    }
-                    self.work.accept(packet.effects, packet.model_wait_ms);
-                    self.events = packet.events.into();
-                    self.result = packet.end.map(|end| end.result);
-                    self.active = self.result.is_none();
-                }
+                Ok(packet) => self.accept(packet),
                 Err(error) => {
                     self.interrupt(error.to_string());
                     self.result = Some(Err(error));
@@ -107,6 +99,16 @@ impl<'s> Run<'s> {
         self.result
             .take()
             .ok_or_else(|| Error::host("missing terminal packet"))?
+    }
+
+    fn accept(&mut self, packet: Packet) {
+        if let Some(permit) = &mut self.permit {
+            permit.dispatch(&packet);
+        }
+        self.work.accept(packet.effects, packet.model_wait_ms);
+        self.events = packet.events.into();
+        self.result = packet.end.map(|end| end.result);
+        self.active = self.result.is_none();
     }
 
     async fn advance(&mut self) -> Result<Packet, Error> {

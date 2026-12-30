@@ -10,6 +10,20 @@ use std::{
 
 type Test = Result<(), Box<dyn std::error::Error>>;
 
+fn shares_request(first: &ModelRequest, input: &ModelRequest) -> bool {
+    assert!(!input.messages.is_empty());
+    assert_eq!(input.tools.len(), 1);
+    assert!(Arc::ptr_eq(&first.tools, &input.tools));
+    assert!(
+        first
+            .messages
+            .iter()
+            .zip(input.messages.iter())
+            .all(|(a, b)| Arc::ptr_eq(a, b))
+    );
+    std::ptr::eq(&*first.messages, &*input.messages)
+}
+
 #[tokio::test]
 async fn switches_without_copying_history_and_shares_the_cooldown() -> Test {
     let original = Arc::new(OnceLock::<ModelRequest>::new());
@@ -27,19 +41,7 @@ async fn switches_without_copying_history_and_shares_the_cooldown() -> Test {
         .model_provider("second", move |input: ModelRequest| {
             assert_eq!((&*input.provider, &*input.model), ("second", "b"));
             if seen.fetch_add(1, Ordering::SeqCst) == 0 {
-                assert!(fallback.get().is_some_and(|first| {
-                    assert!(!input.messages.is_empty());
-                    assert_eq!(input.tools.len(), 1);
-                    assert!(Arc::ptr_eq(&first.tools, &input.tools));
-                    assert!(
-                        first
-                            .messages
-                            .iter()
-                            .zip(input.messages.iter())
-                            .all(|(a, b)| Arc::ptr_eq(a, b))
-                    );
-                    std::ptr::eq(&*first.messages, &*input.messages)
-                }));
+                assert!(fallback.get().is_some_and(|first| shares_request(first, &input)));
             }
             model_stream([
                 Chunk::text_end(0, "ok"),

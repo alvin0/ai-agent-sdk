@@ -141,7 +141,7 @@ impl Team {
         {
             end.packet = Err(Error::Cancelled { reason });
             let mut batch = Batch::default();
-            self.cancel_delegation(end, &now.into(), true, &mut batch)?;
+            batch.finish_lead(end, self.cancel_delegation(&now.into(), true)?);
             return Ok(batch);
         }
         let input = AbortStep::typed(now, reason.clone(), work);

@@ -26,6 +26,15 @@ struct Fixture {
     events: Vec<Value>,
 }
 
+fn check_headers(headers: &[String], request: &Fixture) {
+    assert!(headers.contains(&format!("POST {} HTTP/1.1", request.path)));
+    assert!(headers.iter().any(|line| line == request.credential), "{headers:?}");
+    assert_eq!(headers.iter().filter(|line| line.contains("fixture-token")).count(), 1);
+    if request.path == "/v1/messages" {
+        assert!(headers.iter().any(|line| line.starts_with("anthropic-version: ")));
+    }
+}
+
 async fn serve(server: TcpListener, request: Fixture) -> io::Result<()> {
     let (mut socket, _) = server.accept().await?;
     let mut reader = BufReader::new(&mut socket);
@@ -41,12 +50,7 @@ async fn serve(server: TcpListener, request: Fixture) -> io::Result<()> {
         }
         headers.push(line.trim().to_owned());
     }
-    assert!(headers.contains(&format!("POST {} HTTP/1.1", request.path)));
-    assert!(headers.iter().any(|line| line == request.credential), "{headers:?}");
-    assert_eq!(headers.iter().filter(|line| line.contains("fixture-token")).count(), 1);
-    if request.path == "/v1/messages" {
-        assert!(headers.iter().any(|line| line.starts_with("anthropic-version: ")));
-    }
+    check_headers(&headers, &request);
     let mut bytes = vec![0; length];
     reader.read_exact(&mut bytes).await?;
     let body: Value = serde_json::from_slice(&bytes)?;

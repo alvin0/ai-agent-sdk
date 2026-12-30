@@ -1,4 +1,4 @@
-use super::{Error, Output, Provider, TokioHost};
+use super::{Error, Output, Provider, StreamChunk, TokioHost};
 use crate::{
     TokioBody,
     core::{
@@ -77,16 +77,7 @@ impl Effects {
                 tokio::time::sleep(Duration::from_millis(millis)).await;
                 Reply::new(ticket, Receipt::Elapsed)
             }),
-            Action::Chunks(ticket, chunks) => {
-                let output = output.clone();
-                self.start(ticket, async move {
-                    let (ack, consumed) = tokio::sync::oneshot::channel();
-                    if output.send((chunks, ack)).await.is_err() || consumed.await.is_err() {
-                        return Reply::new(ticket, Receipt::Failed);
-                    }
-                    Reply::new(ticket, Receipt::Consumed)
-                });
-            }
+            Action::Chunks(ticket, chunks) => self.start(ticket, deliver(output.clone(), ticket, chunks)),
             Action::Cancel(ticket) => {
                 if let Some(task) = self.handles.remove(&ticket) {
                     task.abort();
@@ -119,17 +110,12 @@ impl Effects {
     pub(super) async fn resume(&mut self, exchange: &mut Exchange) -> Result<(), Error> {
         let mut submitted = false;
         loop {
-            let outcome = if submitted {
-                let Some(next) = self.tasks.try_join_next() else {
-                    return Ok(());
-                };
-                next
+            let next = if submitted {
+                self.tasks.try_join_next()
             } else {
-                self.tasks
-                    .join_next()
-                    .await
-                    .ok_or_else(|| Error::host("HTTP exchange stalled"))?
+                self.tasks.join_next().await
             };
+            let Some(outcome) = next else { break };
             match outcome {
                 Ok(reply) if self.handles.remove(&reply.ticket).is_some() => {
                     self.body = reply.body.or_else(|| self.body.take());
@@ -140,7 +126,20 @@ impl Effects {
                 _ => {}
             }
         }
+        if submitted {
+            Ok(())
+        } else {
+            Err(Error::host("HTTP exchange stalled"))
+        }
     }
+}
+
+async fn deliver(output: Output, ticket: Ticket, chunks: Vec<StreamChunk>) -> Reply {
+    let (ack, consumed) = tokio::sync::oneshot::channel();
+    if output.send((chunks, ack)).await.is_err() || consumed.await.is_err() {
+        return Reply::new(ticket, Receipt::Failed);
+    }
+    Reply::new(ticket, Receipt::Consumed)
 }
 
 async fn read(ticket: Ticket, mut body: TokioBody) -> Reply {

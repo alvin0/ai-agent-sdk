@@ -293,33 +293,38 @@ impl Drop for OpenApproval {
 async fn dropping_or_stopping_a_session_cancels_the_broker_future() -> Test {
     let fixture: Value = serde_json::from_slice(include_bytes!("parity.json"))?;
     for explicit in [false, true] {
-        let (send, log) = std::sync::mpsc::channel();
-        let mut session = guarded_session(send.clone(), false)?
-            .approve(move |request| {
-                let log = send.clone();
-                async move {
-                    let _active = OpenApproval(log.clone(), request.call.context.cancel);
-                    assert!(log.send("request").is_ok());
-                    std::future::pending().await
-                }
-            })
-            .open()?;
-        let signal = ai_agent_sdk::Cancel::new();
-        let mut run = session.stream(QUESTION).with_cancel(signal.clone());
-        while let Ok(Some(event)) = tokio::time::timeout(Duration::from_secs(1), run.next()).await {
-            assert!(!matches!(event?, Event::AgentEnd));
-        }
-        if explicit {
-            signal.cancel("stop");
-            assert!(matches!(run.finish().await,Err(Error::Cancelled{reason}) if reason=="stop"));
-        } else {
-            drop(run);
-        }
-        let report = session.last_report().ok_or("missing terminal accounting")?;
-        assert_eq!((report.model_calls, report.tool_calls), (1, 0));
-        drop(session);
-        let actual = json!({"log":log.try_iter().collect::<Vec<_>>(),"interrupted":true});
-        assert_eq!(&actual, fixture.get("cancelApproval").ok_or("missing cancellation")?);
+        check_broker_cancellation(explicit, &fixture).await?;
     }
+    Ok(())
+}
+
+async fn check_broker_cancellation(explicit: bool, fixture: &Value) -> Test {
+    let (send, log) = std::sync::mpsc::channel();
+    let mut session = guarded_session(send.clone(), false)?
+        .approve(move |request| {
+            let log = send.clone();
+            async move {
+                let _active = OpenApproval(log.clone(), request.call.context.cancel);
+                assert!(log.send("request").is_ok());
+                std::future::pending().await
+            }
+        })
+        .open()?;
+    let signal = ai_agent_sdk::Cancel::new();
+    let mut run = session.stream(QUESTION).with_cancel(signal.clone());
+    while let Ok(Some(event)) = tokio::time::timeout(Duration::from_secs(1), run.next()).await {
+        assert!(!matches!(event?, Event::AgentEnd));
+    }
+    if explicit {
+        signal.cancel("stop");
+        assert!(matches!(run.finish().await,Err(Error::Cancelled{reason}) if reason=="stop"));
+    } else {
+        drop(run);
+    }
+    let report = session.last_report().ok_or("missing terminal accounting")?;
+    assert_eq!((report.model_calls, report.tool_calls), (1, 0));
+    drop(session);
+    let actual = json!({"log":log.try_iter().collect::<Vec<_>>(),"interrupted":true});
+    assert_eq!(&actual, fixture.get("cancelApproval").ok_or("missing cancellation")?);
     Ok(())
 }

@@ -55,6 +55,18 @@ impl Usage {
     }
 }
 
+fn counter(value: &Value) -> Option<u64> {
+    if let Some(value) = value.as_u64() {
+        return Some(value);
+    }
+    let number = value.as_f64()?;
+    if number == 0.0 {
+        Some(0)
+    } else {
+        number.to_string().parse().ok()
+    }
+}
+
 impl From<&UsageCounters> for Usage {
     fn from(raw: &UsageCounters) -> Self {
         let fields = [
@@ -65,17 +77,7 @@ impl From<&UsageCounters> for Usage {
             &raw.cache_write_tokens,
             &raw.reasoning_tokens,
         ];
-        let values = fields.map(|field| {
-            let value = field.as_ref()?;
-            value.as_u64().or_else(|| {
-                let number = value.as_f64()?;
-                if number == 0.0 {
-                    Some(0)
-                } else {
-                    number.to_string().parse().ok()
-                }
-            })
-        });
+        let values = fields.map(|field| field.as_ref().and_then(counter));
         let mut invalid = [false; 6];
         for ((flag, field), number) in invalid.iter_mut().zip(fields).zip(values) {
             *flag = field.is_some() && number.is_none();

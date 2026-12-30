@@ -104,14 +104,15 @@ impl Settlement {
 
     pub(super) fn apply(&self, record: &mut ModelRecord) {
         for (row, own) in record.attempts.iter_mut().zip(&self.rows) {
-            if row.attempt_number == own.number {
-                row.reported = projected(own.counters);
-                row.coverage = own.coverage;
-                if let Some(code) = own.diagnostic {
-                    row.extra
-                        .entry("error")
-                        .or_insert_with(|| serde_json::json!({ "code": code }));
-                }
+            if row.attempt_number != own.number {
+                continue;
+            }
+            row.reported = projected(own.counters);
+            row.coverage = own.coverage;
+            if let Some(code) = own.diagnostic {
+                row.extra
+                    .entry("error")
+                    .or_insert_with(|| serde_json::json!({ "code": code }));
             }
         }
         record.possibly_billed_attempts_without_usage = self.totals.missing;

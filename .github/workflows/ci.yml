@@ -370,6 +370,8 @@ jobs:
           CARGO_BUILD_JOBS: '4'
         run: |
           cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked -p ai-agent-sdk --all-features --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path rust/consumer/Cargo.toml --all-targets -- -D warnings
           cargo test --locked -p ai-agent-sdk
           cargo test --locked --workspace --features ai-agent-sdk/companion-sandbox
           python3 scripts/check-rust-test-targets.py --self-test

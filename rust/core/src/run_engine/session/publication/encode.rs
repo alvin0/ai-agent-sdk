@@ -113,6 +113,11 @@ impl Publication<'_> {
     }
 }
 
+// A single emitter keeps the generic publication path shared across commands.
+pub(in crate::run_engine::session) fn packet(value: Publication<'_>) -> Result<String, WireFault> {
+    value.encode()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Dispatch, Publication};
@@ -135,9 +140,4 @@ mod tests {
         let failure = Publication::admission_rejection(rejection, Default::default(), Vec::new());
         assert!(failure.dispatch().is_none());
     }
-}
-
-// A single emitter keeps the generic publication path shared across commands.
-pub(in crate::run_engine::session) fn packet(value: Publication<'_>) -> Result<String, WireFault> {
-    value.encode()
 }

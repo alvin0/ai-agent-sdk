@@ -59,6 +59,35 @@ async fn receive(rx: &mut UnboundedReceiver<Sample>) -> Result<Sample, Box<dyn s
     Ok(row)
 }
 
+struct Calls<'a> {
+    expected: &'a [RunStatus],
+    open: BTreeMap<String, u32>,
+    next: u32,
+}
+
+impl Calls<'_> {
+    fn check(&mut self, call: CallSpan, phase: ObservationPhase, span: String) -> Test {
+        let index = usize::try_from(call.ordinal - 1)?;
+        let expected_kind = if index == 0 || (index + 1 == self.expected.len() && self.expected.len() > 2) {
+            CallKind::Model
+        } else {
+            CallKind::Tool { turn: 1, step: 1 }
+        };
+        assert_eq!(call.kind, expected_kind);
+        if phase == ObservationPhase::Start {
+            assert_eq!(call.ordinal, self.next);
+            self.next += 1;
+            assert_eq!(call.status, None);
+            assert!(self.open.insert(span, call.ordinal).is_none());
+        } else {
+            assert_eq!(phase, ObservationPhase::End);
+            assert_eq!(self.open.remove(&span), Some(call.ordinal));
+            assert_eq!(call.status.as_ref(), self.expected.get(index));
+        }
+        Ok(())
+    }
+}
+
 async fn verify(mut rx: UnboundedReceiver<Sample>, expected: &[RunStatus]) -> Test {
     let first = receive(&mut rx).await?;
     assert_eq!(
@@ -66,8 +95,11 @@ async fn verify(mut rx: UnboundedReceiver<Sample>, expected: &[RunStatus]) -> Te
         (ObservationPhase::Start, 1, None)
     );
     let mut event_ids = std::collections::BTreeSet::from([first.event]);
-    let mut open = BTreeMap::new();
-    let mut next = 1;
+    let mut calls = Calls {
+        expected,
+        open: BTreeMap::new(),
+        next: 1,
+    };
     for order in 2.. {
         let row = receive(&mut rx).await?;
         assert_eq!(row.order, order);
@@ -76,31 +108,15 @@ async fn verify(mut rx: UnboundedReceiver<Sample>, expected: &[RunStatus]) -> Te
         let Some(call) = row.call else {
             assert_eq!(row.span, first.span);
             assert_eq!(row.phase, ObservationPhase::End);
-            assert!(open.is_empty());
-            assert_eq!(usize::try_from(next - 1)?, expected.len());
+            assert!(calls.open.is_empty());
+            assert_eq!(usize::try_from(calls.next - 1)?, expected.len());
             // The runtime is closed. Drain through sender drop to catch any duplicate terminal.
             assert!(tokio::time::timeout(Duration::from_secs(3), rx.recv()).await?.is_none());
             return Ok(());
         };
         assert_eq!(row.parent.as_deref(), Some(first.span.as_str()));
         assert_ne!(row.span, first.span);
-        let index = usize::try_from(call.ordinal - 1)?;
-        let expected_kind = if index == 0 || (index + 1 == expected.len() && expected.len() > 2) {
-            CallKind::Model
-        } else {
-            CallKind::Tool { turn: 1, step: 1 }
-        };
-        assert_eq!(call.kind, expected_kind);
-        if row.phase == ObservationPhase::Start {
-            assert_eq!(call.ordinal, next);
-            next += 1;
-            assert_eq!(call.status, None);
-            assert!(open.insert(row.span, call.ordinal).is_none());
-        } else {
-            assert_eq!(row.phase, ObservationPhase::End);
-            assert_eq!(open.remove(&row.span), Some(call.ordinal));
-            assert_eq!(call.status.as_ref(), expected.get(index));
-        }
+        calls.check(call, row.phase, row.span)?;
     }
     Err("missing terminal".into())
 }

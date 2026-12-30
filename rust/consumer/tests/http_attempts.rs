@@ -41,15 +41,12 @@ async fn serve(server: TcpListener, tape: Vec<String>, hang: bool) -> std::io::R
     Ok(())
 }
 
-async fn verify(row: Case, failover: bool) -> Test {
-    let server = TcpListener::bind("127.0.0.1:0").await?;
-    let url = format!("http://{}/messages", server.local_addr()?);
+fn runtime_for(url: &str, name: &str, failover: bool) -> Result<Runtime, ai_agent_sdk::Error> {
     let protocol = ModelProtocol::AnthropicMessages;
-    let mut provider = HttpModel::for_protocol(protocol, &url, || async { Ok("local".into()) })?;
-    let hang = row.name == "timeout";
-    if hang {
+    let mut provider = HttpModel::for_protocol(protocol, url, || async { Ok("local".into()) })?;
+    if name == "timeout" {
         provider = provider.with_attempt_timeout(Duration::from_millis(500));
-    } else if row.name == "retried" && !failover {
+    } else if name == "retried" && !failover {
         provider = provider.with_retry(Retry {
             max_retries: 1,
             initial_delay_ms: 1,
@@ -57,14 +54,21 @@ async fn verify(row: Case, failover: bool) -> Test {
             codes: vec!["SERVER".into()],
         });
     }
-    let runtime = if failover {
+    if failover {
         Runtime::builder()
             .model_provider("physical", provider)
             .failover("local", [("physical", "first"), ("physical", "second")])
-            .build()?
+            .build()
     } else {
-        Runtime::builder().model_provider("local", provider).build()?
-    };
+        Runtime::builder().model_provider("local", provider).build()
+    }
+}
+
+async fn verify(row: Case, failover: bool) -> Test {
+    let server = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}/messages", server.local_addr()?);
+    let runtime = runtime_for(&url, &row.name, failover)?;
+    let hang = row.name == "timeout";
     let agent = Agent::builder("client").model("local", "test").build()?;
     let mut session = runtime.session(&agent).open()?;
     let peer = tokio::spawn(serve(server, row.tape, hang));

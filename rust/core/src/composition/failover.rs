@@ -36,12 +36,12 @@ impl Failover {
         if count == 0 {
             return Err(Error::config("failover requires at least one model"));
         }
-        for candidate in &candidates {
-            for value in [&candidate.provider, &candidate.model] {
-                if value.is_empty() || value.trim() != value {
-                    return Err(Error::config("invalid failover model identifier"));
-                }
-            }
+        if candidates
+            .iter()
+            .flat_map(|candidate| [&candidate.provider, &candidate.model])
+            .any(|value| value.is_empty() || value.trim() != value)
+        {
+            return Err(Error::config("invalid failover model identifier"));
         }
         Ok(Self(Arc::new(Group {
             candidates,
@@ -53,13 +53,18 @@ impl Failover {
 
 impl Model for Failover {
     fn stream(&self, request: ModelRequest) -> ModelStream {
-        let start = Selection::Opening(self.0.clone(), request);
+        let start = Selection::Probing(Box::new(Probe {
+            group: self.0.clone(),
+            request,
+            remaining: None,
+            failures: Failures::new(),
+            current: None,
+        }));
         ModelStream::new(stream::unfold(start, Selection::next))
     }
 }
 
 enum Selection {
-    Opening(Arc<Group>, ModelRequest),
     Probing(Box<Probe>),
     Forwarding(ModelStream),
     Done,
@@ -68,7 +73,7 @@ enum Selection {
 struct Probe {
     group: Arc<Group>,
     request: ModelRequest,
-    remaining: std::vec::IntoIter<u32>,
+    remaining: Option<std::vec::IntoIter<u32>>,
     failures: Failures<Error>,
     current: Option<(u32, f64, ModelStream)>,
 }
@@ -76,17 +81,6 @@ struct Probe {
 impl Selection {
     async fn next(self) -> Option<(Result<Chunk, Error>, Self)> {
         let probe = match self {
-            Self::Opening(group, request) => {
-                let now = group.now();
-                let remaining = group.routes().order(now).into_iter();
-                Box::new(Probe {
-                    group,
-                    request,
-                    remaining,
-                    failures: Failures::new(),
-                    current: None,
-                })
-            }
             Self::Probing(probe) => probe,
             Self::Forwarding(mut stream) => {
                 return stream.next().await.map(|item| (item, Self::Forwarding(stream)));
@@ -129,11 +123,16 @@ impl Probe {
     }
 
     fn candidate(&mut self) -> Result<Option<(u32, f64, ModelStream)>, Error> {
+        // Sample the route order on first poll, before checking cancellation.
+        let remaining = self.remaining.get_or_insert_with(|| {
+            let now = self.group.now();
+            self.group.routes().order(now).into_iter()
+        });
         cancelled(&self.request)?;
         if self.current.is_some() {
             return Ok(self.current.take());
         }
-        let Some(index) = self.remaining.next() else {
+        let Some(index) = remaining.next() else {
             return Ok(None);
         };
         let generation = self.group.routes().generation(index);
@@ -247,6 +246,31 @@ mod tests {
             .now_or_never()
             .flatten()
             .ok_or_else(|| Error::host("no result"))?
+    }
+
+    #[test]
+    fn reads_the_route_clock_only_on_first_poll_even_with_usage_progress() -> Result<(), Error> {
+        use crate::run_engine::agent::Usage;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let samples = Arc::new(AtomicUsize::default());
+        let count = samples.clone();
+        let first = candidate("first", |_: ModelRequest| {
+            stream::iter([Ok(Chunk::UsageProgress(Usage::new(3, 0))), Ok(Chunk::text_end(0, "ok"))])
+        });
+        let group = Failover::new(vec![first], move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            Duration::ZERO
+        })?;
+        let mut output = group.stream(request());
+        assert_eq!(samples.load(Ordering::Relaxed), 0);
+        assert!(matches!(
+            output.next().now_or_never(),
+            Some(Some(Ok(Chunk::UsageProgress(_))))
+        ));
+        assert_eq!(samples.load(Ordering::Relaxed), 1);
+        assert!(matches!(output.next().now_or_never(), Some(Some(Ok(_)))));
+        assert_eq!(samples.load(Ordering::Relaxed), 1);
+        Ok(())
     }
 
     #[test]

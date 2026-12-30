@@ -32,7 +32,8 @@ impl Team {
             .is_some_and(|end| end.result.is_err())
         {
             self.join.wake = None;
-            return self.cancel_delegation(end, stamp, aborted, batch);
+            batch.finish_lead(end, self.cancel_delegation(stamp, aborted)?);
+            return Ok(());
         }
         match self.state.lead_step(self.join.wake.take(), stamp)? {
             Step::WaitForMembers { .. } | Step::WaitForLead => {
@@ -49,7 +50,7 @@ impl Team {
             }
             Step::Failed { message } => {
                 end.packet = Err(Error::host(format!("Lead synthesis failed: {message}")));
-                self.cancel_delegation(end, stamp, false, batch)?;
+                batch.finish_lead(end, self.cancel_delegation(stamp, false)?);
             }
             Step::Closed => {
                 end.packet = Err(Error::Cancelled {
@@ -62,23 +63,24 @@ impl Team {
         Ok(())
     }
 
-    pub(super) fn cancel_delegation(
-        &mut self,
-        end: Dispatch,
-        stamp: &Stamp,
-        aborted: bool,
-        batch: &mut Batch,
-    ) -> Result<(), Error> {
+    /// Cancel delegated work and resolve targets to their current generations.
+    pub(super) fn cancel_delegation(&mut self, stamp: &Stamp, aborted: bool) -> Result<Vec<Member>, Error> {
         let workers = self.state.cancel_lead(stamp, aborted)?;
+        Ok(workers.into_iter().map(|id| self.current(id)).collect())
+    }
+}
+
+impl Batch {
+    /// Hold the lead result until all requested worker cancellations have been acknowledged.
+    pub(super) fn finish_lead(&mut self, end: Dispatch, workers: Vec<Member>) {
         if workers.is_empty() {
-            batch.dispatches.push(end);
+            self.dispatches.push(end);
         } else {
-            batch.cancellations.push(Cancellation {
-                targets: workers.into_iter().map(|id| self.current(id)).collect(),
+            self.cancellations.push(Cancellation {
+                targets: workers,
                 kind: Kind::Lead(Box::new(end)),
             });
         }
-        Ok(())
     }
 }
 

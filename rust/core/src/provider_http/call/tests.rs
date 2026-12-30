@@ -102,9 +102,10 @@ fn one_read_yields_ordered_typed_chunks_and_closes_the_body() -> Test {
             match action {
                 Action::Read(ticket, _) => exchange.complete(ticket, Receipt::Bytes(first.take()))?,
                 Action::Chunks(ticket, batch) => {
-                    if chunks.is_empty() {
-                        assert_eq!(batch.len(), 3);
-                    }
+                    assert!(
+                        !chunks.is_empty() || batch.len() == 3,
+                        "expected three chunks in the first delivery"
+                    );
                     chunks.extend(batch);
                     exchange.complete(ticket, Receipt::Consumed)?;
                 }

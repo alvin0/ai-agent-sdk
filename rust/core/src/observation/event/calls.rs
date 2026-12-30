@@ -142,29 +142,27 @@ impl CallSpans {
     pub fn complete(&mut self, receipts: &Receipts) -> Vec<ObservationEvent> {
         let mut events = Vec::new();
         for reply in &receipts.replies {
-            if let Completion::ToolsSettled { results, .. } = reply {
-                for item in results {
-                    let (slot, success) = item.observed();
-                    events.extend(self.end(Key::Parallel(slot), status(success), &receipts.at));
-                }
-            } else if let Some((key, outcome)) = self.terminal(reply) {
-                events.extend(self.end(key, outcome, &receipts.at));
-            }
+            self.complete_reply(reply, &receipts.at, &mut events);
         }
         events
+    }
+
+    fn complete_reply(&mut self, reply: &Completion, at: &Moment, events: &mut Vec<ObservationEvent>) {
+        if let Completion::ToolsSettled { results, .. } = reply {
+            for item in results {
+                let (slot, success) = item.observed();
+                events.extend(self.end(Key::Parallel(slot), status(success), at));
+            }
+        } else if let Some((key, outcome)) = self.terminal(reply) {
+            events.extend(self.end(key, outcome, at));
+        }
     }
 
     fn terminal(&mut self, reply: &Completion) -> Option<(Key, RunStatus)> {
         match reply {
             Completion::Model { chunks, eof, .. } => {
-                for chunk in chunks {
-                    if let StreamChunk::Known(KnownStreamChunk::Finish { reason, .. }) = chunk {
-                        self.model = match reason.kind.as_str() {
-                            "error" => RunStatus::Error,
-                            "aborted" => RunStatus::Aborted,
-                            _ => RunStatus::Success,
-                        };
-                    }
+                if let Some(status) = chunks.iter().rev().find_map(model_status) {
+                    self.model = status;
                 }
                 eof.then_some((Key::Model, self.model))
             }
@@ -202,4 +200,15 @@ impl CallSpans {
 
 fn status(success: bool) -> RunStatus {
     if success { RunStatus::Success } else { RunStatus::Error }
+}
+
+fn model_status(chunk: &StreamChunk) -> Option<RunStatus> {
+    let StreamChunk::Known(KnownStreamChunk::Finish { reason, .. }) = chunk else {
+        return None;
+    };
+    Some(match reason.kind.as_str() {
+        "error" => RunStatus::Error,
+        "aborted" => RunStatus::Aborted,
+        _ => RunStatus::Success,
+    })
 }

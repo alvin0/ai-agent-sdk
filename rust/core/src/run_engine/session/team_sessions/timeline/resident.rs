@@ -10,12 +10,13 @@ impl Timeline {
             if member.attached || member.name != name {
                 return true;
             }
-            if let Some(usage) = member.usage.take() {
-                if let Some(total) = &mut self.retired {
-                    total.merge(usage);
-                } else {
-                    self.retired = Some(Box::new(usage));
-                }
+            let Some(usage) = member.usage.take() else {
+                return false;
+            };
+            if let Some(total) = &mut self.retired {
+                total.merge(usage);
+            } else {
+                self.retired = Some(Box::new(usage));
             }
             false
         });

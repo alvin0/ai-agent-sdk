@@ -122,13 +122,12 @@ impl AttemptLog {
     }
 
     pub(crate) fn finish(&self, success: bool) {
-        if let Some(log) = &self.0 {
-            let ended = log.clock.now();
-            let mut rows = log.rows.lock().unwrap_or_else(|error| error.into_inner());
-            if let Some(last) = rows.last_mut() {
-                last.status = if success { Status::Success } else { Status::Error };
-                last.ended = Some(ended);
-            }
+        let Some(log) = &self.0 else { return };
+        let ended = log.clock.now();
+        let mut rows = log.rows.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(last) = rows.last_mut() {
+            last.status = if success { Status::Success } else { Status::Error };
+            last.ended = Some(ended);
         }
     }
 
