@@ -1,6 +1,8 @@
 //! Project progress from retained timestamps and opt-in activity.
+mod event;
 use super::{MemberId, ScheduleId, Stop};
 use crate::js_json_utf16::{from_units, truncate, units};
+pub use event::{TeamProgressEvent, TeamProgressMember, TeamProgressPhase};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -81,7 +83,11 @@ impl Activity {
             team_id: header.team_id,
             lead: header.lead,
             schedule_id: header.schedule,
-            phase: if header.reason.is_some() { "stopped" } else { "report" },
+            phase: if header.reason.is_some() {
+                TeamProgressPhase::Stopped
+            } else {
+                TeamProgressPhase::Report
+            },
             reason: header.reason,
             occurred_at: header.occurred_at,
             elapsed_ms: header.elapsed_ms,
@@ -120,7 +126,7 @@ pub(in super::super) struct Event<'a, T> {
     team_id: &'a str,
     lead: &'a str,
     schedule_id: ScheduleId,
-    phase: &'static str,
+    phase: TeamProgressPhase,
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<Stop>,
     occurred_at: &'a str,

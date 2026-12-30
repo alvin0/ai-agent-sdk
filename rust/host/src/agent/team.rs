@@ -2,7 +2,13 @@
 //! inboxes, permissions, model controls, reporting and worker lifetimes.
 mod driver;
 mod observation;
+mod progress;
 pub use observation::TeamSubscription;
+pub use resident::{
+    AgentTeamEvent, AgentTeamMember, AgentTeamMemberStatus, RuntimeAgentTeamEvent, TeamOperationFailure,
+    TeamProgressEvent, TeamProgressHostStopReason, TeamProgressMember, TeamProgressOptions, TeamProgressPhase,
+    TeamProgressSchedule, TeamProgressState, TeamProgressStopReason,
+};
 mod result;
 mod task;
 use super::{Resources, SessionBuilder, cancellation::Signals, work::Work};
@@ -67,6 +73,7 @@ pub struct TeamBuilder {
     name: String,
     limits: Limits,
     options: TeamOptions,
+    listeners: progress::Listeners,
 }
 
 impl TeamBuilder {
@@ -90,6 +97,7 @@ impl TeamBuilder {
 
     /// Validate the definitions and attach this team to the current Tokio runtime.
     pub fn open(self) -> Result<Team, Error> {
+        self.listeners.check()?;
         let lead = Port::new(self.lead)?;
         let generated = self.worker.is_none();
         let worker = self.worker.map(Port::new).transpose()?.unwrap_or_else(|| lead.clone());
@@ -104,7 +112,7 @@ impl TeamBuilder {
         };
         let core = resident::Team::open((&lead.definition, &worker.definition), settings, lead.host.clock.now())?;
         Ok(Team {
-            inner: Driver::open(core, lead, worker, address)?,
+            inner: Driver::open(core, lead, worker, (address, self.listeners))?,
         })
     }
 }
@@ -155,6 +163,7 @@ impl Team {
             name: "lead".into(),
             limits: Limits::default(),
             options: TeamOptions::default(),
+            listeners: progress::Listeners::default(),
         }
     }
 

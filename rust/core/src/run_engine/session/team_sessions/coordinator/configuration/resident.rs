@@ -80,7 +80,7 @@ impl Config {
             model_tool_surface: options.model_tool_surface,
             protected_workers: false,
             progress: options.progress_updates,
-            progress_limits: Default::default(),
+            progress_limits: options.progress_limits,
             observe_progress: false,
         })
     }

@@ -219,7 +219,10 @@ pub(in crate::run_engine::session) fn admit_team<T>(
             || worker.is_some()
             || root.get("leadSessionOptions").is_some()
             || root.get("lifecycleHooks").is_some());
-    let observer_ms = root.get("observerTimeoutMs").and_then(Value::as_u64).unwrap_or(1_000);
+    let observer_ms = root
+        .get("observerTimeoutMs")
+        .and_then(Value::as_u64)
+        .unwrap_or(u64::from(super::resident::DEFAULT_OBSERVER_MS));
     Ok(json!({
         "workerUsesLeadTools": inherit,
         "stripInherited": strip,

@@ -1,6 +1,6 @@
 //! Validate both member capabilities against the same session rules in one admission.
 use super::{Fault, Input, Purpose, Value, json, supports};
-use crate::run_engine::{host_plan, team_decisions};
+use crate::run_engine::{host_plan, resident::DEFAULT_OBSERVER_MS, team_decisions};
 
 fn member(snapshot: &Value, definition: &Value, lead: bool) -> Result<bool, Fault> {
     let mut input: Input = serde_json::from_value(snapshot.clone()).map_err(|_| invalid())?;
@@ -73,7 +73,7 @@ pub(super) fn open(f: &Value) -> Result<Value, Fault> {
         "customCancel": f["shared"]==true && f["customCancel"]==true,
         "teamId":team_id, "allocateId":team_id.is_none(),
         "limit":f.get("limit").filter(|v| !v.is_null()).cloned().unwrap_or_else(||65536.into()),
-        "observerTimeoutMs":f.get("observerMs").cloned().unwrap_or_else(||1000.into()),
+        "observerTimeoutMs":f.get("observerMs").cloned().unwrap_or_else(||DEFAULT_OBSERVER_MS.into()),
         "store":f["memory"]==true || f["board"]==true, "memory":f["memory"],
         "collaboration":f["collaboration"], "access":access, "progress":enabled,
         "mail":"message",

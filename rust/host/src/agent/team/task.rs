@@ -50,6 +50,7 @@ pub(super) struct Invocation {
     pub(super) signals: Arc<Signals>,
     pub(super) expires: Option<Instant>,
     pub(super) pause: Option<Pause>,
+    pub(super) delivery: Option<super::progress::RunDelivery>,
 }
 
 impl Invocation {
@@ -78,6 +79,9 @@ impl Invocation {
             error=self.signals.interrupted()=>Err(error),
             ()=deadline(self.expires)=>Ok(Receipt::Expired),
             receipt=async{
+                if let Some(delivery) = self.delivery.take() {
+                    delivery.perform().await;
+                }
                 if let Some(wait)=self.pause.take(){
                     return timer(wait).await;
                 }
@@ -136,6 +140,7 @@ impl Drop for Pending {
 }
 
 pub(super) struct Activity {
+    pub(super) observer: super::resident::TeamObserver,
     pub(super) signals: Arc<Signals>,
     pub(super) expires: Option<Instant>,
     pub(super) permit: Option<Permit>,

@@ -1,4 +1,5 @@
 //! Stage typed rows only for a team with a real observer.
+use super::super::resident::AgentTeamMember;
 use super::activation::{Activation, ActivationKind};
 use super::spawns::Admission;
 use super::{Item, Member, MemberId, NoticeRoute, Stamp, State, Timeline, WakeReason, YieldReason};
@@ -162,14 +163,14 @@ impl Timeline {
         self.publication.observing()
     }
 
-    pub(in crate::run_engine::session::team_sessions) fn member_attached(&mut self, member: serde_json::Value) {
+    pub(in crate::run_engine::session::team_sessions) fn member_attached(&mut self, member: AgentTeamMember) {
         self.publication.attached(member);
     }
 
     pub(in crate::run_engine::session::team_sessions) fn worker_joined(
         &mut self,
         id: MemberId,
-        member: serde_json::Value,
+        member: AgentTeamMember,
     ) {
         self.publication.joined(id, member);
     }

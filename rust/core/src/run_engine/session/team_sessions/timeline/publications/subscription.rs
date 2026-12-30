@@ -1,4 +1,5 @@
 //! Resident subscribers get the same records, before wire encoding.
+use super::super::super::resident::AgentTeamEvent;
 use super::super::super::resident::RunUsageReport;
 use super::{Item, ReportUse};
 use serde::Serialize;
@@ -40,15 +41,14 @@ pub struct TeamTimelineEvent {
 }
 
 impl super::super::Timeline {
-    pub(in crate::run_engine::session::team_sessions) fn drain(&mut self, team_id: &str) -> Vec<TeamTimelineEvent> {
+    pub(in crate::run_engine::session::team_sessions) fn drain(&mut self, team_id: &str) -> Vec<AgentTeamEvent> {
         self.flush_starts();
         std::mem::take(&mut self.publication.pending)
             .into_iter()
-            .filter_map(|entry| {
-                let super::Pending::Timeline(row) = entry else {
-                    return None;
-                };
-                Some(TeamTimelineEvent {
+            .map(|entry| match entry {
+                super::Pending::Attached(member) => AgentTeamEvent::MemberAttached(member),
+                super::Pending::Message(record) => AgentTeamEvent::MessageAccepted((&record).into()),
+                super::Pending::Timeline(row) => AgentTeamEvent::Timeline(std::sync::Arc::new(TeamTimelineEvent {
                     schema_version: 1,
                     team_id: team_id.to_owned(),
                     parent_team_id: self.ancestry.parent_team_id.clone(),
@@ -57,7 +57,7 @@ impl super::super::Timeline {
                     occurred_at: row.occurred_at,
                     elapsed_ms: row.elapsed_ms,
                     data: row.item,
-                })
+                })),
             })
             .collect()
     }

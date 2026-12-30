@@ -63,7 +63,7 @@ impl super::Coordinator {
     pub(super) fn announce(&mut self, (member, worker): (MemberId, super::WorkerId)) -> Result<(), ManagedFault> {
         if self.timeline.observing() {
             let worker = self.members.worker(worker).ok_or(super::RosterFault::UnknownWorker)?;
-            let view = serde_json::to_value(worker.attached_view()).map_err(WireFault::Output)?;
+            let view = worker.attached_view().attachment();
             self.timeline.worker_joined(member, view);
         }
         Ok(())

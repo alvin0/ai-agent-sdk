@@ -8,11 +8,13 @@ mod timer;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(transparent)]
-pub(super) struct ScheduleId(u32);
+/// Identity assigned by the progress scheduler.
+pub struct ScheduleId(pub u32);
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(transparent)]
-pub(super) struct Ticket(u32);
+/// Single-use identity for an armed timer or delivery.
+pub struct Ticket(u32);
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Phase {
@@ -23,18 +25,31 @@ enum Phase {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(super) enum Stop {
+/// The final outcome of progress scheduling.
+pub enum Stop {
+    /// Stopped by the model.
     Requested,
+    /// Stopped by the host.
     Host,
+    /// The selected members finished.
     Settled,
+    /// The lead invocation ended.
     RunEnded,
+    /// The caller cancelled.
     Aborted,
+    /// New input redirected the lead.
     Steered,
+    /// The team closed.
     Closed,
+    /// The duration limit was reached.
     MaxDuration,
+    /// The report limit was reached.
     MaxReports,
+    /// No relevant activity within the stall window.
     Stalled,
+    /// Too many consecutive delivery failures.
     DeliveryFailed,
+    /// A new request replaced the schedule.
     Replaced,
 }
 
@@ -70,16 +85,24 @@ impl Stop {
     }
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-pub(super) struct Limits {
-    min_interval_ms: u32,
-    max_interval_ms: u32,
-    max_duration_ms: u32,
-    max_reports: u32,
-    stalled_intervals: u32,
-    stall_floor_ms: u32,
-    max_consecutive_failures: u32,
+/// Limits on lead-requested progress. Each must be between one and 2,147,483,647.
+pub struct Limits {
+    /// Minimum report interval, default 5,000 ms.
+    pub min_interval_ms: u32,
+    /// Maximum interval, default 600,000 ms.
+    pub max_interval_ms: u32,
+    /// Maximum total duration, default 1,800,000 ms.
+    pub max_duration_ms: u32,
+    /// Maximum successful reports, default 120.
+    pub max_reports: u32,
+    /// Intervals without activity before stopping, default three.
+    pub stalled_intervals: u32,
+    /// Minimum stall window, default 300,000 ms.
+    pub stall_floor_ms: u32,
+    /// Delivery failures in a row before stopping, default two.
+    pub max_consecutive_failures: u32,
 }
 
 impl Default for Limits {

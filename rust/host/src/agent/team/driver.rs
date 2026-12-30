@@ -1,5 +1,6 @@
 //! Tokio executes the published effects. Only the core assigns worker slots,
 //! admits mail, orders wakeups or releases a generation to its waiters.
+mod dispatch;
 use super::{
     Cancel, Error, Member, Resources, Signals, Work, Worker, needs_template,
     resident::{self, Batch, Dispatch},
@@ -30,7 +31,8 @@ pub(super) struct Driver {
     active: BTreeMap<Member, Activity>,
     results: BTreeMap<Member, watch::Sender<State>>,
     pub(super) closed: bool,
-    owner: Weak<Mutex<Driver>>,
+    pub(super) owner: Weak<Mutex<Driver>>,
+    pub(super) listeners: super::progress::Listeners,
     pub(super) address: String,
     caller: Option<Cancel>,
     pub(super) events: Option<super::observation::Events>,
@@ -38,13 +40,19 @@ pub(super) struct Driver {
 
 impl Driver {
     pub(super) fn open(
-        core: resident::Team,
+        mut core: resident::Team,
         lead: Port,
         worker: Port,
-        address: String,
+        (address, listeners): (String, super::progress::Listeners),
     ) -> Result<Arc<Mutex<Self>>, Error> {
         let runtime = tokio::runtime::Handle::try_current().map_err(|err| Error::config(err.to_string()))?;
         let (sender, rx) = mpsc::unbounded_channel();
+        if listeners.event.is_some() {
+            core.observe_team();
+            for event in core.take_events() {
+                listeners.emit(&event);
+            }
+        }
         let team = Arc::new_cyclic(|owner| {
             Mutex::new(Self {
                 core,
@@ -56,6 +64,7 @@ impl Driver {
                 closed: false,
                 address,
                 caller: None,
+                listeners,
                 events: None,
                 owner: owner.clone(),
             })
@@ -128,13 +137,14 @@ impl Driver {
         let host = &self.port(member).host;
         let mut permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
         let prompt = text.is_some();
+        let observer = self.core.observer(member, prompt);
         let input = RunInput {
             input: text.unwrap_or_default().into(),
             run_id: host.identity::<16>()?,
             trace_id: host.identity::<16>()?,
             span_id: host.identity::<8>()?,
             started: host.clock.now(),
-            stream: false,
+            stream: self.listeners.notify(observer).is_some(),
         };
         let mut signals = Signals::default();
         if member == Member::lead() {
@@ -149,6 +159,12 @@ impl Driver {
             .core
             .worker_timeout(member)
             .map(|duration| Instant::now() + duration);
+        if self.listeners.event.is_some()
+            && let Some(name) = self.core.address(member)
+            && let Some(event) = observer.start(name)
+        {
+            self.listeners.emit(&event);
+        }
         let batch = if prompt {
             self.core.start(member, input)?
         } else {
@@ -161,6 +177,7 @@ impl Driver {
         self.active.insert(
             member,
             Activity {
+                observer,
                 signals: Arc::new(signals),
                 expires,
                 permit,
@@ -214,6 +231,7 @@ impl Driver {
             State {
                 result: Some(Err(error)),
                 report: None,
+                delivered: None,
             },
             true,
         );
@@ -231,69 +249,11 @@ impl Driver {
         }
     }
 
-    fn dispatch(&mut self, reply: Dispatch, waves: &mut VecDeque<Batch>) -> Result<(), Error> {
-        let Dispatch {
-            member,
-            packet,
-            pause,
-            tools,
-            settled,
-        } = reply;
-        let packet = match packet {
-            Err(error) => {
-                self.fail(member, error);
-                return Ok(());
-            }
-            Ok(packet) => packet,
-        };
-        if let Some(permit) = self.active.get_mut(&member).and_then(|run| run.permit.as_mut()) {
-            permit.dispatch(&packet);
-        }
-        if let Some(end) = packet.end {
-            self.complete(
-                member,
-                State {
-                    result: Some(end.result),
-                    report: Some(end.report),
-                },
-                settled,
-            );
-            return Ok(());
-        }
-        let port = self.port(member);
-        let host = port.host.clone();
-        let template = if tools.is_empty() && !packet.effects.iter().any(needs_template) {
-            None
-        } else {
-            Some(self.core.template(member, &port.definition, tools)?)
-        };
-        let run = self
-            .active
-            .get_mut(&member)
-            .ok_or_else(|| Error::host("inactive team member"))?;
-        run.work.template = template;
-        run.work.estimation.due = packet.estimate_usage;
-        run.work.accept(packet.effects, packet.model_wait_ms);
-        if let Some(id) = run.work.maintenance()
-            && let (_, Some(receipts)) = run.work.prepare_summary(id, self.core.maintenance(member)?, &host)?
-        {
-            waves.push_back(self.core.resume(member, receipts)?);
-            return Ok(());
-        }
-        let invocation = Invocation {
-            work: std::mem::take(&mut run.work),
-            signals: run.signals.clone(),
-            expires: run.expires,
-            pause,
-        };
-        run.pending = Some(invocation.launch(member, host, self.sender.clone()));
-        Ok(())
-    }
-
     pub(super) async fn drive(&mut self, batch: Batch) -> Result<(), Error> {
         let mut waves = VecDeque::from([batch]);
         while let Some(batch) = waves.pop_front() {
             self.publish();
+            self.progress()?;
             for reply in batch.dispatches {
                 self.dispatch(reply, &mut waves)?;
             }
@@ -379,6 +339,9 @@ impl Driver {
             return Ok(());
         }
         self.core.begin_dispose(self.now())?;
+        self.resume_progress(resident::ProgressReceipt::Stop(
+            resident::TeamProgressStopReason::Closed,
+        ))?;
         self.closed = true;
         for member in self.active.keys().copied().collect::<Vec<_>>() {
             if self.active.contains_key(&member) {
@@ -390,6 +353,11 @@ impl Driver {
         self.core.finish_dispose(self.now())?;
         self.publish();
         self.events = None;
+        if self.listeners.event.is_some() {
+            let view = self.core.snapshot(self.now())?;
+            self.listeners.emit(&super::AgentTeamEvent::TeamDisposed(view.team_id));
+        }
+        self.listeners = Default::default();
         Ok(())
     }
 }

@@ -4,9 +4,9 @@ use serde_json::{Value, json};
 
 pub(super) fn process<J: Js>(js: J, event: J::Value, progress: J::Value, hooks: &J::Value) -> JsResult<J> {
     let kind = js.text(&js.get(&event, "type")?).unwrap_or_default();
-    if !matches!(kind.as_str(), "step-start" | "step-end" | "tool-result") {
+    let Some(event_kind) = mode::ProgressEvent::parse(&kind) else {
         return Ok(js.undefined());
-    }
+    };
     let host = Progress {
         js,
         event,
@@ -16,7 +16,7 @@ pub(super) fn process<J: Js>(js: J, event: J::Value, progress: J::Value, hooks: 
         hooks,
     };
     let mut thrown = None;
-    let result = mode::progress(&json!(kind), &mut |effect, value| {
+    let result = mode::advance_progress(event_kind, &mut |effect, value| {
         host.effect(effect, &value).map_err(|error| {
             thrown = Some(error);
             Fault::new("Error", "Mode progress host callback failed")
@@ -65,13 +65,13 @@ impl<J: Js> Progress<'_, J> {
         let progress = &self.progress;
         let result = match effect {
             "dispatched" => json!(!js.equal(&js.get(&self.event, "dispatched")?, &js.boolean(false))),
-            "isSubmission" => json!(js.equal(&self.name()?, &js.string("submit_result"))),
+            "isSubmission" => json!(js.equal(&self.name()?, &js.string(mode::SUBMISSION))),
             "completionExempt" => self.exempt(self.name()?)?,
             "hasCompletion" => json!(!js.is_undefined(&js.get(&self.state, "completion")?)),
             "submissionError" => json!(js.equal(&self.result("isError")?, &js.boolean(true))),
             "accepted" => json!(js.equal(&js.opt_get(&self.result("value")?, "accepted")?, &js.boolean(true))),
             "hasCandidate" => json!(!js.is_undefined(&js.get(progress, "completionCandidate")?)),
-            "stepCalls" => self.submission_positions()?,
+            "stepCalls" => self.step_calls()?,
             "siblingExempt" => self.exempt(js.get(&js.get(progress, "stepCalls")?, &value.to_string())?)?,
             _ => {
                 self.update(effect, value)?;
@@ -81,15 +81,11 @@ impl<J: Js> Progress<'_, J> {
         Ok(result)
     }
 
-    fn submission_positions(&self) -> JsResult<J, Value> {
+    fn step_calls(&self) -> JsResult<J, Value> {
         let js = self.js;
         let calls = js.get(&self.progress, "stepCalls")?;
-        let submission = js.string("submit_result");
         Ok(Value::Array(
-            js.elements(&calls)?
-                .iter()
-                .map(|call| json!(js.equal(call, &submission).then_some("submit_result")))
-                .collect(),
+            js.elements(&calls)?.iter().map(|call| json!(js.text(call))).collect(),
         ))
     }
 

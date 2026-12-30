@@ -12,7 +12,7 @@ pub mod setup;
 mod submission;
 pub mod user_input;
 
-pub use progress::progress;
+pub use progress::{ProgressEvent, SUBMISSION, advance as advance_progress, progress};
 pub use submission::validate as validate_submission;
 pub use user_input::parse as parse_user_input;
 

@@ -30,7 +30,7 @@ mod memory;
 mod messages;
 mod model_input;
 mod places;
-mod progress_delivery;
+pub(super) mod progress_delivery;
 pub(super) mod public_tools;
 mod push_batches;
 mod received;

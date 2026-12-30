@@ -43,7 +43,7 @@ pub enum YieldReason {
 pub enum SpawnRejection {
     /// The parent operation was cancelled.
     Aborted,
-    /// Waiting for a free slot.
+    /// The team refused the worker because no slot was free.
     Capacity,
     /// A batch that does not fit into the free slots and the queue.
     #[serde(rename = "capacity")]

@@ -65,12 +65,20 @@ pub(in crate::run_engine::session) struct MemberView<'a> {
     outcome: Option<PublicOutcome<'a>>,
 }
 
-#[derive(Serialize)]
+mod attachments;
+pub use attachments::AgentTeamMember;
+
+/// Availability at member attachment.
+#[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum MemberStatus {
+pub enum MemberStatus {
+    /// Waiting for input.
     Idle,
+    /// Awaiting admission.
     Pending,
+    /// Working.
     Running,
+    /// Unavailable after failure.
     Failed,
 }
 

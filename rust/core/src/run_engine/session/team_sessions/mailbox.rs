@@ -217,21 +217,7 @@ impl Mailbox {
     }
 
     pub(super) fn records(&self) -> Vec<super::resident::AgentMessageRecord> {
-        self.records
-            .iter()
-            .map(|record| super::resident::AgentMessageRecord {
-                id: record.id.clone(),
-                team_id: record.team_id.clone(),
-                sender: record.sender.clone(),
-                sender_agent_id: record.sender_agent_id.clone(),
-                target: record.target.clone(),
-                target_agent_id: record.target_agent_id.clone(),
-                delivery: record.delivery.into(),
-                content: record.content.clone(),
-                status: record.status,
-                created_at: record.created_at.clone(),
-            })
-            .collect()
+        self.records.iter().map(Into::into).collect()
     }
 
     pub(super) fn project(&self) -> Result<String, WireFault> {
@@ -323,5 +309,22 @@ fn text_block(text: String) -> ContentBlock {
     ContentBlock {
         kind: "text".into(),
         fields: ExtraFields::from_iter([("text".into(), json!(text))]),
+    }
+}
+
+impl From<&Record> for super::resident::AgentMessageRecord {
+    fn from(record: &Record) -> Self {
+        Self {
+            id: record.id.clone(),
+            team_id: record.team_id.clone(),
+            sender: record.sender.clone(),
+            sender_agent_id: record.sender_agent_id.clone(),
+            target: record.target.clone(),
+            target_agent_id: record.target_agent_id.clone(),
+            delivery: record.delivery.into(),
+            content: record.content.clone(),
+            status: record.status,
+            created_at: record.created_at.clone(),
+        }
     }
 }

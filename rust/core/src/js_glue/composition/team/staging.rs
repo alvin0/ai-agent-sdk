@@ -1,5 +1,5 @@
 use super::{Js, JsResult, Team, callback_with, freeze};
-use crate::team::composed_runtime::{Projection, projection};
+use crate::team::composed_runtime::{MEMBER_FAILURE, Projection, projection};
 
 type PreparedMember<V> = (V, V);
 
@@ -177,9 +177,9 @@ impl<J: Js> Team<J> {
         let failure = freeze(
             js,
             js.record_static(&[
-                ("code", js.string("TEAM_MEMBER_RUN_FAILED")),
-                ("stage", js.string("team-operation")),
-                ("message", js.string("Runtime team member operation failed")),
+                ("code", js.string(MEMBER_FAILURE.0)),
+                ("stage", js.string(MEMBER_FAILURE.1)),
+                ("message", js.string(MEMBER_FAILURE.2)),
                 ("usageCoverage", self.field("hooks", "NOT_APPLICABLE_USAGE_COVERAGE")?),
                 ("possiblyBilledAttemptsWithoutUsage", js.number(0.0)),
             ])?,

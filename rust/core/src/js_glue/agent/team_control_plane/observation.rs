@@ -1,4 +1,5 @@
 use super::{Js, JsResult, Team, overlay};
+use crate::team::composed_runtime::{Observation, Settlement};
 
 impl<J: Js> Team<J> {
     pub(super) fn progress_activity(&self, member: J::Value, signal: J::Value) -> JsResult<J> {
@@ -17,7 +18,14 @@ impl<J: Js> Team<J> {
         let mut published = Vec::new();
         for instance in js.elements(&self.member_list()?)? {
             let item = if js.equal(&js.get(&instance, "name")?, &name) {
-                overlay(js, instance, &[("status", js.string("idle"))])?
+                overlay(
+                    js,
+                    instance,
+                    &[(
+                        "status",
+                        js.string(crate::team::member_support::member_status(false, false, false)),
+                    )],
+                )?
             } else {
                 instance
             };
@@ -31,7 +39,8 @@ impl<J: Js> Team<J> {
         let js = self.js;
         let tag = js.get(&event, "type")?;
         let tag = js.text(&tag).unwrap_or_default();
-        if tag == "team-progress" {
+        let tag = Observation::from_tag(&tag);
+        if tag == Observation::Progress {
             let listeners = self.get("listenersForProgress")?;
             let listeners = if js.is_undefined(&listeners) {
                 let bound = self.bound(|team, _| team.progress_listeners())?;
@@ -42,8 +51,8 @@ impl<J: Js> Team<J> {
             };
             return self.helper("deliverProgressEvent", &[self.instance.clone(), event, listeners]);
         }
-        self.observe_lifecycle(&event, &tag)?;
-        self.publish_settlement(&event, &tag)?;
+        self.observe_lifecycle(&event, tag)?;
+        self.publish_settlement(&event, tag)?;
         let mut delivered = js
             .opt_call(&self.instance, "onEvent", std::slice::from_ref(&event))
             .is_ok();
@@ -69,12 +78,12 @@ impl<J: Js> Team<J> {
         js.array(&handlers)
     }
 
-    fn observe_lifecycle(&self, event: &J::Value, tag: &str) -> JsResult<J, ()> {
+    fn observe_lifecycle(&self, event: &J::Value, tag: Observation) -> JsResult<J, ()> {
         let js = self.js;
-        if matches!(tag, "member-attached" | "member-linked") {
+        if matches!(tag, Observation::Attach | Observation::Link) {
             self.part("observation", "attach", &[js.get(event, "member")?])?;
         }
-        if tag == "message-accepted" {
+        if tag == Observation::Message {
             let message = js.get(event, "message")?;
             self.observe_message(&message)?;
         }
@@ -89,7 +98,7 @@ impl<J: Js> Team<J> {
             "accepted",
             &[js.get(message, "target")?, js.get(message, "sender")?],
         )?;
-        if js.equal(&js.get(message, "delivery")?, &js.string("wakeup")) {
+        if Observation::wakes(js.text(&js.get(message, "delivery")?).as_deref()) {
             self.part(
                 "observation",
                 "wake",
@@ -103,17 +112,17 @@ impl<J: Js> Team<J> {
         Ok(())
     }
 
-    fn publish_settlement(&self, event: &J::Value, tag: &str) -> JsResult<J, ()> {
+    fn publish_settlement(&self, event: &J::Value, tag: Observation) -> JsResult<J, ()> {
         let js = self.js;
-        if !matches!(tag, "member-run-end" | "member-run-error" | "member-run-cancelled") {
+        let Some(settlement) = tag.settlement() else {
             return Ok(());
-        }
+        };
         let name = js.get(event, "member")?;
-        let outcome = if tag == "member-run-cancelled" {
+        let outcome = if let Settlement::Cancelled { kind, status, message } = settlement {
             js.record(&[
-                ("kind", js.string("failed")),
-                ("status", js.string("cancelled")),
-                ("message", js.string("Member run cancelled")),
+                ("kind", js.string(kind)),
+                ("status", js.string(status)),
+                ("message", js.string(message)),
             ])?
         } else {
             js.opt_get(&self.member_by_name(&name)?, "outcome")?

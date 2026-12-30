@@ -45,6 +45,8 @@ pub struct TeamOptions {
     pub max_specialty_bytes: Option<u32>,
     /// Accept progress reports. Off by default in a resident team.
     pub progress_updates: bool,
+    /// Timing and delivery limits used when enabled. Defaults to [super::TeamProgressOptions].
+    pub progress_limits: super::TeamProgressOptions,
     /// Cap on a task in UTF-8 bytes. Defaults to 65,536.
     pub max_task_bytes: Option<u32>,
     /// Dependency report byte limit. Defaults to 8192.

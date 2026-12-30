@@ -1,5 +1,6 @@
 //! Hold timeline rows until the matching member step is published.
 use super::super::mailbox::Record;
+use super::super::resident::AgentTeamMember;
 use super::{MemberId, WakeReason, activation::Activation};
 use crate::run_engine::{
     report::{OwnedUsageReport, Status as OperationStatus},
@@ -43,7 +44,7 @@ pub(in crate::run_engine::session::team_sessions) struct Event<'a> {
 }
 
 enum Pending {
-    Attached(serde_json::Value),
+    Attached(AgentTeamMember),
     Timeline(Row),
     Message(Record),
 }
@@ -53,7 +54,7 @@ enum Pending {
 enum Frame<'a> {
     Attached {
         r#type: &'static str,
-        member: &'a serde_json::Value,
+        member: &'a AgentTeamMember,
     },
     Timeline(Event<'a>),
     Message {
@@ -101,7 +102,7 @@ impl Publications {
         }
     }
 
-    pub(super) fn attached(&mut self, member: serde_json::Value) {
+    pub(super) fn attached(&mut self, member: AgentTeamMember) {
         self.pending.push(Pending::Attached(member));
     }
 
@@ -113,7 +114,7 @@ impl Publications {
         self.tasks.insert(id, record);
     }
 
-    pub(super) fn joined(&mut self, id: MemberId, member: serde_json::Value) {
+    pub(super) fn joined(&mut self, id: MemberId, member: AgentTeamMember) {
         self.attached(member);
         if let Some(task) = self.tasks.remove(&id) {
             self.message(task);

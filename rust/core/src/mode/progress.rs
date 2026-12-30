@@ -4,12 +4,44 @@ use crate::{
 };
 use serde_json::{Value, json};
 
-const SUBMISSION: &str = "submit_result";
+/// Only this tool can offer a completion candidate.
+pub const SUBMISSION: &str = "submit_result";
+
+/// Transitions that can change a completion candidate.
+#[derive(Clone, Copy)]
+pub enum ProgressEvent {
+    /// Clear calls from the previous step.
+    Begin,
+    /// Inspect a dispatched tool.
+    Tool,
+    /// Validate submission against sibling calls.
+    End,
+}
+
+impl ProgressEvent {
+    /// Other events leave all progress state untouched.
+    pub fn parse(tag: &str) -> Option<Self> {
+        match tag {
+            "step-start" => Some(Self::Begin),
+            "tool-result" => Some(Self::Tool),
+            "step-end" => Some(Self::End),
+            _ => None,
+        }
+    }
+}
 
 pub fn progress(kind: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
-    match kind.as_str() {
-        Some("step-start") => host("resetStep", Value::Null),
-        Some("tool-result") => {
+    let Some(event) = kind.as_str().and_then(ProgressEvent::parse) else {
+        return Ok(Value::Null);
+    };
+    advance(event, host)
+}
+
+/// Consume the next progress fact in callback order.
+pub fn advance(event: ProgressEvent, host: &mut Effect<'_>) -> Result<Value, Fault> {
+    match event {
+        ProgressEvent::Begin => host("resetStep", Value::Null),
+        ProgressEvent::Tool => {
             if host("dispatched", Value::Null)? == true {
                 host("rememberCall", Value::Null)?;
             }
@@ -25,13 +57,12 @@ pub fn progress(kind: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
             }
             Ok(Value::Null)
         }
-        Some("step-end") => {
+        ProgressEvent::End => {
             if host("hasCandidate", Value::Null)? == true && submissions_valid(host)? {
                 host("commitSubmission", Value::Null)?;
             }
             Ok(Value::Null)
         }
-        _ => Ok(Value::Null),
     }
 }
 

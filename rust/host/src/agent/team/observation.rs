@@ -30,16 +30,19 @@ impl Team {
 
 impl Driver {
     pub(super) fn publish(&mut self) {
-        let Some(events) = self.events.as_ref() else {
-            return;
-        };
-        if events.receiver_count() == 0 {
-            self.core.observe(false);
+        if self.events.as_ref().is_some_and(|events| events.receiver_count() == 0) {
             self.events = None;
-            return;
+            if self.listeners.event.is_none() {
+                self.core.observe(false);
+            }
         }
-        for event in self.core.take_timeline() {
-            let _ = events.send(Arc::new(event));
+        for event in self.core.take_events() {
+            self.listeners.emit(&event);
+            if let super::AgentTeamEvent::Timeline(row) = event
+                && let Some(events) = &self.events
+            {
+                let _ = events.send(row);
+            }
         }
     }
 }

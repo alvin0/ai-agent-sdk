@@ -62,7 +62,7 @@ impl TeamRun {
         self.take_seat(lead);
         let setup = owner.worker_factory_effects;
         if joins {
-            let view = serde_json::to_value(owner.lead_view(false)).map_err(WireFault::Output)?;
+            let view = owner.lead_view(false).attachment();
             owner.timeline.member_attached(view);
         }
         let timeline = owner.take_timeline()?;

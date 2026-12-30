@@ -1,0 +1,217 @@
+//! Real timer handles and application callbacks. All schedule changes, including
+//! the response to a missed delivery, go through the resident coordinator.
+use super::{
+    AgentTeamEvent, Driver, Error, Team, TeamBuilder, TeamProgressHostStopReason, TeamProgressOptions,
+    TeamProgressState,
+    resident::{ProgressEffect, ProgressReceipt, TeamObserver, TeamProgressSchedule},
+};
+use crate::Event;
+use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
+use tokio::{
+    sync::watch,
+    task::{JoinHandle, JoinSet},
+};
+
+type EventFn = Box<dyn Fn(&AgentTeamEvent) -> Result<(), Error> + Send + Sync>;
+type Outcome = Pin<Box<dyn Future<Output = Result<(), Error>> + Send>>;
+type RunFn = Arc<dyn Fn(String, Event) -> Outcome + Send + Sync>;
+
+#[derive(Default)]
+pub(super) struct Listeners {
+    pub(super) event: Option<EventFn>,
+    agent: Option<RunFn>,
+    worker: Option<RunFn>,
+    timeout: Option<Duration>,
+    timer: Option<Timer>,
+    terminal: JoinSet<()>,
+    last: Option<watch::Receiver<()>>,
+}
+
+struct Timer(TeamProgressSchedule, JoinHandle<()>);
+impl Drop for Timer {
+    fn drop(&mut self) {
+        self.1.abort();
+    }
+}
+
+impl TeamBuilder {
+    /// Enable lead-requested progress with the supplied bounds. Disabled on a default team.
+    pub fn progress_updates(mut self, limits: TeamProgressOptions) -> Self {
+        self.options.progress_updates = true;
+        self.options.progress_limits = limits;
+        self
+    }
+
+    /// Register a synchronous observer. No observer is installed by default.
+    /// An error counts against delivery only for periodic progress reports.
+    pub fn on_event<F>(mut self, observer: F) -> Self
+    where
+        F: Fn(&AgentTeamEvent) -> Result<(), Error> + Send + Sync + 'static,
+    {
+        self.listeners.event = Some(Box::new(observer));
+        self
+    }
+
+    /// Observe run events when the team wakes a member. Disabled by default.
+    pub fn on_agent_event<F, Fut>(mut self, observer: F) -> Self
+    where
+        F: Fn(String, Event) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), Error>> + Send + 'static,
+    {
+        self.listeners.agent = Some(Arc::new(move |member, event| Box::pin(observer(member, event))));
+        self
+    }
+
+    /// Observe delegated worker runs in event order. Disabled by default.
+    pub fn on_worker_event<F, Fut>(mut self, observer: F) -> Self
+    where
+        F: Fn(String, Event) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), Error>> + Send + 'static,
+    {
+        self.listeners.worker = Some(Arc::new(move |member, event| Box::pin(observer(member, event))));
+        self
+    }
+
+    /// Bound each asynchronous observer call. The default is one second.
+    pub fn observer_timeout(mut self, timeout: Duration) -> Self {
+        self.listeners.timeout = Some(timeout);
+        self
+    }
+}
+
+impl Team {
+    /// Read the active or most recently stopped progress state. No timer is started by reading.
+    pub async fn progress_updates(&self) -> Result<TeamProgressState, Error> {
+        let driver = self.inner.lock().await;
+        driver.core.progress_updates(driver.now())
+    }
+
+    /// Stop progress with the default host reason.
+    pub async fn stop_progress_updates(&self) -> Result<(), Error> {
+        self.stop_progress_updates_for(TeamProgressHostStopReason::Host).await
+    }
+
+    /// Stop progress with an explicit host reason. Stopping twice does not publish twice.
+    pub async fn stop_progress_updates_for(&self, reason: TeamProgressHostStopReason) -> Result<(), Error> {
+        let mut driver = self.inner.lock().await;
+        driver.resume_progress(ProgressReceipt::Stop(reason.into()))
+    }
+}
+
+impl Driver {
+    pub(super) fn resume_progress(&mut self, receipt: ProgressReceipt) -> Result<(), Error> {
+        self.core.resume_progress(receipt, self.now())?;
+        self.progress()
+    }
+
+    pub(super) fn progress(&mut self) -> Result<(), Error> {
+        loop {
+            let work = self.core.take_progress();
+            if work.is_empty() {
+                return Ok(());
+            }
+            for effect in work {
+                self.apply_progress(effect)?;
+            }
+        }
+    }
+
+    fn arm(&mut self, schedule: TeamProgressSchedule, ticket: super::resident::TeamProgressTicket, delay: Duration) {
+        let owner = self.owner.clone();
+        let deadline = tokio::time::Instant::now() + delay;
+        let handle = tokio::spawn(async move {
+            tokio::time::sleep_until(deadline).await;
+            if let Some(team) = owner.upgrade() {
+                let _ = team.lock().await.resume_progress(ProgressReceipt::Timer(ticket));
+            }
+        });
+        self.listeners.timer = Some(Timer(schedule, handle));
+    }
+
+    fn apply_progress(&mut self, effect: ProgressEffect) -> Result<(), Error> {
+        match effect {
+            ProgressEffect::Arm(schedule, ticket, delay) => self.arm(schedule, ticket, delay),
+            ProgressEffect::Disarm(schedule, event) => {
+                if self.listeners.timer.as_ref().is_some_and(|t| t.0 == schedule) {
+                    self.listeners.timer = None;
+                }
+                if let Some(event) = event {
+                    self.listeners.emit(&AgentTeamEvent::Progress(event));
+                }
+            }
+            ProgressEffect::Deliver(ticket, event) => {
+                let success = self.listeners.emit(&AgentTeamEvent::Progress(event));
+                self.core
+                    .resume_progress(ProgressReceipt::Delivered(ticket, success), self.now())?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Listeners {
+    pub(super) fn emit(&self, event: &AgentTeamEvent) -> bool {
+        self.event.as_ref().is_none_or(|handler| handler(event).is_ok())
+    }
+
+    pub(super) fn check(&self) -> Result<(), Error> {
+        TeamObserver::timeout(self.timeout).map(drop)
+    }
+
+    pub(super) fn notify(&self, kind: TeamObserver) -> Option<RunListener> {
+        let callback = match kind {
+            TeamObserver::Caller => None,
+            TeamObserver::Agent => self.agent.as_ref(),
+            TeamObserver::Worker => self.worker.as_ref(),
+        }?;
+        Some(RunListener(callback.clone(), TeamObserver::timeout(self.timeout).ok()?))
+    }
+
+    pub(super) fn finish(&mut self, delivery: Option<RunDelivery>) -> Option<watch::Receiver<()>> {
+        while self.terminal.try_join_next().is_some() {}
+        if let Some(delivery) = delivery {
+            let previous = self.last.take();
+            let (tx, rx) = watch::channel(());
+            self.terminal.spawn(async move {
+                delivery.perform().await;
+                wait(previous).await;
+                drop(tx);
+            });
+            self.last = Some(rx);
+        }
+        self.last.clone()
+    }
+}
+
+pub(super) async fn wait(delivery: Option<watch::Receiver<()>>) {
+    if let Some(mut done) = delivery {
+        let _ = done.changed().await;
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct RunListener(RunFn, Duration);
+pub(super) struct RunDelivery {
+    listener: RunListener,
+    name: String,
+    events: Vec<Event>,
+}
+
+impl RunListener {
+    pub(super) fn batch(&self, name: &str, events: Vec<Event>) -> Option<RunDelivery> {
+        (!events.is_empty()).then(|| RunDelivery {
+            listener: self.clone(),
+            name: name.to_owned(),
+            events,
+        })
+    }
+}
+
+impl RunDelivery {
+    pub(super) async fn perform(self) {
+        let RunListener(handler, timeout) = self.listener;
+        for event in self.events {
+            let _ = tokio::time::timeout(timeout, handler(self.name.clone(), event)).await;
+        }
+    }
+}

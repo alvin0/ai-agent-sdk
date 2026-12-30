@@ -8,6 +8,7 @@ use tokio::sync::watch;
 pub(super) struct State {
     pub(super) result: Option<Result<Response, Error>>,
     pub(super) report: Option<Arc<Report>>,
+    pub(super) delivered: Option<watch::Receiver<()>>,
 }
 
 /// A live handle. Waiting for a result does not keep the team alive.
@@ -55,7 +56,9 @@ impl Worker {
     pub async fn result(&self) -> Result<Response, Error> {
         let mut rx = self.rx.clone();
         loop {
-            if let Some(result) = rx.borrow_and_update().result.clone() {
+            let state = rx.borrow_and_update().clone();
+            if let Some(result) = state.result {
+                super::progress::wait(state.delivered).await;
                 return result;
             }
             rx.changed().await.map_err(|_| Error::Cancelled {

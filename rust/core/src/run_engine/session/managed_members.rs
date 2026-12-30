@@ -15,6 +15,7 @@ use super::{
 pub(super) use followup::Generation;
 pub(super) use retained::MemberView;
 use retained::ResultRecord;
+pub use retained::{AgentTeamMember, MemberStatus};
 
 use crate::{run_engine::Reason, team::settlement_queue::SettlementId};
 use serde::{Deserialize, Serialize};

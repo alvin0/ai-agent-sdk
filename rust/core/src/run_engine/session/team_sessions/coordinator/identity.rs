@@ -136,7 +136,7 @@ impl super::Coordinator {
 
     pub(in crate::run_engine::session::team_sessions) fn timeline_events(
         &mut self,
-    ) -> Vec<super::super::timeline::TeamTimelineEvent> {
+    ) -> Vec<super::super::resident::AgentTeamEvent> {
         self.timeline.drain(&self.identity.team_id)
     }
 }

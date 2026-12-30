@@ -5,6 +5,8 @@ pub use super::super::timeline::{
     TeamTimelineEvent, UsageCoverage, YieldReason,
 };
 use super::{Error, Moment, Team};
+mod runtime;
+pub use runtime::{RuntimeAgentTeamEvent, TeamOperationFailure};
 
 impl Team {
     /// Snapshot members and aggregate usage at the supplied instant. No observation is enabled by default.
@@ -24,14 +26,179 @@ impl Team {
             owner.timeline.listen(enabled);
         }
     }
+}
 
-    /// Take pending timeline events in sequence order, empty by default.
-    pub fn take_timeline(&mut self) -> Vec<TeamTimelineEvent> {
+pub use super::super::{
+    coordinator::progress_delivery::{ProgressEffect, ProgressReceipt, TeamProgressState},
+    progress::{
+        Limits as TeamProgressOptions, ScheduleId as TeamProgressSchedule, Stop as TeamProgressStopReason,
+        Ticket as TeamProgressTicket,
+        projection::{TeamProgressEvent, TeamProgressMember, TeamProgressPhase},
+    },
+};
+
+/// Explicit host stop reasons. The other outcomes are chosen by the scheduler.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum TeamProgressHostStopReason {
+    /// Stopped by the application. This is the default.
+    #[default]
+    Host,
+    /// The lead finished.
+    RunEnded,
+    /// The run was cancelled.
+    Aborted,
+}
+
+impl From<TeamProgressHostStopReason> for TeamProgressStopReason {
+    fn from(reason: TeamProgressHostStopReason) -> Self {
+        match reason {
+            TeamProgressHostStopReason::Host => Self::Host,
+            TeamProgressHostStopReason::RunEnded => Self::RunEnded,
+            TeamProgressHostStopReason::Aborted => Self::Aborted,
+        }
+    }
+}
+
+impl Team {
+    /// Read progress without arming a new schedule.
+    pub fn progress_updates(&self, now: Moment) -> Result<TeamProgressState, Error> {
+        let owner = self
+            .state
+            .0
+            .managed
+            .as_ref()
+            .ok_or_else(|| Error::host("team unavailable"))?;
+        Ok(owner.progress_state(&now.into()))
+    }
+
+    /// Take the pending timer and observer work. Empty until scheduling begins.
+    pub fn take_progress(&mut self) -> Vec<ProgressEffect> {
         self.state
             .0
             .managed
             .as_mut()
-            .map(|owner| owner.timeline_events())
+            .map(|o| o.take_progress_effects())
             .unwrap_or_default()
+    }
+
+    /// Return a timer or observer receipt and check for new effects with [Self::take_progress].
+    pub fn resume_progress(&mut self, receipt: ProgressReceipt, now: Moment) -> Result<(), Error> {
+        let owner = self
+            .state
+            .0
+            .managed
+            .as_mut()
+            .ok_or_else(|| Error::host("team unavailable"))?;
+        Ok(owner.process_progress(receipt, &now.into())?)
+    }
+
+    /// The current address for a resident member.
+    pub fn address(&self, member: super::Member) -> Option<&str> {
+        self.entries.get(&member.0).map(|row| row.name.as_str())
+    }
+}
+use super::{AgentMessageRecord, Member};
+use crate::run_engine::agent::Response;
+pub use crate::run_engine::session::managed_members::{AgentTeamMember, MemberStatus as AgentTeamMemberStatus};
+use std::sync::Arc;
+
+/// A control-plane publication for an application observing its team.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum AgentTeamEvent {
+    /// Ordered event from the coordinator.
+    Timeline(Arc<TeamTimelineEvent>),
+    /// Scheduled update or stop notification.
+    Progress(TeamProgressEvent),
+    /// A local member joined the team.
+    MemberAttached(AgentTeamMember),
+    /// The target accepted an input.
+    MessageAccepted(AgentMessageRecord),
+    /// The team started an inbox run on behalf of this member.
+    MemberRunStart(String),
+    /// An inbox run returned a response.
+    MemberRunEnd(String, Option<Box<Response>>),
+    /// The team cancelled a member run.
+    MemberRunCancelled(String),
+    /// The member failed to return a response.
+    MemberRunError(String, String),
+    /// The team finished disposing its members.
+    TeamDisposed(String),
+}
+
+/// Which observer receives a member's run events.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TeamObserver {
+    /// Initial lead runs belong to the caller.
+    Caller,
+    /// The team is waking its lead.
+    Agent,
+    /// A delegated worker is running.
+    Worker,
+}
+
+impl Team {
+    /// Resolve observer ownership before dispatching the run.
+    pub fn observer(&self, member: Member, prompt: bool) -> TeamObserver {
+        if member != Member::lead() {
+            return TeamObserver::Worker;
+        }
+        if prompt && self.join.wake.is_none() {
+            return TeamObserver::Caller;
+        }
+        TeamObserver::Agent
+    }
+
+    /// Observe the control plane, including the initial lead attachment.
+    pub fn observe_team(&mut self) {
+        if let Some(owner) = &mut self.state.0.managed {
+            owner.start_observer();
+        }
+    }
+
+    /// Consume all publications in control-plane order, empty before observation.
+    pub fn take_events(&mut self) -> Vec<AgentTeamEvent> {
+        self.state
+            .0
+            .managed
+            .as_mut()
+            .map(|o| o.timeline_events())
+            .unwrap_or_default()
+    }
+}
+
+impl TeamObserver {
+    /// Publish team-owned starts only.
+    pub fn start(self, member: &str) -> Option<AgentTeamEvent> {
+        (self == Self::Agent).then(|| AgentTeamEvent::MemberRunStart(member.into()))
+    }
+
+    /// Publish the answer, failure or cancellation of the team-owned wake.
+    pub fn end(self, member: &str, result: &Result<Response, Error>) -> Option<AgentTeamEvent> {
+        if self != Self::Agent {
+            return None;
+        }
+        Some(match result {
+            Ok(response) => AgentTeamEvent::MemberRunEnd(member.into(), Some(Box::new(response.clone()))),
+            Err(Error::Cancelled { .. }) => AgentTeamEvent::MemberRunCancelled(member.into()),
+            Err(error) => AgentTeamEvent::MemberRunError(member.into(), error.to_string()),
+        })
+    }
+}
+
+/// Default bound for each asynchronous observer delivery.
+pub const DEFAULT_OBSERVER_MS: u32 = 1_000;
+
+impl TeamObserver {
+    /// Check that an explicit bound fits in a whole number of timer-safe milliseconds.
+    pub fn timeout(value: Option<std::time::Duration>) -> Result<std::time::Duration, Error> {
+        let timeout = value.unwrap_or_else(|| std::time::Duration::from_millis(u64::from(DEFAULT_OBSERVER_MS)));
+        let ms = timeout.as_millis();
+        if !timeout.subsec_nanos().is_multiple_of(1_000_000)
+            || !(1..=u128::from(crate::leaf::constants::MAX_TIMER_MS)).contains(&ms)
+        {
+            return Err(Error::config("invalid team observer timeout"));
+        }
+        Ok(timeout)
     }
 }

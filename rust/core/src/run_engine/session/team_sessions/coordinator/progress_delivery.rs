@@ -14,7 +14,9 @@ use crate::run_engine::{
 };
 use serde::Serialize;
 use serde_json::Value;
+mod reactor;
 mod scheduling;
+pub use reactor::{ProgressEffect, ProgressReceipt, TeamProgressState};
 
 mod receipt;
 use receipt::{Command, Receipt};
@@ -135,7 +137,12 @@ impl Coordinator {
 
     fn publish_progress_protected(&mut self) -> Result<String, ManagedFault> {
         let output = std::mem::take(&mut self.progress_driver.output);
-        let effects = output
+        let effects = self.progress_actions(&output);
+        serde_json::to_string(&effects).map_err(|error| WireFault::Output(error).into())
+    }
+
+    fn progress_actions<'a>(&'a self, output: &'a [(Stamp, Effect)]) -> Vec<Action<'a>> {
+        output
             .iter()
             .map(|(stamp, action)| {
                 let event = |frame: &Frame, reason: Option<Stop>| {
@@ -165,16 +172,35 @@ impl Coordinator {
                     },
                 }
             })
-            .collect::<Vec<_>>();
-        serde_json::to_string(&effects).map_err(|error| WireFault::Output(error).into())
+            .collect()
     }
 
     fn resume_progress(&mut self, receipt: Receipt) -> Result<String, ManagedFault> {
         let (command, stamp) = receipt.checked()?;
-        let effect = match command {
-            Command::Timer(ticket) => {
+        let receipt = match command {
+            Command::Parse(value) => return self.parse_public_progress(&value, &stamp),
+            Command::Configure(value) => return self.configure_public_progress(&value, &stamp),
+            Command::StopObserved => return Ok("[]".into()),
+            Command::Timer(ticket) => ProgressReceipt::Timer(ticket),
+            Command::Delivered(ticket, delivered) => ProgressReceipt::Delivered(ticket, delivered),
+            Command::Stop(reason) => ProgressReceipt::Stop(reason.into()),
+        };
+        self.process_progress(receipt, &stamp)?;
+        Ok(crate::js_json_utf16::decode_with(
+            self.publish_progress_protected()?,
+            true,
+        ))
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn process_progress(
+        &mut self,
+        receipt: ProgressReceipt,
+        stamp: &Stamp,
+    ) -> Result<(), ManagedFault> {
+        let effect = match receipt {
+            ProgressReceipt::Timer(ticket) => {
                 let targets = self.progress_driver.state.targets().unwrap_or(&Targets::Everyone);
-                let facts = self.progress_facts(&stamp, targets);
+                let facts = self.progress_facts(stamp, targets);
                 let effect = self.progress_driver.state.tick(ticket, facts).map_err(progress_fault)?;
                 match effect {
                     Some(Effect::Deliver { ticket, .. }) if !self.progress_driver.observing => {
@@ -187,8 +213,7 @@ impl Coordinator {
                     other => other,
                 }
             }
-            Command::StopObserved => return Ok("[]".into()),
-            Command::Delivered(ticket, delivered) => {
+            ProgressReceipt::Delivered(ticket, delivered) => {
                 let current = self.progress_driver.state.delivering(ticket);
                 let effect = self
                     .progress_driver
@@ -200,15 +225,10 @@ impl Coordinator {
                 }
                 effect
             }
-            Command::Parse(value) => return self.parse_public_progress(&value, &stamp),
-            Command::Configure(value) => return self.configure_public_progress(&value, &stamp),
-            Command::Stop(reason) => self.progress_driver.state.stop(reason.into()),
+            ProgressReceipt::Stop(reason) => self.progress_driver.state.stop(reason),
         };
-        self.progress_driver.publish(&stamp, effect);
-        Ok(crate::js_json_utf16::decode_with(
-            self.publish_progress_protected()?,
-            true,
-        ))
+        self.progress_driver.publish(stamp, effect);
+        Ok(())
     }
 
     pub(in crate::run_engine::session::team_sessions) fn take_progress(
