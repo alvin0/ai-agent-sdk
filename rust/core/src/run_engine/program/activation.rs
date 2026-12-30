@@ -93,13 +93,8 @@ impl Programs {
         match self.results.load(&handle, (owner, source), at) {
             Ok(record) => encode(&Loaded { ok: true, record }),
             Err(cause) => {
-                let status = match cause {
-                    Unavailable::Closed => "closed",
-                    Unavailable::Unknown => "not available to this program",
-                    Unavailable::Expired => "expired",
-                    Unavailable::Stale => "stale",
-                };
-                unavailable(status)
+                let (code, message) = unavailable(cause);
+                encode(&result::refused(code.into(), message))
             }
         }
     }
@@ -155,9 +150,15 @@ impl Programs {
     }
 }
 
-fn unavailable(status: &str) -> Result<String, WireFault> {
-    encode(&result::refused(
-        crate::agent_loop::program_constants::RESULT_UNAVAILABLE.into(),
+pub(super) fn unavailable(cause: Unavailable) -> (&'static str, String) {
+    let status = match cause {
+        Unavailable::Closed => "closed",
+        Unavailable::Unknown => "not available to this program",
+        Unavailable::Expired => "expired",
+        Unavailable::Stale => "stale",
+    };
+    (
+        crate::agent_loop::program_constants::RESULT_UNAVAILABLE,
         format!("the retained result is {status}"),
-    ))
+    )
 }

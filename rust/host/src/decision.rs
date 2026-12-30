@@ -2,6 +2,7 @@
 use crate::client::worker::{Service, Worker};
 pub use crate::core::decision::{
     client::TypesafeOptions,
+    policy::*,
     types::{
         Answer, Attempt, AttemptError, BooleanCriteria, Decision, End, Evaluation, Evidence, Failure, Question, Report,
         Start, Usage,

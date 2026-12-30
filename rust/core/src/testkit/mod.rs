@@ -1,7 +1,9 @@
 pub mod copilot_conformance;
+pub mod defaults;
 pub mod embedding_case;
 pub mod embedding_checks;
 pub mod embedding_evidence;
+pub mod runner;
 mod scripting;
 mod suite;
 
@@ -120,16 +122,17 @@ fn stream(input: &Value) -> Result<(), Fault> {
         }),
         "stream sequence is not monotonic",
     )?;
-    assert(
+    order(
         events
             .iter()
             .any(|event| event.get("type") == Some(&json!("assistant-delta"))),
-        "success stream emitted no assistant delta",
-    )?;
-    assert(
         events.last().and_then(|event| event.get("type")) == Some(&json!("usage")),
-        "success stream has no terminal usage event",
     )
+}
+
+fn order(delta: bool, last_usage: bool) -> Result<(), Fault> {
+    assert(delta, "success stream emitted no assistant delta")?;
+    assert(last_usage, "success stream has no terminal usage event")
 }
 
 fn usage(input: &Value) -> Result<(), Fault> {

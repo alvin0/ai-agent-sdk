@@ -1365,8 +1365,11 @@
    "tests": ["consumer/sandbox_contract::approval_scope_expiry_and_spending_match_typescript"],
    "fixtures": ["upgrade-sandbox-contract"],
    "exports": {"sandbox": "SandboxApproval SandboxApprovalGrant SandboxApprovalScope approveSandboxEscalation isSandboxApproval isSandboxApprovalSpent requireSandboxApproval"}},
-  {"id": "code", "title": "Execute code and nested programs", "area": "Execution and extensions", "state": "missing",
-   "open": "No public execution bridge, nested tool host, grants or limits.",
+  {"id": "code", "title": "Execute code and nested programs", "area": "Execution and extensions", "state": "partial",
+   "open": "Standalone programs deny protected children. Connect the agent drive for session approvals, budget, hooks, checkpoints and cross-program retained values.",
+   "rust": ["code_mode::CodeModeTool", "code_mode::ProgramInvocation", "code_mode::CodeModeExecutor", "code_mode::ChildAccess", "code_mode::CodeModeLimits", "code_mode::CodeModeBridge"],
+   "tests": ["consumer/code_program::code_limits_grants_and_retention_match_typescript", "consumer/code_program::cancellation_stops_an_executor_and_blocks_late_dispatch"],
+   "fixtures": ["upgrade-code-program"],
    "exports": {
       "code-mode": "CodeModeBridge CodeModeError CodeModeExecutor CodeModeLimits CodeModeRequest CodeModeRunResult CodeModeToolOptions DEFAULT_CODE_MODE_LIMITS DEFAULT_CODE_MODE_TOOL_NAME ExperimentalMcpCodeOptions codeMode createCodeModeTool experimentalMcpCodeTools normalizeCode renderCodeModeTypes resolveCodeModeLimits",
       "core/agent": "EXPERIMENTAL_NESTED_TOOL_ERROR_CODES ExperimentalNestedCallOptions ExperimentalNestedLoadResult ExperimentalNestedToolDescriptor ExperimentalNestedToolPort ExperimentalNestedToolResult ExperimentalProgramGrant experimentalNestedToolPort",
@@ -1388,8 +1391,11 @@
    "open": "Missing equivalent local executor and supervision API.",
    "exports": {"code-mode-quickjs": "QuickJsCodeExecutorOptions QuickJsExecutorObserver createQuickJsCodeExecutor"},
    "fields": {"code-mode-quickjs:QuickJsCodeExecutorOptions": "maxReplyBytes mode observer quickjsEntry workerHeapMb"}},
-  {"id": "decisions", "title": "Evaluate constrained decisions", "area": "Execution and extensions", "state": "missing",
-   "open": "No typed decision provider, evaluation, gate or score validation.",
+  {"id": "decisions", "title": "Evaluate constrained decisions", "area": "Execution and extensions", "state": "partial",
+   "open": "TypeSafe evaluation, adapter validation, scores and gates work. Add OpenAI and LLM adapters, task routing, batching and retry.",
+   "rust": ["decision::Decision", "decision::Typesafe", "decision::DecisionAdapter", "decision::ChoiceGatePolicy", "decision::gate_choice", "decision::gate_boolean", "decision::validate_decision_result"],
+   "tests": ["consumer/decisions_and_checks::gates_match_source_and_threshold_policies", "consumer/decisions_and_checks::validate_scores_before_returning_adapter_answers"],
+   "fixtures": ["upgrade-decisions-and-checks"],
    "exports": {
       "decision-adapter/transport": "DecisionHttpHost DecisionHttpRequest abortable dispatchDecisionHttp throwIfAborted",
       "decision-adapter": "BooleanAnswer BooleanGatePolicy BooleanQuestion ChoiceAnswer ChoiceGatePolicy ChoiceQuestion DECISION_PROVIDER_PLUGIN_API_VERSION DecisionAdapter DecisionAnswer DecisionAnswerFor DecisionAnswers DecisionBatchItem DecisionBatchOptions DecisionCallOptions DecisionCapabilities DecisionDescription DecisionEvidence DecisionEvidencePolicy DecisionGateResult DecisionInput DecisionJson DecisionModelHandle DecisionModelInfo DecisionModelTarget DecisionProbabilitySource DecisionProviderPlugin DecisionProviderRegistrar DecisionQuestion DecisionQuestions DecisionRegistrationHandle DecisionRequest DecisionResult DecisionRuntime DecisionRuntimeOptions DecisionTask DecisionTaskOptions LlmDecisionAdapterOptions LlmDecisionPluginOptions PreparedDecisionCall ScoreAnswer ScoreQuestion booleanQuestion choiceQuestion createDecisionRuntime createDecisionTask defineDecisionProviderPlugin evaluateDecisionBatch gateBoolean gateChoice llmDecisionAdapter llmDecisionPlugin scoreQuestion snapshotDecisionInput validateDecisionResult",
@@ -1407,8 +1413,11 @@
       "provider-openai/decisions:OpenAiDecisionAdapterOptions": "allowInsecureHttp apiKey baseUrl fetch headers maxRequestBytes maxResponseBytes requestTimeoutMs retryPolicy safetyIdentifier",
       "provider-openai/decisions:OpenAiDecisionPluginOptions": "allowInsecureHttp apiKey baseUrl fetch headers id maxRequestBytes maxResponseBytes requestTimeoutMs retryPolicy routes safetyIdentifier"
     }},
-  {"id": "conformance", "title": "Test a provider implementation", "area": "Execution and extensions", "state": "missing",
-   "open": "No public provider-author conformance runner.",
+  {"id": "conformance", "title": "Test a provider implementation", "area": "Execution and extensions", "state": "partial",
+   "open": "Stream order, complete usage and missing usage run on fixture sessions. Add plugin lifecycle, retries, cancellation, failures, catalog and embedding cases.",
+   "rust": ["testkit::ProviderConformanceCase", "testkit::ProviderConformanceCaseInput", "testkit::ProviderConformanceReport"],
+   "tests": ["consumer/decisions_and_checks::stream_and_usage_checks_do_not_expose_fixture_failures"],
+   "fixtures": ["upgrade-decisions-and-checks"],
    "exports": {
       "testkit": "COPILOT_CHAT_COMPLETIONS_FRAMES COPILOT_CONFORMANCE_API_TOKEN COPILOT_CONFORMANCE_GITHUB_TOKEN COPILOT_CONFORMANCE_MODEL COPILOT_CONFORMANCE_REGISTRY COPILOT_CONFORMANCE_TEXT COPILOT_GENERATION_RUNS COPILOT_RESPONSES_FRAMES COPILOT_TOKEN_EXCHANGE_PATH CopilotConformanceEndpoint CopilotConformanceFrames CopilotConformanceRegistry CopilotGenerationRun EMBEDDING_CONFORMANCE_CHECK_IDS EMBEDDING_CONFORMANCE_DEFAULTS EMBEDDING_CONFORMANCE_SCENARIOS EmbeddingConformanceCase EmbeddingConformanceCaseInput EmbeddingConformanceCheckId EmbeddingConformanceControl EmbeddingConformanceControlSnapshot EmbeddingConformanceDispatch EmbeddingConformanceFixture EmbeddingConformanceScenario PROVIDER_CONFORMANCE_REGISTRY ProviderConformanceCase ProviderConformanceCaseInput ProviderConformanceCheck ProviderConformanceCheckId ProviderConformanceControl ProviderConformanceControlSnapshot ProviderConformanceError ProviderConformanceFixture ProviderConformanceOptions ProviderConformanceRegistry ProviderConformanceReport ProviderConformanceScenario ProviderGenerationScenario collectEmbeddingConformanceChecks embeddingConformanceInputs runEmbeddingConformanceSuite runProviderConformanceSuite withCopilotTokenExchange"
     },

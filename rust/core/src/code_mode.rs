@@ -2,6 +2,12 @@ use serde_json::{Value, json};
 
 use crate::js_json_utf16;
 
+pub(crate) mod contract;
+pub use crate::run_engine::program::sdk::*;
+pub use contract::*;
+/// Default name of the model-facing program tool.
+pub const DEFAULT_TOOL_NAME: &str = "run_code";
+
 mod declarations;
 mod default_limits;
 mod output;

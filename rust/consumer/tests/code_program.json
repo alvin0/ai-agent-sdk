@@ -1,0 +1,267 @@
+[
+  [
+    {
+      "code": "return 42",
+      "prelude": "const helper = 1",
+      "catalog": [
+        {
+          "name": "double",
+          "description": "Double a number.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "n"
+            ]
+          },
+          "output": "unknown"
+        }
+      ],
+      "limits": {
+        "wallMs": 60000,
+        "cpuMs": 5000,
+        "memoryBytes": 16777216,
+        "maxSourceBytes": 12,
+        "maxLogBytes": 10,
+        "maxResultBytes": 100
+      },
+      "aborted": false
+    },
+    {
+      "n": 21
+    },
+    {
+      "ok": true,
+      "value": {
+        "value": 42
+      },
+      "schema": "unchecked",
+      "handle": true
+    },
+    {
+      "ok": true,
+      "value": {
+        "value": 42
+      },
+      "schema": "unchecked",
+      "provenance": {
+        "toolName": "double",
+        "callId": "code-1:1",
+        "parentCallId": "code-1",
+        "storedAt": "number"
+      }
+    },
+    {
+      "ok": false,
+      "code": "PROGRAM_RESULT_UNAVAILABLE",
+      "message": "the retained result is not available to this program"
+    },
+    {
+      "ok": false,
+      "code": "PROGRAM_TOOL_NOT_ALLOWED",
+      "message": "the program may not call \"outside\""
+    },
+    {
+      "ok": false,
+      "code": "PROGRAM_CALL_CAP",
+      "message": "the program reached its limit of 2 tool calls"
+    },
+    {
+      "isError": false,
+      "value": {
+        "toolsUsed": [
+          {
+            "name": "double",
+            "calls": 2,
+            "failed": 1
+          },
+          {
+            "bucket": "not-granted",
+            "calls": 1,
+            "failed": 1
+          }
+        ],
+        "logs": [
+          "answer"
+        ],
+        "result": {
+          "value": 42
+        }
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "{\n  \"toolsUsed\": [\n    {\n      \"name\": \"double\",\n      \"calls\": 2,\n      \"failed\": 1\n    },\n    {\n      \"bucket\": \"not-granted\",\n      \"calls\": 1,\n      \"failed\": 1\n    }\n  ],\n  \"logs\": [\n    \"answer\"\n  ],\n  \"result\": {\n    \"value\": 42\n  }\n}"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "code": "oversize",
+      "prelude": "const helper = 1",
+      "catalog": [
+        {
+          "name": "double",
+          "description": "Double a number.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "n"
+            ]
+          },
+          "output": "unknown"
+        }
+      ],
+      "limits": {
+        "wallMs": 60000,
+        "cpuMs": 5000,
+        "memoryBytes": 16777216,
+        "maxSourceBytes": 12,
+        "maxLogBytes": 10,
+        "maxResultBytes": 100
+      },
+      "aborted": false
+    },
+    {
+      "isError": true,
+      "error": {
+        "message": "the result exceeds 100 bytes\n{\"toolsUsed\":[],\"logs\":[\"line one\"],\"logsDropped\":{\"entries\":1,\"bytes\":8}}",
+        "code": "PROGRAM_RESULT_TOO_LARGE"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "[PROGRAM_RESULT_TOO_LARGE] the result exceeds 100 bytes\n{\"toolsUsed\":[],\"logs\":[\"line one\"],\"logsDropped\":{\"entries\":1,\"bytes\":8}}"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "code": "fail",
+      "prelude": "const helper = 1",
+      "catalog": [
+        {
+          "name": "double",
+          "description": "Double a number.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "n"
+            ]
+          },
+          "output": "unknown"
+        }
+      ],
+      "limits": {
+        "wallMs": 60000,
+        "cpuMs": 5000,
+        "memoryBytes": 16777216,
+        "maxSourceBytes": 12,
+        "maxLogBytes": 10,
+        "maxResultBytes": 100
+      },
+      "aborted": false
+    },
+    {
+      "isError": true,
+      "error": {
+        "message": "script failed\n{\"toolsUsed\":[]}",
+        "code": "GUEST"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "[GUEST] script failed\n{\"toolsUsed\":[]}"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "isError": true,
+      "error": {
+        "message": "invalid arguments: code must be a string of at most 12 bytes",
+        "code": "INVALID_ARGUMENTS"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "[INVALID_ARGUMENTS] invalid arguments: code must be a string of at most 12 bytes"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "code": "approval",
+      "prelude": "const helper = 1",
+      "catalog": [
+        {
+          "name": "double",
+          "description": "Double a number.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "n"
+            ]
+          },
+          "output": "unknown"
+        }
+      ],
+      "limits": {
+        "wallMs": 60000,
+        "cpuMs": 5000,
+        "memoryBytes": 16777216,
+        "maxSourceBytes": 12,
+        "maxLogBytes": 10,
+        "maxResultBytes": 100
+      },
+      "aborted": false
+    },
+    {
+      "ok": false,
+      "code": "TOOL_DENIED",
+      "message": "this tool requires approval, and no approver is configured"
+    },
+    {
+      "isError": false,
+      "value": {
+        "toolsUsed": [
+          {
+            "name": "double",
+            "calls": 1,
+            "failed": 1
+          }
+        ],
+        "result": false
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "{\n  \"toolsUsed\": [\n    {\n      \"name\": \"double\",\n      \"calls\": 1,\n      \"failed\": 1\n    }\n  ],\n  \"result\": false\n}"
+        }
+      ]
+    }
+  ]
+]

@@ -1,0 +1,130 @@
+{
+  "gates": [
+    {
+      "status": "accepted",
+      "value": "ok"
+    },
+    {
+      "status": "abstained",
+      "reason": "below-threshold"
+    },
+    {
+      "status": "abstained",
+      "reason": "untrusted-evidence"
+    },
+    {
+      "status": "accepted",
+      "value": "ok"
+    },
+    {
+      "status": "abstained",
+      "reason": "missing-evidence"
+    },
+    {
+      "status": "accepted",
+      "value": true
+    },
+    {
+      "status": "abstained",
+      "reason": "below-threshold"
+    },
+    {
+      "status": "accepted",
+      "value": false
+    },
+    {
+      "code": "INVALID_REQUEST",
+      "message": "Boolean gate requires falseMax < trueMin within [0, 1]"
+    }
+  ],
+  "scores": [
+    {
+      "model": "fixture",
+      "answers": {
+        "rating": {
+          "type": "score",
+          "score": 0.8,
+          "probabilities": {
+            "0": 0.2,
+            "1": 0.8
+          },
+          "probabilitySource": "provider"
+        }
+      }
+    },
+    {
+      "code": "MALFORMED_RESPONSE",
+      "message": "Score does not match its probability distribution"
+    },
+    {
+      "code": "MALFORMED_RESPONSE",
+      "message": "Score is outside its rubric"
+    }
+  ],
+  "valid": {
+    "inputs": [
+      {
+        "scenario": "success",
+        "id": "case-success",
+        "route": "route-success",
+        "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+      },
+      {
+        "scenario": "missing-usage",
+        "id": "case-missing-usage",
+        "route": "route-missing-usage",
+        "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+      }
+    ],
+    "checks": [
+      {
+        "id": "success-stream-order",
+        "status": "passed",
+        "message": "success-stream-order passed"
+      },
+      {
+        "id": "complete-usage",
+        "status": "passed",
+        "message": "complete-usage passed"
+      },
+      {
+        "id": "missing-usage-honesty",
+        "status": "passed",
+        "message": "missing-usage-honesty passed"
+      }
+    ]
+  },
+  "failures": {
+    "inputs": [
+      {
+        "scenario": "success",
+        "id": "case-success",
+        "route": "route-success",
+        "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+      },
+      {
+        "scenario": "missing-usage",
+        "id": "case-missing-usage",
+        "route": "route-missing-usage",
+        "privateSentinel": "CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"
+      }
+    ],
+    "checks": [
+      {
+        "id": "success-stream-order",
+        "status": "failed",
+        "message": "success-stream-order failed"
+      },
+      {
+        "id": "complete-usage",
+        "status": "failed",
+        "message": "complete-usage failed"
+      },
+      {
+        "id": "missing-usage-honesty",
+        "status": "failed",
+        "message": "missing-usage-honesty failed"
+      }
+    ]
+  }
+}

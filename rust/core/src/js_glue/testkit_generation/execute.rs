@@ -3,7 +3,8 @@ use super::{Js, JsResult, Scope, Suite, from_ref, promise};
 impl<J: Js> Suite<J> {
     pub(super) async fn execute(&self, scope: &Scope<J>, scenario: &str) -> JsResult<J> {
         let js = self.js;
-        let candidate = self.create(scenario, &format!("case-{scenario}"), &format!("route-{scenario}"))?;
+        let (id, route) = crate::testkit::runner::labels(scenario);
+        let candidate = self.create(scenario, &id, &route)?;
         let runtime = scope.wait_result(self.open(&[js.get(&candidate, "plugin")?])).await?;
         let output = self.stream(scope, (&runtime, &candidate), scenario).await;
         let (first, second) = self.close_twice(scope, &runtime).await?;

@@ -19,7 +19,7 @@ pub(in crate::run_engine::program) struct Call<'a> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Arguments<'a> {
+pub(in crate::run_engine::program) struct Arguments<'a> {
     kind: ArgumentKind,
     #[serde(default)]
     facts: u32,
@@ -52,7 +52,7 @@ pub(in crate::run_engine) fn argument_text(packet: &str) -> Option<&str> {
 }
 
 impl<'a> Arguments<'a> {
-    pub(super) fn valid(self) -> Option<&'a RawValue> {
+    pub(in crate::run_engine::program) fn valid(self) -> Option<&'a RawValue> {
         if matches!(self.kind, ArgumentKind::Invalid) || crate::js_json::graph::json_graph(0, self.facts, 0) != 1 {
             return None;
         }

@@ -35,7 +35,7 @@ pub struct Deployment {
     origin: String,
 }
 
-fn failure(value: Value) -> Failure {
+pub(super) fn failure(value: Value) -> Failure {
     let mut error = Failure::invalid(
         value
             .get("message")

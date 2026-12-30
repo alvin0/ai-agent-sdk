@@ -124,10 +124,9 @@ pub(super) fn program_failure<J: Js>(js: J, hooks: &J::Value, output: &J::Value)
     let diagnostics = js.object()?;
     js.copy_except(&diagnostics, output, &["error"])?;
     let json = js.call(&js.global_value("JSON")?, "stringify", &[diagnostics])?;
-    let message = format!(
-        "{}\n{}",
-        js.text(&js.get(&error, "message")?).unwrap_or_default(),
-        js.text(&json).unwrap_or_default()
+    let message = crate::code_mode::contract::diagnostics(
+        &js.text(&js.get(&error, "message")?).unwrap_or_default(),
+        &js.text(&json).unwrap_or_default(),
     );
     let tool_error = js.get(hooks, "ToolError")?;
     js.call(

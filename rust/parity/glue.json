@@ -286,9 +286,11 @@
     "modules": [
       "core/agent/terminal_answer/recovery.rs", "core/agent/terminal_answer.rs"
     ]},
+  {"audited": true, "kind": "compatibility", "core": "code_mode", "decision": "Adapt JS tool definitions, callback results, usage counters and errors to the shared program rules.",
+    "modules": ["core/code_mode_tool.rs", "core/code_mode_usage.rs"]},
   {"audited": false, "kind": "compatibility", "core": "code_mode", "decision": "Map JavaScript values and identity for the core operation. Restrict program grants, nested calls, waits and code exposure.",
     "modules": [
-      "core/code_mode_mcp.rs", "core/code_mode_tool.rs", "core/code_mode_usage.rs", "core/core_surface/program.rs"
+      "core/code_mode_mcp.rs", "core/core_surface/program.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Bind the runtime, providers, plugins and their lifecycle.",
     "modules": [
@@ -752,11 +754,13 @@
       "core/session/flow/linked.rs", "core/session/flow/member/settlement.rs",
       "core/session/flow/member/stores.rs", "core/team_signals.rs"
     ]},
+  {"audited": true, "kind": "runtime", "core": "testkit", "decision": "Run the JS fixture, collect events and close both handles in the common check order.",
+    "modules": ["core/testkit_generation/execute.rs"]},
   {"audited": false, "kind": "runtime", "core": "testkit", "decision": "Run callbacks and manage handles for this core responsibility. Order provider conformance probes and classify outcomes.",
     "modules": [
       "core/testkit_embedding/checks/cache.rs", "core/testkit_embedding/checks/lifecycle.rs", "core/testkit_embedding/checks/mapping.rs",
       "core/testkit_embedding/checks/observation.rs", "core/testkit_embedding/checks.rs", "core/testkit_embedding/support.rs", "core/testkit_embedding.rs",
-      "core/testkit_generation/checks.rs", "core/testkit_generation/execute.rs", "core/testkit_generation.rs"
+      "core/testkit_generation/checks.rs", "core/testkit_generation.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "tool", "decision": "Run callbacks and manage handles for this core responsibility. Select tools, validate schema and handle execution results.",
     "modules": [

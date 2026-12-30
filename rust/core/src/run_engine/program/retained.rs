@@ -29,9 +29,9 @@ pub(super) struct Provenance {
 
 #[derive(Serialize)]
 pub(super) struct Value {
-    value: Box<RawValue>,
+    pub(super) value: Box<RawValue>,
     schema: Schema,
-    provenance: Provenance,
+    pub(super) provenance: Provenance,
 }
 
 struct Entry {

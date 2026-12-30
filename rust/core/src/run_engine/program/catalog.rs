@@ -50,9 +50,9 @@ pub(in crate::run_engine) struct Visible {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Descriptor {
-    name: String,
-    description: String,
-    parameters: Arc<Value>,
+    pub(super) name: String,
+    pub(super) description: String,
+    pub(super) parameters: Arc<Value>,
     output: SchemaKind,
     #[serde(skip_serializing_if = "Option::is_none")]
     output_schema: Option<Arc<Value>>,
@@ -254,7 +254,7 @@ impl Catalog {
     }
 }
 
-fn context_input(granted: Granted<'_>) -> super::context::Input {
+pub(super) fn context_input(granted: Granted<'_>) -> super::context::Input {
     let tools = granted.tools.iter().filter_map(|(_, tool)| *tool).collect::<Vec<_>>();
     if tools.len() > 256 {
         super::context::Input::TooLarge { size: tools.len() }

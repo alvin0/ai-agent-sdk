@@ -4,8 +4,8 @@ mod call;
 mod ending;
 mod reply;
 pub(in crate::run_engine) use approval::{Answered, Approval};
-pub(super) use call::Call;
 pub(in crate::run_engine) use call::argument_text;
+pub(super) use call::{Arguments, Call};
 pub(in crate::run_engine) use ending::Ending;
 pub(super) use reply::Reply;
 

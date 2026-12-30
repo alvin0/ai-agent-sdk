@@ -11,6 +11,7 @@ pub mod types;
 pub(crate) use llm::JsStream;
 mod plugin;
 pub use plugin::default_plugin_target;
+pub mod policy;
 mod providers;
 mod question;
 pub use question::QuestionKind;

@@ -181,7 +181,7 @@ pub(in crate::run_engine) struct ActivationLimits<'a> {
     pub(in crate::run_engine) asks: Option<child::Asks>,
 }
 
-fn retention_limits() -> Result<Limits, Fault> {
+pub(super) fn retention_limits() -> Result<Limits, Fault> {
     let sizes = crate::agent_loop::program_constants::DEFAULT_PROGRAM_RESULT_LIMITS;
     let get = |key| {
         sizes

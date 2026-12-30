@@ -1,6 +1,6 @@
 # Rust SDK parity
 
-<!-- Source digest 97f29eab5bf0d86b1f27a0b34f51905a066e4ab489dae33ce8b9c47566b8a125 -->
+<!-- Source digest 0dc3613485508131d3467b34738ae6d2c13784cd692251936909bc3bcfb2a02a -->
 
 Generated from [features.json](../../rust/parity/features.json) by `node scripts/check-rust-parity.mjs --write`.
 See [the completion criteria](../plans/rust-parity.md) and [remaining glue](../../rust/parity/glue.json).
@@ -184,10 +184,10 @@ Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration targe
 | Apply confinement, file and network policy | partial | sandbox::SandboxMode, sandbox::SandboxPolicyDefaults, sandbox::SandboxPolicyRequest, sandbox::SandboxExecutionPolicy, sandbox::FileSystemEntry, sandbox::Grants, sandbox::NetworkMode | consumer/sandbox_contract::grant_layers_and_restrictions_match_typescript, upgrade-sandbox-contract | Typed layers, access and network policy work. Add alternate collation and file-open and write guards. |
 | Choose a sandbox backend and run locally | partial | sandbox::LocalSandbox, sandbox::SandboxBackend, sandbox::ConfinedArgv, sandbox::ResourceLimits, sandbox::classify_exec, sandbox::platform_chain | consumer/sandbox_contract::runner_order_version_commands_and_breaches_match_typescript, consumer/sandbox_contract::a_local_command_only_reaches_a_verified_supervisor, upgrade-sandbox-contract | Runner probes and full profiles use an application supervisor. Add built-in process supervision, partial runners and diagnostics. |
 | Approve a sandbox escalation | partial | sandbox::SandboxApproval, sandbox::SandboxApprovalGrant, sandbox::ApprovalScope | consumer/sandbox_contract::approval_scope_expiry_and_spending_match_typescript, upgrade-sandbox-contract | Grant expiry, escalation and one-shot or session consumption work. Add application approval callback integration. |
-| Execute code and nested programs | missing |  |  | No public execution bridge, nested tool host, grants or limits. |
+| Execute code and nested programs | partial | code_mode::CodeModeTool, code_mode::ProgramInvocation, code_mode::CodeModeExecutor, code_mode::ChildAccess, code_mode::CodeModeLimits, code_mode::CodeModeBridge | consumer/code_program::code_limits_grants_and_retention_match_typescript, consumer/code_program::cancellation_stops_an_executor_and_blocks_late_dispatch, upgrade-code-program | Standalone programs deny protected children. Connect the agent drive for session approvals, budget, hooks, checkpoints and cross-program retained values. |
 | Run code with QuickJS | missing |  |  | Missing equivalent local executor and supervision API. |
-| Evaluate constrained decisions | missing |  |  | No typed decision provider, evaluation, gate or score validation. |
-| Test a provider implementation | missing |  |  | No public provider-author conformance runner. |
+| Evaluate constrained decisions | partial | decision::Decision, decision::Typesafe, decision::DecisionAdapter, decision::ChoiceGatePolicy, decision::gate_choice, decision::gate_boolean, decision::validate_decision_result | consumer/decisions_and_checks::gates_match_source_and_threshold_policies, consumer/decisions_and_checks::validate_scores_before_returning_adapter_answers, upgrade-decisions-and-checks | TypeSafe evaluation, adapter validation, scores and gates work. Add OpenAI and LLM adapters, task routing, batching and retry. |
+| Test a provider implementation | partial | testkit::ProviderConformanceCase, testkit::ProviderConformanceCaseInput, testkit::ProviderConformanceReport | consumer/decisions_and_checks::stream_and_usage_checks_do_not_expose_fixture_failures, upgrade-decisions-and-checks | Stream order, complete usage and missing usage run on fixture sessions. Add plugin lifecycle, retries, cancellation, failures, catalog and embedding cases. |
 
 ## JavaScript host
 

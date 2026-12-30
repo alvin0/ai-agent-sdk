@@ -17,14 +17,8 @@ function broker(mode: string, order: string[], ask: boolean) {
   }
 }
 
-async function program(mode: string) {
-  const ask = mode.startsWith("question")
-  const name = ask ? "request_user_input" : "child"
-  const order: string[] = [], posts: Hook[] = [], children: unknown[] = []
-  const calls: string[] = []
-  let started!: () => void
-  const ready = new Promise<void>(resolve => { started = resolve })
-  const child = defineTool({ name: "child", description: "child", parameters: { type: "object" },
+function childTool(mode: string, calls: string[]) {
+  return defineTool({ name: "child", description: "child", parameters: { type: "object" },
     ...mode === "exempt" ? { budgetExempt: true as const } : {},
     async execute(_, ctx) {
       calls.push("body")
@@ -33,6 +27,16 @@ async function program(mode: string) {
       await sleep(5)
       return 7
     } })
+}
+
+async function program(mode: string) {
+  const ask = mode.startsWith("question")
+  const name = ask ? "request_user_input" : "child"
+  const order: string[] = [], posts: Hook[] = [], children: unknown[] = []
+  const calls: string[] = []
+  let started!: () => void
+  const ready = new Promise<void>(resolve => { started = resolve })
+  const child = childTool(mode, calls)
   const code = createCodeModeTool({ executor: { id: "fixture", async execute(_, bridge) {
     const pending = bridge.call(name, ask ? question : {})
     if (mode === "left" || mode === "late") {

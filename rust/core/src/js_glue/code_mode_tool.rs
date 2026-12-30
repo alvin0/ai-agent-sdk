@@ -8,7 +8,7 @@ use super::{
 };
 use std::slice::from_ref;
 
-pub(super) const DEFAULT_TOOL_NAME: &str = "run_code";
+pub(super) use crate::code_mode::DEFAULT_TOOL_NAME;
 
 /// Code-mode operations reached through the SDK glue.
 pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
@@ -171,10 +171,7 @@ fn parse<J: Js>(js: J, state: J::Value, args: &[J::Value]) -> JsResult<J> {
     };
     if !fits {
         let max = js.global_call("String", &[js.get(&limits, "maxSourceBytes")?])?;
-        let message = format!(
-            "code must be a string of at most {} bytes",
-            js.text(&max).unwrap_or_default()
-        );
+        let message = crate::code_mode::contract::source_message(&js.text(&max).unwrap_or_default());
         return Err(js.error("Error", &message));
     }
     js.record(&[("code", code)])

@@ -10,6 +10,7 @@ mod result;
 mod retained;
 mod route;
 mod runtime;
+pub mod sdk;
 mod work;
 
 pub(in crate::run_engine) use catalog::{AdmissionFault, Config};

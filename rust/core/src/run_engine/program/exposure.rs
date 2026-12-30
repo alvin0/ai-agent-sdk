@@ -10,7 +10,7 @@ use std::{
 /// match one, subject to the separate prohibition on top-level controls.
 #[derive(Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
-enum Selector {
+pub(super) enum Selector {
     Tool { name: String },
     Source { id: String, explicit: bool },
 }
@@ -19,19 +19,19 @@ enum Selector {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Grant {
     pub(super) tool: String,
-    code_only: bool,
-    max_calls: u16,
-    allow: Vec<Selector>,
-    constraints: Vec<Vec<Selector>>,
-    inherited_hidden: Option<Vec<Selector>>,
+    pub(super) code_only: bool,
+    pub(super) max_calls: u16,
+    pub(super) allow: Vec<Selector>,
+    pub(super) constraints: Vec<Vec<Selector>>,
+    pub(super) inherited_hidden: Option<Vec<Selector>>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::run_engine) struct ToolFacts {
     pub(super) name: String,
-    source: Option<String>,
-    generated: bool,
+    pub(super) source: Option<String>,
+    pub(super) generated: bool,
     #[serde(default)]
     pub(super) generation: u32,
     #[serde(default)]

@@ -1,3 +1,6 @@
+#[path = "../../../../rust/core/src/testkit/defaults.rs"]
+mod defaults;
+
 use super::{
     Module,
     constants_shape::{
@@ -39,14 +42,11 @@ pub(super) fn provider(m: &mut Module) {
         "PROVIDER_CONFORMANCE_DEFAULTS",
         None,
         Record(vec![
-            ("caseTimeoutMs", Number(5000)),
+            ("caseTimeoutMs", Number(defaults::CASE_TIMEOUT_MS)),
             ("startupTimeoutMs", Number(5000)),
             ("closeTimeoutMs", Number(5000)),
-            ("prompt", Text("CONFORMANCE_PROMPT/PRIVATE~SENTINEL%")),
-            (
-                "failureSentinel",
-                Text("CONFORMANCE_PRIVATE_FAILURE/DO_NOT_EXPORT~SENTINEL%2026-09-03"),
-            ),
+            ("prompt", Text(defaults::PROMPT)),
+            ("failureSentinel", Text(defaults::FAILURE_SENTINEL)),
         ])
         .freeze(),
     );
