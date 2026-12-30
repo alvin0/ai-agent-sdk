@@ -1,0 +1,215 @@
+{
+  "empty": {
+    "reply": {
+      "jsonrpc": "2.0",
+      "id": "q",
+      "error": {
+        "code": -32603,
+        "message": "Agent execution finished without a result, and no task context found.",
+        "data": [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "INTERNAL_ERROR",
+            "domain": "a2a-protocol.org"
+          }
+        ]
+      }
+    },
+    "stream": []
+  },
+  "working": {
+    "reply": {
+      "jsonrpc": "2.0",
+      "id": "q",
+      "result": {
+        "task": {
+          "id": "TASK",
+          "contextId": "thread",
+          "status": {
+            "state": "TASK_STATE_WORKING",
+            "message": {
+              "messageId": "notice",
+              "contextId": "thread",
+              "taskId": "TASK",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "preparing", "mediaType": "text/plain"}]
+            }
+          },
+          "history": [
+            {"messageId": "m", "contextId": "thread", "role": "ROLE_USER", "parts": [{"text": "hello"}]},
+            {
+              "messageId": "notice",
+              "contextId": "thread",
+              "taskId": "TASK",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "preparing", "mediaType": "text/plain"}]
+            }
+          ]
+        }
+      }
+    },
+    "stream": [
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "task": {
+            "id": "TASK",
+            "contextId": "thread",
+            "status": {"state": "TASK_STATE_SUBMITTED"},
+            "history": [{"messageId": "m", "contextId": "thread", "role": "ROLE_USER", "parts": [{"text": "hello"}]}]
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "statusUpdate": {
+            "taskId": "TASK",
+            "contextId": "thread",
+            "status": {
+              "state": "TASK_STATE_WORKING",
+              "message": {
+                "messageId": "notice",
+                "contextId": "thread",
+                "taskId": "TASK",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "preparing", "mediaType": "text/plain"}]
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "artifacts": {
+    "reply": {
+      "jsonrpc": "2.0",
+      "id": "q",
+      "result": {
+        "task": {
+          "id": "TASK",
+          "contextId": "thread",
+          "status": {"state": "TASK_STATE_COMPLETED"},
+          "artifacts": [
+            {
+              "artifactId": "doc",
+              "name": "doc",
+              "description": "progress",
+              "parts": [{"text": "hello", "mediaType": "text/plain"}, {"text": " there", "mediaType": "text/plain"}]
+            },
+            {
+              "artifactId": "image",
+              "name": "image",
+              "description": "progress",
+              "parts": [{"text": "other", "mediaType": "text/plain"}]
+            }
+          ],
+          "history": [
+            {"messageId": "m", "contextId": "thread", "role": "ROLE_USER", "parts": [{"text": "hello"}]},
+            {
+              "messageId": "notice",
+              "contextId": "thread",
+              "taskId": "TASK",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "preparing", "mediaType": "text/plain"}]
+            }
+          ]
+        }
+      }
+    },
+    "stream": [
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "task": {
+            "id": "TASK",
+            "contextId": "thread",
+            "status": {"state": "TASK_STATE_SUBMITTED"},
+            "history": [{"messageId": "m", "contextId": "thread", "role": "ROLE_USER", "parts": [{"text": "hello"}]}]
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "statusUpdate": {
+            "taskId": "TASK",
+            "contextId": "thread",
+            "status": {
+              "state": "TASK_STATE_WORKING",
+              "message": {
+                "messageId": "notice",
+                "contextId": "thread",
+                "taskId": "TASK",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "preparing", "mediaType": "text/plain"}]
+              }
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "artifactUpdate": {
+            "taskId": "TASK",
+            "contextId": "thread",
+            "artifact": {
+              "artifactId": "doc",
+              "name": "doc",
+              "description": "progress",
+              "parts": [{"text": "hello", "mediaType": "text/plain"}]
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "artifactUpdate": {
+            "taskId": "TASK",
+            "contextId": "thread",
+            "artifact": {
+              "artifactId": "image",
+              "name": "image",
+              "description": "progress",
+              "parts": [{"text": "other", "mediaType": "text/plain"}]
+            },
+            "lastChunk": true
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "artifactUpdate": {
+            "taskId": "TASK",
+            "contextId": "thread",
+            "artifact": {
+              "artifactId": "doc",
+              "name": "doc",
+              "description": "progress",
+              "parts": [{"text": " there", "mediaType": "text/plain"}]
+            },
+            "append": true,
+            "lastChunk": true
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "statusUpdate": {"taskId": "TASK", "contextId": "thread", "status": {"state": "TASK_STATE_COMPLETED"}}
+        }
+      }
+    ]
+  }
+}

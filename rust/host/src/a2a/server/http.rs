@@ -15,7 +15,7 @@ impl ServerBody {
             Body::Json(bytes) => Ok(bytes.take()),
             Body::Stream(state) => {
                 let (rpc, name, stream) = state.as_mut();
-                match stream.next_event().await {
+                match stream.receive().await {
                     Ok(update) => Ok(update.map(|event| rpc.event(name, &event))),
                     Err(error) => {
                         let bytes = rpc.error(error.into());
@@ -112,7 +112,7 @@ impl<S: TaskStore + 'static> AgentServer<S> {
                 let reply = if request.configuration().return_immediately {
                     pending.stream.initial().await?
                 } else {
-                    pending.wait().await?
+                    pending.wait().await?.ok_or_else(Fault::empty_execution)?
                 };
                 match reply {
                     super::ServerReply::Task(task) => task,

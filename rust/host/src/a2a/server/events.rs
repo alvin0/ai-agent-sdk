@@ -1,7 +1,10 @@
 //! Subscribe atomically with the latest published snapshot. Never hold a lock across storage.
 use super::{A2aError, AgentServer, Arc, Mutex, Result, ServerCallContext, Task, TaskStore};
 use super::{AgentMessage, ServerReply};
+use crate::core::a2a::fault::DeliveryFault;
 pub use crate::core::a2a::handler::TaskEvent;
+use crate::core::a2a::publication::Publication;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::broadcast;
 
 #[derive(Clone)]
@@ -9,7 +12,9 @@ pub(super) struct Bus(Arc<Mutex<Channel>>);
 struct Channel {
     latest: Option<Task>,
     message: Option<AgentMessage>,
-    tx: broadcast::Sender<TaskEvent>,
+    capacity: u16,
+    finished: Arc<AtomicBool>,
+    tx: broadcast::Sender<Arc<TaskEvent>>,
 }
 
 /// One submitted or current task, followed by updates until the final status.
@@ -17,11 +22,13 @@ struct Channel {
 pub struct TaskStream {
     first: Option<Task>,
     terminal: bool,
-    rx: broadcast::Receiver<TaskEvent>,
+    capacity: u16,
+    finished: Arc<AtomicBool>,
+    rx: broadcast::Receiver<Arc<TaskEvent>>,
 }
 impl TaskStream {
     pub(super) fn snapshot(task: Task) -> Self {
-        let (_, mut stream) = Bus::open();
+        let (_, mut stream) = Bus::open(1);
         stream.first = Some(task);
         stream.terminal = true;
         stream
@@ -34,20 +41,33 @@ impl TaskStream {
         }
     }
 
-    /// Read the next update. A closed sender before the terminal status means storage failed.
+    /// Read through the last published update, even if the executor ends in a working state.
+    /// A reader over the configured backlog limit fails independently of the other subscribers.
     pub async fn next_event(&mut self) -> Result<Option<TaskEvent>> {
+        self.receive().await.map_err(Into::into)
+    }
+    pub(super) async fn receive(&mut self) -> std::result::Result<Option<TaskEvent>, DeliveryFault> {
         if let Some(task) = self.first.take() {
             return Ok(Some(TaskEvent::Snapshot(task)));
         }
+        if self.terminal {
+            return Ok(None);
+        }
         match self.rx.recv().await {
             Ok(event) => {
+                let event = Arc::unwrap_or_clone(event);
                 self.terminal = matches!(&event, TaskEvent::Message(_))
                     || matches!(&event,TaskEvent::Status(task) if !task.active());
                 Ok(Some(event))
             }
-            Err(broadcast::error::RecvError::Closed) if self.terminal => Ok(None),
-            Err(broadcast::error::RecvError::Closed) => Err(A2aError("A2A task store failed".into())),
-            Err(broadcast::error::RecvError::Lagged(_)) => Err(A2aError("Missed A2A update".into())),
+            Err(broadcast::error::RecvError::Closed) if self.terminal || self.finished.load(Ordering::Acquire) => {
+                Ok(None)
+            }
+            Err(broadcast::error::RecvError::Closed) => Err(DeliveryFault::Store),
+            Err(broadcast::error::RecvError::Lagged(_)) => {
+                self.terminal = true;
+                Err(DeliveryFault::Lagged(self.capacity))
+            }
         }
     }
 }
@@ -58,26 +78,26 @@ impl Bus {
             return Err(A2aError("A2A message must be the only event".into()));
         }
         bus.message = Some(value.clone());
-        let _listeners = bus.tx.send(TaskEvent::Message(value));
+        let _listeners = bus.tx.send(Arc::new(TaskEvent::Message(value)));
         Ok(())
     }
-    pub(super) fn result(&self) -> Result<ServerReply> {
+    pub(super) fn result(&self) -> Result<Option<ServerReply>> {
         let bus = self.0.lock().map_err(|_| A2aError("A2A publisher failed".into()))?;
-        if let Some(message) = &bus.message {
-            return Ok(ServerReply::Message(message.clone()));
-        }
-        bus.latest
+        bus.finished.store(true, Ordering::Release);
+        Ok(bus
+            .message
             .clone()
-            .filter(|task| !task.active())
-            .map(ServerReply::Task)
-            .ok_or_else(|| A2aError("A2A executor stopped before completion".into()))
+            .map(ServerReply::Message)
+            .or_else(|| bus.latest.clone().map(ServerReply::Task)))
     }
-    pub(super) fn open() -> (Self, TaskStream) {
-        // The default executor publishes submitted, working, artifact and status.
-        let (tx, rx) = broadcast::channel(4);
+    pub(super) fn open(capacity: u16) -> (Self, TaskStream) {
+        let (tx, rx) = broadcast::channel(usize::from(capacity));
+        let finished = Arc::new(AtomicBool::new(false));
         (
             Self(Arc::new(Mutex::new(Channel {
                 latest: None,
+                capacity,
+                finished: finished.clone(),
                 message: None,
                 tx,
             }))),
@@ -85,6 +105,8 @@ impl Bus {
                 terminal: false,
                 first: None,
                 rx,
+                capacity,
+                finished,
             },
         )
     }
@@ -97,6 +119,8 @@ impl Bus {
             terminal: false,
             first: bus.latest.clone(),
             rx: bus.tx.subscribe(),
+            capacity: bus.capacity,
+            finished: bus.finished.clone(),
         })
     }
 }
@@ -111,13 +135,40 @@ impl<S: TaskStore> TaskStore for Publisher<S> {
         self.0.load(id, caller).await
     }
     async fn save(&self, task: &Task, caller: &ServerCallContext) -> Result<()> {
-        self.0.save(task, caller).await?;
+        self.commit(task, caller, None).await
+    }
+}
+impl<S: TaskStore> Publisher<S> {
+    pub(super) async fn commit(
+        &self,
+        base: &Task,
+        caller: &ServerCallContext,
+        update: Option<Publication>,
+    ) -> Result<()> {
+        let (task, events) = if let Some(change) = update {
+            let mut task = self.next(base, &change)?;
+            let event = task.apply(change)?;
+            (task, vec![event])
+        } else {
+            (base.clone(), TaskEvent::published(base))
+        };
+        self.0.save(&task, caller).await?;
         let mut channel = self.1.0.lock().map_err(|_| A2aError("A2A event bus failed".into()))?;
-        channel.latest = Some(task.clone());
-        for event in TaskEvent::published(task) {
-            let _listeners = channel.tx.send(event);
+        channel.latest = Some(task);
+        for event in events {
+            let _listeners = channel.tx.send(Arc::new(event));
         }
         Ok(())
+    }
+    fn next(&self, base: &Task, change: &Publication) -> Result<Task> {
+        if matches!(change, Publication::Snapshot) {
+            return Ok(base.clone());
+        }
+        let channel = self.1.0.lock().map_err(|_| A2aError("A2A event bus failed".into()))?;
+        channel
+            .latest
+            .clone()
+            .ok_or_else(|| A2aError("Publish the initial A2A task before updates".into()))
     }
 }
 impl<S: TaskStore + 'static> AgentServer<S> {

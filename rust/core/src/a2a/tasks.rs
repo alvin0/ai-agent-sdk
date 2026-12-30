@@ -157,6 +157,9 @@ pub struct Task {
     pub state: TaskState,
     /// Final artifact parts. Empty before completion.
     pub parts: Vec<TaskPart>,
+    /// Application-managed status messages and artifacts. Absent for the built-in agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<Box<super::publication::TaskOutput>>,
     /// Original message and reply identity for tasks submitted via JSON-RPC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<super::handler::History>,
@@ -184,6 +187,7 @@ impl Task {
             state: TaskState::Submitted,
             parts: Vec::new(),
             history: None,
+            output: None,
             failure: None,
         })
     }

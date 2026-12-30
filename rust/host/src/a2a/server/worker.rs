@@ -44,7 +44,7 @@ impl<S: TaskStore> Worker<S> {
             let result = reservation.worker.process(&job, end).await;
             if let Some(id) = reservation.task.take() {
                 let task = match &result {
-                    Ok(ServerReply::Task(task)) => Some(task),
+                    Ok(Some(ServerReply::Task(task))) => Some(task),
                     _ => None,
                 };
                 reservation.worker.release(&id, task);
@@ -53,17 +53,17 @@ impl<S: TaskStore> Worker<S> {
         });
     }
 
-    async fn process(&self, job: &Job, end: Instant) -> Result<ServerReply> {
+    async fn process(&self, job: &Job, end: Instant) -> Result<Option<ServerReply>> {
         let ctx = &job.context;
         let result = self.execute(job, end).await;
         let status = match &result {
-            Ok(
+            Ok(Some(
                 ServerReply::Message(_)
                 | ServerReply::Task(Task {
                     state: TaskState::Completed,
                     ..
                 }),
-            ) => IntegrationStatus::Success,
+            )) => IntegrationStatus::Success,
             _ if ctx.signal.reason().is_some() => IntegrationStatus::Aborted,
             _ => IntegrationStatus::Error,
         };

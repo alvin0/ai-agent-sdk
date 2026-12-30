@@ -15,6 +15,7 @@ pub mod list;
 mod messages;
 pub mod peer;
 mod policy;
+pub mod publication;
 mod rpc;
 pub mod server;
 pub mod updates;

@@ -99,7 +99,7 @@ impl Slot {
 struct Job {
     context: Arc<TaskContext>,
     bus: Bus,
-    result: oneshot::Sender<Result<ServerReply>>,
+    result: oneshot::Sender<Result<Option<ServerReply>>>,
     log: Arc<Mutex<Option<Scope>>>,
 }
 
@@ -242,7 +242,11 @@ impl<S: TaskStore + 'static> AgentServer<S> {
 
     /// Wait for either a direct message or a stored task.
     pub async fn send(&self, caller: &ServerCallContext, input: SendMessage) -> Result<ServerReply> {
-        self.dispatch(caller, input, Submission::default()).await?.wait().await
+        self.dispatch(caller, input, Submission::default())
+            .await?
+            .wait()
+            .await?
+            .ok_or_else(|| A2aError("A2A executor did not publish a task".into()))
     }
 
     /// Start a task and receive its submitted snapshot and all later updates.
@@ -269,7 +273,7 @@ impl<S: TaskStore + 'static> AgentServer<S> {
         task.history = submission.history;
         let cancel = Cancel::new();
         let (result, receive) = oneshot::channel();
-        let (bus, stream) = Bus::open();
+        let (bus, stream) = Bus::open(self.options.max_buffered_events);
         let log = Arc::new(Mutex::new(Some(self.scope(&["request", "execute"]))));
         let context = Arc::new(TaskContext {
             previous: submission.prior,
@@ -290,7 +294,7 @@ impl<S: TaskStore + 'static> AgentServer<S> {
             let store = Publisher(self.store.clone(), bus);
             let (tx, rx) = oneshot::channel();
             task.failure = Some(self.options.failure(&error));
-            let _published = tx.send(task.refuse(&store, caller).await.map(ServerReply::Task));
+            let _published = tx.send(task.refuse(&store, caller).await.map(ServerReply::Task).map(Some));
             rx
         } else {
             receive
@@ -339,11 +343,12 @@ impl<S: TaskStore + 'static> AgentServer<S> {
 
 struct Pending {
     cancel: Cancel,
-    receive: oneshot::Receiver<Result<ServerReply>>,
+    receive: oneshot::Receiver<Result<Option<ServerReply>>>,
     stream: TaskStream,
 }
 impl Pending {
-    async fn wait(self) -> Result<ServerReply> {
+    async fn wait(self) -> Result<Option<ServerReply>> {
+        drop(self.stream);
         let mut guard = Interrupt(Some(self.cancel));
         let result = self
             .receive

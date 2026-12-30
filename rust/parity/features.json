@@ -1705,7 +1705,7 @@
       "a2a/client:RequestOptions a2a:RequestOptions": "context serviceParameters signal"
     }},
   {"id": "a2a-server", "title": "Serve A2A tasks and agent cards", "area": "Protocols", "state": "partial",
-   "open": "Deliver every update of an application executor to a slow reader, return the latest task of an executor that ends without a final state, and let it publish artifacts and chunks while it works.",
+   "open": "Ignore updates that an application executor publishes after a final or input-required status, and store a status message with a repeated id once.",
    "for": {
      "A2ADisposeReport": "a2a::DisposeReport",
      "A2A_PROTOCOL_VERSION": "a2a::Binding::version",
@@ -1766,11 +1766,14 @@
      "url": "a2a::AgentCardOptions::url",
      "version": "a2a::AgentCardOptions::version"
    },
-   "rust": ["a2a::AgentExecutor", "a2a::DefinedAgentExecutor", "a2a::TaskPublisher",
+   "rust": ["a2a::ArtifactUpdate", "a2a::TaskArtifact", "a2a::TaskOutput",
+     "a2a::AgentExecutor", "a2a::DefinedAgentExecutor", "a2a::TaskPublisher",
      "a2a::MessageConfiguration", "a2a::AgentMessage", "a2a::ServerReply", "a2a::ListTasksRequest", "a2a::TaskPage",
      "a2a::AgentServer", "a2a::ServerOptions", "a2a::AgentCard", "a2a::ServerCallContext", "a2a::TaskStore", "a2a::InMemoryTaskStore",
      "a2a::Role", "a2a::TaskEvent", "a2a::TaskStream", "a2a::AgentCardOptions", "a2a::ServerBody", "a2a::DisposeReport", "a2a::DisposeStatus", "a2a::DisposeError"],
-   "tests": ["consumer/a2a_protocol::continued::an_input_required_task_resumes_with_the_same_id",
+   "tests": ["consumer/a2a_protocol::executor::partial_results_and_artifact_events_match_the_recording",
+     "consumer/a2a_protocol::executor::simultaneous_subscribers_can_start_reading_after_the_burst",
+     "consumer/a2a_protocol::continued::an_input_required_task_resumes_with_the_same_id",
      "consumer/a2a_protocol::continued::application_timeout_settles_before_the_next_call",
      "consumer/a2a_protocol::rpc_failures_paging_and_history_match_typescript",
      "consumer/a2a_protocol::an_application_can_wrap_or_replace_the_executor",
@@ -1789,7 +1792,7 @@
      "consumer/a2a_streaming::message_roles_and_protocol_version_match_the_public_card",
      "consumer/a2a_streaming::public_card_matches_definition_and_endpoint_policy",
      "consumer/a2a_streaming::sdk_client_discovers_and_streams_from_the_sdk_server"],
-   "fixtures": ["upgrade-a2a-protocol", "upgrade-a2a-peers", "upgrade-a2a-handler", "upgrade-a2a-streaming"],
+   "fixtures": ["upgrade-a2a-executor", "upgrade-a2a-protocol", "upgrade-a2a-peers", "upgrade-a2a-handler", "upgrade-a2a-streaming"],
    "exports": {
       "a2a/server": "A2ADisposeReport A2A_PROTOCOL_VERSION AgentCard AgentCardFromDefinitionOptions AgentEvent AgentExecutor DefaultExecutionEventBus DefaultExecutionEventBusManager DefaultRequestHandler DefinedAgentA2AExecutor DefinedAgentA2AExecutorOptions DefinedAgentA2AServer DefinedAgentA2AServerOptions ExecutionEventBus InMemoryTaskStore JsonRpcTransportHandler Message Part RequestContext Role ServerCallContext Task TaskState TaskStore createAgentCardFromDefinition createDefinedAgentA2AServer",
       "a2a": "A2ADisposeReport A2A_PROTOCOL_VERSION AgentCardFromDefinitionOptions AgentEvent AgentExecutor DefaultExecutionEventBus DefaultExecutionEventBusManager DefaultRequestHandler DefinedAgentA2AExecutor DefinedAgentA2AExecutorOptions DefinedAgentA2AServer DefinedAgentA2AServerOptions ExecutionEventBus InMemoryTaskStore JsonRpcTransportHandler RequestContext Role ServerCallContext StreamResponse TaskState TaskStore createAgentCardFromDefinition createDefinedAgentA2AServer"

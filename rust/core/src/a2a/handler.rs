@@ -215,8 +215,9 @@ pub(super) fn limited(name: &str, task: &Task, length: Option<u32>) -> Value {
     value
 }
 
-/// Standalone agent reply. It has no task id and is never stored as a task.
-#[derive(Clone)]
+/// Standalone agent reply or a message attached to a task's status.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AgentMessage {
     /// Unique response id.
     pub message_id: String,
@@ -236,13 +237,17 @@ impl AgentMessage {
             messages::insert(part, "filename", json!(input.filename));
         }
     }
-    fn payload(&self) -> Value {
-        let mut parts = super::wire::parts(&json!({"parts":self.parts}));
+    pub(super) fn wire_parts(input: &[super::tasks::TaskPart]) -> Value {
+        let mut parts = super::wire::parts(&json!({"parts":input}));
         if let Some(items) = parts.as_array_mut() {
-            for (part, input) in items.iter_mut().zip(&self.parts) {
+            for (part, input) in items.iter_mut().zip(input) {
                 Self::describe(part, input);
             }
         }
+        parts
+    }
+    pub(super) fn payload(&self) -> Value {
+        let parts = Self::wire_parts(&self.parts);
         json!({"message":{"messageId":self.message_id,"contextId":self.context_id,"role":Role::Agent,"parts":parts}})
     }
 }
@@ -270,12 +275,15 @@ pub enum TaskEvent {
     Snapshot(Task),
     /// One newly available result.
     Artifact(Task),
+    /// A fragment of one named artifact, which can arrive before the task ends.
+    ArtifactUpdate(super::publication::ArtifactUpdate),
     /// State transition including the terminal status.
     Status(Task),
 }
 impl TaskEvent {
     pub(super) fn payload(&self, name: &str) -> Value {
         match self {
+            TaskEvent::ArtifactUpdate(update) => update.wire(),
             TaskEvent::Message(message) => message.payload(),
             TaskEvent::Snapshot(task) => json!({"task":to_wire(name,task)}),
             TaskEvent::Status(task) => json!({"statusUpdate":{"taskId":task.id,"contextId":task.context_id,
@@ -297,6 +305,14 @@ impl TaskEvent {
 fn to_wire(name: &str, task: &Task) -> Value {
     let mut status = json!({"state":task.state});
     let mut history = task.history.as_ref().map(|h| h.earlier.clone()).unwrap_or_default();
+    if let Some(output) = &task.output {
+        if let Some(data) = &task.history {
+            let mut request = data.request.clone();
+            messages::insert(&mut request, "contextId", json!(task.context_id));
+            history.push(request);
+        }
+        return output.wire(task, history);
+    }
     let mut result = json!({"id":task.id,"contextId":task.context_id});
     if let Some(data) = &task.history {
         let mut input = data.request.clone();

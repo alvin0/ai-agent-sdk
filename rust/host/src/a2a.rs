@@ -2,6 +2,7 @@
 mod server;
 use crate::core::a2a::definition::url;
 pub use crate::core::a2a::definition::{AgentCardOptions, AgentProvider, SecurityRequirement};
+pub use crate::core::a2a::publication::{ArtifactUpdate, TaskArtifact, TaskOutput};
 pub use crate::core::a2a::{
     dispose::{DisposeError, DisposeReport, DisposeStatus},
     handler::{AgentMessage, MessageConfiguration, ServerReply},

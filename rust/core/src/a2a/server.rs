@@ -32,6 +32,9 @@ pub fn authenticate(required: bool, authenticated: bool) -> Result<(), A2aError>
 #[derive(Clone, Copy)]
 #[non_exhaustive]
 pub struct ServerOptions {
+    /// Retained stream events per active task. Defaults to 1,024, rounded up to a power of two.
+    /// A reader falling farther behind gets a stream error without stalling the task or other readers.
+    pub max_buffered_events: u16,
     /// Maximum retained conversations. Defaults to 1000.
     pub max_sessions: u32,
     /// Total queued and executing tasks. Defaults to 1000.
@@ -59,6 +62,7 @@ pub struct ServerOptions {
 impl Default for ServerOptions {
     fn default() -> Self {
         Self {
+            max_buffered_events: 1024,
             max_sessions: CONTEXTS,
             max_running_tasks: CONTEXTS,
             max_tasks_per_session: 16,
@@ -78,6 +82,7 @@ impl ServerOptions {
     /// Check the configured deployment limits before accepting work.
     pub fn validate(&self) -> Result<(), A2aError> {
         for (name, value) in [
+            ("maxBufferedEvents", u32::from(self.max_buffered_events)),
             ("taskTimeoutMs", self.task_timeout_ms),
             ("disposeTimeoutMs", self.dispose_timeout_ms),
             ("observerTimeoutMs", self.observer_timeout_ms),

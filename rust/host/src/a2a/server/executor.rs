@@ -2,6 +2,7 @@
 use super::{
     A2aError, AgentCard, AgentServer, Arc, Job, Publisher, Result, Task, TaskContext, TaskState, TaskStore, Worker,
 };
+use crate::core::a2a::publication::{Publication, TaskArtifact};
 use std::{
     pin::Pin,
     sync::atomic::{AtomicBool, Ordering},
@@ -10,7 +11,7 @@ use tokio::time::Instant;
 
 type Work<'a> = Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
 
-/// Execute tasks without requiring a model. Publish the submitted task first and a terminal snapshot last.
+/// Execute tasks without requiring a model. The caller receives the latest published task or a direct message.
 /// The operation is dropped on cancellation or timeout. The default cancellation publishes a canceled task.
 pub trait AgentExecutor: Send + Sync + 'static {
     /// Execute a new turn. Returned application errors become public failed-task messages.
@@ -50,6 +51,7 @@ pub struct TaskPublisher<'a> {
     context: &'a TaskContext,
     delegated: AtomicBool,
     private: AtomicBool,
+    publishing: tokio::sync::Mutex<()>,
 }
 impl TaskPublisher<'_> {
     fn check(&self, task: &Task) -> Result<()> {
@@ -68,9 +70,38 @@ impl TaskPublisher<'_> {
     }
     /// Publish a snapshot with this task and conversation id. Storage failures stop delivery.
     pub async fn publish(&self, task: &Task) -> Result<()> {
+        self.commit(task, None).await
+    }
+
+    /// Publish a complete task event with no implicit timestamps or answer. Use before status or artifact updates.
+    pub async fn snapshot(&self, task: &Task) -> Result<()> {
+        self.commit(task, Some(Publication::Snapshot)).await
+    }
+
+    /// Persist the status and optional message. The message remains in the task history.
+    pub async fn status(&self, state: TaskState, message: Option<super::AgentMessage>) -> Result<()> {
+        self.commit(&self.context.task, Some(Publication::Status(state, message)))
+            .await
+    }
+
+    /// Add or replace an artifact, or append parts to its previous value. Send only this fragment to observers.
+    pub async fn artifact(&self, artifact: TaskArtifact, append: bool, last_chunk: bool) -> Result<()> {
+        self.commit(
+            &self.context.task,
+            Some(Publication::Artifact {
+                artifact,
+                append,
+                last_chunk,
+            }),
+        )
+        .await
+    }
+
+    async fn commit(&self, task: &Task, change: Option<Publication>) -> Result<()> {
         self.check(task)?;
+        let _guard = self.publishing.lock().await;
         self.port
-            .save(task)
+            .save(task, change)
             .await
             .inspect_err(|_| self.private.store(true, Ordering::Release))
     }
@@ -101,7 +132,7 @@ impl<T: AgentExecutor> Dispatch for T {
     }
 }
 trait Output: Sync {
-    fn save<'a>(&'a self, task: &'a Task) -> Work<'a>;
+    fn save<'a>(&'a self, task: &'a Task, change: Option<Publication>) -> Work<'a>;
     fn run(&self) -> Work<'_>;
 }
 struct Channel<'a, S> {
@@ -110,10 +141,10 @@ struct Channel<'a, S> {
     end: Instant,
 }
 impl<S: TaskStore> Output for Channel<'_, S> {
-    fn save<'a>(&'a self, task: &'a Task) -> Work<'a> {
+    fn save<'a>(&'a self, task: &'a Task, change: Option<Publication>) -> Work<'a> {
         Box::pin(async move {
             let publisher = Publisher(self.worker.store.clone(), self.job.bus.clone());
-            publisher.save(task, &self.job.context.caller).await
+            publisher.commit(task, &self.job.context.caller, change).await
         })
     }
     fn run(&self) -> Work<'_> {
@@ -122,7 +153,7 @@ impl<S: TaskStore> Output for Channel<'_, S> {
 }
 
 impl<S: TaskStore> Worker<S> {
-    pub(super) async fn execute(&self, job: &Job, end: Instant) -> Result<super::ServerReply> {
+    pub(super) async fn execute(&self, job: &Job, end: Instant) -> Result<Option<super::ServerReply>> {
         let channel = Channel { worker: self, job, end };
         let publisher = TaskPublisher {
             bus: &job.bus,
@@ -130,6 +161,7 @@ impl<S: TaskStore> Worker<S> {
             context: &job.context,
             delegated: AtomicBool::new(false),
             private: AtomicBool::new(false),
+            publishing: Default::default(),
         };
         let mut run = self.executor.call(&publisher, false);
         // The default executor settles its own cancellation, including while queued.

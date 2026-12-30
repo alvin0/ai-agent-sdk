@@ -350,3 +350,6 @@ async fn deadline_does_not_poison_the_next_turn() -> Test {
     assert_eq!(Some(&observed), fixture()?.get("recovery"));
     Ok(())
 }
+
+#[path = "a2a_protocol/executor.rs"]
+mod executor;

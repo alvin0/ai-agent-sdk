@@ -13,6 +13,14 @@ pub struct Fault {
     message: String,
 }
 impl Fault {
+    /// Normal end of execution with no message and no published task.
+    pub fn empty_execution() -> Self {
+        Self {
+            code: -32603,
+            reason: Some("INTERNAL_ERROR"),
+            message: "Agent execution finished without a result, and no task context found.".into(),
+        }
+    }
     pub(super) fn params(message: impl Into<String>) -> Self {
         Self {
             code: -32602,
@@ -120,4 +128,37 @@ impl Incoming {
 
 fn valid_id(id: &Value) -> bool {
     id.is_null() || id.is_string() || id.as_f64().is_some_and(|n| n.fract() == 0.0)
+}
+
+/// Live delivery failures. A failed store never discloses application details.
+pub enum DeliveryFault {
+    /// A required write did not finish.
+    Store,
+    /// A subscriber exceeded the configured number of buffered events.
+    Lagged(u16),
+}
+impl From<DeliveryFault> for A2aError {
+    fn from(value: DeliveryFault) -> Self {
+        match value {
+            DeliveryFault::Store => Self("A2A task store failed".into()),
+            DeliveryFault::Lagged(limit) => Self(format!(
+                "A2A subscriber exceeded the buffered event limit (max_buffered_events = {limit})"
+            )),
+        }
+    }
+}
+impl From<DeliveryFault> for Fault {
+    fn from(value: DeliveryFault) -> Self {
+        let report = matches!(value, DeliveryFault::Lagged(_));
+        let error = A2aError::from(value);
+        if report {
+            Self {
+                code: -32603,
+                reason: Some("INTERNAL_ERROR"),
+                message: error.0,
+            }
+        } else {
+            error.into()
+        }
+    }
 }
