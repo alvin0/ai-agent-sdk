@@ -2,11 +2,11 @@
 
 Rules: [WORKFLOW.md](WORKFLOW.md). **Primary objective: [full parity of the Rust SDK](../plans/rust-parity.md).** Goal and phases: [rust-core-first.md](../plans/rust-core-first.md). Audit: [architecture-audit.md](architecture-audit.md). Log: [progress.md](progress.md).
 
-## State on 2026-12-30
+## State on 2026-12-31
 
 The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP without JavaScript, and most of the runtime is decided in the core. On 2026-12-29 the maintainer put six findings before any further migration: token accounting, Rust CI, streaming under backpressure, a complete team in Rust, performance evidence and the documents. Their state is in [rust-core-first.md](../plans/rust-core-first.md#findings-that-come-first). Two lanes work since 11:27 on 2026-12-30.
 
-On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. At `fbd95621` it has 122 rows: 21 done, 90 partial, 7 missing, and 4 exist only for JavaScript.
+On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. At `f0be55bc` it has 122 rows: 26 done, 89 partial, 3 missing, and 4 exist only for JavaScript. The [order of work](../plans/rust-parity.md#priorities-since-2026-12-31) is CI and packages, the missing rows, then the partial ones.
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
@@ -15,17 +15,17 @@ On 2026-12-30 the maintainer made complete functional parity of an independent R
 | Direct run | engine only | the binding performs effects | kept | 1.19 / 1.35× | 3.24 / 1.80× | cost |
 | Tools, permission, approval | **yes**, with lifecycle hooks, interceptors, approval brokers and a journal | durable operations are in `js_glue` | kept | 3×4 0.56 / 0.41×, 8×12 0.28 / 0.22× | 1.41 / 0.61×, 0.42 / 0.28× | durable operations for Rust |
 | Sessions | **yes**: snapshot, restore, store, hooks | the binding performs effects | kept | create 0.19 / 0.96× | 0.18 / 0.79× | – |
-| History, memory, compaction | in part: compaction in a session and of a journal alone, spill store, image retention, limits, verified log extracts, optimizer with archive | public classes keep their own rows | kept | see final-benchmark.md | – | shared memory of a team, options that are still missing in the matrix |
-| Teams | **yes**, workers with tools, mock model and HTTP | linked and remote members use `js_glue` | kept, bursts of more than 8 refused spawns can differ | 2 workers, steady 0.62×; 3 workers 0.54 / 0.56× (one run) | 2 workers, steady 0.82× | linked and remote members |
-| Model call, retry, failover | **yes** for four wire formats, with options, structured answers, images and PDFs, limits of the model, HTTP/2 | the binding performs the request | kept | – | – | live catalogs |
+| History, memory, compaction | in part: compaction in a session and of a journal alone, spill store, image retention, limits, verified log extracts, optimizer with archive | public classes keep their own rows | kept | see final-benchmark.md | – | options that are still missing in the matrix |
+| Teams | **yes**, workers with tools, mock model and HTTP | linked members use `js_glue` | kept, bursts of more than 8 refused spawns can differ | 2 workers, steady 0.62×; 3 workers 0.54 / 0.56× (one run) | 2 workers, steady 0.82× | linked members inside a team |
+| Model call, retry, failover | **yes** for four wire formats, with options, structured answers, images and PDFs, limits of the model, HTTP/2 | the binding performs the request | kept | – | – | options that are still missing in the matrix |
 | Token accounting | **yes** since `adb1002b` | none in a decision | kept, 28 cases on one fixture | – | – | – |
 | Protocol codecs | yes, JSON in and out | – | kept | – | – | typed request and chunks |
-| Providers, login, registry | in part: OpenAI, Anthropic, Gemini, Codex, Copilot, Antigravity and TypeSafe by name, sign-in and renewal, retry policy, registry of models | catalog refresh | kept | – | – | live catalogs, registration of plugins |
+| Providers, login, registry | in part: OpenAI, Anthropic, Gemini, Codex, Copilot, Antigravity and TypeSafe by name, sign-in and renewal, retry policy, registry of models | – | kept | – | – | options that are still missing in the matrix |
 | Embedding | **yes**, OpenAI and Gemini over HTTP with cache | none in a decision | kept, except for [two getters](callback-parity.md#embeddings) | 3 texts 0.57 / 0.69×, 256 texts 0.73 / 0.67× (one run) | no valid run | – |
 | `AgentRuntime` | **yes** | start reads caller objects | kept | request 0.95 / 1.19×, start 1.50 / 1.60× | 3.09 / 1.54×, 4.74 / 2.04× | cost of request and start |
 | Observation, journals | in part: observer, bounded queue with background delivery, exporters for journal, HTTP, memory and spans, checkpoints | advanced journal | kept | with an exporter 0.84 / 0.62× (one run) | no valid run | one journal (paused) |
 | MCP | in part: client over HTTP and stdio, event streams, bearer renewal, tool handler | session pool, catalog swap | kept | – | – | notifications, reconnect, OAuth, hosting |
-| A2A | in part: discovery by card, messages, tasks per conversation | – | kept | – | – | HTTP hosting, state of queued tasks |
+| A2A | in part: client with streams, bindings, attachments and redirects, tasks per conversation | – | kept | – | – | HTTP hosting, state of queued tasks |
 | Skills, project instructions | in part: catalog, activation, folders | admission of skills | kept | – | – | options that are still missing in the matrix |
 | Sandbox, decision, code mode | in part: policy, grants and supervised commands on Unix, evidence gates, programs through an executor of the application | – | kept | – | – | code mode inside a session, an interpreter for Rust |
 
@@ -58,7 +58,7 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of 
 
 **After the benchmark** (commits `13019157` and `ca922638`, not measured in a quiet run yet): the system certificates are read once per process, which cuts the start of a Rust runtime from 2.81 to 0.24 ms of CPU in five alternating pairs. Records of the observation move into the queue without a copy, which saves 5.5% of the CPU instructions of an HTTP request. The time of that request did not change measurably.
 
-**Risks:** see the audit. CI runs on GitHub for each push of the branch since 2026-12-30: full suites on native and WASM (9,467 pass, 0 fail, 3 skipped each), 989 upgrade tests on both, and 15 Rust checks. Tests with a time limit fail now and then on a loaded machine and pass alone.
+**Risks:** see the audit. CI runs on GitHub for each push of the branch since 2026-12-30: full suites on native and WASM (9,467 pass, 0 fail, 3 skipped each), 989 upgrade tests on both, and 16 Rust checks since 2026-12-31. The counts are from a run of 2026-12-30. One of them builds an application from the packaged crates without the repository. Tests with a time limit fail now and then on a loaded machine and pass alone.
 
 **Questions to the maintainer:** none that stops the work. For the release: how to publish (proposal: 0.1.19 stays `latest`, the Rust version goes to `next`), the size of the Edge build (about 10 MB compressed), hosts without WebAssembly.
 

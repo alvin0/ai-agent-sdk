@@ -2,6 +2,20 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Priorities of 2026-12-31: CI, packages, teams, hooks, A2A links (2026-12-31)
+
+- **Range:** `e5453863` to `f0be55bc`, eight parts of two lanes. Core ABI stays 1035. Order of the maintainer: CI and packages, then the missing rows, then the partial ones, and business logic leaves `js_glue` in every part.
+- **Matrix:** 122 capabilities: 26 done, 89 partial, 3 missing (linked team members, durable tool execution, an interpreter for code mode), 4 only for JavaScript.
+- **`js_glue`:** 93 modules still take business decisions, 101 at the start of this order.
+- **Packages:** `scripts/check-rust-packages.sh` packs both crates, unpacks them outside the repository and runs every consumer test against them without Node.js (287 passed on the build machine). It is a CI job now. A published core does not contain `js_glue`.
+- **Teams:** roles, mailbox, task board and shared memory, snapshots, timeline and bills, progress and observers.
+- **Hooks:** they can run in the background, a matcher may be a regular expression, and a command hook names the signal that ended it.
+- **Providers:** registration of plugins, model catalogs with limits, retry policies from the request and the environment.
+- **A2A:** the client streams updates, negotiates JSON-RPC, REST and protocol 0.3, sends attachments, follows checked redirects, and stops at the limits and deadlines of 0.1.19.
+- **Fixed on the way:** the wake of a lead without a message gave the next worker one model request too many. The TypeScript SDK had this error since `82d3ac3b` (fixed in `1b06b1f3`).
+- **CI:** the red run of `fbd95621` had two causes: a hook test needed programs from `PATH`, and one enum was too large for Clippy. `e5453863`, `c02e9474` and `1b06b1f3` are green. In the run of `663c9c72` the new job `packages` failed: a sandbox test ran into its time limit. It passed 400 times on the build machine, the cause is being looked for.
+- **Not measured yet:** the effect on speed and memory of all parity parts since `3b7e32cb`.
+
 ## Full parity, P4ab to P4e, P8ab to P9d and P3wh — hooks, approvals, observation, sandbox, protocols (2026-12-30)
 
 - **Range:** `f506df78` to `fbd95621`, ten parts of two lanes and one lockfile fix. Core ABI stays 1035.
