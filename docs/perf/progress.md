@@ -2,6 +2,19 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Full parity, P2aef to P1l, P5ab, P7c and P7d — optimizer, limits, skills, A2A (2026-12-30)
+
+- **Range:** `3551a024` to `84c7f218`, seven parts of two lanes and one build fix. Core ABI stays 1035.
+- **Matrix:** 122 capabilities: 18 done, 74 partial, 26 missing, 4 only for JavaScript.
+- **Requests:** images and PDFs in a prompt, turns without a session, and another model for a single call. A run stops at limits of steps, tokens or time, and the application can estimate usage that a provider does not report.
+- **Context:** sections from the application, project instructions and skills from folders. The optimizer archives finished work behind a summary and replaces large tool results with a preview that stays readable.
+- **MCP:** replies as event streams, and requests of the server such as `ping` no longer disturb the order. Both were found in review of the first part.
+- **A2A:** a Rust application finds a peer by its card, sends messages and serves tasks of several conversations at the same time.
+- **Fixed on the way:** the estimator of the TypeScript binding received the signal of the ended request instead of the one of the run (`75afb173`). Skills did not compile without the A2A feature (`dfd0b491`).
+- **Open:** a queued A2A task is stored later than in 0.1.19, and cancelling it waits for its turn. Both belong to the part about hosting.
+- **CI:** green up to `9c83ca6e`. The run of `dfd0b491` has no failure so far, `84c7f218` has not run yet.
+- **Not measured yet:** the effect on speed and memory of all parity parts since `3b7e32cb`.
+
 ## Full parity, P2aa to P2acd, P3m to P3uv, P7ab — options, structured answers, registry, MCP client (2026-12-30)
 
 - **Range:** `31499daa` to `3551a024`, nine parts of two lanes. Core ABI stays 1035.

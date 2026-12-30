@@ -6,7 +6,7 @@ Rules: [WORKFLOW.md](WORKFLOW.md). **Primary objective: [full parity of the Rust
 
 The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP without JavaScript, and most of the runtime is decided in the core. On 2026-12-29 the maintainer put six findings before any further migration: token accounting, Rust CI, streaming under backpressure, a complete team in Rust, performance evidence and the documents. Their state is in [rust-core-first.md](../plans/rust-core-first.md#findings-that-come-first). Two lanes work since 11:27 on 2026-12-30.
 
-On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. At `3551a024` it has 122 rows: 17 done, 62 partial, 39 missing, and 4 exist only for JavaScript.
+On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: most of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. At `84c7f218` it has 122 rows: 18 done, 74 partial, 26 missing, and 4 exist only for JavaScript.
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
@@ -15,17 +15,19 @@ On 2026-12-30 the maintainer made complete functional parity of an independent R
 | Direct run | engine only | the binding performs effects | kept | 1.19 / 1.35× | 3.24 / 1.80× | cost |
 | Tools, permission, approval | **yes** | durable operations are in `js_glue` | kept | 3×4 0.56 / 0.41×, 8×12 0.28 / 0.22× | 1.41 / 0.61×, 0.42 / 0.28× | durable operations for Rust |
 | Sessions | **yes**: snapshot, restore, store, hooks | the binding performs effects | kept | create 0.19 / 0.96× | 0.18 / 0.79× | – |
-| History, memory, compaction | in part: compaction in a session and of a journal alone, spill store, image retention, limits, verified log extracts | public classes keep their own rows | kept | see final-benchmark.md | – | optimizer and its archive |
+| History, memory, compaction | in part: compaction in a session and of a journal alone, spill store, image retention, limits, verified log extracts, optimizer with archive | public classes keep their own rows | kept | see final-benchmark.md | – | shared memory of a team, options that are still missing in the matrix |
 | Teams | **yes**, workers with tools, mock model and HTTP | linked and remote members use `js_glue` | kept, bursts of more than 8 refused spawns can differ | 2 workers, steady 0.62×; 3 workers 0.54 / 0.56× (one run) | 2 workers, steady 0.82× | linked and remote members |
-| Model call, retry, failover | **yes** for four wire formats, with options, structured answers, limits of the model, HTTP/2 | the binding performs the request | kept | – | – | attachments, live catalogs |
+| Model call, retry, failover | **yes** for four wire formats, with options, structured answers, images and PDFs, limits of the model, HTTP/2 | the binding performs the request | kept | – | – | live catalogs |
 | Token accounting | **yes** since `adb1002b` | none in a decision | kept, 28 cases on one fixture | – | – | – |
 | Protocol codecs | yes, JSON in and out | – | kept | – | – | typed request and chunks |
 | Providers, login, registry | in part: OpenAI, Anthropic, Gemini, Codex, Copilot, Antigravity and TypeSafe by name, sign-in and renewal, retry policy, registry of models | catalog refresh | kept | – | – | live catalogs, registration of plugins |
 | Embedding | **yes**, OpenAI and Gemini over HTTP with cache | none in a decision | kept, except for [two getters](callback-parity.md#embeddings) | 3 texts 0.57 / 0.69×, 256 texts 0.73 / 0.67× (one run) | no valid run | – |
 | `AgentRuntime` | **yes** | start reads caller objects | kept | request 0.95 / 1.19×, start 1.50 / 1.60× | 3.09 / 1.54×, 4.74 / 2.04× | cost of request and start |
 | Observation, journals | in part: observer with spans for runs, model and tool calls | advanced journal | kept | with an exporter 0.84 / 0.62× (one run) | no valid run | one journal (paused) |
-| MCP | in part: client over HTTP and stdio, bearer renewal, tool handler | session pool, catalog swap | kept | – | – | event streams, notifications, reconnect, OAuth, hosting |
-| A2A, sandbox, skills, decision, code mode | parts | admission of skills | kept | – | – | A2A is in work, then skills, sandbox, code mode |
+| MCP | in part: client over HTTP and stdio, event streams, bearer renewal, tool handler | session pool, catalog swap | kept | – | – | notifications, reconnect, OAuth, hosting |
+| A2A | in part: discovery by card, messages, tasks per conversation | – | kept | – | – | HTTP hosting, state of queued tasks |
+| Skills, project instructions | in part: catalog, activation, folders | admission of skills | kept | – | – | options that are still missing in the matrix |
+| Sandbox, decision, code mode | parts | – | kept | – | – | in work |
 
 CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of three valid runs of `3b7e32cb` in [product-benchmark.md](product-benchmark.md), where not marked "one run". "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. "Rust independent" means that a Rust application can use it today.
 
@@ -36,7 +38,7 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of 
 | Upgrade tests that also pass on 0.1.19 | 976 of 976 on the release build of `3b7e32cb`, native. The lane ran the same files on WASM |
 | Full suites on the release build of `3b7e32cb` | 9,453 pass, 0 fail, 4 are skipped, the same on native and WASM. On `046cac90` 11 failed: one real difference (a tool list with a wrong type was accepted), two from the order of private imports in declarations, eight that checked old internals. All are fixed |
 | Core ABI | 1035 since `f703fd0e` |
-| Lines of `js_glue` (information) | 122,375 (150,819 before the new direction) |
+| Lines of `js_glue` (information) | 122,613 (150,819 before the new direction) |
 
 **Against the targets** (≤1.1× the CPU, ≥2× the throughput, memory not above 0.1.19, native, medians of three valid runs of `3b7e32cb`):
 
