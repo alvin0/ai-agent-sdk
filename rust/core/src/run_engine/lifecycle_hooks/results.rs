@@ -28,9 +28,10 @@ impl AgentRun {
     }
 
     pub(in crate::run_engine) fn observes_tool_batch(&self) -> bool {
-        self.lifecycle
-            .as_ref()
-            .is_some_and(|run| run.registry.has(Event::PostToolBatch))
+        self.lifecycle.as_ref().is_some_and(|run| {
+            run.registry.has(Event::PostToolBatch)
+                || (run.registry.catalog.get().is_some() && run.registry.has(Event::InstructionsLoaded))
+        })
     }
 
     pub(in crate::run_engine) fn issue_result_wave(&mut self, name: Option<(&str, bool)>) -> Option<Wave> {
@@ -56,7 +57,7 @@ impl AgentRun {
         step.effects.push(Effect::AfterToolBatch {
             id: self.next_id()?,
             late,
-            position: hook.as_ref().map(|_| Position {
+            position: self.observes_tool_batch().then_some(Position {
                 turn: self.config.turn,
                 step: self.steps,
             }),

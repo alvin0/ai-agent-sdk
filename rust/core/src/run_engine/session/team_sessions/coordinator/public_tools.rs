@@ -21,6 +21,8 @@ struct Start<'a> {
     #[serde(borrow)]
     arguments: Option<&'a serde_json::value::RawValue>,
     stamp: Stamp,
+    #[serde(skip)]
+    checked: Option<Box<controls::Checked>>,
 }
 
 mod catalog;
@@ -92,6 +94,7 @@ impl JsonTeamSessions {
             aborted,
             arguments,
             stamp,
+            mut checked,
         } = start;
         let arguments = arguments.map_or("{}", serde_json::value::RawValue::get);
         if aborted {
@@ -112,16 +115,19 @@ impl JsonTeamSessions {
             .next_control
             .checked_add(1)
             .ok_or(WireFault::Run(Fault::IdExhausted))?;
-        if let Some(targets) = self.0.hold_call((member, effect), (tool, arguments, public)) {
+        if let Some(targets) = self
+            .0
+            .hold_call((member, effect), (tool, arguments, public), &mut checked)
+        {
             return Ok(ResultStep::Preparing { effect, targets });
         }
-        self.run_control((member, effect), (tool, arguments, public), stamp)
+        self.run_control((member, effect), (tool, arguments, public, checked), stamp)
     }
 
     fn run_control(
         &mut self,
         (member, effect): (MemberId, EffectId),
-        (tool, arguments, public): (Tool, &str, Option<bool>),
+        (tool, arguments, public, checked): (Tool, &str, Option<bool>, Option<Box<controls::Checked>>),
         stamp: Stamp,
     ) -> Result<ResultStep, ManagedFault> {
         let mut session = self
@@ -129,12 +135,15 @@ impl JsonTeamSessions {
             .sessions
             .remove(&member)
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        let started = controls::perform(
-            &mut self.0,
-            (Caller::Public(member, effect), &session),
-            (tool, arguments, public.is_some()),
-            &stamp,
-        );
+        let started = match checked {
+            Some(request) => request.execute(&mut self.0, (member, effect, tool, &session), &stamp),
+            None => controls::perform(
+                &mut self.0,
+                (Caller::Public(member, effect), &session),
+                (tool, arguments, public.is_some()),
+                &stamp,
+            ),
+        };
         let told = self.0.tell_caller(&mut session, &stamp);
         self.0.sessions.insert(member, session);
         told?;
@@ -223,12 +232,17 @@ impl JsonTeamSessions {
         stamp: Stamp,
     ) -> Result<ResultStep, ManagedFault> {
         if let Some(held) = self.0.held_calls.remove(&effect) {
+            let mut checked = held.checked;
             let call = (held.tool, held.arguments.as_str(), held.public);
             // Another call that was held can have started a worker meanwhile.
-            if let Some(targets) = self.0.hold_call((member, effect), call) {
+            if let Some(targets) = self.0.hold_call((member, effect), call, &mut checked) {
                 return Ok(ResultStep::Preparing { effect, targets });
             }
-            return self.run_control((member, effect), call, stamp);
+            return self.run_control(
+                (member, effect),
+                (held.tool, &held.arguments, held.public, checked),
+                stamp,
+            );
         }
         if let Some(outcome) = self.0.direct_setup_wakes.remove(&(member, effect)) {
             return match outcome {

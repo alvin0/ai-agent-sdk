@@ -1,3 +1,5 @@
+mod checked;
+pub(super) use checked::Checked;
 mod compatibility;
 mod validation;
 pub(in crate::run_engine) use validation::validate_control;
@@ -166,7 +168,11 @@ fn retained_result(
         Ok(arguments) => arguments,
         Err(error) => return Ok(invalid(&error.message)),
     };
-    match team.retained_result_page(member, (&arguments, public)) {
+    read_result(team, member, (&arguments, public))
+}
+
+fn read_result(team: &mut TeamRun, member: MemberId, arguments: (&Value, bool)) -> Result<ToolOutcome, ManagedFault> {
+    match team.retained_result_page(member, arguments) {
         Ok(value) => indented(value),
         Err(ManagedFault::Argument {
             code: "TEAM_RESULT_TYPE",
@@ -199,6 +205,15 @@ fn prepare_wait(
     if compatibility && input.targets.is_none() {
         return Ok(LocalResult::complete(invalid(wait_input::Invalid::Targets.message())));
     }
+    begin_wait(team, (member, id), (input, compatibility), stamp)
+}
+
+fn begin_wait(
+    team: &mut TeamRun,
+    (member, id): (MemberId, EffectId),
+    (input, compatibility): (wait_input::Input<'_>, bool),
+    stamp: &Stamp,
+) -> Result<LocalResult, ManagedFault> {
     let managed = team.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
     let targets = match managed.wait_targets(member, (input.targets.as_deref(), compatibility)) {
         Ok(targets) => targets,
@@ -258,6 +273,19 @@ fn spawn(
         Ok(request) => request,
         Err(error) => return Ok(LocalResult::complete(invalid(&error))),
     };
+    admit_spawn(team, session, (effect, request, attempt), stamp)
+}
+
+fn admit_spawn(
+    team: &mut TeamRun,
+    session: &JsonSession,
+    (effect, request, attempt): (
+        EffectId,
+        super::super::managed_request::SpawnRequest,
+        Option<super::batch_refusals::Attempt>,
+    ),
+    stamp: &Stamp,
+) -> Result<LocalResult, ManagedFault> {
     let legacy = team
         .managed
         .as_ref()

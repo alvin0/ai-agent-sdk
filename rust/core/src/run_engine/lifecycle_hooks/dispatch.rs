@@ -91,6 +91,8 @@ impl Hook {
 #[derive(Default)]
 pub(in crate::run_engine) struct Registry {
     pub(super) child_deliveries: std::sync::Mutex<Vec<super::admission::Delivery>>,
+    pub(super) catalog: std::sync::OnceLock<()>,
+    member: std::sync::OnceLock<Member>,
     registrations: Vec<Registration>,
     pending: std::sync::Arc<std::sync::Mutex<BTreeMap<HookId, u32>>>,
     entries: BTreeMap<Event, Vec<Entry>>,
@@ -113,6 +115,8 @@ pub(in crate::run_engine) enum Fault {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Wave {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) member: Option<Member>,
     pub(super) event: Event,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) subject: Option<String>,
@@ -153,6 +157,13 @@ impl Reply {
     }
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Member {
+    pub(super) agent_id: String,
+    pub(super) agent_type: String,
+}
+
 impl Wave {
     /// The first hooks of a call. They also run behind a hook that stopped the run.
     pub(in crate::run_engine) fn opens_call(&self) -> bool {
@@ -165,6 +176,14 @@ impl Wave {
 }
 
 impl Registry {
+    /// A registry belongs to a single session, including when its grants reach nested calls.
+    pub(in crate::run_engine) fn identify(&self, worker: &super::session::Worker) {
+        self.member.get_or_init(|| Member {
+            agent_id: worker.agent_id.clone(),
+            agent_type: worker.agent_type.clone(),
+        });
+    }
+
     /// The hooks of this event that hold the run while it waits for them.
     pub(super) fn cut_off(&self, wave: &Wave) -> Vec<Record> {
         let mut records = Vec::new();
@@ -232,6 +251,7 @@ impl Registry {
             })
             .collect::<Vec<_>>();
         (!handlers.is_empty()).then(|| Wave {
+            member: self.member.get().cloned(),
             event,
             subject: subject.map(str::to_owned),
             handlers,

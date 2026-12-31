@@ -15,7 +15,7 @@ type Validator = Box<dyn Fn(&str) -> bool + Send + Sync>;
 pub(super) struct Work {
     pub(super) estimation: super::estimation::Estimation,
     pub(super) validator: Option<Validator>,
-    pub(super) summary: Option<Box<super::compact::Summary>>,
+    pub(super) summary: Option<super::compact::Summary>,
     pub(super) selected: Option<std::sync::Arc<dyn crate::Model>>,
     pub(super) template: Option<super::RequestTemplate>,
     effects: VecDeque<Effect>,

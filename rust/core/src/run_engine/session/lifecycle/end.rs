@@ -38,6 +38,44 @@ struct Receipt {
 }
 
 impl JsonSession {
+    pub(in crate::run_engine::session) fn shutdown(
+        &mut self,
+        reason: End,
+        conversation_id: String,
+    ) -> Result<Option<crate::run_engine::agent::HookBatch>, crate::run_engine::agent::Error> {
+        let Some(host) = self.lifecycle.as_mut() else {
+            return Ok(None);
+        };
+        let input = Input {
+            reason,
+            conversation_id,
+        };
+        let Some(effect) = host.ending_effect(input, &mut self.next_effect, false)? else {
+            return Ok(None);
+        };
+        crate::run_engine::agent::HookBatch::shutdown(
+            effect.id,
+            effect.request,
+            effect.conversation_id,
+            (effect.agent_id, effect.agent_type),
+        )
+        .map(Some)
+    }
+}
+
+impl Host {
+    pub(in crate::run_engine::session) fn finish_shutdown(
+        &mut self,
+        receipt: crate::run_engine::Completion,
+    ) -> Result<(), WireFault> {
+        let crate::run_engine::Completion::LifecycleAdmission { id, reply } = receipt else {
+            return Err(WireFault::Run(Fault::CompletionKind));
+        };
+        self.settle_ending(Receipt { id, reply })?;
+        Ok(())
+    }
+}
+impl JsonSession {
     pub fn end_lifecycle(&mut self, input: &str) -> Result<String, WireFault> {
         self.check_admission()?;
         let Some(host) = &mut self.lifecycle else {
@@ -65,26 +103,35 @@ impl Host {
         next_effect: &mut u32,
         inside: bool,
     ) -> Result<String, WireFault> {
+        encode(&self.ending_effect(decode(input)?, next_effect, inside)?)
+    }
+
+    fn ending_effect(
+        &mut self,
+        input: Input,
+        next_effect: &mut u32,
+        inside: bool,
+    ) -> Result<Option<Effect>, WireFault> {
         let Input {
             reason,
             conversation_id,
-        } = decode(input)?;
+        } = input;
         if self.ending.is_some() {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
         self.terminated = !matches!(reason, End::Error);
         let Some(intent) = self.state.end(reason) else {
-            return encode(&None::<Effect>);
+            return Ok(None);
         };
         let Some(wave) = self.registry.wave(intent.event(), intent.subject()) else {
-            return encode(&None::<Effect>);
+            return Ok(None);
         };
         let id = EffectId(*next_effect);
         *next_effect = next_effect.checked_add(1).ok_or(WireFault::Run(Fault::IdExhausted))?;
         let request = Request::for_intent(wave.clone(), intent);
         let inside = inside || matches!(reason, End::Error);
         let (turn, step) = self.begun.filter(|_| inside).unzip();
-        let output = encode(&Effect {
+        let output = Effect {
             turn,
             step,
             agent_id: self.worker.as_ref().map(|worker| worker.agent_id.clone()),
@@ -92,9 +139,9 @@ impl Host {
             id,
             request,
             conversation_id,
-        })?;
+        };
         self.ending = Some((id, wave));
-        Ok(output)
+        Ok(Some(output))
     }
 
     pub(in crate::run_engine::session) const fn is_ending(&self) -> bool {
@@ -102,7 +149,11 @@ impl Host {
     }
 
     pub(in crate::run_engine::session) fn finish(&mut self, receipt: &str) -> Result<String, WireFault> {
-        let Receipt { id, reply } = decode(receipt)?;
+        encode(&self.settle_ending(decode(receipt)?)?)
+    }
+
+    fn settle_ending(&mut self, receipt: Receipt) -> Result<Vec<String>, WireFault> {
+        let Receipt { id, reply } = receipt;
         if self.ending.as_ref().is_none_or(|(expected, _)| *expected != id) {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
@@ -111,6 +162,6 @@ impl Host {
             .registry
             .settle(wave, reply)
             .map_err(|_| WireFault::Run(Fault::CompletionKind))?;
-        encode(&result.into_system_messages())
+        Ok(result.into_system_messages())
     }
 }

@@ -290,8 +290,30 @@ impl HookBatch {
         Self::wave(id, wave, input)
     }
 
-    pub(super) fn wave(id: EffectId, wave: dispatch::Wave, mut template: HookInput) -> Result<Self, Error> {
+    pub(in crate::run_engine) fn shutdown(
+        id: EffectId,
+        request: super::admission::Request,
+        conversation_id: String,
+        (agent_id, agent_type): (Option<String>, Option<String>),
+    ) -> Result<Self, Error> {
+        let (wave, payload) = request.typed();
+        let mut input = HookInput::from_request(payload)?;
+        input.agent_id = agent_id;
+        input.agent_type = agent_type;
+        input.conversation_id = Some(conversation_id);
+        Self::wave(id, wave, input)
+    }
+
+    pub(in crate::run_engine) fn wave(
+        id: EffectId,
+        wave: dispatch::Wave,
+        mut template: HookInput,
+    ) -> Result<Self, Error> {
         template.subject = wave.subject;
+        if let Some(worker) = wave.member {
+            template.agent_id = Some(worker.agent_id);
+            template.agent_type = Some(worker.agent_type);
+        }
         let mut calls = Vec::with_capacity(wave.handlers.len());
         for handler in wave.handlers {
             let id = handler.id;

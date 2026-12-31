@@ -210,12 +210,32 @@ impl End {
     }
 }
 
+/// A lifecycle system message emitted during a turn. Opt in with hook_message_events.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct HookMessageEvent {
+    /// Event whose handler returned the message.
+    pub hook_event_name: super::HookEvent,
+    /// Text reported by the handler.
+    pub message: String,
+    /// Issuing run.
+    pub run_id: String,
+    /// Owning conversation.
+    pub conversation_id: String,
+    /// Absent before a turn starts.
+    pub turn: Option<u32>,
+    /// Absent before a step starts.
+    pub step: Option<u32>,
+}
+
 /// A public event in publication order.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Event {
     /// A lifecycle hook message.
     HookSystemMessage(String),
+    /// A lifecycle message with identity, only when explicitly enabled.
+    HookMessage(Box<HookMessageEvent>),
     /// Waiting for clarification.
     UserInputRequest,
     /// Clarification received.
@@ -312,7 +332,7 @@ impl Event {
     /// Stable name for logging and language bindings.
     pub const fn kind(&self) -> &'static str {
         match self {
-            Self::HookSystemMessage(_) => "hook-system-message",
+            Self::HookSystemMessage(_) | Self::HookMessage(_) => "hook-system-message",
             Self::UserInputRequest => "user-input-request",
             Self::UserInputResponse => "user-input-response",
             Self::ApprovalRequest => "approval-request",

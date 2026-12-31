@@ -1,0 +1,19 @@
+{
+  "durations": [
+    true
+  ],
+  "trace": [
+    "after",
+    "hook"
+  ],
+  "failures": [
+    [
+      false,
+      "HTTP hook failed"
+    ],
+    [
+      true,
+      "explicit failure"
+    ]
+  ]
+}

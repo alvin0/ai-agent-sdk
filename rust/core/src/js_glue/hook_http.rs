@@ -35,11 +35,11 @@ pub(super) fn create<J: Js>(js: J, options: J::Value, expand: J::Value, hooks: J
 fn failure<J: Js>(js: J, data: &J::Value, error: J::Error) -> JsResult<J> {
     let error = js.caught(error)?;
     let class = js.get(&js.get(data, "hooks")?, "HookHandlerError")?;
-    if js.is_instance(&error, &class)? {
+    let Some(message) = crate::node::hooks::http_failure(js.is_instance(&error, &class)?) else {
         return Err(js.throw(error));
-    }
+    };
     let cause = js.record(&[("cause", error)])?;
-    Err(js.throw(js.construct(&class, &[js.string(crate::node::hooks::HTTP_FAILED), cause])?))
+    Err(js.throw(js.construct(&class, &[js.string(message), cause])?))
 }
 
 async fn run<J: Js>(js: J, scope: &Scope<J>, data: &J::Value, input: J::Value) -> JsResult<J> {
@@ -170,7 +170,7 @@ fn rehydrate<J: Js>(js: J, data: &J::Value) -> JsResult<J> {
             js.invoke(&cause, &js.undefined(), &[original])?
         };
         let class = js.get(&hooks, "HookHandlerError")?;
-        if js.is_instance(&original, &class)? {
+        if crate::node::hooks::http_failure(js.is_instance(&original, &class)?).is_none() {
             return Ok(original);
         }
         let detail = js.record(&[("cause", original)])?;

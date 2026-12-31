@@ -18,24 +18,6 @@ impl<J: Js> Flow<J> {
         let state = js.record_static(&[("catalog", catalog), ("source", source)])?;
         self.h("current", &[self.bind(&state, Self::read_catalog)?])
     }
-    fn refresh_catalog(&self, catalog: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let encoded = js.invoke(&js.get_static(catalog, "entries")?, &js.undefined(), &[])?;
-        let prior = js.get_static(catalog, "current")?;
-        if js.equal(&encoded, &js.opt_get_static(&prior, "encoded")?) {
-            return Ok(prior);
-        }
-        let view = self.h(
-            "refresh",
-            &[
-                encoded,
-                js.get_static(catalog, "execute")?,
-                js.get_static(catalog, "progress")?,
-            ],
-        )?;
-        js.set_static(catalog, "current", &view)?;
-        Ok(view)
-    }
     fn read_catalog(&self, state: &J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         let [op, tail @ ..] = args else {
@@ -48,7 +30,7 @@ impl<J: Js> Flow<J> {
         let controls = if js.is_undefined(&js.get_static(&catalog, "entries")?) {
             js.get_static(&catalog, "current")?
         } else {
-            self.refresh_catalog(&catalog)?
+            self.h("refresh", from_ref(&catalog))?
         };
         if operation == "request" {
             // int32y run-team-catalog.ts:104

@@ -5,15 +5,20 @@ use crate::io::{
 };
 use serde_json::{Value, json};
 
+/// Choose how to capture the incoming text or the role of an input object.
+pub(crate) fn input_action(kind: Option<&str>) -> Result<&'static str, Fault> {
+    Ok(match kind {
+        Some("string") => "text",
+        Some("user") => "freeze",
+        _ => return Err(Fault::new("TypeError", "agent input message must have role user")),
+    })
+}
+
 #[cfg_attr(target_arch = "wasm32", inline(never))]
 pub fn policy(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let flag = |key| input.get(key) == Some(&Value::Bool(true));
     let effect = match operation {
-        "sessionInputMessage" => match input.as_str() {
-            Some("string") => "text",
-            Some("user") => "freeze",
-            _ => return Err(Fault::new("TypeError", "agent input message must have role user")),
-        },
+        "sessionInputMessage" => input_action(input.as_str())?,
         "sessionInject" => {
             if flag("running") && host("inFlight", Value::Null)? == Value::Bool(true) {
                 return host("queue", Value::Null);

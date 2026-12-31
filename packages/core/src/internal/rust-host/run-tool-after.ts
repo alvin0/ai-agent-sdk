@@ -1,3 +1,4 @@
+import type { ToolClock } from "./run-tool-handles.ts"
 import type { OpenRun, Reply, Action } from "./run-effect-ports.ts"
 import type { Completion } from "./run-protocol.ts"
 import type { PostToolDecision, ToolCallContext, ToolInterceptor } from "../../agent/tool/pipeline-contract.ts"
@@ -41,14 +42,14 @@ function undefinedFields(result: object): string[][] | undefined {
 export function reviewEffects(
   indexes: readonly number[], result: ToolExecutionResult, context: ToolCallContext,
   policies: readonly ToolInterceptor[], fault: (cause: unknown) => ToolFault, wave: Wave | undefined,
-  notify: NotifyResult, startedAt?: number, host = executionHost,
+  notify: NotifyResult, clock?: ToolClock, host = executionHost,
 ): Reviewed | Promise<Reviewed> {
   function publish(review: Review): Reviewed | Promise<Reviewed> {
     if (!wave || review.kind === "throw") return { review }
     const { callId: toolCallId, toolName, args, turn, step, signal, parentCallId } = context
     const fields = { toolCallId, toolName, args, turn, step, result,
       ...(parentCallId === undefined ? {} : { parentCallId }) }
-    const toolClock = { start: startedAt, end: startedAt === undefined ? undefined : performance.now() }
+    const toolClock = clock ?? {}
     return resumeHost(notify(wave, { fields, toolClock }, signal), hook => ({ review, hook }))
   }
   if (!indexes.length) return publish({ kind: "return", value: { ...toolContract().reviewDefault } })
@@ -136,7 +137,7 @@ export function review(run: OpenRun, effect: Action<"toolAfter">): Reply {
     leases.retireTimer(slot)
     return { kind: "toolDeadline", id, unheard: true }
   }
-  const { context, startedAt, reviewResult, metadata } = leases.capability(effect.args)
+  const { context, clock, reviewResult, metadata } = leases.capability(effect.args)
   leases.forget(slot)
   let result = effect.result
   if (!cut && reviewResult !== undefined) result = reviewResult
@@ -146,7 +147,7 @@ export function review(run: OpenRun, effect: Action<"toolAfter">): Reply {
     const { signal, toolName } = context
     if (cut && !signal.aborted) leases.scope()?.controller.abort(run.errors.at(-1))
     const task = reviewEffects(policies, result, context, run.direct?.policies ?? [], run.fault,
-      hook, run.resultWave, startedAt)
+      hook, run.resultWave, clock)
     if (!cut) return task
     return settlesWithin(Promise.resolve(task), run.teardown()).then(settled =>
       settled ? task : failure(stageTeardown(run.teardown(), toolName, "finalization", signal.reason)))

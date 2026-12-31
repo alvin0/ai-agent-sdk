@@ -5,6 +5,7 @@ import type { Completion, Effect } from "./run-protocol.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
 import { toolPolicy } from "../../agent/tool/rust-tool.ts"
 import { toolRegistrations } from "./run-registrations.ts"
+import { skillEvents } from "./run-skill-events.ts"
 import { admitLifecycle } from "./run-callbacks.ts"
 
 type Listing = { discover: NonNullable<RunCapabilities["discoverSkills"]>; value?: SkillDiscovery }
@@ -89,7 +90,10 @@ function sources(run: Run, id: number): Reply {
   try { pending = run.direct?.discoverSkills?.() }
   catch (error) { return Promise.reject(error).catch(failed) }
   if (pending === undefined) return snapshot(run, id, undefined)
-  return Promise.resolve(pending).then(value => snapshot(run, id, value), failed)
+  return Promise.resolve(pending).then(value => {
+    const events = skillEvents(run.direct, run.runSignal)
+    return events ? events.then(() => snapshot(run, id, value), failed) : snapshot(run, id, value)
+  }, failed)
 }
 
 function memory(run: OpenRun, effect: Action<"memoryStore">) {

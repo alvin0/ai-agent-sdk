@@ -5,6 +5,11 @@ pub(crate) const COMMAND_FAILED: &str = "Command hook failed";
 pub(crate) const HTTP_ABORTED: &str = "HTTP hook aborted";
 pub(crate) const HTTP_FAILED: &str = "HTTP hook failed";
 
+/// A handler's own error keeps its identity. Hide all other transport details from callers.
+pub(crate) fn http_failure(handler: bool) -> Option<&'static str> {
+    (!handler).then_some(HTTP_FAILED)
+}
+
 fn http_timeout(millis: u64) -> String {
     format!("HTTP hook timed out after {millis} ms")
 }

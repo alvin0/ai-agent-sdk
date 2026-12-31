@@ -70,12 +70,12 @@ fn events() -> Test<Vec<HookData>> {
         PostToolUse {
             tool: tool(),
             result: Box::new(ToolResult::success("ok")?),
-            duration_ms: Some(12),
+            duration_ms: Some(std::time::Duration::from_millis(12)),
         },
         PostToolUseFailure {
             tool: tool(),
             error: failure(),
-            duration_ms: Some(16),
+            duration_ms: Some(std::time::Duration::from_millis(16)),
             result: Box::new(ToolResult::failed("SERVER", "failed")?.with_content([])),
         },
         PostToolBatch {
@@ -346,5 +346,23 @@ fn lifecycle_names_match_fields_and_defaults_follow_the_public_contract() -> Tes
         reference.get("continuations"),
         Some(&json!(DEFAULT_STOP_HOOK_CONTINUATION_LIMIT))
     );
+    Ok(())
+}
+
+#[test]
+fn successful_and_failed_bodies_keep_fractional_milliseconds() -> Test {
+    let mut rows = events()?;
+    let mut checked = 0;
+    for row in &mut rows {
+        match row {
+            HookData::PostToolUse { duration_ms, .. } | HookData::PostToolUseFailure { duration_ms, .. } => {
+                *duration_ms = Some(std::time::Duration::from_micros(12_375));
+                assert_eq!(json!(row).get("durationMs"), Some(&json!(12.375)));
+                checked += 1;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(checked, 2);
     Ok(())
 }

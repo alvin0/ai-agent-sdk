@@ -34,6 +34,16 @@ pub enum HookLoadReason {
     Lazy,
 }
 
+impl HookLoadReason {
+    pub(super) const fn name(self) -> &'static str {
+        match self {
+            Self::SessionStart => "session-start",
+            Self::Lazy => "lazy",
+            Self::SkillActivated => "skill-activated",
+        }
+    }
+}
+
 /// The reason for an informational callback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -193,8 +203,8 @@ pub enum HookData {
         /// Result before post-processing.
         result: Box<ToolResult>,
         /// Elapsed milliseconds, absent when the invocation was not timed.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        duration_ms: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none", serialize_with = "milliseconds")]
+        duration_ms: Option<std::time::Duration>,
     },
     /// The tool returned an error.
     PostToolUseFailure {
@@ -206,8 +216,8 @@ pub enum HookData {
         /// Full model-facing result.
         result: Box<ToolResult>,
         /// Elapsed milliseconds if measured.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        duration_ms: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none", serialize_with = "milliseconds")]
+        duration_ms: Option<std::time::Duration>,
     },
     /// The requested tools settled.
     PostToolBatch {
@@ -292,6 +302,14 @@ pub enum HookData {
         /// Human-readable description.
         message: String,
     },
+}
+
+fn milliseconds<S: serde::Serializer>(time: &Option<std::time::Duration>, serializer: S) -> Result<S::Ok, S::Error> {
+    match time {
+        None => serializer.serialize_none(),
+        Some(time) if time.subsec_nanos().is_multiple_of(1_000_000) => serializer.serialize_u128(time.as_millis()),
+        Some(time) => serializer.serialize_f64(time.as_secs_f64() * 1_000.0),
+    }
 }
 
 impl HookData {

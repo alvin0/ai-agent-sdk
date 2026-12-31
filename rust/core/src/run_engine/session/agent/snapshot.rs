@@ -49,12 +49,17 @@ impl Session {
         template: &mut super::RequestTemplate,
         random: &dyn super::Random,
     ) -> Result<(), Error> {
+        self.ensure_identity(random)?;
+        template.session_id.clone_from(&self.session_id);
+        Ok(())
+    }
+
+    pub(super) fn ensure_identity(&mut self, random: &dyn super::Random) -> Result<(), Error> {
         if self.session_id.is_none() {
             let mut bytes = [0; 16];
             random.fill(&mut bytes)?;
             self.session_id = Some(format!("{:032x}", u128::from_be_bytes(bytes)));
         }
-        template.session_id.clone_from(&self.session_id);
         Ok(())
     }
 
@@ -104,6 +109,9 @@ impl Session {
             state: definition.create(now.at, snapshot, history)?,
             boundary: 0,
             last_report: None,
+            closed: false,
+            instruction_units: definition.instructions.len(),
+            hook_message_events: definition.callbacks.hook_message_events,
         })
     }
 }

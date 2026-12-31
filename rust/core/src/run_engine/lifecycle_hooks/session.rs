@@ -75,8 +75,10 @@ pub(in crate::run_engine) enum Intent {
         source: Source,
     },
     InstructionsLoaded {
-        id: String,
-        load_reason: &'static str,
+        // The admission wire historically calls the system instruction source "id".
+        #[serde(rename = "id")]
+        source: String,
+        load_reason: super::data::HookLoadReason,
     },
     PreModelSwitch {
         from: Route,
@@ -109,7 +111,7 @@ impl Intent {
                 source: Source::Startup,
             } => Some("startup"),
             Self::Start { source: Source::Resume } => Some("resume"),
-            Self::InstructionsLoaded { load_reason, .. } => Some(load_reason),
+            Self::InstructionsLoaded { load_reason, .. } => Some(load_reason.name()),
             Self::PreModelSwitch { to, .. } | Self::PostModelSwitch { to, .. } => Some(&to.model),
         }
     }
@@ -159,8 +161,8 @@ impl Session {
             intents.push_back(Intent::Start { source: self.source });
             if let Some(id) = instructions {
                 intents.push_back(Intent::InstructionsLoaded {
-                    id,
-                    load_reason: "session-start",
+                    source: id,
+                    load_reason: super::data::HookLoadReason::SessionStart,
                 });
             }
         }
@@ -173,8 +175,8 @@ impl Session {
         }
         if overlay {
             intents.push_back(Intent::InstructionsLoaded {
-                id: "invocation-instructions".into(),
-                load_reason: "lazy",
+                source: "invocation-instructions".into(),
+                load_reason: super::data::HookLoadReason::Lazy,
             });
         }
         Prepare {

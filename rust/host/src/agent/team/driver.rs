@@ -211,6 +211,10 @@ impl Driver {
         let batch = match result {
             Ok(Receipt::Summarized) => {
                 let (_, receipt) = run.work.finish_summary(self.core.maintenance(member)?, now)?;
+                let Some(receipt) = receipt else {
+                    self.continue_summary(member)?;
+                    return Ok(());
+                };
                 self.core.resume(member, receipt)?
             }
             Ok(Receipt::Performed(receipts)) => self.core.resume(member, receipts)?,

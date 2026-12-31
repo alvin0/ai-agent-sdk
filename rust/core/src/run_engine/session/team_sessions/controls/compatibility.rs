@@ -20,17 +20,21 @@ pub(super) fn roster(
             });
         }
     };
-    let refusal = match raw.as_object() {
-        None => Some("list_agents arguments must be an object"),
-        Some(fields) => (!fields.is_empty()).then_some("list_agents takes no arguments"),
-    };
-    if let Some(message) = refusal {
+    if let Err(message) = check_roster(&raw) {
         return Ok(invalid(message));
     }
     indented(team.model_roster(member, session)?)
 }
 
-fn message_input(raw: &serde_json::Value) -> Result<(&str, &str), String> {
+pub(super) fn check_roster(raw: &serde_json::Value) -> Result<(), &'static str> {
+    match raw.as_object() {
+        None => Err("list_agents arguments must be an object"),
+        Some(fields) if !fields.is_empty() => Err("list_agents takes no arguments"),
+        Some(_) => Ok(()),
+    }
+}
+
+pub(super) fn message_input(raw: &serde_json::Value) -> Result<(&str, &str), String> {
     let fields = raw.as_object().ok_or("A2A tool arguments must be an object")?;
     if !fields
         .keys()
@@ -60,6 +64,15 @@ pub(super) fn message(
         Ok(input) => input,
         Err(message) => return Ok(LocalResult::complete(invalid(&message))),
     };
+    deliver(team, (member, call), (tool, target, message), stamp)
+}
+
+pub(super) fn deliver(
+    team: &mut TeamRun,
+    (member, call): (MemberId, Caller),
+    (tool, target, message): (Tool, &str, &str),
+    stamp: &Stamp,
+) -> Result<LocalResult, ManagedFault> {
     if team.managed.as_ref().is_some_and(|owner| owner.collaborating()) {
         return team.peer_message((member, call), (target, message, Answer::Receipt), stamp);
     }

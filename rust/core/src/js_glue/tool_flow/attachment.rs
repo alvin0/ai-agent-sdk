@@ -30,7 +30,7 @@ pub(in crate::js_glue) fn attach<J: Js>(js: J, [s, attachment, input]: [J::Value
         ("calling", js.undefined()),
         ("deaf", js.undefined()),
         ("asked", js.undefined()),
-        ("startedAt", js.undefined()),
+        ("toolClock", js.undefined()),
         ("policy", js.undefined()),
         ("context", bind_shared(js, "authority-context", &s, authority::context)?),
         ("run", bind_shared(js, "child-run", &s, run)?),
@@ -204,18 +204,19 @@ fn answer<J: Js>(js: J, [s, _, _]: [J::Value; 3]) -> JsResult<J> {
     js.call_static(&asked, "then", &[done])
 }
 
-/// A hook hears how long the body of its tool ran.
-fn start_clock<J: Js>(js: J, s: &J::Value) -> JsResult<J, ()> {
-    if js.is_undefined(&js.get_static(&js.get_static(s, "input")?, "lifecycle")?) {
-        return Ok(());
+fn execute<J: Js>(js: J, s: J::Value, args: &[J::Value]) -> JsResult<J> {
+    if js.is_undefined(&js.get_static(&js.get_static(&s, "input")?, "lifecycle")?) {
+        return run_child(js, s, args);
     }
-    let now = js.call_static(&js.global_value("performance")?, "now", &[])?;
-    js.set_static(s, "startedAt", &now)
+    let start = js.call_static(&js.global_value("performance")?, "now", &[])?;
+    let result = run_child(js, s.clone(), args)?;
+    let clock = js.call_static(&s, "timeBody", &[start, result.clone()])?;
+    js.set_static(&s, "toolClock", &clock)?;
+    Ok(result)
 }
 
-fn execute<J: Js>(js: J, s: J::Value, args: &[J::Value]) -> JsResult<J> {
+fn run_child<J: Js>(js: J, s: J::Value, args: &[J::Value]) -> JsResult<J> {
     let [id, deadline, around] = std::array::from_fn(|i| args.get(i).cloned().unwrap_or_else(|| js.undefined()));
-    start_clock(js, &s)?;
     if js.is_undefined(&around) {
         let tool = authority::admitted(js, &s, id)?;
         return authority::execute(js, [s, tool, deadline]);
@@ -249,7 +250,7 @@ fn review<J: Js>(js: J, s: J::Value, args: &[J::Value]) -> JsResult<J> {
             fault,
             hook,
             js.get_static(&input, "notifyResult")?,
-            js.get_static(&s, "startedAt")?,
+            js.get_static(&s, "toolClock")?,
             host,
         ],
     )
@@ -258,14 +259,9 @@ fn review<J: Js>(js: J, s: J::Value, args: &[J::Value]) -> JsResult<J> {
 /// Why the port of this program answers no more calls, if it does.
 pub(super) fn stopped<J: Js>(js: J, cap: &J::Value) -> JsResult<J, Option<Closed>> {
     let [ended, execution] = js.read_slots(&js.get_static(cap, "state")?, ["ended", "execution"])?;
-    let aborted = || js.get_static(&execution, "aborted").map(|value| js.truthy(&value));
-    Ok(if js.is_undefined(&ended) {
-        aborted()?.then_some(Closed::Cancelled)
-    } else if js.truthy(&ended) {
-        Some(Closed::Ended)
-    } else {
-        Some(Closed::Cancelled)
-    })
+    let returned = (!js.is_undefined(&ended)).then(|| js.truthy(&ended));
+    let aborted = returned.is_none() && js.truthy(&js.get_static(&execution, "aborted")?);
+    Ok(Closed::observed(returned, aborted))
 }
 
 fn close<J: Js>(js: J, [s, reason, _]: [J::Value; 3]) -> JsResult<J> {

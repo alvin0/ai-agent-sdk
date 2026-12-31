@@ -1,6 +1,6 @@
 //! Suspend session admission while one captured lifecycle callback wave is active.
 mod bindings;
-pub(super) use bindings::Bindings;
+pub(super) use bindings::{Bindings, instruction_id};
 mod end;
 mod farewell;
 mod idle;
@@ -28,6 +28,7 @@ pub(super) struct Host {
     /// A port has received this failed admission. Its generation still owns
     /// the worker slot until the host acknowledges the rejected run.
     pub(super) refused_member: Option<Box<super::managed_members::WorkerTerminal>>,
+    activations: crate::run_engine::lifecycle_hooks::skills::Activations,
     state: Session,
     pub(super) registry: std::sync::Arc<Registry>,
     pub(super) inspected: Inspections,
@@ -90,6 +91,7 @@ impl Host {
             worker: None,
             refused_member: None,
             state: Session::new(source),
+            activations: Default::default(),
             registry: std::sync::Arc::new(registry),
             inspected: Inspections::default(),
             stored_input: false,
@@ -121,6 +123,7 @@ impl Host {
             self.worker = Some(worker);
         }
         if let Some(worker) = self.worker.clone() {
+            self.registry.identify(&worker);
             preparation.worker(worker);
         }
         let machine = Admission::new(preparation, message);

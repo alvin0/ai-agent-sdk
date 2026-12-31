@@ -4,6 +4,8 @@ mod budgets;
 pub mod controls;
 pub use super::TerminalRecoveryContext;
 pub use budgets::ToolBudget;
+/// Session closure and reset receipts.
+pub mod ending;
 mod hook_events;
 pub use hook_events::HookEvents;
 mod frame;
@@ -32,7 +34,7 @@ pub use projection::{InputModality, InputPolicy};
 pub use user::{DirectEntry, MessageSource, UserInput, UserMessage};
 /// What the host should perform next during foreground maintenance.
 pub type CompactionAction = crate::run_engine::maintenance_rounds::Next;
-pub use super::compaction::{Compacted, Maintenance, Summarizing, SummaryAction, SummaryRead};
+pub use super::compaction::{Compacted, Maintenance, Summarizing, SummaryAction, SummaryHook, SummaryRead};
 pub use super::compaction::{CompactionDecision, JournalLoan, select_compactable_prefix};
 pub use crate::run_engine::continuation::InvocationId;
 pub use callbacks::{
@@ -98,7 +100,7 @@ pub use generation::{
     ProviderOptions, SearchContent, SearchSize, WebSearch, WebSearchLocation,
 };
 pub use options::SessionOptions;
-pub use output::{End, EndReason, Event, Report, Response};
+pub use output::{End, EndReason, Event, HookMessageEvent, Report, Response};
 pub use ports::{Cancel, Clock, Model, ModelRequest, ModelStream, Random, RequestTemplate, ToolChoice, model_stream};
 pub use snapshot::SessionSnapshot;
 pub use tokens::Usage;
@@ -240,6 +242,9 @@ pub struct Session {
     pub(in crate::run_engine::session) state: JsonSession,
     pub(in crate::run_engine::session) boundary: usize,
     last_report: Option<Arc<Report>>,
+    closed: bool,
+    instruction_units: usize,
+    hook_message_events: bool,
 }
 
 impl Session {
@@ -290,16 +295,6 @@ impl Session {
             .map_or(&self.state.history, |a| &a.run.history)
     }
 
-    /// Select a compactable prefix for an exclusive manual operation.
-    pub fn begin_compaction(
-        &mut self,
-        template: &RequestTemplate,
-        id: String,
-        now: Moment,
-    ) -> Result<Option<(ModelRequest, Summarizing<'_>)>, Error> {
-        self.state.manual_summary(template, id, now)
-    }
-
     /// Begin a run after the preceding one has settled.
     pub fn start(&mut self, input: RunInput) -> Result<Packet, Error> {
         self.start_with_signal(input, None)
@@ -330,14 +325,16 @@ impl Session {
         reason: Option<&str>,
         (settings, route): (RequestSettings, Option<super::commands::Route>),
     ) -> Result<Packet, Error> {
-        self.state.check_admission()?;
+        self.check_open()?;
         self.boundary = self.state.history.len();
         let queue = input.stream.then(RunEvents::typed);
         let mut command = Start::typed(input, reason, settings);
         command.route = route;
+        command.trace_details.hook_message_events = self.hook_message_events;
         if self.state.lifecycle.is_some() {
-            let id = self.session_id.as_ref().unwrap_or(&self.agent_id);
-            command.lifecycle = Some(super::lifecycle::Identity::typed(id.clone()));
+            let id = self.lifecycle_id();
+            let source = super::lifecycle::instruction_id(&self.agent_id, self.instruction_units).map(str::to_owned);
+            command.lifecycle = Some(super::lifecycle::Identity::typed(id.to_owned(), source));
         }
         let mut packet = self.state.start_run(command, queue, publication::owned)?;
         if let Some(reason) = reason {

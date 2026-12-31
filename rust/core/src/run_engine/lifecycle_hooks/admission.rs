@@ -103,7 +103,7 @@ pub(in crate::run_engine) struct Admission {
     inspect_prompt: bool,
     stored: Option<VecDeque<StoredPrompt>>,
     pending: Option<Pending>,
-    delivery: Delivery,
+    pub(in crate::run_engine) delivery: Delivery,
     /// The skills load before the first prompt.
     prompted: bool,
 }

@@ -37,6 +37,7 @@ impl HttpHook {
     /// Replace the built-in client for this hook. The default sends a POST with redirects disabled.
     /// The callback must not follow redirects. Cancellation or timeout drops the response future.
     /// Both transports apply the same status, byte limit and output checks.
+    /// Only an explicit Error::HookHandler reaches the caller unchanged. Other failures become HTTP hook failed.
     pub fn fetch<F, Fut>(mut self, fetch: F) -> Self
     where
         F: Fn(reqwest::Request) -> Fut + Send + Sync + 'static,
@@ -76,7 +77,7 @@ impl HttpHook {
             .build()
             .map_err(failed)?;
         let mut reply = match &self.fetch {
-            Some(fetch) => fetch(request).await?,
+            Some(fetch) => fetch(request).await.map_err(|err| TransportKind::Http.failure(err))?,
             None => self.client.execute(request).await.map_err(failed)?,
         };
         let length = reply

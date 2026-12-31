@@ -158,18 +158,16 @@ pub(in crate::agent) struct AfterTool {
     call: ToolReview,
     review: ResultReview,
     notice: Option<super::Task<Completion>>,
-    started: Option<tokio::time::Instant>,
     pending: Option<Layer<PostToolDecision>>,
     waiting: Vec<Paused<PostToolDecision>>,
 }
 
 impl AfterTool {
-    pub(super) fn new(call: ToolReview, review: ResultReview, started: Option<tokio::time::Instant>) -> Self {
+    pub(super) fn new(call: ToolReview, review: ResultReview) -> Self {
         Self {
             call,
             review,
             pending: None,
-            started,
             notice: None,
             waiting: Vec::new(),
         }
@@ -194,7 +192,6 @@ impl AfterTool {
                 },
                 None => PostToolDecision::Continue,
             };
-            self.review.elapsed(self.started.map(|time| time.elapsed()));
             match self.review.advance(&self.call, decision)? {
                 NextReview::Lifecycle(mut wave) => {
                     wave.identify(identity.0, identity.1);

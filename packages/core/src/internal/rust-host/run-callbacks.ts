@@ -1,3 +1,4 @@
+import { skillEvents } from "./run-skill-events.ts"
 import type { Accepted as LifecycleReceipt } from "./run-lifecycle-wave.ts"
 import { performLifecycleAdmission } from "./run-lifecycle-admission.ts"
 import type { TurnOutcome } from "../../agent/loop/event-types.ts"
@@ -34,8 +35,13 @@ type Failed = (id: number, error: unknown) => Completion
 
 interface SkillList { discover(): unknown; value?: unknown }
 
-async function listSkills(list: SkillList, id: number, failed: Failed, resume: () => unknown) {
-  try { list.value = await list.discover() }
+async function listSkills(list: SkillList, id: number, failed: Failed, resume: () => unknown,
+  direct: Host, signal: AbortSignal) {
+  try {
+    list.value = await list.discover()
+    const events = skillEvents(direct, signal)
+    if (events) await events
+  }
   catch (error) { return { ...failed(id, error), skills: true } }
   return resume()
 }
@@ -43,7 +49,8 @@ async function listSkills(list: SkillList, id: number, failed: Failed, resume: (
 export function admitLifecycle(effect: Action<"lifecycleAdmission">, direct: Host, signal: AbortSignal,
   context: HookContext | undefined, failed: Failed, list?: SkillList,
 ): unknown {
-  if (list) return listSkills(list, effect.id, failed, () => admitLifecycle(effect, direct, signal, context, failed))
+  if (list) return listSkills(list, effect.id, failed,
+    () => admitLifecycle(effect, direct, signal, context, failed), direct, signal)
   const settle = (reply: LifecycleReceipt): Completion => ({ kind: "lifecycleAdmission", id: effect.id, reply })
   try {
     const registration = direct?.lifecycle
@@ -156,6 +163,8 @@ async function afterBatch(handles: EffectLease, effect: Batch, signal: AbortSign
     // The session awaits that adapter before firing PostToolBatch.
     await undefined
   }
+  const events = skillEvents(handles.direct, signal, effect.position)
+  if (events) await events
   if (effect.hook) return handles.resultWave(effect.hook, { calls, ...effect.position }, signal)
   return undefined
 }

@@ -3,6 +3,7 @@ mod context;
 pub mod context_constants;
 pub(crate) mod definition;
 mod hook_lifecycle;
+pub(crate) use hook_lifecycle::activation;
 mod hook_steps;
 mod hooks;
 pub mod instruction_constants;

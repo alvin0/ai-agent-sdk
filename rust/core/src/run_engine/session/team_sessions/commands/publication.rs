@@ -30,6 +30,14 @@ impl JsonTeamSessions {
             .map(|(_, run)| run.run_id.clone());
         let timeout_ms = self.worker_timeout(member, session);
         session.prepare_terminal_history(&mut step)?;
+        // The lead program captured the visible controls with their live definitions.
+        // A second set of schemas would re-expose hidden tools and duplicate the rest.
+        let in_program = member == MemberId::LEAD
+            && session
+                .active
+                .as_ref()
+                .is_some_and(|active| active.run.programs.is_some() && active.run.capture_request_catalog);
+        let append = managed.filter(|_| !in_program);
         capture_model_controls(managed, member, session, &step);
         let parked = waiting.is_some();
         let (observed, private) = audience(session, member, managed);
@@ -39,7 +47,7 @@ impl JsonTeamSessions {
                 observed_terminal = publication.team_terminal();
                 requested_model = publication.dispatched_model();
             }
-            let shape = Shape::for_wave(private, managed, waiting, &publication);
+            let shape = Shape::for_wave(private, append, waiting, &publication);
             output.member(member, publication, shape)
         };
         let result = if observed && !parked {

@@ -7,19 +7,39 @@ impl Session {
     /// Replace an eligible prefix by a shorter checkpoint from this session's provider.
     /// Returns None without dispatching the provider when there is no eligible prefix.
     pub async fn compact(&mut self, timeout: Duration) -> Result<Option<Compacted>, Error> {
+        self.state.require_open()?;
         let host = &self.resources;
         let permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
         let mut signals = Signals::default();
         signals.start(Some(host.requests.summary_timeout(timeout)))?;
         signals.parent = permit.as_ref().map(|permit| permit.signal());
         signals.check()?;
-        let prepared = self
-            .state
-            .begin_compaction(&host.requests, host.identity::<16>()?, host.clock.now())?;
-        let Some(prepared) = prepared else {
-            return Ok(None);
+        let result = {
+            let prepared = self
+                .state
+                .prepare_manual(&host.requests, (host.identity::<16>()?, host.clock.now()), |batch| {
+                    fire(host, &signals, batch)
+                })
+                .await?;
+            let Some(prepared) = prepared else {
+                return Ok(None);
+            };
+            drive(host, &mut signals, timeout, prepared).await?
         };
-        drive(host, &mut signals, timeout, prepared).await.map(Some)
+        self.state
+            .finish_manual(&result, |batch| fire(host, &signals, batch))
+            .await?;
+        Ok(Some(result))
+    }
+}
+
+async fn fire(host: &Resources, signals: &Signals, batch: HookBatch) -> Result<Completion, Error> {
+    signals.check()?;
+    let task = host.handlers.fire(batch)?;
+    tokio::select! {
+        biased;
+        error=signals.interrupted()=>Err(error),
+        reply=task=>Ok(reply),
     }
 }
 
@@ -56,13 +76,54 @@ pub(super) async fn drive(
 use crate::{
     ModelRequest, ModelStream,
     core::run_engine::{
-        EffectId,
-        agent::{CallTiming, Event, Maintenance, Moment, Receipts, SummaryAction, SummaryRead},
+        Completion, EffectId,
+        agent::{CallTiming, Event, HookBatch, Maintenance, Moment, Receipts, SummaryAction, SummaryHook, SummaryRead},
     },
 };
 
 /// Kept on the reader so dropping a single next future never restarts a provider.
-pub(super) struct Summary {
+pub(super) enum Summary {
+    Read(Box<Read>),
+    Hook(Box<Waiting>),
+}
+
+pub(super) struct Waiting {
+    batch: Option<HookBatch>,
+    ticket: SummaryHook,
+    pending: Option<super::callbacks::Task<Completion>>,
+    answer: Option<Completion>,
+}
+
+impl Summary {
+    pub(super) fn stop(self, state: Maintenance, reason: &str) -> (Option<CallTiming>, bool) {
+        match self {
+            Self::Read(read) => read.stop(state, reason),
+            Self::Hook(_) => (None, false),
+        }
+    }
+
+    pub(super) async fn perform(&mut self, host: &Resources, signals: &Signals) -> Result<(), Error> {
+        let wait = match self {
+            Self::Read(read) => return read.perform(host, signals).await,
+            Self::Hook(wait) => wait,
+        };
+        if let Some(batch) = wait.batch.take() {
+            wait.pending = Some(host.handlers.fire(batch)?);
+        }
+        let task = wait
+            .pending
+            .as_mut()
+            .ok_or_else(|| Error::host("missing compaction hook"))?;
+        tokio::select! {
+            biased;
+            error=signals.interrupted()=>return Err(error),
+            receipt=task=>wait.answer=Some(receipt),
+        }
+        Ok(())
+    }
+}
+
+pub(super) struct Read {
     reader: SummaryRead,
     request: Option<ModelRequest>,
     timing: Option<CallTiming>,
@@ -83,7 +144,7 @@ impl Drop for Provider {
     }
 }
 
-impl Summary {
+impl Read {
     fn new(request: ModelRequest, reader: SummaryRead) -> Self {
         Self {
             reader,
@@ -147,11 +208,25 @@ impl Work {
     ) -> Result<(Vec<Event>, Option<Receipts>), Error> {
         let template = self.template.as_ref().unwrap_or(&host.requests);
         let (events, action) = state.prepare(id, template, (host.identity::<16>()?, host.clock.now()))?;
+        self.stage(events, action)
+    }
+
+    fn stage(&mut self, events: Vec<Event>, action: SummaryAction) -> Result<(Vec<Event>, Option<Receipts>), Error> {
         match action {
             SummaryAction::Ready(receipts) => Ok((events, Some(receipts))),
+            SummaryAction::Hook(operation) => {
+                let (batch, ticket) = *operation;
+                self.summary = Some(Summary::Hook(Box::new(Waiting {
+                    batch: Some(batch),
+                    ticket,
+                    pending: None,
+                    answer: None,
+                })));
+                Ok((events, None))
+            }
             SummaryAction::Read(operation) => {
                 let (request, reader) = *operation;
-                self.summary = Some(Box::new(Summary::new(request, reader)));
+                self.summary = Some(Summary::Read(Box::new(Read::new(request, reader))));
                 Ok((events, None))
             }
         }
@@ -161,9 +236,20 @@ impl Work {
         &mut self,
         mut state: Maintenance<'_>,
         now: Moment,
-    ) -> Result<(Vec<Event>, Receipts), Error> {
+    ) -> Result<(Vec<Event>, Option<Receipts>), Error> {
         let summary = self.summary.take().ok_or_else(|| Error::host("missing summary"))?;
-        let timing = summary.timing.ok_or_else(|| Error::host("missing summary timing"))?;
-        state.finish(summary.reader, timing, now)
+        let (events, action) = match summary {
+            Summary::Read(summary) => {
+                let timing = summary.timing.ok_or_else(|| Error::host("missing summary timing"))?;
+                state.finish_with_hooks(summary.reader, timing, now)?
+            }
+            Summary::Hook(wait) => {
+                let receipt = wait
+                    .answer
+                    .ok_or_else(|| Error::host("missing compaction hook reply"))?;
+                state.resume_hook(wait.ticket, receipt, now)?
+            }
+        };
+        self.stage(events, action)
     }
 }

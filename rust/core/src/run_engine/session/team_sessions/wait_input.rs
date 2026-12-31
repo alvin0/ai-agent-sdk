@@ -33,7 +33,7 @@ impl Invalid {
 pub(super) struct Input<'a> {
     pub(super) targets: Option<Vec<&'a str>>,
     pub(super) explicit_targets: bool,
-    timeout: Option<&'a Value>,
+    pub(super) timeout: Option<&'a Value>,
 }
 
 impl<'a> Input<'a> {

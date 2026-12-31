@@ -223,6 +223,16 @@ impl TransportKind {
             Self::Http => Error::hook_handler(super::HTTP_ABORTED),
         }
     }
+    /// Preserve a handler error from an injected transport. Other errors get the transport's public message.
+    pub fn failure(self, error: Error) -> Error {
+        match self {
+            Self::Http => {
+                super::http_failure(matches!(error, Error::HookHandler { .. })).map_or(error, Error::hook_handler)
+            }
+            Self::Command => self.failed(),
+        }
+    }
+
     /// Report an unsuccessful process or network effect.
     pub fn failed(self) -> Error {
         match self {

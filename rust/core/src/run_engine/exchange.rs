@@ -7,6 +7,7 @@ impl AgentRun {
             return Err(Fault::AlreadyStarted);
         }
         let mut step = Step::default();
+        self.deliver_activations(&mut step);
         self.open_turn(&mut step)?;
         self.publish_with_notices(step)
     }
@@ -14,6 +15,7 @@ impl AgentRun {
     pub fn resume(&mut self, completions: Vec<Completion>) -> Result<Step, Fault> {
         self.validate(&completions)?;
         let mut step = Step::default();
+        self.deliver_activations(&mut step);
         if self.programs.is_some() {
             self.deliver_child_hooks(&mut step)?;
         }

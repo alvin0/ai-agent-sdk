@@ -1,5 +1,19 @@
 //! Native compaction settings use the same constraints as captured agent definitions.
-use super::Error;
+use super::{Error, ModelRequest, Moment, RequestTemplate, Session, Summarizing};
+
+impl Session {
+    /// Select a compactable prefix for an exclusive manual operation.
+    pub fn begin_compaction(
+        &mut self,
+        template: &RequestTemplate,
+        id: String,
+        now: Moment,
+    ) -> Result<Option<(ModelRequest, Summarizing<'_>)>, Error> {
+        self.check_open()?;
+        self.state.manual_summary(template, id, now)
+    }
+}
+
 use crate::compaction_config::{self, Fact};
 use std::time::Duration;
 

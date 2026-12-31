@@ -11,6 +11,12 @@ impl AgentSessionEngine {
         self.with_journal(|session| session.reach_history(&event))
     }
 
+    /// Advance one skill hook wave. No skills are assumed active.
+    #[napi]
+    pub fn skill_lifecycle(&mut self, input: String) -> Result<String> {
+        self.live_mut()?.skill_lifecycle(&input).map_err(binding_error)
+    }
+
     #[napi]
     pub fn end_lifecycle(&mut self, input: String) -> Result<String> {
         self.live_mut()?.end_lifecycle(&input).map_err(binding_error)
@@ -32,6 +38,12 @@ impl TeamMemberSession {
     #[napi]
     pub fn closed_checkpoint(&self) -> Result<String> {
         self.0.closed_checkpoint().map_err(binding_error)
+    }
+
+    /// Advance one skill hook wave. No skills are assumed active.
+    #[napi]
+    pub fn skill_lifecycle(&self, input: String) -> Result<String> {
+        self.0.skill_lifecycle(&input).map_err(binding_error)
     }
 
     #[napi]

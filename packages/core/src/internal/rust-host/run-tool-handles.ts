@@ -22,7 +22,7 @@ type Scope = ReturnType<typeof runAbortScope> & { controller: AbortController }
 export type Prepared = { tool: ToolDefinition; call: ToolCallRequest; args: unknown }
 export type Decoded = Prepared | { error: NonNullable<ToolReply["error"]> }
 export type Argument = { slot: number; context: ToolCallContext; tool: Prepared; checkpoint?: unknown
-  metadata?: ToolReply["meta"]; reviewResult?: ToolExecutionResult; startedAt?: number }
+  metadata?: ToolReply["meta"]; reviewResult?: ToolExecutionResult; clock?: ToolClock }
 export type Outcome = StartedReceipt | Answer
 export type Tracking = Set<Promise<Outcome>>
 type Start = Extract<Effect, { kind: "startTool" }>
@@ -175,13 +175,25 @@ export function prepare(run: OpenRun, effect: Action<"prepareTool">): Reply {
   return { kind: "toolPrepared", id, preparation: { kind: "ready", args, mode } }
 }
 
+export type ToolClock = { start: number; end?: number }
+
+/** Observe settlement without changing which promise the tool pipeline awaits. */
+export function timeBody(start: number, task: unknown) {
+  const clock: ToolClock = { start }
+  const end = () => { clock.end = performance.now() }
+  if (task instanceof Promise) void task.then(end, end)
+  else end()
+  return clock
+}
+
 export function start(run: OpenRun, effect: Start, context?: Context): Reply {
   const { slot, retain, action, id, settle } = effect
   const { leases } = run
   const entry = leases.capability(effect.args)
   if (entry.slot !== slot || leases.started.has(slot)) missing("capability")
-  if (retain) entry.startedAt = performance.now()
+  const startedAt = retain ? performance.now() : undefined
   const result = action.op === "finish" ? action.value : launch(run, effect, entry, context)
+  if (startedAt !== undefined) entry.clock = timeBody(startedAt, result)
   const task = leases.programs ? run.joinProgram(slot, result) : result
   leases.started.set(slot, task)
   if (!settle || run.runSignal.aborted) return { kind: "toolStarted", id }

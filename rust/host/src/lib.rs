@@ -31,7 +31,9 @@ pub use core::run_engine::agent::controls::{
 };
 pub use core::run_engine::agent::pending::ApprovalDecision;
 pub use core::run_engine::agent::{DenialSource, PermissionDecision, PermissionDenied, PermissionRequest};
-pub use core::run_engine::agent::{Hook, HookDecision, HookEvent, HookFailurePolicy, HookInput, HookOutput};
+pub use core::run_engine::agent::{
+    Hook, HookDecision, HookEvent, HookFailurePolicy, HookInput, HookMessageEvent, HookOutput,
+};
 pub use core::run_engine::agent::{
     HookBatchItem, HookData, HookEnd, HookErrorInfo, HookLoadReason, HookNotification, HookReason, HookSwitch,
     HookTask, HookTool,

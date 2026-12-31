@@ -2,19 +2,11 @@
 
 Before a release, the whole SDK was compared with the published 0.1.19: is an application that upgrades still served in the same way? This document has the areas that were checked, the faults that were found and fixed, and every difference that is left. A difference that is listed here is **not accepted yet**. That is the decision of the project owner.
 
-The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that time. On 2026-12-31 it was repeated on a release build of commit `626ca4f4`: 88 comparison scripts, the complete tests of 0.1.19 on the native add-on and on WebAssembly, exports and types, Bun, Deno, Jest, Vitest, Next.js, esbuild and worker threads. It found no difference besides the open faults and the rows of this document. These areas have to run again on the build that is released.
+The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that time. On 2026-12-31 it was repeated on a release build of commit `626ca4f4`: 88 comparison scripts, the complete tests of 0.1.19 on the native add-on and on WebAssembly, exports and types, Bun, Deno, Jest, Vitest, Next.js, esbuild and worker threads. It found no difference besides five faults in the lifecycle hooks, which are fixed since then, and the rows of this document. These areas have to run again on the build that is released.
 
 ## Open faults
 
-Found on 2026-12-31, **not fixed yet**. They concern applications with `lifecycleHooks`.
-
-| Case | 0.1.19 | Now |
-|---|---|---|
-| `durationMs` of `PostToolUse` | the time of the tool | the time of the `after` interceptors is added |
-| `InstructionsLoaded` with the reason `skill-activated` | fires for a skill that the model loads during a run and for one that a resumed session brings along. A hook can stop the run there | does not fire |
-| Arguments of `wait_agents`, `get_agent_result`, `send_input` and `spawn_agents` in the hooks of a managed lead | the checked arguments with their defaults | the raw arguments of the model, for example `timeout_ms` instead of `timeoutMs` |
-| The same tools with invalid arguments | the call ends before hooks and approvals | `PreToolUse`, `PostToolUseFailure` and an approval run first |
-| `PostToolBatch` of a team worker | has `agentId` and `agentType` | has neither |
+None is known. The last five were found on 2026-12-31 in the lifecycle hooks and fixed on the same day, see [below](#faults-that-were-found-and-fixed). They are not part of the release build above.
 
 ## How it was checked
 
@@ -78,6 +70,11 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - Hooks still ran behind an abort: `PostToolBatch`, and `SessionEnd` for a run that its caller had stopped. A slow `SessionEnd` hook held back the last events of the run.
 - A question that failed did not reach the `PostToolUseFailure` hooks, and a `Notification` hook could not stop it.
 - `UserPromptSubmit` hooks heard of a message that came beside the tools before the `beforeStep` callback saw it.
+- `durationMs` of `PostToolUse` contained the time of the `after` interceptors.
+- `InstructionsLoaded` did not fire for a skill that the model loads during a run or that a resumed session brings along, so a hook could not stop the run there.
+- The hooks of a managed lead saw the raw arguments of `wait_agents`, `get_agent_result`, `send_input` and `spawn_agents` instead of the checked ones, and `PreToolUse`, `PostToolUseFailure` and approvals ran for a call with invalid arguments.
+- The tool hooks of a team worker had no `agentId` and `agentType`.
+- The program tool on the lead of a managed team was refused as unknown.
 
 **Input and stops in the middle of a run**
 

@@ -44,6 +44,7 @@ impl AgentRun {
             return Err(Fault::Finished);
         }
         self.place_pending_tool(performed);
+        self.deliver_activations(&mut step);
         self.deliver_child_hooks(&mut step)?;
         let counted = self.tallies.hooks.aborted();
         let in_hook = self.awaits_hook();

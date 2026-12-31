@@ -32,6 +32,7 @@ type FallibleHandler<I, O> = Handler<I, Result<O, Error>>;
 
 #[derive(Default)]
 pub(super) struct Handlers {
+    pub(super) hook_message_events: bool,
     pub(super) ask: Option<questions::Ask>,
     input_timeout: Option<std::time::Duration>,
     interceptors: Vec<ToolInterceptor>,
@@ -54,6 +55,7 @@ pub(super) struct Handlers {
 impl Handlers {
     pub(super) fn profile(&self) -> Callbacks {
         Callbacks {
+            hook_message_events: self.hook_message_events,
             checkpoint_tools: self.checkpoint_tools,
             terminal_recovery: self.recovery.is_some(),
             hook_timeout: self.hook_timeout,
@@ -154,7 +156,7 @@ fn call<I, O>(handler: &Option<Handler<I, O>>, input: I) -> Result<Task<O>, Erro
 
 #[derive(Default)]
 pub(super) struct Requests {
-    pub(super) started: BTreeMap<SlotId, tokio::time::Instant>,
+    pub(super) durations: BTreeMap<SlotId, std::time::Duration>,
     pub(super) hook: Option<Box<HookFrame>>,
     questions: BTreeMap<SlotId, questions::Prompt>,
     suspended: BTreeMap<(SlotId, InvocationId), (Paused<ToolDecision>, ArgumentAccess)>,
@@ -244,12 +246,13 @@ impl Requests {
                 return Ok(Some(self.resume(slot, request, inner)));
             }
             Callback::Forward(receipt) => Box::pin(async move { *receipt }),
-            Callback::After(slot, review) => {
+            Callback::After(slot, mut review) => {
                 let (call, _) = self
                     .calls
                     .remove(&slot)
                     .ok_or_else(|| Error::host("missing reviewed tool"))?;
-                let task = AfterTool::new(call, review, self.started.remove(&slot));
+                review.elapsed(self.durations.remove(&slot));
+                let task = AfterTool::new(call, review);
                 return Ok(Some(Pending::Post(Box::new(task))));
             }
             Callback::Review(slot, mut request) => {

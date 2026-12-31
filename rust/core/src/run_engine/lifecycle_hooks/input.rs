@@ -1,7 +1,7 @@
 //! Map typed engine requests to the public callback input, retaining worker identity.
 use super::{
     admission::Payload,
-    data::{HookData, HookEnd, HookErrorInfo, HookLoadReason, HookNotification, HookReason, HookSwitch},
+    data::{HookData, HookEnd, HookErrorInfo, HookNotification, HookReason, HookSwitch},
     session::{End, Intent, Route, Source, Worker},
     typed::HookInput,
 };
@@ -12,6 +12,17 @@ use crate::run_engine::{
 use std::sync::Arc;
 
 impl HookInput {
+    /// Report a catalog activation. The skill id is independent of its source.
+    /// As for new, the caller may supply session and turn identity before dispatch.
+    pub fn activated_skill(skill: &crate::skill::sdk::SkillSummary) -> Self {
+        let event = crate::agent_definition::activation(skill.source.clone(), skill.id.clone());
+        Self::new(HookData::InstructionsLoaded {
+            source: event.source,
+            id: Some(event.id),
+            load_reason: event.load_reason,
+        })
+    }
+
     /// Build input for a standalone handler. Session identifiers, turn and step are absent by default.
     pub fn new(data: HookData) -> Self {
         let mut input = Self {
@@ -30,6 +41,7 @@ impl HookInput {
         };
         match input.data.as_ref() {
             HookData::SessionStart { source } => input.subject = Some(source.clone()),
+            HookData::InstructionsLoaded { load_reason, .. } => input.subject = Some(load_reason.name().into()),
             HookData::UserPromptSubmit { prompt, .. } => input.prompt = Some(prompt.clone()),
             HookData::Stop {
                 last_assistant_message, ..
@@ -107,14 +119,10 @@ impl HookInput {
                     End::Error => HookEnd::Error,
                 },
             },
-            Intent::InstructionsLoaded { id, load_reason } => HookData::InstructionsLoaded {
-                source: id,
+            Intent::InstructionsLoaded { source, load_reason } => HookData::InstructionsLoaded {
+                source,
                 id: None,
-                load_reason: match load_reason {
-                    "session-start" => HookLoadReason::SessionStart,
-                    "skill-activated" => HookLoadReason::SkillActivated,
-                    _ => HookLoadReason::Lazy,
-                },
+                load_reason,
             },
             Intent::PreModelSwitch { from, to } => HookData::PreModelSwitch(switch(from, to)),
             Intent::PostModelSwitch { from, to } => HookData::PostModelSwitch(switch(from, to)),

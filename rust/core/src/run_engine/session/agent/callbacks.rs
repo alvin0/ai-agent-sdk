@@ -21,6 +21,8 @@ use std::sync::Arc;
 /// Callbacks bound by the embedding application.
 #[derive(Clone, Debug, Default)]
 pub struct Callbacks {
+    /// Preserve hook message identity in event readers. Off by default for text-only readers.
+    pub hook_message_events: bool,
     /// Format partial results on an incomplete run. Disabled by default.
     pub terminal_recovery: bool,
     /// Per-invocation deadline, unlimited by default.

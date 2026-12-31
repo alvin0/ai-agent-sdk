@@ -122,7 +122,7 @@ impl HookBatch {
         review: Review,
     ) -> Result<Self, Error> {
         let tool = HookTool::from(call);
-        let duration_ms = elapsed.and_then(|time| u64::try_from(time.as_millis()).ok());
+        let duration_ms = elapsed;
         let data = if let Some((code, message)) = result.failure() {
             let error = HookErrorInfo {
                 code: Some(code.into()),

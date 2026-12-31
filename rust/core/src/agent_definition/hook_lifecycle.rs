@@ -5,6 +5,22 @@ use crate::io::{
 };
 use serde_json::{Value, json};
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Activation<T> {
+    pub(crate) source: T,
+    pub(crate) id: T,
+    pub(crate) load_reason: crate::run_engine::agent::HookLoadReason,
+}
+
+pub(crate) fn activation<T>(source: T, id: T) -> Activation<T> {
+    Activation {
+        source,
+        id,
+        load_reason: crate::run_engine::agent::HookLoadReason::SkillActivated,
+    }
+}
+
 pub fn policy(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     match operation {
         "hookLifecycleDrivePlan" => {
@@ -18,8 +34,7 @@ pub fn policy(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<V
             }))
         }
         "hookLifecycleEnd" => end(input, host),
-        "hookLifecycleOpen" if input == &Value::Bool(true) => Err(Fault::new("Error", "agent session is closed")),
-        "hookLifecycleOpen" => Ok(Value::Null),
+        "hookLifecycleOpen" => super::session_options::require_open(input == &Value::Bool(true)).map(|()| Value::Null),
         "hookLifecycleScope" => {
             if host("available", Value::Null)? == Value::Bool(true) {
                 let peer = host("role", Value::Null)?.as_str() == Some("peer");
@@ -147,11 +162,8 @@ impl<H: Host> Lifecycle<'_, H> {
             if self.call("claim", skill.get("id").cloned().unwrap_or_default()).await? != Value::Bool(true) {
                 continue;
             }
-            self.call(
-                "emit",
-                json!({"source": skill.get("source"), "id": skill.get("id"), "loadReason": "skill-activated"}),
-            )
-            .await?;
+            self.call("emit", json!(activation(skill.get("source"), skill.get("id"))))
+                .await?;
             self.call("assertRunning", Value::Null).await?;
         }
         Ok(Value::Null)

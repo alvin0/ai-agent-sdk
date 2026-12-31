@@ -2,7 +2,7 @@ import { sessionBinding } from "./session-bindings.ts"
 import { agentPolicy } from "./agent-policy.ts"
 import type { AgentTeam } from '../../agent/team/team.ts'
 import type { TeamEngine } from './run-ports.ts'
-import { decodeTeamControls } from './run-team-catalog.ts'
+import { decodeTeamControls, startControl } from './run-team-catalog.ts'
 import type { TeamControlKind } from './run-team-catalog.ts'
 import type { JsonValue } from '../../primitives/index.ts'
 export type Wait = (targets: readonly number[], timing: number | null, signal: AbortSignal) => Promise<void
@@ -57,7 +57,7 @@ export function teamControlEffects(engine: TeamEngine, publish: (encoded: string
         operation: { cancelled: { tool } },
       }).kind : undefined
       if (entry === "abort") signal.throwIfAborted()
-      const packet = publish(engine.startControl(member, JSON.stringify({
+      const packet = publish(startControl(engine, member, args, JSON.stringify({
         tool, public: publicTools, arguments: args, aborted: entry === "recordAbort" || undefined, stamp: runStamp(),
       })))
       if (entry === "recordAbort") signal.throwIfAborted()

@@ -106,7 +106,9 @@ pub use protocol::{
     TextPhase, ToolCall, ToolId, ToolOutcome, ToolPreparation, ToolResult, ToolSettlement,
 };
 use protocol::{BrokeOff, ModelFailure, Pending, Reason};
-pub use session::{JsonHistory, JsonMemory, JsonSession, JsonTeamSessions, ManagedFault, MemberSession, SharedTeam};
+pub use session::{
+    ControlTicket, JsonHistory, JsonMemory, JsonSession, JsonTeamSessions, ManagedFault, MemberSession, SharedTeam,
+};
 pub use session::{agent, resident};
 pub use terminal_gate::{Decision as TerminalDecision, Hook as TerminalHook};
 pub use tool_around::{body_result, late_body_result};

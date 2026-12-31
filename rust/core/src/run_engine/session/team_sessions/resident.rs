@@ -111,6 +111,7 @@ pub struct Team {
     entries: BTreeMap<MemberId, Entry>,
     lead_settings: RequestSettings,
     worker_settings: RequestSettings,
+    hook_sources: (Option<String>, Option<String>),
 }
 
 impl From<ManagedFault> for Error {
@@ -128,6 +129,10 @@ impl From<ManagedFault> for Error {
 impl Team {
     /// Install both definitions and admit the lead.
     pub fn open(definitions: (&Definition, &Definition), settings: Settings, now: Moment) -> Result<Self, Error> {
+        let source = |agent: &Definition| {
+            crate::run_engine::session::lifecycle::instruction_id(&agent.id, agent.instructions.len())
+                .map(str::to_owned)
+        };
         let mut state = JsonTeamSessions::default();
         let name = settings.lead.clone();
         let instructions = state.0.open_resident(definitions, settings, now)?;
@@ -145,6 +150,7 @@ impl Team {
             join: join::Lead::default(),
             lead_settings: definitions.0.into(),
             worker_settings: definitions.1.into(),
+            hook_sources: (source(definitions.0), source(definitions.1)),
         })
     }
 

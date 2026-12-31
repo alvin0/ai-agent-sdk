@@ -16,6 +16,7 @@ import { detachedMemory, retainedCheckpoint } from "./session-checkpoint.ts"
 export { experimentalSessionSnapshot } from "./session-checkpoint.ts"
 export { experimentalSessionRunning, experimentalSessionIdle, trackSessionObserver, closeExperimentalSession,
   resetExperimentalSession, cancelOwnedSession } from "./session-release.ts"
+import { skillBinding } from "./run-skill-events.ts"
 import { endLifecycleEffect } from "./run-lifecycle-admission.ts"
 import { diagnosticErrorCode } from "../../errors/diagnostic-code.ts"
 import { hostError, sessionDiagnostics, sessionProfile, sessionBinding } from "./session-bindings.ts"
@@ -25,6 +26,7 @@ import { toolSchema } from "./run-request.ts"
 import type { EngineSession } from "./run-ports.ts"
 import { prepareSkills } from "./agent-session-skills.ts"
 import { admitEntry } from "./run-program-capabilities.ts"
+import { programRuntime } from "./run-team-catalog.ts"
 import { programGenerations } from "./run-program-host.ts"
 import { spillReader } from "./run-spill-reader.ts"
 import { messageOwners, modelRequestLimit, programRequestWidths } from "./run-model-input.ts"
@@ -147,6 +149,7 @@ function refreshCallbacks(drive: PreparedDrive) {
   if (lifecycle && lifecycleHooks) {
     const { callbacks, metadata } = captureLifecycle(lifecycleHooks)
     Object.assign(lifecycle, { callbacks, metadata })
+    lifecycle.skills = skillBinding(drive.state.engine, drive.owner.skills)
   }
   drive.callbackFacts = {
     ...stores, hooks: hookFacts(drive.owner),
@@ -213,7 +216,7 @@ function capabilities() {
     end, detachedMemory, retainedCheckpoint,
     AgentMemory, callerMemory, History, canonicalHistoryEntries, states, closed, historyExposed, memoryExposed,
     hostError, sessionDiagnostics, enterSession, sessionProfile, sessionBinding,
-    registeredTools, selectTools, projectProgram, projectSurface, projectTools,
+    registeredTools, selectTools, programRuntime, projectProgram, projectSurface, projectTools,
     renderSession, resolveCompactionConfig, spillReader, callerJournal, linkedMemory,
     linkedHistoryHost, expireReleaseActive, diagnosticErrorCode, agentPolicy,
     runAbortScope, prepareSkills,

@@ -48,7 +48,7 @@ mod transitions;
 mod turn_receipt;
 mod usage_policy;
 mod worker_config;
-pub use team_sessions::{JsonTeamSessions, ManagedFault, MemberSession, SharedTeam};
+pub use team_sessions::{ControlTicket, JsonTeamSessions, ManagedFault, MemberSession, SharedTeam};
 
 use super::{
     AgentRun, Config, Fault, RunEvents, ToolCatalog,

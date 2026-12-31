@@ -21,17 +21,20 @@ impl StreamDelivery {
             return Ok(delivery);
         }
         Ok(Delivery {
-            typed: frames.iter().map(project).collect(),
+            typed: frames
+                .iter()
+                .map(|frame| project(frame, self.hook_message_events))
+                .collect(),
             ready: !frames.is_empty() || closing,
             ..Delivery::default()
         })
     }
 }
 
-fn project(frame: &Frame<'_>) -> agent::Event {
+fn project(frame: &Frame<'_>, detailed: bool) -> agent::Event {
     use agent::Event::*;
     match frame {
-        Frame::Core { event, .. } | Frame::Untraced(event) => core_event(event),
+        Frame::Core { event, .. } | Frame::Untraced(event) => message_event(event, detailed),
         Frame::Lifecycle(Marker::AgentStart { .. }) => AgentStart,
         Frame::Lifecycle(Marker::AgentEnd { .. }) => AgentEnd,
         Frame::Lifecycle(Marker::TurnEnd { .. }) => TurnEnd,
@@ -64,12 +67,38 @@ fn project(frame: &Frame<'_>) -> agent::Event {
     }
 }
 
-pub(in crate::run_engine) fn admission(events: &[Event], closing: bool) -> Delivery {
+pub(in crate::run_engine) fn admission(events: &[Event], closing: bool, detailed: bool) -> Delivery {
     Delivery {
-        typed: events.iter().map(core_event).collect(),
+        typed: events.iter().map(|event| message_event(event, detailed)).collect(),
         ready: !events.is_empty() || closing,
         ..Delivery::default()
     }
+}
+
+fn message_event(event: &Event, detailed: bool) -> agent::Event {
+    if detailed
+        && let Event::HookSystemMessage {
+            hook_event_name,
+            message,
+            run_id,
+            conversation_id,
+            turn,
+            step,
+        } = event
+        && let Some(name) = agent::HookEvent::all()
+            .iter()
+            .find(|name| name.name() == *hook_event_name)
+    {
+        return agent::Event::HookMessage(Box::new(agent::HookMessageEvent {
+            hook_event_name: *name,
+            message: message.clone(),
+            run_id: run_id.clone(),
+            conversation_id: conversation_id.clone(),
+            turn: *turn,
+            step: *step,
+        }));
+    }
+    core_event(event)
 }
 
 fn core_event(event: &Event) -> agent::Event {

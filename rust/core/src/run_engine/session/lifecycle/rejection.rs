@@ -21,6 +21,7 @@ pub(super) struct AdmissionClock {
     start: Stamp,
     pub(super) end: Stamp,
     pub(super) typed: bool,
+    hook_message_events: bool,
     surface: Surface,
     refused: Refused,
     cleanup: Option<(super::EffectId, Box<crate::run_engine::session::AbortStep>)>,
@@ -52,6 +53,7 @@ impl AdmissionClock {
             start: input.stamp.clone(),
             end: input.stamp.clone(),
             typed: input.trace_details.typed,
+            hook_message_events: input.trace_details.hook_message_events,
             surface: input.trace_details.surface,
             refused: Refused::default(),
             cleanup: None,
@@ -129,7 +131,11 @@ impl AdmissionClock {
             })
             .collect();
         if self.typed {
-            return Ok(crate::run_engine::session_stream::typed::admission(&events, true));
+            return Ok(crate::run_engine::session_stream::typed::admission(
+                &events,
+                true,
+                self.hook_message_events,
+            ));
         }
         queue.publish_batch(&events, (true, self.surface.batch_mode()), None)
     }
@@ -297,7 +303,7 @@ impl JsonSession {
                 ("OPERATION_FAILED".into(), String::new())
             }
             Refusal::Stopped(message) => (ModelFailure::HOOK_STOP.into(), message),
-            Refusal::RouteDenied(message) => ("LIFECYCLE_MODEL_SWITCH_DENIED".into(), message),
+            Refusal::RouteDenied(message) => (ModelFailure::SWITCH_DENIED.into(), message),
             Refusal::Aborted(code) => (code.unwrap_or_else(|| "OPERATION_FAILED".into()), String::new()),
         };
         let status = if aborted { Status::Aborted } else { Status::Error };

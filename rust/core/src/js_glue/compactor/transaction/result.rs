@@ -94,13 +94,16 @@ impl<J: Js> Transaction<J> {
 
     fn deadline_error(&self, error: J::Value) -> JsResult<J> {
         let js = self.host.js;
-        if js.truthy(&js.get(&self.get("deadline")?, "aborted")?)
-            && !js.truthy(&js.get(&self.get("caller")?, "aborted")?)
-            && !js.equal(
-                &self.host.api("errorCode", std::slice::from_ref(&error))?,
-                &js.string("MODEL_TEARDOWN_TIMEOUT"),
-            )
-        {
+        if crate::run_engine::agent::CompactionDecision::local_timeout(
+            js.truthy(&js.get(&self.get("deadline")?, "aborted")?),
+            || Ok::<_, J::Error>(js.truthy(&js.get(&self.get("caller")?, "aborted")?)),
+            |code| {
+                Ok(js.equal(
+                    &self.host.api("errorCode", std::slice::from_ref(&error))?,
+                    &js.string(code),
+                ))
+            },
+        )? {
             let timeout = js.get(&self.host.policy()?, "summaryTimeoutMs")?;
             return crate::js_glue::compaction_errors::model_timeout_error(js, timeout, error);
         }

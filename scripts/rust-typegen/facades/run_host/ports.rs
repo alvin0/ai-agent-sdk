@@ -51,6 +51,7 @@ const VIEWS: &[(&str, &str, &str, &[&str])] = &[
         "AgentSessionEngine",
         "SessionMemoryPort, SessionHistoryPort, CompactionPort",
         &[
+            "skillLifecycle?",
             "endLifecycle?",
             "finishLifecycle?",
             "snapshot",
@@ -61,6 +62,7 @@ const VIEWS: &[(&str, &str, &str, &[&str])] = &[
             "free?",
         ],
     ),
+    ("ControlTicket", "ControlTicket", "", &["arguments", "start", "free?"]),
     ("RunEventsHandle", "RunEventsHandle", "", &["take", "close", "free?"]),
     (
         "JoinEngine",
@@ -111,6 +113,7 @@ const VIEWS: &[(&str, &str, &str, &[&str])] = &[
             "beginHostWait",
             "finishHostWait",
             "controlCatalog",
+            "prepareControl",
             "startControl",
             "resumeControl",
             "configureManaged",
@@ -179,6 +182,7 @@ fn js_type(source: &str) -> &'static str {
         "Vec<f64>" | "[f64]" => "number[]",
         "()" => "void",
         "TeamMemberSession" => "SessionData",
+        "ControlTicket" => "ControlTicket",
         "RunEventsHandle" => "RunEventsHandle",
         "RunHistoryHandle" => "SessionHistoryPort",
         "RunMemoryHandle" => "SessionMemoryPort",

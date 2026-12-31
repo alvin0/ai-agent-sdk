@@ -180,3 +180,31 @@ impl TeamSessionEngine {
         self.0.update(|team| team.send_local_message(input)).map_err(error)
     }
 }
+
+/// One model control, initially checked and not yet started.
+#[wasm_bindgen]
+pub struct ControlTicket(ai_agent_sdk_core::run_engine::ControlTicket);
+
+#[wasm_bindgen]
+impl TeamSessionEngine {
+    /// Check the control and supply defaults before dispatching callbacks.
+    #[wasm_bindgen(js_name = prepareControl)]
+    pub fn prepare_control(&self, member: f64, input: &str) -> Result<ControlTicket, JsError> {
+        self.0.prepare_control(member, input).map(ControlTicket).map_err(error)
+    }
+}
+
+#[wasm_bindgen]
+impl ControlTicket {
+    /// Read the argument object exposed to policies.
+    #[wasm_bindgen]
+    pub fn arguments(&self) -> Result<String, JsError> {
+        self.0.arguments().map_err(error)
+    }
+
+    /// Execute this request once. A second call is rejected.
+    #[wasm_bindgen]
+    pub fn start(&mut self, input: &str) -> Result<String, JsError> {
+        self.0.start(input).map_err(error)
+    }
+}

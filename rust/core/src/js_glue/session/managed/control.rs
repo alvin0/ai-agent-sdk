@@ -31,6 +31,8 @@ impl<J: Js> Live<J> {
         self.put("grants", grants)?;
         let lead = self.get("lead")?;
         let catalog = js.record_static(&[
+            ("engine", engine.clone()),
+            ("member", self.get("leadId")?),
             ("entries", js.get_static(&bound, "catalog")?),
             ("execute", js.get_static(&bound, "leadControl")?),
             ("allowed", self.get("allowed")?),

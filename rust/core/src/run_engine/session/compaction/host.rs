@@ -217,10 +217,11 @@ pub(super) fn timeout_message(limit: impl std::fmt::Display) -> String {
 
 impl Late {
     pub(super) fn diagnostic(&self) -> Result<String, WireFault> {
-        if self.name.as_deref() != Some("TimeoutError")
-            || self.parent
-            || self.code.as_deref() == Some("MODEL_TEARDOWN_TIMEOUT")
-        {
+        if !super::CompactionDecision::local_timeout(
+            self.name.as_deref() == Some("TimeoutError"),
+            || Ok::<_, WireFault>(self.parent),
+            |code| Ok(self.code.as_deref() == Some(code)),
+        )? {
             return Ok(String::from("null"));
         }
         let message = timeout_message(&self.limit);

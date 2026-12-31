@@ -206,3 +206,34 @@ impl TeamSessionEngine {
             .map_err(binding_error)
     }
 }
+
+/// One model control, initially checked and not yet started.
+#[napi]
+pub struct ControlTicket(ai_agent_sdk_core::run_engine::ControlTicket);
+
+#[napi]
+impl TeamSessionEngine {
+    /// Check the control and supply defaults before dispatching callbacks.
+    #[napi]
+    pub fn prepare_control(&self, member: f64, input: String) -> Result<ControlTicket> {
+        self.0
+            .prepare_control(member, &input)
+            .map(ControlTicket)
+            .map_err(binding_error)
+    }
+}
+
+#[napi]
+impl ControlTicket {
+    /// Read the argument object exposed to policies.
+    #[napi]
+    pub fn arguments(&self) -> Result<String> {
+        self.0.arguments().map_err(binding_error)
+    }
+
+    /// Execute this request once. A second call is rejected.
+    #[napi]
+    pub fn start(&mut self, input: String) -> Result<String> {
+        self.0.start(&input).map_err(binding_error)
+    }
+}

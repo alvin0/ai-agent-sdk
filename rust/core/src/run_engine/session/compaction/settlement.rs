@@ -14,6 +14,14 @@ impl JsonSession {
         report: Option<Box<ModelRecord>>,
     ) -> Result<String, WireFault> {
         let (result, event) = self.settle_summary(stamp, report)?;
+        if let Publication::Done {
+            hook: Some(hook),
+            checkpoint,
+            ..
+        } = &result
+        {
+            self.remember_post_hook(&checkpoint.compaction_id, hook);
+        }
         self.publish_maintenance(&result, event, stamp)
     }
 
@@ -59,7 +67,7 @@ impl JsonSession {
                 self.sync_compacted_history();
                 self.record_maintenance_receipt(checkpoint.receipt());
                 let notice = attempt.completed(&checkpoint);
-                let hook = self.post_compact(&attempt);
+                let hook = self.compact_wave(attempt.trigger, true);
                 Ok((
                     Publication::Done {
                         hook,

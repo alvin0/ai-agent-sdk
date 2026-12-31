@@ -1,0 +1,38 @@
+[
+  {"auto":true, "kind":"pass", "status":"success", "requests":[false,true,false],
+    "calls":[
+      ["PreCompact","pressure",null,true,true,2,1],
+      ["PostCompact","pressure","short",true,true,2,1]
+    ]},
+  {"auto":true, "kind":"block", "status":"success", "requests":[false,false],
+    "calls":[
+      ["PreCompact","pressure",null,true,true,2,1]
+    ]},
+  {"auto":true, "kind":"PreCompact", "status":["LIFECYCLE_HOOK_STOP","halt"], "requests":[false],
+    "calls":[
+      ["PreCompact","pressure",null,true,true,2,1]
+    ]},
+  {"auto":true, "kind":"PostCompact", "status":["LIFECYCLE_HOOK_STOP","halt"], "requests":[false,true],
+    "calls":[
+      ["PreCompact","pressure",null,true,true,2,1],
+      ["PostCompact","pressure","short",true,true,2,1]
+    ]},
+  {"auto":false, "kind":"pass", "status":"short", "requests":[false,true],
+    "calls":[
+      ["PreCompact","manual",null,true,false,null,null],
+      ["PostCompact","manual","short",true,false,null,null]
+    ]},
+  {"auto":false, "kind":"block", "status":null, "requests":[false],
+    "calls":[
+      ["PreCompact","manual",null,true,false,null,null]
+    ]},
+  {"auto":false, "kind":"PreCompact", "status":["LIFECYCLE_HOOK_STOP","halt"], "requests":[false],
+    "calls":[
+      ["PreCompact","manual",null,true,false,null,null]
+    ]},
+  {"auto":false, "kind":"PostCompact", "status":["LIFECYCLE_HOOK_STOP","halt"], "requests":[false,true],
+    "calls":[
+      ["PreCompact","manual",null,true,false,null,null],
+      ["PostCompact","manual","short",true,false,null,null]
+    ]}
+]

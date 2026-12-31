@@ -1,0 +1,188 @@
+{
+  "lean": [
+    ["PreToolUse","spawn_agents","-","-",{"tasks":[{"task":"look","name":"ann"}],"ids":["review"],"join":false},"-"],
+    ["PostToolUse","spawn_agents","-","-",{"tasks":[{"task":"look","name":"ann"}],"ids":["review"],"join":false},"-"],
+    ["PostToolBatch",["spawn_agents"],"-","-",null,"-"],
+    ["PreToolUse","wait_agents","-","-",{"targets":["ann"]},"-"],
+    ["PostToolUse","wait_agents","-","-",{"targets":["ann"]},"-"],
+    ["PostToolBatch",["wait_agents"],"-","-",null,"-"],
+    ["PreToolUse","get_agent_result","-","-",{"target":"ann","field":"text","offset":0,"maxBytes":6144},"-"],
+    ["PostToolUse","get_agent_result","-","-",{"target":"ann","field":"text","offset":0,"maxBytes":6144},"-"],
+    ["PostToolBatch",["get_agent_result"],"-","-",null,"-"],
+    ["PreToolUse","send_input","-","-",{"target":"ann","message":"more","interrupt":false},"-"],
+    ["PostToolUse","send_input","-","-",{"target":"ann","message":"more","interrupt":false},"-"],
+    ["PostToolBatch",["send_input"],"-","-",null,"-"],
+    ["PreToolUse","wait_agents","-","-",{"targets":["ann"],"timeoutMs":1500},"-"],
+    ["PostToolUse","wait_agents","-","-",{"targets":["ann"],"timeoutMs":1500},"-"],
+    ["PostToolBatch",["wait_agents"],"-","-",null,"-"],
+    ["PreToolUse","close_agent","-","-",{"target":"ann"},"-"],
+    ["PostToolUse","close_agent","-","-",{"target":"ann"},"-"],
+    ["PostToolBatch",["close_agent"],"-","-",null,"-"]
+  ],
+  "legacy": [
+    ["PreToolUse","spawn_agent","-","-",{"task":"look","name":"ann"},"-"],
+    ["PostToolUse","spawn_agent","-","-",{"task":"look","name":"ann"},"-"],
+    ["PostToolBatch",["spawn_agent"],"-","-",null,"-"],
+    ["PostToolBatch",["wait_agents"],"-","-",null,"-"],
+    ["PreToolUse","get_agent_result","-","-",{"target":"ann","field":"text","offset":0,"maxBytes":6144},"-"],
+    ["PostToolUse","get_agent_result","-","-",{"target":"ann","field":"text","offset":0,"maxBytes":6144},"-"],
+    ["PostToolBatch",["get_agent_result"],"-","-",null,"-"],
+    ["PreToolUse","send_message","-","-",{"target":"ann","message":"more"},"-"],
+    ["PostToolUse","send_message","-","-",{"target":"ann","message":"more"},"-"],
+    ["PostToolBatch",["send_message"],"-","-",null,"-"],
+    ["PreToolUse","wait_agents","-","-",{"targets":["ann"],"timeoutMs":1500},"-"],
+    ["PostToolUse","wait_agents","-","-",{"targets":["ann"],"timeoutMs":1500},"-"],
+    ["PostToolBatch",["wait_agents"],"-","-",null,"-"],
+    ["PreToolUse","close_agent","-","-",{"name":"ann","cancelRunning":false},"-"],
+    ["PostToolUse","close_agent","-","-",{"name":"ann","cancelRunning":false},"-"],
+    ["PostToolBatch",["close_agent"],"-","-",null,"-"]
+  ],
+  "policy": {
+    "trace": [
+      [
+        "PostToolBatch",
+        [
+          "wait_agents"
+        ],
+        "-",
+        "-",
+        null,
+        "-"
+      ],
+      [
+        "PostToolBatch",
+        [
+          "get_agent_result"
+        ],
+        "-",
+        "-",
+        null,
+        "-"
+      ],
+      [
+        "PreToolUse",
+        "wait_agents",
+        "-",
+        "-",
+        {
+          "targets": []
+        },
+        "-"
+      ],
+      [
+        "PermissionRequest",
+        "wait_agents",
+        "-",
+        "-",
+        {
+          "targets": [
+            "ann"
+          ],
+          "timeoutMs": 1500
+        },
+        "-"
+      ],
+      [
+        "approve",
+        "wait_agents",
+        {
+          "targets": [
+            "ann"
+          ],
+          "timeoutMs": 1500
+        }
+      ],
+      [
+        "PostToolUseFailure",
+        "wait_agents",
+        "-",
+        "-",
+        {
+          "targets": [
+            "ann"
+          ],
+          "timeoutMs": 1500
+        },
+        "-"
+      ],
+      [
+        "PostToolBatch",
+        [
+          "wait_agents"
+        ],
+        "-",
+        "-",
+        null,
+        "-"
+      ]
+    ],
+    "invalid": [
+      "= [INVALID_ARGUMENTS] invalid arguments: unknown wait_agents field",
+      "= [INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string"
+    ]
+  },
+  "legacyPolicy": {
+    "trace": [
+      [
+        "PostToolBatch",
+        [
+          "wait_agents"
+        ],
+        "-",
+        "-",
+        null,
+        "-"
+      ],
+      [
+        "PostToolBatch",
+        [
+          "get_agent_result"
+        ],
+        "-",
+        "-",
+        null,
+        "-"
+      ],
+      [
+        "PostToolBatch",
+        [
+          "wait_agents"
+        ],
+        "-",
+        "-",
+        null,
+        "-"
+      ]
+    ],
+    "invalid": [
+      "= [INVALID_ARGUMENTS] invalid arguments: wait_agents arguments contain unknown fields",
+      "= [INVALID_ARGUMENTS] invalid arguments: A2A member name must be a non-empty string",
+      "= [INVALID_ARGUMENTS] invalid arguments: wait_agents targets must be a non-empty array"
+    ]
+  },
+  "worker": [
+    ["PreToolUse","t","ann","worker",{},"-"],
+    ["PostToolUse","t","ann","worker",{},"-"],
+    ["PostToolBatch",["t"],"ann","worker",null,"-"],
+    ["PostToolBatch",["unknown"],"ann","worker",null,"-"]
+  ],
+  "cancel": [
+    ["PreToolUse","spawn_agent",null,null,null],
+    ["PreToolUse","run_code",null,null,null],
+    ["PreToolUse","wait_agents","lead-2",null,null],
+    {"ok":false,"code":"PROGRAM_CLOSED","message":"the program was cancelled"},
+    "model stream was aborted"
+  ],
+  "names": [
+    ["run_code","spawn_agent","spawn_agents","close_agent","send_input","wait_agents","get_agent_result"],
+    ["run_code","spawn_agent","spawn_agents","close_agent","send_input","wait_agents","get_agent_result"]
+  ],
+  "program": [
+    ["PreToolUse","run_code","-","-",{"code":"go"},"-"],
+    ["PreToolUse","wait_agents","-","-",{"targets":[]},"lead-1"],
+    ["PostToolUse","wait_agents","-","-",{"targets":[]},"lead-1"],
+    {"ok":true,"value":{"results":[],"timed_out":false},"schema":"unchecked"},
+    ["PostToolUse","run_code","-","-",{"code":"go"},"-"],
+    ["PostToolBatch",["run_code"],"-","-",null,"-"]
+  ]
+}

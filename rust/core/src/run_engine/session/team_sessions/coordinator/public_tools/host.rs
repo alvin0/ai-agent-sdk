@@ -115,6 +115,20 @@ impl JsonTeamSessions {
         let start = serde_json::from_str(input).map_err(WireFault::Input)?;
         self.publish_control(member, Receipt::Open(start))
     }
+    pub(in crate::run_engine::session::team_sessions) fn start_checked(
+        &mut self,
+        member: MemberId,
+        (tool, checked): (super::Tool, Box<super::controls::Checked>),
+        input: &str,
+    ) -> Result<String, ManagedFault> {
+        let mut start: Start<'_> = serde_json::from_str(input).map_err(WireFault::Input)?;
+        if start.tool != tool || start.public.is_some() {
+            return Err(WireFault::Run(crate::run_engine::Fault::CompletionKind).into());
+        }
+        start.checked = Some(checked);
+        self.publish_control(member, Receipt::Open(start))
+    }
+
     pub fn resume_control(&mut self, member: f64, input: &str) -> Result<String, ManagedFault> {
         let member = MemberId::from_js(member)?;
         let callback: Callback = decode(input)?;

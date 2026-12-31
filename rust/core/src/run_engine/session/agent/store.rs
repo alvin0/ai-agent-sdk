@@ -88,7 +88,7 @@ pub enum StoreFailure {
 impl Session {
     /// Attach a store before starting a conversation.
     pub fn bind_store(&mut self, options: StoreOptions) -> Result<(), Error> {
-        self.state.check_admission()?;
+        self.check_open()?;
         let binding = commands::MemoryBinding {
             config: Config::fixed(options)?,
             agent_id: self.agent_id.clone(),

@@ -64,6 +64,15 @@ pub(super) fn perform(
         Ok(request) => request,
         Err(error) => return Ok(LocalResult::complete(controls::invalid(&error.message()))),
     };
+    admit(team, (caller, session), (id, request, attempts), stamp)
+}
+
+pub(super) fn admit(
+    team: &mut TeamRun,
+    (caller, session): (MemberId, &JsonSession),
+    (id, request, attempts): (EffectId, SpawnBatch, Vec<batch_refusals::Attempt>),
+    stamp: &Stamp,
+) -> Result<LocalResult, ManagedFault> {
     let dispatch = request.dispatch;
     let (members, guidance) = match team.spawn_batch_from_model(session, request, stamp) {
         Ok(prepared) => prepared,

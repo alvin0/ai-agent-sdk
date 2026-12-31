@@ -112,7 +112,7 @@ impl AgentRun {
         let hosted = self.hosts_control(&call.tool_name);
         let refused = refused.or_else(|| {
             let control = tool?.control?;
-            if !self.has_tool_policies() {
+            if hosted || !self.has_tool_policies() {
                 return None;
             }
             crate::run_engine::session::validate_control(control, &call.raw_arguments)

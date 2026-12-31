@@ -1,3 +1,4 @@
+import type { ControlTicket, TeamEngine } from "./run-ports.ts"
 import { sessionFlow } from "./session-flow.ts"
 import { agentPolicy } from "./agent-policy.ts"
 import { queueBindings } from "./run-team-setup-batch.ts"
@@ -53,14 +54,48 @@ function methods(call: Call) {
   }
 }
 
+type Lead = { engine: TeamEngine; member: number; execute: InvokeControl; progress?: ProgressControl
+  entries(): string; current?: View }
+type View = { encoded: string; byName: Map<string, ToolDefinition>; schemas: readonly ToolSchema[] }
+const tickets = new WeakMap<object, ControlTicket>()
+
+function parser({ engine, member }: Lead) {
+  return (tool: TeamControlKind, raw: unknown) => {
+    const ticket = engine.prepareControl(member, JSON.stringify([tool, raw]))
+    const args = JSON.parse(ticket.arguments()) as object
+    tickets.set(args, ticket)
+    return args
+  }
+}
+
+/** Only the object returned by parse owns the prepared request. */
+export function startControl(engine: TeamEngine, member: number, args: unknown, input: string) {
+  const ticket = tickets.get(args as object)
+  if (ticket === undefined) return engine.startControl(member, input)
+  tickets.delete(args as object)
+  try { return ticket.start(input) }
+  finally { ticket.free?.() }
+}
+
+function refresh(lead: Lead) {
+  const encoded = lead.entries()
+  if (lead.current?.encoded === encoded) return lead.current
+  const rows = JSON.parse(encoded) as Descriptor[]
+  const tools = hydrate(rows, lead.execute, lead.progress, parser(lead))
+  const byName = new Map(tools.map(definition => [definition.name, definition] as const))
+  const schemas = deepFreeze(rows.map(({ schema }) => schema))
+  return lead.current = { encoded, byName, schemas }
+}
+
+/** The program uses the same live definitions as the surrounding request. */
+export function programRuntime(owner: AgentSession, runtime: readonly ToolDefinition[]) {
+  const lead = attached.get(owner) as Lead | undefined
+  return lead ? runtime.concat(Array.from(refresh(lead).byName.values())) : runtime
+}
+
 function catalogHost() {
   return {
-    attached, agentPolicy,
-    refresh(encoded: string, execute: InvokeControl, progress?: ProgressControl) {
-      const rows = JSON.parse(encoded) as Descriptor[]
-      const byName = new Map(hydrate(rows, execute, progress).map(definition => [definition.name, definition]))
-      return { encoded, byName, schemas: deepFreeze(rows.map(({ schema }) => schema)) }
-    },
+    attached, agentPolicy, refresh,
     current: (call: Call) => ({ ...methods(call), experimentalForRequest(signal: AbortSignal) {
       return call("request", signal)
     } }),

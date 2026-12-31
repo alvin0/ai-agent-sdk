@@ -150,11 +150,11 @@ impl Request {
             Self::Availability(input) => input.resolve(),
             Self::Snapshot(input) => input.resolve(),
             Self::Denial { closed } => {
-                if closed {
-                    json!({"kind":"Error","message":"agent session is closed"})
-                } else {
-                    json!({"kind":"TypeError","message":"Invalid agent session configuration"})
-                }
+                use crate::agent_definition::session_options;
+                let error = session_options::require_open(closed)
+                    .err()
+                    .unwrap_or_else(session_options::unavailable);
+                json!({"kind":error.name,"message":error.message})
             }
             Self::Errors => errors(),
         };

@@ -21,6 +21,8 @@ struct Body {
     work: Option<Running>,
     timer: Option<std::pin::Pin<Box<Sleep>>>,
     ready: Option<ToolSettlement>,
+    started: Option<tokio::time::Instant>,
+    elapsed: Option<std::time::Duration>,
 }
 
 impl Body {
@@ -35,6 +37,8 @@ impl Body {
         } else {
             return;
         };
+        // The scheduler may wait for other slots before collecting this result.
+        self.elapsed = self.started.take().map(|time| time.elapsed());
         self.work = None;
         self.timer = None;
         self.ready = Some(result);
@@ -147,11 +151,10 @@ impl Group {
                 settle,
                 ..
             } => {
-                self.launch(slot, (deadline, around), host)?;
+                let timed = retain.is_some() && host.handlers.tool_hooks();
+                self.launch(slot, (deadline, around, timed), host)?;
                 if retain.is_none() {
                     self.requests.calls.remove(&slot);
-                } else if host.handlers.tool_hooks() {
-                    self.requests.started.insert(slot, tokio::time::Instant::now());
                 }
 
                 Ok(Some(match settle {
@@ -173,7 +176,7 @@ impl Group {
     fn launch(
         &mut self,
         slot: SlotId,
-        (deadline, around): (Option<ToolDeadline>, Option<Vec<PolicyId>>),
+        (deadline, around, timed): (Option<ToolDeadline>, Option<Vec<PolicyId>>, bool),
         host: &Resources,
     ) -> Result<(), Error> {
         let work = self
@@ -193,6 +196,8 @@ impl Group {
                 work: Some(work),
                 timer,
                 ready: None,
+                started: timed.then(tokio::time::Instant::now),
+                elapsed: None,
             },
         );
         Ok(())
@@ -228,7 +233,13 @@ impl Group {
         .await;
         let results = slots
             .iter()
-            .filter_map(|slot| self.running.remove(slot)?.ready)
+            .filter_map(|slot| {
+                let body = self.running.remove(slot)?;
+                if let Some(elapsed) = body.elapsed {
+                    self.requests.durations.insert(*slot, elapsed);
+                }
+                body.ready
+            })
             .collect();
         Ok(Completion::ToolsSettled { id, results })
     }

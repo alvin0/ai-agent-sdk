@@ -125,7 +125,7 @@ pub(in crate::run_engine::session) struct Resolved<'a> {
     observed: bool,
     has_native_tools: bool,
     worker: Option<Value>,
-    instruction_id: Option<&'a String>,
+    instruction_id: Option<&'a str>,
     notification: Option<&'a String>,
     busy: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -253,7 +253,7 @@ impl Profile {
             observed: self.observation && !self.noop,
             has_native_tools: self.native > 0,
             worker: self.worker(),
-            instruction_id: (self.instructions > 0).then_some(&self.agent),
+            instruction_id: crate::run_engine::session::lifecycle::instruction_id(&self.agent, self.instructions),
             notification: (self.team && !self.managed).then(|| self.name.as_ref().unwrap_or(&self.agent)),
             skill_controls: skills.then_some(true),
             surface: Surface::new(self.mode != "basic", broker),

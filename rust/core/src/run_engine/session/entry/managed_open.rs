@@ -8,7 +8,7 @@ fn member(snapshot: &Value, definition: &Value, lead: bool) -> Result<bool, Faul
     if let Some(limits) = input.resolve(root.get("runtimeLimits")) {
         super::admit_limits(limits)?;
     }
-    if root.get("experimentalPrograms").is_some() {
+    if !lead && root.get("experimentalPrograms").is_some() {
         return Ok(false);
     }
     match supports(&input, root) {

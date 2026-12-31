@@ -16,12 +16,12 @@ pub(in crate::run_engine::session) struct Bindings {
 }
 
 impl super::Identity {
-    pub(in crate::run_engine::session) fn typed(conversation_id: String) -> Self {
+    pub(in crate::run_engine::session) fn typed(conversation_id: String, instructions: Option<String>) -> Self {
         Self {
             background: None,
             worker: None,
             conversation_id,
-            instructions: None,
+            instructions,
             overlay: false,
             once: false,
         }
@@ -62,5 +62,29 @@ impl Bindings {
         session.config.hooks = self.hooks;
         session.config.tool_policy = self.tool_policy;
         Ok(())
+    }
+}
+
+pub(in crate::run_engine::session) fn instruction_id(agent: &str, units: usize) -> Option<&str> {
+    (units > 0).then_some(agent)
+}
+
+impl JsonSession {
+    /// Advance the activation hooks for this session generation, initially empty.
+    pub fn skill_lifecycle(&mut self, input: &str) -> Result<String, WireFault> {
+        let Some(host) = self.lifecycle.as_mut() else {
+            return Ok("null".into());
+        };
+        let delivery = if let Some(pending) = &mut self.lifecycle_pending {
+            &mut pending.machine.delivery
+        } else {
+            let run = self
+                .active
+                .as_mut()
+                .and_then(|a| a.run.lifecycle.as_mut())
+                .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+            run.activations.get_or_insert_default()
+        };
+        host.activations.advance(&host.registry, input, delivery)
     }
 }

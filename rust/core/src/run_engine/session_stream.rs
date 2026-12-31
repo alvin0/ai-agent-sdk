@@ -61,6 +61,7 @@ impl Surface {
 pub(super) struct StreamDelivery {
     queue: RunEvents,
     typed: bool,
+    hook_message_events: bool,
     max_turns: Option<u64>,
     mode: super::deep::Mode,
     pub(super) surface: Surface,
@@ -168,6 +169,7 @@ impl StreamDelivery {
         Ok(Self {
             queue,
             typed: details.typed,
+            hook_message_events: details.hook_message_events,
             template: RefCell::default(),
             max_turns,
             mode,

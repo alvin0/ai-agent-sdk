@@ -41,6 +41,15 @@ pub enum CompactionDecision {
 }
 
 impl CompactionDecision {
+    // Read the caller signal and error code only when they can change deadline attribution.
+    pub(crate) fn local_timeout<E>(
+        expired: bool,
+        caller_cancelled: impl FnOnce() -> Result<bool, E>,
+        has_code: impl FnOnce(&str) -> Result<bool, E>,
+    ) -> Result<bool, E> {
+        Ok(expired && !caller_cancelled()? && !has_code("MODEL_TEARDOWN_TIMEOUT")?)
+    }
+
     /// Resolve a lifecycle reply. An absent decision allows the default summary.
     pub fn from_hook(decision: Option<&str>, instructions: Option<String>) -> Self {
         match (decision, instructions) {
@@ -71,7 +80,7 @@ pub struct JournalLoan<'a> {
 impl Session {
     /// Temporarily work on a caller-owned journal while this session is idle.
     pub fn borrow_journal<'a>(&'a mut self, history: &'a mut History) -> Result<JournalLoan<'a>, Error> {
-        self.state.check_admission()?;
+        self.check_open()?;
         let state = &mut self.state;
         std::mem::swap(state.log.as_mut(), &mut history.0);
         let saved = std::mem::take(&mut state.history);

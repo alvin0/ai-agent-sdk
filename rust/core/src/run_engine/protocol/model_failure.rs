@@ -22,6 +22,8 @@ impl ModelFailure {
     pub(in crate::run_engine) const OVER_LEDGER: &str = "LEDGER_LIMIT_EXCEEDED";
     /// A lifecycle hook of the application asked the run to stop.
     pub(in crate::run_engine) const HOOK_STOP: &str = "LIFECYCLE_HOOK_STOP";
+    /// The application refused a change of model during admission.
+    pub(in crate::run_engine) const SWITCH_DENIED: &str = "LIFECYCLE_MODEL_SWITCH_DENIED";
     /// The model called a tool in a request that has none.
     pub(in crate::run_engine) const DISABLED_CALL: &str = "INVALID_TOOL_CALL";
     /// A worker did not get the results of its dependencies, so it never started.

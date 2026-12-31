@@ -31,6 +31,8 @@ use std::collections::BTreeMap;
 pub(in crate::run_engine) struct Details {
     #[serde(skip)]
     pub(in crate::run_engine) typed: bool,
+    #[serde(skip)]
+    pub(in crate::run_engine) hook_message_events: bool,
     agent_id: Option<String>,
     agent_name: Option<String>,
     #[serde(default, deserialize_with = "crate::run_engine::trace::optional_label")]

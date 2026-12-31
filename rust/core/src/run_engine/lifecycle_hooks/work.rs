@@ -38,6 +38,7 @@ pub(in crate::run_engine) struct Run {
     pub(super) notices: VecDeque<super::notice::Notice>,
     pub(super) compact: Vec<(Delivery, Option<String>)>,
     pub(super) result_wave: Option<Wave>,
+    pub(in crate::run_engine) activations: Option<Box<Delivery>>,
     /// What a hook said that stops the run at the end of the tool batch.
     pub(super) stopped: Option<String>,
     pub(in crate::run_engine) inbox: Inbox,
@@ -129,6 +130,7 @@ impl Run {
             notices: VecDeque::new(),
             compact: Vec::new(),
             result_wave: None,
+            activations: None,
             stopped: None,
             inbox,
         }

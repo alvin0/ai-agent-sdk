@@ -184,6 +184,7 @@ impl<'s> Run<'s> {
     async fn advance(&mut self) -> Result<Packet, Error> {
         let host = &self.session.resources;
         if let Some(input) = self.input.take() {
+            self.session.state.require_open()?;
             self.permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
             let input = RunInput {
                 input,
@@ -220,7 +221,7 @@ impl<'s> Run<'s> {
             let (events, receipts) = self
                 .work
                 .finish_summary(self.session.state.maintenance(), host.clock.now())?;
-            return self.after_summary(events, Some(receipts));
+            return self.after_summary(events, receipts);
         }
         let receipts = tokio::select! {
             biased;

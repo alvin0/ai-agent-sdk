@@ -32,7 +32,7 @@ use crate::run_engine::{
     wire::{WireFault, decode},
 };
 pub use coordinator::ManagedFault;
-pub use ports::{MemberSession, SharedTeam};
+pub use ports::{ControlTicket, MemberSession, SharedTeam};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 

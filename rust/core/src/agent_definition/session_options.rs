@@ -7,6 +7,20 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
+/// Reject access to a closed conversation before checking availability or reading input.
+pub(crate) fn require_open(closed: bool) -> Result<(), Fault> {
+    if closed {
+        Err(Fault::new("Error", "agent session is closed"))
+    } else {
+        Ok(())
+    }
+}
+
+/// An open session cannot accept input while its binding is unavailable.
+pub(crate) fn unavailable() -> Fault {
+    Fault::new("TypeError", "Invalid agent session configuration")
+}
+
 const NUMERIC: [&str; 22] = [
     "teardownTimeoutMs",
     "modelTimeoutMs",

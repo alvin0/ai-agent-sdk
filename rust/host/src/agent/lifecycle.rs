@@ -20,7 +20,54 @@ pub(super) struct Lifecycle {
     pending: Option<Arc<Mutex<Vec<Background>>>>,
 }
 
+impl super::Session {
+    /// End the conversation and await its SessionEnd handlers. Repeated closes do nothing.
+    pub async fn close(&mut self) -> Result<(), Error> {
+        let pending = self.state.close()?;
+        self.resources.handlers.end_generation(pending).await
+    }
+
+    /// End the current generation and start fresh with the same bindings. Rejected after close.
+    pub async fn reset(&mut self) -> Result<(), Error> {
+        let pending = self.state.reset(
+            &mut self.resources.requests,
+            self.resources.clock.now(),
+            &super::clock::Entropy,
+        )?;
+        self.resources.handlers.end_generation(pending).await
+    }
+}
+
+// Pending tasks belong to the old generation even if the caller drops the end future.
+struct Retire<'a>(&'a Lifecycle);
+
+impl Drop for Retire<'_> {
+    fn drop(&mut self) {
+        if let Some(queue) = &self.0.pending {
+            let pending = std::mem::take(&mut *queue.lock().unwrap_or_else(|err| err.into_inner()));
+            drop(pending);
+        }
+    }
+}
+
+impl Handlers {
+    async fn end_generation(&self, pending: Option<(HookBatch, super::agent::ending::Ending)>) -> Result<(), Error> {
+        let _retire = Retire(&self.lifecycle);
+        if let Some((batch, receipt)) = pending {
+            receipt.complete(self.fire(batch)?.await)?;
+        }
+
+        Ok(())
+    }
+}
+
 impl SessionBuilder {
+    /// Receive Event::HookMessage with full identity instead of the default Event::HookSystemMessage text.
+    pub fn hook_message_events(mut self, enabled: bool) -> Self {
+        self.handlers.hook_message_events = enabled;
+        self
+    }
+
     /// Add one lifecycle handler. Matches run concurrently, and results are applied in registration order.
     /// No lifecycle callbacks run by default.
     pub fn lifecycle_hook<F, Fut>(mut self, hook: Hook, callback: F) -> Self

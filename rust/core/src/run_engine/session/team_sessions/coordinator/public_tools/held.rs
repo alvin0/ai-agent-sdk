@@ -13,6 +13,7 @@ pub(in crate::run_engine::session::team_sessions) struct HeldCall {
     pub(super) tool: Tool,
     pub(super) arguments: String,
     pub(super) public: Option<bool>,
+    pub(super) checked: Option<Box<super::controls::Checked>>,
 }
 
 impl TeamRun {
@@ -21,13 +22,21 @@ impl TeamRun {
         &mut self,
         (caller, effect): (MemberId, EffectId),
         (tool, arguments, public): (Tool, &str, Option<bool>),
+        checked: &mut Option<Box<super::controls::Checked>>,
     ) -> Option<Vec<MemberId>> {
         let reads = matches!(tool, Tool::Wait | Tool::Spawn | Tool::List | Tool::Result);
         if !reads || self.preparing.commissioned(caller).next().is_none() {
             return None;
         }
-        let input = read_arguments(arguments).ok()?;
-        let names = names(tool, &input);
+        let raw;
+        let input = match checked {
+            Some(request) => &request.view,
+            None => {
+                raw = read_arguments(arguments).ok()?;
+                &raw
+            }
+        };
+        let names = names(tool, input);
         let mut starting = self.starting(caller, names.as_deref()).ok()?;
         starting.extend(self.behind_held(caller, names.as_deref()));
         if starting.is_empty() {
@@ -44,6 +53,7 @@ impl TeamRun {
             tool,
             arguments,
             public,
+            checked: checked.take(),
         };
         self.held_calls.insert(effect, call);
         Some(starting)

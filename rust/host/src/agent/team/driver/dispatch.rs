@@ -49,6 +49,26 @@ impl Driver {
             waves.push_back(self.core.resume(member, receipts)?);
             return Ok(());
         }
+        Self::launch(run, member, (host, &self.sender), (pause, delivery));
+        Ok(())
+    }
+
+    pub(super) fn continue_summary(&mut self, member: Member) -> Result<(), Error> {
+        let host = self.port(member).host.clone();
+        let run = self
+            .active
+            .get_mut(&member)
+            .ok_or_else(|| Error::host("inactive team member"))?;
+        Self::launch(run, member, (host, &self.sender), (None, None));
+        Ok(())
+    }
+
+    fn launch(
+        run: &mut Activity,
+        member: Member,
+        (host, sender): (Arc<Resources>, &task::Mail),
+        (pause, delivery): (Option<resident::Pause>, Option<super::super::progress::RunDelivery>),
+    ) {
         let invocation = Invocation {
             work: std::mem::take(&mut run.work),
             signals: run.signals.clone(),
@@ -56,8 +76,7 @@ impl Driver {
             pause,
             delivery,
         };
-        run.pending = Some(invocation.launch(member, host, self.sender.clone()));
-        Ok(())
+        run.pending = Some(invocation.launch(member, host, sender.clone()));
     }
 
     fn delivery(

@@ -10,7 +10,7 @@ import { runStamp } from "./run-model-io.ts"
 export type Payload = Omit<HookBaseInput, "hookEventName" | "signal"> & Record<string, unknown>
 
 type Parameters = {
-  wave: Wave
+  wave: Wave & { member?: { agentId: string; agentType: string } }
   payload: Payload
   foreground: AbortSignal
   background: AbortSignal | undefined
@@ -73,6 +73,7 @@ export function lifecycleInstance({ callbacks, metadata }: Registration) {
   let closed = false
   return {
     callbacks, metadata,
+    skills: undefined as import("./run-skill-events.ts").SkillBinding | undefined,
     get signal(): AbortSignal | undefined {
       if (!closed) controller ??= new AbortController()
       return controller?.signal
@@ -150,6 +151,7 @@ function invoke(parameters: Parameters, ticket: Ticket, registration: CapturedRe
   try {
     parameters.foreground.throwIfAborted()
     signal.throwIfAborted()
+    if (parameters.wave.member) Object.assign(input, parameters.wave.member)
     input.hookEventName = parameters.wave.event
     input.signal = signal
     const value = invokeHandler(registration, input, signal)

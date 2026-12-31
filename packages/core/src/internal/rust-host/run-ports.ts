@@ -33,6 +33,7 @@ export interface EngineSession extends SessionData, ProgramBinding {
   captureLocal(queue: object, id: string): string
 }
 export interface SessionData extends SessionMemoryPort, SessionHistoryPort, CompactionPort {
+  skillLifecycle?(input: string): string
   endLifecycle?(input: string): string
   finishLifecycle?(receipt: string): string
   snapshot(): string
@@ -40,6 +41,11 @@ export interface SessionData extends SessionMemoryPort, SessionHistoryPort, Comp
   closedCheckpoint(): string
   inject(input: string): number
   hasUnansweredInput(): boolean
+  free?(): void
+}
+export interface ControlTicket {
+  arguments(): string
+  start(input: string): string
   free?(): void
 }
 export interface RunEventsHandle {
@@ -81,6 +87,7 @@ export interface TeamEngine extends JoinEngine, ProgressEngine, LinkedTeamEngine
   beginHostWait(input: string): string
   finishHostWait(token: number): void
   controlCatalog(member: number, publicTools?: boolean, reporting?: boolean): string
+  prepareControl(member: number, input: string): ControlTicket
   startControl(member: number, input: string): string
   resumeControl(member: number, input: string): string
   configureManaged(input: string): string

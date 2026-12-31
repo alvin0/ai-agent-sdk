@@ -17,6 +17,7 @@ mod output;
 pub(super) mod prompts;
 pub(super) mod results;
 pub(super) mod session;
+pub(super) mod skills;
 pub(super) mod stop;
 pub(super) mod tools;
 pub(super) mod typed;

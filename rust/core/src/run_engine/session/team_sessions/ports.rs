@@ -49,6 +49,12 @@ pub struct MemberSession {
 }
 
 impl MemberSession {
+    /// Advance the member's skill callbacks, with no activations before discovery.
+    pub fn skill_lifecycle(&self, input: &str) -> Result<String, WireFault> {
+        self.team
+            .update(|team| team.session_mut(self.id)?.skill_lifecycle(input))
+    }
+
     pub fn end_lifecycle(&self, input: &str) -> Result<String, WireFault> {
         self.team.update(|team| {
             let Some(mut host) = team.0.retired.remove(&self.id) else {
@@ -208,5 +214,53 @@ impl JsonTeamSessions {
             detached: self.0.detached_lead.as_mut(),
         };
         Ok((session, owner))
+    }
+}
+
+use super::{ManagedFault, controls::Checked};
+use crate::team::managed_catalog::Tool;
+
+/// A checked model control. Dropping it abandons the request without side effects.
+/// It does not keep a closed team alive.
+pub struct ControlTicket {
+    team: std::sync::Weak<Mutex<JsonTeamSessions>>,
+    member: MemberId,
+    tool: Tool,
+    request: Option<Box<Checked>>,
+}
+
+impl SharedTeam {
+    /// Parse before calling policies. Each replacement gets a separate, unused ticket.
+    pub fn prepare_control(&self, member: f64, input: &str) -> Result<ControlTicket, ManagedFault> {
+        let member = MemberId::from_js(member)?;
+        let (tool, raw) = crate::run_engine::wire::decode(input)?;
+        self.inspect(|team| {
+            team.session(member)?;
+            let checked = Checked::parse(&team.0, member, tool, raw).map_err(|message| ManagedFault::Argument {
+                code: "INVALID_ARGUMENTS",
+                message,
+            })?;
+            Ok(ControlTicket {
+                team: Arc::downgrade(&self.0),
+                member,
+                tool,
+                request: Some(Box::new(checked)),
+            })
+        })
+    }
+}
+
+impl ControlTicket {
+    /// The checked arguments with all defaults applied, before execution.
+    pub fn arguments(&self) -> Result<String, WireFault> {
+        let request = self.request.as_ref().ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        crate::run_engine::wire::encode(&request.view)
+    }
+
+    /// Consume this ticket exactly once and return the first control effects.
+    pub fn start(&mut self, input: &str) -> Result<String, ManagedFault> {
+        let team = SharedTeam(self.team.upgrade().ok_or(WireFault::Run(Fault::Finished))?);
+        let request = self.request.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        team.update(|team| team.start_checked(self.member, (self.tool, request), input))
     }
 }

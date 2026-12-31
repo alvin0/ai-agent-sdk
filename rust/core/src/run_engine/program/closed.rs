@@ -14,6 +14,17 @@ pub(crate) enum Closed {
 }
 
 impl Closed {
+    /// A returned program takes precedence over later cancellation of its signal.
+    #[cfg(feature = "js-glue")]
+    pub(crate) const fn observed(ended: Option<bool>, aborted: bool) -> Option<Self> {
+        match ended {
+            Some(true) => Some(Self::Ended),
+            Some(false) => Some(Self::Cancelled),
+            None if aborted => Some(Self::Cancelled),
+            None => None,
+        }
+    }
+
     #[cfg(feature = "js-glue")]
     pub(crate) const fn label(self) -> &'static str {
         match self {

@@ -38,6 +38,17 @@ impl Registry {
     }
 }
 
+impl super::work::Run {
+    pub(in crate::run_engine) fn identify_compaction(&self, input: &mut super::typed::HookInput) {
+        input.run_id = Some(self.run_id.clone());
+        input.conversation_id = Some(self.conversation_id.clone());
+        if let Some(worker) = &self.worker {
+            input.agent_id = Some(worker.agent_id.clone());
+            input.agent_type = Some(worker.agent_type.clone());
+        }
+    }
+}
+
 impl AgentRun {
     pub(in crate::run_engine) fn keep_compact_hooks(
         &mut self,

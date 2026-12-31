@@ -122,6 +122,7 @@ pub(in crate::run_engine::session) fn owned(
     value: Publication<'_>,
 ) -> Result<super::super::agent::Packet, super::WireFault> {
     use super::super::agent;
+    use crate::run_engine::ModelFailure;
     let mut effects = value.step.effects.to_vec();
     let hook = value.hook_timing.map(|timing| {
         Box::new(agent::HookFrame {
@@ -143,6 +144,14 @@ pub(in crate::run_engine::session) fn owned(
         let error = if failure.aborted {
             agent::Error::Cancelled {
                 reason: failure.message,
+            }
+        } else if matches!(
+            failure.code.as_str(),
+            ModelFailure::HOOK_STOP | ModelFailure::SWITCH_DENIED
+        ) {
+            agent::Error::Hook {
+                code: failure.code,
+                message: failure.message,
             }
         } else {
             agent::Error::model(failure.code, failure.message)

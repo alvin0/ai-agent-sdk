@@ -138,18 +138,40 @@ impl Team {
         self.check(member)?;
         let session = self.state.session(member.0)?;
         session.check_admission()?;
+        let has_lifecycle = session.lifecycle.is_some();
         if let Some(entry) = self.entries.get_mut(&member.0) {
             entry.boundary = session.history.len();
         }
         if input.stream {
             self.state.0.streams.insert(member.0, RunEvents::typed());
         }
+        let lifecycle = if has_lifecycle {
+            let id = self
+                .state
+                .0
+                .managed
+                .as_ref()
+                .and_then(|owner| owner.conversation(member.0))
+                .ok_or_else(|| Error::host("missing member conversation"))?;
+            let source = if member == Member::lead() {
+                &self.hook_sources.0
+            } else {
+                &self.hook_sources.1
+            };
+            Some(crate::run_engine::session::lifecycle::Identity::typed(
+                id.to_owned(),
+                source.clone(),
+            ))
+        } else {
+            None
+        };
         let settings = if member == Member::lead() {
             self.lead_settings
         } else {
             self.worker_settings
         };
         let mut start = Start::typed(input, None, settings);
+        start.lifecycle = lifecycle;
         if member == Member::lead() && self.join.wake.is_none() {
             self.state.reserve_lead()?;
         }

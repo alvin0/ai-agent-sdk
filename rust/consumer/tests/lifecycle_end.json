@@ -1,0 +1,123 @@
+{
+  "runs": [
+    {"kind":"unused", "status":[],
+     "closed":["agent session is closed","ok","agent session is closed"],
+     "calls":[
+     ]},
+    {"kind":"close", "status":["success"],
+     "closed":["agent session is closed","ok","agent session is closed"],
+     "calls":[
+       ["SessionStart","startup",true,true,null,null],
+       ["InstructionsLoaded","a:session-start",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,1,1],
+       ["SessionEnd","close",true,false,null,null]
+     ]},
+    {"kind":"reset", "status":["success","success","success"],
+     "closed":["agent session is closed","ok","agent session is closed"],
+     "calls":[
+       ["SessionStart","startup",true,true,null,null],
+       ["InstructionsLoaded","a:session-start",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,1,1],
+       ["SessionEnd","reset",true,false,null,null],
+       ["SessionStart","startup",true,true,null,null],
+       ["InstructionsLoaded","a:session-start",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,1,1],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,2,1],
+       ["SessionEnd","close",true,false,null,null]
+     ]},
+    {"kind":"switch", "status":["success","success","success"],
+     "closed":["agent session is closed","ok","agent session is closed"],
+     "calls":[
+       ["SessionStart","startup",true,true,null,null],
+       ["InstructionsLoaded","a:session-start",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,1,1],
+       ["PreModelSwitch","test:second",true,true,null,null],
+       ["PostModelSwitch","test:second",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,2,1],
+       ["PreModelSwitch","second:test",true,true,null,null],
+       ["PostModelSwitch","second:test",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,3,1],
+       ["SessionEnd","close",true,false,null,null]
+     ]},
+    {"kind":"block", "status":["success","success","success"],
+     "closed":["agent session is closed","ok","agent session is closed"],
+     "calls":[
+       ["SessionStart","startup",true,true,null,null],
+       ["InstructionsLoaded","a:session-start",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,1,1],
+       ["PreModelSwitch","test:second",true,true,null,null],
+       ["PostModelSwitch","test:second",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,2,1],
+       ["PreModelSwitch","second:test",true,true,null,null],
+       ["PostModelSwitch","second:test",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,3,1],
+       ["SessionEnd","close",true,false,null,null]
+     ]},
+    {"kind":"deny", "status":["success",["error","LIFECYCLE_MODEL_SWITCH_DENIED","veto"],"success"],
+     "closed":["agent session is closed","ok","agent session is closed"],
+     "calls":[
+       ["SessionStart","startup",true,true,null,null],
+       ["InstructionsLoaded","a:session-start",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,1,1],
+       ["PreModelSwitch","test:second",true,true,null,null],
+       ["SessionEnd","error",true,true,null,null],
+       ["SessionStart","startup",true,true,null,null],
+       ["InstructionsLoaded","a:session-start",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,2,1],
+       ["SessionEnd","close",true,false,null,null]
+     ]},
+    {"kind":"failure", "status":["error","success","success"],
+     "closed":["agent session is closed","ok","agent session is closed"],
+     "calls":[
+       ["SessionStart","startup",true,true,null,null],
+       ["InstructionsLoaded","a:session-start",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["StopFailure","error:SERVER:bad",true,true,1,1],
+       ["SessionEnd","error",true,true,1,1],
+       ["SessionStart","startup",true,true,null,null],
+       ["InstructionsLoaded","a:session-start",true,true,null,null],
+       ["PreModelSwitch","test:second",true,true,null,null],
+       ["PostModelSwitch","test:second",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,2,1],
+       ["PreModelSwitch","second:test",true,true,null,null],
+       ["PostModelSwitch","second:test",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,3,1],
+       ["SessionEnd","close",true,false,null,null]
+     ]},
+    {"kind":"refuse", "status":[["error","LIFECYCLE_HOOK_STOP","bye"]],
+     "closed":["agent session is closed","ok","agent session is closed"],
+     "calls":[
+       ["SessionStart","startup",true,true,null,null],
+       ["InstructionsLoaded","a:session-start",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["SessionEnd","error",true,true,null,null]
+     ]},
+    {"kind":"end-error", "status":["success"],
+     "closed":["agent session is closed","ok","agent session is closed"],
+     "calls":[
+       ["SessionStart","startup",true,true,null,null],
+       ["InstructionsLoaded","a:session-start",true,true,null,null],
+       ["UserPromptSubmit","",true,true,null,null],
+       ["Stop","completed",true,true,1,1],
+       ["SessionEnd","close",true,false,null,null]
+     ]}
+  ],
+  "messages": [
+    [["SessionStart","starting",true,true,null,null],["UserPromptSubmit","prompt",true,true,null,null],["Stop","done",true,true,1,1]],
+    [["SessionStart","starting",true,true,null,null],["UserPromptSubmit","prompt",true,true,null,null],["SessionEnd","ended",true,true,null,null]]
+  ]
+}
