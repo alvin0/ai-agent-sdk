@@ -1,0 +1,52 @@
+{
+  "requested": "running",
+  "direct": {
+    "busy": "agent session 'reader' is already running",
+    "calls": [
+      false,
+      true
+    ],
+    "listing": "[\n  {\n    \"name\": \"author\",\n    \"agentId\": \"author\",\n    \"kind\": \"local\",\n    \"conversationId\": \"author-chat\",\n    \"role\": \"lead\",\n    \"status\": \"running\",\n    \"protocol\": \"in-process\",\n    \"deliveries\": [\n      \"quiet\",\n      \"wakeup\"\n    ]\n  },\n  {\n    \"name\": \"reader\",\n    \"agentId\": \"reader\",\n    \"kind\": \"local\",\n    \"conversationId\": \"reader-chat\",\n    \"role\": \"peer\",\n    \"status\": \"running\",\n    \"protocol\": \"in-process\",\n    \"deliveries\": [\n      \"quiet\",\n      \"wakeup\"\n    ]\n  }\n]",
+    "results": [
+      "{\n  \"agents\": [\n    {\n      \"name\": \"reader\",\n      \"agentId\": \"reader\",\n      \"kind\": \"local\",\n      \"conversationId\": \"reader-chat\",\n      \"role\": \"peer\",\n      \"status\": \"idle\",\n      \"protocol\": \"in-process\",\n      \"deliveries\": [\n        \"quiet\",\n        \"wakeup\"\n      ]\n    }\n  ],\n  \"results\": [\n    {\n      \"worker\": \"reader\",\n      \"status\": \"completed\",\n      \"text\": \"read\"\n    }\n  ],\n  \"settled\": [\n    \"reader\"\n  ],\n  \"timedOut\": false,\n  \"waitedMs\": 0\n}",
+      "{\n  \"name\": \"reader\",\n  \"agentId\": \"reader\",\n  \"kind\": \"local\",\n  \"conversationId\": \"reader-chat\",\n  \"role\": \"peer\",\n  \"status\": \"idle\",\n  \"protocol\": \"in-process\",\n  \"deliveries\": [\n    \"quiet\",\n    \"wakeup\"\n  ],\n  \"result\": {\n    \"kind\": \"completed\",\n    \"status\": \"completed\",\n    \"text\": \"read\"\n  },\n  \"page\": {\n    \"field\": \"text\",\n    \"offset\": 0,\n    \"nextOffset\": null,\n    \"totalChars\": 4\n  }\n}"
+    ]
+  },
+  "wake": {
+    "busy": "agent session 'reader' is already running",
+    "calls": [
+      false,
+      true
+    ],
+    "listing": "[\n  {\n    \"name\": \"author\",\n    \"agentId\": \"author\",\n    \"kind\": \"local\",\n    \"conversationId\": \"author-chat\",\n    \"role\": \"lead\",\n    \"status\": \"running\",\n    \"protocol\": \"in-process\",\n    \"deliveries\": [\n      \"quiet\",\n      \"wakeup\"\n    ]\n  },\n  {\n    \"name\": \"reader\",\n    \"agentId\": \"reader\",\n    \"kind\": \"local\",\n    \"conversationId\": \"reader-chat\",\n    \"role\": \"peer\",\n    \"status\": \"running\",\n    \"protocol\": \"in-process\",\n    \"deliveries\": [\n      \"quiet\",\n      \"wakeup\"\n    ]\n  }\n]",
+    "results": [
+      "{\n  \"agents\": [\n    {\n      \"name\": \"reader\",\n      \"agentId\": \"reader\",\n      \"kind\": \"local\",\n      \"conversationId\": \"reader-chat\",\n      \"role\": \"peer\",\n      \"status\": \"idle\",\n      \"protocol\": \"in-process\",\n      \"deliveries\": [\n        \"quiet\",\n        \"wakeup\"\n      ]\n    }\n  ],\n  \"results\": [\n    {\n      \"worker\": \"reader\",\n      \"status\": \"completed\",\n      \"text\": \"read\"\n    }\n  ],\n  \"settled\": [\n    \"reader\"\n  ],\n  \"timedOut\": false,\n  \"waitedMs\": 0\n}",
+      "{\n  \"name\": \"reader\",\n  \"agentId\": \"reader\",\n  \"kind\": \"local\",\n  \"conversationId\": \"reader-chat\",\n  \"role\": \"peer\",\n  \"status\": \"idle\",\n  \"protocol\": \"in-process\",\n  \"deliveries\": [\n    \"quiet\",\n    \"wakeup\"\n  ],\n  \"result\": {\n    \"kind\": \"completed\",\n    \"status\": \"completed\",\n    \"text\": \"read\"\n  },\n  \"page\": {\n    \"field\": \"text\",\n    \"offset\": 0,\n    \"nextOffset\": null,\n    \"totalChars\": 4\n  }\n}"
+    ]
+  },
+  "covered": {
+    "busy": "agent session 'reader' is already running",
+    "calls": [
+      false,
+      true
+    ],
+    "listing": "[\n  {\n    \"name\": \"author\",\n    \"agentId\": \"author\",\n    \"kind\": \"local\",\n    \"conversationId\": \"author-chat\",\n    \"role\": \"lead\",\n    \"status\": \"running\",\n    \"protocol\": \"in-process\",\n    \"deliveries\": [\n      \"quiet\",\n      \"wakeup\"\n    ]\n  },\n  {\n    \"name\": \"reader\",\n    \"agentId\": \"reader\",\n    \"kind\": \"local\",\n    \"conversationId\": \"reader-chat\",\n    \"role\": \"peer\",\n    \"status\": \"running\",\n    \"protocol\": \"in-process\",\n    \"deliveries\": [\n      \"quiet\",\n      \"wakeup\"\n    ]\n  }\n]",
+    "results": [
+      "{\n  \"agents\": [\n    {\n      \"name\": \"reader\",\n      \"agentId\": \"reader\",\n      \"kind\": \"local\",\n      \"conversationId\": \"reader-chat\",\n      \"role\": \"peer\",\n      \"status\": \"idle\",\n      \"protocol\": \"in-process\",\n      \"deliveries\": [\n        \"quiet\",\n        \"wakeup\"\n      ]\n    }\n  ],\n  \"results\": [\n    {\n      \"worker\": \"reader\",\n      \"status\": \"completed\",\n      \"text\": \"read\"\n    }\n  ],\n  \"settled\": [\n    \"reader\"\n  ],\n  \"timedOut\": false,\n  \"waitedMs\": 0\n}",
+      "{\n  \"name\": \"reader\",\n  \"agentId\": \"reader\",\n  \"kind\": \"local\",\n  \"conversationId\": \"reader-chat\",\n  \"role\": \"peer\",\n  \"status\": \"idle\",\n  \"protocol\": \"in-process\",\n  \"deliveries\": [\n    \"quiet\",\n    \"wakeup\"\n  ],\n  \"result\": {\n    \"kind\": \"completed\",\n    \"status\": \"completed\",\n    \"text\": \"read\"\n  },\n  \"page\": {\n    \"field\": \"text\",\n    \"offset\": 0,\n    \"nextOffset\": null,\n    \"totalChars\": 4\n  }\n}"
+    ]
+  },
+  "failed": {
+    "busy": "agent session 'reader' is already running",
+    "calls": [
+      false,
+      true,
+      true
+    ],
+    "listing": "[\n  {\n    \"name\": \"author\",\n    \"agentId\": \"author\",\n    \"kind\": \"local\",\n    \"conversationId\": \"author-chat\",\n    \"role\": \"lead\",\n    \"status\": \"running\",\n    \"protocol\": \"in-process\",\n    \"deliveries\": [\n      \"quiet\",\n      \"wakeup\"\n    ]\n  },\n  {\n    \"name\": \"reader\",\n    \"agentId\": \"reader\",\n    \"kind\": \"local\",\n    \"conversationId\": \"reader-chat\",\n    \"role\": \"peer\",\n    \"status\": \"running\",\n    \"protocol\": \"in-process\",\n    \"deliveries\": [\n      \"quiet\",\n      \"wakeup\"\n    ]\n  }\n]",
+    "results": [
+      "{\n  \"agents\": [\n    {\n      \"name\": \"reader\",\n      \"agentId\": \"reader\",\n      \"kind\": \"local\",\n      \"conversationId\": \"reader-chat\",\n      \"role\": \"peer\",\n      \"status\": \"idle\",\n      \"protocol\": \"in-process\",\n      \"deliveries\": [\n        \"quiet\",\n        \"wakeup\"\n      ]\n    }\n  ],\n  \"results\": [\n    {\n      \"worker\": \"reader\",\n      \"status\": \"completed\",\n      \"text\": \"ok\"\n    }\n  ],\n  \"settled\": [\n    \"reader\"\n  ],\n  \"timedOut\": false,\n  \"waitedMs\": 0\n}",
+      "{\n  \"name\": \"reader\",\n  \"agentId\": \"reader\",\n  \"kind\": \"local\",\n  \"conversationId\": \"reader-chat\",\n  \"role\": \"peer\",\n  \"status\": \"idle\",\n  \"protocol\": \"in-process\",\n  \"deliveries\": [\n    \"quiet\",\n    \"wakeup\"\n  ],\n  \"result\": {\n    \"kind\": \"completed\",\n    \"status\": \"completed\",\n    \"text\": \"ok\"\n  },\n  \"page\": {\n    \"field\": \"text\",\n    \"offset\": 0,\n    \"nextOffset\": null,\n    \"totalChars\": 2\n  }\n}"
+    ]
+  }
+}

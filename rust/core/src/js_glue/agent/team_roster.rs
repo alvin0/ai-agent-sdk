@@ -3,10 +3,7 @@ use crate::{
     js_glue::{Type, callback::bind_callback},
     team::Roster,
 };
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 pub(super) fn create<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<J> {
     let options = js.get_static(&args, "0")?;
@@ -25,7 +22,6 @@ pub(super) fn create<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<
         data,
         state: Rc::new(State {
             roster: RefCell::new(Roster::new(id, limit)),
-            next_slot: Cell::new(0),
         }),
     }
     .methods()
@@ -33,7 +29,6 @@ pub(super) fn create<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<
 
 struct State {
     roster: RefCell<Roster>,
-    next_slot: Cell<u32>,
 }
 
 struct TeamRoster<J: Js> {
@@ -165,22 +160,19 @@ impl<J: Js> TeamRoster<J> {
             options
         };
         let name = js.get(&options, "name")?;
-        let id = if js.nullish(&name) {
-            js.get(&js.get(&session, "definition")?, "id")?
-        } else {
-            name
-        };
+        let id = Roster::member_name((!js.nullish(&name)).then_some(name), || {
+            js.get(&js.get(&session, "definition")?, "id")
+        })?;
         let name = self.name(id)?;
         self.map_error(self.state.roster.borrow().admit(&name))?;
         let role = js.get(&options, "role")?;
-        let role = if js.nullish(&role) {
-            js.string(self.state.roster.borrow().default_role())
-        } else {
+        let requested = (!js.nullish(&role)).then(|| js.equal(&role, &js.string("lead")));
+        let lead = self.map_error(self.state.roster.borrow().local_role(requested))?;
+        let role = if requested.is_some() {
             role
+        } else {
+            js.string(if lead { "lead" } else { "peer" })
         };
-        if js.equal(&role, &js.string("lead")) {
-            self.map_error(self.state.roster.borrow().admit_lead())?;
-        }
         let member = js.record(&[
             ("kind", js.string("local")),
             ("name", js.string(&name)),
@@ -258,13 +250,8 @@ impl<J: Js> TeamRoster<J> {
 
     fn insert(&self, name: String, member: &J::Value, local: bool) -> JsResult<J> {
         let js = self.js;
-        let slot = self
-            .state
-            .next_slot
-            .get()
-            .checked_add(1)
-            .ok_or_else(|| js.error("Error", "Invalid team roster slot"))?;
-        self.state.next_slot.set(slot);
+        let assigned = self.state.roster.borrow_mut().next_slot();
+        let slot = assigned.map_err(|message| js.error("Error", message))?;
         let lead = js.equal(&js.get_static(member, "role")?, &js.string("lead"));
         let replaced = self.state.roster.borrow_mut().insert(name, (local, lead), slot);
         if let Some(previous) = replaced {
@@ -278,10 +265,11 @@ impl<J: Js> TeamRoster<J> {
     fn detach(&self, name: J::Value) -> JsResult<J> {
         let js = self.js;
         let member = self.require(name, true)?;
-        if js.truthy(&js.get(&js.get(&member, "session")?, "isRunning")?)
-            || !js.is_undefined(&js.get(&member, "wakeTask")?)
-        {
-            return Err(self.member_error("cannot detach running A2A member '", js.get(&member, "name")?)?);
+        let running = js.truthy(&js.get(&js.get(&member, "session")?, "isRunning")?);
+        if !Roster::can_detach(running, || {
+            js.get(&member, "wakeTask").map(|wake| !js.is_undefined(&wake))
+        })? {
+            return Err(self.member_error(Roster::BUSY, js.get(&member, "name")?)?);
         }
         let name = js.text(&js.get_static(&member, "name")?).unwrap_or_default();
         let slot = self.state.roster.borrow_mut().remove(&name, true, None);
@@ -305,21 +293,11 @@ impl<J: Js> TeamRoster<J> {
     fn require(&self, name: J::Value, local: bool) -> JsResult<J> {
         let js = self.js;
         let name = self.name(name)?;
-        let member = self.lookup_name(&name, true)?;
-        let member = if !local && js.nullish(&member) {
-            self.lookup_name(&name, false)?
-        } else {
-            member
-        };
-        if js.is_undefined(&member) {
-            let prefix = if local {
-                "unknown local A2A member '"
-            } else {
-                "unknown A2A member '"
-            };
-            return Err(self.member_error(prefix, js.string(&name))?);
+        let slot = self.state.roster.borrow().require(&name, local);
+        match slot {
+            Ok(id) => self.slots("get", &[js.number(f64::from(id))]),
+            Err(prefix) => Err(self.member_error(prefix, js.string(&name))?),
         }
-        Ok(member)
     }
 
     fn member_error(&self, prefix: &str, name: J::Value) -> JsResult<J, J::Error> {
@@ -345,7 +323,7 @@ impl<J: Js> TeamRoster<J> {
             let member = self.slots("get", std::slice::from_ref(&slot))?;
             let pending = js.get(&member, "pending")?;
             if js.numeric(&pending).unwrap_or_default() > 0.0 {
-                return Err(self.member_error("cannot unlink running A2A member '", js.string(&name))?);
+                return Err(self.member_error(crate::team::linked::BUSY, js.string(&name))?);
             }
             self.state.roster.borrow_mut().remove(&name, false, Some(current));
             self.slots("delete", &[slot])?;

@@ -1,0 +1,99 @@
+{
+  "surface": {
+    "log": [
+      "executed"
+    ],
+    "selected": [
+      [
+        "send_message",
+        "Special"
+      ]
+    ],
+    "prompt": true,
+    "own": true
+  },
+  "detach": {
+    "log": [
+      "session.agent-start",
+      "session.span-start",
+      "session.turn-start",
+      "session.span-start",
+      "session.step-start",
+      "session.text-delta",
+      "session.text-end",
+      "session.span-end",
+      "session.step-end",
+      "session.assistant-message",
+      "session.assistant-text",
+      "session.span-end",
+      "session.turn-end",
+      "session.agent-end"
+    ],
+    "workers": [
+      [
+        "reader",
+        "closed"
+      ]
+    ]
+  },
+  "close": {
+    "log": [
+      "team.agent-start",
+      "team.span-start",
+      "team.turn-start",
+      "team.span-start",
+      "team.step-start",
+      "team.text-delta",
+      "team.text-end",
+      "team.span-end",
+      "team.step-end",
+      "team.assistant-message",
+      "team.assistant-text",
+      "team.span-end",
+      "team.turn-end",
+      "team.agent-end",
+      "end"
+    ],
+    "workers": []
+  },
+  "remove": {
+    "log": [
+      "session.agent-start",
+      "session.span-start",
+      "session.turn-start",
+      "session.span-start",
+      "session.step-start",
+      "session.text-delta",
+      "session.text-end",
+      "session.span-end",
+      "session.step-end",
+      "session.assistant-message",
+      "session.assistant-text",
+      "session.span-end",
+      "session.turn-end",
+      "session.agent-end",
+      "end"
+    ],
+    "workers": []
+  },
+  "dispose": {
+    "log": [
+      "session.agent-start",
+      "session.span-start",
+      "session.turn-start",
+      "session.span-start",
+      "session.step-start",
+      "session.text-delta",
+      "session.text-end",
+      "session.span-end",
+      "session.step-end",
+      "session.assistant-message",
+      "session.assistant-text",
+      "session.span-end",
+      "session.turn-end",
+      "session.agent-end",
+      "end"
+    ],
+    "workers": []
+  }
+}

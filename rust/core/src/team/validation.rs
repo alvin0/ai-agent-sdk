@@ -25,30 +25,39 @@ pub(super) fn validate(input: &Value) -> Result<Value, Fault> {
         }
         _ => {}
     }
-    let text = value
-        .as_str()
-        .filter(|text| units(text).into_iter().any(|n| !is_js_whitespace(n)))
-        .ok_or_else(|| error(format!("{label} must be a non-empty string")))?;
+    let text = required_text(value.as_str(), label)?;
     if kind == "name" {
         validate_member_name(text, label)?;
     }
     if let Some(limit) = input.get("limit").and_then(Value::as_f64) {
-        let bytes = text_size(text).1 as f64;
-        if bytes > limit {
-            let wording = if input.get("local") == Some(&Value::Bool(true)) {
-                "exceeds the"
-            } else {
-                "must not exceed"
-            };
-            let suffix = if wording == "exceeds the" {
-                format!("{limit}-byte limit")
-            } else {
-                format!("{limit} bytes")
-            };
-            return Err(error(format!("{label} {wording} {suffix}")));
-        }
+        check_size(text, label, limit, input.get("local") == Some(&Value::Bool(true)))?;
     }
     Ok(json!(text))
+}
+
+fn check_size(text: &str, label: &str, limit: f64, local: bool) -> Result<(), Fault> {
+    let bytes = text_size(text).1.to_string().parse::<f64>().unwrap_or(f64::INFINITY);
+    if bytes > limit {
+        let constraint = if local {
+            format!("exceeds the {limit}-byte limit")
+        } else {
+            format!("must not exceed {limit} bytes")
+        };
+        return Err(error(format!("{label} {constraint}")));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_team_id(text: &str) -> Result<(), Fault> {
+    use super::defaults::{ID_LABEL, ID_LIMIT};
+    required_text(Some(text), ID_LABEL)?;
+    check_size(text, ID_LABEL, f64::from(ID_LIMIT), false)
+}
+
+pub(super) fn required_text<'a>(value: Option<&'a str>, label: &str) -> Result<&'a str, Fault> {
+    value
+        .filter(|text| units(text).into_iter().any(|n| !is_js_whitespace(n)))
+        .ok_or_else(|| error(format!("{label} must be a non-empty string")))
 }
 
 pub(crate) fn validate_member_name(name: &str, label: &str) -> Result<(), Fault> {

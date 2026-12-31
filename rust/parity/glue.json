@@ -1,4 +1,23 @@
 [
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/composed",
+    "decision": "Adapt member identities, option spreads, team constructors and live sessions. Composition checks leads, infers omitted roles and rolls back attachments in reverse.",
+    "modules": ["core/host_helpers/team.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/member_support",
+    "decision": "Read the host wake result and provide the exact host error value selected by the core.",
+    "evidence": {
+      "items": ["team/member_support.rs#wake_error"],
+      "fixtures": ["upgrade-team-defined", "upgrade-team-defined-mail"],
+      "removed": "Removed wake failure precedence and reason matching. Both hosts supply typed facts including yield and report errors."
+    },
+    "modules": ["core/agent/team_support/response.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/roster",
+    "decision": "Bind roster slots to live identities and attach the matching sessions and transports.",
+    "evidence": {
+      "items": ["team/roster.rs#member_name", "team/roster.rs#local_role", "team/roster.rs#can_detach"],
+      "fixtures": ["upgrade-team-defined", "upgrade-team-defined-mail"],
+      "removed": "Replaced independent attachment defaults, lead admission and detach eligibility. Both hosts submit local sessions to Roster."
+    },
+    "modules": ["core/agent/team_roster.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "run_engine/session/source_catalog",
     "decision": "Bind live control, program and skill catalog callbacks and capture request widths for the session.",
     "modules": ["core/session/flow/callbacks.rs"]},
@@ -96,8 +115,14 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/compaction",
     "decision": "Order skill discovery before a manual summary and route a refused discovery through the runtime when attached.",
     "modules": ["core/session/flow/compaction.rs"]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "team/worker_launch",
-    "decision": "Observer fallback, prompt source, callable projection and caller tool precedence are compiled only for the binding. The Rust host decides them on its own. Share one form first.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/worker_launch",
+    "decision": "Apply the launch plan to host prompt, observer, tool and session references.",
+    "evidence": {
+      "unchanged": "c01224904c613f71396a98328a8edae368a4238b",
+      "items": ["team/worker_launch.rs#resolve", "team/worker_launch.rs#control"],
+      "fixtures": ["upgrade-team-transfer", "upgrade-team-wiring"],
+      "removed": "Removed independent observer fallback, skill, prompt, callable projection and caller control precedence rules. Delivery, Prompt and Projection now resolve launch facts for both hosts."
+    },
     "modules": ["core/session/flow/member.rs", "core/session/flow/member/callbacks.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/session/team_sessions/resident/options",
     "decision": "Capture caller options and callbacks. Use the coordinator enums for delegation, access, surface and write policy.",
@@ -315,8 +340,24 @@
     "decision": "The core owns drain errors and timeout precedence. Tracking local and remote tail changes, follow-up wakes and the disposal join still branch in the binding.",
     "modules": ["core/agent/team_work/lifecycle.rs", "core/agent/team_work.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "team",
-    "decision": "S5b3 owns refusal of active removal in roster.rs:154, idle, wake and detach routing in wait.rs:104-238, and the rows of transferred workers after disposal in members.rs.",
-    "modules": ["core/session/managed/members.rs", "core/session/managed/roster.rs", "core/session/managed/wait.rs"]},
+    "decision": "The core selects snapshot reads and transfer ownership. The binding still routes idle, wake and detach requests to active or pending JS leases.",
+    "modules": ["core/session/managed/wait.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "run_engine/session/team_sessions/disposal",
+    "decision": "Hold live handles and run SessionEnd for the coordinator's drained members.",
+    "evidence": {
+      "items": ["run_engine/session/team_sessions/disposal.rs#session_ends", "run_engine/session/team_sessions/disposal.rs#release_member"],
+      "fixtures": ["upgrade-team-transfer", "upgrade-team-wiring"],
+      "removed": "Removed the binding transfer flags, the detached result rewrite and the decision to skip SessionEnd. The coordinator filters the final drained list after cancellation."
+    },
+    "modules": ["core/session/managed/members.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/host_ports/routing",
+    "decision": "Apply removal effects and rebind the previous team's JS methods and sessions.",
+    "evidence": {
+      "items": ["team/host_ports/routing.rs#remove", "team/roster.rs#lead_conflict"],
+      "fixtures": ["upgrade-team-transfer", "upgrade-team-wiring"],
+      "removed": "Removed active worker removal and effect sequencing from the adapter. Both drivers now execute the idle removal plan and the roster rejects duplicate leads."
+    },
+    "modules": ["core/session/managed/roster.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/managed_catalog",
     "decision": "Build listeners, bind the selected lead prompt and connect the team ports.",
     "evidence": {
@@ -502,7 +543,7 @@
       "core/js_glue.rs", "core/agent.rs", "core/binding.rs", "core/core_dispatch.rs", "core/core_leaf.rs", "core/core_surface.rs", "core/deep_freeze.rs",
       "core/descriptor_graph.rs", "core/host_helpers/definition.rs", "core/host_helpers/facts.rs",
       "core/host_helpers/inspect.rs", "core/host_helpers/integration.rs", "core/host_helpers/program_sections.rs",
-      "core/host_helpers/registry.rs", "core/host_helpers/schema.rs", "core/host_helpers/team.rs", "core/host_helpers/team_arguments.rs",
+      "core/host_helpers/registry.rs", "core/host_helpers/schema.rs", "core/host_helpers/team_arguments.rs",
       "core/host_helpers/validation.rs", "core/host_helpers.rs", "core/identity.rs", "core/internal.rs", "core/leaf_effect.rs",
       "core/numeric_capabilities.rs", "core/primitives.rs", "core/sdk_dispatch.rs", "core/sync_policy.rs", "core/text_units.rs"
     ]},
@@ -900,8 +941,13 @@
       "removed": "The managed catalog and board own tool order, control flags, id checks and wake eligibility."
     },
     "modules": ["core/agent/team_helpers/board.rs"]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "team/host_ports",
-    "decision": "Attachment selects retained sessions and the default member name, but is compiled only for the binding. S5b3 shares both with attached members of the Rust host.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/roster",
+    "decision": "Only JS tracks overridden methods and pre-binding handles in WeakMaps before a managed owner takes over.",
+    "evidence": {
+      "items": ["team/roster.rs#member_name", "team/composed.rs#connect"],
+      "fixtures": ["upgrade-team-defined", "upgrade-team-defined-mail"],
+      "removed": "The live roster and attached sessions now resolve the same default member name. Only JavaScript must retain method and session identities in WeakMaps until its receiver is rebound."
+    },
     "modules": ["core/agent/team_control_plane/receiver.rs"]},
   {"audited": true, "kind": "runtime", "core": "team",
     "decision": "Schedule the board change callbacks, serialize writes and keep snapshots frozen.",
@@ -926,7 +972,7 @@
       "core/agent/team_helpers/spawn_queue.rs", "core/agent/team_helpers/workers.rs", "core/agent/team_helpers.rs", "core/agent/team_observation.rs",
       "core/agent/team_progress/channel.rs", "core/agent/team_progress/effects.rs", "core/agent/team_progress.rs",
       "core/agent/team_result_tools/dependency.rs", "core/agent/team_result_tools.rs", "core/agent/team_results/capture.rs",
-      "core/agent/team_results.rs", "core/agent/team_roster.rs", "core/agent/team_support/response.rs", "core/agent/team_support.rs",
+      "core/agent/team_results.rs", "core/agent/team_support.rs",
       "core/agent/team_tools.rs", "core/agent/team_write_scopes.rs",
       "core/session/flow/linked.rs", "core/session/flow/member/settlement.rs",
       "core/session/flow/member/stores.rs", "core/team_signals.rs"

@@ -14,9 +14,12 @@ pub const FAILURE: &str = "member-run-error";
 /// Failure text when the remote task has no state.
 pub const TASK_FAILED: &str = "Remote task failed";
 
+/// Diagnostic prefix when a pending transport cannot be removed.
+pub const BUSY: &str = "cannot unlink running A2A member '";
+
 /// A pending transport cannot be unlinked, even if no work has reached the wire yet.
 pub fn unlink_refusal(name: &str, pending: bool) -> Option<String> {
-    pending.then(|| format!("cannot unlink running A2A member '{name}'"))
+    pending.then(|| format!("{BUSY}{name}'"))
 }
 
 /// Occupancy includes the active operation and earlier reservations.

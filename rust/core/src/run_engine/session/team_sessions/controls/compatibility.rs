@@ -26,7 +26,7 @@ pub(super) fn roster(
     indented(team.model_roster(member, session)?)
 }
 
-pub(super) fn check_roster(raw: &serde_json::Value) -> Result<(), &'static str> {
+pub(in crate::run_engine::session::team_sessions) fn check_roster(raw: &serde_json::Value) -> Result<(), &'static str> {
     match raw.as_object() {
         None => Err("list_agents arguments must be an object"),
         Some(fields) if !fields.is_empty() => Err("list_agents takes no arguments"),
@@ -34,7 +34,9 @@ pub(super) fn check_roster(raw: &serde_json::Value) -> Result<(), &'static str> 
     }
 }
 
-pub(super) fn message_input(raw: &serde_json::Value) -> Result<(&str, &str), String> {
+pub(in crate::run_engine::session::team_sessions) fn message_input(
+    raw: &serde_json::Value,
+) -> Result<(&str, &str), String> {
     let fields = raw.as_object().ok_or("A2A tool arguments must be an object")?;
     if !fields
         .keys()

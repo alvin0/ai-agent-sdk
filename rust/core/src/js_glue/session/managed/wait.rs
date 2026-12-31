@@ -1,5 +1,6 @@
 use super::{Js, JsResult, Live, from_ref};
 use crate::run_engine::team_decisions::{host_wait, member_wake};
+use crate::team::host_ports::routing::WorkerRead;
 
 impl<J: Js> Live<J> {
     pub(super) fn wait(&self, pending: J::Value, signal: J::Value) -> JsResult<J> {
@@ -77,17 +78,26 @@ impl<J: Js> Live<J> {
         let worker = js.get_static(&view, "worker")?;
         let lease = js.get_static(&view, "lease")?;
         let pending = self.pending(&id)?;
-        if js.equal(&lease, &js.string("snapshot")) {
-            // int32y run-managed-team.ts:569-573
-            let signal = js.opt_get_static(&wait, "signal")?;
-            if !js.nullish(&signal) {
-                js.call_labeled(&signal, ("throwIfAborted", "wait?.signal?.throwIfAborted"), &[])?;
-            }
-            self.host("waitDeadline", &[wait])?;
-            if js.is_undefined(&js.get_static(&worker, "result")?) {
-                return self.empty();
-            }
-            return self.frozen(js.get_static(&worker, "result")?);
+        match WorkerRead::plan(
+            js.equal(&lease, &js.string("snapshot")),
+            || -> JsResult<J, ()> {
+                let signal = js.opt_get_static(&wait, "signal")?;
+                if !js.nullish(&signal) {
+                    js.call_labeled(&signal, ("throwIfAborted", "wait?.signal?.throwIfAborted"), &[])?;
+                }
+                self.host("waitDeadline", std::slice::from_ref(&wait))?;
+                Ok(())
+            },
+            || {
+                let value = js.get_static(&worker, "result")?;
+                (!js.is_undefined(&value))
+                    .then(|| js.get_static(&worker, "result"))
+                    .transpose()
+            },
+        )? {
+            WorkerRead::Snapshot(None) => return self.empty(),
+            WorkerRead::Snapshot(Some(result)) => return self.frozen(result),
+            WorkerRead::Await => (),
         }
         drop((view, worker, lease, name));
         job.channel = self.team.completions.clone();
@@ -227,12 +237,7 @@ impl<J: Js> Live<J> {
                 return self.empty();
             }
             let id = js.get_static(&worker, "member")?;
-            self.method("team", "detachWorker", from_ref(&id))?;
-            let slot = self.slot(&id)?;
-            if js.truthy(&slot) {
-                js.set_static(&slot, "transferred", &js.boolean(true))?;
-                self.put("hasDetached", js.boolean(true))?;
-            }
+            self.method("team", "transferWorker", from_ref(&id))?;
         }
         self.empty()
     }

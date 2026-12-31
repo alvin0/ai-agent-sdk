@@ -180,6 +180,14 @@ impl Timeline {
             Role::Lead => State::Idle,
             Role::Peer => State::Pending,
         };
+        self.attach_state(id, identity, (role, at, status));
+    }
+
+    pub(super) fn attach_ready(&mut self, id: MemberId, identity: MemberIdentity<'_>, (role, at): (Role, &str)) {
+        self.attach_state(id, identity, (role, at, State::Idle));
+    }
+
+    fn attach_state(&mut self, id: MemberId, identity: MemberIdentity<'_>, (role, at, status): (Role, &str, State)) {
         self.retire_name(identity.name);
         self.members.insert(
             id,

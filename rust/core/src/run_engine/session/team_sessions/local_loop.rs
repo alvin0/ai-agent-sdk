@@ -123,7 +123,7 @@ impl TeamRun {
             Ok(None) => WaitOutcome::Parked(waiting),
             Err(WaitFault::Cycle) => WaitOutcome::Completed(Box::new(controls::failure(
                 "TOOL_FAILED",
-                "wait_agents would create a coordination cycle".into(),
+                crate::team::coordination::CYCLE.into(),
             ))),
             Err(WaitFault::AlreadyWaiting | WaitFault::DuplicateTarget) => {
                 return Err(WireFault::Run(Fault::CompletionOrder).into());

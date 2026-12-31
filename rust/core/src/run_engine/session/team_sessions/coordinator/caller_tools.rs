@@ -22,15 +22,15 @@ impl Coordinator {
                 entry.control.is_none() || !self.public_name(name) || tools.iter().any(|row| row.schema.name == *name)
             });
         }
-        for tool in tools.iter().filter(|tool| tool.hosted) {
+        for tool in tools {
             let name = &tool.schema.name;
             match catalog.get_mut(name) {
                 Some(entry) if self.public_name(name) => {
-                    entry.control = None;
-                    // The definition lives on the managed port, outside the indexed tools.
-                    entry.classify = true;
+                    let caller = tool.hosted.then_some((None, true));
+                    let managed = || Ok::<_, ManagedFault>((entry.control, entry.classify));
+                    (entry.control, entry.classify) = crate::team::worker_launch::control(caller, managed)?;
                 }
-                None if legacy => additions.push(ToolRegistration::Name(name.clone())),
+                None if legacy && tool.hosted => additions.push(ToolRegistration::Name(name.clone())),
                 _ => {}
             }
         }

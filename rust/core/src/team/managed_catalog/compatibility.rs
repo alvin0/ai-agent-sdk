@@ -60,7 +60,7 @@ pub(super) fn shared_message(pair_limit: u64) -> Value {
     json!({ "name": Tool::Message.name(), "description": description, "parameters": message_schema(&input) })
 }
 
-pub(super) fn worker(limits: WaitLimits, full: bool) -> Vec<(Tool, Value)> {
+pub(crate) fn worker(limits: WaitLimits, full: bool) -> Vec<(Tool, Value)> {
     let mut tools = vec![
         (Tool::List, roster()),
         (Tool::Result, result_page::metadata(None)),

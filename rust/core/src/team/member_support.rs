@@ -3,6 +3,43 @@
 /// Failure kinds tested in the SDK's wake response order.
 pub const FAILURE_REASONS: [&str; 4] = ["error", "max-tokens", "aborted", "usage-unavailable"];
 
+/// Host facts are read on demand. A yielded run has not failed and its reason is never consulted.
+pub(crate) trait WakeAnswer {
+    type Reason;
+    type Text;
+    type Error;
+    fn yielded(&self) -> Result<bool, Self::Error>;
+    fn reason(&self) -> Result<Self::Reason, Self::Error>;
+    fn incomplete(&self) -> Result<bool, Self::Error>;
+    fn is(&self, reason: &Self::Reason, kind: &str) -> Result<bool, Self::Error>;
+    fn failure(&self) -> Result<Option<Self::Text>, Self::Error>;
+    fn describe(&self, reason: Self::Reason, message: (&str, &str, &str)) -> Result<Self::Text, Self::Error>;
+}
+
+/// Determine the failure returned by an attached session. Keep provider diagnostics, including an empty message.
+pub(crate) fn wake_error<A: WakeAnswer>(answer: A) -> Result<Option<A::Text>, A::Error> {
+    if answer.yielded()? {
+        return Ok(None);
+    }
+    let reason = answer.reason()?;
+    let mut refused = answer.incomplete()?;
+    for kind in FAILURE_REASONS {
+        if refused {
+            break;
+        }
+        refused = answer.is(&reason, kind)?;
+    }
+    if !refused {
+        return Ok(None);
+    }
+    if let Some(error) = answer.failure()? {
+        return Ok(Some(error));
+    }
+    answer
+        .describe(reason, ("member run did not complete (", "unknown", ")"))
+        .map(Some)
+}
+
 pub fn routing_guidance(coordinating: bool, tools_disabled: bool) -> Option<&'static str> {
     if coordinating {
         return Some(concat!(

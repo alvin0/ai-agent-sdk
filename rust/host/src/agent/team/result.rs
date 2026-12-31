@@ -62,14 +62,13 @@ impl Worker {
     pub async fn result(&self) -> Result<Response, Error> {
         let mut rx = self.rx.clone();
         loop {
+            let closed = rx.has_changed().is_err();
             let state = rx.borrow_and_update().clone();
-            if let Some(result) = state.result {
+            if let Some(result) = Member::read(state.result, closed)? {
                 super::progress::wait(state.delivered).await;
                 return result;
             }
-            rx.changed().await.map_err(|_| Error::Cancelled {
-                reason: "worker closed".into(),
-            })?;
+            let _ = rx.changed().await;
         }
     }
 

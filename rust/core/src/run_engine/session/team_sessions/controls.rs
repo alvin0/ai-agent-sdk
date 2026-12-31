@@ -1,6 +1,6 @@
 mod checked;
 pub(super) use checked::Checked;
-mod compatibility;
+pub(super) mod compatibility;
 mod validation;
 pub(in crate::run_engine) use validation::validate_control;
 mod dependency_result;

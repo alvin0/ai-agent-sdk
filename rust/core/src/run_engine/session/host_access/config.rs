@@ -258,7 +258,7 @@ impl Profile {
             skill_controls: skills.then_some(true),
             surface: Surface::new(self.mode != "basic", broker),
             retention_source: if self.retained { "attached" } else { "options" },
-            busy: json!({"kind":"Error","message":format!("agent session '{}' is already running", self.agent)}),
+            busy: json!({"kind":"Error","message":crate::agent_definition::busy_message(&self.agent,"run")}),
             max_events: self.max_events.unwrap_or(100_000.0),
             max_bytes: self.max_bytes.unwrap_or(16_777_216.0),
             observer_timeout: self.observer_timeout.unwrap_or(30_000.0),

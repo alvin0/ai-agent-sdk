@@ -6,6 +6,8 @@ use crate::{
 use serde_json::{Value, json};
 use std::cell::RefCell;
 
+pub(crate) const CYCLE: &str = "wait_agents would create a coordination cycle";
+
 pub fn apply(
     graph: &RefCell<WaitGraph>,
     operation: &str,
@@ -37,7 +39,7 @@ pub fn command(
                     && graph.borrow().would_cycle(sender, &units(target))
                 {
                     return Err(json!({ "name": "AgentSdkError", "code": "TEAM_WAIT_CYCLE",
-                        "message": "wait_agents would create a coordination cycle" }));
+                        "message": crate::team::coordination::CYCLE }));
                 }
             }
             if let Some(sender) = sender {

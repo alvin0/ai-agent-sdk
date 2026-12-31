@@ -19,12 +19,13 @@ export function membersView(packet: string): readonly AgentTeamMember[] {
 }
 type FinalViews = Record<'timeline' | 'members' | 'messages', string>
 /** `ended` replaces `views` when the disposal is over. */
-export interface TerminalTeam { views: FinalViews; ended: FinalViews
+export interface TerminalTeam { workers: string; views: FinalViews; ended: FinalViews
   closed: AgentTeamEvent[] | null; rejection: ClosedAdmission | undefined; progress: TeamProgressState }
 export function terminalView(packet: string): TerminalTeam {
-  const [progress, timeline, members, messages, closed, ended, rejections] = packet.split('\n', 7)
+  const [progress, timeline, members, messages, closed, ended, workers, rejections] = packet.split('\n', 8)
   return {
     progress: freezePacket(JSON.parse(progress!) as TeamProgressState),
+    workers: workers!,
     views: { timeline: timeline!, members: members!, messages: messages! },
     ended: { timeline: ended!, members: '[]', messages: '[]' },
     closed: JSON.parse(closed!) as AgentTeamEvent[] | null,

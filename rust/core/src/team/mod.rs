@@ -6,6 +6,7 @@ pub mod board_driver;
 pub(crate) mod board_tools;
 pub mod compact_results;
 mod composed;
+pub use composed::{Attachment, Composition, DefinedMember, JoinedMember};
 pub mod composed_runtime;
 pub mod coordination;
 pub mod deadline;
@@ -16,10 +17,10 @@ pub(crate) mod forum;
 pub mod guidance_text;
 pub(crate) mod memory;
 pub(crate) mod teardown;
-#[cfg(feature = "js-glue")]
 pub(crate) mod worker_launch;
 pub use board::Board;
 mod delegation;
+pub(crate) use delegation::check_recipient;
 pub(crate) mod drive;
 pub mod join;
 pub(crate) mod journal;
@@ -48,6 +49,7 @@ mod prompt;
 mod receipts;
 pub(crate) mod result_page;
 mod validation;
+pub(crate) use validation::validate_team_id;
 pub mod wake;
 pub mod worker;
 

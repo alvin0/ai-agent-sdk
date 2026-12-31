@@ -5,6 +5,7 @@ mod commands;
 mod controls;
 pub(in crate::run_engine) use controls::validate_control;
 mod coordinator;
+mod defined;
 mod disposal;
 
 /// Cancellation reason for work interrupted by team disposal.
@@ -25,6 +26,7 @@ mod wait_model_inputs;
 mod wait_receipts;
 mod wait_tools;
 mod waits;
+mod wake;
 mod worker_setup;
 use super::{JsonSession, SessionConfig, managed_members::Generation};
 use crate::run_engine::{
@@ -69,6 +71,8 @@ struct TeamRun {
     // Occupancy covers the host promise as well as the Rust run: there are
     // windows before submission and after publication where only one is live.
     driving: std::collections::BTreeSet<MemberId>,
+    // Explicit address transfers alone survive shutdown. Indexed by session, never by name.
+    transferred: std::collections::BTreeSet<MemberId>,
     // A detached lead is often the only occupied slot in a map node.
     sessions: BTreeMap<MemberId, Box<JsonSession>>,
     streams: BTreeMap<MemberId, RunEvents>,
@@ -163,6 +167,7 @@ impl JsonTeamSessions {
         let stamp = crate::run_engine::wire::decode(input)?;
         self.0.finish_dispose(&stamp)?;
         let members = self.0.members_view(None)?;
+        let workers = self.0.transferred_view()?;
         let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let closed = owner.take_timeline()?.map_or_else(
             || "null".to_owned(),
@@ -174,7 +179,7 @@ impl JsonTeamSessions {
         let timeline = owner.timeline_snapshot(&stamp)?;
         let retained = owner.timeline.forget_members();
         let ended = owner.timeline_snapshot(&stamp)?;
-        for view in [timeline, members, owner.mailbox_view()?, closed, ended] {
+        for view in [timeline, members, owner.mailbox_view()?, closed, ended, workers] {
             packet.push('\n');
             packet.push_str(&view);
         }
@@ -297,7 +302,10 @@ impl JsonTeamSessions {
     }
 
     pub fn remove(&mut self, input: f64) -> Result<(), ManagedFault> {
-        let member = MemberId::from_js(input)?;
+        self.remove_member(MemberId::from_js(input)?)
+    }
+
+    fn remove_member(&mut self, member: MemberId) -> Result<(), ManagedFault> {
         let session = self.session(member)?;
         if session.active.is_some() || session.compaction.is_some() {
             return Err(WireFault::Run(Fault::AlreadyStarted).into());

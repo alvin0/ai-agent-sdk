@@ -17,6 +17,22 @@ pub struct Session {
 }
 
 impl Session {
+    pub(super) async fn connected(
+        &mut self,
+        (input, stop): (crate::UserInput, Cancel),
+        mut inbox: tokio::sync::watch::Receiver<()>,
+        deliver: impl Fn(&mut agent::Session) -> Result<(), Error>,
+    ) -> Result<Response, Error> {
+        let mut run = Run::new(self, input, false).with_cancel(stop);
+        loop {
+            tokio::select! {
+                biased;
+                _=inbox.changed()=>deliver(run.state)?,
+                event=run.next()=>if event.is_none(){return run.finish().await;},
+            }
+        }
+    }
+
     /// Run to completion. Dropping the future interrupts active work.
     pub async fn run(&mut self, input: impl Into<crate::UserInput>) -> Result<Response, Error> {
         Run::new(self, input.into(), false).finish().await

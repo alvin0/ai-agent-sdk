@@ -47,6 +47,19 @@ impl Session {
         self.session_id.as_deref()
     }
 
+    pub(in crate::run_engine::session) fn team_identity(&mut self, template: &mut super::RequestTemplate, id: &str) {
+        self.session_id = Some(id.into());
+        template.session_id.clone_from(&self.session_id);
+    }
+
+    pub(in crate::run_engine::session) fn inject_team_message(
+        &mut self,
+        msg: crate::model::Message,
+    ) -> Result<(), Error> {
+        self.state.inject_message(msg)?;
+        Ok(())
+    }
+
     /// Reuse the snapshot identity, or draw one for a fresh session or a legacy snapshot.
     /// Bind it once for all model and summary requests made from this template.
     pub fn bind_requests(

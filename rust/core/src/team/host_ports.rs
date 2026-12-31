@@ -19,16 +19,13 @@ impl Attachment {
             _ => Self::Ignore,
         })
     }
-
-    pub(crate) fn name<T, E>(supplied: Option<T>, definition: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
-        supplied.map_or_else(definition, Ok)
-    }
 }
 
 mod delivery;
 mod facade;
 mod leases;
 mod policy;
+pub(crate) mod routing;
 pub(crate) use policy::{control_exit, control_receipt};
 mod worker;
 use crate::io::bridge::policy::Fault;

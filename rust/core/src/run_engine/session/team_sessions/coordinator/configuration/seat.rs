@@ -43,6 +43,7 @@ impl TeamRun {
     }
 
     pub(in crate::run_engine::session::team_sessions) fn retire_session(&mut self, member: MemberId) {
+        self.transferred.remove(&member);
         if let Some(host) = self.sessions.remove(&member).and_then(|session| session.lifecycle)
             && host.awaiting_end()
         {

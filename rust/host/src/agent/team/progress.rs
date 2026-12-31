@@ -21,6 +21,7 @@ pub(super) struct Listeners {
     pub(super) event: Option<EventFn>,
     agent: Option<RunFn>,
     worker: Option<RunFn>,
+    session: Option<RunFn>,
     timeout: Option<Duration>,
     timer: Option<Timer>,
     terminal: JoinSet<()>,
@@ -69,6 +70,16 @@ impl TeamBuilder {
         Fut: Future<Output = Result<(), Error>> + Send + 'static,
     {
         self.listeners.worker = Some(Arc::new(move |member, event| Box::pin(observer(member, event))));
+        self
+    }
+
+    /// Observe a worker session when no per-team worker observer is registered. Disabled by default.
+    pub fn on_worker_session_event<F, Fut>(mut self, observer: F) -> Self
+    where
+        F: Fn(String, Event) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), Error>> + Send + 'static,
+    {
+        self.listeners.session = Some(Arc::new(move |member, event| Box::pin(observer(member, event))));
         self
     }
 
@@ -170,11 +181,7 @@ impl Listeners {
     }
 
     pub(super) fn notify(&self, kind: TeamObserver) -> Option<RunListener> {
-        let callback = match kind {
-            TeamObserver::Caller => None,
-            TeamObserver::Agent => self.agent.as_ref(),
-            TeamObserver::Worker => self.worker.as_ref(),
-        }?;
+        let callback = kind.receiver(self.agent.as_ref(), self.worker.as_ref(), self.session.as_ref())?;
         Some(RunListener(callback.clone(), TeamObserver::timeout(self.timeout).ok()?))
     }
 

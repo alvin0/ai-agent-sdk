@@ -7,12 +7,14 @@ import { teamObservers } from '../../packages/core/src/internal/rust-host/run-te
 import { managedSessionCatalog } from '../../packages/core/src/internal/rust-host/run-team-catalog.ts'
 import { attachTeamCatalog, workerGuards, overlayFacts } from './helpers/team-setup-ops.ts'
 import { fixture } from './helpers/team-batch-fixture.ts'
-import { progressView, rejectedSpawnView, terminalView } from '../../packages/core/src/internal/rust-host/run-team-views.ts'
+import { progressView, rejectedSpawnView, terminalView }
+  from '../../packages/core/src/internal/rust-host/run-team-views.ts'
 
 it('joins the common hooks before the lead hooks and keeps their identities', () => {
   const run = [vi.fn(), vi.fn(), vi.fn()] as const
   const [common, first, second] = run.map(handler => ({ SessionStart: [{ handler }] }))
-  const { team } = fixture({ lifecycleHooks: common, leadSessionOptions: { compaction: false, lifecycleHooks: [first, second] } } as never)
+  const { team } = fixture({ lifecycleHooks: common,
+    leadSessionOptions: { compaction: false, lifecycleHooks: [first, second] } } as never)
   // A session keeps its own copy of the lists, with the caller's functions.
   const hooks = team.lead.options.lifecycleHooks as unknown as readonly NonNullable<typeof common>[]
   expect(hooks.map(source => source.SessionStart[0]?.handler)).toEqual(run)
@@ -60,10 +62,12 @@ it('reads lead guard handles and foreground hook flags on every computation', ()
   expect(resolve(worker as never)).toEqual({
     approvals: false, interceptors: false, unsharedHooks: ['start'],
   })
-  expect(reads).toEqual(['worker hooks', 'lead hooks', 'async', 'lead interceptors', 'lead approvals', 'worker interceptors', 'worker approvals'])
+  expect(reads).toEqual(['worker hooks', 'lead hooks', 'async', 'lead interceptors', 'lead approvals',
+    'worker interceptors', 'worker approvals'])
   const def = { id: 'a', get tools() { reads.push('tools'); return [] } }
   const config = { get compaction() { reads.push('compaction'); return undefined } }
-  expect(agentPolicy('teamPortWorkerOverlay', overlayFacts('template', false, def as never, config as never))).toMatchObject({
+  const facts = overlayFacts('template', false, def as never, config as never)
+  expect(agentPolicy('teamPortWorkerOverlay', facts)).toMatchObject({
     omit: ['experimentalCodeMode', 'skillIds'], identity: 'member', definition: 'strip',
   })
   expect(reads.slice(7)).toEqual(['compaction', 'tools'])
@@ -100,7 +104,8 @@ it('binds catalog handlers and snapshots request descriptors without replaying g
 it('hydrates absolute progress and a single detached rejection with one request read', () => {
   const state = progressView('{"active":true,"nextAtMs":1234.75}')
   expect(state.nextAt).toBe('1970-01-01T00:00:01.234Z')
-  const packet = terminalView('{}\n{}\n[]\n[]\nnull\n{}\n{"sequence":3}')
+  const packet = terminalView('{}\n{}\n[]\n[]\nnull\n{}\n[{"name":"kept"}]\n{"sequence":3}')
+  expect(packet.workers).toBe('[{"name":"kept"}]')
   const stamp = { at: 'now', monotonicMs: 1 } as never
   const read = vi.fn(() => 'a'.repeat(129))
   const view = rejectedSpawnView(packet.rejection!, { get name() { return read() } }, stamp, stamp)
@@ -155,7 +160,8 @@ it('finishes hook comparison after the worker guard getters and preserves their 
   try {
     expect(() => resolve({ get approvals() { reads.push('throw'); throw failure } } as never)).toThrow(failure)
     expect(reads).toEqual(['throw'])
-    expect(resolve({ get approvals() { reads.push('read'); return undefined } } as never).unsharedHooks).toEqual(['start'])
+    expect(resolve({ get approvals() { reads.push('read'); return undefined } } as never).unsharedHooks)
+      .toEqual(['start'])
     expect(reads).toEqual(['throw', 'read', 'shared'])
   } finally {
     mapped.mockRestore()

@@ -51,7 +51,10 @@ impl Drop for Retire<'_> {
 }
 
 impl Handlers {
-    async fn end_generation(&self, pending: Option<(HookBatch, super::agent::ending::Ending)>) -> Result<(), Error> {
+    pub(super) async fn end_generation(
+        &self,
+        pending: Option<(HookBatch, super::agent::ending::Ending)>,
+    ) -> Result<(), Error> {
         let _retire = Retire(&self.lifecycle);
         if let Some((batch, receipt)) = pending {
             receipt.complete(self.fire(batch)?.await)?;

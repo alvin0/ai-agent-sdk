@@ -58,10 +58,10 @@ impl Team {
     pub async fn close(&self) -> Result<(), Error> {
         let mut port = {
             let mut driver = self.inner.lock().await;
-            let plan = TeamClose::resident(driver.workers.enabled());
+            let plan = driver.core.shutdown_plan(driver.workers.enabled());
             if !driver.closed && plan.immediate(driver.links.pending(), !driver.active.is_empty()) {
                 driver.begin_disposal()?;
-                let outcome = driver.finish_disposal().await;
+                let outcome = driver.finish_disposal().await.map(drop);
                 let (_, result) = watch::channel(Some(outcome.clone()));
                 driver.closing = Some(Closing { result, task: None });
                 return outcome;
@@ -127,8 +127,7 @@ impl Driver {
         let task = tokio::spawn(async move {
             let transport = drained(pending, limit, at).await;
             if let Some(team) = owner.upgrade() {
-                let mut driver = team.lock().await;
-                let members = driver.finish_disposal().await;
+                let members = Self::dispose_members(&team).await;
                 tx.send_replace(Some(resident::Team::disposal_result(transport, members)));
             }
         });
@@ -139,7 +138,17 @@ impl Driver {
         Ok(rx)
     }
 
-    async fn finish_disposal(&mut self) -> Result<(), Error> {
+    async fn dispose_members(team: &tokio::sync::Mutex<Self>) -> Result<(), Error> {
+        let endings = team.lock().await.finish_disposal().await?;
+        let mut calls = tokio::task::JoinSet::new();
+        for end in endings {
+            calls.spawn(end.run());
+        }
+        while calls.join_next().await.is_some() {}
+        Ok(())
+    }
+
+    async fn finish_disposal(&mut self) -> Result<Vec<super::transfer::End>, Error> {
         self.close_links().await;
         for member in self.active.keys().copied().collect::<Vec<_>>() {
             if self.active.contains_key(&member) {
@@ -147,10 +156,11 @@ impl Driver {
                 self.drive(batch).await?;
             }
         }
+        let endings = self.take_endings()?;
         self.workers.drain().await;
         self.listeners.drain().await;
-        self.results.clear();
         self.core.finish_dispose(self.now())?;
+        self.results.retain(|member, _| self.core.retains(*member));
         self.publish();
         self.events = None;
         if self.listeners.event.is_some() {
@@ -159,6 +169,6 @@ impl Driver {
                 .emit(&super::super::AgentTeamEvent::TeamDisposed(view.team_id));
         }
         self.listeners = Default::default();
-        Ok(())
+        Ok(endings)
     }
 }

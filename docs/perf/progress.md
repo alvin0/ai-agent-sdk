@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Teams of independent agents, transfer of a worker (2026-12-31)
+
+- **Range:** the commit after `45bde245`. Core ABI 1042: an explicit transfer of a worker is a command of its own.
+- **Matrix:** 122 capabilities: 41 done, 77 partial, 0 missing, 4 only for JavaScript. The row `team` stays partial: the Rust `AgentTeam` has no limits, no observers and no operations for the application yet.
+- **Rust:** `AgentTeam::define` connects agents that each keep their own model, tools and history. They write to each other, wake each other and wait for results. `Team::detach_worker` hands a worker over to the application, `Team::remove_worker` removes an idle one, `TeamBuilder::worker_surface` replaces the team tools of a worker.
+- **Shared rules:** composition with roll back (`team/composed.rs`), address and role rules (`team/roster.rs`), failure of an answer (`team/member_support.rs`), the launch rules of a worker (`team/worker_launch.rs`), the end of transferred workers (`team_sessions/disposal.rs`).
+- **`js_glue`:** 63 modules still take business decisions, 68 before.
+- **Found by the review before the commit, all in the new Rust code:** a message that arrived during the last answer of its recipient was never answered, an answer given by a direct run was missing in `wait_agents`, a queued member was reported as `pending`, a second run on a busy session waited without end, closing had no time limit. Each has a comparison with 0.1.19 now.
+- **Hole in the matrix check:** it does not list the methods of public classes (479 on 127 types). The next part adds them, and rows that are `done` today can return to partial.
+- **Checks of the lane:** 443 tests of the Rust consumer with an empty `PATH`, 113 comparisons on 0.1.19, 1,953 tests on WASM, native tests on the fast profile.
+
 ## Self-check in deep mode, fused actions (2026-12-31)
 
 - **Range:** the commit after `c0122490`. Core ABI stays 1041.

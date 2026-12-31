@@ -1,8 +1,12 @@
 //! A resident coordinator. Member effects, generations and wakes follow the
 //! same batch protocol as the wire adapter. The host owns every pending future.
 mod factory;
+mod parts;
+pub use super::defined::{Connected, Control, ControlResult, Join, Profile};
+pub use crate::team::DefinedMember;
 pub use factory::*;
 mod batch;
+mod launch;
 mod presets;
 pub use presets::*;
 mod cleanup;
@@ -129,6 +133,7 @@ struct Entry {
 
 /// A single-owner team. Only the host can start a ready member or return its receipts.
 pub struct Team {
+    replacement: Option<Box<launch::Override>>,
     cleanup: cleanup::Limits,
     state: JsonTeamSessions,
     factories: WorkerFactories,
@@ -181,6 +186,7 @@ impl Team {
             join: join::Lead::default(),
             lead_settings: definitions.0.into(),
             worker_settings: definitions.1.into(),
+            replacement: None,
             hook_sources: (source(definitions.0), source(definitions.1)),
         })
     }
@@ -311,7 +317,7 @@ impl Team {
     pub fn finish_dispose(&mut self, now: Moment) -> Result<(), Error> {
         self.state.0.finish_dispose(&now.into())?;
         self.configured.clear();
-        self.entries.clear();
+        self.entries.retain(|id, _| self.state.0.transferred.contains(id));
         Ok(())
     }
 
@@ -330,62 +336,8 @@ mod tests;
 pub(crate) const WORKER_TIMEOUT_TEXT: &str = "The operation was aborted due to timeout";
 pub(crate) const WORKER_TIMEOUT_CODE: &str = "TEAM_WORKER_TIMEOUT";
 
-/// Cumulative usage for a team member, including runs preceding a wake.
-#[derive(Clone, Debug)]
-pub struct MemberUsage {
-    /// Member address.
-    pub name: String,
-    /// Whether this member is still attached to the team.
-    pub attached: bool,
-    /// Number of runs recorded.
-    pub runs: u64,
-    /// Number of model calls recorded.
-    pub model_calls: u64,
-    /// Reported prompt, output and total token counts.
-    pub usage: crate::run_engine::agent::Usage,
-    /// Whether the provider supplied complete, valid usage.
-    pub authoritative: bool,
-}
-
-impl Team {
-    /// Usage in admission order, including members retained after a close.
-    pub fn usage(&self) -> Vec<MemberUsage> {
-        self.state
-            .0
-            .managed
-            .as_ref()
-            .map(|owner| owner.timeline.usage())
-            .unwrap_or_default()
-    }
-}
-
-/// The aggregate bill for the lead and all admitted members, including closed workers.
-#[derive(Clone, Debug)]
-pub struct TeamUsage {
-    /// Reported counters across all completed and interrupted runs.
-    pub usage: crate::run_engine::agent::Usage,
-    /// True when every included attempt has complete provider accounting.
-    /// If false, the known counters remain useful, but may omit charges.
-    /// Do not use a partial total as the final price of the team's work.
-    pub authoritative: bool,
-}
-
-impl Team {
-    /// Account for each member once, even when a handle outlives its worker.
-    pub fn total_usage(&self) -> TeamUsage {
-        let report = self.state.0.managed.as_ref().and_then(|owner| owner.timeline.total());
-        if let Some(report) = report {
-            let (usage, authoritative) = report.counters();
-            return TeamUsage { usage, authoritative };
-        }
-        let empty = crate::run_engine::usage::Usage::default().finish();
-        TeamUsage {
-            usage: (&empty.reported).into(),
-            authoritative: empty.authoritative,
-        }
-    }
-}
-
+mod usage;
+pub use usage::{MemberUsage, TeamUsage};
 /// Recheck a wake after the host's idle barrier. The lead may have read its input in the meantime.
 pub(crate) fn lead_wake_ready<E>(
     unanswered: bool,

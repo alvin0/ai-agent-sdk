@@ -11,22 +11,35 @@ struct Member {
 pub struct Roster {
     id: String,
     limit: f64,
+    last_slot: u32,
     locals: Vec<Member>,
     remotes: Vec<Member>,
     managed: Option<Box<super::managed_state::ManagedState>>,
 }
 
 impl Roster {
+    pub(crate) fn member_name<T, E>(given: Option<T>, fallback: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+        given.map_or_else(fallback, Ok)
+    }
+
+    /// Allocate a roster for one team with an explicit member capacity.
     pub fn new(id: String, limit: f64) -> Self {
         Self {
             id,
             limit,
+            last_slot: 0,
             locals: Vec::new(),
             remotes: Vec::new(),
             managed: None,
         }
     }
 
+    pub(crate) fn next_slot(&mut self) -> Result<u32, &'static str> {
+        self.last_slot = self.last_slot.checked_add(1).ok_or("Invalid team roster slot")?;
+        Ok(self.last_slot)
+    }
+
+    /// Dispatch a binding command. Native composition uses the typed operations directly.
     pub fn apply(&mut self, command: &str) -> serde_json::Result<String> {
         let input = serde_json::from_str::<Value>(command)?;
         let result = match self.command(&input) {
@@ -83,6 +96,35 @@ impl Roster {
             return Err(format!("A2A member '{name}' is already attached or linked"));
         }
         self.capacity()
+    }
+
+    /// Resolve a local member after checking address availability. Without a role only the first local leads.
+    pub fn local_role(&self, requested: Option<bool>) -> Result<bool, String> {
+        let lead = requested.unwrap_or_else(|| self.default_role() == "lead");
+        if lead {
+            self.admit_lead()?;
+        }
+        Ok(lead)
+    }
+
+    /// A local session cannot be removed while either its run or a pending wake is alive.
+    /// Read wake state lazily because the application may be computing it on demand.
+    pub fn can_detach<E>(running: bool, waking: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
+        Ok(!running && !waking()?)
+    }
+
+    /// Prefix of the public error for an active local session.
+    pub const BUSY: &'static str = "cannot detach running A2A member '";
+
+    /// Resolve a local session first, then a transport when allowed. Errors retain the exact caller address.
+    pub fn require(&self, name: &str, local: bool) -> Result<u32, &'static str> {
+        if let Some(slot) = self.lookup(name, true) {
+            return Ok(slot);
+        }
+        if local {
+            return Err("unknown local A2A member '");
+        }
+        self.lookup(name, false).ok_or("unknown A2A member '")
     }
 
     pub(crate) fn default_role(&self) -> &'static str {

@@ -120,6 +120,8 @@ pub enum DirectEntry {
 /// A prompt, an attributed message or an invocation from existing history.
 #[derive(Debug)]
 pub enum UserInput {
+    /// Process the session's pending messages without inventing an additional user prompt.
+    Pending,
     /// Plain text. The session supplies user provenance.
     Text(String),
     /// An ordered message with explicit content blocks.

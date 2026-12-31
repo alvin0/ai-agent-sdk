@@ -119,16 +119,33 @@ impl<'a> MemberView<'a> {
     }
 
     pub(in crate::run_engine::session) fn lead(
-        (name, agent_id, conversation_id, description): (&'a str, &'a str, Option<&'a str>, Option<&'a str>),
+        identity: (&'a str, &'a str, Option<&'a str>, Option<&'a str>),
         (running, error): (bool, Option<&'a str>),
     ) -> Self {
+        Self::attached(
+            identity,
+            crate::run_engine::resident::TeamRole::Lead,
+            (running, false, error),
+        )
+    }
+
+    pub(in crate::run_engine::session) fn attached(
+        (name, agent_id, conversation_id, description): (&'a str, &'a str, Option<&'a str>, Option<&'a str>),
+        role: crate::run_engine::resident::TeamRole,
+        (running, pending, error): (bool, bool, Option<&'a str>),
+    ) -> Self {
+        use crate::run_engine::resident::TeamRole;
         Self {
             name,
             agent_id,
             conversation_id,
             kind: "local",
-            role: "lead",
+            role: match role {
+                TeamRole::Lead => "lead",
+                TeamRole::Peer => "peer",
+            },
             status: match (error, running) {
+                (None, _) if pending => MemberStatus::Pending,
                 (Some(_), _) => MemberStatus::Failed,
                 (None, true) => MemberStatus::Running,
                 (None, false) => MemberStatus::Idle,

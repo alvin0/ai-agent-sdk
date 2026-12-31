@@ -8,6 +8,9 @@ pub use resident::{
     CollaborationBoardSnapshot, CollaborationTask, CollaborationTaskStatus, CollaborationTaskView,
     CreateCollaborationTask, TaskFilter, UpdateCollaborationTask,
 };
+mod defined;
+pub use crate::core::team::features::MANAGED_TEAM_FEATURES;
+pub use defined::{AgentTeam, AgentTeamDefinition, AgentTeamSession, DefinedAgentTeam, DefinedAgentTeamMember};
 mod driver;
 mod links;
 mod observation;
@@ -106,6 +109,7 @@ pub struct TeamBuilder {
     memory: Option<store::Binding>,
     board: Option<store::Binding>,
     listeners: progress::Listeners,
+    surface: Option<(String, Vec<Arc<dyn crate::Tool>>)>,
 }
 
 impl TeamBuilder {
@@ -133,6 +137,16 @@ impl TeamBuilder {
         self
     }
 
+    /// Supply the team prompt and team controls of legacy workers. Defaults to the coordinator's own tools.
+    pub fn worker_surface(
+        mut self,
+        prompt: impl Into<String>,
+        tools: impl IntoIterator<Item = Arc<dyn crate::Tool>>,
+    ) -> Self {
+        self.surface = Some((prompt.into(), tools.into_iter().collect()));
+        self
+    }
+
     /// Validate the definitions and attach this team to the current Tokio runtime.
     pub fn open(self) -> Result<Team, Error> {
         self.listeners.check()?;
@@ -155,7 +169,10 @@ impl TeamBuilder {
             limits: self.limits,
             options: self.options,
         };
-        let core = resident::Team::open((&lead.definition, &worker.definition), settings, lead.host.clock.now())?;
+        let mut core = resident::Team::open((&lead.definition, &worker.definition), settings, lead.host.clock.now())?;
+        if let Some((prompt, tools)) = self.surface {
+            core.worker_surface(prompt, tools)?;
+        }
         Ok(Team {
             inner: Driver::open(
                 core,
@@ -221,6 +238,7 @@ impl Team {
             memory: None,
             board: None,
             listeners: progress::Listeners::default(),
+            surface: None,
         }
     }
 
@@ -336,7 +354,7 @@ impl Team {
     /// A tool awaiting this lock in [Team::send] drops its pending send on cancellation.
     /// It cannot keep close waiting for the lock or deliver mail after close returns.
     pub async fn close_worker(&self, worker: &Worker) -> Result<(), Error> {
-        self.inner.lock().await.close_worker(worker).await
+        self.release_worker(worker, false).await
     }
 }
 

@@ -85,7 +85,7 @@ pub(super) fn queues() -> Value {
             "invalid":"Invalid managed team configuration","command":"Unknown managed team command",
             "setup":"Missing worker setup capability","followup":"Missing worker follow-up capability",
             "worker":"Missing Rust team worker capability","closed":"Team member is closed",
-            "cycle":"wait_agents would create a coordination cycle","cycleCode":"TEAM_WAIT_CYCLE",
+            "cycle":crate::team::coordination::CYCLE,"cycleCode":"TEAM_WAIT_CYCLE",
             "memory":"Team memory is disabled",
             "observed":"Missing observed worker response","detached":"linked agent is no longer attached",
             "emptyInstructions":"","steered":true,"end":"close","workerType":"worker","abort":"aborted",

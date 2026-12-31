@@ -1,0 +1,280 @@
+{
+  "late": {
+    "names": [
+      "writer",
+      "editor"
+    ],
+    "missing": "unknown defined team member 'author'",
+    "replies": [
+      "isolated-one",
+      "shared-one",
+      "isolated-two"
+    ],
+    "opened": [
+      {
+        "name": "writer",
+        "role": "peer",
+        "id": "author",
+        "conversation": "author-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      },
+      {
+        "name": "editor",
+        "role": "lead",
+        "id": "editor",
+        "conversation": "shared-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      }
+    ],
+    "settled": [
+      {
+        "name": "writer",
+        "role": "peer",
+        "id": "author",
+        "conversation": "author-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      },
+      {
+        "name": "editor",
+        "role": "lead",
+        "id": "editor",
+        "conversation": "shared-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      }
+    ],
+    "shared": [
+      {
+        "messages": 2,
+        "tools": [
+          "own_editor",
+          "list_agents",
+          "get_agent_result",
+          "send_message",
+          "followup_task",
+          "wait_agents"
+        ],
+        "private": false,
+        "extra": true
+      }
+    ],
+    "isolated": [
+      {
+        "messages": 2,
+        "tools": [
+          "own_author"
+        ],
+        "private": true,
+        "extra": false
+      },
+      {
+        "messages": 4,
+        "tools": [
+          "own_author"
+        ],
+        "private": true,
+        "extra": false
+      }
+    ]
+  },
+  "implicit": {
+    "names": [
+      "writer",
+      "editor"
+    ],
+    "missing": "unknown defined team member 'author'",
+    "replies": [
+      "isolated-one",
+      "shared-one",
+      "isolated-two"
+    ],
+    "opened": [
+      {
+        "name": "writer",
+        "role": "lead",
+        "id": "author",
+        "conversation": "author-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      },
+      {
+        "name": "editor",
+        "role": "peer",
+        "id": "editor",
+        "conversation": "shared-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      }
+    ],
+    "settled": [
+      {
+        "name": "writer",
+        "role": "lead",
+        "id": "author",
+        "conversation": "author-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      },
+      {
+        "name": "editor",
+        "role": "peer",
+        "id": "editor",
+        "conversation": "shared-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      }
+    ],
+    "shared": [
+      {
+        "messages": 2,
+        "tools": [
+          "own_editor",
+          "list_agents",
+          "get_agent_result",
+          "send_message",
+          "followup_task",
+          "wait_agents"
+        ],
+        "private": false,
+        "extra": true
+      }
+    ],
+    "isolated": [
+      {
+        "messages": 2,
+        "tools": [
+          "own_author"
+        ],
+        "private": true,
+        "extra": false
+      },
+      {
+        "messages": 4,
+        "tools": [
+          "own_author"
+        ],
+        "private": true,
+        "extra": false
+      }
+    ]
+  },
+  "peers": {
+    "names": [
+      "writer",
+      "editor"
+    ],
+    "missing": "unknown defined team member 'author'",
+    "replies": [
+      "isolated-one",
+      "shared-one",
+      "isolated-two"
+    ],
+    "opened": [
+      {
+        "name": "writer",
+        "role": "peer",
+        "id": "author",
+        "conversation": "author-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      },
+      {
+        "name": "editor",
+        "role": "peer",
+        "id": "editor",
+        "conversation": "shared-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      }
+    ],
+    "settled": [
+      {
+        "name": "writer",
+        "role": "peer",
+        "id": "author",
+        "conversation": "author-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      },
+      {
+        "name": "editor",
+        "role": "peer",
+        "id": "editor",
+        "conversation": "shared-chat",
+        "attached": true,
+        "status": "idle",
+        "calls": 0,
+        "runs": 0
+      }
+    ],
+    "shared": [
+      {
+        "messages": 2,
+        "tools": [
+          "own_editor",
+          "list_agents",
+          "get_agent_result",
+          "send_message",
+          "followup_task",
+          "wait_agents"
+        ],
+        "private": false,
+        "extra": true
+      }
+    ],
+    "isolated": [
+      {
+        "messages": 2,
+        "tools": [
+          "own_author"
+        ],
+        "private": true,
+        "extra": false
+      },
+      {
+        "messages": 4,
+        "tools": [
+          "own_author"
+        ],
+        "private": true,
+        "extra": false
+      }
+    ]
+  },
+  "errors": {
+    "empty": "defined agent team requires at least one member",
+    "leads": "defined agent team can have only one lead",
+    "blank": "A2A member name must be a non-empty string",
+    "duplicate": "A2A member 'x' is already attached or linked",
+    "remaining": [],
+    "reused": [
+      "x",
+      "y"
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 //! Keep external member metadata in Rust and use opaque IDs for host capabilities.
-use super::linked_delivery::SendId;
+use super::{super::wake::WakeQueue, linked_delivery::SendId};
 use crate::run_engine::session::host_member_outcome::{HostOutcome, Status};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -85,8 +85,7 @@ pub(super) struct Peer {
     kind: Kind,
     pub(super) outcome: Option<HostOutcome>,
     pub(super) transport_error: Option<String>,
-    active_wake: Option<SendId>,
-    waiting_wake: Option<SendId>,
+    wakes: WakeQueue<SendId>,
 }
 
 const LOCAL_DELIVERIES: &[&str] = &["quiet", "wakeup"];
@@ -152,30 +151,16 @@ impl Peer {
     }
 
     pub(super) fn wake_active(&self) -> bool {
-        self.active_wake.is_some()
+        self.wakes.active().is_some()
     }
 
     pub(super) fn request_wake(&mut self, id: SendId) -> Option<SendId> {
-        if self.active_wake.is_some() {
-            self.waiting_wake = Some(id);
-            None
-        } else {
-            self.active_wake = Some(id);
-            Some(id)
-        }
+        self.wakes.request(id)
     }
 
     /// End a wake and give the one that waits. With `absorb` the wake goes on and answers that one too.
     pub(super) fn finish_wake(&mut self, id: SendId, absorb: bool) -> Option<SendId> {
-        if self.active_wake != Some(id) {
-            return None;
-        }
-        let waiting = self.waiting_wake.take();
-        if absorb {
-            return None;
-        }
-        self.active_wake = waiting;
-        self.active_wake
+        self.wakes.finish(id, absorb)
     }
 
     pub(super) fn remote(&self) -> bool {
@@ -300,8 +285,7 @@ impl HostedPeers {
                 kind,
                 outcome: None,
                 transport_error: None,
-                active_wake: None,
-                waiting_wake: None,
+                wakes: WakeQueue::new(),
             },
         );
         Ok(id)
@@ -315,7 +299,10 @@ impl HostedPeers {
     }
 
     pub(super) fn detach(&mut self, id: PeerId, running: bool) -> Result<(), Rejection> {
-        if running || self.peers.get(&id).is_some_and(Peer::wake_active) {
+        let idle = crate::team::Roster::can_detach(running, || {
+            Ok::<_, Rejection>(self.peers.get(&id).is_some_and(Peer::wake_active))
+        })?;
+        if !idle {
             return Err(Rejection::Running);
         }
         let removed = self.peers.remove(&id).ok_or(Rejection::Unknown)?;

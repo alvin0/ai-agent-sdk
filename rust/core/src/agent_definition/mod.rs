@@ -18,6 +18,7 @@ mod session_publication;
 pub(crate) mod session_run;
 mod session_skills;
 mod session_state;
+pub(crate) use session_state::busy_message;
 mod trace;
 
 use crate::io::{

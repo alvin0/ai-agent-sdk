@@ -34,7 +34,8 @@ impl Launch {
 pub(super) fn worker_driver(drive: &serde_json::Value, scope: Option<&Scope>) -> serde_json::Value {
     let domain = !scope.is_some_and(|s| s.restrict_domain);
     let native = domain && drive["native"].as_u64().unwrap_or_default() > 0;
-    let fallback = drive["lifecycle"] == true && drive["sessionObserver"] == true;
+    let fallback =
+        crate::team::worker_launch::Delivery::fallback(drive["lifecycle"] == true, drive["sessionObserver"] == true);
     let visitor = drive["visitor"] == true || fallback;
     let mut driver = serde_json::json!({
         "requestBytes": drive.get("requestBytes"), "fallback":fallback,
@@ -91,12 +92,15 @@ impl Coordinator {
             })
     }
 
-    pub(super) fn member_role(&self, member: MemberId) -> Option<Role<'_>> {
+    pub(in crate::run_engine::session::team_sessions) fn member_role(&self, member: MemberId) -> Option<Role<'_>> {
         let id = worker_id(member).ok()?;
         self.resolve_role(self.members.worker_role(id)).ok().flatten()
     }
 
-    pub(super) fn member_tool_access(&self, member: MemberId) -> managed_prompt::Tools {
+    pub(in crate::run_engine::session::team_sessions) fn member_tool_access(
+        &self,
+        member: MemberId,
+    ) -> managed_prompt::Tools {
         self.member_role(member)
             .map_or(self.worker_tools, |role| role.access(self.worker_tools))
     }

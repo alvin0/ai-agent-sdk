@@ -104,7 +104,7 @@ pub struct Report {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Response {
-    pub(super) outcome: Arc<response::Captured>,
+    pub(in crate::run_engine::session) outcome: Arc<response::Captured>,
     /// Early budget boundary, absent for ordinary completion or a hard cap.
     pub budget_trigger: Option<super::BudgetTrigger>,
     /// Text projected by the engine.

@@ -64,31 +64,13 @@ impl Team {
         tools: Vec<ToolSchema>,
     ) -> Result<RequestTemplate, Error> {
         self.check(member)?;
-        let entry = self
-            .entries
-            .get(&member.0)
-            .ok_or_else(|| Error::host("member no longer attached"))?;
         let mut definition = base.clone();
         if let Some(board) = &self.state.0.managed
             && !self.custom_definition(member)
         {
             board.specialize(member.0, &mut definition.instructions);
         }
-        if !entry.instructions.is_empty() {
-            if !definition.instructions.is_empty() {
-                definition.instructions.push_str("\n\n");
-            }
-            definition.instructions.push_str(&entry.instructions);
-        }
-        let session = self.state.session(member.0)?;
-        let mut catalog = definition
-            .tools
-            .iter()
-            .filter(|tool| session.tool_catalog.contains_key(tool.name.as_str()))
-            .cloned()
-            .collect::<Vec<_>>();
-        catalog.extend(tools);
-        definition.tools = catalog.into();
+        self.project(member, &mut definition, tools)?;
         let id = self
             .state
             .0

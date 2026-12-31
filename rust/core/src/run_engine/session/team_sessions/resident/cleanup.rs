@@ -43,6 +43,13 @@ pub struct CleanupDeadline {
 }
 
 impl CleanupDeadline {
+    pub(in crate::run_engine::session::team_sessions) fn team(name: &str, ms: u64) -> Self {
+        Self {
+            ms,
+            diagnostic: Some((Drain::Team, name.to_owned())),
+        }
+    }
+
     /// Time left when work is signalled, 30 seconds by default.
     pub fn duration(&self) -> Duration {
         Duration::from_millis(self.ms)
@@ -149,9 +156,6 @@ impl Team {
 
     /// One shared transport disposal bound, independent of the number of outstanding sends.
     pub fn disposal_deadline(&self) -> CleanupDeadline {
-        CleanupDeadline {
-            ms: self.cleanup.dispose_ms,
-            diagnostic: Some((Drain::Team, self.cleanup.name.clone())),
-        }
+        CleanupDeadline::team(&self.cleanup.name, self.cleanup.dispose_ms)
     }
 }

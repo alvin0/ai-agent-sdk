@@ -127,7 +127,7 @@ pub(super) struct Coordinator {
     lead_conversation_id: Option<String>,
     lead_run: settlement::LeadRun,
     lead_outcome_override: Option<crate::run_engine::session::host_member_outcome::HostOutcome>,
-    members: ManagedMembers,
+    pub(super) members: ManagedMembers,
     notices: SettlementQueue,
     caller_mail: Option<caller_mail::Mail>,
     pub(super) collaboration: Option<collaboration::Shared>,
@@ -373,7 +373,7 @@ impl Coordinator {
     }
 }
 
-fn member_id(worker: WorkerId) -> Result<MemberId, ManagedFault> {
+pub(super) fn member_id(worker: WorkerId) -> Result<MemberId, ManagedFault> {
     worker
         .value()
         .checked_add(1)

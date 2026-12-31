@@ -3,7 +3,7 @@ use super::{Error, HookBatch, Moment, RequestTemplate, Session};
 use crate::run_engine::{Completion, lifecycle_hooks::session::End};
 
 /// Receipt sink for a single generation. It cannot affect a session opened by a subsequent reset.
-pub struct Ending(Box<super::super::lifecycle::Host>);
+pub struct Ending(pub(in crate::run_engine::session) Box<super::super::lifecycle::Host>);
 
 impl Ending {
     /// Check the final wave against the registrations of the generation that just ended.

@@ -44,11 +44,14 @@ fn admit(input: &Value) -> Result<Value, Fault> {
     }
     let operation = input.get("name").and_then(Value::as_str).unwrap_or_default();
     let id = input.get("id").and_then(Value::as_str).unwrap_or_default();
-    let message = match operation {
+    Err(Fault::new("Error", busy_message(id, operation)))
+}
+
+pub(crate) fn busy_message(id: &str, operation: &str) -> String {
+    match operation {
         "run" => format!("agent session '{id}' is already running"),
         _ => format!("cannot {operation} an agent session while a run is active"),
-    };
-    Err(Fault::new("Error", message))
+    }
 }
 
 #[derive(Clone, Copy)]

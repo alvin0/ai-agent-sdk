@@ -6,6 +6,9 @@ pub(crate) const CANCEL: &str = "A2A member work cancelled";
 #[cfg(feature = "js-glue")]
 pub(crate) const CLOSE: &str = "managed worker closed";
 
+pub(crate) fn running(name: &str) -> String {
+    format!("cannot remove running managed worker '{name}'")
+}
 pub(crate) fn missing(name: &str) -> String {
     format!("unknown A2A member '{name}'")
 }
@@ -293,12 +296,6 @@ pub(crate) enum GroupStep {
 }
 
 #[cfg(feature = "js-glue")]
-pub(crate) enum MemberEnd {
-    EndLifecycle,
-    Keep(&'static str),
-}
-
-#[cfg(feature = "js-glue")]
 impl TeamClose {
     /// Fail the cancellation immediately on rejection. Hook failures during teardown are isolated.
     pub(crate) fn group() -> [(GroupStep, &'static str); 2] {
@@ -322,15 +319,5 @@ impl TeamClose {
             }
         }
         Ok(pending)
-    }
-
-    /// Only an explicit transfer of a session preserves a row after disposal.
-    /// A transport detach during normal closure does not transfer ownership.
-    pub(crate) fn member(transferred: bool) -> MemberEnd {
-        if transferred {
-            MemberEnd::Keep("closed")
-        } else {
-            MemberEnd::EndLifecycle
-        }
     }
 }

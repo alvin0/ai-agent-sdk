@@ -228,11 +228,9 @@ impl<J: Js> Live<J> {
     }
     fn finish(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
-        let workers = self.detached_rows()?;
         let packet = self.method("team", "finishDispose", &[])?;
         self.method("capabilities", "clear", &[])?;
         let terminal = self.team.host("terminalView", &[packet])?;
-        js.set_static(&terminal, "workers", &workers)?;
         js.set_static(&self.state, "terminal", &terminal)?;
         self.timeline(&js.get_static(&terminal, "closed")?)?;
         let propagate = js.get_static(&self.arg(args, 0), "propagate")?;

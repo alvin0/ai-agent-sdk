@@ -7,6 +7,10 @@ pub(crate) enum Delivery {
 }
 
 impl Delivery {
+    pub(crate) fn fallback(owned: bool, session: bool) -> bool {
+        owned && session
+    }
+
     pub(crate) fn resolve<E>(event: bool, fallback: impl FnOnce() -> Result<bool, E>) -> Result<Self, E> {
         Ok(if event {
             Self::Forward

@@ -347,7 +347,7 @@ impl JsonTeamSessions {
             .waits
             .can_reach(outstanding.iter().copied(), owner, &self.0.direct_controls)
         {
-            let result = controls::failure("TOOL_FAILED", "wait_agents would create a coordination cycle".into());
+            let result = controls::failure("TOOL_FAILED", crate::team::coordination::CYCLE.into());
             return Ok(ResultStep::complete(result));
         }
         let effect = wait.effect;

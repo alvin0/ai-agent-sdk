@@ -75,6 +75,17 @@ export function teamSessionPorts(
     },
     finishWorkerSetup: completeSetups(engine, publishExternal),
   }
+  return { ...teamCommands(engine, publishExternal), workerSetup, ...sessionMethods(bound, publishUpdate, notify),
+    executeControl, ...workerCommands(engine, publishExternal) }
+}
+
+function workerCommands(engine: TeamEngine, publishExternal: (encoded: string) => void) {
+  function transferWorker(member: number) {
+    publishExternal(engine.apply(JSON.stringify([{ kind: "transfer", member, input: runStamp() }])))
+  }
+  function endingWorkers(drained: number[]) {
+    return JSON.parse(engine.beginDispose(JSON.stringify({ ...runStamp(), drained }))) as number[]
+  }
   function detachWorker(member: number) {
     publishExternal(engine.apply(JSON.stringify([{ kind: "detach", member, input: runStamp() }])))
   }
@@ -82,8 +93,7 @@ export function teamSessionPorts(
     const input = { message, stamp: runStamp() }
     publishExternal(engine.apply(JSON.stringify([{ kind: "failStart", member, generation, input }])))
   }
-  return { ...teamCommands(engine, publishExternal), workerSetup, ...sessionMethods(bound, publishUpdate, notify),
-    executeControl, detachWorker, failStart }
+  return { detachWorker, transferWorker, endingWorkers, failStart }
 }
 
 type SessionMethods = {

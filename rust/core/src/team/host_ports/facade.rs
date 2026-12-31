@@ -117,7 +117,7 @@ fn roster(op: &str, f: &Value) -> Result<Value, Fault> {
 fn lookup_error(f: &Value) -> Result<Value, Fault> {
     let (op, name): (&str, &str) = decode(f)?;
     let message = match op {
-        "running" => format!("cannot remove running managed worker '{name}'"),
+        "running" => crate::team::teardown::running(name),
         "attached" => format!("unknown local A2A member '{name}'"),
         "member" => crate::team::teardown::missing(name),
         _ => format!("unknown managed worker '{name}'"),

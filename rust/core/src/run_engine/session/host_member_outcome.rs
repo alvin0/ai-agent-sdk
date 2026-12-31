@@ -62,7 +62,7 @@ pub(super) struct HostOutcome {
     #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<Status>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    structured: Option<Value>,
+    pub(super) structured: Option<Value>,
     #[serde(skip)]
     claimed: BTreeSet<u32>,
 }

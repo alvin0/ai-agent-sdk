@@ -1,5 +1,5 @@
 //! Tool descriptors retained by the team and projected for the current member.
-mod compatibility;
+pub(crate) mod compatibility;
 mod forum;
 mod recent;
 mod tool;
@@ -17,7 +17,7 @@ pub(crate) struct Schema {
 }
 
 impl Schema {
-    fn from_metadata(metadata: Value) -> Result<Self, serde_json::Error> {
+    pub(crate) fn from_metadata(metadata: Value) -> Result<Self, serde_json::Error> {
         #[derive(serde::Deserialize)]
         struct Shape {
             name: String,

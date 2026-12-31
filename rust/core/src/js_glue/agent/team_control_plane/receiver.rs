@@ -72,7 +72,7 @@ impl<J: Js> Team<J> {
                 let session = js.get(args, "2")?;
                 let options = js.get(args, "3")?;
                 let supplied = js.opt_get(&options, "name")?;
-                let name = Attachment::name((!js.nullish(&supplied)).then_some(supplied), || {
+                let name = crate::team::Roster::member_name((!js.nullish(&supplied)).then_some(supplied), || {
                     js.get_static(&js.get_static(&session, "definition")?, "id")
                 })?;
                 let row = if js.is_undefined(&options) {

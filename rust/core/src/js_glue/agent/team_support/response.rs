@@ -1,5 +1,5 @@
 use super::{Js, JsResult};
-use crate::{js_glue::Type, team::member_support::FAILURE_REASONS};
+use crate::{js_glue::Type, team::member_support};
 
 pub(super) fn text<J: Js>(js: J, response: &J::Value) -> JsResult<J> {
     let value = js.opt_get(response, "text")?;
@@ -30,54 +30,62 @@ pub(in crate::js_glue) fn failure<J: Js>(js: J, response: &J::Value) -> JsResult
     if js.type_of(response) != Type::Object {
         return Ok(js.undefined());
     }
-    let yes = js.boolean(true);
-    if js.equal(&outcome(js, response, "yielded")?, &yes) || js.equal(&js.get(response, "yielded")?, &yes) {
-        return Ok(js.undefined());
-    }
-    let reason = outcome(js, response, "reason")?;
-    let reason = if js.nullish(&reason) {
-        js.get(response, "stopReason")?
-    } else {
-        reason
-    };
-    let no = js.boolean(false);
-    if js.equal(&outcome(js, response, "completed")?, &no)
-        || js.equal(&js.get(response, "completed")?, &no)
-        || reason_failed(js, &reason)?
-    {
-        return failure_message(js, response, &reason);
-    }
-    Ok(js.undefined())
+    Ok(member_support::wake_error(Answer(js, response))?.unwrap_or_else(|| js.undefined()))
 }
 
-fn reason_failed<J: Js>(js: J, reason: &J::Value) -> JsResult<J, bool> {
-    // Preserve the independent reads performed by the original short-circuit checks.
-    for kind in FAILURE_REASONS {
-        if js.equal(&js.opt_get(reason, "kind")?, &js.string(kind)) {
-            return Ok(true);
+struct Answer<'a, J: Js>(J, &'a J::Value);
+
+impl<J: Js> member_support::WakeAnswer for Answer<'_, J> {
+    type Reason = J::Value;
+    type Text = J::Value;
+    type Error = J::Error;
+
+    fn yielded(&self) -> JsResult<J, bool> {
+        self.flag("yielded", true)
+    }
+
+    fn reason(&self) -> JsResult<J> {
+        let reason = outcome(self.0, self.1, "reason")?;
+        if self.0.nullish(&reason) {
+            self.0.get(self.1, "stopReason")
+        } else {
+            Ok(reason)
         }
     }
-    Ok(false)
+
+    fn incomplete(&self) -> JsResult<J, bool> {
+        self.flag("completed", false)
+    }
+
+    fn is(&self, reason: &Self::Reason, kind: &str) -> JsResult<J, bool> {
+        Ok(self.0.equal(&self.0.opt_get(reason, "kind")?, &self.0.string(kind)))
+    }
+
+    fn failure(&self) -> JsResult<J, Option<J::Value>> {
+        let metadata = self.0.opt_get(&outcome(self.0, self.1, "reason")?, "failure")?;
+        let message = self.0.opt_get(&metadata, "message")?;
+        Ok((self.0.type_of(&message) == Type::String).then_some(message))
+    }
+
+    fn describe(&self, reason: Self::Reason, (before, fallback, after): (&str, &str, &str)) -> JsResult<J> {
+        let js = self.0;
+        let kind = js.opt_get(&reason, "kind")?;
+        let kind = if js.nullish(&kind) {
+            js.string(fallback)
+        } else {
+            js.global_call("String", &[kind])?
+        };
+        let concat = js.get(&js.get(&js.global_value("String")?, "prototype")?, "concat")?;
+        js.invoke(&concat, &js.string(before), &[kind, js.string(after)])
+    }
 }
 
-fn failure_message<J: Js>(js: J, response: &J::Value, reason: &J::Value) -> JsResult<J> {
-    let metadata = js.opt_get(&outcome(js, response, "reason")?, "failure")?;
-    let message = js.opt_get(&metadata, "message")?;
-    if js.type_of(&message) == Type::String {
-        return Ok(message);
+impl<J: Js> Answer<'_, J> {
+    fn flag(&self, name: &str, value: bool) -> JsResult<J, bool> {
+        let js = self.0;
+        let expected = js.boolean(value);
+        Ok(js.equal(&outcome(js, self.1, name)?, &expected) || js.equal(&js.get(self.1, name)?, &expected))
     }
-    let kind = js.opt_get(reason, "kind")?;
-    let kind = if js.nullish(&kind) {
-        js.string("unknown")
-    } else {
-        js.global_call("String", &[kind])?
-    };
-    let concat = js.get(&js.get(&js.global_value("String")?, "prototype")?, "concat")?;
-    js.invoke(
-        &concat,
-        &js.string("member run did not complete ("),
-        &[kind, js.string(")")],
-    )
 }
 
 pub(super) fn answered<J: Js>(js: J, member: &J::Value) -> JsResult<J> {

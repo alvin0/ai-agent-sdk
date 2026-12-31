@@ -1,0 +1,64 @@
+{
+  "replies": [
+    "done",
+    "next"
+  ],
+  "tools": [
+    "list_agents",
+    "get_agent_result",
+    "send_message",
+    "followup_task",
+    "wait_agents"
+  ],
+  "inputs": [
+    [
+      "A2A message id-0 from author:",
+      "Background",
+      "A2A message id-1 from author:",
+      "Inspect"
+    ],
+    [
+      "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"also\"\n</task-memory>",
+      "A2A message id-0 from author:",
+      "Background",
+      "A2A message id-1 from author:",
+      "Inspect",
+      "checked",
+      "also"
+    ]
+  ],
+  "results": [
+    "ask",
+    "[\n  {\n    \"name\": \"author\",\n    \"agentId\": \"author\",\n    \"kind\": \"local\",\n    \"conversationId\": \"author-chat\",\n    \"role\": \"lead\",\n    \"status\": \"running\",\n    \"protocol\": \"in-process\",\n    \"deliveries\": [\n      \"quiet\",\n      \"wakeup\"\n    ]\n  },\n  {\n    \"name\": \"auditor\",\n    \"agentId\": \"auditor\",\n    \"kind\": \"local\",\n    \"conversationId\": \"auditor-chat\",\n    \"role\": \"peer\",\n    \"status\": \"idle\",\n    \"protocol\": \"in-process\",\n    \"deliveries\": [\n      \"quiet\",\n      \"wakeup\"\n    ]\n  }\n]",
+    "{\n  \"messageId\": \"id-0\",\n  \"status\": \"accepted\",\n  \"delivery\": \"quiet\",\n  \"target\": \"auditor\"\n}",
+    "{\n  \"messageId\": \"id-1\",\n  \"status\": \"accepted\",\n  \"delivery\": \"wakeup\",\n  \"target\": \"auditor\"\n}",
+    "{\n  \"agents\": [\n    {\n      \"name\": \"auditor\",\n      \"agentId\": \"auditor\",\n      \"kind\": \"local\",\n      \"conversationId\": \"auditor-chat\",\n      \"role\": \"peer\",\n      \"status\": \"idle\",\n      \"protocol\": \"in-process\",\n      \"deliveries\": [\n        \"quiet\",\n        \"wakeup\"\n      ]\n    }\n  ],\n  \"results\": [\n    {\n      \"worker\": \"auditor\",\n      \"status\": \"completed\",\n      \"text\": \"checked\"\n    }\n  ],\n  \"settled\": [\n    \"auditor\"\n  ],\n  \"timedOut\": false,\n  \"waitedMs\": 0\n}",
+    "{\n  \"name\": \"auditor\",\n  \"agentId\": \"auditor\",\n  \"kind\": \"local\",\n  \"conversationId\": \"auditor-chat\",\n  \"role\": \"peer\",\n  \"status\": \"idle\",\n  \"protocol\": \"in-process\",\n  \"deliveries\": [\n    \"quiet\",\n    \"wakeup\"\n  ],\n  \"result\": {\n    \"kind\": \"completed\",\n    \"status\": \"completed\",\n    \"text\": \"checked\"\n  },\n  \"page\": {\n    \"field\": \"text\",\n    \"offset\": 0,\n    \"nextOffset\": null,\n    \"totalChars\": 7\n  }\n}"
+  ],
+  "events": [
+    [
+      "author",
+      "auditor",
+      "quiet"
+    ],
+    [
+      "author",
+      "auditor",
+      "wakeup"
+    ]
+  ],
+  "members": [
+    [
+      "author",
+      "idle",
+      0,
+      0
+    ],
+    [
+      "auditor",
+      "completed",
+      0,
+      0
+    ]
+  ]
+}

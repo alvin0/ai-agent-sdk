@@ -24,10 +24,7 @@ pub(super) fn rejection(name: String, error: Rejection) -> ManagedFault {
             format!("A2A member '{name}' is already attached or linked"),
         ),
         Rejection::Exhausted => WireFault::Run(Fault::IdExhausted).into(),
-        Rejection::Running => argument(
-            "TEAM_MEMBER_RUNNING",
-            format!("cannot detach running A2A member '{name}'"),
-        ),
+        Rejection::Running => argument("TEAM_MEMBER_RUNNING", format!("{}{name}'", crate::team::Roster::BUSY)),
         _ => argument("TEAM_INVALID_MEMBER", format!("invalid A2A member '{name}': {error:?}")),
     }
 }

@@ -2,6 +2,7 @@
 //! admits mail, orders wakeups or releases a generation to its waiters.
 mod dispatch;
 mod disposal;
+mod transfer;
 use super::{
     Cancel, Error, Member, Resources, Signals, Work, Worker, needs_template,
     resident::{self, Batch, Dispatch},
@@ -153,7 +154,11 @@ impl Driver {
     ) -> Result<Batch, Error> {
         self.check()?;
         let mut work = Work::default();
-        work.tools.overrides.clone_from(&self.port(member).overrides);
+        let port = self.port(member).clone();
+        work.tools.overrides = self
+            .core
+            .implementations(member, port.overrides.as_deref().unwrap_or(&port.host.tools))?
+            .or(port.overrides);
         let host = &self.port(member).host;
         let mut permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
         let prompt = text.is_some();
@@ -358,24 +363,5 @@ impl Driver {
             return Err(Error::Team(super::TeamError::Detached));
         }
         Ok(member)
-    }
-
-    pub(super) async fn close_worker(&mut self, worker: &Worker) -> Result<(), Error> {
-        let member = self.attached(worker)?;
-        let mut close = resident::WorkerClose::default();
-        while let Some(step) = close.advance() {
-            match step {
-                resident::WorkerStep::Cancel => {
-                    self.core.begin_close(member)?;
-                    self.cancel_local(member, "worker closed").await?;
-                }
-                resident::WorkerStep::Settle { retain: false } => {
-                    let batch = self.core.close(member, self.now())?;
-                    self.drive(batch).await?;
-                }
-                _ => return Err(Error::host("unexpected worker lifecycle effect")),
-            }
-        }
-        Ok(())
     }
 }

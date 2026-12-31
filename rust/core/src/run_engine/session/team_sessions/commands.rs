@@ -95,8 +95,8 @@ impl JsonTeamSessions {
         if let Command::FailStart { input, .. } = command {
             return self.reject_start(member, input);
         }
-        if let Command::Detach { stamp, .. } = command {
-            self.0.detach_address(member, &stamp)?;
+        if let Command::Detach { stamp, transfer, .. } = command {
+            self.0.release_member(member, &stamp, transfer)?;
             return Ok(Vec::new());
         }
         if let Command::WaitTimer { input, .. } = command {

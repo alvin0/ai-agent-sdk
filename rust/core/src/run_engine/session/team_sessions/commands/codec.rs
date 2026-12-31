@@ -21,6 +21,7 @@ enum Action {
     CloseReceipt,
     RedirectReceipt,
     Detach,
+    Transfer,
     FailStart,
 }
 
@@ -36,16 +37,46 @@ pub(super) struct Packet<'a> {
 }
 
 pub(in crate::run_engine::session::team_sessions) enum Command {
-    Start { member: MemberId, input: Start },
-    Resume { member: MemberId, input: Resume },
-    Abort { member: MemberId, input: AbortStep },
-    WaitTimer { member: MemberId, input: Timer },
-    CloseReceipt { member: MemberId, input: Closed },
-    RedirectReceipt { member: MemberId, input: Redirected },
-    FailStart { member: MemberId, input: StartFailure },
-    Stale { member: MemberId },
-    Detach { member: MemberId, stamp: Stamp },
-    Refused { member: MemberId, fault: WireFault },
+    Start {
+        member: MemberId,
+        input: Start,
+    },
+    Resume {
+        member: MemberId,
+        input: Resume,
+    },
+    Abort {
+        member: MemberId,
+        input: AbortStep,
+    },
+    WaitTimer {
+        member: MemberId,
+        input: Timer,
+    },
+    CloseReceipt {
+        member: MemberId,
+        input: Closed,
+    },
+    RedirectReceipt {
+        member: MemberId,
+        input: Redirected,
+    },
+    FailStart {
+        member: MemberId,
+        input: StartFailure,
+    },
+    Stale {
+        member: MemberId,
+    },
+    Detach {
+        member: MemberId,
+        stamp: Stamp,
+        transfer: bool,
+    },
+    Refused {
+        member: MemberId,
+        fault: WireFault,
+    },
 }
 
 #[derive(Deserialize)]
@@ -89,7 +120,8 @@ impl Command {
                 member,
                 input: serde_json::from_str(input).map_err(WireFault::Input)?,
             },
-            Action::Detach => Self::Detach {
+            Action::Detach | Action::Transfer => Self::Detach {
+                transfer: matches!(kind, Action::Transfer),
                 member,
                 stamp: serde_json::from_str(input).map_err(WireFault::Input)?,
             },
@@ -206,7 +238,7 @@ impl Incoming for Packet<'_> {
         self.member
     }
     fn generation(&self) -> Option<Generation> {
-        (!matches!(self.kind, Action::Detach)).then_some(self.generation)
+        (!matches!(self.kind, Action::Detach | Action::Transfer)).then_some(self.generation)
     }
     fn decode(self, session: &JsonSession) -> Result<Command, WireFault> {
         Command::from_packet(self, session)

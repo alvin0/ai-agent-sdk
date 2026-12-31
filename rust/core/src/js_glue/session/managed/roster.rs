@@ -156,18 +156,30 @@ impl<J: Js> Live<J> {
         let name = self.arg(args, 0);
         let slot = self.lookup(&name)?;
         let member = js.get_static(&slot, "member")?;
-        if js.truthy(&js.get_static(&slot, "active")?) {
-            self.team.host(
-                "agentPolicy",
-                &[
-                    js.string("teamPortFacadeError"),
-                    js.array(&[js.string("running"), name])?,
-                ],
-            )?;
+        use crate::team::host_ports::routing::{self, Remove};
+        for step in routing::remove(js.truthy(&js.get_static(&slot, "active")?)) {
+            let args = std::slice::from_ref(&member);
+            match step {
+                Remove::Running => {
+                    self.team.host(
+                        "agentPolicy",
+                        &[
+                            js.string("teamPortFacadeError"),
+                            js.array(&[js.string("running"), name.clone()])?,
+                        ],
+                    )?;
+                }
+                Remove::Detach => {
+                    self.method("team", "detachWorker", args)?;
+                }
+                Remove::Forget => {
+                    self.forget(args)?;
+                }
+                Remove::Unregister => {
+                    self.method("team", "remove", args)?;
+                }
+            }
         }
-        self.method("team", "detachWorker", std::slice::from_ref(&member))?;
-        self.forget(std::slice::from_ref(&member))?;
-        self.method("team", "remove", &[member])?;
         Ok(js.undefined())
     }
 }

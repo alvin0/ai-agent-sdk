@@ -100,7 +100,7 @@ type PublicWait = (
     Vec<serde_json::Value>,
 );
 
-fn complete(
+pub(super) fn complete(
     compatibility: Option<PublicWait>,
     mut results: Vec<serde_json::Value>,
     end: WaitEnd,

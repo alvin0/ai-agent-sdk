@@ -29,7 +29,7 @@ impl Coordinator {
                         return Err(reason.into());
                     }
                     if compatibility && self.address(address) == Some(caller) {
-                        return Err("wait_agents would create a coordination cycle".into());
+                        return Err(crate::team::coordination::CYCLE.into());
                     }
                     self.worker_address(address)
                         .map(|(_, member)| member)

@@ -28,6 +28,7 @@ impl Start {
     ) -> Self {
         let mut trace_details = TraceDetails::typed();
         let prompt = match input.input {
+            super::UserInput::Pending => None,
             super::UserInput::Text(text) => Some(Input::Text(text)),
             super::UserInput::Message(message) => {
                 let id = super::super::input::prompt_id(&input.run_id);
