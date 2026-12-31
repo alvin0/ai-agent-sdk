@@ -3,11 +3,11 @@ mod resolve;
 use super::{Js, JsResult, overlay};
 use crate::{
     js_glue::{Type, callback::callback_with},
-    tool::{definition::positive_safe_integer, grant},
+    tool::{
+        definition::positive_safe_integer,
+        grant::{self, access},
+    },
 };
-
-const SCOPE: &[&str] = &["allow", "maxCalls", "exposure", "limits"];
-const AGENT: &[&str] = &["allow", "maxCalls", "exposure", "limits", "toolName", "provider"];
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let input = js.get(args, "1")?;
@@ -19,7 +19,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsRes
             if js.is_undefined(&input) || js.equal(&input, &js.boolean(false)) {
                 return Ok(input);
             }
-            mode.fields(&input, SCOPE)?;
+            mode.fields(&input, access::fields(false))?;
             mode.scope(&input)
         }
         Some("field") => {
@@ -126,14 +126,14 @@ impl<J: Js> CodeMode<'_, J> {
         }
         self.object_value(&input)?;
         let id = self.field(&input, js.string("id"), true)?;
-        if js.type_of(&id) != Type::String || !js.truthy(&id) {
-            return Err(self.error("Invalid code mode provider id"));
-        }
+        access::ProviderField::Id
+            .check(js.type_of(&id) == Type::String && js.truthy(&id))
+            .map_err(|m| self.error(m))?;
         let limits = self.optional(&input, "limits")?;
         let method = js.get(&input, "createTool")?;
-        if js.type_of(&method) != Type::Function {
-            return Err(self.error("Required capability method is absent"));
-        }
+        access::ProviderField::CreateTool
+            .check(js.type_of(&method) == Type::Function)
+            .map_err(|m| self.error(m))?;
         let bound = js.record(&[("method", method), ("receiver", input)])?;
         let create = callback_with(js, &bound, |js, bound, args| {
             js.invoke(&js.get(&bound, "method")?, &js.get(&bound, "receiver")?, args)
@@ -159,13 +159,7 @@ impl<J: Js> CodeMode<'_, J> {
         }
         let max_calls = self.optional(input, "maxCalls")?;
         if !js.is_undefined(&max_calls) {
-            let maximum = self.max_calls()?;
-            if !js
-                .numeric(&max_calls)
-                .is_some_and(|value| grant::valid_call_limit(value, maximum))
-            {
-                return Err(self.error("Invalid code mode maxCalls"));
-            }
+            access::call_cap(js.numeric(&max_calls)).map_err(|m| self.error(m))?;
             js.set(&result, "maxCalls", &max_calls)?;
         }
         if !js.is_undefined(&exposure) {
@@ -182,15 +176,16 @@ impl<J: Js> CodeMode<'_, J> {
         if js.is_undefined(&input) || js.equal(&input, &js.boolean(true)) {
             return Ok(input);
         }
-        self.fields(&input, AGENT)?;
+        self.fields(&input, access::fields(true))?;
         let provider = self.provider(self.optional(&input, "provider")?)?;
         let name = self.optional(&input, "toolName")?;
         if !js.is_undefined(&name) {
-            if js.type_of(&name) != Type::String || !js.truthy(&name) {
-                return Err(self.error("Invalid toolName"));
-            }
-            if js.truthy(&self.hook("isModeControl", std::slice::from_ref(&name))?) {
-                return self.named_error("Reserved SDK control tool: ", name);
+            let valid = js.type_of(&name) == Type::String && js.truthy(&name);
+            let reserved = valid && js.truthy(&self.hook("isModeControl", std::slice::from_ref(&name))?);
+            match access::check_name(valid, reserved) {
+                Ok(()) => (),
+                Err(access::NameFault::Reserved(message)) => return self.named_error(message, name),
+                Err(access::NameFault::Invalid(message)) => return Err(self.error(message)),
             }
         }
         let captured = overlay(js, self.scope(&input)?, &[])?;

@@ -76,7 +76,7 @@ impl ProgramStart {
                 Either::Right((result, _)) => result,
             }
         };
-        crate::code_mode::contract::complete(result, policy.limits(), &bridge.usage)
+        crate::code_mode::contract::complete(result, policy.limits(), &bridge.usage, policy.result_only)
     }
 }
 

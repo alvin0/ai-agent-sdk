@@ -6,6 +6,9 @@ use crate::{
 };
 use crate::{core::observation::RunStatus, runtime::Permit};
 use std::collections::VecDeque;
+mod host;
+mod sources;
+pub use host::ProgramHost;
 
 /// One conversation. Move it between tasks or await one invocation at a time.
 pub struct Session {
@@ -36,7 +39,8 @@ impl Session {
 
 /// One lazy invocation. Delivery is paced by calls to next or finish.
 pub struct Run<'s> {
-    session: &'s mut Session,
+    state: &'s mut agent::Session,
+    host: &'s Resources,
     input: Option<crate::UserInput>,
     streaming: bool,
     active: bool,
@@ -51,12 +55,22 @@ pub struct Run<'s> {
 
 impl<'s> Run<'s> {
     fn new(session: &'s mut Session, input: crate::UserInput, streaming: bool) -> Self {
+        Self::bind(&mut session.state, &session.resources, Some(input), streaming)
+    }
+
+    fn bind(
+        state: &'s mut agent::Session,
+        host: &'s Resources,
+        input: Option<crate::UserInput>,
+        streaming: bool,
+    ) -> Self {
         let mut work = Work::default();
-        let program = super::program::Driver::open(&session.resources, &mut work);
+        let program = super::program::Driver::open(host, &mut work);
         Self {
             program,
-            session,
-            input: Some(input),
+            state,
+            host,
+            input,
             streaming,
             active: false,
             signals: Signals::default(),
@@ -79,7 +93,7 @@ impl<'s> Run<'s> {
         if self.input.is_none() {
             return Err(Error::config("cannot change outputFormat after a run has started"));
         }
-        let base = self.work.template.as_ref().unwrap_or(&self.session.resources.requests);
+        let base = self.work.template.as_ref().unwrap_or(&self.host.requests);
         self.work.template = Some(base.with_output_format(format)?);
         Ok(self)
     }
@@ -89,8 +103,7 @@ impl<'s> Run<'s> {
         if self.input.is_none() {
             return Err(Error::config("cannot change model after a run has started"));
         }
-        self.work
-            .select(&self.session.resources, provider.into(), model.into())?;
+        self.work.select(self.host, provider.into(), model.into())?;
         Ok(self)
     }
 
@@ -99,7 +112,7 @@ impl<'s> Run<'s> {
         if self.input.is_none() {
             return Err(Error::config("cannot change imagePolicy after a run has started"));
         }
-        let base = self.work.template.as_ref().unwrap_or(&self.session.resources.requests);
+        let base = self.work.template.as_ref().unwrap_or(&self.host.requests);
         self.work.template = Some(base.with_image_policy(policy));
         Ok(self)
     }
@@ -109,7 +122,7 @@ impl<'s> Run<'s> {
         if self.input.is_none() {
             return Err(Error::config("cannot change documentPolicy after a run has started"));
         }
-        let base = self.work.template.as_ref().unwrap_or(&self.session.resources.requests);
+        let base = self.work.template.as_ref().unwrap_or(&self.host.requests);
         self.work.template = Some(base.with_document_policy(policy));
         Ok(self)
     }
@@ -135,7 +148,7 @@ impl<'s> Run<'s> {
         if self.input.is_none() {
             return Err(Error::config("cannot change maxTokens after a run has started"));
         }
-        let base = self.work.template.as_ref().unwrap_or(&self.session.resources.requests);
+        let base = self.work.template.as_ref().unwrap_or(&self.host.requests);
         self.work.template = Some(base.with_max_tokens(tokens)?);
         Ok(self)
     }
@@ -180,7 +193,7 @@ impl<'s> Run<'s> {
             permit.dispatch(&packet);
         }
         if let Some(port) = self.work.tools.programs.as_mut() {
-            port.capture(&self.session.state, &mut packet);
+            port.capture(self.state, &mut packet);
         }
         self.work.accept(&mut packet);
         self.events = packet.events.into();
@@ -188,63 +201,66 @@ impl<'s> Run<'s> {
         self.active = self.result.is_none();
     }
 
-    async fn advance(&mut self) -> Result<Packet, Error> {
-        let host = &self.session.resources;
-        if let Some(input) = self.input.take() {
-            self.session.state.require_open()?;
-            self.permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
-            let input = RunInput {
-                input,
-                run_id: host.identity::<16>()?,
-                trace_id: host.identity::<16>()?,
-                span_id: host.identity::<8>()?,
-                turn_trace_id: host.identity::<16>()?,
-                started: host.clock.now(),
-                stream: self.streaming,
-            };
-            if host.handlers.approve.is_some() || host.handlers.lifecycle_enabled() {
-                self.work.tools.requests.run_id = Some(input.run_id.clone());
-            }
-            if let Some(program) = self.program.as_mut() {
-                program.run_id.clone_from(&self.work.tools.requests.run_id);
-            }
-            self.signals.start(host.requests.timeout())?;
-            if let Some(permit) = &mut self.permit {
-                self.signals.local = permit.signal();
-                permit.start_run(&input);
-            }
-            let template = self.work.template.as_ref().unwrap_or(&host.requests);
-            host.handlers.deliver_hooks(&mut self.session.state)?;
-            return self.session.state.start_request(
-                input,
-                self.signals.reason(),
-                (template, self.work.validator.is_some()),
-            );
+    fn prepare_input(&mut self, input: crate::UserInput) -> Result<RunInput, Error> {
+        let host = self.host;
+        self.state.require_open()?;
+        self.permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
+        let input = RunInput {
+            input,
+            run_id: host.identity::<16>()?,
+            trace_id: host.identity::<16>()?,
+            span_id: host.identity::<8>()?,
+            turn_trace_id: host.identity::<16>()?,
+            started: host.clock.now(),
+            stream: self.streaming,
+        };
+        if host.handlers.approve.is_some() || host.handlers.lifecycle_enabled() {
+            self.work.tools.requests.run_id = Some(input.run_id.clone());
         }
+        if let Some(program) = self.program.as_mut() {
+            program.run_id.clone_from(&self.work.tools.requests.run_id);
+        }
+        self.signals.start(host.requests.timeout())?;
+        if let Some(permit) = &mut self.permit {
+            self.signals.local = permit.signal();
+            permit.start_run(&input);
+        }
+        Ok(input)
+    }
+
+    async fn advance(&mut self) -> Result<Packet, Error> {
+        if let Some(input) = self.input.take() {
+            let input = self.prepare_input(input)?;
+            let host = self.host;
+            let template = self.work.template.as_ref().unwrap_or(&host.requests);
+            host.handlers.deliver_hooks(self.state)?;
+            return self
+                .state
+                .start_request(input, self.signals.reason(), (template, self.work.validator.is_some()));
+        }
+        let host = self.host;
         self.signals.check()?;
         if let Some(id) = self.work.maintenance() {
-            let (events, receipts) = self.work.prepare_summary(id, self.session.state.maintenance(), host)?;
+            let (events, receipts) = self.work.prepare_summary(id, self.state.maintenance(), host)?;
             return self.after_summary(events, receipts);
         }
         if let Some(summary) = &mut self.work.summary {
             summary.perform(host, &self.signals).await?;
-            let (events, receipts) = self
-                .work
-                .finish_summary(self.session.state.maintenance(), host.clock.now())?;
+            let (events, receipts) = self.work.finish_summary(self.state.maintenance(), host.clock.now())?;
             return self.after_summary(events, receipts);
         }
         let receipts = tokio::select! {
             biased;
             error = self.signals.interrupted() => return Err(error),
             batch = self.work.perform(host, &self.signals) => batch?,
-            events=super::program::drive(&mut self.program,&mut self.session.state,host,&self.signals),
+            events=super::program::drive(&mut self.program,self.state,host,&self.signals),
                 if self.program.is_some()=>return self.after_summary(events?,None),
         };
         if let Some(permit) = &mut self.permit {
             permit.complete(&receipts);
         }
-        host.handlers.deliver_hooks(&mut self.session.state)?;
-        self.session.state.resume(receipts)
+        host.handlers.deliver_hooks(self.state)?;
+        self.state.resume(receipts)
     }
 
     fn after_summary(&mut self, events: Vec<Event>, receipts: Option<agent::Receipts>) -> Result<Packet, Error> {
@@ -258,7 +274,7 @@ impl<'s> Run<'s> {
                 estimate_usage: None,
             });
         };
-        let mut packet = self.session.state.resume(receipts)?;
+        let mut packet = self.state.resume(receipts)?;
         packet.events.splice(..0, events);
         Ok(packet)
     }
@@ -266,11 +282,7 @@ impl<'s> Run<'s> {
     fn settle(&mut self) {
         let Some(permit) = self.permit.take() else { return };
         let status = run_status(self.result.as_ref());
-        permit.finish_run(
-            self.session.last_report(),
-            status,
-            self.session.resources.clock.as_ref(),
-        );
+        permit.finish_run(self.state.last_report(), status, self.host.clock.as_ref());
     }
 
     fn interrupt(&mut self, reason: String) {
@@ -278,12 +290,12 @@ impl<'s> Run<'s> {
             return;
         }
         self.signals.local.cancel(reason.clone());
-        let now = self.session.resources.clock.now();
+        let now = self.host.clock.now();
         let stopped = match self.work.summary.take() {
-            Some(summary) => summary.stop(self.session.state.maintenance(), &reason),
+            Some(summary) => summary.stop(self.state.maintenance(), &reason),
             None => self.work.stopped(),
         };
-        if let Ok(packet) = self.session.state.stop(now, reason, stopped) {
+        if let Ok(packet) = self.state.stop(now, reason, stopped) {
             self.events.extend(packet.events);
         }
         self.work = Work::default();

@@ -1,5 +1,6 @@
 use super::{Js, JsResult, program_grant::symbol_get};
 use crate::js_glue::{Type, callback::bind_callback};
+use crate::tool::grant::access::{self, CatalogKind, ProgramExposure};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: J::Value) -> JsResult<J> {
     let first = js.get(args, "1")?;
@@ -48,11 +49,11 @@ fn native_allow<J: Js>(js: J, allow: J::Value, native: &J::Value) -> JsResult<J>
         }
     })?;
     let child = js.call(native, "find", &[contains])?;
-    if js.truthy(&child) {
+    if let Err((before, after)) = access::check_native(js.truthy(&child)) {
         let message = js.call(
-            &js.string("Cannot grant native tool "),
+            &js.string(before),
             "concat",
-            &[js.get(&child, "name")?, js.string(" to a program")],
+            &[js.get(&child, "name")?, js.string(after)],
         )?;
         return Err(js.throw(js.new_instance("TypeError", &[message])?));
     }
@@ -86,7 +87,10 @@ fn catalog<J: Js>(js: J, catalog: J::Value, grants: J::Value, (choice, hooks): (
         grants
     };
     let exposed = js.function(move |[grant, _, _]| {
-        Ok(js.boolean(js.equal(&js.get(&grant, "exposure")?, &js.string("code-only"))))
+        Ok(js.boolean(js.equal(
+            &js.get(&grant, "exposure")?,
+            &js.string(ProgramExposure::CodeOnly.name()),
+        )))
     })?;
     let hidden_key = js.get(&hooks, "inheritedHidden")?;
     let hidden_scope = bind_callback(js, &hidden_key, move |[key, grant, _]| {
@@ -99,19 +103,24 @@ fn catalog<J: Js>(js: J, catalog: J::Value, grants: J::Value, (choice, hooks): (
     })?;
     let selected = js.call(&grants, "filter", &[exposed])?;
     let scopes = js.call(&selected, "map", &[hidden_scope])?;
-    if !js.truthy(&catalog) || !js.truthy(&js.get(&scopes, "length")?) {
+    let present = js.truthy(&catalog);
+    let filtered = present && js.truthy(&js.get(&scopes, "length")?);
+    let projection = access::catalog(present, filtered, || -> JsResult<J, _> {
+        let tool_name = js.function(move |[grant, _, _]| js.get(&grant, "tool"))?;
+        let programs = js.new_instance("Set", &[js.call(&grants, "map", &[tool_name])?])?;
+        let forced = forced_name(js, &choice)?;
+        let data = js.record(&[
+            ("catalog", catalog.clone()),
+            ("scopes", scopes.clone()),
+            ("programs", programs),
+            ("hooks", hooks.clone()),
+        ])?;
+        Ok(((data, forced), has_sources(js, &scopes, &hooks)?))
+    })?;
+    let Some(((data, forced), kind)) = projection else {
         return Ok(catalog);
-    }
-    let tool_name = js.function(move |[grant, _, _]| js.get(&grant, "tool"))?;
-    let programs = js.new_instance("Set", &[js.call(&grants, "map", &[tool_name])?])?;
-    let forced = forced_name(js, &choice)?;
-    let data = js.record(&[
-        ("catalog", catalog.clone()),
-        ("scopes", scopes.clone()),
-        ("programs", programs),
-        ("hooks", hooks.clone()),
-    ])?;
-    if !has_sources(js, &scopes, &hooks)? {
+    };
+    if kind == CatalogKind::Snapshot {
         return snapshot(js, &data, forced);
     }
     let has = bind_callback(js, &data, move |[data, name, _]| contains(js, &data, name))?;
@@ -176,12 +185,9 @@ fn snapshot<J: Js>(js: J, state: &J::Value, forced: J::Value) -> JsResult<J> {
 }
 
 fn validate_choice<J: Js>(js: J, forced: J::Value, hidden: &J::Value) -> JsResult<J, ()> {
-    if js.truthy(&forced) && js.truthy(&js.call(hidden, "has", std::slice::from_ref(&forced))?) {
-        let message = js.call(
-            &js.string("toolChoice names "),
-            "concat",
-            &[forced, js.string(", hidden by code-only exposure")],
-        )?;
+    let excluded = js.truthy(&forced) && js.truthy(&js.call(hidden, "has", std::slice::from_ref(&forced))?);
+    if let Err((before, after)) = access::check_choice(excluded) {
+        let message = js.call(&js.string(before), "concat", &[forced, js.string(after)])?;
         return Err(js.throw(js.new_instance("TypeError", &[message])?));
     }
     Ok(())

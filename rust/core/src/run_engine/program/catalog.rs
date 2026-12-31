@@ -18,18 +18,31 @@ pub(in crate::run_engine) struct Config {
     fixed: Option<Arc<[ToolFacts]>>,
     #[serde(skip)]
     dispatch: Option<ToolCatalog>,
+    #[serde(skip)]
+    pub(super) sections: Option<Arc<[super::context::Section]>>,
     grants: Vec<Grant>,
     native: Vec<String>,
     forced: Option<String>,
 }
 
 impl Config {
-    pub(super) fn fixed(grants: Vec<Grant>, native: Vec<String>, tools: Arc<[ToolFacts]>) -> Self {
+    pub(in crate::run_engine) fn admission_limit(&self, name: &str) -> Option<f64> {
+        let grant = self.grants.iter().find(|grant| grant.tool == name)?;
+        Some(crate::tool::grant::access::admission_limit(f64::from(grant.max_calls)))
+    }
+
+    pub(super) fn fixed(
+        grants: Vec<Grant>,
+        native: Vec<String>,
+        tools: Arc<[ToolFacts]>,
+        sections: Arc<[super::context::Section]>,
+    ) -> Self {
         Self {
             grants,
             native,
             fixed: Some(tools),
             dispatch: None,
+            sections: Some(sections),
             restricted: false,
             forced: None,
         }
@@ -71,16 +84,20 @@ pub struct Descriptor {
     pub(super) name: String,
     pub(super) description: String,
     pub(super) parameters: Arc<Value>,
-    output: SchemaKind,
+    pub(super) output: SchemaKind,
     #[serde(skip_serializing_if = "Option::is_none")]
-    output_schema: Option<Arc<Value>>,
+    pub(super) output_schema: Option<Arc<Value>>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+/// A child tool declaration, independent of the outcome of any particular call.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum SchemaKind {
+pub enum SchemaKind {
+    /// A supported result schema. Every value must match it.
     Declared,
+    /// A declared schema outside the supported subset. Values remain unchecked.
     Unsupported,
+    /// No declared schema. The default for application tools.
     Unknown,
 }
 
@@ -202,6 +219,17 @@ impl Catalog {
             .collect()
     }
 
+    pub(super) fn filter_fixed(&self, tools: &mut ToolCatalog) {
+        if self.full.is_none() {
+            return;
+        }
+        for tool in self.capabilities.iter() {
+            if self.exposure.hidden(&tool.name, Some(tool)) {
+                Arc::make_mut(tools).remove(&tool.name);
+            }
+        }
+    }
+
     pub(super) fn registered(&self, name: &str) -> bool {
         self.exposure.registered(name)
     }
@@ -214,7 +242,7 @@ impl Catalog {
         let full = self.full.as_ref()?;
         let Granted { max_calls, tools } = self.exposure.grants(name, &self.capabilities)?;
         let resolved = tools.iter().filter(|(_, tool)| tool.is_some()).count();
-        if resolved > 256 {
+        if resolved > usize::from(crate::tool::grant::access::CHILDREN) {
             return Some(Err(resolved));
         }
         let mut descriptors = Vec::with_capacity(tools.len());
@@ -274,7 +302,7 @@ impl Catalog {
 
 pub(super) fn context_input(granted: Granted<'_>) -> super::context::Input {
     let tools = granted.tools.iter().filter_map(|(_, tool)| *tool).collect::<Vec<_>>();
-    if tools.len() > 256 {
+    if tools.len() > usize::from(crate::tool::grant::access::CHILDREN) {
         super::context::Input::TooLarge { size: tools.len() }
     } else {
         super::context::Input::Render {

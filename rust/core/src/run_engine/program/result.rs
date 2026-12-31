@@ -63,6 +63,14 @@ pub(super) fn expose(
             format!("\"{name}\" returned no structured value the program may read"),
         ));
     };
+    structured(value, (name, schema), retain)
+}
+
+pub(super) fn structured(
+    value: Value,
+    (name, schema): (&str, Option<&OutputSchema>),
+    retain: Option<(Retention, &mut Store)>,
+) -> Result<Output, WireFault> {
     let verdict = schema.map_or(Verdict::Unsupported, |schema| schema.validate(&value));
     let schema = match verdict {
         Verdict::Invalid => {

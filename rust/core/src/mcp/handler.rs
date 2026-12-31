@@ -255,13 +255,7 @@ impl McpHandler {
                     Id::Text(text) => text.clone(),
                     Id::Number(n) => n.to_string(),
                 };
-                let context = ToolContext {
-                    parent_call_id: None,
-                    call_id,
-                    turn: 1,
-                    step: 1,
-                    cancel,
-                };
+                let context = ToolContext::new(call_id, 1, 1, cancel);
                 let era = if meta
                     .as_ref()
                     .and_then(|v| v.get("io.modelcontextprotocol/protocolVersion"))

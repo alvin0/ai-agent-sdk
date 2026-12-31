@@ -13,6 +13,8 @@ pub(super) struct Route {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Start {
+    #[serde(skip)]
+    pub(super) direct_program: Option<Box<super::agent::programs::Direct>>,
     pub(super) caller_tools: Option<Vec<CallerTool>>,
     pub(super) callback_facts: Option<super::lifecycle::Bindings>,
     pub(super) model_host: Option<ModelHost>,

@@ -3,6 +3,14 @@ use super::{Resources, Session, cancellation::Signals, work::Work};
 use crate::{Compacted, Error};
 use std::time::Duration;
 
+impl Resources {
+    fn summary_model(&self) -> Result<&dyn crate::Model, Error> {
+        self.summary
+            .as_deref()
+            .ok_or_else(|| Error::host("summary outside a model run"))
+    }
+}
+
 impl Session {
     /// Replace an eligible prefix by a shorter checkpoint from this session's provider.
     /// Returns None without dispatching the provider when there is no eligible prefix.
@@ -53,7 +61,7 @@ pub(super) async fn drive(
     let result = async {
         signals.check()?;
         pending.track_attempts(&mut request, host.clock.clone());
-        let mut stream = host.summary.stream(request);
+        let mut stream = host.summary_model()?.stream(request);
         loop {
             let item = tokio::select! {
                 biased;
@@ -165,7 +173,7 @@ impl Read {
             self.provider.deadline.start(request.limits.model_timeout)?;
             self.provider.deadline.local = request.cancel.clone();
             self.timing = Some(host.timing(&mut request)?);
-            self.provider.stream = Some(host.summary.stream(request));
+            self.provider.stream = Some(host.summary_model()?.stream(request));
         }
         let stream = self
             .provider

@@ -31,7 +31,7 @@ impl ToolSchema {
         Ok(())
     }
 
-    fn register(&self, budget: super::ToolBudget) -> ToolRegistration {
+    pub(super) fn register(&self, budget: super::ToolBudget) -> ToolRegistration {
         ToolRegistration::callback(
             self.name.clone(),
             self.timeout.map(|d| d.as_secs_f64() * 1000.0),
@@ -158,6 +158,12 @@ impl Limits {
 /// Immutable agent settings. A session receives its own copy before applying overrides.
 #[derive(Clone, Debug, Default)]
 pub struct Definition {
+    /// Source ids and revisions in registration order. Empty for agents using only fixed tools.
+    pub source_revisions: Vec<(String, String)>,
+    /// Output schemas by tool name. Omitted entries are unchecked.
+    pub tool_outputs: std::collections::BTreeMap<String, Arc<Value>>,
+    /// Sources for application tools, keyed by name. Tools are ungrouped by default.
+    pub tool_sources: std::collections::BTreeMap<String, String>,
     /// Program capabilities for this agent. No program is installed by default.
     pub programs: Vec<crate::code_mode::ProgramPolicy>,
     /// How the agent completes a turn. Basic by default.
@@ -364,14 +370,16 @@ impl Definition {
             .validate_broker()
             .map_err(|fault| Error::config(fault.message))?;
         options.limits.check()?;
-        Ok(Self {
+        let mut resolved = Self {
             image_retention: options.image_retention.clone(),
             history_limits: options.history_limits.clone(),
             memory: options.selected_memory().enabled(self.memory),
             limits: options.limits.resolve(self.limits),
             ledger_limits: options.ledger_limits.or(self.ledger_limits),
             ..self.clone()
-        })
+        };
+        resolved.resolve_programs(options.program_scope)?;
+        Ok(resolved)
     }
 
     /// Resolve any separate summary route when opening the session.

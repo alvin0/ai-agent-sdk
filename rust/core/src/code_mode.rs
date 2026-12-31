@@ -10,6 +10,7 @@ pub const DEFAULT_TOOL_NAME: &str = "run_code";
 
 mod declarations;
 mod default_limits;
+pub(crate) mod mcp;
 mod output;
 pub(crate) mod program;
 pub mod quickjs;
@@ -58,7 +59,7 @@ fn dispatch(operation: &str, args: &[Value], encoded: bool) -> Result<Value, Str
             encoded,
         ))),
         "sourceFits" => Ok(json!(fits(arg(0), arg(1), encoded))),
-        "mcpDescriptionBudget" => Ok(json!(16_384i64 - arg(0).as_i64().unwrap_or_default())),
+        "mcpDescriptionBudget" => Ok(json!(mcp::remaining(arg(0).as_i64().unwrap_or_default()))),
         "render" => declarations::render(arg(0), arg(1), text).map(Value::String),
         // The host builds the error of the kind this reply names.
         "renderTypes" => Ok(match declarations::render(arg(0), arg(1), text) {

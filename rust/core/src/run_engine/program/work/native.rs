@@ -212,7 +212,7 @@ impl From<retained::Schema> for NestedSchema {
 }
 
 impl result::Output {
-    fn outcome(self) -> Result<NestedToolResult, CodeModeError> {
+    pub(in crate::run_engine::program) fn outcome(self) -> Result<NestedToolResult, CodeModeError> {
         match self {
             Self::Available(value) => Ok(NestedToolResult {
                 value: value.value,

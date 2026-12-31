@@ -77,6 +77,13 @@ const THREAD_STACK_BYTES: usize = 2 * 1024 * 1024;
 type Response = Result<serde_json::Value, CodeModeError>;
 
 impl CodeModeExecutor for QuickJsCodeExecutor {
+    fn call_style(&self) -> super::CallStyle {
+        match self.mode {
+            QuickJsMode::Async => super::CallStyle::Async,
+            QuickJsMode::Sync => super::CallStyle::Direct,
+        }
+    }
+
     async fn execute(&self, request: CodeModeRequest, bridge: &mut CodeModeBridge<'_>) -> CodeModeRunResult {
         let ms = request.limits.wall_ms;
         let deadline = Instant::now() + Duration::from_millis(ms.into());

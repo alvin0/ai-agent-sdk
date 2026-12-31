@@ -310,6 +310,9 @@ impl AgentRun {
     }
 
     fn dispatch_program_context(&mut self, step: &mut Step) -> Result<(), Fault> {
+        if self.programs.as_ref().is_some_and(|runtime| runtime.sections.is_some()) {
+            return self.fixed_program_contexts(step);
+        }
         if self.resolve_program_contexts {
             self.phase = Phase::ProgramContextCatalog;
             step.effects.push(Effect::CaptureModelCatalog {

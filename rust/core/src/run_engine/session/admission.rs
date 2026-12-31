@@ -137,6 +137,9 @@ impl JsonSession {
             })
             .transpose()
             .map_err(WireFault::Run)?;
+        if let Some(programs) = &run.programs {
+            programs.restrict(&mut run.tool_catalog);
+        }
         run.capture_request_catalog = input.capture_request_catalog;
         run.owned_signal = input.owned_signal;
         run.injected.awaited = self.terminal_only.is_some();
@@ -177,6 +180,10 @@ impl JsonSession {
         ),
         input: &mut super::Start,
     ) -> Result<(Step, Option<Box<source_catalog::Pending>>), WireFault> {
+        if let Some(direct) = input.direct_program.take() {
+            run.history = std::mem::take(&mut self.history);
+            return direct.schedule(run).map(|step| (step, None)).map_err(WireFault::Run);
+        }
         let lifecycle = input.lifecycle_delivery.take();
         if let Some((host, delivery)) = self.lifecycle.as_mut().zip(lifecycle.as_ref()) {
             let mut work = host.start_work((&input.run_id, &delivery.conversation_id));

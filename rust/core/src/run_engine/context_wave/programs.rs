@@ -3,6 +3,29 @@ use super::{AgentRun, CONTEXT_SECTION_PRODUCER_PREFIX, Catalog, ContextWave, Eff
 use crate::run_engine::{model_catalog, observation::hooks::Hook, program::context::section_name, trace};
 
 impl AgentRun {
+    pub(super) fn fixed_program_contexts(&mut self, step: &mut Step) -> Result<(), Fault> {
+        let sections = self
+            .programs
+            .as_ref()
+            .and_then(|program| program.sections.as_deref())
+            .ok_or(Fault::InvalidConfig)?;
+        let names = sections.iter().map(|section| section.name.clone()).collect();
+        let replies = sections
+            .iter()
+            .map(|section| match &section.text {
+                Some(text) => Reply::Set {
+                    state: super::Contents {
+                        revision: text.clone(),
+                        text: text.clone(),
+                    },
+                },
+                None => Reply::Retract,
+            })
+            .collect();
+        self.phase = Phase::ProgramContexts { names };
+        self.program_contexts(step, replies)
+    }
+
     pub(in crate::run_engine) fn context_catalog(
         &mut self,
         step: &mut Step,

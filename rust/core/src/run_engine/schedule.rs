@@ -340,6 +340,10 @@ impl AgentRun {
 
     pub(super) fn finish_tool_batch(&mut self, step: &mut Step, conclusion: Option<String>) -> Result<(), Fault> {
         self.close_tool_step(step);
+        if self.programs.as_ref().is_some_and(|runtime| runtime.standalone) {
+            self.finish(step, Reason::Completed);
+            return Ok(());
+        }
         if let Some(tool_name) = conclusion {
             self.consider_terminal(step, Reason::ConcludedByTool { tool_name })
         } else {

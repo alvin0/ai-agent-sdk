@@ -8,10 +8,16 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 
+/// A structured application log sink. Fields belong to one log entry.
+pub type ToolLogger =
+    Arc<dyn Fn(crate::observability::pipeline::sdk::LogLevel, &str, &serde_json::Map<String, Value>) + Send + Sync>;
+
 /// Identity and cancellation supplied to a tool invocation.
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct ToolContext {
+    /// Session log sink shared with program children. No sink by default.
+    pub logger: Option<ToolLogger>,
     /// Model-supplied call ID.
     pub call_id: String,
     /// Turn number within this conversation.
@@ -28,6 +34,7 @@ impl ToolContext {
     /// Identify an invocation outside a session. The caller supplies its one-based turn, step and cancellation scope.
     pub fn new(call_id: impl Into<String>, turn: u32, step: u32, cancel: Cancel) -> Self {
         Self {
+            logger: None,
             call_id: call_id.into(),
             turn,
             step,
@@ -65,6 +72,11 @@ impl PreparedTool {
 /// Bodies are polled on the task driving the run. Use Tokio's spawn_blocking for blocking work.
 /// Work spawned by the tool can outlive cancellation and needs its own shutdown mechanism.
 pub trait Tool: Send + Sync {
+    /// Declared JSON result schema, used when a nested program consumes this tool. No schema by default.
+    fn output_schema(&self) -> Option<Arc<Value>> {
+        None
+    }
+
     /// Result and call-count limits. Default tools are charged and inherit the turn limit.
     fn budget(&self) -> super::ToolBudget {
         super::ToolBudget::default()
@@ -125,6 +137,7 @@ impl Mode<'_> {
 
 /// A closure-backed tool. Execution is exclusive unless explicitly opted in.
 pub struct FunctionTool {
+    output_schema: Option<Arc<Value>>,
     classify: Option<Classifier>,
     schema: ToolSchema,
     budget: super::ToolBudget,
@@ -147,6 +160,7 @@ where
 {
     let call = Arc::new(call);
     FunctionTool {
+        output_schema: None,
         schema: ToolSchema {
             name: name.into(),
             description: description.into(),
@@ -168,6 +182,12 @@ where
 }
 
 impl FunctionTool {
+    /// Advertise a JSON schema for structured child results. No output shape is assumed by default.
+    pub fn output_schema(mut self, schema: Value) -> Self {
+        self.output_schema = Some(Arc::new(schema));
+        self
+    }
+
     /// Limit the estimated tokens of a result. The turn limit applies if lower or this is unset.
     pub fn max_output_tokens(mut self, tokens: u32) -> Self {
         self.budget.max_output_tokens = Some(tokens);
@@ -196,6 +216,10 @@ impl FunctionTool {
 }
 
 impl Tool for FunctionTool {
+    fn output_schema(&self) -> Option<Arc<Value>> {
+        self.output_schema.clone()
+    }
+
     fn budget(&self) -> super::ToolBudget {
         self.budget
     }

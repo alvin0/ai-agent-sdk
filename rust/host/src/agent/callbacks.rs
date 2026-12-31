@@ -32,6 +32,7 @@ type FallibleHandler<I, O> = Handler<I, Result<O, Error>>;
 
 #[derive(Default)]
 pub(super) struct Handlers {
+    pub(super) logger: Option<crate::core::run_engine::agent::ToolLogger>,
     pub(super) hook_message_events: bool,
     pub(super) ask: Option<questions::Ask>,
     input_timeout: Option<std::time::Duration>,

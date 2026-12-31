@@ -1,0 +1,323 @@
+[
+  {
+    "mode": "default",
+    "tools": [
+      [
+        "run_code"
+      ],
+      [
+        "run_code"
+      ],
+      [
+        "run_code"
+      ]
+    ],
+    "calls": 4,
+    "events": [
+      {
+        "catalog": [
+          "read",
+          "write"
+        ],
+        "wall": 1000
+      },
+      [
+        true,
+        "ok"
+      ],
+      {
+        "catalog": [
+          "read",
+          "write"
+        ],
+        "wall": 1000
+      },
+      [
+        7,
+        "unchecked",
+        "p"
+      ]
+    ]
+  },
+  {
+    "mode": "hidden",
+    "tools": [
+      [
+        "run_code"
+      ],
+      [
+        "run_code"
+      ]
+    ],
+    "calls": 0,
+    "events": []
+  },
+  {
+    "mode": "types",
+    "tools": [
+      [
+        "run_code"
+      ],
+      [
+        "run_code"
+      ]
+    ],
+    "calls": 1,
+    "events": [
+      {
+        "catalog": [
+          "read",
+          "write"
+        ],
+        "wall": 1000
+      },
+      [
+        "declare const tools: {\n  /** read */\n  read(input: Record<string, unknown>): Promise<unknown>; /* output shape unknown: inspect a sample first */\n  /** write */\n  write(input: Record<string, unknown>): Promise<unknown>; /* output shape unknown: inspect a sample first */\n};",
+        "",
+        "const source = \"return 4\", arrow = false, sync = false;"
+      ]
+    ]
+  },
+  {
+    "mode": "group",
+    "tools": [
+      [
+        "write",
+        "run_code"
+      ],
+      [
+        "write",
+        "run_code"
+      ],
+      [
+        "write",
+        "run_code"
+      ]
+    ],
+    "calls": 3,
+    "events": [
+      {
+        "catalog": [
+          "read"
+        ],
+        "wall": 1000
+      },
+      [
+        true,
+        "PROGRAM_TOOL_NOT_ALLOWED"
+      ],
+      {
+        "catalog": [
+          "read"
+        ],
+        "wall": 1000
+      },
+      [
+        7,
+        "unchecked",
+        "p"
+      ]
+    ]
+  },
+  {
+    "mode": "both",
+    "tools": [
+      [
+        "read",
+        "write",
+        "run_code"
+      ],
+      [
+        "read",
+        "write",
+        "run_code"
+      ],
+      [
+        "read",
+        "write",
+        "run_code"
+      ]
+    ],
+    "calls": 4,
+    "events": [
+      {
+        "catalog": [
+          "read",
+          "write"
+        ],
+        "wall": 1000
+      },
+      [
+        true,
+        "ok"
+      ],
+      {
+        "catalog": [
+          "read",
+          "write"
+        ],
+        "wall": 1000
+      },
+      [
+        7,
+        "unchecked",
+        "p"
+      ]
+    ]
+  },
+  {
+    "mode": "disabled",
+    "tools": [
+      [
+        "read",
+        "write"
+      ]
+    ],
+    "calls": 0,
+    "events": []
+  },
+  {
+    "mode": "named",
+    "tools": [
+      [
+        "write",
+        "js"
+      ],
+      [
+        "write",
+        "js"
+      ],
+      [
+        "write",
+        "js"
+      ]
+    ],
+    "calls": 3,
+    "events": [
+      {
+        "catalog": [
+          "read"
+        ],
+        "wall": 1000
+      },
+      [
+        true,
+        "PROGRAM_TOOL_NOT_ALLOWED"
+      ],
+      {
+        "catalog": [
+          "read"
+        ],
+        "wall": 1000
+      },
+      [
+        7,
+        "unchecked",
+        "p"
+      ]
+    ]
+  },
+  {
+    "mode": "inherit",
+    "tools": [
+      [
+        "run_code"
+      ],
+      [
+        "run_code"
+      ],
+      [
+        "run_code"
+      ]
+    ],
+    "calls": 3,
+    "events": [
+      {
+        "catalog": [
+          "read"
+        ],
+        "wall": 1000
+      },
+      [
+        true,
+        "PROGRAM_TOOL_NOT_ALLOWED"
+      ],
+      {
+        "catalog": [
+          "read"
+        ],
+        "wall": 1000
+      },
+      [
+        7,
+        "unchecked",
+        "p"
+      ]
+    ]
+  },
+  {
+    "mode": "narrow",
+    "tools": [
+      [
+        "write",
+        "run_code"
+      ],
+      [
+        "write",
+        "run_code"
+      ],
+      [
+        "write",
+        "run_code"
+      ]
+    ],
+    "calls": 3,
+    "events": [
+      {
+        "catalog": [
+          "read"
+        ],
+        "wall": 500
+      },
+      [
+        true,
+        "PROGRAM_CALL_CAP"
+      ],
+      {
+        "catalog": [
+          "read"
+        ],
+        "wall": 500
+      },
+      [
+        7,
+        "unchecked",
+        "p"
+      ]
+    ]
+  },
+  {
+    "mode": "outside",
+    "error": "Session widens code mode access"
+  },
+  {
+    "mode": "widen",
+    "error": "Session widens code mode access"
+  },
+  {
+    "mode": "extra",
+    "error": "Session widens code mode access"
+  },
+  {
+    "mode": "time",
+    "error": "Session widens code mode limit wallMs"
+  },
+  {
+    "mode": "collide",
+    "error": "Code mode tool name already exists: read"
+  },
+  {
+    "mode": "forced",
+    "error": "toolChoice names read, hidden by code-only exposure"
+  }
+]

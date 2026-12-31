@@ -49,6 +49,7 @@ pub use callbacks::{
 pub use callbacks::{InterceptorProfile, NextReview, PostToolDecision, PostToolReview, ResultReview};
 mod definition;
 mod format;
+pub mod sources;
 pub use format::OutputFormat;
 /// The decoding bound for validated answers and Response::output.
 pub use serde::de::DeserializeOwned;
@@ -105,7 +106,7 @@ pub use output::{End, EndReason, Event, HookMessageEvent, Report, Response};
 pub use ports::{Cancel, Clock, Model, ModelRequest, ModelStream, Random, RequestTemplate, ToolChoice, model_stream};
 pub use snapshot::SessionSnapshot;
 pub use tokens::Usage;
-pub use tools::{FunctionTool, PreparedTool, Tool, ToolContext, tool};
+pub use tools::{FunctionTool, PreparedTool, Tool, ToolContext, ToolLogger, tool};
 pub use views::{Content, Role};
 
 /// A paired wall-clock and monotonic sample from the same host.

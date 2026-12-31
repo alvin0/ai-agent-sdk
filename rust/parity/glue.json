@@ -137,11 +137,21 @@
     "modules": [
       "core/agent/action_fusion.rs", "core/agent/mode_marker.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "code_mode", "decision": "Restrict program grants, nested calls, waits and code exposure.",
-    "modules": [
-      "core/agent/code_mode/resolve.rs", "core/agent/code_mode.rs", "core/agent/nested_grant.rs", "core/agent/program_exposure.rs",
-      "core/agent/program_grant.rs"
-    ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "tool/grant",
+    "decision": "Read JavaScript code points and return the shared section identifier.",
+    "evidence": {
+      "items": ["tool/grant.rs#section_id"],
+      "fixtures": ["upgrade-program-access", "upgrade-program-host"],
+      "removed": "The audit found grant section identity already decided in section_id, including hex digits and delimiters.",
+      "unchanged": "223ad99fbb92eca5ab2070cfa47131758bc4b93d"
+    },
+    "modules": ["core/agent/nested_grant.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "tool/grant/access",
+    "decision": "Selection::resolve and ProgramExposure::check decide scope narrowing. Provider validation, collision and limit checks still branch on JS values in getter order.",
+    "modules": ["core/agent/code_mode/resolve.rs", "core/agent/code_mode.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "tool/grant/access",
+    "decision": "The core selects the catalog kind and checks grants. Selector expansion, live source filtering and choice lookup still branch in the binding.",
+    "modules": ["core/agent/program_exposure.rs", "core/agent/program_grant.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "tool/waits",
     "decision": "ProgramWaits and ProgramTimer own wait transitions, live subscriber order and wall time. The host holds listener identities and arms and clears actual timers.",
     "modules": ["core/program_waits.rs"]},
@@ -347,7 +357,8 @@
     ]},
   {"audited": true, "kind": "compatibility", "core": "code_mode", "decision": "Adapt JS tool definitions, callback results, usage counters and errors to the shared program rules.",
     "modules": ["core/code_mode_tool.rs", "core/code_mode_usage.rs"]},
-  {"audited": false, "kind": "compatibility", "core": "code_mode", "decision": "Map JavaScript values and identity for the core operation. Restrict program grants, nested calls, waits and code exposure.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "code_mode/mcp",
+    "decision": "Map standalone JS invocations and project MCP schemas. mcp::recover chooses propagation, omission or a public message before the adapter projects the schema.",
     "modules": [
       "core/code_mode_mcp.rs", "core/core_surface/program.rs"
     ]},

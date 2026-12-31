@@ -146,6 +146,13 @@ impl Work {
         Ok(())
     }
 
+    fn provider<'a>(&'a self, host: &'a Resources) -> Result<&'a dyn crate::Model, Error> {
+        self.selected
+            .as_deref()
+            .or(host.model.as_deref())
+            .ok_or_else(|| Error::host("model dispatch outside a model run"))
+    }
+
     fn request(
         &self,
         host: &Resources,
@@ -154,7 +161,7 @@ impl Work {
     ) -> Result<crate::ModelRequest, Error> {
         let template = self.template.as_ref().unwrap_or(&host.requests);
         let mut request = template.request(stage, messages, cancel);
-        template.project(&mut request, self.selected.as_deref().unwrap_or(host.model.as_ref()))?;
+        template.project(&mut request, self.provider(host)?)?;
         Ok(request)
     }
 
@@ -162,7 +169,7 @@ impl Work {
         self.timing = Some(host.timing(&mut request)?);
         self.start_read(id, host)?;
         self.estimation.capture(host, &request);
-        self.model = Some(self.selected.as_ref().unwrap_or(&host.model).stream(request));
+        self.model = Some(self.provider(host)?.stream(request));
         Ok(())
     }
 
@@ -179,8 +186,7 @@ impl Work {
             Effect::TerminalRecovery { id, context } => self.replies.push(host.handlers.recover(id, &context)),
             Effect::ResolveModelInput { id } => {
                 let template = self.template.as_ref().unwrap_or(&host.requests);
-                self.replies
-                    .push(template.resolve_input(id, self.selected.as_deref().unwrap_or(host.model.as_ref())));
+                self.replies.push(template.resolve_input(id, self.provider(host)?));
             }
             Effect::Model { id, stage, messages } => {
                 let request = self.request(host, (stage, messages), cancel)?;

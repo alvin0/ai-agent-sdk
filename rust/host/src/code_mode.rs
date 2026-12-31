@@ -4,10 +4,13 @@
 mod agent;
 #[cfg(feature = "code-mode-quickjs")]
 mod quickjs;
+pub use crate::agent::ProgramHost;
+pub use crate::core::agent_loop::program_constants::{MAX_PROGRAM_CALLS, NESTED_TOOL_ERROR_CODES};
 pub use crate::core::code_mode::{
-    ChildAccess, CodeModeBridge, CodeModeError, CodeModeExecutor, CodeModeLimits, CodeModeRequest, CodeModeRunResult,
-    DEFAULT_TOOL_NAME, DroppedLogs, NestedLoadResult, NestedSchema, NestedToolResult, ProgramInvocation, ProgramOutput,
-    ProgramTool, Provenance, RetainRefused, ToolUsage, UsageKey,
+    CallStyle, ChildAccess, CodeModeBridge, CodeModeError, CodeModeExecutor, CodeModeLimits, CodeModeRequest,
+    CodeModeRunResult, DEFAULT_TOOL_NAME, DroppedLogs, NestedLoadResult, NestedSchema, NestedToolResult,
+    ProgramExposure, ProgramInvocation, ProgramOutput, ProgramScope, ProgramSelector, ProgramTool, Provenance,
+    RetainRefused, SchemaKind, ToolUsage, UsageKey, normalize_code, render_code_mode_types,
 };
 use crate::{Tool, core::code_mode::ProgramGrant};
 pub use agent::AgentProgram;

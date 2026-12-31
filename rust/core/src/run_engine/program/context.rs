@@ -2,6 +2,12 @@
 use super::catalog::Descriptor;
 use serde::Serialize;
 
+/// Pre-rendered text for one immutable SDK catalog. No guest is invoked to render a section.
+pub(in crate::run_engine) struct Section {
+    pub(in crate::run_engine) name: String,
+    pub(in crate::run_engine) text: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub(in crate::run_engine) enum Input {

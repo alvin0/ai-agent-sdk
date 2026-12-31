@@ -1,5 +1,6 @@
 use super::{Js, JsResult, close_iterator, sync_iterator};
 use crate::js_glue::{Type, callback::bind_callback};
+use crate::tool::grant::access;
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let grant = Grant { js, hooks };
@@ -60,7 +61,7 @@ impl<J: Js> Grant<'_, J> {
         {
             return Ok(input);
         }
-        let entries = self.hook("arrayData", &[input, js.number(64.0)])?;
+        let entries = self.hook("arrayData", &[input, js.number(f64::from(access::ALLOW_ENTRIES))])?;
         let map = bind_callback(js, self.hooks, move |[hooks, entry, _]| {
             Grant { js, hooks: &hooks }.entry(entry)
         })?;
@@ -82,7 +83,7 @@ impl<J: Js> Grant<'_, J> {
             return Err(js.error("TypeError", "Expected a single source selector in allow"));
         }
         let source = self.hook("ownData", &[selector.clone(), js.string("source")])?;
-        let source = self.hook("boundedText", &[source, js.number(256.0)])?;
+        let source = self.hook("boundedText", &[source, js.number(f64::from(access::SOURCE_BYTES))])?;
         let default = js.truthy(&js.call(&self.weak_set("defaultSelectors")?, "has", &[selector])?);
         self.selector(source, default)
     }
@@ -97,7 +98,10 @@ impl<J: Js> Grant<'_, J> {
         let check = js.function(move |[item, _, _]| {
             Ok(js.boolean(
                 js.type_of(&item) != Type::String
-                    && (literal || js.equal(&js.get(&item, "source")?, &js.get(&entry, "source")?)),
+                    && access::narrows_source(
+                        literal,
+                        !literal && js.equal(&js.get(&item, "source")?, &js.get(&entry, "source")?),
+                    ),
             ))
         })?;
         js.call(base, "some", &[check])
@@ -200,15 +204,17 @@ impl<J: Js> Grant<'_, J> {
         (name, tool): (J::Value, J::Value),
     ) -> JsResult<J, ()> {
         let js = self.js;
-        if js.truthy(&js.call(programs, "has", std::slice::from_ref(&name))?) || self.top_level(&name)? {
+        let program = js.truthy(&js.call(programs, "has", std::slice::from_ref(&name))?);
+        if !access::callable(program, !program && self.top_level(&name)?) {
             return Ok(());
         }
-        for scope in js.elements(scopes)? {
-            if !self.matches(&scope, &name, &tool)? {
-                return Ok(());
-            }
+        let checks = js
+            .elements(scopes)?
+            .into_iter()
+            .map(|scope| self.matches(&scope, &name, &tool));
+        if access::permitted(checks)? {
+            js.call(result, "set", &[name, tool])?;
         }
-        js.call(result, "set", &[name, tool])?;
         Ok(())
     }
 
@@ -227,22 +233,22 @@ impl<J: Js> Grant<'_, J> {
 
     fn size_error(&self, tools: &J::Value) -> JsResult<J> {
         let js = self.js;
-        if js.numeric(&js.get(tools, "size")?).is_some_and(|size| size <= 256.0) {
+        if js
+            .numeric(&js.get(tools, "size")?)
+            .is_some_and(|size| size <= f64::from(access::CHILDREN))
+        {
             return Ok(js.undefined());
         }
         let values = js.call(tools, "values", &[])?;
         let values = js.call(&js.global_value("Array")?, "from", &[values])?;
         let mut size = 0;
         for value in js.elements(&values)? {
-            size += u32::from(!js.is_undefined(&value));
+            size += usize::from(!js.is_undefined(&value));
         }
-        if size > 256 {
+        if let Some(message) = access::too_large(size) {
             js.record(&[
                 ("code", js.string("PROGRAM_GRANT_TOO_LARGE")),
-                (
-                    "message",
-                    js.string(&format!("Program grant resolved to {size} tools (maximum 256)")),
-                ),
+                ("message", js.string(&message)),
             ])
         } else {
             Ok(js.undefined())
@@ -261,7 +267,8 @@ fn match_entry<J: Js>(js: J, data: &J::Value, entry: J::Value) -> JsResult<J> {
     let grant = Grant { js, hooks: &hooks };
     let is_default = js.truthy(&js.call(&grant.weak_set("defaultSelectors")?, "has", &[entry])?);
     let tool = js.get(data, "tool")?;
-    Ok(js.boolean(!is_default || !js.truthy(&tool) || !js.truthy(&grant.hook("isGeneratedControl", &[tool])?)))
+    let generated = is_default && js.truthy(&tool) && js.truthy(&grant.hook("isGeneratedControl", &[tool])?);
+    Ok(js.boolean(access::source_selects(!is_default, generated)))
 }
 
 pub(super) fn symbol_get<J: Js>(js: J, object: &J::Value, key: &J::Value) -> JsResult<J> {

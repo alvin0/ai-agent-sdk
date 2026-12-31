@@ -195,6 +195,7 @@ pub(crate) fn complete(
     mut run: CodeModeRunResult,
     limits: CodeModeLimits,
     usage: &[ToolUsage],
+    result_only: bool,
 ) -> Result<ProgramOutput, CodeModeError> {
     if let Some(value) = &run.result {
         run.result_bytes = crate::run_engine::encoded_bytes(&value.to_string());
@@ -202,7 +203,9 @@ pub(crate) fn complete(
     let mut output = super::output::shape(&json!(run), &json!(limits), &json!(usage), false);
     if let Some(error) = output.as_object_mut().and_then(|map| map.shift_remove("error")) {
         let mut error: CodeModeError = serde_json::from_value(error).map_err(|_| CodeModeError::internal())?;
-        error.message = diagnostics(&error.message, &output.to_string());
+        if !result_only {
+            error.message = diagnostics(&error.message, &output.to_string());
+        }
         return Err(error);
     }
     serde_json::from_value(output).map_err(|_| CodeModeError::internal())
@@ -284,4 +287,50 @@ pub struct Provenance {
     pub parent_call_id: String,
     /// Milliseconds since the Unix epoch.
     pub stored_at: u64,
+}
+
+/// How a guest calls the tool bridge. Asynchronous calls are the default.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CallStyle {
+    /// Tool calls return promises.
+    #[default]
+    Async,
+    /// A synchronous executor supplies the result directly.
+    Direct,
+}
+
+/// Prepare guest source for the code-mode bridge. No code is executed by this function.
+pub fn normalize_code(source: &str, style: CallStyle) -> String {
+    super::program::normalize(source, style == CallStyle::Direct, false)
+}
+
+/// Render complete TypeScript declarations for the granted tools.
+/// The UTF-8 budget defaults to 24 KiB. A smaller budget can produce an empty string.
+pub fn render_code_mode_types(
+    tools: &[super::ProgramTool],
+    style: CallStyle,
+    max_bytes: Option<u32>,
+) -> Result<String, CodeModeError> {
+    render_declarations(tools, style, max_bytes.map(f64::from))
+}
+
+pub(super) fn render_declarations(
+    tools: &[super::ProgramTool],
+    style: CallStyle,
+    max_bytes: Option<f64>,
+) -> Result<String, CodeModeError> {
+    let declarations = serde_json::to_value(tools).map_err(|_| CodeModeError::internal())?;
+    let options = json!({
+        "callStyle": if style == CallStyle::Direct {"direct"} else {"async"},
+        "maxBytes": max_bytes,
+    });
+    super::declarations::render(&declarations, &options, super::declarations::Text::Unicode)
+        .map_err(|error| CodeModeError::new("INVALID_LIMIT", error))
+}
+
+impl CodeModeLimits {
+    /// Validate every ceiling without opening a guest. Start with Self::default() to inherit SDK defaults.
+    pub fn validate(&self) -> Result<(), CodeModeError> {
+        self.check()
+    }
 }

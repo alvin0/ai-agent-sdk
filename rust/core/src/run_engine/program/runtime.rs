@@ -22,17 +22,25 @@ pub enum Attachment {
 
 pub(in crate::run_engine) struct Runtime {
     catalog: Catalog,
+    pub(in crate::run_engine) standalone: bool,
+    pub(in crate::run_engine) sections: Option<std::sync::Arc<[super::context::Section]>>,
     pub(in crate::run_engine) programs: Programs,
     parent: Option<(SlotId, EffectId)>,
 }
 
 impl Runtime {
-    pub(in crate::run_engine) fn new(config: Config, identity_seed: String) -> Result<Self, Fault> {
+    pub(in crate::run_engine) fn new(mut config: Config, identity_seed: String) -> Result<Self, Fault> {
         Ok(Self {
+            sections: config.sections.take(),
             catalog: Catalog::new(config)?,
+            standalone: false,
             programs: Programs::new(retention_limits()?, identity_seed),
             parent: None,
         })
+    }
+
+    pub(in crate::run_engine) fn restrict(&self, tools: &mut crate::run_engine::ToolCatalog) {
+        self.catalog.filter_fixed(tools)
     }
 
     pub(in crate::run_engine) fn resolve(
@@ -97,7 +105,7 @@ impl Runtime {
             Err(size) => {
                 return Ok(Some(Attachment::Rejected {
                     code: "PROGRAM_GRANT_TOO_LARGE",
-                    message: format!("Program grant resolved to {size} tools (maximum 256)"),
+                    message: crate::tool::grant::access::too_large(size).ok_or(Fault::InvalidConfig)?,
                 }));
             }
         };

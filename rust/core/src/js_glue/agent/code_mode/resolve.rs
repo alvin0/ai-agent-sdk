@@ -1,5 +1,5 @@
 use super::{CodeMode, Js, JsResult, overlay};
-use crate::tool::grant;
+use crate::tool::grant::access::{self, ProgramExposure, Selection};
 
 impl<J: Js> CodeMode<'_, J> {
     pub(super) fn bind(&self, runtime: J::Value, config: J::Value) -> JsResult<J> {
@@ -15,7 +15,7 @@ impl<J: Js> CodeMode<'_, J> {
         let provider = js.get(&config, "provider")?;
         let provider = if js.nullish(&provider) { runtime } else { provider };
         if !js.truthy(&provider) {
-            let error = js.new_instance("TypeError", &[js.string("Code mode requires an executor provider")])?;
+            let error = js.new_instance("TypeError", &[js.string(access::MISSING_PROVIDER)])?;
             js.set(&error, "code", &js.string("CODE_MODE_EXECUTOR_MISSING"))?;
             return Err(js.throw(error));
         }
@@ -30,20 +30,18 @@ impl<J: Js> CodeMode<'_, J> {
     ) -> JsResult<J> {
         let js = self.js;
         let base = self.bind(runtime, config)?;
-        if js.equal(&session, &js.boolean(false)) {
+        let requested = (!js.is_undefined(&session)).then(|| !js.equal(&session, &js.boolean(false)));
+        if !access::enabled(!js.is_undefined(&base), requested).map_err(|m| self.error(m))? {
             return Ok(js.undefined());
         }
-        if js.is_undefined(&base) {
-            return if js.is_undefined(&session) {
-                Ok(base)
-            } else {
-                Err(self.error("Session cannot enable code mode"))
-            };
-        }
         let name = js.get(&base, "toolName")?;
-        let name = if js.nullish(&name) { js.string("run_code") } else { name };
+        let name = if js.nullish(&name) {
+            js.string(crate::code_mode::DEFAULT_TOOL_NAME)
+        } else {
+            name
+        };
         if js.truthy(&js.call(&js.get(&catalog, "names")?, "includes", std::slice::from_ref(&name))?) {
-            return self.named_error("Code mode tool name already exists: ", name);
+            return self.named_error(access::COLLISION, name);
         }
         let grant = self.narrower_grant(&name, &base, (&session, &catalog))?;
         let provider = js.get(&base, "provider")?;
@@ -56,7 +54,7 @@ impl<J: Js> CodeMode<'_, J> {
             &[js.record(&[("name", name.clone()), ("limits", limits)])?],
         )?;
         if !js.equal(&js.get(&tool, "name")?, &name) {
-            return Err(self.error("Code mode provider returned the wrong tool name"));
+            return Err(self.error(access::WRONG_NAME));
         }
         js.record(&[("tool", tool), ("grant", grant)])
     }
@@ -74,12 +72,14 @@ impl<J: Js> CodeMode<'_, J> {
         for entry in js.elements(&entries)? {
             let key = js.get(&entry, "0")?;
             let own = js.call(&object, "hasOwn", &[base.clone(), key.clone()])?;
-            if !js.truthy(&own) {
-                return self.named_error("Session widens code mode limit ", key);
-            }
-            let allowed = js.call(&reflect, "get", &[base.clone(), key.clone()])?;
-            if js.numeric(&js.get(&entry, "1")?) > js.numeric(&allowed) {
-                return self.named_error("Session widens code mode limit ", key);
+            let permitted = if js.truthy(&own) {
+                let allowed = js.call(&reflect, "get", &[base.clone(), key.clone()])?;
+                access::within(Some(js.numeric(&allowed)), js.numeric(&js.get(&entry, "1")?))
+            } else {
+                false
+            };
+            if !permitted {
+                return self.named_error(access::WIDER_LIMIT, key);
             }
         }
         js.spread(&base, overrides)?;
@@ -118,21 +118,28 @@ impl<J: Js> CodeMode<'_, J> {
             exposure
         };
         self.check_access(base, (&allow, &allowed), (&calls, &cap, &exposure))?;
-        let mut constraints = Vec::new();
-        if js.truthy(&js.opt_get(session, "allow")?) {
-            constraints.push(allowed.clone());
-        }
-        if js.truthy(&role) {
-            constraints.push(role);
-        }
-        let hidden = if js.equal(&self.default_exposure(base)?, &js.string("code-only")) {
-            allowed
-        } else {
-            js.undefined()
-        };
+        let selected = js.truthy(&js.opt_get(session, "allow")?);
+        let inherited = self.default_exposure(base)?;
+        let plan = Selection::resolve(
+            allowed,
+            (allow, selected),
+            js.truthy(&role).then_some(role),
+            self.exposure(&inherited),
+        );
+        self.capture(tool, plan, (calls, exposure))
+    }
+
+    fn capture(
+        &self,
+        tool: &J::Value,
+        plan: Selection<J::Value>,
+        (calls, exposure): (J::Value, J::Value),
+    ) -> JsResult<J> {
+        let js = self.js;
+        let hidden = plan.inherited_hidden.unwrap_or_else(|| js.undefined());
         let grant = js.record(&[
             ("tool", tool.clone()),
-            ("allow", allow),
+            ("allow", plan.allow),
             ("maxCalls", calls),
             ("exposure", exposure),
         ])?;
@@ -142,7 +149,7 @@ impl<J: Js> CodeMode<'_, J> {
             "set",
             &[grant.clone(), js.get(self.hooks, "inheritedHidden")?, hidden],
         )?;
-        let scope = self.freeze(js.array(&constraints)?)?;
+        let scope = self.freeze(js.array(&plan.constraints)?)?;
         js.call(
             &reflect,
             "set",
@@ -167,19 +174,30 @@ impl<J: Js> CodeMode<'_, J> {
             Ok(js.boolean(!js.truthy(&admitted)))
         })?;
         let outside = js.truthy(&js.call(allow, "some", &[denied])?);
-        let both = js.equal(exposure, &js.string("both"));
-        let widens = both && js.equal(&self.default_exposure(base)?, &js.string("code-only"));
-        if !grant::code_mode_access(outside, js.numeric(calls), js.numeric(cap), widens) {
-            return Err(self.error("Session widens code mode access"));
-        }
-        Ok(())
+        let requested = self.exposure(exposure);
+        let inherited = if requested == ProgramExposure::Both {
+            self.exposure(&self.default_exposure(base)?)
+        } else {
+            requested
+        };
+        requested
+            .check(outside, (js.numeric(calls), js.numeric(cap)), inherited)
+            .map_err(|m| self.error(m))
+    }
+
+    fn exposure(&self, value: &J::Value) -> ProgramExposure {
+        self.js
+            .text(value)
+            .as_deref()
+            .and_then(ProgramExposure::parse)
+            .unwrap_or_default()
     }
 
     fn default_exposure(&self, base: &J::Value) -> JsResult<J> {
         let js = self.js;
         let value = js.get(base, "exposure")?;
         Ok(if js.nullish(&value) {
-            js.string("code-only")
+            js.string(ProgramExposure::default().name())
         } else {
             value
         })

@@ -6,7 +6,7 @@ Rules: [WORKFLOW.md](WORKFLOW.md). **Primary objective: [full parity of the Rust
 
 The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP without JavaScript, and most of the runtime is decided in the core. On 2026-12-29 the maintainer put six findings before any further migration: token accounting, Rust CI, streaming under backpressure, a complete team in Rust, performance evidence and the documents. Their state is in [rust-core-first.md](../plans/rust-core-first.md#findings-that-come-first). One lane works since 2026-12-31.
 
-On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: many of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. On 2026-12-31, 12:00, it has 122 rows: 37 done, 81 partial, none missing, and 4 exist only for JavaScript. Since `4e28cac3` a row is only done when every public name and option of the TypeScript SDK has a documented counterpart in Rust or a reason why it exists only for JavaScript. Rows that did not pass that were opened again. The [order of work](../plans/rust-parity.md#priorities-since-2026-12-31) was CI and packages, then the missing rows. Both are done, the [partial rows](../plans/rust-parity.md#parts-of-p2) are left.
+On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: many of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. On 2026-12-31, 14:20, it has 122 rows: 38 done, 80 partial, none missing, and 4 exist only for JavaScript. Since `4e28cac3` a row is only done when every public name and option of the TypeScript SDK has a documented counterpart in Rust or a reason why it exists only for JavaScript. Rows that did not pass that were opened again. The [order of work](../plans/rust-parity.md#priorities-since-2026-12-31) was CI and packages, then the missing rows. Both are done, the [partial rows](../plans/rust-parity.md#parts-of-p2) are left.
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
@@ -27,7 +27,7 @@ On 2026-12-30 the maintainer made complete functional parity of an independent R
 | MCP | in part: client over HTTP and stdio, event streams, bearer renewal; server for tools and agents with approvals, HTTP and stdio | session pool, catalog swap | kept | – | – | client: notifications, reconnect, OAuth; server: ping, cancelled requests, parallel requests on stdio, batches |
 | A2A | client **yes**, also with a client of the application; server **yes**: tasks per conversation, streams, subscriptions, error replies, task lists, executors of the application | – | kept | – | – | – |
 | Skills, project instructions | in part: catalog, activation, folders | admission of skills | kept | – | – | options that are still missing in the matrix |
-| Sandbox, decision, code mode | in part: policy, grants and supervised commands on Unix, evidence gates, programs through an executor of the application or the optional QuickJS | – | kept | – | – | code mode: grant selection and tools that only a program sees |
+| Sandbox, decision, code mode | in part: policy, grants and supervised commands on Unix, evidence gates, programs through an executor of the application or the optional QuickJS, with selection of tools and sources, tools that only a program sees, a host without an agent and an MCP tool | – | kept | – | – | options that are still missing in the matrix |
 
 CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of three valid runs of `a479c303` in [product-benchmark.md](product-benchmark.md). "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. "Rust independent" means that a Rust application can use it today.
 
@@ -38,7 +38,7 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of 
 | Upgrade tests that also pass on 0.1.19 | 976 of 976 on the release build of `3b7e32cb`, native. The lane ran the same files on WASM |
 | Full suites on the release build of `3b7e32cb` | 9,453 pass, 0 fail, 4 are skipped, the same on native and WASM. On `046cac90` 11 failed: one real difference (a tool list with a wrong type was accepted), two from the order of private imports in declarations, eight that checked old internals. All are fixed |
 | Core ABI | 1041 |
-| Modules of `js_glue` that still take business decisions | 76 |
+| Modules of `js_glue` that still take business decisions | 75 |
 | Lines of `js_glue` (information) | 122,493 (150,819 before the new direction) |
 
 **Against the targets** (≤1.1× the CPU, ≥2× the throughput, memory not above 0.1.19, native, medians of three valid runs of `a479c303`):

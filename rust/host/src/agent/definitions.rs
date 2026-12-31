@@ -23,6 +23,15 @@ impl Agent {
 }
 
 impl AgentBuilder {
+    pub(super) fn capture_outputs(&mut self) {
+        self.definition.tool_outputs = self
+            .tools
+            .iter()
+            .zip(self.definition.tools.iter())
+            .filter_map(|(tool, schema)| tool.output_schema().map(|output| (schema.name.clone(), output)))
+            .collect();
+    }
+
     /// Set the identifier of a derived agent. By default a copy keeps its original identity.
     pub fn id(mut self, id: impl Into<String>) -> Self {
         self.definition.id = id.into();
@@ -49,6 +58,20 @@ impl AgentBuilder {
         self
     }
 
+    /// Assign a source to existing tools, for use with program source selectors.
+    /// Ungrouped by default. Later assignments replace earlier ones for the same tool.
+    pub fn tool_source(
+        mut self,
+        source: impl Into<String>,
+        tools: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        let source = source.into();
+        self.definition
+            .tool_sources
+            .extend(tools.into_iter().map(|name| (name.into(), source.clone())));
+        self
+    }
+
     /// Set all default limits.
     pub fn limits(mut self, limits: Limits) -> Self {
         self.definition.limits = limits;
@@ -70,6 +93,29 @@ impl AgentBuilder {
     /// Register an exclusive program after application tools. No programs are installed by default.
     pub fn program(mut self, program: crate::code_mode::AgentProgram) -> Self {
         self.programs.push(program);
+        self
+    }
+}
+
+impl super::SessionBuilder {
+    /// Register an explicit program for just this session. Other sessions inherit only the agent grants.
+    pub fn program(mut self, program: crate::code_mode::AgentProgram) -> Result<Self, crate::Error> {
+        let definition = self
+            .agent
+            .definition
+            .as_ref()
+            .clone()
+            .with_program(program.policy.clone())?;
+        self.agent.definition = Arc::new(definition);
+        let mut registrations = self.agent.programs.to_vec();
+        registrations.push(program);
+        self.agent.programs = registrations.into();
+        Ok(self)
+    }
+
+    /// Restrict code mode for this session. Inherits the agent grant by default.
+    pub fn code_mode(mut self, scope: crate::code_mode::ProgramScope) -> Self {
+        self.options.program_scope = Some(scope);
         self
     }
 }

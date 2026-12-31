@@ -9,6 +9,9 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SessionOptions {
+    /// Session code mode restrictions. Inherit the agent configuration when absent.
+    #[serde(skip)]
+    pub program_scope: Option<crate::code_mode::ProgramScope>,
     /// Work and time limits supplied by the host.
     #[serde(skip)]
     pub limits: Limits,

@@ -1,5 +1,6 @@
 //! Resolve code-only visibility against one checked catalog snapshot.
 use crate::agent_mode::control_names::is_top_level_control;
+use crate::tool::grant::access;
 use serde::Deserialize;
 use std::{
     collections::{HashMap, HashSet},
@@ -64,11 +65,18 @@ impl Scope {
     }
 
     fn matches(&self, name: &str, facts: Option<&ToolFacts>) -> bool {
+        self.contains(
+            name,
+            facts.and_then(|tool| tool.source.as_deref()),
+            facts.is_some_and(|tool| tool.generated),
+        )
+    }
+
+    fn contains(&self, name: &str, source: Option<&str>, generated: bool) -> bool {
         self.names.contains(name)
-            || facts.is_some_and(|tool| {
-                tool.source.as_ref().is_some_and(|source| {
-                    self.explicit_sources.contains(source) || (!tool.generated && self.default_sources.contains(source))
-                })
+            || source.is_some_and(|id| {
+                self.explicit_sources.contains(id)
+                    || self.default_sources.contains(id) && access::source_selects(false, generated)
             })
     }
 }
@@ -101,7 +109,8 @@ pub(in crate::run_engine) struct HiddenChoice(String);
 
 impl fmt::Display for HiddenChoice {
     fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(output, "toolChoice names {}, hidden by code-only exposure", self.0)
+        let (prefix, suffix) = access::HIDDEN;
+        write!(output, "{prefix}{}{suffix}", self.0)
     }
 }
 
@@ -121,7 +130,7 @@ impl Exposure {
             inherited_hidden,
         } in grants
         {
-            if !(1..=1000).contains(&max_calls) {
+            if access::call_cap(Some(f64::from(max_calls))).is_err() {
                 return Err(ConfigFault::InvalidLimit(tool));
             }
             if let Some(name) = allow.iter().find_map(|selector| match selector {
@@ -169,7 +178,15 @@ impl Exposure {
         let mut tools = Vec::new();
         let mut admit = |name: &'a str, entry: Option<&'a ToolFacts>| {
             if self.can_call(name)
-                && program.restrictions.iter().all(|scope| scope.matches(name, entry))
+                && matches!(
+                    access::permitted(
+                        program
+                            .restrictions
+                            .iter()
+                            .map(|scope| { Ok::<_, std::convert::Infallible>(scope.matches(name, entry)) })
+                    ),
+                    Ok(true)
+                )
                 && seen.insert(name)
             {
                 tools.push((name, entry));
@@ -189,7 +206,7 @@ impl Exposure {
                     .get(id.as_str())
                     .into_iter()
                     .flatten()
-                    .filter(|tool| *explicit || !tool.generated)
+                    .filter(|tool| access::source_selects(*explicit, tool.generated))
                     .for_each(|tool| admit(&tool.name, Some(tool))),
             }
         }
@@ -202,9 +219,7 @@ impl Exposure {
     pub(super) fn visible(&self, catalog: &[ToolFacts], choice: Option<&str>) -> Result<Vec<usize>, HiddenChoice> {
         if let Some(name) = choice {
             let facts = catalog.iter().find(|tool| tool.name == name);
-            if self.hidden(name, facts) {
-                return Err(HiddenChoice(name.into()));
-            }
+            Self::check_choice(name, self.hidden(name, facts))?;
         }
         Ok(catalog
             .iter()
@@ -213,16 +228,28 @@ impl Exposure {
             .collect())
     }
 
-    fn hidden(&self, name: &str, facts: Option<&ToolFacts>) -> bool {
+    pub(super) fn check_choice(name: &str, hidden: bool) -> Result<(), HiddenChoice> {
+        access::check_choice(hidden).map_err(|_| HiddenChoice(name.into()))
+    }
+
+    pub(super) fn hidden(&self, name: &str, facts: Option<&ToolFacts>) -> bool {
+        self.hidden_at(
+            name,
+            facts.and_then(|t| t.source.as_deref()),
+            facts.is_some_and(|t| t.generated),
+        )
+    }
+
+    pub(super) fn hidden_at(&self, name: &str, source: Option<&str>, generated: bool) -> bool {
         self.can_call(name)
             && self
                 .hidden
                 .iter()
-                .any(|grant| grant.iter().all(|scope| scope.matches(name, facts)))
+                .any(|grant| grant.iter().all(|scope| scope.contains(name, source, generated)))
     }
 
     fn can_call(&self, name: &str) -> bool {
-        !self.programs.contains_key(name) && !is_top_level_control(name)
+        access::callable(self.programs.contains_key(name), is_top_level_control(name))
     }
 }
 

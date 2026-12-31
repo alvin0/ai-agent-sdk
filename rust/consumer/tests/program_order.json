@@ -1,0 +1,56 @@
+{
+  "events": [
+    [
+      [
+        "read"
+      ],
+      17
+    ],
+    [
+      [
+        "search"
+      ],
+      "PROGRAM_TOOL_NOT_ALLOWED"
+    ],
+    [
+      [],
+      "PROGRAM_TOOL_NOT_ALLOWED"
+    ]
+  ],
+  "tools": [
+    [
+      "local",
+      "run_code",
+      "read",
+      "public"
+    ],
+    [
+      "local",
+      "run_code",
+      "read",
+      "public"
+    ],
+    [
+      "local",
+      "run_code",
+      "search",
+      "public"
+    ],
+    [
+      "local",
+      "run_code",
+      "search",
+      "public"
+    ],
+    [
+      "local",
+      "run_code",
+      "public"
+    ],
+    [
+      "local",
+      "run_code",
+      "public"
+    ]
+  ]
+}

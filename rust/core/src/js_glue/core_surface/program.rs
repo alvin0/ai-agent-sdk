@@ -182,7 +182,10 @@ fn schedule<J: Js>(
     let limits = js.record(&[
         ("programs", js.get(state, "programs")?),
         ("programResults", results.clone()),
-        ("admissionLimit", js.number(1.0 + max)),
+        (
+            "admissionLimit",
+            js.number(crate::tool::grant::access::admission_limit(max)),
+        ),
     ])?;
     hook(js, &hooks, "scheduleToolCalls", &[input, limits])
 }

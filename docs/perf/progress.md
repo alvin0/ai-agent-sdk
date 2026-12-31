@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Selection of program tools, live tool sources, program host (2026-12-31)
+
+- **Range:** the commit after `bee5fce4`. Core ABI stays 1041. No change of the WASM modules or of production TypeScript.
+- **Matrix:** 122 capabilities: 38 done, 80 partial, 0 missing, 4 only for JavaScript. New: `code`.
+- **Rust:** an agent selects tools or whole sources for its program and hides them from the model. A session can only narrow this selection. A source of tools can be replaced or removed between two turns, and a rejected change keeps the old tools. `ProgramHost` runs one program without a model, and `mcp_tool` offers it as one MCP tool.
+- **Shared rules:** the checks of names, limits, visibility and the narrowing of a session are in `tool/grant/access.rs`, the MCP text rules in `code_mode/mcp.rs`. The binding calls them.
+- **`js_glue`:** 75 modules still take business decisions, 76 before. The one that left (`nested_grant.rs`) already called the core, so this is a corrected label and not a move. The four other modules of code mode still take decisions while they read JavaScript values, so they keep the label.
+- **Found by the comparison:** with two sources, a replaced tool moved behind the second source in the first Rust version. It now keeps its place, as in 0.1.19.
+- **Checks of the lane:** 422 tests of the Rust consumer with an empty `PATH`, 111 comparisons on 0.1.19, 1,933 native tests of the changed areas.
+
 ## Programs in the turn of an agent, a team with board and stores, benchmark (2026-12-31)
 
 - **Range:** `297d9f53` to `be15ab4c`. Core ABI 1041. One lane works since 08:49.

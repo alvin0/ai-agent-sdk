@@ -1,0 +1,241 @@
+{
+  "hosts": [
+    {
+      "mode": "allow",
+      "catalog": [
+        [
+          "read",
+          "declared",
+          {
+            "type": "integer"
+          }
+        ]
+      ],
+      "events": [
+        [
+          "before",
+          "search"
+        ],
+        [
+          "before",
+          "read"
+        ],
+        "approval",
+        [
+          "body",
+          3,
+          4
+        ],
+        [
+          "log",
+          "read",
+          4
+        ],
+        [
+          "child",
+          [
+            17,
+            "validated"
+          ]
+        ],
+        [
+          "more",
+          "PROGRAM_CALL_CAP"
+        ],
+        [
+          "parent",
+          {
+            "toolsUsed": [
+              {
+                "name": "read",
+                "calls": 2,
+                "failed": 1
+              }
+            ],
+            "result": "start"
+          }
+        ],
+        [
+          "before",
+          "search"
+        ],
+        [
+          "retained",
+          false
+        ],
+        [
+          "parent",
+          {
+            "toolsUsed": [],
+            "result": "check"
+          }
+        ]
+      ]
+    },
+    {
+      "mode": "deny",
+      "catalog": [
+        [
+          "read",
+          "declared",
+          {
+            "type": "integer"
+          }
+        ]
+      ],
+      "events": [
+        [
+          "before",
+          "search"
+        ],
+        [
+          "before",
+          "read"
+        ],
+        "approval",
+        [
+          "child",
+          "TOOL_DENIED"
+        ],
+        [
+          "more",
+          "PROGRAM_CALL_CAP"
+        ],
+        [
+          "parent",
+          {
+            "toolsUsed": [
+              {
+                "name": "read",
+                "calls": 2,
+                "failed": 2
+              }
+            ],
+            "result": "start"
+          }
+        ],
+        [
+          "before",
+          "search"
+        ],
+        [
+          "retained",
+          false
+        ],
+        [
+          "parent",
+          {
+            "toolsUsed": [],
+            "result": "check"
+          }
+        ]
+      ]
+    },
+    {
+      "mode": "mismatch",
+      "catalog": [
+        [
+          "read",
+          "declared",
+          {
+            "type": "string"
+          }
+        ]
+      ],
+      "events": [
+        [
+          "before",
+          "search"
+        ],
+        [
+          "before",
+          "read"
+        ],
+        "approval",
+        [
+          "body",
+          3,
+          4
+        ],
+        [
+          "log",
+          "read",
+          4
+        ],
+        [
+          "child",
+          "PROGRAM_OUTPUT_SCHEMA_MISMATCH"
+        ],
+        [
+          "more",
+          "PROGRAM_CALL_CAP"
+        ],
+        [
+          "parent",
+          {
+            "toolsUsed": [
+              {
+                "name": "read",
+                "calls": 2,
+                "failed": 2
+              }
+            ],
+            "result": "start"
+          }
+        ],
+        [
+          "before",
+          "search"
+        ],
+        [
+          "retained",
+          false
+        ],
+        [
+          "parent",
+          {
+            "toolsUsed": [],
+            "result": "check"
+          }
+        ]
+      ]
+    }
+  ],
+  "grants": [
+    "program \"p0\" is granted twice",
+    "program \"p0\" may not call program \"p1\"",
+    "experimentalPrograms must be an array of at most 16 grants"
+  ],
+  "declarations": [
+    true,
+    false
+  ],
+  "mcp": [
+    {
+      "events": [
+        {
+          "result": 17
+        },
+        [
+          "GUEST",
+          "guest failed"
+        ]
+      ],
+      "description": "\ndeclare const tools: {\n  /** read */\n  read(input: Record<string, unknown>): Promise<unknown>; /* output shape unknown: inspect a sample first */\n};",
+      "types": "declare const tools: {\n  /** read */\n  read(input: Record<string, unknown>): Promise<unknown>; /* output shape unknown: inspect a sample first */\n};"
+    },
+    {
+      "events": [
+        {
+          "result": 17
+        },
+        [
+          "GUEST",
+          "guest failed"
+        ]
+      ],
+      "description": "",
+      "types": ""
+    }
+  ]
+}

@@ -183,7 +183,7 @@ impl ModelRequest {
 /// Stable parts of an agent's requests. Resolution does not touch the host.
 #[derive(Clone)]
 pub struct RequestTemplate {
-    tools: Arc<[ToolSchema]>,
+    pub(super) tools: Arc<[ToolSchema]>,
     pub(in crate::run_engine::session) definition: Arc<super::Definition>,
     system: Arc<str>,
     pub(super) image_policy: super::InputPolicy,
@@ -204,7 +204,7 @@ impl RequestTemplate {
             None,
         )?;
         Ok(Self {
-            tools: definition.advertised()?,
+            tools: definition.model_tools()?,
             format: definition.output_format.clone(),
             definition,
             system: system.into(),

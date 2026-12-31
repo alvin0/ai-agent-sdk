@@ -3,6 +3,8 @@
 use super::definition::positive_safe_integer;
 use std::fmt::Write;
 
+pub mod access;
+
 pub const MAX_GRANTS: u32 = 16;
 
 pub fn valid_call_limit(value: f64, maximum: f64) -> bool {
@@ -10,7 +12,7 @@ pub fn valid_call_limit(value: f64, maximum: f64) -> bool {
 }
 
 pub fn valid_exposure(value: &str) -> bool {
-    matches!(value, "both" | "code-only")
+    access::ProgramExposure::parse(value).is_some()
 }
 
 pub fn section_id(codepoints: impl IntoIterator<Item = u32>) -> String {

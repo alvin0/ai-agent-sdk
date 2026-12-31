@@ -45,7 +45,7 @@ mod runtime;
 mod session;
 mod session_events;
 mod structured_output;
-mod tool_source;
+pub(crate) mod tool_source;
 
 pub(crate) use common::counter as observation_counter;
 

@@ -1,20 +1,30 @@
 //! Agent-scoped grants are checked against the same catalog as program tools on the wire.
-use super::{CodeModeError, CodeModeLimits, Result, config};
+mod discovery;
+use super::{CodeModeError, CodeModeLimits, ProgramExposure, ProgramScope, ProgramSelector};
 use crate::run_engine::{
-    agent::{Definition, ToolSchema},
+    agent::{Definition, Error, ToolChoice, ToolSchema},
     program::{
         catalog::Config,
         exposure::{Exposure, Grant, Selector, ToolFacts},
     },
 };
+use crate::{agent_mode::control_names, tool::grant::access};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// A program tool definition. The allow list starts empty and never inherits unrelated tools.
+/// A program tool definition. Explicit grants never inherit unrelated tools.
 #[derive(Clone, Debug)]
 pub struct ProgramPolicy {
     name: String,
-    allow: Vec<String>,
+    description: Option<String>,
+    types: bool,
+    pub(super) result_only: bool,
+    pub(super) style: crate::code_mode::CallStyle,
+    allow: Option<Vec<ProgramSelector>>,
+    exposure: ProgramExposure,
+    managed: bool,
+    constraint: Option<Vec<ProgramSelector>>,
+    hide_base: bool,
     maximum: u16,
     limits: CodeModeLimits,
     pub(super) prelude: Option<String>,
@@ -27,16 +37,29 @@ impl ProgramPolicy {
         maximum: u16,
         limits: CodeModeLimits,
         prelude: Option<String>,
-    ) -> Result<Self> {
+    ) -> super::Result<Self> {
         limits.check()?;
         let policy = Self {
             name: crate::code_mode::DEFAULT_TOOL_NAME.into(),
-            allow: allow.into_iter().map(Into::into).collect(),
+            description: None,
+            types: true,
+            result_only: false,
+            style: crate::code_mode::CallStyle::default(),
+            allow: Some(
+                allow
+                    .into_iter()
+                    .map(|name| ProgramSelector::Tool(name.into()))
+                    .collect(),
+            ),
+            exposure: ProgramExposure::Both,
+            managed: false,
+            constraint: None,
+            hide_base: false,
             maximum,
             limits,
             prelude,
         };
-        Exposure::compile(vec![policy.grant()], &[]).map_err(|_| config())?;
+        access::call_cap(Some(f64::from(maximum))).map_err(|_| super::config())?;
         Ok(policy)
     }
 
@@ -52,19 +75,41 @@ impl ProgramPolicy {
 
     /// Capture the model-facing schema once when registering this program.
     pub fn schema(&self) -> ToolSchema {
-        let surface = crate::code_mode::program::surface(false);
+        let surface = self.surface();
         let description = surface.get("description").and_then(Value::as_str).unwrap_or_default();
         ToolSchema {
             name: self.name.clone(),
-            description: description.to_owned(),
+            description: self.description.clone().unwrap_or_else(|| description.to_owned()),
             parameters: json!({"type":"object","required":["code"],"additionalProperties":false,
                 "properties":{"code":{"type":"string","description":surface.get("body")}}}),
             timeout: None,
         }
     }
 
+    fn surface(&self) -> Value {
+        crate::code_mode::program::surface(self.style == crate::code_mode::CallStyle::Direct)
+    }
+
+    /// Replace the description supplied by the executor's call style.
+    pub fn description(mut self, text: impl Into<String>) -> Self {
+        self.description = Some(text.into());
+        self
+    }
+
+    /// Include declarations in the prompt. Enabled by default.
+    pub fn types(mut self, enabled: bool) -> Self {
+        self.types = enabled;
+        self
+    }
+
+    /// Select synchronous or asynchronous syntax in the description and declarations. Defaults to async.
+    pub fn call_style(mut self, style: crate::code_mode::CallStyle) -> Self {
+        self.style = style;
+        self
+    }
+
     /// Check the source before a host can start its executor.
-    pub fn source(&self, value: Value) -> Result<String> {
+    pub fn source(&self, value: Value) -> super::Result<String> {
         let code = value
             .get("code")
             .and_then(Value::as_str)
@@ -73,46 +118,219 @@ impl ProgramPolicy {
         Ok(code.to_owned())
     }
 
-    fn grant(&self) -> Grant {
+    /// Select the session-managed code mode tool. It hides all eligible agent tools by default.
+    pub fn code_mode(mut self) -> Self {
+        self.managed = true;
+        self.allow = None;
+        self.exposure = ProgramExposure::default();
+        self
+    }
+
+    /// Change the public name, which defaults to run_code.
+    pub fn named(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
+
+    /// Explicitly select children, replacing the default catalog selection.
+    pub fn allow(mut self, entries: impl IntoIterator<Item = impl Into<ProgramSelector>>) -> Self {
+        self.allow = Some(entries.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Specify direct model visibility. Explicit program grants default to Both.
+    pub fn exposure(mut self, exposure: ProgramExposure) -> Self {
+        self.exposure = exposure;
+        self
+    }
+
+    fn narrow(&mut self, scope: ProgramScope, tools: &[ToolSchema]) -> Result<(), Error> {
+        let dynamic = self.allow.is_none() && scope.allow.is_none();
+        let allowed = self.allow.take().unwrap_or_else(|| defaults(tools));
+        let exposure = scope.exposure.unwrap_or(self.exposure);
+        let cap = scope.maximum.unwrap_or(self.maximum);
+        access::call_cap(Some(f64::from(cap))).map_err(Error::config)?;
+        let outside = scope
+            .allow
+            .as_ref()
+            .is_some_and(|items| items.iter().any(|item| !item.narrows(&allowed)));
+        exposure
+            .check(
+                outside,
+                (Some(f64::from(cap)), Some(f64::from(self.maximum))),
+                self.exposure,
+            )
+            .map_err(Error::config)?;
+        self.limits = scope.limits(self.limits)?;
+        self.maximum = cap;
+        if let Some(entries) = &scope.allow {
+            check(entries)?;
+        }
+        let restrict = scope.allow.is_some();
+        let names = scope.allow.unwrap_or_else(|| allowed.clone());
+        let selection = access::Selection::resolve(allowed, (names, restrict), None, self.exposure);
+        self.hide_base = selection.inherited_hidden.is_some();
+        self.exposure = exposure;
+        self.allow = (!dynamic).then_some(selection.allow);
+        self.constraint = selection.constraints.into_iter().next();
+        Ok(())
+    }
+
+    fn grant(&self, tools: &[ToolSchema]) -> Grant {
+        let allow = self.allow.as_ref().map_or_else(
+            || defaults(tools).iter().map(Selector::from).collect(),
+            |v| v.iter().map(Selector::from).collect(),
+        );
+        let scope: Option<Vec<_>> = self.constraint.as_ref().map(|v| v.iter().map(Selector::from).collect());
         Grant {
             tool: self.name.clone(),
-            allow: self.allow.iter().cloned().map(|name| Selector::Tool { name }).collect(),
+            allow,
             max_calls: self.maximum,
-            code_only: false,
-            inherited_hidden: None,
-            constraints: Vec::new(),
+            code_only: self.exposure == ProgramExposure::CodeOnly,
+            inherited_hidden: if self.hide_base { scope.clone() } else { None },
+            constraints: scope.into_iter().collect(),
         }
     }
 }
 
+fn defaults(tools: &[ToolSchema]) -> Vec<ProgramSelector> {
+    tools
+        .iter()
+        .filter(|tool| !control_names::is_mode_control(&tool.name))
+        .map(|tool| ProgramSelector::Tool(tool.name.clone()))
+        .collect()
+}
+
+fn check(entries: &[ProgramSelector]) -> Result<(), Error> {
+    if entries.len() > usize::from(access::ALLOW_ENTRIES) {
+        return Err(Error::config("Composition array exceeds its bound"));
+    }
+    entries.iter().try_for_each(ProgramSelector::admit)
+}
+
 impl Definition {
-    pub(in crate::run_engine) fn program_config(
-        &self,
-    ) -> std::result::Result<Option<Config>, crate::run_engine::agent::Error> {
+    /// Add an explicit tool grant to one session. This cannot activate a code mode provider.
+    pub fn with_program(mut self, program: ProgramPolicy) -> Result<Self, Error> {
+        access::enabled(false, program.managed.then_some(true)).map_err(Error::config)?;
+        let mut tools = self.tools.to_vec();
+        tools.push(program.schema());
+        self.tools = tools.into();
+        self.programs.push(program);
+        self.check_programs()?;
+        Ok(self)
+    }
+
+    /// Validate program registrations against the host catalog. No registrations by default.
+    pub fn check_programs(&self) -> Result<(), Error> {
         if self.programs.is_empty() {
-            return Ok(None);
+            return Ok(());
         }
-        let facts = self
-            .advertised()?
+        let graph = self.programs.iter().map(|program| {
+            let literals = program.allow.iter().flatten().filter_map(|selector| match selector {
+                ProgramSelector::Tool(name) => Some(name.as_str()),
+                ProgramSelector::Source(_) => None,
+            });
+            (program.name(), literals, program.maximum)
+        });
+        crate::tool::grant::snapshot::check_graph(graph).map_err(Error::config)?;
+        for program in &self.programs {
+            let name = program.name();
+            let reserved = control_names::is_mode_control(name);
+            access::check_name(!name.is_empty(), reserved).map_err(|fault| match fault {
+                access::NameFault::Invalid(text) => Error::config(text),
+                access::NameFault::Reserved(text) => Error::config(format!("{text}{name}")),
+            })?;
+            if self.tools.iter().filter(|tool| tool.name == name).count() > 1 {
+                return Err(Error::config(format!("{}{name}", access::COLLISION)));
+            }
+            if let Some(allow) = program.allow.as_ref() {
+                check(allow)?;
+                self.check_program_children(allow)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_program_children(&self, allow: &[ProgramSelector]) -> Result<(), Error> {
+        for item in allow {
+            if let ProgramSelector::Tool(name) = item {
+                let native = self.native_tools.iter().any(|t| t.name().name() == name);
+                access::check_native(native)
+                    .map_err(|(prefix, suffix)| Error::config(format!("{prefix}{name}{suffix}")))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(in crate::run_engine) fn resolve_programs(&mut self, scope: Option<ProgramScope>) -> Result<(), Error> {
+        let registered = self.programs.iter_mut().find(|p| p.managed);
+        let enabled =
+            access::enabled(registered.is_some(), scope.as_ref().map(|s| !s.disabled)).map_err(Error::config)?;
+        let Some(program) = registered else { return Ok(()) };
+        if enabled {
+            program.narrow(scope.unwrap_or_default(), &self.tools)?;
+        } else {
+            self.tools = self.tools.iter().filter(|t| t.name != program.name).cloned().collect();
+            self.programs.retain(|p| !p.managed);
+        }
+        Ok(())
+    }
+
+    fn program_facts(&self, tools: &[ToolSchema]) -> Arc<[ToolFacts]> {
+        tools
             .iter()
             .filter(|tool| tool.name != crate::run_engine::deep::SUBMIT)
             .map(|tool| ToolFacts {
                 name: tool.name.clone(),
-                source: None,
+                source: self.tool_sources.get(&tool.name).cloned(),
                 generated: tool.name == crate::run_engine::deep::clarification::ASK,
                 generation: 0,
                 context: false,
                 description: tool.description.clone(),
                 parameters: Arc::new(tool.parameters.clone()),
-                output_schema: None,
+                output_schema: self.tool_outputs.get(&tool.name).cloned(),
             })
-            .collect();
-        let native = self
+            .collect()
+    }
+
+    pub(in crate::run_engine) fn model_tools(&self) -> Result<Arc<[ToolSchema]>, Error> {
+        let tools = self.advertised()?;
+        if self.programs.iter().all(|p| p.exposure == ProgramExposure::Both) {
+            return Ok(tools);
+        }
+        let grants = self.programs.iter().map(|p| p.grant(&self.tools)).collect();
+        let exposure = Exposure::compile(grants, &[]).map_err(|_| Error::config("Invalid program grant"))?;
+        let hidden = |name: &str| {
+            exposure.hidden_at(
+                name,
+                self.tool_sources.get(name).map(String::as_str),
+                control_names::is_mode_control(name),
+            )
+        };
+        if let Some(ToolChoice::Tool(name)) = &self.tool_choice {
+            Exposure::check_choice(name, hidden(name)).map_err(|e| Error::config(e.to_string()))?;
+        }
+        Ok(tools.iter().filter(|t| !hidden(&t.name)).cloned().collect())
+    }
+
+    pub(in crate::run_engine) fn program_config(&self) -> Result<Option<Config>, Error> {
+        if self.programs.is_empty() {
+            return Ok(None);
+        }
+        let facts = self.program_facts(&self.advertised()?);
+        let native: Vec<_> = self
             .native_tools
             .iter()
             .map(|tool| tool.name().name().to_owned())
             .collect();
-        let grants = self.programs.iter().map(ProgramPolicy::grant).collect();
-        Ok(Some(Config::fixed(grants, native, facts)))
+        let grants: Vec<_> = self.programs.iter().map(|p| p.grant(&self.tools)).collect();
+        let exposure =
+            Exposure::compile(grants.clone(), &native).map_err(|_| Error::config("Invalid program grant"))?;
+        let sections = self
+            .programs
+            .iter()
+            .map(|program| program.section(&exposure, &facts))
+            .collect::<Result<_, _>>()?;
+        Ok(Some(Config::fixed(grants, native, facts, sections)))
     }
 }

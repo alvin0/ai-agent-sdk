@@ -114,7 +114,7 @@ async fn execute(
             .map_err(|_| Error::host("program child retired without a receipt"))?
             .ok();
     }
-    serde_json::to_value(result.map_err(failure)?).map_err(|error| Error::host(error.to_string()))
+    program.policy.publish(result.map_err(failure)?)
 }
 
 struct Transport {

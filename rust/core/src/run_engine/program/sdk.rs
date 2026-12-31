@@ -1,6 +1,8 @@
 //! A single standalone invocation using the session's admission port and retained store.
 mod bridge;
+mod mcp;
 mod policy;
+mod scope;
 use super::{
     Closed, catalog, context,
     exposure::{Exposure, Grant, Selector, ToolFacts},
@@ -14,7 +16,10 @@ use crate::run_engine::{
     protocol::ToolId,
 };
 pub use bridge::{ChildCall, ChildPort, CodeModeBridge, ProgramStart};
+pub use catalog::SchemaKind;
+pub use mcp::McpProgram;
 pub use policy::ProgramPolicy;
+pub use scope::{ProgramExposure, ProgramScope, ProgramSelector};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, future::Future, sync::Arc};
@@ -35,6 +40,16 @@ impl ProgramTool {
     pub fn description(&self) -> &str {
         &self.0.description
     }
+    /// How the bridge checks the result. Unknown if the tool declared no schema.
+    pub fn output(&self) -> SchemaKind {
+        self.0.output
+    }
+
+    /// The supported schema, if any. Unsupported declarations do not imply validation.
+    pub fn output_schema(&self) -> Option<&Value> {
+        self.0.output_schema.as_deref()
+    }
+
     /// Input JSON schema.
     pub fn parameters(&self) -> &Value {
         &self.0.parameters
@@ -58,6 +73,11 @@ pub struct CodeModeRequest {
 /// Supply an isolated executor. Enforce CPU and memory limits in the guest,
 /// and stop the guest when cancelled or when the returned future is dropped.
 pub trait CodeModeExecutor: Send + Sync {
+    /// How descriptors describe the guest's tool calls. Defaults to asynchronous calls.
+    fn call_style(&self) -> crate::code_mode::CallStyle {
+        crate::code_mode::CallStyle::Async
+    }
+
     /// Execute one program. The bridge is its only tool capability.
     fn execute(
         &self,
@@ -93,6 +113,7 @@ impl ProgramGrant {
         let mut allow = Vec::new();
         for (tool, access) in tools {
             let schema = tool.schema();
+            let output_schema = tool.output_schema();
             let name = schema.name;
             let check = crate::tool::definition::admit_tool(&name, &schema.description, None, None);
             if check < 0.0 || !schema.parameters.is_object() || children.contains_key(&name) {
@@ -119,7 +140,7 @@ impl ProgramGrant {
                 context: false,
                 description: schema.description,
                 parameters: Arc::new(schema.parameters),
-                output_schema: None,
+                output_schema,
             });
         }
         let catalog = Self::catalog(allow, &facts, maximum)?;
@@ -178,13 +199,14 @@ impl ProgramGrant {
         let mut bridge = CodeModeBridge::local(Standalone {
             invocation,
             children: &self.children,
+            catalog: &self.catalog,
             port,
             store,
             now: host.1,
             sources: BTreeMap::new(),
         });
         let result = executor.execute(request, &mut bridge).await;
-        crate::code_mode::contract::complete(result, self.limits, &bridge.usage)
+        crate::code_mode::contract::complete(result, self.limits, &bridge.usage, false)
     }
 }
 
@@ -219,6 +241,7 @@ use crate::code_mode::{NestedLoadResult, Provenance};
 /// The executor's borrowed port. Only one child may be in flight.
 struct Standalone<'a> {
     children: &'a Children,
+    catalog: &'a [ProgramTool],
     invocation: ProgramInvocation,
     port: Port<String>,
     store: Store,
@@ -255,42 +278,35 @@ impl Standalone<'_> {
         let result = self.invoke(name, args, &call_id).await;
         self.port.settled(child).map_err(|_| CodeModeError::internal())?;
         let (source, value) = result?;
-        let mut reply = NestedToolResult {
-            value,
-            schema: NestedSchema::Unchecked,
-            handle: None,
-            retain_refused: None,
-        };
-        if retain {
-            let provenance = retained::Provenance {
-                tool_name: name.into(),
-                call_id,
-                parent_call_id: self.invocation.call_id.clone(),
-                stored_at: (self.now)(),
-            };
-            let value = serde_json::value::to_raw_value(&reply.value).map_err(|_| CodeModeError::internal())?;
-            let input = retained::Input {
+        let schema = self
+            .catalog
+            .iter()
+            .find(|tool| tool.name() == name)
+            .and_then(ProgramTool::output_schema)
+            .and_then(crate::tool_output::schema_tree::captured::Schema::capture);
+        let retention = retain.then(|| super::result::Retention {
+            source: super::result::Source {
                 owner: ToolId(0),
-                source,
-                provenance,
-                value,
-                schema: retained::Schema::Unchecked,
-            };
-            match self.store.save(input) {
-                Ok(handle) => {
-                    self.sources.insert(handle.clone(), source);
-                    reply.handle = Some(handle);
-                }
-                Err(reason) => reply.retain_refused = Some(RetainRefused(reason)),
-            }
+                tool: source,
+                name: name.into(),
+                child: call_id,
+                parent: self.invocation.call_id.clone(),
+            },
+            at: (self.now)(),
+        });
+        let output = super::result::structured(value, (name, schema.as_ref()), retention.zip(Some(&mut self.store)))
+            .map_err(|_| CodeModeError::internal())?;
+        if let Some(handle) = output.retained_handle() {
+            self.sources.insert(handle.clone(), source);
         }
-        Ok(reply)
+        output.outcome()
     }
 
     async fn invoke(&self, name: &str, args: Value, call_id: &str) -> Result<(Definition, Value)> {
         let (source, tool, access) = self.children.get(name).ok_or_else(CodeModeError::internal)?;
         access.authorize(name)?;
         let context = ToolContext {
+            logger: None,
             call_id: call_id.into(),
             turn: self.invocation.turn,
             step: self.invocation.step,

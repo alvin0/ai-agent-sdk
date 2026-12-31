@@ -8,6 +8,7 @@ pub mod code_mode;
 pub mod hooks;
 pub use agent::context;
 pub use agent::execution;
+pub use core::run_engine::agent::sources::ToolSourceSnapshot;
 pub use core::run_engine::agent::{DEFAULT_HOOK_TIMEOUT_MS, DEFAULT_STOP_HOOK_CONTINUATION_LIMIT};
 pub use hooks::{
     CommandHook, HookDiagnostic, HookRegistration, HooksSettings, HttpHook, LoadHooksSettingsOptions,

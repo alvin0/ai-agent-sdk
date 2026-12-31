@@ -6,6 +6,7 @@ use super::{
     code_mode_tool::{create, limits},
     promise::{Scope, promise},
 };
+use crate::code_mode::mcp;
 
 fn argument<J: Js>(js: J, args: &[J::Value], index: usize) -> J::Value {
     args.get(index).cloned().unwrap_or_else(|| js.undefined())
@@ -85,11 +86,11 @@ fn below_zero<J: Js>(js: J, value: &J::Value) -> bool {
 /// A single MCP-facing tool. Each request shares its catalog between registration and execution.
 pub(super) fn tools<J: Js>(js: J, hooks: &J::Value, options: J::Value) -> JsResult<J> {
     if below_zero(js, &remaining(js, hooks, js.get(&options, "description")?)?) {
-        return Err(js.error("TypeError", "MCP code tool description exceeds 16 KiB"));
+        return Err(js.error("TypeError", mcp::DESCRIPTION_TOO_LONG));
     }
     let tool_options = js.object()?;
     js.spread(&tool_options, options.clone())?;
-    let name = or(js, js.get(&options, "name")?, || js.string("code"));
+    let name = or(js, js.get(&options, "name")?, || js.string(mcp::NAME));
     js.set(&tool_options, "name", &name)?;
     let program = create(js, hooks, tool_options, true)?;
     let room = remaining(js, hooks, js.get(&program, "description")?)?;
@@ -170,7 +171,7 @@ async fn execute<J: Js>(js: J, scope: &Scope<J>, frame: &J::Value, [args, contex
     if answered {
         return Err(js.throw(error));
     }
-    let failure = js.call(&tool_error, "respondToModel", &[js.string("The program call failed")])?;
+    let failure = js.call(&tool_error, "respondToModel", &[js.string(mcp::PRIVATE_FAILURE)])?;
     Err(js.throw(failure))
 }
 
@@ -180,7 +181,7 @@ fn schemas<J: Js>(js: J, frame: &J::Value) -> JsResult<J> {
     let hooks = js.get(&state, "hooks")?;
     let program = js.get(&state, "program")?;
     let room = js.numeric(&js.get(&state, "room")?).unwrap_or_default();
-    let max = (room - 1.0).max(0.0);
+    let max = mcp::space(room);
     let options = js.record(&[("callStyle", js.get(&state, "style")?), ("maxBytes", js.number(max))])?;
     let rendered = js
         .call(&js.get(frame, "bound")?, "descriptors", &[])
@@ -191,10 +192,9 @@ fn schemas<J: Js>(js: J, frame: &J::Value) -> JsResult<J> {
     };
     let description = js.get(&program, "description")?;
     let description = if js.truthy(&declarations) {
-        js.string(&format!(
-            "{}\n{}",
-            js.text(&description).unwrap_or_default(),
-            js.text(&declarations).unwrap_or_default()
+        js.string(&mcp::describe(
+            &js.text(&description).unwrap_or_default(),
+            &js.text(&declarations).unwrap_or_default(),
         ))
     } else {
         description
@@ -212,17 +212,23 @@ fn schemas<J: Js>(js: J, frame: &J::Value) -> JsResult<J> {
 
 /// A grant too large to declare keeps its message when that message fits.
 fn too_large<J: Js>(js: J, hooks: &J::Value, error: J::Value, max: f64) -> JsResult<J> {
-    let grant = js.is_instance(&error, &js.get(hooks, "ToolError")?)?
-        && js.equal(&js.get(&error, "code")?, &js.string("PROGRAM_GRANT_TOO_LARGE"));
-    if !grant {
-        return Err(js.throw(error));
+    let code = if js.is_instance(&error, &js.get(hooks, "ToolError")?)? {
+        js.text(&js.get(&error, "code")?)
+    } else {
+        None
+    };
+    let recovery = mcp::recover(code.as_deref(), max, || {
+        let message = js.get(&error, "message")?;
+        let encoded = js.call(
+            &js.new_instance("TextEncoder", &[])?,
+            "encode",
+            std::slice::from_ref(&message),
+        )?;
+        Ok::<_, J::Error>((message, js.numeric(&js.get(&encoded, "length")?)))
+    })?;
+    match recovery {
+        mcp::Recovery::Propagate => Err(js.throw(error)),
+        mcp::Recovery::Omit => Ok(js.string("")),
+        mcp::Recovery::Explain(message) => Ok(message),
     }
-    let message = js.get(&error, "message")?;
-    let encoded = js.call(
-        &js.new_instance("TextEncoder", &[])?,
-        "encode",
-        std::slice::from_ref(&message),
-    )?;
-    let fits = js.numeric(&js.get(&encoded, "length")?).is_some_and(|size| size <= max);
-    Ok(if fits { message } else { js.string("") })
 }

@@ -37,7 +37,7 @@ use crate::{Clock, Error, Limits, Message, Model, Random, Report, Tool, runtime:
 use std::{collections::HashMap, sync::Arc};
 
 pub use retry::RequestError;
-pub use run::{Run, Session};
+pub use run::{ProgramHost, Run, Session};
 
 type Tools = HashMap<String, Arc<dyn Tool>>;
 
@@ -156,6 +156,8 @@ impl AgentBuilder {
             .map(|p| (p.policy.schema(), crate::ToolBudget::default()));
         let tools = self.tools.iter().map(|tool| (tool.schema(), tool.budget()));
         self.definition.catalog(tools.chain(programs));
+        self.capture_outputs();
+        self.definition.check_programs()?;
         self.definition.validate()?;
         let names = self.definition.tools.iter().map(|schema| schema.name.clone());
         let tools = names.zip(self.tools).collect();
@@ -286,6 +288,10 @@ impl SessionBuilder {
     }
 
     fn prepare(self) -> Result<Prepared, Error> {
+        self.prepare_for(true)
+    }
+
+    fn prepare_for(self, with_models: bool) -> Result<Prepared, Error> {
         if let Some(owner) = &self.owner {
             owner.check()?;
         }
@@ -300,11 +306,16 @@ impl SessionBuilder {
         let definition = Arc::new(settings);
         definition.validate()?;
         let resolve = |name: &str| self.providers.resolve(name);
-        let model = definition.require_provider(resolve(&definition.provider))?;
-        let summary = definition.summary_provider(resolve)?.unwrap_or_else(|| model.clone());
+        let (model, summary) = if with_models {
+            let model = definition.require_provider(resolve(&definition.provider))?;
+            let summary = definition.summary_provider(resolve)?.unwrap_or_else(|| model.clone());
+            (Some(model), Some(summary))
+        } else {
+            (None, None)
+        };
         let (options, store) = self.store.unzip();
         let resources = Resources {
-            programs: self.agent.programs,
+            programs: crate::code_mode::AgentProgram::bind(self.agent.programs, &definition.programs),
             estimator,
             providers: self.providers,
             store,
@@ -341,8 +352,8 @@ struct Resources {
     owner: Option<Arc<Gate>>,
     tools: Arc<Tools>,
     programs: Arc<[crate::code_mode::AgentProgram]>,
-    model: Arc<dyn Model>,
-    summary: Arc<dyn Model>,
+    model: Option<Arc<dyn Model>>,
+    summary: Option<Arc<dyn Model>>,
     on_error: Option<retry::Handler>,
     handlers: callbacks::Handlers,
     requests: RequestTemplate,

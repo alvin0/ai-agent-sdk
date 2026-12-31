@@ -131,3 +131,60 @@ impl ToolReview {
         Ok(Some(PreparedTool::new(ToolMode::Exclusive, async move { Ok(args) })))
     }
 }
+
+use crate::run_engine::{AgentRun, Fault, Step, ToolCall};
+
+/// One host-issued program call. Its child budget is the same as for a standalone wire host.
+pub(in crate::run_engine::session) struct Direct {
+    turn: u32,
+    step: u32,
+    maximum: f64,
+    call: ToolCall,
+}
+
+impl Direct {
+    pub(in crate::run_engine::session) fn schedule(self, run: &mut AgentRun) -> Result<Step, Fault> {
+        let runtime = run.programs.as_mut().ok_or(Fault::InvalidConfig)?;
+        runtime.standalone = true;
+        run.config.turn = self.turn;
+        run.steps = self.step;
+        run.config.max_tool_calls = Some(self.maximum);
+        run.budget = crate::run_engine::step_budget::State::new(run.config.max_tool_calls);
+        let mut step = Step::default();
+        run.schedule_tools(&mut step, vec![self.call])?;
+        run.publish_with_notices(step)
+    }
+}
+
+impl Session {
+    /// Schedule one registered program and its children, without asking a model for a turn.
+    /// The supplied prompt is ignored. Use a new session for each standalone invocation.
+    pub fn start_program(
+        &mut self,
+        input: super::RunInput,
+        name: &str,
+        invocation: crate::code_mode::ProgramInvocation,
+    ) -> Result<Packet, Error> {
+        self.check_open()?;
+        let programs = self.programs.as_deref();
+        let maximum = programs
+            .and_then(|config| config.admission_limit(name))
+            .ok_or_else(|| Error::config(format!("Unknown program tool {name}")))?;
+        let mut command = super::Start::typed(input, None, self.request_settings);
+        command.input = None;
+        command.programs = programs.cloned();
+        command.direct_program = Some(Box::new(Direct {
+            turn: invocation.turn,
+            step: invocation.step,
+            maximum,
+            call: ToolCall {
+                call_id: invocation.call_id,
+                tool_name: name.to_owned(),
+                raw_arguments: serde_json::json!({"code":invocation.code}).to_string(),
+            },
+        }));
+        let queue = Some(super::RunEvents::typed());
+        let packet = self.state.start_admitted(command, queue, super::publication::owned)?;
+        Ok(self.attach_history(packet))
+    }
+}

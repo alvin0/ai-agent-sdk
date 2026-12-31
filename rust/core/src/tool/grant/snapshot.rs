@@ -34,6 +34,9 @@ const DEFAULT_SOURCE: u32 = 1;
 
 struct Names<'a>(HashMap<&'a str, u32>);
 impl<'a> Names<'a> {
+    fn new() -> Self {
+        Self(HashMap::from([("", 0), (COMPLETE, 1), (REQUEST_USER_INPUT, 2)]))
+    }
     fn slot(&mut self, name: &'a str) -> Result<u32> {
         let next = u32::try_from(self.0.len()).map_err(|_| GrantFault::Packet)?;
         Ok(*self.0.entry(name).or_insert(next))
@@ -87,7 +90,7 @@ fn selectors<'a>(input: &'a Input, value: Option<&'a Value>, names: &mut Names<'
         .resolve(value)
         .filter(|n| n.length().is_some())
         .ok_or(Data("Expected a composition data array"))?;
-    if node.brand() != Some(INHERITED) && node.length() > Some(64) {
+    if node.brand() != Some(INHERITED) && node.length() > Some(u32::from(super::access::ALLOW_ENTRIES)) {
         return Err(Data("Composition array exceeds its bound"));
     }
     let mut ids = Vec::new();
@@ -105,13 +108,45 @@ fn selectors<'a>(input: &'a Input, value: Option<&'a Value>, names: &mut Names<'
             if entry.own_keys().count() != 1 {
                 return Err(Data("Expected a single source selector in allow"));
             }
-            let source = bounded_text(field(entry.get("source"))?.as_str(), 256.0)
-                .map_err(|_| Data("Invalid bounded composition text"))?;
+            let source = bounded_text(
+                field(entry.get("source"))?.as_str(),
+                f64::from(super::access::SOURCE_BYTES),
+            )
+            .map_err(|_| Data("Invalid bounded composition text"))?;
             ids.push(0);
             selectors.push(json!({"kind":"source","id":source,"explicit":entry.brand()!=Some(DEFAULT_SOURCE)}));
         }
     }
     Ok((ids, selectors))
+}
+
+const TOO_MANY: &str = "experimentalPrograms must be an array of at most 16 grants";
+
+/// Register an SDK catalog without serializing its names or selectors into a binding packet.
+pub(crate) fn check_graph<'a, I>(
+    grants: impl ExactSizeIterator<Item = (&'a str, I, u16)>,
+) -> std::result::Result<(), String>
+where
+    I: Iterator<Item = &'a str>,
+{
+    if u32::try_from(grants.len()).unwrap_or(u32::MAX) > MAX_GRANTS {
+        return Err(TOO_MANY.into());
+    }
+    let mut names = Names::new();
+    let mut admission = Admission::default();
+    let result = (|| {
+        let mut rows = Vec::with_capacity(grants.len());
+        for (name, literals, maximum) in grants {
+            let id = names.slot(name)?;
+            admission.register(id)?;
+            let ids = literals.map(|name| names.slot(name)).collect::<Result<Vec<_>>>()?;
+            let calls = Some(f64::from(maximum));
+            validate_options(id, &ids, calls, 0)?;
+            rows.push(GrantRow(id, ids, calls, 0));
+        }
+        admission.finish(&rows)
+    })();
+    result.map_err(|fault| names.fault(fault).message)
 }
 
 fn programs<'a>(input: &'a Input, root: &'a Node, names: &mut Names<'a>) -> Result<Value> {
@@ -122,7 +157,7 @@ fn programs<'a>(input: &'a Input, root: &'a Node, names: &mut Names<'a>) -> Resu
     let list = input
         .resolve(value)
         .filter(|n| n.length().is_some_and(|n| n <= MAX_GRANTS))
-        .ok_or(Data("experimentalPrograms must be an array of at most 16 grants"))?;
+        .ok_or(Data(TOO_MANY))?;
     let mut admission = Admission::default();
     let mut rows = Vec::new();
     let mut grants = Vec::new();
@@ -192,7 +227,7 @@ fn read(packet: &str) -> std::result::Result<Value, Fault> {
     let invalid = || Fault::new("TypeError", "Invalid program grant packet");
     let input: Input = serde_json::from_str(&js_json_utf16::encode(packet)).map_err(|_| invalid())?;
     let root = input.root().ok_or_else(invalid)?;
-    let mut names = Names(HashMap::from([("", 0), (COMPLETE, 1), (REQUEST_USER_INPUT, 2)]));
+    let mut names = Names::new();
     let mut result = if matches!(input.purpose, Purpose::Turn | Purpose::Agent) {
         turn::admit(&input, root)?
     } else {

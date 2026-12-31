@@ -47,13 +47,32 @@ impl Body {
     }
 }
 
+impl super::SessionBuilder {
+    /// Install a structured log sink for tool calls and nested programs. Disabled by default.
+    pub fn tool_logger(
+        mut self,
+        log: impl Fn(crate::observability::LogLevel, &str, &serde_json::Map<String, serde_json::Value>)
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.handlers.logger = Some(std::sync::Arc::new(log));
+        self
+    }
+}
+
 impl Resources {
     fn prepare(&self, call: ToolCall, at: (u32, u32), cancel: Cancel) -> Result<PreparedTool, Error> {
         let tool = self
             .tools
             .get(call.name())
             .ok_or_else(|| Error::host("missing tool handle"))?;
-        call.prepare(tool.as_ref(), at, cancel)
+        let Some(logger) = &self.handlers.logger else {
+            return call.prepare(tool.as_ref(), at, cancel);
+        };
+        let mut review = call.review(at, cancel)?;
+        review.context.logger = Some(logger.clone());
+        tool.prepare(review.args, review.context)
     }
 }
 
@@ -99,6 +118,7 @@ impl Group {
             return host.prepare(call, at, cancel);
         }
         let mut review = call.review(at, cancel)?;
+        review.context.logger.clone_from(&host.handlers.logger);
         review.context.parent_call_id.clone_from(&self.parent);
         let work = super::program::prepare(host, (slot, &mut review), &mut self.programs, &|| exclusive)?;
         self.requests.calls.insert(slot, (review, call.into_raw_arguments()));
