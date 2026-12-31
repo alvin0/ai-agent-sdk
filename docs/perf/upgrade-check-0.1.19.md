@@ -2,11 +2,53 @@
 
 Before a release, the whole SDK was compared with the published 0.1.19: is an application that upgrades still served in the same way? This document has the areas that were checked, the faults that were found and fixed, and every difference that is left. A difference that is listed here is **not accepted yet**. That is the decision of the project owner.
 
-The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that time. On 2026-12-31 it was repeated on a release build of commit `626ca4f4`: 88 comparison scripts, the complete tests of 0.1.19 on the native add-on and on WebAssembly, exports and types, Bun, Deno, Jest, Vitest, Next.js, esbuild and worker threads. It found no difference besides five faults in the lifecycle hooks, which are fixed since then, and the rows of this document. It missed two faults of managed teams, because no script gave a worker its own conversation id or let a worker end before the lead waited for it. Both have tests now. These areas have to run again on the build that is released.
+The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that time. On 2026-12-31 it was repeated on a release build of commit `626ca4f4`: 88 comparison scripts, the complete tests of 0.1.19 on the native add-on and on WebAssembly, exports and types, Bun, Deno, Jest, Vitest, Next.js, esbuild and worker threads. It found no difference besides five faults in the lifecycle hooks, which are fixed since then, and the rows of this document. It missed two faults of managed teams, because no script gave a worker its own conversation id or let a worker end before the lead waited for it. Both have tests now. These areas have to run again on the build that is released. The scripts also missed the [open faults](#open-faults) below.
 
 ## Open faults
 
-None is known. The last seven were found on 2026-12-31, five in the lifecycle hooks and two in managed teams, and fixed on the same day, see [below](#faults-that-were-found-and-fixed). The fixes are not part of the release build above.
+**The upgrade is not safe yet.** Since 2026-12-31 the source of 0.1.19 is read beside the present code, area by area, because the scripts below had missed faults. Everything in this table was then run on both versions and differs, last on 2027-01-01 on a debug build of this branch with the unfinished correction of the tool hooks. All of it exists on this branch only and was never published. Each row has to be fixed before a release.
+
+| Area | 0.1.19 | This branch |
+|---|---|---|
+| Direct run with a live `ToolRegistry`: a tool of the same step removes or replaces another one | the removed tool answers `UNKNOWN_TOOL`, the new version of a replaced one runs. The same for calls of a program | **the removed tool still runs**, the replaced one runs in its old version |
+| `session.history.append` with `replace` on a user message while `session.compact()` waits for its summary | the session goes on | **the session is locked**: each later run, `compact()` and `close()` fail |
+| `compact()` while the model lookup hangs, with a signal | ends with the reason of the signal | never ends |
+| A program whose inner call ended the turn and which then fails | the turn ends | one more model request, so the tool can run twice |
+| `session.memory.remember` or `forget` inside a tool | the next request of the run has the change | only the next run has it, so a forgotten fact is still sent |
+| `imageRetention` with `drop-pruned` near the history limit | the old image is dropped first and the run goes on | the run fails with the history limit |
+| Limits above 4,294,967,295 in `memory` (three fields) or `compaction` (three fields) | work as "no limit" | every run, or every compaction, fails |
+| `session.memory.remember` with more fields after the first run | the other fields are ignored | throws |
+| A `history` of the application with a field that is `undefined` | accepted | "Invalid agent session configuration" |
+| Failed model lookup for the budget of the compaction | asked once | asked in every step |
+| Number of the turn after a hook rewrote a stored prompt | 2, 3 | 1, 2 |
+| Programs: `load(undefined)`, an array with own keys as an argument, very deep arguments, `outputSchema` of an unsupported schema | refusal value, accepted, refused, present | exception, refused, accepted, absent |
+| A spill store whose record has no `retrieval` | the output counts as saved | it counts as cut off |
+| `approval-pending` notification, `meta` of failed tools, leaving the event iterator | before the permission interceptors, kept, at most 30 s | at another moment, lost, no limit |
+| `spawn_agents` whose first messages are all refused | a tool result | the run of the lead fails |
+| Deep lead without `leadSessionOptions`: a worker at its step limit | one more request to submit its report | no chance to submit |
+| Managed team with `leadOnlyTools: ['run_code']` and code mode | the worker has the tools of the application | it has none of them |
+| Managed team whose guarded tools belong to the lead only | is created | the constructor throws |
+| Task on the board after a worker failed | only the completed worker is asked | the failed one is started again |
+| `closeWorker` with a short `closeTimeoutMs` and a tool that ignores its signal | slot and name are free | the worker stays `running` |
+| `snapshot()` while a worker waits in the queue | lists the started ones | lists the waiting one too |
+| A2A: second task after the first was canceled while its session was made | completes | fails |
+| MCP server: a result block with an `undefined` property | text and image arrive | the answer breaks, an image becomes text |
+| Copilot: `endpointOverrides` with `undefined`, `tokenCache: null` | refused, default cache | accepted, the request fails |
+| Copilot: cause of a failed token exchange | keeps name and `code` | loses both |
+| Antigravity: text of tool arguments | `{"1":true,"2":true,"n":1}` | `{"n":1.0,"2":true,"1":true}`, the same value |
+
+Suspected from the source and not run yet: JSON deeper than 128 levels from a provider, the last digit of numbers in MCP results on WebAssembly, an abort of an embedding while its key source or its cache answers, the request id of a refused redirect, `defaultContextWindow: 0` for an unknown model, a kept program value after another tool went away, memory after a run without usage, and smaller points in teams and servers.
+
+### State of the whole check
+
+| Part | State |
+|---|---|
+| Exports and types, packages outside core, unchanged tests of 0.1.19, stored data, install, mixed versions, errors and defaults | compared, last on the release build of `626ca4f4`. The later reading of the source found the rows above |
+| Reading the source of 0.1.19 beside the present code | done for all areas |
+| Fixes | open, see the table |
+| All comparisons again on the build that is released, final gate | open, after the fixes |
+| Size and start, hosts without WebAssembly | measured, a decision of the project owner, see [Size and start](#size-and-start) |
+| Upgrade guide and CHANGELOG | open |
 
 ## How it was checked
 
