@@ -1,13 +1,12 @@
 //! Local team tools issue typed effects, reusing the same mailbox, request parsers and public results.
 use super::{
     super::{ManagedFault, controls::compatibility},
-    Connected, Delivery, Error, Join, Local, Moment, Profile, Record, defaults, mailbox, managed_catalog,
-    member_support, team,
+    Connected, Delivery, Error, Join, Local, Moment, Profile, Record, mailbox, managed_catalog, member_support, team,
 };
 use crate::{
     run_engine::{
         agent::{Definition, RequestTemplate, Session, ToolBudget, ToolSchema},
-        session::{host_member_outcome::HostOutcome, managed_members::MemberView},
+        session::managed_members::MemberView,
     },
     team::managed_catalog::{Tool, WaitLimits},
 };
@@ -28,6 +27,8 @@ pub enum ControlResult {
     Wake(u32, Value),
     /// Block only this call until the next change or timeout.
     Wait(Join),
+    /// A reply from the linked transport completes this tool.
+    Linked(super::super::resident::LinkedReservation),
 }
 
 fn wire(value: impl serde::Serialize) -> Result<Value, Error> {
@@ -36,18 +37,18 @@ fn wire(value: impl serde::Serialize) -> Result<Value, Error> {
 
 impl Local {
     pub(super) fn view(&self) -> Result<Value, Error> {
-        let failed = self.outcome.as_ref().and_then(HostOutcome::error);
+        wire(self.metadata())
+    }
+
+    pub(super) fn metadata(&self) -> MemberView<'_> {
+        let failed = self.error.as_deref();
         let identity = (
             self.name.as_str(),
             self.agent.as_str(),
             Some(self.conversation.as_str()),
             self.description.as_deref(),
         );
-        wire(MemberView::attached(
-            identity,
-            self.role,
-            (self.running || self.requested(), false, failed),
-        ))
+        MemberView::attached(identity, self.role, (self.running || self.requested(), false, failed))
     }
 }
 
@@ -69,9 +70,15 @@ impl Profile {
     }
 
     /// Install the control schemas and instructions once. Full coordination is the default.
-    pub fn install(&self, definition: &mut Definition, team: &str, name: &str) -> Result<Vec<Control>, Error> {
-        let disabled = self.tools == Some(false);
-        let full = !self.reporting && !disabled;
+    pub fn install(
+        &self,
+        definition: &mut Definition,
+        (team, name): (&str, &str),
+        (minimum, timeout): (u32, Option<u32>),
+    ) -> Result<Vec<Control>, Error> {
+        let access = member_support::access(self.tools == Some(false), || Ok::<_, Error>(self.reporting))?;
+        let disabled = access.is_none();
+        let full = access == Some("full");
         let instructions = member_support::instructions(team, name, full, disabled);
         definition.instructions.push_str("\n\n");
         definition.instructions.push_str(&instructions);
@@ -82,10 +89,7 @@ impl Profile {
         if disabled {
             return Ok(Vec::new());
         }
-        let limits = WaitLimits {
-            minimum: super::super::resident::DEFAULT_MIN_WAIT_TIMEOUT_MS,
-            timeout: None,
-        };
+        let limits = WaitLimits { minimum, timeout };
         let mut tools = definition.tools.to_vec();
         let mut controls = Vec::new();
         for (tool, data) in managed_catalog::compatibility::worker(limits, full) {
@@ -126,7 +130,13 @@ impl Control {
         let value = match self.tool {
             Tool::List => {
                 compatibility::check_roster(&raw).map_err(Error::tool)?;
-                Value::Array(team.members.values().map(Local::view).collect::<Result<_, _>>()?)
+                Value::Array(
+                    team.members
+                        .values()
+                        .map(Local::view)
+                        .chain(team.peers.views().map(wire))
+                        .collect::<Result<_, _>>()?,
+                )
             }
             Tool::Message | Tool::Followup => {
                 let (name, text) = compatibility::message_input(&raw).map_err(Error::tool)?;
@@ -135,7 +145,17 @@ impl Control {
                 } else {
                     Delivery::Wakeup
                 };
-                return team.send(sender, (name, text), (delivery, now));
+                if let Some(id) = team.peers.link_named(name) {
+                    let send = team.remote(sender, (id, name), (mailbox::Input::Text(text.into()), delivery, now))?;
+                    return Ok(ControlResult::Linked(send));
+                }
+                let (receipt, schedule) =
+                    team.send(sender, (name, mailbox::Input::Text(text.into())), (delivery, now))?;
+                let receipt = wire(receipt)?;
+                return Ok(match schedule {
+                    Some(slot) => ControlResult::Wake(slot, receipt),
+                    None => ControlResult::Ready(receipt),
+                });
             }
             Tool::Wait => return Join::start(team, sender, (&raw, now)),
             Tool::Result => team.page(raw)?,
@@ -152,6 +172,9 @@ impl Connected {
             .get("target")
             .and_then(Value::as_str)
             .ok_or_else(|| Error::tool("missing target"))?;
+        if let Some(page) = self.peers.peer_page(name, &args) {
+            return Ok(page?);
+        }
         let member = self.local(self.lookup(name)?)?;
         let metadata = member.view()?;
         match &member.outcome {
@@ -160,12 +183,12 @@ impl Connected {
         }
     }
 
-    fn send(
+    pub(super) fn send(
         &mut self,
         sender: u32,
-        (name, text): (&str, &str),
+        (name, input): (&str, mailbox::Input),
         (delivery, now): (Delivery, Moment),
-    ) -> Result<ControlResult, Error> {
+    ) -> Result<(mailbox::OwnedReceipt, Option<u32>), Error> {
         let slot = self.lookup(name)?;
         team::check_recipient(slot == sender).map_err(|e| Error::tool(e.message))?;
         let counter = self
@@ -180,7 +203,7 @@ impl Connected {
                 &now.at,
             ),
             (self.local(sender)?.address(), self.local(slot)?.address()),
-            (mailbox::Input::Text(text.into()), delivery, defaults::MESSAGE_BYTES),
+            (input, delivery, self.max_message_bytes),
         )
         .map_err(ManagedFault::from)?;
         let member = self
@@ -192,12 +215,9 @@ impl Connected {
             Ok::<_, ManagedFault>(())
         })?;
         self.last_message = counter;
-        let receipt = wire(accepted.owned_receipt())?;
-        let schedule = member.request(delivery, counter);
-        Ok(if schedule {
-            ControlResult::Wake(slot, receipt)
-        } else {
-            ControlResult::Ready(receipt)
-        })
+        self.timeline.message_accepted(accepted.clone());
+        let schedule =
+            (delivery == Delivery::Wakeup && member.request(&now, self.limits.operation_timeout_ms)).then_some(slot);
+        Ok((accepted.owned_receipt(), schedule))
     }
 }

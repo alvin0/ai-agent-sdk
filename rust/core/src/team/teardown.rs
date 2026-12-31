@@ -1,7 +1,7 @@
 //! Decisions about the ownership and settlement of outstanding team work.
 use futures_util::future::{Either, select};
 
-pub(crate) const DEFAULT_MS: u64 = 30_000;
+pub(crate) const DEFAULT_MS: u32 = 30_000;
 pub(crate) const CANCEL: &str = "A2A member work cancelled";
 #[cfg(feature = "js-glue")]
 pub(crate) const CLOSE: &str = "managed worker closed";

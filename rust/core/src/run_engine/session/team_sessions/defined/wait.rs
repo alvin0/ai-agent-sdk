@@ -12,12 +12,17 @@ use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+enum Target {
+    Local(u32),
+    Remote(super::super::resident::LinkId, bool),
+}
+
 /// A wait reservation. The host observes changes until the core returns a value.
 pub struct Join {
     sender: u32,
     started: f64,
     budget: Option<f64>,
-    targets: Vec<(String, u32)>,
+    targets: Vec<(String, Target)>,
     graph: Arc<Mutex<WaitGraph>>,
     address: Vec<u16>,
 }
@@ -30,7 +35,10 @@ impl Join {
     ) -> Result<ControlResult, Error> {
         let request = wait_input::Input::parse(args, true).map_err(|e| Error::tool(e.message()))?;
         let budget = request
-            .budget(f64::from(super::super::resident::DEFAULT_MIN_WAIT_TIMEOUT_MS), None)
+            .budget(
+                f64::from(team.limits.min_wait_timeout_ms),
+                team.limits.wait_timeout_ms.map(f64::from),
+            )
             .map_err(|e| Error::tool(e.message()))?;
         let names = request
             .targets
@@ -39,7 +47,10 @@ impl Join {
         let address: Vec<_> = team.local(sender)?.name.encode_utf16().collect();
         let mut graph = team.graph.lock().unwrap_or_else(|e| e.into_inner());
         for name in names {
-            let slot = team.lookup(name)?;
+            let slot = match team.peers.link_named(name) {
+                Some(id) => Target::Remote(id, team.peers.busy(id)),
+                None => Target::Local(team.lookup(name)?),
+            };
             if graph.would_cycle(&address, &name.encode_utf16().collect::<Vec<_>>()) {
                 return Err(Error::tool(team::coordination::CYCLE));
             }
@@ -74,8 +85,13 @@ impl Join {
         team.active()?;
         let mut waiting = false;
         for (_, target) in &self.targets {
-            let member = team.local(*target)?;
-            waiting |= member.running || member.requested();
+            waiting |= match target {
+                Target::Local(slot) => {
+                    let m = team.local(*slot)?;
+                    m.running || m.wake.is_some()
+                }
+                Target::Remote(id, _) => team.peers.busy(*id),
+            };
         }
         let elapsed = now.elapsed_ms - self.started;
         if waiting && self.budget.is_none_or(|budget| elapsed < budget) {
@@ -85,14 +101,31 @@ impl Join {
     }
 
     fn finish(&self, team: &mut Connected, now: Moment, timed: bool) -> Result<Value, Error> {
-        let mut names = Vec::new();
+        let mut metadata = Compatibility {
+            names: self.targets.iter().map(|(name, _)| name.clone()).collect(),
+            peers: Vec::new(),
+            opened_at: self.started,
+            timeout_ms: self.budget.filter(|_| timed),
+        };
         let mut results = Vec::new();
         let mut agents = Vec::new();
         let count = u32::try_from(self.targets.len()).unwrap_or(u32::MAX);
         let limit = team::compact_results::budget(f64::from(count));
         for (name, target) in &self.targets {
-            let member = team.member(*target)?;
-            names.push(name.clone());
+            let slot = match target {
+                Target::Remote(id, busy) => {
+                    metadata.peers.push((id.number(), *busy));
+                    results.extend(team.peers.peer_reports(
+                        &metadata,
+                        (super::MemberId(self.sender), limit),
+                        &mut agents,
+                    )?);
+                    metadata.peers.clear();
+                    continue;
+                }
+                Target::Local(slot) => *slot,
+            };
+            let member = team.member(slot)?;
             agents.push(member.view()?);
             if let Some(outcome) = &mut member.outcome {
                 results.extend(
@@ -102,12 +135,7 @@ impl Join {
                 );
             }
         }
-        let metadata = Compatibility {
-            names,
-            peers: Vec::new(),
-            opened_at: self.started,
-            timeout_ms: self.budget.filter(|_| timed),
-        };
+
         wait_tools::complete(
             Some((metadata, agents, results)),
             Vec::new(),

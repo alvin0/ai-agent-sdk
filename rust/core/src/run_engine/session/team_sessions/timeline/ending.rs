@@ -27,6 +27,10 @@ impl Timeline {
 
     pub(in crate::run_engine::session::team_sessions) fn observe_close(&mut self, id: MemberId, stamp: &Stamp) {
         self.release_slot(id, stamp);
+        self.member_closed(id, stamp);
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn member_closed(&mut self, id: MemberId, stamp: &Stamp) {
         self.emit_member(id, stamp, |member| {
             Some(Item::MemberClosed {
                 member: member.name.clone(),

@@ -9,6 +9,16 @@ impl Coordinator {
         stamp: &Stamp,
     ) -> Result<TeamSnapshot, ManagedFault> {
         let mut snapshot = self.timeline.owned(self.team_id(), stamp);
+        self.peers.extend_snapshot(&mut snapshot, stamp)?;
+        Ok(snapshot)
+    }
+}
+impl super::super::linked_transport::Peers {
+    pub(in crate::run_engine::session::team_sessions) fn extend_snapshot(
+        &self,
+        snapshot: &mut TeamSnapshot,
+        stamp: &Stamp,
+    ) -> Result<(), ManagedFault> {
         self.extend_members(
             &mut snapshot.members,
             |row, name| row.name == name,
@@ -30,8 +40,7 @@ impl Coordinator {
                     usage: None,
                 })
             },
-        )?;
-        Ok(snapshot)
+        )
     }
 
     pub(super) fn extend_members<T>(

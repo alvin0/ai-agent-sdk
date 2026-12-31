@@ -4,14 +4,19 @@ use super::super::super::resident::{
 };
 use super::{
     Completion, Coordinator, Finished, HostDelivery, JsonTeamSessions, Kind, ManagedFault, Metadata, PeerId, Remote,
-    Request, ResultKind, Send, SendId, Stamp, argument, unknown,
+    Request, ResultKind, Send, SendId, Stamp, unknown,
 };
 use crate::run_engine::agent::Error;
 use std::time::Duration;
 
 /// Opaque capability for one link, invalid after unlink even if its name is reused.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub struct LinkId(PeerId);
+pub struct LinkId(pub(super) PeerId);
+impl LinkId {
+    pub(in crate::run_engine::session::team_sessions) fn number(self) -> u32 {
+        self.0.number()
+    }
+}
 
 /// Identity of one queued or active send on this transport.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -83,7 +88,7 @@ impl Send<'_> {
 
 impl Coordinator {
     pub(in crate::run_engine::session::team_sessions) fn link_named(&self, name: &str) -> Option<LinkId> {
-        self.hosted.lookup(name).map(LinkId)
+        self.peers.link_named(name)
     }
 
     pub(in crate::run_engine::session::team_sessions::coordinator) fn enqueue(
@@ -93,13 +98,29 @@ impl Coordinator {
     ) -> Result<LinkedReservation, ManagedFault> {
         let name = request.target.clone();
         let start = self.reserve_link((request, id))?;
-        Ok(LinkedReservation {
-            id: LinkedSendId(LinkId(id), start.send_id),
-            ready: start.ready.and_then(|send| send.work(&name)),
-            timeout: start.timeout_ms.map(|ms| Duration::from_millis(u64::from(ms))),
-        })
+        Ok(start.reservation(&name))
     }
 
+    pub(in crate::run_engine::session::team_sessions) fn peer_view(
+        &self,
+        id: LinkId,
+    ) -> Result<LinkedAgentMember, ManagedFault> {
+        self.peers.peer_view(id)
+    }
+}
+impl super::Started<'_> {
+    pub(super) fn reservation(self, name: &str) -> LinkedReservation {
+        LinkedReservation {
+            id: LinkedSendId(LinkId(self.peer), self.send_id),
+            ready: self.ready.and_then(|send| send.work(name)),
+            timeout: self.timeout_ms.map(|ms| Duration::from_millis(u64::from(ms))),
+        }
+    }
+}
+impl super::Peers {
+    pub(in crate::run_engine::session::team_sessions) fn link_named(&self, name: &str) -> Option<LinkId> {
+        self.hosted.lookup(name).map(LinkId)
+    }
     pub(in crate::run_engine::session::team_sessions) fn peer_view(
         &self,
         id: LinkId,
@@ -116,12 +137,21 @@ impl Coordinator {
             error: peer.transport_error.clone(),
         })
     }
-
+}
+impl Coordinator {
     pub(in crate::run_engine::session::team_sessions) fn link(
         &mut self,
         description: PeerDescription,
         stamp: Stamp,
     ) -> Result<(LinkId, LinkedAgentMember), ManagedFault> {
+        let (metadata, kind) = description.parts(stamp);
+        let id = LinkId(self.add_peer(metadata, kind)?);
+        Ok((id, self.peer_view(id)?))
+    }
+}
+impl PeerDescription {
+    pub(super) fn parts(self, stamp: Stamp) -> (Metadata, Kind) {
+        let description = self;
         let metadata = Metadata {
             name: description.name,
             agent_id: Some(description.agent_id),
@@ -132,21 +162,13 @@ impl Coordinator {
         let kind = Kind::Remote(Remote {
             protocol: Some(description.protocol),
         });
-        let id = LinkId(self.add_peer(metadata, kind)?);
-        Ok((id, self.peer_view(id)?))
+        (metadata, kind)
     }
 }
 
 impl JsonTeamSessions {
     pub(in crate::run_engine::session::team_sessions) fn unlink(&mut self, id: LinkId) -> Result<(), ManagedFault> {
-        let owner = self.0.coordinator()?;
-        let Some(peer) = owner.hosted.get(id.0) else {
-            return Ok(());
-        };
-        if let Some(message) = crate::team::linked::unlink_refusal(&peer.metadata.name, owner.peer_busy(id.0)) {
-            return Err(argument("TEAM_MEMBER_RUNNING", message));
-        }
-        self.drop_peer(id.0, false)?;
+        self.0.coordinator()?.channel().unlink(id)?;
         Ok(())
     }
 }
@@ -189,15 +211,15 @@ pub struct LinkedAgentMember {
     pub error: Option<String>,
 }
 
-impl Coordinator {
+impl super::Channel<'_> {
     pub(in crate::run_engine::session::team_sessions) fn settle_send(
-        &mut self,
+        self,
         ticket: LinkedSendId,
         reply: (bool, Result<LinkedAgentResult, Error>),
         stamp: Stamp,
     ) -> Result<Option<LinkedSettlement>, ManagedFault> {
         let LinkedSendId(LinkId(peer), id) = ticket;
-        let Some(member) = self.hosted.get(peer) else {
+        let Some(member) = self.peers.hosted.get(peer) else {
             return Ok(None);
         };
         let name = member.metadata.name.clone();
@@ -230,9 +252,9 @@ impl Coordinator {
     }
 }
 
-impl Coordinator {
+impl super::Channel<'_> {
     pub(in crate::run_engine::session::team_sessions) fn confirm_send(
-        &mut self,
+        self,
         ticket: LinkedSendId,
     ) -> Result<Option<AgentMessageRecord>, ManagedFault> {
         let LinkedSendId(LinkId(peer), id) = ticket;

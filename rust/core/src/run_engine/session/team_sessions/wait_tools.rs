@@ -61,7 +61,7 @@ impl TeamRun {
                     .map(serde_json::to_value)
                     .collect::<Result<Vec<_>, _>>()
                     .map_err(WireFault::Output)?;
-                let peers = managed.peer_reports(&settings, (sender, budget), &mut agents)?;
+                let peers = managed.peers.peer_reports(&settings, (sender, budget), &mut agents)?;
                 Ok::<_, ManagedFault>((settings, agents, peers))
             })
             .transpose()?;

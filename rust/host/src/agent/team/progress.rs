@@ -14,7 +14,7 @@ use tokio::{
 
 type EventFn = Box<dyn Fn(&AgentTeamEvent) -> Result<(), Error> + Send + Sync>;
 type Outcome = Pin<Box<dyn Future<Output = Result<(), Error>> + Send>>;
-type RunFn = Arc<dyn Fn(String, Event) -> Outcome + Send + Sync>;
+pub(super) type RunFn = Arc<dyn Fn(String, Event) -> Outcome + Send + Sync>;
 
 #[derive(Default)]
 pub(super) struct Listeners {
@@ -216,6 +216,10 @@ pub(super) struct RunDelivery {
 }
 
 impl RunListener {
+    pub(super) fn connect(handler: RunFn, timeout: Duration) -> Self {
+        Self(handler, timeout)
+    }
+
     pub(super) fn batch(&self, name: &str, events: Vec<Event>) -> Option<RunDelivery> {
         (!events.is_empty()).then(|| RunDelivery {
             listener: self.clone(),

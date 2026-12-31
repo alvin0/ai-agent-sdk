@@ -91,21 +91,21 @@ fn status<J: Js>(js: J, member: &J::Value, remote: bool) -> JsResult<J, &'static
 }
 
 pub(super) fn access<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
-    if js.equal(&js.get(options, "tools")?, &js.boolean(false)) {
-        return Ok(js.boolean(false));
-    }
-    let reporting = js.equal(&js.get(options, "tools")?, &js.string("reporting"));
-    Ok(js.string(if reporting { "reporting" } else { "full" }))
+    let disabled = js.equal(&js.get(options, "tools")?, &js.boolean(false));
+    let access = crate::team::member_support::access(disabled, || -> JsResult<J, bool> {
+        Ok(js.equal(&js.get(options, "tools")?, &js.string("reporting")))
+    })?;
+    Ok(access.map_or_else(|| js.boolean(false), |name| js.string(name)))
 }
 
 pub(super) fn idle<J: Js>(js: J, member: &J::Value, requested: J::Value) -> JsResult<J> {
-    if !js.is_undefined(&js.get(member, "wakeTask")?)
-        || js.truthy(&js.get(&js.get(member, "session")?, "isRunning")?)
-        || !js.is_undefined(&js.get(member, "pendingStart")?)
-    {
-        return Ok(js.boolean(false));
-    }
-    Ok(js.boolean(Wake::get(js, member)?.confirm_idle(requested)?))
+    let idle = crate::team::member_support::idle(
+        !js.is_undefined(&js.get(member, "wakeTask")?),
+        || Ok(js.truthy(&js.get(&js.get(member, "session")?, "isRunning")?)),
+        || Ok(!js.is_undefined(&js.get(member, "pendingStart")?)),
+        || Wake::get(js, member)?.confirm_idle(requested),
+    )?;
+    Ok(js.boolean(idle))
 }
 
 fn routing<J: Js>(js: J, coordinating: &J::Value, member: &J::Value) -> JsResult<J> {
@@ -130,17 +130,21 @@ fn timeouts<J: Js>(js: J, hooks: &J::Value, options: &J::Value, default: J::Valu
         }
         js.call(hooks, "timeoutValue", &[js.get(options, key)?])
     };
-    let dispose = fallback("disposeTimeoutMs", js.number(30_000.0))?;
+    let dispose = fallback(
+        "disposeTimeoutMs",
+        js.number(f64::from(crate::team::teardown::DEFAULT_MS)),
+    )?;
     let operation = optional("operationTimeoutMs")?;
-    let observer = fallback("observerTimeoutMs", js.number(1_000.0))?;
+    let observer = fallback(
+        "observerTimeoutMs",
+        js.number(f64::from(crate::team::defaults::OBSERVER_MS)),
+    )?;
     let wait = optional("waitTimeoutMs")?;
     let minimum = fallback("minWaitTimeoutMs", default)?;
-    let cap = if js.nullish(&wait) {
-        js.number(f64::INFINITY)
-    } else {
-        wait.clone()
-    };
-    let minimum = js.call(&js.global_value("Math")?, "min", &[minimum, cap])?;
+    let minimum = js.number(crate::team::defaults::wait_minimum(
+        js.numeric(&minimum).unwrap_or_default(),
+        js.numeric(&wait),
+    ));
     js.record(&[
         ("disposeTimeoutMs", dispose),
         ("operationTimeoutMs", operation),

@@ -95,7 +95,7 @@ impl Coordinator {
                     message: reason.into(),
                 });
             }
-            if self.address(target).is_none() && self.hosted.lookup(target).is_none() {
+            if self.address(target).is_none() && self.peers.hosted.lookup(target).is_none() {
                 return Err(ManagedFault::Roster {
                     code: "TEAM_UNKNOWN_MEMBER",
                     message: format!("unknown A2A member '{target}'"),

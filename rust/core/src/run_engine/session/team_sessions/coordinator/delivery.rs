@@ -12,20 +12,20 @@ fn saturated_option<'de, D: Deserializer<'de>>(input: D) -> Result<Option<u32>, 
 
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct DeliveryLimits {
+pub(in crate::run_engine::session::team_sessions) struct DeliveryLimits {
     pub(super) depth: u64,
     pub(super) parent_team_id: Option<String>,
-    pub(super) wait_timeout_ms: Option<u32>,
-    pub(super) min_wait_timeout_ms: u32,
+    pub(in crate::run_engine::session::team_sessions) wait_timeout_ms: Option<u32>,
+    pub(in crate::run_engine::session::team_sessions) min_wait_timeout_ms: u32,
     #[serde(deserialize_with = "saturated")]
     pub(super) max_messages: u32,
     #[serde(deserialize_with = "saturated_option")]
     pub(super) max_members: Option<u32>,
     #[serde(deserialize_with = "saturated")]
-    pub(super) max_metadata_bytes: u32,
+    pub(in crate::run_engine::session::team_sessions) max_metadata_bytes: u32,
     #[serde(deserialize_with = "saturated")]
-    pub(super) max_linked_result_bytes: u32,
-    pub(super) operation_timeout_ms: Option<u32>,
+    pub(in crate::run_engine::session::team_sessions) max_linked_result_bytes: u32,
+    pub(in crate::run_engine::session::team_sessions) operation_timeout_ms: Option<u32>,
     #[serde(deserialize_with = "saturated")]
     pub(super) max_mailbox_bytes: u32,
     pub(super) mailbox_overflow: Overflow,
@@ -62,7 +62,10 @@ impl Default for DeliveryLimits {
 }
 
 impl DeliveryLimits {
-    pub(super) fn resident(options: super::super::resident::MailboxOptions, max_members: Option<u32>) -> Self {
+    pub(in crate::run_engine::session::team_sessions) fn resident(
+        options: super::super::resident::MailboxOptions,
+        max_members: Option<u32>,
+    ) -> Self {
         let defaults = Self::default();
         Self {
             max_members,
@@ -96,7 +99,9 @@ impl DeliveryLimits {
                 .is_none_or(|millis| (1..=max_timer).contains(&millis))
     }
 
-    pub(super) fn mailbox(&self) -> crate::run_engine::session::team_sessions::mailbox::Mailbox {
+    pub(in crate::run_engine::session::team_sessions) fn mailbox(
+        &self,
+    ) -> crate::run_engine::session::team_sessions::mailbox::Mailbox {
         crate::run_engine::session::team_sessions::mailbox::Mailbox::new(
             f64::from(self.max_messages),
             f64::from(self.max_mailbox_bytes),

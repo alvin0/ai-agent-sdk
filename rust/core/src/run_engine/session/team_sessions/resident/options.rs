@@ -166,9 +166,11 @@ impl From<Vec<crate::model::ContentBlock>> for AgentMessage {
 }
 
 /// Receipt for a local delivery accepted by the coordinator.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SendAgentMessageResult {
     /// Remote reply. Absent for local messages.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<super::LinkedAgentResult>,
     /// Id of the delivered message.
     pub message_id: String,

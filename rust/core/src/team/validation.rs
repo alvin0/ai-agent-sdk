@@ -16,10 +16,7 @@ pub(super) fn validate(input: &Value) -> Result<Value, Fault> {
     match kind {
         "object" if value == true => return Ok(Value::Null),
         "object" => return Err(error(format!("{label} must be an object"))),
-        "positive" if value.as_u64().is_some_and(|n| (1..=9_007_199_254_740_991).contains(&n)) => {
-            return Ok(Value::Null);
-        }
-        "positive" => return Err(error(format!("{label} must be a positive integer"))),
+        "positive" => return positive(value.as_u64(), label).map(|()| Value::Null),
         "context" => {
             return check_context(value).map(|()| Value::Null).map_err(error);
         }
@@ -33,6 +30,19 @@ pub(super) fn validate(input: &Value) -> Result<Value, Fault> {
         check_size(text, label, limit, input.get("local") == Some(&Value::Bool(true)))?;
     }
     Ok(json!(text))
+}
+
+pub(crate) fn positive(value: Option<u64>, label: &str) -> Result<(), Fault> {
+    if value.is_some_and(|n| (1..=9_007_199_254_740_991).contains(&n)) {
+        return Ok(());
+    }
+    Err(error(format!("{label} must be a positive integer")))
+}
+
+pub(crate) fn description(text: &str, limit: u32) -> Result<(), Fault> {
+    let label = "member description";
+    required_text(Some(text), label)?;
+    check_size(text, label, f64::from(limit), false)
 }
 
 fn check_size(text: &str, label: &str, limit: f64, local: bool) -> Result<(), Fault> {

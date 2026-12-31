@@ -189,7 +189,7 @@ impl TeamObserver {
 }
 
 /// Default bound for each asynchronous observer delivery.
-pub const DEFAULT_OBSERVER_MS: u32 = 1_000;
+pub const DEFAULT_OBSERVER_MS: u32 = crate::team::defaults::OBSERVER_MS;
 
 impl TeamObserver {
     /// Disposal lets already pending end callbacks finish independently. Cancellation still

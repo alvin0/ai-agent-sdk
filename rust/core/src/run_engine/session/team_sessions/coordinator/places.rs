@@ -24,7 +24,7 @@ impl Coordinator {
 
     pub(super) fn check_place(&self) -> Result<(), ManagedFault> {
         let (taken, limit) = self.places();
-        if taken.saturating_add(self.hosted.members().count()) < limit {
+        if taken.saturating_add(self.peers.hosted.members().count()) < limit {
             return Ok(());
         }
         Err(self.no_place())

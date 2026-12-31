@@ -43,9 +43,10 @@ impl TeamRun {
         let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let Some(row) = owner.address(&member) else {
             let peer = owner
+                .peers
                 .hosted
                 .lookup(&member)
-                .and_then(|id| owner.hosted.get_mut(id))
+                .and_then(|id| owner.peers.hosted.get_mut(id))
                 .filter(|peer| !peer.remote())
                 .ok_or_else(|| ManagedFault::Roster {
                     code: "TEAM_UNKNOWN_MEMBER",

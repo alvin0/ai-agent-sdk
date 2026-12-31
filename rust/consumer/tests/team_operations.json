@@ -1,0 +1,411 @@
+{
+  "bounds": [
+    "A2A team 'desk' reached its 1-member limit",
+    "member description must not exceed 3 bytes",
+    "maxMessages must be a positive integer",
+    "A2A message exceeds the 16-byte limit",
+    "A2A team reached its 32-byte mailbox limit",
+    "A2A team reached its 1-message mailbox limit",
+    "Timeout must be a bounded integer number of milliseconds",
+    "Timeout must be a bounded integer number of milliseconds",
+    "Timeout must be a bounded integer number of milliseconds",
+    "Timeout must be a bounded integer number of milliseconds"
+  ],
+  "delivery": {
+    "before": 0,
+    "receipt": [
+      "quiet",
+      "wakeup",
+      "worker",
+      "accepted"
+    ],
+    "accepted": [
+      [
+        "lead",
+        "worker",
+        "wakeup",
+        {
+          "type": "text",
+          "text": "second"
+        }
+      ]
+    ],
+    "requests": [
+      [
+        "user",
+        "user"
+      ],
+      [
+        "user",
+        "user",
+        "assistant",
+        "user"
+      ]
+    ],
+    "active": [
+      [
+        "lead",
+        "lead",
+        "idle"
+      ],
+      [
+        "worker",
+        "peer",
+        "idle"
+      ]
+    ],
+    "detached": [
+      [
+        "lead",
+        "lead",
+        "idle"
+      ]
+    ],
+    "unknown": "unknown A2A member 'absent'",
+    "self": "an A2A member cannot message itself",
+    "gone": "unknown local A2A member 'worker'",
+    "ancestry": [
+      "root",
+      1
+    ],
+    "events": [
+      "member-attached",
+      "member-attached",
+      "message-accepted",
+      "message-accepted",
+      "member-run-start",
+      "worker-settled",
+      "member-run-end",
+      "message-accepted",
+      "member-run-start",
+      "worker-settled",
+      "member-run-end",
+      "member-closed",
+      "team-disposed"
+    ],
+    "observed": [
+      "message-accepted",
+      "message-accepted",
+      "member-run-start",
+      "worker-settled",
+      "member-run-end"
+    ],
+    "agent": [
+      "worker/agent-start",
+      "worker/span-start",
+      "worker/turn-start",
+      "worker/span-start",
+      "worker/step-start",
+      "worker/text-delta",
+      "worker/usage",
+      "worker/text-end",
+      "worker/span-end",
+      "worker/step-end",
+      "worker/assistant-message",
+      "worker/assistant-text",
+      "worker/span-end",
+      "worker/turn-end",
+      "worker/agent-end",
+      "worker/agent-start",
+      "worker/span-start",
+      "worker/turn-start",
+      "worker/span-start",
+      "worker/step-start",
+      "worker/text-delta",
+      "worker/usage",
+      "worker/text-end",
+      "worker/span-end",
+      "worker/step-end",
+      "worker/assistant-message",
+      "worker/assistant-text",
+      "worker/span-end",
+      "worker/turn-end",
+      "worker/agent-end"
+    ]
+  },
+  "session": {
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "usage",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "history": [
+      "user",
+      "assistant"
+    ],
+    "max": 17,
+    "id": "worker-chat",
+    "agent": "worker",
+    "compacted": "accepted",
+    "reset": 0
+  },
+  "link": {
+    "before": [
+      [
+        "lead",
+        "lead",
+        "idle"
+      ],
+      [
+        "worker",
+        "peer",
+        "idle"
+      ],
+      [
+        "peer",
+        "peer",
+        "idle"
+      ]
+    ],
+    "after": [
+      [
+        "lead",
+        "lead",
+        "idle"
+      ],
+      [
+        "worker",
+        "peer",
+        "idle"
+      ]
+    ],
+    "calls": [
+      "desk",
+      "worker",
+      "worker"
+    ],
+    "result": {
+      "kind": "message",
+      "succeeded": true,
+      "text": "received",
+      "contextId": "ctx"
+    },
+    "quiet": "remote A2A member 'peer' cannot accept quiet injection; use followup_task or delivery 'wakeup'"
+  },
+  "queued": {
+    "before": {
+      "events": [
+        "member-run-cancelled"
+      ],
+      "roster": [
+        [
+          "lead",
+          "lead",
+          "idle"
+        ],
+        [
+          "worker",
+          "peer",
+          "running"
+        ]
+      ]
+    },
+    "events": [
+      "member-run-cancelled"
+    ],
+    "roster": [
+      [
+        "lead",
+        "lead",
+        "idle"
+      ],
+      [
+        "worker",
+        "peer",
+        "idle"
+      ]
+    ]
+  },
+  "expired": {
+    "before": {
+      "events": [
+        "member-run-cancelled"
+      ],
+      "roster": [
+        [
+          "lead",
+          "lead",
+          "idle"
+        ],
+        [
+          "worker",
+          "peer",
+          "running"
+        ]
+      ]
+    },
+    "events": [
+      "member-run-cancelled"
+    ],
+    "roster": [
+      [
+        "lead",
+        "lead",
+        "idle"
+      ],
+      [
+        "worker",
+        "peer",
+        "idle"
+      ]
+    ]
+  },
+  "repeated": {
+    "events": [
+      "member-run-start",
+      "member-run-end",
+      "member-run-start",
+      "member-run-cancelled"
+    ],
+    "roster": [
+      [
+        "lead",
+        "lead",
+        "idle"
+      ],
+      [
+        "worker",
+        "peer",
+        "idle"
+      ]
+    ]
+  },
+  "retained": {
+    "tools": [
+      {
+        "agents": [
+          {
+            "name": "worker",
+            "agentId": "worker",
+            "kind": "local",
+            "conversationId": "worker-chat",
+            "role": "peer",
+            "status": "idle",
+            "protocol": "in-process",
+            "deliveries": [
+              "quiet",
+              "wakeup"
+            ],
+            "description": "reader"
+          }
+        ],
+        "results": [
+          {
+            "worker": "worker",
+            "status": "completed",
+            "text": "first"
+          }
+        ],
+        "settled": [
+          "worker"
+        ],
+        "timedOut": false,
+        "waitedMs": true
+      },
+      {
+        "name": "worker",
+        "agentId": "worker",
+        "kind": "local",
+        "conversationId": "worker-chat",
+        "role": "peer",
+        "status": "idle",
+        "protocol": "in-process",
+        "deliveries": [
+          "quiet",
+          "wakeup"
+        ],
+        "description": "reader",
+        "result": {
+          "kind": "completed",
+          "status": "completed",
+          "text": "first"
+        },
+        "page": {
+          "field": "text",
+          "offset": 0,
+          "nextOffset": null,
+          "totalChars": 5
+        }
+      }
+    ],
+    "roster": [
+      [
+        "lead",
+        "lead",
+        "idle"
+      ],
+      [
+        "worker",
+        "peer",
+        "idle"
+      ]
+    ]
+  },
+  "observing": {
+    "before": [
+      false,
+      "idle"
+    ],
+    "done": true,
+    "busy": "cannot detach running A2A member 'worker'",
+    "cancellation": "TEAM_CANCELLATION_TIMEOUT A2A member 'worker' did not cancel within 80ms"
+  },
+  "cancel": {
+    "busy": "cannot detach running A2A member 'worker'",
+    "status": [
+      [
+        "lead",
+        "lead",
+        "idle"
+      ],
+      [
+        "worker",
+        "peer",
+        "idle"
+      ]
+    ],
+    "events": [
+      "member-attached",
+      "member-attached",
+      "message-accepted",
+      "member-run-start",
+      "member-run-cancelled",
+      "team-disposed"
+    ]
+  },
+  "deadline": {
+    "busy": "cannot detach running A2A member 'worker'",
+    "status": [
+      [
+        "lead",
+        "lead",
+        "idle"
+      ],
+      [
+        "worker",
+        "peer",
+        "idle"
+      ]
+    ],
+    "events": [
+      "member-attached",
+      "member-attached",
+      "message-accepted",
+      "member-run-start",
+      "member-run-cancelled",
+      "team-disposed"
+    ]
+  }
+}

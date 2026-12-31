@@ -68,19 +68,7 @@ pub(in crate::run_engine::session) struct MemberView<'a> {
 mod attachments;
 pub use attachments::AgentTeamMember;
 
-/// Availability at member attachment.
-#[derive(Clone, Copy, Debug, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum MemberStatus {
-    /// Waiting for input.
-    Idle,
-    /// Awaiting admission.
-    Pending,
-    /// Working.
-    Running,
-    /// Unavailable after failure.
-    Failed,
-}
+pub use crate::team::member_support::MemberStatus;
 
 #[derive(Serialize)]
 #[serde(untagged)]
@@ -144,12 +132,7 @@ impl<'a> MemberView<'a> {
                 TeamRole::Lead => "lead",
                 TeamRole::Peer => "peer",
             },
-            status: match (error, running) {
-                (None, _) if pending => MemberStatus::Pending,
-                (Some(_), _) => MemberStatus::Failed,
-                (None, true) => MemberStatus::Running,
-                (None, false) => MemberStatus::Idle,
-            },
+            status: MemberStatus::resolve(error.is_some(), pending, running),
             protocol: "in-process",
             deliveries: ["quiet", "wakeup"],
             description,

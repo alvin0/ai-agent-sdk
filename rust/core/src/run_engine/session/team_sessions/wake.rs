@@ -25,19 +25,6 @@ impl<T: Copy + Eq> WakeQueue<T> {
         }
     }
 
-    /// A wake covers the deliveries it started with. A direct turn or a running wake
-    /// may also cover later deliveries, but only when the journal confirms an answer.
-    pub(super) fn after_turn(&mut self, wake: bool, unanswered: bool) -> (bool, bool) {
-        if wake {
-            self.active = self.waiting.take();
-        }
-        let covered = self.active.is_some() && !unanswered;
-        if covered {
-            *self = Self::new();
-        }
-        (wake || covered, self.active.is_some())
-    }
-
     pub(super) fn finish(&mut self, id: T, absorb: bool) -> Option<T> {
         if self.active != Some(id) {
             return None;

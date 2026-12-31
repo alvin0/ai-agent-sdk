@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Operations of a team of independent agents (2026-12-31)
+
+- **Range:** the commit after `92f835b1`. Core ABI stays 1042.
+- **Matrix:** unchanged at 35 done, 83 partial. The row `team` lost most of its gaps. It stays partial: own ports of the application, held starts and some lifecycle functions are open, by name in the matrix.
+- **Rust:** `AgentTeam` now has `send_message`, `followup`, `wake`, `when_idle`, `cancel`, `detach`, `subscribe` and `link_agent`, limits and deadlines (`AgentTeamOptions`), and two event handlers. A session of the team can stream, take options for one run, be read, saved, compacted and reset.
+- **Shared rules:** one queue for messages to linked agents serves the managed team, the independent team and the TypeScript SDK (`linked_transport/channel.rs`). One wake state decides for both languages (`TeamWakeState`).
+- **Found by the review before the commit, all in the new Rust code:** a member could be detached while its last observer still ran, cancelling a queued wake gave no event, the deadline of an operation started again with each run, a cancelled wake deleted the earlier result. The scenarios were recorded on 0.1.19 first, five tests failed, all pass now.
+- **Checks of the lane:** 453 tests of the Rust consumer with an empty `PATH`, 114 comparisons on 0.1.19, 2,066 tests on the native debug build. Two timing tests failed there and pass on the optimized build with the same limits.
+
 ## The matrix lists methods and nested input types (2026-12-31)
 
 - **Range:** the commit after `a639f5ff`. No product code changed.

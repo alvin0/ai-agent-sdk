@@ -1,5 +1,7 @@
 //! The team owns each transport. The core chooses what it receives next.
 mod contract;
+mod owner;
+use owner::Owner;
 mod operation;
 use super::{
     AgentMessage, AgentTeamEvent, Cancel, Delivery, Driver, Error, LinkedAgentMember, SendAgentMessageResult, Team,
@@ -47,31 +49,19 @@ impl Links {
 /// A link is a capability for exactly one registration. Dropping it leaves the link intact.
 #[derive(Clone)]
 pub struct LinkedAgent {
-    owner: Weak<Mutex<Driver>>,
+    owner: Owner,
     id: LinkId,
 }
 
 impl LinkedAgent {
-    fn driver(&self) -> Result<Arc<Mutex<Driver>>, Error> {
-        self.owner.upgrade().ok_or(Error::Team(super::TeamError::Closed))
-    }
-
     /// Latest availability, metadata and outcome.
     pub async fn view(&self) -> Result<LinkedAgentMember, Error> {
-        let owner = self.driver()?;
-        let driver = owner.lock().await;
-        driver.check()?;
-        driver.core.peer(self.id)
+        self.owner.view(self.id).await
     }
 
     /// Remove an idle member. Fails without cancelling anything if a send is still pending.
     pub async fn unlink(&self) -> Result<(), Error> {
-        let owner = self.driver()?;
-        let mut driver = owner.lock().await;
-        driver.check()?;
-        driver.core.unlink(self.id)?;
-        driver.links.transports.remove(&self.id);
-        Ok(())
+        self.owner.unlink(self.id).await
     }
 }
 
@@ -89,17 +79,7 @@ impl Team {
         &self,
         options: LinkAgentOptions<T>,
     ) -> Result<LinkedAgent, Error> {
-        let LinkAgentOptions {
-            name,
-            description,
-            transport,
-        } = options;
-        let peer = PeerDescription {
-            name,
-            description,
-            agent_id: transport.agent_id().to_owned(),
-            protocol: transport.protocol().to_owned(),
-        };
+        let (peer, transport) = options.into_parts();
         let mut driver = self.inner.lock().await;
         driver.core.check_attachment(driver.closed)?;
         let now = driver.now();
@@ -110,7 +90,7 @@ impl Team {
             .insert(id, Arc::new(Mutex::new(Box::new(transport))));
         driver.listeners.emit(&AgentTeamEvent::MemberLinked(member));
         Ok(LinkedAgent {
-            owner: driver.owner.clone(),
+            owner: Owner::Managed(driver.owner.clone()),
             id,
         })
     }
@@ -155,32 +135,11 @@ impl Driver {
     }
 
     fn queue(&mut self, start: LinkedReservation, cancel: Cancel) -> Result<oneshot::Receiver<Reply>, Error> {
-        let transport = self
-            .links
-            .transports
-            .get(&start.id.link())
-            .cloned()
-            .ok_or(Error::Team(super::TeamError::Detached))?;
         let owner = self.lead.host.owner.as_ref();
         let permit = owner.map(|gate| gate.acquire()).transpose()?;
         let logger = owner.and_then(|gate| gate.logger.clone());
-        let call = operation::Call {
-            id: start.id,
-            owner: self.owner.clone(),
-            transport,
-            cancel,
-            permit,
-            logger,
-        };
-        let (pending, result) = call.launch(start.timeout);
-        self.links.pending.insert(start.id, pending);
-        drop(self.release(start.ready));
-        Ok(result)
-    }
-
-    fn release(&mut self, next: Option<LinkedWork>) -> Option<operation::Release> {
-        let work = next?;
-        self.links.pending.get_mut(&work.id)?.activate(work)
+        self.links
+            .queue(start, cancel, (Owner::Managed(self.owner.clone()), permit, logger))
     }
 
     fn complete_send(
@@ -190,9 +149,7 @@ impl Driver {
         next: &mut Option<operation::Release>,
     ) -> Reply {
         let now = self.now();
-        if let Some(mut pending) = self.links.pending.remove(&id) {
-            pending.finished();
-        }
+        self.links.finished(id);
         let end = self
             .core
             .settle_message(id, reply, now)?
@@ -201,10 +158,7 @@ impl Driver {
             self.listeners.emit(&event);
         }
         self.publish();
-        if end.acknowledge {
-            self.links.accepted.insert(id);
-        }
-        *next = self.release(end.ready);
+        *next = self.links.resume(id, end.acknowledge, end.ready);
         end.result
     }
 

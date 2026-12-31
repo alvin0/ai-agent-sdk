@@ -1,5 +1,7 @@
 //! Reserve the mailbox and serialize linked sends without keeping a host promise in Rust.
+mod channel;
 mod errors;
+pub(in crate::run_engine::session::team_sessions) use channel::{Channel, Peers};
 mod settlement;
 pub(in crate::run_engine::session::team_sessions) mod typed;
 use super::super::{
@@ -139,21 +141,7 @@ impl JsonTeamSessions {
     }
 
     fn drop_peer(&mut self, id: PeerId, running: bool) -> Result<Vec<SendId>, ManagedFault> {
-        let owner = self.0.coordinator()?;
-        let Some(peer) = owner.hosted.get(id) else {
-            return Ok(Vec::new());
-        };
-        let name = peer.metadata.name.clone();
-        owner
-            .hosted
-            .detach(id, running)
-            .map_err(|error| rejection(name, error))?;
-        let mut retired = Vec::new();
-        for (id, send) in owner.linked_sends.detach(id) {
-            owner.mailbox.cancel_linked(send);
-            retired.push(id);
-        }
-        Ok(retired)
+        self.0.coordinator()?.channel().drop_peer(id, running)
     }
 
     pub fn finish_peer_wake(&mut self, input: &str) -> Result<String, ManagedFault> {
@@ -163,7 +151,7 @@ impl JsonTeamSessions {
             .managed
             .as_mut()
             .filter(|owner| !owner.closing)
-            .and_then(|owner| owner.hosted.get_mut(peer))
+            .and_then(|owner| owner.peers.hosted.get_mut(peer))
             .and_then(|member| member.finish_wake(id, absorb))
             .map(|id| Wake::new(peer, id));
         Ok(encode(&next)?)
@@ -175,9 +163,9 @@ impl JsonTeamSessions {
             return Ok("null".into());
         };
         if matches!(receipt.kind, ResultKind::Acknowledged) {
-            return Ok(encode(&owner.confirm_linked(receipt.peer, receipt.id)?)?);
+            return Ok(encode(&owner.channel().confirm_linked(receipt.peer, receipt.id)?)?);
         }
-        let mut publication = owner.complete_linked(receipt)?;
+        let mut publication = owner.channel().complete_linked(receipt)?;
         if let Some(row) = &mut publication
             && row.completion == Settlement::Acknowledge
         {
@@ -201,7 +189,7 @@ impl TeamRun {
 impl Coordinator {
     fn encoded_peer(&mut self, metadata: Metadata, kind: Kind) -> Result<String, ManagedFault> {
         let id = self.add_peer(metadata, kind)?;
-        let peer = self.hosted.get(id).ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        let peer = self.peers.hosted.get(id).ok_or(WireFault::Run(Fault::InvalidConfig))?;
         Ok(encode(&(id, peer.view(None)))?)
     }
 
@@ -210,6 +198,7 @@ impl Coordinator {
         let taken = self.address(&name).is_some();
         let (reserved, limit) = self.places();
         let id = self
+            .peers
             .hosted
             .admit(
                 (metadata, kind),
@@ -242,7 +231,7 @@ impl Coordinator {
         }
         let envelope = self.identity.allocate()?;
         let local = self.identity.allocate()?;
-        let target = self.hosted.get(peer).ok_or_else(|| unknown(&request.target))?;
+        let target = self.peers.hosted.get(peer).ok_or_else(|| unknown(&request.target))?;
         let remote = target.remote();
         let sender = self.sender_address(request.sender)?;
         let frame = Record::frame(
@@ -256,8 +245,14 @@ impl Coordinator {
             ),
             (request.message, request.delivery, self.limits.message_bytes),
         )?;
+        self.channel().submit(peer, frame, remote)
+    }
+}
+
+impl<'a> Channel<'a> {
+    fn submit(mut self, peer: PeerId, frame: Prepared, remote: bool) -> Result<Started<'a>, ManagedFault> {
         let limit = usize::try_from(self.delivery.max_messages).unwrap_or(usize::MAX);
-        let id = self.linked_sends.authorize(peer, limit).map_err(|fault| {
+        let id = self.peers.linked_sends.authorize(peer, limit).map_err(|fault| {
             if fault == linked_delivery::Fault::PendingLimit {
                 linked_mailbox_limit(self.delivery.max_messages, "message")
             } else {
@@ -265,12 +260,12 @@ impl Coordinator {
             }
         })?;
         let lease = self.reserve_host_delivery(frame, remote)?;
-        let ready = self.linked_sends.submit(peer, id, lease);
+        let ready = self.peers.linked_sends.submit(peer, id, lease);
         Ok(Started {
             kind: "linked",
             send_id: id,
             peer,
-            ready: ready.then(|| linked_effect(&self.linked_sends, peer)).flatten(),
+            ready: ready.then(|| linked_effect(&self.peers.linked_sends, peer)).flatten(),
             timeout_ms: self.delivery.operation_timeout_ms,
         })
     }
@@ -301,24 +296,28 @@ impl Coordinator {
         if matches!(kind, ResultKind::Returned) != has_result {
             return Err(WireFault::Run(Fault::CompletionKind).into());
         }
-        let active = self.linked_sends.active(peer).is_some_and(|(active, _)| active == id);
+        let active = self
+            .peers
+            .linked_sends
+            .active(peer)
+            .is_some_and(|(active, _)| active == id);
         let lease = match kind {
-            ResultKind::Cancelled => self.linked_sends.cancel(peer, id),
-            _ => self.linked_sends.complete(peer, id).map_err(send_fault)?,
+            ResultKind::Cancelled => self.peers.linked_sends.cancel(peer, id),
+            _ => self.peers.linked_sends.complete(peer, id).map_err(send_fault)?,
         };
         Ok(lease.map(|lease| (lease, active)))
     }
 
     fn complete_linked<T: Into<super::super::mailbox::Reply>>(
-        &mut self,
+        mut self,
         completion: Completion<T>,
-    ) -> Result<Option<Finished<'_>>, ManagedFault> {
+    ) -> Result<Option<Finished<'a>>, ManagedFault> {
         let (peer, id, kind) = (completion.peer, completion.id, completion.kind);
         let (started, result) = (completion.started, completion.result);
         let Some((lease, active)) = self.collect_delivery((peer, id), (&kind, result.is_some()))? else {
             return Ok(None);
         };
-        let Some(member) = self.hosted.get_mut(peer) else {
+        let Some(member) = self.peers.hosted.get_mut(peer) else {
             return Err(WireFault::Run(Fault::CompletionOrder).into());
         };
         let first = member.outcome.is_none();
@@ -336,7 +335,7 @@ impl Coordinator {
                         outcome.state,
                     ));
                     member.transport_error = None;
-                    Some(self.confirmations.entry((peer, id)).or_insert(delivery).record())
+                    Some(self.peers.confirmations.entry((peer, id)).or_insert(delivery).record())
                 }
                 Err(fault) => {
                     error = Some(ManagedFault::from(fault).to_string());
@@ -364,7 +363,7 @@ impl Coordinator {
             self.timeline
                 .remote_settled(&member.metadata.name, outcome.status(), &stamp);
         }
-        let ready = active.then(|| linked_effect(&self.linked_sends, peer)).flatten();
+        let ready = active.then(|| linked_effect(&self.peers.linked_sends, peer)).flatten();
         Ok(Some(settlement::finish(
             (started, returned),
             (accepted, error),

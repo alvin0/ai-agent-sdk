@@ -10,7 +10,11 @@ pub use resident::{
 };
 mod defined;
 pub use crate::core::team::features::MANAGED_TEAM_FEATURES;
-pub use defined::{AgentTeam, AgentTeamDefinition, AgentTeamSession, DefinedAgentTeam, DefinedAgentTeamMember};
+pub use defined::{
+    AgentTeam, AgentTeamBuilder, AgentTeamDefinition, AgentTeamRun, AgentTeamSession, AgentTeamSubscription,
+    DefinedAgentTeam, DefinedAgentTeamMember,
+};
+pub use resident::{AgentTeamAddress, AgentTeamOptions};
 mod driver;
 mod links;
 mod observation;

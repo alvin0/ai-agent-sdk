@@ -78,8 +78,8 @@ impl Coordinator {
     ) -> super::super::waits::Compatibility {
         let peers = targets
             .iter()
-            .filter_map(|name| self.hosted.lookup(name))
-            .map(|id| (id.number(), self.peer_busy(id)))
+            .filter_map(|name| self.peers.hosted.lookup(name))
+            .map(|id| (id.number(), self.peers.peer_busy(id)))
             .collect();
         super::super::waits::Compatibility {
             names: targets.iter().map(|s| (*s).to_owned()).collect(),

@@ -1,8 +1,5 @@
 //! There is one deadline per send. A queued job competes for it even while an earlier send is active.
-use super::{
-    AgentTeamEvent, Cancel, Driver, Error, LinkedAgentSendInput, LinkedSendId, LinkedWork, Logger, Mutex, Outcome,
-    Reply, Shared, Weak, oneshot,
-};
+use super::{Cancel, Error, LinkedAgentSendInput, LinkedSendId, LinkedWork, Logger, Outcome, Reply, Shared, oneshot};
 use crate::runtime::Permit;
 use std::{panic::AssertUnwindSafe, time::Duration};
 use tokio::{
@@ -71,6 +68,9 @@ impl Pending {
         Some(Release { polled, committed })
     }
 
+    pub(super) fn mark_started(&mut self) {
+        self.started = true;
+    }
     pub(super) fn started(&self) -> bool {
         self.started
     }
@@ -99,7 +99,7 @@ impl Drop for Pending {
 
 pub(super) struct Call {
     pub(super) id: LinkedSendId,
-    pub(super) owner: Weak<Mutex<Driver>>,
+    pub(super) owner: super::Owner,
     pub(super) transport: Shared,
     pub(super) cancel: Cancel,
     pub(super) permit: Option<Permit>,
@@ -147,17 +147,12 @@ impl Call {
             ()=expire(deadline)=>cancel(&signal,super::super::resident::LINKED_TIMEOUT),
             reply=attempt=>reply,
         };
-        if let Some(owner) = self.owner.upgrade() {
-            let mut next = None;
-            let result = owner
-                .lock()
-                .await
-                .complete_send(self.id, (turn.started, outcome), &mut next);
-            let committed = turn.delivered(next).await;
-            let result = owner.lock().await.notify_accepted(self.id).and(result);
-            let _ = caller.send(result);
-            drop(committed);
-        }
+        let mut next = None;
+        let result = self.owner.complete(self.id, (turn.started, outcome), &mut next).await;
+        let committed = turn.delivered(next).await;
+        let result = self.owner.accepted(self.id).await.and(result);
+        let _ = caller.send(result);
+        drop(committed);
     }
 
     async fn perform(&self, work: oneshot::Receiver<Dispatch>, signal: &Cancel, turn: &mut Turn) -> Outcome {
@@ -168,29 +163,8 @@ impl Call {
         };
         *turn = order;
         let mut transport = self.transport.lock().await;
-        {
-            let owner = self
-                .owner
-                .upgrade()
-                .ok_or(Error::Team(super::super::TeamError::Closed))?;
-            let mut driver = owner.lock().await;
-            driver.check()?;
-            if let Some(reason) = signal.reason() {
-                return Err(Error::Cancelled {
-                    reason: reason.to_owned(),
-                });
-            }
-            let pending = driver
-                .links
-                .pending
-                .get_mut(&self.id)
-                .ok_or(Error::Team(super::super::TeamError::Detached))?;
-            turn.started = true;
-            pending.started = true;
-            driver
-                .listeners
-                .emit(&AgentTeamEvent::MemberRunStart(input.target.clone()));
-        }
+        self.owner.started(self.id, signal, &input.target).await?;
+        turn.started = true;
         let logger = self.logger.clone().map(|logger| {
             logger
                 .field("teamId", input.team_id.clone())

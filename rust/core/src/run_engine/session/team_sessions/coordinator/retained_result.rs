@@ -23,8 +23,8 @@ impl TeamRun {
         let noun = if workers_only { "worker" } else { "A2A member" };
         let unknown = || unavailable(format!("unknown {noun} '{target}'"));
         let Some(member) = managed.address(target) else {
-            if !workers_only && let Some(peer) = managed.hosted.result_at(target) {
-                return managed.hosted_result_page(target, peer, args);
+            if !workers_only && let Some(page) = managed.peers.peer_page(target, args) {
+                return page;
             }
             let (_, retired) = managed.members.archived(target).ok_or_else(unknown)?;
             return retired.retained_page(args).map_err(|fault| unavailable(fault.message));
@@ -58,7 +58,15 @@ impl super::Coordinator {
         };
         page.map_err(|fault| unavailable(fault.message))
     }
-
+}
+impl super::linked_transport::Peers {
+    pub(in crate::run_engine::session::team_sessions) fn peer_page(
+        &self,
+        target: &str,
+        args: &Value,
+    ) -> Option<Result<Value, ManagedFault>> {
+        Some(self.hosted_result_page(target, self.hosted.result_at(target)?, args))
+    }
     fn hosted_result_page(
         &self,
         target: &str,

@@ -84,7 +84,7 @@ impl Team {
             .managed
             .as_mut()
             .ok_or_else(|| Error::host("team unavailable"))?;
-        Ok(owner.confirm_send(id)?)
+        Ok(owner.channel().confirm_send(id)?)
     }
 
     /// Settle one delivery. The next send is released by the same receipt.
@@ -100,6 +100,6 @@ impl Team {
             .managed
             .as_mut()
             .ok_or_else(|| Error::host("team unavailable"))?;
-        Ok(owner.settle_send(id, reply, now.into())?)
+        Ok(owner.channel().settle_send(id, reply, now.into())?)
     }
 }

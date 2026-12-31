@@ -7,11 +7,11 @@ use serde_json::{Value, json};
 
 impl Coordinator {
     pub(in crate::run_engine::session::team_sessions) fn external_member(&self, name: &str) -> bool {
-        self.hosted.lookup(name).is_some()
+        self.peers.hosted.lookup(name).is_some()
     }
 
     pub(super) fn with_hosted_timeline(&self, packet: String, stamp: &Stamp) -> Result<String, ManagedFault> {
-        if self.hosted.empty() {
+        if self.peers.hosted.empty() {
             return Ok(packet);
         }
         let mut snapshot: Value = decode(&packet)?;
@@ -19,7 +19,7 @@ impl Coordinator {
             .get_mut("members")
             .and_then(Value::as_array_mut)
             .ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        self.extend_members(
+        self.peers.extend_members(
             members,
             |row, name| row.get("name").is_some_and(|v| v == name),
             |peer, status| {
@@ -41,19 +41,16 @@ impl Coordinator {
         Ok(encode(&snapshot)?)
     }
 
-    pub(super) fn peer_busy(&self, id: PeerId) -> bool {
-        self.linked_sends.active(id).is_some() || self.hosted.get(id).is_some_and(|p| p.wake_active())
-    }
-
     pub(super) fn active_peers(&self, wait: Option<&Compatibility>) -> Vec<String> {
         wait.into_iter()
             .flat_map(|settings| &settings.peers)
             .filter_map(|&(number, _)| PeerId::from_wire(number))
-            .filter(|&id| self.peer_busy(id))
-            .filter_map(|id| self.hosted.get(id).map(|p| p.metadata.name.clone()))
+            .filter(|&id| self.peers.peer_busy(id))
+            .filter_map(|id| self.peers.hosted.get(id).map(|p| p.metadata.name.clone()))
             .collect()
     }
-
+}
+impl super::linked_transport::Peers {
     pub(in crate::run_engine::session::team_sessions) fn peer_reports(
         &mut self,
         settings: &Compatibility,

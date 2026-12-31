@@ -41,13 +41,13 @@ pub(super) fn finish<'a>(
     }
 }
 
-impl super::Coordinator {
+impl<'a> super::Channel<'a> {
     pub(super) fn confirm_linked(
-        &mut self,
+        self,
         peer: super::PeerId,
         id: super::SendId,
-    ) -> Result<Option<Finished<'_>>, super::ManagedFault> {
-        let Some(confirmed) = self.confirmations.remove(&(peer, id)) else {
+    ) -> Result<Option<Finished<'a>>, super::ManagedFault> {
+        let Some(confirmed) = self.peers.confirmations.remove(&(peer, id)) else {
             return Ok(None);
         };
         let record = self.mailbox.commit_linked(confirmed)?;

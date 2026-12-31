@@ -2,14 +2,17 @@
 //! same batch protocol as the wire adapter. The host owns every pending future.
 mod factory;
 mod parts;
-pub use super::defined::{Connected, Control, ControlResult, Join, Profile};
+pub use super::defined::{
+    Activity, AgentTeamAddress, AgentTeamOptions, Connected, Control, ControlResult, Join, MessageDispatch, Profile,
+    WakeTask,
+};
 pub use crate::team::DefinedMember;
 pub use factory::*;
 mod batch;
 mod launch;
 mod presets;
 pub use presets::*;
-mod cleanup;
+pub(super) mod cleanup;
 pub use crate::team::teardown::{TeamClose, TeamStep, WorkerClose, WorkerStep};
 pub use cleanup::{CleanupDeadline, MemberCancellation};
 mod board;
@@ -117,11 +120,13 @@ impl Member {
 }
 
 /// Delivery to a local team session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Delivery {
     /// Commit to history without starting a new run.
     Quiet,
     /// Deliver to the current generation or wake an idle member.
+    #[serde(rename = "wakeup")]
     Wake,
 }
 

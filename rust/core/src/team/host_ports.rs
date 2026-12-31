@@ -87,7 +87,10 @@ pub(crate) fn failure_class(code: &str) -> &'static str {
 fn drain(input: &Value) -> Value {
     let name = input.get("name").and_then(Value::as_str).unwrap_or_default();
     use super::teardown::{DEFAULT_MS, Drain};
-    let timeout = input.get("timeoutMs").and_then(Value::as_u64).unwrap_or(DEFAULT_MS);
+    let timeout = input
+        .get("timeoutMs")
+        .and_then(Value::as_u64)
+        .unwrap_or(u64::from(DEFAULT_MS));
     let kind = if input.get("member") == Some(&Value::Bool(true)) {
         Drain::Member
     } else {

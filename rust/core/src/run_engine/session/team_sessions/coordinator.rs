@@ -12,7 +12,7 @@ mod disposal;
 mod faults;
 pub(super) mod followups;
 mod host_outcomes;
-mod host_send;
+pub(super) mod host_send;
 mod host_waits;
 mod host_wake;
 mod hosted_controls;
@@ -140,11 +140,8 @@ pub(super) struct Coordinator {
     identity: TeamIdentity,
     limits: TeamLimits,
     mailbox: super::mailbox::Mailbox,
-    hosted: hosted_peers::HostedPeers,
+    pub(super) peers: linked_transport::Peers,
     host_waits: host_waits::HostWaits,
-    confirmations:
-        std::collections::BTreeMap<(hosted_peers::PeerId, linked_delivery::SendId), super::mailbox::Confirmed>,
-    linked_sends: linked_delivery::Sends<super::mailbox::Reservation>,
     delivery: DeliveryLimits,
     worker_tools: managed_prompt::Tools,
     pub(super) worker_timeout_ms: Option<u32>,

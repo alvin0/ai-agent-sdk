@@ -127,12 +127,39 @@ fn content(value: Value, limit: u32, entry: u32) -> Result<Input, Refusal> {
 }
 
 /// Another transport cannot put a message into a session without a run.
-fn quiet_to_remote(target: &str) -> ManagedFault {
+pub(in crate::run_engine::session::team_sessions) fn quiet_to_remote(target: &str) -> ManagedFault {
     ManagedFault::Argument {
         code: "TEAM_INVALID_MESSAGE",
         message: format!(
             "remote A2A member '{target}' cannot accept quiet injection; use followup_task or delivery 'wakeup'"
         ),
+    }
+}
+
+impl super::super::resident::AgentMessage {
+    fn wire(self) -> Result<Value, WireFault> {
+        match self {
+            Self::Text(text) => Ok(text.into()),
+            Self::Blocks(blocks) => serde_json::to_value(blocks).map_err(|_| WireFault::Run(Fault::InvalidConfig)),
+        }
+    }
+    pub(in crate::run_engine::session::team_sessions) fn checked(
+        self,
+        limit: u32,
+        entry: u32,
+    ) -> Result<Input, ManagedFault> {
+        content(self.wire()?, limit, entry).map_err(Refusal::fault)
+    }
+}
+impl Refusal {
+    fn fault(self) -> ManagedFault {
+        match self {
+            Self::Other(fault) => fault,
+            Self::Type(fault) => ManagedFault::Argument {
+                code: "TEAM_INVALID_MESSAGE",
+                message: fault.message,
+            },
+        }
     }
 }
 
@@ -147,7 +174,7 @@ impl JsonTeamSessions {
         let from = name(&raw.from)?;
         let sender = owner.host_message_sender(from)?;
         let target = name(&raw.target)?;
-        let linked = owner.hosted.lookup(target);
+        let linked = owner.peers.hosted.lookup(target);
         let address = linked
             .map(Address::Linked)
             .or_else(|| owner.address(target).map(Address::Local))
@@ -159,7 +186,7 @@ impl JsonTeamSessions {
         let entry = match address {
             Address::Local(member) => self.session(member)?.log.pending_sequence(0)?.value(),
             Address::Linked(peer) => {
-                let remote = owner.hosted.get(peer).is_some_and(|peer| peer.remote());
+                let remote = owner.peers.hosted.get(peer).is_some_and(|peer| peer.remote());
                 if remote && delivery == Delivery::Quiet {
                     return Err(quiet_to_remote(target).into());
                 }
@@ -184,7 +211,7 @@ impl JsonTeamSessions {
         message: super::super::resident::AgentMessage,
         (delivery, stamp): (super::super::resident::Delivery, Stamp),
     ) -> Result<(Request, Address), ManagedFault> {
-        use super::super::resident::{AgentMessage, Delivery};
+        use super::super::resident::Delivery;
         let delivery = match delivery {
             Delivery::Quiet => "quiet",
             Delivery::Wake => "wakeup",
@@ -193,21 +220,10 @@ impl JsonTeamSessions {
             from: from.into(),
             target: target.into(),
             delivery: delivery.into(),
-            message: match message {
-                AgentMessage::Text(text) => text.into(),
-                AgentMessage::Blocks(blocks) => {
-                    serde_json::to_value(blocks).map_err(|_| WireFault::Run(Fault::InvalidConfig))?
-                }
-            },
+            message: message.wire()?,
             stamp,
         };
-        let (request, target) = self.check_message(raw).map_err(|failure| match failure {
-            Refusal::Other(fault) => fault,
-            Refusal::Type(fault) => ManagedFault::Argument {
-                code: "TEAM_INVALID_MESSAGE",
-                message: fault.message,
-            },
-        })?;
+        let (request, target) = self.check_message(raw).map_err(Refusal::fault)?;
         Ok((request, target))
     }
 

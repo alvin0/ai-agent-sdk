@@ -1,12 +1,19 @@
 //! Connected sessions. The team owns addresses, delivery order and results.
 //! Hosts hold one live session and at most one runner per address.
 mod controls;
+mod links;
+mod operations;
+use super::resident::{AgentTeamEvent, TeamObserver};
+use crate::run_engine::agent::Cancel;
+pub use operations::{Activity, AgentTeamAddress, MessageDispatch};
+mod options;
+pub use options::AgentTeamOptions;
 mod outcome;
-use super::{
-    super::{host_member_outcome::HostOutcome, managed_queue::Status},
-    wake::WakeQueue,
-};
+use super::super::{host_member_outcome::HostOutcome, managed_queue::Status};
+mod wake;
+use crate::interop::TeamWakeState;
 use std::sync::{Arc, Mutex};
+pub use wake::WakeTask;
 mod wait;
 use super::{
     MemberId,
@@ -28,7 +35,12 @@ pub use wait::Join;
 
 /// Named sessions connected without an implicit lead. A team admits eight members by default.
 pub struct Connected {
+    limits: super::coordinator::delivery::DeliveryLimits,
+    max_message_bytes: u32,
+    dispose_ms: u64,
+    observer_timeout: std::time::Duration,
     id: String,
+    peers: super::coordinator::linked_transport::Peers,
     roster: Roster,
     members: BTreeMap<u32, Local>,
     timeline: Timeline,
@@ -36,6 +48,8 @@ pub struct Connected {
     closed: bool,
     graph: Arc<Mutex<crate::interop::WaitGraph>>,
     last_message: u64,
+    listening: bool,
+    events: Vec<AgentTeamEvent>,
 }
 
 struct Local {
@@ -46,18 +60,25 @@ struct Local {
     conversation: String,
     input: VecDeque<crate::model::Message>,
     running: bool,
-    wake: bool,
-    wakes: WakeQueue<u64>,
+    wake: Option<wake::Lease>,
+    through: Option<f64>,
+    error: Option<String>,
+    wakes: TeamWakeState,
     outcome: Option<HostOutcome>,
 }
 
-impl Local {
-    fn request(&mut self, delivery: Delivery, id: u64) -> bool {
-        delivery == Delivery::Wakeup && self.wakes.request(id).is_some() && !self.running
+impl Profile {
+    fn validate_description(&self, limit: u32) -> Result<(), Error> {
+        if let Some(description) = &self.description {
+            team::validation::description(description, limit).map_err(|err| Error::config(err.message))?;
+        }
+        Ok(())
     }
+}
 
+impl Local {
     fn requested(&self) -> bool {
-        !self.running && self.wakes.active().is_some()
+        self.wakes.pending()
     }
 
     fn address(&self) -> Address<'_> {
@@ -86,17 +107,7 @@ pub struct Profile {
 impl Connected {
     /// Create an empty local team with a fresh history.
     pub fn new(id: String, now: Moment) -> Result<Self, Error> {
-        team::validate_team_id(&id).map_err(|e| Error::config(e.message))?;
-        Ok(Self {
-            roster: Roster::new(id.clone(), f64::from(defaults::MEMBERS)),
-            id,
-            graph: Arc::default(),
-            last_message: 0,
-            closed: false,
-            members: BTreeMap::new(),
-            mailbox: Mailbox::default(),
-            timeline: Timeline::new(now.elapsed_ms),
-        })
+        Self::configured(id, now, AgentTeamOptions::default())
     }
 
     /// Resolve an address in the definition. No implicit alias is created when a member was renamed.
@@ -127,12 +138,14 @@ impl Connected {
         let mut opened = Vec::new();
         let mut failure = None;
         for entry in entries {
-            let key = (entry.slot, entry.name.clone(), entry.role);
-            reserved.push(key);
+            reserved.push((entry.slot, entry.name.clone(), entry.role));
             if failure.is_some() {
                 continue;
             }
-            match open(entry) {
+            match open(entry).and_then(|opened| {
+                opened.1.validate_description(self.limits.max_metadata_bytes)?;
+                Ok(opened)
+            }) {
                 Ok(result) => opened.push(result),
                 Err(error) => failure = Some(error),
             }
@@ -160,11 +173,16 @@ impl Connected {
                     conversation,
                     description: profile.description,
                     running: false,
-                    wakes: WakeQueue::new(),
-                    wake: false,
+                    wakes: TeamWakeState::default(),
+                    wake: None,
+                    through: None,
+                    error: None,
                     outcome: None,
                     input: VecDeque::new(),
                 };
+                if self.listening {
+                    self.timeline.member_attached(member.metadata().attachment());
+                }
                 self.members.insert(slot, member);
                 (slot, port)
             })
@@ -172,8 +190,11 @@ impl Connected {
     }
 
     /// Captured members in registration order.
-    pub fn snapshot(&self, now: Moment) -> TeamSnapshot {
-        self.timeline.owned(&self.id, &Stamp::from(now))
+    pub fn snapshot(&self, now: Moment) -> Result<TeamSnapshot, Error> {
+        let stamp = Stamp::from(now);
+        let mut snapshot = self.timeline.owned(&self.id, &stamp);
+        self.peers.extend_snapshot(&mut snapshot, &stamp)?;
+        Ok(snapshot)
     }
 
     /// The accepted message log in delivery order.
@@ -213,19 +234,7 @@ impl Connected {
 
     /// A single deadline for all the sessions, 30 seconds by default.
     pub fn disposal_deadline(&self) -> super::resident::CleanupDeadline {
-        super::resident::CleanupDeadline::team(&self.id, crate::team::teardown::DEFAULT_MS)
-    }
-
-    /// Start a direct turn or the next scheduled wake. Ignore a wake covered by an earlier turn.
-    pub fn start(&mut self, slot: u32, wake: bool) -> Result<bool, Error> {
-        self.active()?;
-        let member = self.member(slot)?;
-        if wake && !member.requested() {
-            return Ok(false);
-        }
-        member.running = true;
-        member.wake = wake;
-        Ok(true)
+        super::resident::CleanupDeadline::team(&self.id, self.dispose_ms)
     }
 
     /// Inject accepted messages into the addressed session before the next effect.
@@ -235,30 +244,6 @@ impl Connected {
             session.inject_team_message(message)?;
         }
         Ok(())
-    }
-
-    /// Settle a wake and release a follow-up if new input is waiting.
-    pub fn settle(
-        &mut self,
-        slot: u32,
-        answer: &Result<Response, Error>,
-        session: Option<&Session>,
-    ) -> Result<bool, Error> {
-        let member = self.member(slot)?;
-        member.running = false;
-        let unanswered = !member.input.is_empty() || session.is_none_or(|s| s.state.has_unanswered_input());
-        let (record, again) = member.wakes.after_turn(member.wake, unanswered);
-        if record {
-            let outcome = HostOutcome::from_response(answer);
-            let status = if outcome.error().is_some() {
-                Status::Failed
-            } else {
-                Status::Completed
-            };
-            member.outcome = Some(outcome);
-            self.timeline.worker_settled(MemberId(slot), (status, false));
-        }
-        Ok(again && !self.closed)
     }
 
     /// Stop admission and release the member graph. Returns false after the first call.

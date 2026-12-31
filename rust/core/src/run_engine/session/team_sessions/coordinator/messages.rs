@@ -81,6 +81,7 @@ impl Coordinator {
                 .map(|(name, agent, _)| Address { name, agent })
                 .ok_or_else(|| super::RosterFault::UnknownWorker.into()),
             Sender::Attached(id) => self
+                .peers
                 .hosted
                 .get(id)
                 .filter(|peer| !peer.remote())

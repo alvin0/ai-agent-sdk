@@ -952,6 +952,9 @@
   {"audited": true, "kind": "runtime", "core": "team",
     "decision": "Schedule the board change callbacks, serialize writes and keep snapshots frozen.",
     "modules": ["core/agent/team_helpers/board_state.rs", "core/core_surface/board.rs"]},
+  {"audited": true, "kind": "runtime", "core": "team",
+    "decision": "Read live getters and run observers. member_support resolves status, access and idle. team::wake orders effects and terminal delivery. Compared by upgrade-team-operations and consumer/team_operations.",
+    "modules": ["core/agent/team_support.rs", "core/agent/team_wake/effects.rs"]},
   {"audited": true, "kind": "compatibility", "core": "team",
     "decision": "Number outcome objects by WeakMap identity and present receipt counts as JavaScript accessors.",
     "modules": ["core/agent/team_helpers/claims.rs"]},
@@ -964,7 +967,7 @@
   {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Deliver pending messages, settle waits and schedule wakeups.",
     "modules": [
       "core/agent/team_delivery/message.rs", "core/agent/team_delivery.rs", "core/agent/team_mailbox.rs", "core/agent/team_wait/race.rs",
-      "core/agent/team_wait.rs", "core/agent/team_wake/effects.rs", "core/agent/team_wake.rs", "core/agent/team_wake_state.rs"
+      "core/agent/team_wait.rs", "core/agent/team_wake.rs", "core/agent/team_wake_state.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Select members, board operations, ownership, progress and result policy.",
     "modules": [
@@ -972,7 +975,7 @@
       "core/agent/team_helpers/spawn_queue.rs", "core/agent/team_helpers/workers.rs", "core/agent/team_helpers.rs", "core/agent/team_observation.rs",
       "core/agent/team_progress/channel.rs", "core/agent/team_progress/effects.rs", "core/agent/team_progress.rs",
       "core/agent/team_result_tools/dependency.rs", "core/agent/team_result_tools.rs", "core/agent/team_results/capture.rs",
-      "core/agent/team_results.rs", "core/agent/team_support.rs",
+      "core/agent/team_results.rs",
       "core/agent/team_tools.rs", "core/agent/team_write_scopes.rs",
       "core/session/flow/linked.rs", "core/session/flow/member/settlement.rs",
       "core/session/flow/member/stores.rs", "core/team_signals.rs"

@@ -38,9 +38,14 @@ impl Shared {
     async fn perform(self: Arc<Self>, slot: u32, control: resident::Control, args: Value) -> Result<Value, Error> {
         let changed = self.changed.subscribe();
         let action = control.call(&mut self.state().core, slot, (args, self.now()))?;
+        self.publish();
         self.changed.send_replace(());
         match action {
             resident::ControlResult::Ready(value) => Ok(value),
+            resident::ControlResult::Linked(start) => {
+                let result = self.send(start, crate::Cancel::new()).await?;
+                serde_json::to_value(result).map_err(|error| Error::host(error.to_string()))
+            }
             resident::ControlResult::Wake(target, value) => {
                 self.wake(target);
                 Ok(value)

@@ -104,9 +104,10 @@ impl super::Coordinator {
             return Ok(Sender::Managed(local));
         }
         let peer = self
+            .peers
             .hosted
             .lookup(address)
-            .filter(|&id| self.hosted.get(id).is_some_and(|row| !row.remote()));
+            .filter(|&id| self.peers.hosted.get(id).is_some_and(|row| !row.remote()));
         peer.map(Sender::Attached).ok_or_else(|| ManagedFault::Argument {
             code: "TEAM_UNKNOWN_MEMBER",
             message: format!("unknown local A2A member '{address}'"),

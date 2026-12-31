@@ -50,17 +50,72 @@ pub fn routing_guidance(coordinating: bool, tools_disabled: bool) -> Option<&'st
     (!tools_disabled).then_some("Reporting access permits discovery and quiet context; it does not start work or wait.")
 }
 
-pub fn member_status(failed: bool, pending: bool, running: bool) -> &'static str {
-    if failed {
-        "failed"
-    } else if pending {
-        "pending"
-    } else if running {
-        "running"
-    } else {
-        "idle"
+/// Availability at member attachment.
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MemberStatus {
+    /// Waiting for input.
+    Idle,
+    /// Awaiting admission.
+    Pending,
+    /// Working.
+    Running,
+    /// Unavailable after failure.
+    Failed,
+}
+
+impl MemberStatus {
+    pub(crate) fn resolve(failed: bool, pending: bool, running: bool) -> Self {
+        if failed {
+            Self::Failed
+        } else if pending {
+            Self::Pending
+        } else if running {
+            Self::Running
+        } else {
+            Self::Idle
+        }
+    }
+
+    /// The status label on the team roster.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Pending => "pending",
+            Self::Running => "running",
+            Self::Failed => "failed",
+        }
     }
 }
+
+/// Project error, admission and activity in precedence order.
+pub fn member_status(failed: bool, pending: bool, running: bool) -> &'static str {
+    MemberStatus::resolve(failed, pending, running).label()
+}
+
+/// A session may already show its result while its observer still owns the wake.
+pub(crate) fn idle<E>(
+    waking: bool,
+    running: impl FnOnce() -> Result<bool, E>,
+    pending: impl FnOnce() -> Result<bool, E>,
+    caught_up: impl FnOnce() -> Result<bool, E>,
+) -> Result<bool, E> {
+    Ok(!waking && !running()? && !pending()? && caught_up()?)
+}
+
+/// Team controls are fully enabled unless explicitly disabled or restricted to reporting.
+pub(crate) fn access<E>(
+    disabled: bool,
+    reporting: impl FnOnce() -> Result<bool, E>,
+) -> Result<Option<&'static str>, E> {
+    if disabled {
+        return Ok(None);
+    }
+    Ok(Some(if reporting()? { "reporting" } else { "full" }))
+}
+
+/// The final event belongs after settlement, when the roster already exposes the answer.
+pub(crate) const TERMINAL: &str = "agent-end";
 
 pub fn wait_description(timeout: Option<&str>, required: &str) -> String {
     let head = timeout.map_or_else(

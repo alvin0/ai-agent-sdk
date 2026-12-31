@@ -10,9 +10,9 @@ pub(super) struct Limits {
     close_ms: u64,
 }
 
-fn checked(input: Option<u32>) -> Result<u64, Error> {
+pub(in crate::run_engine::session::team_sessions) fn checked(input: Option<u32>) -> Result<u64, Error> {
     let Some(ms) = input else {
-        return Ok(teardown::DEFAULT_MS);
+        return Ok(u64::from(teardown::DEFAULT_MS));
     };
     if !crate::leaf::valid_timeout(f64::from(ms), false) {
         return Err(Error::config(crate::leaf::TIMEOUT_ERROR));
@@ -43,6 +43,12 @@ pub struct CleanupDeadline {
 }
 
 impl CleanupDeadline {
+    pub(in crate::run_engine::session::team_sessions) fn member(name: &str, ms: u64) -> Self {
+        Self {
+            ms,
+            diagnostic: Some((Drain::Member, name.to_owned())),
+        }
+    }
     pub(in crate::run_engine::session::team_sessions) fn team(name: &str, ms: u64) -> Self {
         Self {
             ms,
@@ -125,10 +131,7 @@ impl Team {
             .as_ref()
             .ok_or_else(|| Error::host("team unavailable"))?;
         if let Some(link) = owner.link_named(name) {
-            let deadline = CleanupDeadline {
-                ms: self.cleanup.dispose_ms,
-                diagnostic: Some((Drain::Member, name.to_owned())),
-            };
+            let deadline = CleanupDeadline::member(name, self.cleanup.dispose_ms);
             return Ok(MemberCancellation::Linked(link, deadline));
         }
         let member = self

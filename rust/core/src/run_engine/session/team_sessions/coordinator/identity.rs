@@ -60,7 +60,12 @@ pub(super) fn content(text: String) -> ContentBlock {
 impl JsonTeamSessions {
     pub fn peer_instructions(&self, name: &str) -> Result<Option<String>, ManagedFault> {
         let owner = self.0.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
-        let Some(peer) = owner.hosted.lookup(name).and_then(|id| owner.hosted.get(id)) else {
+        let Some(peer) = owner
+            .peers
+            .hosted
+            .lookup(name)
+            .and_then(|id| owner.peers.hosted.get(id))
+        else {
             use crate::team::managed_catalog::Access;
             let access = owner.address(name).map(|member| owner.tool_access(member));
             let disabled = matches!(access, Some(Access::Disabled));

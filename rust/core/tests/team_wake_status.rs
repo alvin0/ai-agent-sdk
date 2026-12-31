@@ -25,7 +25,7 @@ fn requested_before_a_runner_is_polled_already_counts_as_running() -> Test {
     })?;
     let (slot, _) = ports.first().ok_or("missing author")?;
     let mut definition = Definition::new("author".into());
-    let tools = Profile::default().install(&mut definition, "desk", "author")?;
+    let tools = Profile::default().install(&mut definition, ("desk", "author"), team.wait_limits())?;
     let tool = |name: &str| {
         tools
             .iter()

@@ -1,11 +1,17 @@
 //! Independently configured agent sessions connected to one local mailbox.
+mod commands;
 mod dispatch;
+mod observe;
 mod run;
+mod stream;
 use super::{AgentMessageRecord, Error, Response, SessionBuilder, TeamRole, TeamSnapshot, resident};
 use crate::{Clock, Session, UserInput};
 use dispatch::LocalTool;
-use run::{Driver, Shared};
+pub use observe::{AgentTeamBuilder, AgentTeamSubscription};
+use run::Driver;
+pub(super) use run::Shared;
 use std::sync::Arc;
+pub use stream::AgentTeamRun;
 
 /// A local member with an independent agent, model providers and callbacks.
 /// The agent id is its address unless overridden. Coordination tools are enabled by default.
@@ -76,9 +82,12 @@ impl DefinedAgentTeamMember {
 #[derive(Clone)]
 pub struct AgentTeam(Arc<Driver>);
 impl AgentTeam {
+    pub(super) fn shared(&self) -> &Arc<Shared> {
+        &self.0.shared
+    }
     /// Create a team with an empty mailbox and no attached sessions.
     pub fn new(id: impl Into<String>) -> Result<Self, Error> {
-        Ok(Self(Arc::new(Driver::new(id.into())?)))
+        Self::builder(id).open()
     }
 
     /// Configure a group of members to attach atomically. No session is opened before `open`.
@@ -191,6 +200,10 @@ pub struct AgentTeamSession {
 impl AgentTeamSession {
     /// Send one turn to this member and return its full response.
     pub async fn run(&self, input: impl Into<UserInput>) -> Result<Response, Error> {
-        self.team.0.shared.turn(self.slot, Some(input.into())).await
+        self.team
+            .0
+            .shared
+            .turn(self.slot, Some(stream::Start::new(input.into())))
+            .await
     }
 }

@@ -67,7 +67,7 @@ fn failed_setup_does_not_claim_a_detached_peers_result() -> Result<(), Box<dyn s
         .0
         .managed
         .as_mut()
-        .and_then(|owner| owner.hosted.archived.get_mut("a"))
+        .and_then(|owner| owner.peers.hosted.archived.get_mut("a"))
         .and_then(|peer| peer.outcome.as_mut())
         .ok_or("retained outcome")?;
     let claim = outcome.take_report(0, "a", 1024.0)?.ok_or("unclaimed result")?;

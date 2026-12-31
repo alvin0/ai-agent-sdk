@@ -100,10 +100,10 @@ impl TeamRun {
             .into_iter()
             .map(PublicMember::Managed)
             .collect::<Vec<_>>();
-        let mut peers: Vec<_> = owner.hosted.members().collect();
+        let mut peers: Vec<_> = owner.peers.hosted.members().collect();
         peers.sort_by_key(|(_, peer)| peer.remote());
         entries.extend(peers.into_iter().map(|(id, peer)| {
-            let active_send = || owner.linked_sends.active(id).is_some();
+            let active_send = || owner.peers.linked_sends.active(id).is_some();
             let running = peer_running(peer, active_send, facts.get(&id).copied());
             let mut view = peer.view(running);
             if !outcomes {

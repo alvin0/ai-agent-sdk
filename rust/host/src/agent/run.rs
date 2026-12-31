@@ -17,22 +17,6 @@ pub struct Session {
 }
 
 impl Session {
-    pub(super) async fn connected(
-        &mut self,
-        (input, stop): (crate::UserInput, Cancel),
-        mut inbox: tokio::sync::watch::Receiver<()>,
-        deliver: impl Fn(&mut agent::Session) -> Result<(), Error>,
-    ) -> Result<Response, Error> {
-        let mut run = Run::new(self, input, false).with_cancel(stop);
-        loop {
-            tokio::select! {
-                biased;
-                _=inbox.changed()=>deliver(run.state)?,
-                event=run.next()=>if event.is_none(){return run.finish().await;},
-            }
-        }
-    }
-
     /// Run to completion. Dropping the future interrupts active work.
     pub async fn run(&mut self, input: impl Into<crate::UserInput>) -> Result<Response, Error> {
         Run::new(self, input.into(), false).finish().await
@@ -70,7 +54,7 @@ pub struct Run<'s> {
 }
 
 impl<'s> Run<'s> {
-    fn new(session: &'s mut Session, input: crate::UserInput, streaming: bool) -> Self {
+    pub(super) fn new(session: &'s mut Session, input: crate::UserInput, streaming: bool) -> Self {
         Self::bind(&mut session.state, &session.resources, Some(input), streaming)
     }
 
@@ -96,6 +80,13 @@ impl<'s> Run<'s> {
             work,
             permit: None,
         }
+    }
+
+    pub(super) fn deliver(
+        &mut self,
+        deliver: impl FnOnce(&mut agent::Session) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        deliver(self.state)
     }
 
     /// Attach a cancellation signal before polling the invocation.

@@ -48,7 +48,7 @@ mod progress;
 mod prompt;
 mod receipts;
 pub(crate) mod result_page;
-mod validation;
+pub(crate) mod validation;
 pub(crate) use validation::validate_team_id;
 pub mod wake;
 pub mod worker;

@@ -76,7 +76,10 @@ impl<J: Js> Wake<J> {
 
     fn event(&self, event: J::Value) -> JsResult<J> {
         let js = self.js;
-        if js.equal(&js.get(&event, "type")?, &js.string("agent-end")) {
+        if js.equal(
+            &js.get(&event, "type")?,
+            &js.string(crate::team::member_support::TERMINAL),
+        ) {
             self.set("terminal", &event)?;
             return Ok(js.undefined());
         }
