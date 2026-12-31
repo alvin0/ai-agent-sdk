@@ -109,11 +109,22 @@ async fn deadline(at: Option<Instant>) {
 }
 
 async fn timer(wait: Pause) -> Result<Receipt, Error> {
-    let Some(ms) = wait.delay_ms else {
-        return pending().await;
+    let elapsed = async {
+        let Some(ms) = wait.delay_ms else {
+            return pending().await;
+        };
+        let duration = Duration::try_from_secs_f64(ms / 1000.0).map_err(|_| Error::host("invalid team timer"))?;
+        sleep(duration).await;
+        Ok::<_, Error>(())
     };
-    let duration = Duration::try_from_secs_f64(ms / 1000.0).map_err(|_| Error::host("invalid team timer"))?;
-    sleep(duration).await;
+    if let Some(stop) = &wait.steering {
+        tokio::select! {
+            _=stop.cancelled()=>{},
+            result=elapsed=>result?,
+        }
+    } else {
+        elapsed.await?;
+    }
     Ok(Receipt::Timer(wait))
 }
 

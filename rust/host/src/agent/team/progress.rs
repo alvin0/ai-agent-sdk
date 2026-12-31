@@ -185,6 +185,13 @@ impl Listeners {
         Some(RunListener(callback.clone(), TeamObserver::timeout(self.timeout).ok()?))
     }
 
+    pub(super) fn observer_pending(&self) -> Option<watch::Receiver<()>> {
+        self.last
+            .as_ref()
+            .filter(|done| matches!(done.has_changed(), Ok(false)))
+            .cloned()
+    }
+
     pub(super) fn finish(&mut self, delivery: Option<RunDelivery>) -> Option<watch::Receiver<()>> {
         while self.terminal.try_join_next().is_some() {}
         if let Some(delivery) = delivery {

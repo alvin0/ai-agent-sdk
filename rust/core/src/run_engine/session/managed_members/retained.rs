@@ -22,26 +22,23 @@ impl WorkerTerminal {
         })
     }
 
-    pub(in crate::run_engine::session) fn outcome(&self) -> Value {
-        let mut outcome = serde_json::Map::new();
+    pub(in crate::run_engine::session) fn outcome(&self) -> HostOutcome {
         let Some(message) = self.failure() else {
-            outcome.insert("kind".into(), "completed".into());
-            outcome.insert("text".into(), self.text.as_str().into());
-            outcome.extend(self.structured.clone().map(|value| ("structured".into(), value)));
-            return Value::Object(outcome);
+            let mut done = HostOutcome::completed(self.text.clone());
+            done.structured = self.structured.clone();
+            return done;
         };
-        outcome.insert("kind".into(), "failed".into());
-        outcome.insert("message".into(), message.into());
+        let mut failed = HostOutcome::failed(message);
         if self.resolved() {
-            outcome.extend(self.structured.clone().map(|value| ("structured".into(), value)));
+            failed.structured = self.structured.clone();
             if !self.text.is_empty() {
-                outcome.insert("text".into(), self.text.as_str().into());
+                failed = failed.with_text(self.text.clone());
             }
         }
         if matches!(self.reason, Reason::Aborted) {
-            outcome.insert("status".into(), "cancelled".into());
+            failed = failed.with_status(OutcomeStatus::Cancelled);
         }
-        Value::Object(outcome)
+        failed
     }
 }
 
@@ -66,6 +63,7 @@ pub(in crate::run_engine::session) struct MemberView<'a> {
 }
 
 mod attachments;
+mod owned;
 pub use attachments::AgentTeamMember;
 
 pub use crate::team::member_support::MemberStatus;
@@ -75,7 +73,7 @@ pub use crate::team::member_support::MemberStatus;
 enum PublicOutcome<'a> {
     Host(&'a HostOutcome),
     Runtime(MemberOutcome<'a>),
-    Lead(Value),
+    Lead(HostOutcome),
 }
 
 #[derive(Serialize)]

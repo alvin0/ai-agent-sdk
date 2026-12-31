@@ -91,7 +91,7 @@ impl Join<'_> {
                     "ticket":id,"save":true,"caller":true,"rejected":Terminal::call("advance", EMPTY)})
             }
             Step::Failed { message } => json!({"action":Terminal::Throw{key:"error"},
-                "message":format!("Lead synthesis failed: {message}")}),
+                "message":crate::team::coordination::synthesis_failure(&message)}),
             Step::Closed => json!({"action":Terminal::Throw{key:"closed"}}),
             Step::Finished | Step::Exhausted { .. } => json!({"action":Terminal::Finish{value:()}}),
         };

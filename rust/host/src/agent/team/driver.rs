@@ -35,6 +35,7 @@ pub(super) struct Driver {
     pub(super) workers: super::factory::Workers,
     sender: task::Mail,
     active: BTreeMap<Member, Activity>,
+    quiet: Option<watch::Sender<()>>,
     results: BTreeMap<Member, watch::Sender<State>>,
     pub(super) closed: bool,
     closing: Option<Closing>,
@@ -71,6 +72,7 @@ impl Driver {
                 workers: super::factory::Workers::new(callbacks),
                 sender,
                 active: BTreeMap::new(),
+                quiet: None,
                 results: BTreeMap::new(),
                 closed: false,
                 closing: None,
@@ -268,6 +270,7 @@ impl Driver {
     }
 
     fn complete(&mut self, member: Member, state: State, settled: bool) {
+        self.signal_join();
         if let Some(run) = self.active.remove(&member) {
             run.settle(&state, &self.port(member).host);
         }
@@ -277,6 +280,20 @@ impl Driver {
         if settled && let Some(sender) = self.results.get(&member) {
             sender.send_replace(state);
         }
+    }
+
+    pub(super) fn signal_join(&self) {
+        if let Some(notice) = &self.quiet {
+            notice.send_replace(());
+        }
+    }
+
+    pub(super) fn quiet_pending(&self) -> bool {
+        !self.active.is_empty() || self.workers.preparing_any() || self.links.pending()
+    }
+
+    pub(super) fn join_notification(&mut self) -> watch::Receiver<()> {
+        self.quiet.get_or_insert_with(|| watch::channel(()).0).subscribe()
     }
 
     pub(super) async fn drive(&mut self, batch: Batch) -> Result<(), Error> {

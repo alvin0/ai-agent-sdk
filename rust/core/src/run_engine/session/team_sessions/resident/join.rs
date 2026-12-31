@@ -8,6 +8,7 @@ use crate::run_engine::session::{Stamp, agent::Packet};
 pub(super) struct Lead {
     pub(super) waiting: Option<Dispatch>,
     pub(super) wake: Option<WakeId>,
+    pub(super) steering: Option<crate::run_engine::agent::Cancel>,
 }
 
 fn terminal(reply: &Dispatch) -> bool {
@@ -49,7 +50,7 @@ impl Team {
                 batch.ready.push(Member::lead());
             }
             Step::Failed { message } => {
-                end.packet = Err(Error::host(format!("Lead synthesis failed: {message}")));
+                end.packet = Err(Error::host(crate::team::coordination::synthesis_failure(&message)));
                 batch.finish_lead(end, self.cancel_delegation(stamp, false)?);
             }
             Step::Closed => {
@@ -98,6 +99,7 @@ fn park_lead() -> Dispatch {
             end: None,
         }),
         pause: Some(Pause {
+            steering: None,
             store: None,
             task: None,
             effect: None,

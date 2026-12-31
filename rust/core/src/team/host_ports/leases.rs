@@ -88,7 +88,8 @@ pub(super) fn queues() -> Value {
             "cycle":crate::team::coordination::CYCLE,"cycleCode":"TEAM_WAIT_CYCLE",
             "memory":"Team memory is disabled",
             "observed":"Missing observed worker response","detached":"linked agent is no longer attached",
-            "emptyInstructions":"","steered":true,"end":"close","workerType":"worker","abort":"aborted",
+            "emptyInstructions":"","steered":crate::team::coordination::ACCEPTED,
+            "end":"close","workerType":"worker","abort":"aborted",
             "stopProgress":"closed","steer":"steered"
         },
         "missing":{

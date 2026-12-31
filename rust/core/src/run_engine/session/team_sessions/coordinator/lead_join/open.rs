@@ -91,11 +91,7 @@ impl JsonTeamSessions {
         let run = matches!(open, Open::Run);
         let manual = match open {
             Open::Steer => {
-                // A running lead reads the input of the host without a wake.
-                if !advance.running {
-                    managed.lead_run.owed = true;
-                    managed.timeline.wake(WakeReason::Steering, &advance.stamp);
-                }
+                managed.steered(advance.running, &advance.stamp);
                 return Ok(encode(&json!({"timeline": managed.take_timeline()?}))?);
             }
             Open::Failed => return Ok("null".into()),

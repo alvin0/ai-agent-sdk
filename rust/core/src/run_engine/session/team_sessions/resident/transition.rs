@@ -251,7 +251,7 @@ impl Team {
                 .effect
                 .ok_or(WireFault::Run(crate::run_engine::Fault::CompletionOrder))?,
             stamp: now.into(),
-            interrupted: false,
+            interrupted: wait.steering.is_some_and(|stop| stop.reason().is_some()),
         };
         self.step(
             member,

@@ -58,7 +58,9 @@ pub fn command(
             }
         }
         "clear" => graph.borrow_mut().clear(),
-        _ => return Err(policy_fault("TypeError", "Unknown team coordination operation")),
+        _ => {
+            return Err(policy_fault("TypeError", "Unknown team coordination operation"));
+        }
     }
     Ok(Value::Null)
 }
@@ -182,4 +184,26 @@ impl WaitOwner {
 /// Release becomes visible on the first successful slot transition.
 pub const fn slot_event(changed: bool) -> Option<&'static str> {
     if changed { Some("slot-released") } else { None }
+}
+
+/// Immediate effects of a steering request. A failed injection stops before notification.
+pub(crate) enum Steer<T> {
+    StopProgress,
+    Inject(T),
+    Interrupt,
+    Wake,
+}
+
+pub(crate) const ACCEPTED: bool = true;
+
+pub(crate) fn steer<T, E>(input: T, mut apply: impl FnMut(Steer<T>) -> Result<(), E>) -> Result<bool, E> {
+    apply(Steer::StopProgress)?;
+    apply(Steer::Inject(input))?;
+    apply(Steer::Interrupt)?;
+    apply(Steer::Wake)?;
+    Ok(ACCEPTED)
+}
+
+pub(crate) fn synthesis_failure(message: &str) -> String {
+    format!("Lead synthesis failed: {message}")
 }

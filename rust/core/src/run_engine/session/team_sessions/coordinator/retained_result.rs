@@ -52,7 +52,8 @@ impl super::Coordinator {
         let page = match (&self.lead_outcome_override, &self.lead_run.outcome) {
             (Some(outcome), _) => outcome.page(args, metadata),
             (None, Some(run)) => {
-                crate::team::result_page::render_value(args, &run.outcome(), metadata, run.structured.as_ref())
+                let outcome = serde_json::to_value(run.outcome()).map_err(WireFault::Output)?;
+                crate::team::result_page::render_value(args, &outcome, metadata, run.structured.as_ref())
             }
             (None, None) => crate::team::result_page::render_value(args, &Value::Null, metadata, None),
         };

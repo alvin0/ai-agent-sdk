@@ -46,7 +46,9 @@ impl Team {
             driver.check()?;
             match driver.core.cancellation(name)? {
                 MemberCancellation::Idle => return Ok(()),
-                MemberCancellation::Local(member) => return driver.cancel_local(member, reason).await,
+                MemberCancellation::Local(member) => {
+                    return driver.cancel_local(member, reason).await;
+                }
                 MemberCancellation::Linked(link, limit) => (driver.signal_links(Some(link), reason)?, limit),
             }
         };
@@ -91,6 +93,7 @@ impl Driver {
             resident::TeamProgressStopReason::Closed,
         ))?;
         self.closed = true;
+        self.signal_join();
         self.workers.stop();
         if let Some(queue) = &self.stores {
             queue.stop();

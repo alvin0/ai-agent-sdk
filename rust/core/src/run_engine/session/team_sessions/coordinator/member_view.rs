@@ -124,7 +124,7 @@ impl TeamRun {
         Ok(serde_json::to_value(views).map_err(WireFault::Output)?)
     }
 
-    fn views<'a>(
+    pub(in crate::run_engine::session::team_sessions) fn views<'a>(
         &'a self,
         supplied_lead: Option<&'a JsonSession>,
         include_outcome: bool,

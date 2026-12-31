@@ -6,6 +6,7 @@ pub use super::defined::{
     Activity, AgentTeamAddress, AgentTeamOptions, Connected, Control, ControlResult, Join, MessageDispatch, Profile,
     WakeTask,
 };
+pub use crate::run_engine::session::host_member_outcome::{AgentMemberOutcome, AgentMemberOutcomeKind};
 pub use crate::team::DefinedMember;
 pub use factory::*;
 mod batch;
@@ -23,9 +24,11 @@ mod observation;
 pub use links::*;
 mod options;
 pub use observation::*;
+mod control;
 mod store;
 mod transition;
 pub use super::timeline::WakeReason as TeamWakeReason;
+pub use control::Quiet;
 pub use options::*;
 pub use store::*;
 /// Lower bound for a requested worker wait when the application supplies no override.

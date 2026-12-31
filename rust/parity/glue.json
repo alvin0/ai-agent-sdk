@@ -329,11 +329,11 @@
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/teardown",
     "decision": "Keep JS capability slots and promise identity. Apply the next close effect and forward the receipt.",
     "evidence": {
-      "items": ["team/teardown.rs#WorkerClose", "team/teardown.rs#TeamClose",
+      "items": ["team/coordination.rs#steer","team/teardown.rs#WorkerClose", "team/teardown.rs#TeamClose",
         "team/teardown.rs#stop", "team/teardown.rs#outcome",
         "run_engine/session/team_sessions/disposal.rs#Closing"],
-      "fixtures": ["upgrade-team-drain", "upgrade-team-observer-close", "upgrade-team-removal", "upgrade-managed-rust"],
-      "removed": "Removed the hand-ordered close sequence, the ownership of cancellation and the choice of the reported failure. The binding runs the requested effects."
+      "fixtures": ["upgrade-managed-control", "upgrade-team-drain", "upgrade-team-observer-close", "upgrade-team-removal", "upgrade-managed-rust"],
+      "removed": "Removed the host ordering of progress stop, injection, interruption and wake, the hand-ordered close sequence, the ownership of cancellation and the choice of the reported failure. The binding runs the requested effects."
     },
     "modules": ["core/session/managed/close.rs", "core/session/managed/lifetime.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "team/teardown",

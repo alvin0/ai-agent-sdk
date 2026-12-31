@@ -1,6 +1,7 @@
 //! Operations on a named team. Locks never span waits for observer or transport work.
 use super::super::{
-    AgentMessage, AgentTeamAddress, Delivery, SendAgentMessageResult, SendMessageOptions, TeamWakeReason,
+    AgentMemberOutcome, AgentMessage, AgentTeamAddress, Delivery, SendAgentMessageResult, SendMessageOptions,
+    TeamWakeReason,
 };
 use super::{AgentTeam, AgentTeamSession, DefinedAgentTeamMember, Error, resident};
 use crate::Cancel;
@@ -155,6 +156,22 @@ impl AgentTeam {
             state.ports.remove(&slot)
         };
         drop(port);
+        shared.publish();
+        shared.changed.send_replace(());
+        Ok(())
+    }
+}
+
+impl AgentTeam {
+    /// Read a local member's last result. Initially absent.
+    pub async fn member_outcome(&self, name: &str) -> Result<Option<AgentMemberOutcome>, Error> {
+        self.0.shared.state().core.member_outcome(name)
+    }
+
+    /// Publish an external result for a local member. No additional usage is assumed.
+    pub async fn record_outcome(&self, name: &str, outcome: AgentMemberOutcome) -> Result<(), Error> {
+        let shared = &self.0.shared;
+        shared.state().core.record_outcome(name, outcome, shared.now())?;
         shared.publish();
         shared.changed.send_replace(());
         Ok(())

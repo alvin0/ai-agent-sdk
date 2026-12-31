@@ -198,6 +198,9 @@ pub(super) struct Workers {
 }
 
 impl Workers {
+    pub(super) fn preparing_any(&self) -> bool {
+        !self.pending.is_empty()
+    }
     pub(super) fn new(callbacks: Callbacks) -> Self {
         Self {
             callbacks,
@@ -253,6 +256,7 @@ impl Driver {
             let Some(team) = owner.upgrade() else { return };
             let mut driver = team.lock().await;
             let result = driver.admitted(member, receipt).await;
+            driver.signal_join();
             if let Some(reply) = answer {
                 let _ = reply.send(result);
             }

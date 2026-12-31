@@ -188,12 +188,6 @@ impl Timeline {
         status: OutcomeStatus,
         stamp: &Stamp,
     ) {
-        let status = match status {
-            OutcomeStatus::Completed => WorkerStatus::Completed,
-            OutcomeStatus::Failed => WorkerStatus::Failed,
-            OutcomeStatus::Timeout => WorkerStatus::Timeout,
-            OutcomeStatus::Cancelled => WorkerStatus::Cancelled,
-        };
         self.record();
         self.publication.record((self.sequence, self.origin), stamp, || {
             Some(Item::WorkerSettled {
@@ -214,11 +208,11 @@ impl Timeline {
         let Some(member) = self.members.get_mut(&id) else {
             return;
         };
-        let (state, status) = match status {
-            OutcomeStatus::Completed => (State::Completed, WorkerStatus::Completed),
-            OutcomeStatus::Failed => (State::Failed, WorkerStatus::Failed),
-            OutcomeStatus::Timeout => (State::Timeout, WorkerStatus::Timeout),
-            OutcomeStatus::Cancelled => (State::Cancelled, WorkerStatus::Cancelled),
+        let state = match status {
+            OutcomeStatus::Completed => State::Completed,
+            OutcomeStatus::Failed => State::Failed,
+            OutcomeStatus::Timeout => State::Timeout,
+            OutcomeStatus::Cancelled => State::Cancelled,
         };
         member.settled_at = Some(stamp.at.clone());
         if member.active_runs == 0 {

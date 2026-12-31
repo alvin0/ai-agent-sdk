@@ -150,6 +150,7 @@ impl Driver {
     ) -> Reply {
         let now = self.now();
         self.links.finished(id);
+        self.signal_join();
         let end = self
             .core
             .settle_message(id, reply, now)?

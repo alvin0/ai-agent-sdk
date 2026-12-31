@@ -162,6 +162,10 @@ impl Waits {
         self.cancel(sender)
     }
 
+    pub(super) fn parked_effect(&self, member: MemberId) -> Option<EffectId> {
+        Some(self.parked.get(&member)?.request.effect)
+    }
+
     pub(super) fn interrupt(&mut self, sender: MemberId, effect: EffectId) -> Option<Request> {
         let wait = self.parked.get(&sender)?;
         if sender != MemberId::LEAD || wait.request.effect != effect || wait.request.batch.is_some() {

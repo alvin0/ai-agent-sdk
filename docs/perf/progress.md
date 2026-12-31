@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Steering, a quiet team and results from outside (2026-12-31)
+
+- **Range:** the commit after `9ea87f46`. Core ABI stays 1042.
+- **Matrix:** 122 capabilities: **36 done, 82 partial**, 0 missing, 4 only for JavaScript. Done again: `delegate`, now with all its methods and nested types.
+- **Rust:** `Team::steer` gives the lead an instruction while it works and releases a parked wait, `Team::when_quiet` waits for all work of the team, `Team::record_outcome` and `AgentTeam::record_outcome` publish a result that came from outside, `member_status` and `member_outcome` read one member. `AgentMemberOutcome` is a type with constructors and getters.
+- **Shared rules:** the order of the steps of a steering request (`team/coordination.rs`) and one type for the outcome of a member.
+- **TypeScript SDK:** a steering request stops the progress updates before it passes on the text again, as in 0.1.19.
+- **Known defect, next part:** the token budget of a run leaves out the attempts of a repeated model call. See [STATUS.md](STATUS.md#known-defects).
+- **Checks of the lane:** 458 tests of the Rust consumer with an empty `PATH`, 115 comparisons on 0.1.19, native tests.
+
 ## Operations of a team of independent agents (2026-12-31)
 
 - **Range:** the commit after `92f835b1`. Core ABI stays 1042.

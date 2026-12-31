@@ -20,6 +20,8 @@ pub struct Pause {
     pub task: Option<super::TaskControl>,
     /// A tool paused for an application store, otherwise absent.
     pub store: Option<super::StoreTool>,
+    /// Steering interrupts only a parked lead wait. Other timers have no interruption signal.
+    pub steering: Option<crate::run_engine::agent::Cancel>,
     pub(super) effect: Option<EffectId>,
     /// No duration means only an external wake can release the member.
     pub delay_ms: Option<f64>,
@@ -175,13 +177,16 @@ impl Team {
         Ok(batch)
     }
 
-    fn dispatch(&self, member: Member, mut row: Row, cancels: &mut Vec<Cancellation>) -> Dispatch {
+    fn dispatch(&mut self, member: Member, mut row: Row, cancels: &mut Vec<Cancellation>) -> Dispatch {
         if let Ok(packet) = &mut row.packet
             && let Some(entry) = self.entries.get(&row.id)
             && let Some(session) = self.state.0.sessions.get(&row.id)
         {
             packet.attach_projection(session);
             packet.attach_messages(&session.history, entry.boundary);
+        }
+        if member == Member::lead() {
+            self.join.steering = None;
         }
         let pause = row.waiting.map(|wait| {
             if let Some(close) = wait.cancellation {
@@ -197,7 +202,9 @@ impl Team {
                     kind: Kind::Close(member, group.cancellation),
                 });
             }
+            let steering = self.bind_steering(member, wait.effect);
             Pause {
+                steering,
                 task: wait.task.map(|control| *control),
                 store: wait.memory.map(|op| super::StoreTool::new(wait.effect, *op)),
                 effect: Some(wait.effect),

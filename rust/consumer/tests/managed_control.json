@@ -1,0 +1,64 @@
+{
+  "steering": {
+    "admitted": true,
+    "next": true,
+    "early": false,
+    "log": [
+      "lead 1: first",
+      "lead 2: second"
+    ],
+    "status": [
+      "idle"
+    ]
+  },
+  "outcomes": {
+    "failed": {
+      "status": "failed",
+      "error": "expired",
+      "outcome": {
+        "kind": "failed",
+        "status": "timeout",
+        "message": "expired",
+        "text": "partial",
+        "structured": {
+          "step": 2
+        }
+      }
+    },
+    "completed": {
+      "status": "idle",
+      "outcome": {
+        "kind": "completed",
+        "text": "ok",
+        "structured": null
+      }
+    }
+  },
+  "attached": [
+    {
+      "status": "failed",
+      "outcome": {
+        "kind": "failed",
+        "message": "late",
+        "status": "timeout",
+        "text": "partial"
+      }
+    },
+    {
+      "status": "idle",
+      "outcome": {
+        "kind": "completed",
+        "text": "recovered",
+        "structured": null
+      }
+    }
+  ],
+  "interrupted": {
+    "admitted": true,
+    "messages": [
+      "= {\"results\":[],\"timed_out\":false,\"interrupted\":true}",
+      "change"
+    ]
+  },
+  "failed": "Lead synthesis failed: broken"
+}

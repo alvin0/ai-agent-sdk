@@ -1,19 +1,7 @@
 //! Public payloads shared with the wire timeline.
 use super::{Activation, OperationStatus, OwnedUsageReport, TeamSettlementUsage, WakeReason};
+pub use crate::run_engine::session::host_member_outcome::Status as WorkerStatus;
 use serde::Serialize;
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "lowercase")]
-/// Last result of a worker. A timeout is distinct from cancellation.
-pub enum WorkerStatus {
-    /// Returned a result.
-    Completed,
-    /// Failed during execution.
-    Failed,
-    /// Exceeded the worker deadline.
-    Timeout,
-    /// Cancelled by the host or lead.
-    Cancelled,
-}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "lowercase")]

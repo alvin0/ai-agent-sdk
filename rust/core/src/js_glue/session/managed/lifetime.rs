@@ -15,16 +15,28 @@ impl<J: Js> Live<J> {
     }
     pub(super) fn steer(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
+        use crate::team::coordination::{self, Steer};
         self.signal()?;
-        self.method("lead", "inject", &[self.arg(args, 0)])?;
-        self.notify_steer(&[self.get("leadName")?])?;
-        let labels = self.get("labels")?;
-        if js.truthy(&js.get_static(&self.get("binding")?, "progress")?) {
-            self.method("progress", "stop", &[js.get_static(&labels, "steer")?])?;
-        }
-        self.announce("steer", js.undefined())?;
-        self.call("wakeLead", &[])?;
-        js.get_static(&labels, "steered")
+        let accepted = coordination::steer(self.arg(args, 0), |step| -> JsResult<J, ()> {
+            match step {
+                Steer::StopProgress if js.truthy(&js.get_static(&self.get("binding")?, "progress")?) => {
+                    self.method("progress", "stop", &[js.get_static(&self.get("labels")?, "steer")?])?;
+                }
+                Steer::StopProgress => {}
+                Steer::Inject(input) => {
+                    self.method("lead", "inject", &[input])?;
+                }
+                Steer::Interrupt => {
+                    self.notify_steer(&[self.get("leadName")?])?;
+                }
+                Steer::Wake => {
+                    self.announce("steer", js.undefined())?;
+                    self.call("wakeLead", &[])?;
+                }
+            }
+            Ok(())
+        })?;
+        Ok(js.boolean(accepted))
     }
     /// The observers hear about the call before the run that it starts.
     pub(super) fn announce(&self, open: &str, details: J::Value) -> JsResult<J> {

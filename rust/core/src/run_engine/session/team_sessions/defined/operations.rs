@@ -164,6 +164,24 @@ impl Connected {
         )
     }
 
+    /// Set a caller-owned result without changing the worker's conversation or triggering a wake.
+    pub fn record_outcome(&mut self, name: &str, outcome: HostOutcome, now: Moment) -> Result<(), Error> {
+        self.active()?;
+        let slot = self.local_named(name)?;
+        let member = self.member(slot)?;
+        let status = outcome.status();
+        member.error = outcome.error().map(str::to_owned);
+        member.outcome = Some(outcome);
+        self.timeline.host_outcome(MemberId(slot), (status, None), &now.into());
+        Ok(())
+    }
+
+    /// Latest retained answer, absent until a run or external publication provides one.
+    pub fn member_outcome(&self, name: &str) -> Result<Option<HostOutcome>, Error> {
+        let slot = self.local_named(name)?;
+        Ok(self.local(slot)?.outcome.as_ref().map(HostOutcome::detached))
+    }
+
     /// Detach a local member only while its session and wake queue are idle.
     pub fn detach(&mut self, name: &str, now: Moment) -> Result<u32, Error> {
         self.active()?;

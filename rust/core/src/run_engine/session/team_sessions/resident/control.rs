@@ -1,0 +1,89 @@
+//! Standalone access to the same lead joins, wait interruptions and recorded settlements.
+use super::{super::synthesis::Step, AgentMemberOutcome, AgentTeamMemberStatus, Batch, Error, Member, Team};
+use crate::run_engine::{
+    agent::Moment,
+    session::{Stamp, managed_members::MemberView},
+};
+
+/// Next action for a join with no caller prompt.
+pub enum Quiet {
+    /// Await a change in the outstanding member work.
+    Wait,
+    /// Consume the committed lead inbox without appending another prompt.
+    Wake,
+    /// No outstanding work or synthesis.
+    Settled,
+}
+
+impl Team {
+    pub(super) fn bind_steering(
+        &mut self,
+        member: Member,
+        effect: crate::run_engine::EffectId,
+    ) -> Option<crate::run_engine::agent::Cancel> {
+        if member != Member::lead() || self.state.0.waits.parked_effect(member.0) != Some(effect) {
+            return None;
+        }
+        let signal = crate::run_engine::agent::Cancel::new();
+        self.join.steering = Some(signal.clone());
+        Some(signal)
+    }
+
+    /// Record an external result. The scheduler assigns a fresh settlement order to a worker.
+    pub fn record_outcome(&mut self, name: &str, outcome: AgentMemberOutcome, now: Moment) -> Result<(), Error> {
+        self.state.0.external_outcome(name.to_owned(), outcome, now.into())?;
+        Ok(())
+    }
+
+    fn retained(&self, name: &str) -> Result<MemberView<'_>, Error> {
+        self.state
+            .0
+            .views(None, true)?
+            .into_iter()
+            .find(|member| member.named(name))
+            .ok_or_else(|| Error::tool(format!("unknown local A2A member '{name}'")))
+    }
+
+    /// Roster status including pending admission and externally recorded failures.
+    pub fn member_status(&self, name: &str) -> Result<AgentTeamMemberStatus, Error> {
+        Ok(self.retained(name)?.status())
+    }
+
+    /// The last published result, absent until settlement. Does not claim it for any member.
+    pub fn member_outcome(&self, name: &str) -> Result<Option<AgentMemberOutcome>, Error> {
+        Ok(self.retained(name)?.into_result())
+    }
+
+    /// Inject a user instruction. Only a parked lead wait is interrupted.
+    pub fn steer(&mut self, text: String, now: Moment) -> Result<(bool, Batch), Error> {
+        let stamp = Stamp::from(now);
+        let (accepted, wake) = self.state.steer_input(text, &stamp, self.join.steering.as_ref())?;
+        let mut batch = Batch::default();
+        if self.join.steering.is_some() {
+            return Ok((accepted, batch));
+        }
+        if self.join.waiting.is_some() {
+            self.join_lead(&mut batch, &stamp, false)?;
+        } else if wake {
+            batch.ready.push(Member::lead());
+        }
+        Ok((accepted, batch))
+    }
+
+    /// Join in-flight work before checking whether this lead still owes an answer.
+    pub fn when_quiet(&mut self, pending: bool, now: Moment) -> Result<Quiet, Error> {
+        if pending {
+            return Ok(Quiet::Wait);
+        }
+        match self.state.quiet_step(&now.into())? {
+            Step::WaitForMembers { .. } | Step::WaitForLead => Ok(Quiet::Wait),
+            Step::Wake { id, .. } => {
+                self.join.wake = Some(id);
+                Ok(Quiet::Wake)
+            }
+            Step::Failed { message } => Err(Error::host(crate::team::coordination::synthesis_failure(&message))),
+            Step::Closed => Err(Error::Team(crate::run_engine::agent::TeamError::Closed)),
+            Step::Finished | Step::Exhausted { .. } => Ok(Quiet::Settled),
+        }
+    }
+}

@@ -14,7 +14,8 @@ pub use defined::{
     AgentTeam, AgentTeamBuilder, AgentTeamDefinition, AgentTeamRun, AgentTeamSession, AgentTeamSubscription,
     DefinedAgentTeam, DefinedAgentTeamMember,
 };
-pub use resident::{AgentTeamAddress, AgentTeamOptions};
+pub use resident::{AgentMemberOutcome, AgentMemberOutcomeKind, AgentTeamAddress, AgentTeamOptions};
+mod control;
 mod driver;
 mod links;
 mod observation;

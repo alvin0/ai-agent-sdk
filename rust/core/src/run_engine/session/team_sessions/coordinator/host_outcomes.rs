@@ -10,9 +10,9 @@ use serde_json::value::RawValue;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Command {
+struct Command<T = Input> {
     member: String,
-    outcome: Input,
+    outcome: T,
     stamp: Stamp,
     report: Option<Report>,
 }
@@ -26,14 +26,35 @@ struct Report {
 
 impl JsonTeamSessions {
     pub fn record_member_outcome(&mut self, input: &str) -> Result<String, ManagedFault> {
-        let record = decode(input)?;
-        self.0.record_member_outcome(record)?;
+        let record: Command = decode(input)?;
+        self.0.record_member_outcome(record, HostOutcome::checked)?;
         self.publish_wait_boundary(&(), Vec::new())
     }
 }
 
 impl TeamRun {
-    fn record_member_outcome(&mut self, record: Command) -> Result<(), ManagedFault> {
+    pub(in crate::run_engine::session::team_sessions) fn external_outcome(
+        &mut self,
+        member: String,
+        outcome: HostOutcome,
+        stamp: Stamp,
+    ) -> Result<(), ManagedFault> {
+        self.record_member_outcome(
+            Command {
+                member,
+                outcome,
+                stamp,
+                report: None,
+            },
+            Ok,
+        )
+    }
+
+    fn record_member_outcome<T>(
+        &mut self,
+        record: Command<T>,
+        check: impl FnOnce(T) -> Result<HostOutcome, WireFault>,
+    ) -> Result<(), ManagedFault> {
         let Command {
             member,
             outcome,
@@ -52,12 +73,12 @@ impl TeamRun {
                     code: "TEAM_UNKNOWN_MEMBER",
                     message: format!("unknown local A2A member '{member}'"),
                 })?;
-            let result = HostOutcome::checked(outcome)?;
+            let result = check(outcome)?;
             owner.timeline.remote_settled(&member, result.status(), &stamp);
             peer.outcome = Some(result);
             return Ok(());
         };
-        let outcome = HostOutcome::checked(outcome)?;
+        let outcome = check(outcome)?;
         let status = outcome.status();
         if row == MemberId::LEAD {
             owner.lead_run.failure = outcome.error().map(str::to_owned);
