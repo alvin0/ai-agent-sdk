@@ -16,6 +16,7 @@ pub(super) fn missing<J: Js>(js: J, name: J::Value) -> JsResult<J> {
 }
 
 pub(super) fn failed<J: Js>(js: J, options: J::Value, args: &J::Value) -> JsResult<J> {
-    let message = support::error_message(js, &options, js.get(args, "1")?, "tool operation failed")?;
-    error_result(js, message, "TOOL_OPERATION_FAILED")
+    let (code, public) = mcp::handler::McpOperation::Tool.failure();
+    let message = support::error_message(js, &options, js.get(args, "1")?, public)?;
+    error_result(js, message, code)
 }

@@ -211,5 +211,177 @@
         }
       }
     ]
+  },
+  "final": {
+    "reply": {
+      "jsonrpc": "2.0",
+      "id": "q",
+      "result": {
+        "task": {
+          "id": "TASK",
+          "contextId": "thread",
+          "status": {
+            "state": "TASK_STATE_COMPLETED",
+            "message": {
+              "messageId": "notice",
+              "contextId": "thread",
+              "taskId": "TASK",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "repeated", "mediaType": "text/plain"}]
+            }
+          },
+          "history": [
+            {"messageId": "m", "contextId": "thread", "role": "ROLE_USER", "parts": [{"text": "hello"}]},
+            {
+              "messageId": "notice",
+              "contextId": "thread",
+              "taskId": "TASK",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "preparing", "mediaType": "text/plain"}]
+            }
+          ]
+        }
+      }
+    },
+    "stream": [
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "task": {
+            "id": "TASK",
+            "contextId": "thread",
+            "status": {"state": "TASK_STATE_SUBMITTED"},
+            "history": [{"messageId": "m", "contextId": "thread", "role": "ROLE_USER", "parts": [{"text": "hello"}]}]
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "statusUpdate": {
+            "taskId": "TASK",
+            "contextId": "thread",
+            "status": {
+              "state": "TASK_STATE_WORKING",
+              "message": {
+                "messageId": "notice",
+                "contextId": "thread",
+                "taskId": "TASK",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "preparing", "mediaType": "text/plain"}]
+              }
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "statusUpdate": {
+            "taskId": "TASK",
+            "contextId": "thread",
+            "status": {
+              "state": "TASK_STATE_COMPLETED",
+              "message": {
+                "messageId": "notice",
+                "contextId": "thread",
+                "taskId": "TASK",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "repeated", "mediaType": "text/plain"}]
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "paused": {
+    "reply": {
+      "jsonrpc": "2.0",
+      "id": "q",
+      "result": {
+        "task": {
+          "id": "TASK",
+          "contextId": "thread",
+          "status": {
+            "state": "TASK_STATE_INPUT_REQUIRED",
+            "message": {
+              "messageId": "notice",
+              "contextId": "thread",
+              "taskId": "TASK",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "repeated", "mediaType": "text/plain"}]
+            }
+          },
+          "history": [
+            {"messageId": "m", "contextId": "thread", "role": "ROLE_USER", "parts": [{"text": "hello"}]},
+            {
+              "messageId": "notice",
+              "contextId": "thread",
+              "taskId": "TASK",
+              "role": "ROLE_AGENT",
+              "parts": [{"text": "preparing", "mediaType": "text/plain"}]
+            }
+          ]
+        }
+      }
+    },
+    "stream": [
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "task": {
+            "id": "TASK",
+            "contextId": "thread",
+            "status": {"state": "TASK_STATE_SUBMITTED"},
+            "history": [{"messageId": "m", "contextId": "thread", "role": "ROLE_USER", "parts": [{"text": "hello"}]}]
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "statusUpdate": {
+            "taskId": "TASK",
+            "contextId": "thread",
+            "status": {
+              "state": "TASK_STATE_WORKING",
+              "message": {
+                "messageId": "notice",
+                "contextId": "thread",
+                "taskId": "TASK",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "preparing", "mediaType": "text/plain"}]
+              }
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "q",
+        "result": {
+          "statusUpdate": {
+            "taskId": "TASK",
+            "contextId": "thread",
+            "status": {
+              "state": "TASK_STATE_INPUT_REQUIRED",
+              "message": {
+                "messageId": "notice",
+                "contextId": "thread",
+                "taskId": "TASK",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "repeated", "mediaType": "text/plain"}]
+              }
+            }
+          }
+        }
+      }
+    ]
   }
 }

@@ -25,6 +25,25 @@ impl AgentExecutor for Partial {
             parts: text("preparing"),
         };
         p.status(TaskState::Working, Some(notice)).await?;
+        if matches!(self.0, "final" | "paused") {
+            let state = if self.0 == "final" {
+                TaskState::Completed
+            } else {
+                TaskState::InputRequired
+            };
+            p.status(
+                state,
+                Some(AgentMessage {
+                    context_id: c.task.context_id.clone(),
+                    message_id: "notice".into(),
+                    parts: text("repeated"),
+                }),
+            )
+            .await?;
+            p.artifact(TaskArtifact::new("late", text("ignored")), false, true)
+                .await?;
+            return p.status(TaskState::Working, None).await;
+        }
         if self.0 == "working" {
             return Ok(());
         }
@@ -73,7 +92,7 @@ fn normalize(value: &mut Value) {
 #[tokio::test]
 async fn partial_results_and_artifact_events_match_the_recording() -> Test {
     let fixture: Value = serde_json::from_str(include_str!("../a2a_executor.json"))?;
-    for mode in ["empty", "working", "artifacts"] {
+    for mode in ["empty", "working", "artifacts", "final", "paused"] {
         let peer = AgentServer::from_executor(card()?, Partial(mode), InMemoryTaskStore::default());
         let reply = http(&peer, &send(json!({}))).await?;
         if let Some(id) = reply.pointer("/result/task/id") {

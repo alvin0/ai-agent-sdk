@@ -58,6 +58,19 @@ function fixtureServer(mode: string) {
         taskId, contextId, metadata: undefined,
         status: { ...status, state: TaskState.TASK_STATE_WORKING, message: update },
       }))
+      if (mode === 'final' || mode === 'paused') {
+        const state = mode === 'paused' ? TaskState.TASK_STATE_INPUT_REQUIRED : TaskState.TASK_STATE_COMPLETED
+        out.publish(AgentEvent.statusUpdate({
+          taskId, contextId, metadata: undefined,
+          status: { ...status, state, message: { ...update, parts: [text('repeated')] } },
+        }))
+        artifact('late', 'ignored', false, true)
+        out.publish(AgentEvent.statusUpdate({
+          taskId, contextId, metadata: undefined, status: { ...status, state: TaskState.TASK_STATE_WORKING },
+        }))
+        out.finished()
+        return
+      }
       if (mode === 'working') { out.finished(); return }
       function artifact(artifactId: string, value: string, append: boolean, lastChunk: boolean) {
         out.publish(AgentEvent.artifactUpdate({
@@ -96,6 +109,7 @@ async function scenario(mode: string) {
 it('keeps nonterminal output, ordered artifact fragments and status messages', async () => {
   const report = {
     empty: await scenario('empty'), working: await scenario('working'), artifacts: await scenario('artifacts'),
+    final: await scenario('final'), paused: await scenario('paused'),
   }
   expect(report).toEqual(JSON.parse(readFileSync(fixture, 'utf8')))
 })

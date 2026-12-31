@@ -39,14 +39,22 @@ pub(super) fn oauth_callback(input: &Value) -> Result<Value, Value> {
 pub(super) fn catalog_limit(input: &Value) -> Result<Value, Value> {
     let server = input.field("serverName").as_str().unwrap_or_default();
     let max_tools = input.field("maxTools").as_u64().unwrap_or_default();
-    if input.field("count").as_u64().is_some_and(|count| count > max_tools) {
+    if input
+        .field("count")
+        .as_u64()
+        .is_some_and(|count| !super::catalog::within(count, max_tools))
+    {
         return Err(error(
             "RangeError",
             format!("MCP server '{server}' exceeds the {max_tools}-tool limit"),
         ));
     }
     let max_bytes = input.field("maxCatalogBytes").as_u64().unwrap_or_default();
-    if input.field("bytes").as_u64().is_some_and(|count| count > max_bytes) {
+    if input
+        .field("bytes")
+        .as_u64()
+        .is_some_and(|count| !super::catalog::within(count, max_bytes))
+    {
         return Err(error(
             "RangeError",
             format!("MCP server '{server}' catalog exceeds the {max_bytes}-byte limit"),

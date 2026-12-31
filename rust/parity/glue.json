@@ -160,18 +160,12 @@
     "modules": [
       "core/mcp/startup/generation.rs"
     ]},
-  {"audited": true, "kind": "business", "core": "mcp/client", "decision": "Name tools through shared policy. JavaScript still orders generation callbacks and publishes registry snapshots and revisions.",
-    "modules": [
-      "core/mcp/surface_catalog.rs"
-    ]},
-  {"audited": true, "kind": "business", "core": "mcp/client", "decision": "Tool description fallback and result limits are shared. JavaScript generation checks, annotation trust and cancellation remain.",
-    "modules": [
-      "core/mcp/surface_tools.rs"
-    ]},
-  {"audited": false, "kind": "business", "core": "mcp", "decision": "Negotiate MCP transport, guard requests and govern client shutdown.",
-    "modules": [
-      "core/mcp/surface_auth.rs", "core/mcp/surface_catalog_batch.rs"
-    ]},
+  {"audited": true, "kind": "runtime", "core": "mcp/catalog", "decision": "Queue discovery callbacks and install definitions. Names, within, project and revision bounds govern admission and publication.",
+    "modules": ["core/mcp/surface_catalog.rs", "core/mcp/surface_catalog_batch.rs"]},
+  {"audited": true, "kind": "runtime", "core": "mcp/catalog", "decision": "Retain JS generation handles and project schemas. catalog governs generations, concurrency and result shape, remote_tool checks replies.",
+    "modules": ["core/mcp/surface_tools.rs"]},
+  {"audited": false, "kind": "business", "core": "mcp", "decision": "Route authorization callbacks and their outcomes.",
+    "modules": ["core/mcp/surface_auth.rs"]},
   {"audited": false, "kind": "business", "core": "memory", "decision": "Choose compaction windows, summary limits, retry and checkpoint publication.",
     "modules": [
       "core/compaction_errors.rs", "core/compaction_windows/content.rs", "core/compaction_windows/prune.rs",
@@ -665,15 +659,18 @@
     "modules": [
       "wasm/js_glue.rs", "wasm/exports.rs", "wasm/literals.js", "wasm/primordials.rs", "wasm/property.rs", "wasm/record.rs", "wasm/settlement.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "mcp/exports",
+    "decision": "Bind request-scoped tools, session factories and middleware. exports supplies schema, descriptions, duplicate and limit errors and session identity diagnostics.",
+    "modules": ["core/mcp_server/calls.rs", "core/mcp_server/calls/frame.rs", "core/mcp_server/surface_register.rs"]},
   {"audited": false, "kind": "runtime", "core": "mcp", "decision": "Run callbacks and manage handles for this core responsibility. Negotiate MCP transport, guard requests and govern client shutdown.",
     "modules": [
       "core/mcp/c1c_catalog_policy.rs", "core/mcp/close.rs", "core/mcp/connection.rs", "core/mcp/http/body.rs", "core/mcp/http/client.rs",
       "core/mcp/http/fetch.rs", "core/mcp/http.rs", "core/mcp/operation_host.rs", "core/mcp/operations.rs",
       "core/mcp/startup.rs", "core/mcp/surface/attempt.rs", "core/mcp_node_server/close.rs", "core/mcp_node_server/evidence.rs",
       "core/mcp_node_server/serve.rs", "core/mcp_node_server.rs", "core/mcp_server/calls/deadline.rs", "core/mcp_server/calls/effect.rs",
-      "core/mcp_server/calls/frame.rs", "core/mcp_server/calls/support.rs", "core/mcp_server/calls/tool.rs", "core/mcp_server/calls.rs",
+      "core/mcp_server/calls/support.rs", "core/mcp_server/calls/tool.rs",
       "core/mcp_server/capture.rs", "core/mcp_server/request.rs", "core/mcp_server/response.rs", "core/mcp_server/surface.rs",
-      "core/mcp_server/surface_register.rs", "core/mcp_server.rs", "core/mcp_stdio_client.rs", "core/mcp_stdio_transport.rs"
+      "core/mcp_server.rs", "core/mcp_stdio_client.rs", "core/mcp_stdio_transport.rs"
     ]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "memory/compactor",
     "decision": "Resolve the registry context budget and cache model metadata. Route summary calls and replay instructions.",

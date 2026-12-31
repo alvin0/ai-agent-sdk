@@ -52,6 +52,14 @@ pub struct History {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     earlier: Vec<Value>,
 }
+impl History {
+    pub(super) fn contains(&self, id: &str) -> bool {
+        self.earlier
+            .iter()
+            .chain(std::iter::once(&self.request))
+            .any(|m| m.get("messageId").and_then(Value::as_str) == Some(id))
+    }
+}
 pub(super) fn history_length(params: &Value) -> Option<u32> {
     params
         .get("historyLength")?

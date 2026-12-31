@@ -27,6 +27,7 @@ impl Observer {
             log(logger.clone(), &event);
         })
     }
+    #[cfg(feature = "companion-a2a")]
     pub(super) fn server(&self, names: &[&str]) -> Scope {
         self.begin("a2a-server", names)
     }
@@ -40,7 +41,7 @@ impl Observer {
             return scope;
         }
         for name in names {
-            let (Ok(id), Ok(attempt_id)) = (super::identifier(), super::identifier()) else {
+            let (Ok(id), Ok(attempt_id)) = (identifier(), identifier()) else {
                 break;
             };
             let op = IntegrationOperation::new(family, *name, id);
@@ -58,11 +59,18 @@ impl Observer {
     }
 }
 impl Scope {
+    #[cfg(feature = "companion-a2a")]
     pub(super) fn finish(mut self, status: IntegrationStatus) {
-        self.end(status);
+        self.end(
+            status,
+            (status == IntegrationStatus::Error).then_some("A2A_OPERATION_FAILED"),
+        );
     }
-    fn end(&mut self, status: IntegrationStatus) {
-        let code = (status == IntegrationStatus::Error).then_some("A2A_OPERATION_FAILED");
+    #[cfg(feature = "companion-mcp")]
+    pub(super) fn complete(mut self, status: IntegrationStatus, code: Option<&str>) {
+        self.end(status, code);
+    }
+    fn end(&mut self, status: IntegrationStatus, code: Option<&str>) {
         for (op, attempt) in std::mem::take(&mut self.ops) {
             for step in [attempt, op] {
                 self.observer
@@ -74,7 +82,7 @@ impl Scope {
 
 impl Drop for Scope {
     fn drop(&mut self) {
-        self.end(IntegrationStatus::Aborted);
+        self.end(IntegrationStatus::Aborted, None);
     }
 }
 fn log(mut logger: crate::observability::Logger, event: &OperationEvidence) {
@@ -86,4 +94,10 @@ fn log(mut logger: crate::observability::Logger, event: &OperationEvidence) {
         logger = logger.field(key, value);
     }
     let _receipt = logger.log(level, message);
+}
+
+fn identifier() -> Result<String, getrandom::Error> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes)?;
+    Ok(crate::core::io::uuid_bytes(bytes))
 }

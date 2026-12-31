@@ -6,6 +6,7 @@ use super::surface::{begin_attempt, error_code, settle};
 use super::surface_tools::{bridge_remote_tool, hook};
 use super::{Js, JsResult, freeze, policy, text};
 use crate::js_glue::callback::bind_callback;
+use crate::mcp::catalog;
 use std::slice::from_ref;
 
 pub(super) fn enqueue_tool_sync<J: Js>(
@@ -195,7 +196,7 @@ fn catalog_bound<J: Js>(
     if js
         .numeric(value)
         .zip(js.numeric(limit))
-        .is_some_and(|(n, limit)| n <= limit)
+        .is_some_and(|(n, limit)| catalog::within(n, limit))
     {
         return Ok(());
     }
@@ -269,8 +270,8 @@ pub(super) fn clear_tools<J: Js>(js: J, host: &J::Value, record_revision: bool) 
 
 pub(super) fn bump_revision<J: Js>(js: J, host: &J::Value) -> JsResult<J> {
     let revision = js.numeric(&js.get_static(host, "catalogRevision")?).unwrap_or_default();
-    if revision < 9_007_199_254_740_991.0 {
-        js.set_static(host, "catalogRevision", &js.number(revision + 1.0))?;
+    if let Some(next) = catalog::advance_displayed(revision) {
+        js.set_static(host, "catalogRevision", &js.number(next))?;
     }
     let state = js.object()?;
     js.spread(&state, js.get_static(host, "currentState")?)?;
@@ -295,7 +296,7 @@ fn individual<J: Js>(
     prefix: &J::Value,
     selected: &J::Value,
 ) -> JsResult<J> {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = catalog::Names::default();
     let mut definitions = Vec::new();
     for remote in js.elements(selected)? {
         let remote_name = js.get_static(&remote, "name")?;
@@ -305,14 +306,11 @@ fn individual<J: Js>(
             prefix.clone()
         };
         let key = js.text(&name).unwrap_or_default();
-        if !seen.insert(key.clone()) {
+        if !seen.unique(&key) {
             let server = js
                 .text(&text(js, &[js.get_static(owner, "serverName")?])?)
                 .unwrap_or_default();
-            return Err(js.error(
-                "Error",
-                &format!("MCP server '{server}' produced duplicate tool name '{key}'"),
-            ));
+            return Err(js.error("Error", &catalog::duplicate(&server, &key)));
         }
         let definition = bridge_remote_tool(js, hooks, [owner.clone(), name, remote])?;
         definitions.push(definition);

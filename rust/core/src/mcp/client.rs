@@ -5,8 +5,10 @@ mod incoming;
 pub use incoming::Incoming;
 pub mod stdio;
 mod types;
+use super::catalog;
 use serde_json::{Value, json};
 use std::collections::HashSet;
+use std::sync::Arc;
 #[cfg(feature = "js-glue")]
 pub(crate) use types::{CLIENT, VERSION, fallback_description};
 pub use types::{ClientOptions, McpError, McpToolResult, Protocol, RemoteTool};
@@ -48,6 +50,7 @@ pub struct Client<T> {
     sequence: u64,
     revision: u64,
     tools: Vec<RemoteTool>,
+    generation: Arc<()>,
     closed: bool,
 }
 
@@ -60,6 +63,7 @@ impl<T: Transport> Client<T> {
             version: None,
             sequence: 0,
             revision: 0,
+            generation: Arc::default(),
             tools: Vec::new(),
             closed: false,
         };
@@ -92,7 +96,7 @@ impl<T: Transport> Client<T> {
         }
         self.closed = true;
         self.tools.clear();
-        self.revision = self.revision.saturating_add(1);
+        self.revision = catalog::advance(self.revision);
         self.transport.close().await
     }
 
@@ -126,8 +130,8 @@ impl<T: Transport> Client<T> {
             }
             params = json!({"cursor":cursor});
         }
-        self.tools = self.options.catalog(rows)?;
-        self.revision = self.revision.saturating_add(1);
+        self.tools = self.options.catalog(rows, &self.generation)?;
+        self.revision = catalog::advance(self.revision);
         Ok(())
     }
 
@@ -138,14 +142,24 @@ impl<T: Transport> Client<T> {
             .iter()
             .find(|item| item.name == name)
             .ok_or_else(|| McpError::new(format!("Unknown MCP tool '{name}'")))?
-            .remote_name
+            .admitted
             .clone();
+        self.call_remote(&remote, arguments).await
+    }
+
+    /// Call a saved tool from this connection. Reconnecting invalidates retained definitions.
+    pub async fn call_tool(&mut self, tool: &RemoteTool, arguments: Value) -> Result<McpToolResult, McpError> {
+        catalog::generation(!self.closed && Arc::ptr_eq(&tool.generation, &self.generation)).map_err(McpError::new)?;
+        self.call_remote(&tool.admitted, arguments).await
+    }
+
+    async fn call_remote(&mut self, remote: &str, arguments: Value) -> Result<McpToolResult, McpError> {
         let value = self
             .request("tools/call", json!({"name":remote,"arguments":arguments}))
             .await?;
         super::remote_tool::check(
             &self.options.server_name,
-            &remote,
+            remote,
             types::size(&value)?,
             u64::from(self.options.max_tool_result_bytes),
         )

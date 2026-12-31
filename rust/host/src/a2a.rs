@@ -12,8 +12,8 @@ pub use crate::core::a2a::{
     tasks::{InMemoryTaskStore, PartContent, Role, ServerCallContext, Task, TaskPart, TaskState, TaskStore},
 };
 mod client;
-mod evidence;
 pub use crate::core::io::{HttpRequest, HttpResponse};
+use crate::evidence;
 pub use client::*;
 pub use server::{
     AgentExecutor, AgentServer, DefinedAgentExecutor, ServerBody, TaskContext, TaskEvent, TaskPublisher, TaskStream,

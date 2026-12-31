@@ -128,11 +128,13 @@ impl<J: Js> Call<J> {
         kind: CallKind,
     ) -> JsResult<J, Self> {
         let limits = support::limits(js, &options, &js.get(&hooks, "MCP_SERVER_DEFAULTS")?)?;
+        use crate::mcp::handler::McpOperation;
         let label = if kind == CallKind::Tool {
-            "tool-call"
+            McpOperation::Tool
         } else {
-            "agent-call"
-        };
+            McpOperation::Agent
+        }
+        .label();
         let logger = js.get(&options, "logger")?;
         let logging = if js.is_undefined(&logger) {
             None
@@ -224,18 +226,19 @@ impl<J: Js> Call<J> {
             &js.get(&session_definition, "id")?,
             &js.get(&js.get(definition, "agent")?, "id")?,
         ) {
-            let message = js.call(
-                &js.string("session factory for '"),
-                "concat",
-                &[
-                    js.get(definition, "name")?,
-                    js.string("' returned agent '"),
-                    js.get(&js.get(&session, "definition")?, "id")?,
-                    js.string("', expected '"),
-                    js.get(&js.get(definition, "agent")?, "id")?,
-                    js.string("'"),
-                ],
-            )?;
+            let export = js.get(definition, "name")?;
+            let actual = js.get(&js.get(&session, "definition")?, "id")?;
+            let expected = js.get(&js.get(definition, "agent")?, "id")?;
+            let text = |value| -> JsResult<J, String> {
+                Ok(js
+                    .text(&js.call(&js.string(""), "concat", &[value])?)
+                    .unwrap_or_default())
+            };
+            let message = js.string(&crate::mcp::exports::wrong_session(
+                &text(export)?,
+                &text(actual)?,
+                &text(expected)?,
+            ));
             return self.failure(message, "WRONG_AGENT_SESSION");
         }
         let input = js.get(&self.args, "input")?;
@@ -308,8 +311,9 @@ impl<J: Js> Call<J> {
             name
         };
         self.report(scope, ("agent", name, error.clone())).await?;
-        let message = support::error_message(js, &self.options, error, "agent operation failed")?;
-        error_result(js, message, "AGENT_FAILED")
+        let (code, public) = crate::mcp::handler::McpOperation::Agent.failure();
+        let message = support::error_message(js, &self.options, error, public)?;
+        error_result(js, message, code)
     }
 
     async fn report(&self, scope: &Scope<J>, (operation, name, error): (&str, J::Value, J::Value)) -> JsResult<J, ()> {

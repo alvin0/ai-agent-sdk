@@ -1,0 +1,23 @@
+[
+  {
+    "name": "mcp__files__read",
+    "description": "Tool 'read' from MCP server 'files'.",
+    "concurrent": false,
+    "schema": {
+      "type": "object",
+      "properties": {"structuredContent": {"type": "object"}},
+      "required": ["structuredContent"]
+    }
+  },
+  {
+    "name": "mcp__files__read",
+    "description": "Tool 'read' from MCP server 'files'.",
+    "concurrent": true,
+    "schema": {
+      "type": "object",
+      "properties": {"structuredContent": {"type": "object"}},
+      "required": ["structuredContent"]
+    }
+  },
+  "MCP server 'files' produced duplicate tool name 'mcp__files__read'"
+]

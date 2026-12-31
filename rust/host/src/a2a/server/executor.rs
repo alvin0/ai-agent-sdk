@@ -45,6 +45,7 @@ impl AgentExecutor for DefinedAgentExecutor {
 }
 
 /// Writes to the current caller's store and atomically announces the committed task to subscribers.
+/// Updates after the final status or a request for input are ignored for the rest of this execution.
 pub struct TaskPublisher<'a> {
     bus: &'a super::Bus,
     port: &'a dyn Output,

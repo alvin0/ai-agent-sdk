@@ -1,7 +1,8 @@
+use super::super::catalog;
 use super::super::{defaults, options, result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::HashSet, fmt};
+use std::{fmt, sync::Arc};
 
 pub(crate) const CLIENT: &str = "ai-agent-sdk";
 pub(crate) const VERSION: &str = "0.0.0";
@@ -77,6 +78,8 @@ pub struct ClientOptions {
     pub protocol: Protocol,
     /// Prefix local tool names with the server identifier, on by default.
     pub prefix_tool_names: bool,
+    /// Permit concurrent calls to tools with an explicit read-only hint. Defaults to false.
+    pub trust_read_only_annotations: bool,
     /// At most 1024 tools before filtering by default.
     pub max_tools: u32,
     /// Combined catalog size. Defaults to 4 MiB.
@@ -94,6 +97,7 @@ impl ClientOptions {
             client_version: VERSION.into(),
             protocol: Protocol::Auto,
             prefix_tool_names: true,
+            trust_read_only_annotations: false,
             max_tools: defaults::MAX_TOOLS,
             max_catalog_bytes: defaults::CATALOG,
             max_tool_result_bytes: defaults::RESULT,
@@ -112,8 +116,8 @@ impl ClientOptions {
         Ok(())
     }
 
-    pub(super) fn catalog(&self, rows: Vec<Value>) -> Result<Vec<RemoteTool>, McpError> {
-        let mut names = HashSet::new();
+    pub(super) fn catalog(&self, rows: Vec<Value>, generation: &Arc<()>) -> Result<Vec<RemoteTool>, McpError> {
+        let mut names = catalog::Names::default();
         rows.into_iter()
             .map(|row| {
                 let name = row
@@ -121,8 +125,8 @@ impl ClientOptions {
                     .and_then(Value::as_str)
                     .ok_or_else(|| McpError::new("Missing MCP tool name"))?;
                 let local = options::public_name(&self.server_name, name, self.prefix_tool_names);
-                if !names.insert(local.clone()) {
-                    return Err(McpError::new(format!("duplicate tool name '{local}'")));
+                if !names.unique(&local) {
+                    return Err(McpError::new(catalog::duplicate(&self.server_name, &local)));
                 }
                 let description = row
                     .get("description")
@@ -140,6 +144,16 @@ impl ClientOptions {
                     remote_name: name.into(),
                     description,
                     input_schema: schema.clone(),
+                    output_schema: row
+                        .get("outputSchema")
+                        .filter(|v| v.is_object())
+                        .cloned()
+                        .map(catalog::output_schema),
+                    concurrency_safe: catalog::concurrency_safe(self.trust_read_only_annotations, || {
+                        Ok::<_, McpError>(row.pointer("/annotations/readOnlyHint") == Some(&Value::Bool(true)))
+                    })?,
+                    generation: generation.clone(),
+                    admitted: name.to_owned(),
                 })
             })
             .collect()
@@ -167,6 +181,12 @@ pub struct RemoteTool {
     pub description: String,
     /// JSON Schema for the tool's argument object.
     pub input_schema: Value,
+    /// SDK result schema wrapping the remote structured content, absent by default.
+    pub output_schema: Option<Value>,
+    /// True only for trusted read-only tools.
+    pub concurrency_safe: bool,
+    pub(super) generation: Arc<()>,
+    pub(super) admitted: String,
 }
 
 /// Remote result including structured data and optional protocol metadata.

@@ -76,6 +76,9 @@ pub struct TaskOutput {
     pub messages: Vec<AgentMessage>,
     /// Whether the current status carries the last message.
     pub has_message: bool,
+    /// Current status when its id already appears in history. History retains the first version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeated_message: Option<AgentMessage>,
 }
 
 /// An artifact as delivered to subscribers before assembly.
@@ -122,6 +125,24 @@ pub enum Publication {
     },
 }
 impl Task {
+    /// Select the base for publication in this execution. A terminal or interrupted task stops
+    /// accepting events until a new request starts a new execution.
+    pub fn publication_base(
+        &self,
+        previous: Option<&Self>,
+        change: Option<&Publication>,
+    ) -> Result<Option<Self>, A2aError> {
+        if previous.is_some_and(|task| !task.active()) {
+            return Ok(None);
+        }
+        if matches!(change, None | Some(Publication::Snapshot)) {
+            return Ok(Some(self.clone()));
+        }
+        previous
+            .cloned()
+            .map(Some)
+            .ok_or_else(|| A2aError("Publish the initial A2A task before updates".into()))
+    }
     /// Apply one event to this snapshot. Persist the updated task before sending the returned event.
     pub fn apply(&mut self, change: Publication) -> Result<TaskEvent, A2aError> {
         let output = self.output.get_or_insert_with(Default::default);
@@ -132,8 +153,7 @@ impl Task {
                     return Err(A2aError("Cannot publish a message to another conversation".into()));
                 }
                 self.state = state;
-                output.has_message = message.is_some();
-                output.messages.extend(message);
+                output.status(message, self.history.as_ref());
                 Ok(TaskEvent::Status(self.clone()))
             }
             Publication::Artifact {
@@ -163,18 +183,34 @@ impl Task {
     }
 }
 impl TaskOutput {
+    fn status(&mut self, message: Option<AgentMessage>, history: Option<&super::handler::History>) {
+        self.has_message = message.is_some();
+        self.repeated_message = None;
+        if let Some(message) = message {
+            let id = &message.message_id;
+            if history.is_some_and(|history| history.contains(id))
+                || self.messages.iter().any(|old| &old.message_id == id)
+            {
+                self.repeated_message = Some(message);
+            } else {
+                self.messages.push(message);
+            }
+        }
+    }
+
     pub(super) fn wire(&self, task: &Task, mut earlier: Vec<Value>) -> Value {
         let mut result = json!({"id":task.id,"contextId":task.context_id});
         let mut status = json!({"state":task.state});
-        earlier.extend(self.messages.iter().map(|message| {
+        let render = |message: &AgentMessage| {
             let mut item = field(&message.payload(), "message").clone();
             insert(&mut item, "taskId", json!(task.id));
             item
-        }));
+        };
+        earlier.extend(self.messages.iter().map(render));
         if self.has_message
-            && let Some(current) = earlier.last()
+            && let Some(current) = self.repeated_message.as_ref().or_else(|| self.messages.last())
         {
-            insert(&mut status, "message", current.clone());
+            insert(&mut status, "message", render(current));
         }
         if !self.artifacts.is_empty() {
             insert(

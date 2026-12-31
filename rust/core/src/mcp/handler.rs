@@ -7,6 +7,22 @@ use super::{
 use crate::run_engine::agent::{Cancel, Tool, ToolContext, ToolSchema};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::sync::Arc;
+mod dispatch;
+mod envelope;
+mod header;
+mod listen;
+mod ports;
+mod reply;
+mod scope;
+mod web;
+use crate::run_engine::agent::ToolReview;
+use dispatch::Invocation;
+pub use envelope::ResponseMode;
+pub use header::HeaderPolicy;
+pub use ports::{AgentReply, Era, McpAgent, McpAgentSessionContext, McpApprovals, McpFuture, McpRequestAuthInfo};
+pub use scope::{McpOperation, McpServerErrorContext, McpServerFailure};
+pub use web::McpServerEvent;
 
 /// Identity and byte budgets for an MCP tool server.
 #[non_exhaustive]
@@ -15,6 +31,31 @@ pub struct McpServerOptions {
     pub name: String,
     /// Public server version.
     pub version: String,
+    /// Maximum number of exported agents and tools combined. Defaults to 1,024.
+    pub max_exports: u32,
+    /// Byte budget for export metadata. Defaults to 4 MiB.
+    pub max_definition_bytes: u32,
+    /// Optional instructions returned during initialization. Absent by default.
+    pub instructions: Option<String>,
+    /// Refuse requests without modern protocol metadata. Off by default.
+    pub reject_legacy: bool,
+    /// Listener capacity. Defaults to 1,024. Zero refuses new subscriptions.
+    /// With the SDK's static catalog every accepted listen completes immediately, so no
+    /// keepalive timer is needed.
+    pub max_subscriptions: u32,
+    /// Modern reply format. Defaults to automatic selection.
+    pub response_mode: ResponseMode,
+    /// Return private exception details to clients. Disabled by default.
+    pub expose_internal_errors: bool,
+    /// Per-operation deadline. Also bounds each HTTP body read and stdio read or write.
+    /// Defaults to the maximum timer delay (2,147,483,647 ms).
+    pub operation_timeout_ms: u32,
+    /// Time to settle a cancelled invocation. Defaults to 30 seconds.
+    pub teardown_timeout_ms: u32,
+    /// Maximum time to await a diagnostic observer. Defaults to five seconds.
+    pub observer_timeout_ms: u32,
+    /// Raw HTTP adapter stream limit. Defaults to 4 MiB, before the handler's own input checks.
+    pub max_request_body_size: u32,
     /// Argument budget before execution. Defaults to 1 MiB.
     pub max_input_bytes: u32,
     /// Result budget after execution. Defaults to 4 MiB.
@@ -27,6 +68,17 @@ impl McpServerOptions {
         Self {
             name: name.into(),
             version: version.into(),
+            instructions: None,
+            response_mode: ResponseMode::Auto,
+            reject_legacy: false,
+            max_subscriptions: 1024,
+            expose_internal_errors: false,
+            operation_timeout_ms: 2_147_483_647,
+            teardown_timeout_ms: 30_000,
+            observer_timeout_ms: 5_000,
+            max_exports: 1024,
+            max_definition_bytes: 4 * 1024 * 1024,
+            max_request_body_size: 4 * 1024 * 1024,
             max_input_bytes: 1024 * 1024,
             max_output_bytes: super::defaults::RESULT,
         }
@@ -54,6 +106,11 @@ enum Method {
     },
     #[serde(rename = "tools/call")]
     Call { params: Call },
+    #[serde(rename = "subscriptions/listen")]
+    Listen {
+        #[serde(default)]
+        params: listen::Listen,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -110,39 +167,61 @@ enum Outcome {
 
 struct Entry {
     schema: ToolSchema,
-    tool: Box<dyn Tool>,
+    target: Target,
+}
+enum Target {
+    Tool(Box<dyn Tool>),
+    Agent(Box<dyn McpAgent>),
 }
 
 /// A shareable catalog and transport-independent request handler.
 pub struct McpHandler {
     options: McpServerOptions,
+    hooks: scope::Hooks,
     entries: Vec<Entry>,
+    review: Vec<ports::Before>,
+    approvals: Option<Box<dyn McpApprovals>>,
 }
 
 impl McpHandler {
     /// Begin with no tools. Each invocation gets an independent cancellation scope.
-    pub fn new(options: McpServerOptions) -> Self {
+    pub fn new<F: Future<Output = ()> + Send + 'static>(
+        options: McpServerOptions,
+        timer: impl Fn(std::time::Duration) -> F + Send + Sync + 'static,
+    ) -> Self {
         Self {
             options,
+            hooks: scope::Hooks::new(timer),
             entries: Vec::new(),
+            review: Vec::new(),
+            approvals: None,
         }
+    }
+
+    /// Inspect immutable server options, including transport byte budgets.
+    pub fn options(&self) -> &McpServerOptions {
+        &self.options
     }
 
     /// Expose one SDK tool. Capture its schema once and reject conflicting names.
     pub fn tool(mut self, tool: impl Tool + 'static) -> Result<Self, McpError> {
         let schema = tool.schema();
-        if self.entries.iter().any(|entry| entry.schema.name == schema.name) {
-            return Err(McpError::new(format!("duplicate tool name '{}'", schema.name)));
-        }
-        self.entries.push(Entry {
-            schema,
-            tool: Box::new(tool),
-        });
+        self.insert(schema, Target::Tool(Box::new(tool)))?;
         Ok(self)
     }
 
     /// Dispatch one message. Notifications do not produce responses.
     pub async fn handle(&self, request: McpRequest, cancel: Cancel) -> Option<McpResponse> {
+        self.handle_with_auth(request, cancel, None).await
+    }
+
+    /// Supply caller-verified authentication metadata. Requests without middleware have no identity.
+    pub async fn handle_with_auth(
+        &self,
+        request: McpRequest,
+        cancel: Cancel,
+        auth: Option<McpRequestAuthInfo>,
+    ) -> Option<McpResponse> {
         let id = request.id?;
         let outcome = if request.jsonrpc != "2.0" {
             Outcome::Error {
@@ -150,7 +229,7 @@ impl McpHandler {
                 message: "Invalid Request",
             }
         } else {
-            self.dispatch(request.method, &id, cancel).await
+            self.dispatch(request.method, &id, (cancel, auth.map(Arc::new))).await
         };
         Some(McpResponse {
             jsonrpc: "2.0",
@@ -159,18 +238,31 @@ impl McpHandler {
         })
     }
 
-    async fn dispatch(&self, method: Method, id: &Id, cancel: Cancel) -> Outcome {
+    fn initialize(&self, version: &str, info: Value) -> Value {
+        let version = match version {
+            "2025-06-18" | "2025-03-26" | "2024-11-05" => version,
+            _ => LEGACY,
+        };
+        let mut init = json!({"protocolVersion":version,"serverInfo":info,"capabilities":{"tools":{}}});
+        if let Some(map) = init.as_object_mut()
+            && let Some(text) = &self.options.instructions
+        {
+            map.insert("instructions".into(), json!(text));
+        }
+        init
+    }
+
+    async fn dispatch(
+        &self,
+        method: Method,
+        id: &Id,
+        (cancel, auth): (Cancel, Option<Arc<McpRequestAuthInfo>>),
+    ) -> Outcome {
         let info = json!({"name":self.options.name,"version":self.options.version});
         let result = match method {
             Method::Initialize {
                 params: Init { version },
-            } => {
-                let version = match version.as_str() {
-                    "2025-06-18" | "2025-03-26" | "2024-11-05" => version.as_str(),
-                    _ => LEGACY,
-                };
-                json!({"protocolVersion":version,"serverInfo":info,"capabilities":{"tools":{}}})
-            }
+            } => self.initialize(&version, info),
             Method::Discover => json!({"resultType":"complete","supportedVersions":[CURRENT],
                 "serverInfo":info,"capabilities":{"tools":{}}}),
             Method::List { params: List { meta } } => {
@@ -197,10 +289,21 @@ impl McpHandler {
                     step: 1,
                     cancel,
                 };
-                let reply = self.call(name, arguments, context).await;
+                let era = if meta
+                    .as_ref()
+                    .and_then(|v| v.get("io.modelcontextprotocol/protocolVersion"))
+                    .is_some()
+                {
+                    Era::Modern
+                } else {
+                    Era::Legacy
+                };
+                let reply = self
+                    .scoped_call(name, arguments, Invocation { context, auth, era })
+                    .await;
                 complete(reply.get("result").cloned().unwrap_or_default(), meta)
             }
-            Method::Unknown => {
+            Method::Unknown | Method::Listen { .. } => {
                 return Outcome::Error {
                     code: -32601,
                     message: "Method not found",
@@ -210,8 +313,40 @@ impl McpHandler {
         Outcome::Result(result)
     }
 
-    async fn call(&self, name: String, args: Value, ctx: ToolContext) -> Value {
+    async fn scoped_call(&self, name: String, args: Value, request: Invocation) -> Value {
         let entry = self.entries.iter().find(|e| e.schema.name == name);
+        let operation = if matches!(entry.map(|e| &e.target), Some(Target::Agent(_))) {
+            McpOperation::Agent
+        } else {
+            McpOperation::Tool
+        };
+        let context = McpServerErrorContext {
+            operation,
+            export_name: name.clone(),
+            request_id: request.context.call_id.clone(),
+        };
+        let cancel = request.context.cancel.clone();
+        let work = self.call(entry, (name, args), request);
+        self.guarded(context, cancel, work).await
+    }
+
+    async fn call(
+        &self,
+        entry: Option<&Entry>,
+        (name, args): (String, Value),
+        request: Invocation,
+    ) -> Result<Value, McpError> {
+        if let Some(Entry {
+            target: Target::Agent(agent),
+            ..
+        }) = entry
+        {
+            return self.run_agent(agent.as_ref(), (name, args), request).await;
+        }
+        Ok(self.call_tool(entry, (name, args), request).await)
+    }
+
+    async fn call_tool(&self, entry: Option<&Entry>, (name, args): (String, Value), request: Invocation) -> Value {
         let admission = json!({"name":name,"hasCatalog":entry.is_some(),"argsBytes":args.to_string().len(),
             "maxInputBytes":self.options.max_input_bytes,"maxOutputBytes":self.options.max_output_bytes});
         let limit = match server::admit_tool(&admission) {
@@ -221,14 +356,20 @@ impl McpHandler {
         let Some(entry) = entry else {
             return server::unknown_tool(&json!(name));
         };
-        if ctx.cancel.reason().is_some() {
+        if request.context.cancel.reason().is_some() {
             return server::failure("ABORTED", "Tool call cancelled");
         }
-        let Ok(work) = entry.tool.prepare(args, ctx) else {
-            return server::failure("INVALID_ARGUMENTS", "Invalid tool arguments");
+        let Target::Tool(tool) = &entry.target else {
+            return server::unknown_tool(&json!(name));
         };
-        let Ok(output) = work.body.await else {
-            return server::failure("TOOL_ERROR", "Tool execution failed");
+        let review = ToolReview {
+            tool_name: name,
+            args,
+            context: request.context,
+        };
+        let output = match self.execute(tool.as_ref(), review).await {
+            Ok(value) => value,
+            Err(failure) => return failure,
         };
         let text = TextEncoding::Unicode.json_text(&output, true);
         let tool = json!({"content":[{"type":"text","text":text}],"value":output});

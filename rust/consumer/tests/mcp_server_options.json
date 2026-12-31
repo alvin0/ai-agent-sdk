@@ -1,0 +1,62 @@
+{
+  "private": {
+    "status": 200,
+    "mime": "text/event-stream",
+    "reply": {"result": {"content": [{"type": "text", "text": "Error: agent operation failed"}], "structuredContent": {"error": {"message": "agent operation failed", "code": "AGENT_FAILED"}}, "isError": true}, "jsonrpc": "2.0", "id": 7},
+    "events": ["legacy", [{"operation": "agent", "exportName": "ask", "requestId": "7"}, "Error"]]
+  },
+  "expose": {
+    "status": 200,
+    "mime": "text/event-stream",
+    "reply": {"result": {"content": [{"type": "text", "text": "Error: fictional host failure"}], "structuredContent": {"error": {"message": "fictional host failure", "code": "AGENT_FAILED"}}, "isError": true}, "jsonrpc": "2.0", "id": 7},
+    "events": ["legacy", [{"operation": "agent", "exportName": "ask", "requestId": "7"}, "Error"]]
+  },
+  "timeout": {
+    "status": 200,
+    "mime": "text/event-stream",
+    "reply": {"result": {"content": [{"type": "text", "text": "Error: agent operation failed"}], "structuredContent": {"error": {"message": "agent operation failed", "code": "AGENT_FAILED"}}, "isError": true}, "jsonrpc": "2.0", "id": 7},
+    "events": ["legacy", [{"operation": "agent", "exportName": "ask", "requestId": "7"}, "TimeoutError"]]
+  },
+  "reject": {
+    "status": 400,
+    "mime": "application/json",
+    "reply": {"jsonrpc": "2.0", "error": {"code": -32022, "message": "Unsupported protocol version: the request did not name a protocol version", "data": {"supported": ["2026-07-28"]}}, "id": 7},
+    "events": [["rejected", "Rejected 2025-era request on a modern-only endpoint (modern-only-missing-envelope): Unsupported protocol version: the request did not name a protocol version"]]
+  },
+  "invalid": {
+    "status": 400,
+    "mime": "application/json",
+    "reply": {"jsonrpc": "2.0", "error": {"code": -32602, "message": "Invalid _meta envelope for protocol revision 2026-07-28: io.modelcontextprotocol/clientCapabilities: missing", "data": {"envelope": {"key": "io.modelcontextprotocol/clientCapabilities", "problem": "missing"}}}, "id": 7},
+    "events": [["rejected", "Rejected inbound request (envelope-invalid): Invalid _meta envelope for protocol revision 2026-07-28: io.modelcontextprotocol/clientCapabilities: missing"]]
+  },
+  "modern": {
+    "status": 200,
+    "mime": "application/json",
+    "reply": {
+      "result": {"content": [{"type": "text", "text": "Error: agent operation failed"}], "structuredContent": {"error": {"message": "agent operation failed", "code": "AGENT_FAILED"}}, "isError": true, "resultType": "complete", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "limited", "version": "1"}}},
+      "jsonrpc": "2.0",
+      "id": 7
+    },
+    "events": ["modern", [{"operation": "agent", "exportName": "ask", "requestId": "7"}, "Error"]]
+  },
+  "json": {
+    "status": 200,
+    "mime": "application/json",
+    "reply": {
+      "result": {"content": [{"type": "text", "text": "Error: agent operation failed"}], "structuredContent": {"error": {"message": "agent operation failed", "code": "AGENT_FAILED"}}, "isError": true, "resultType": "complete", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "limited", "version": "1"}}},
+      "jsonrpc": "2.0",
+      "id": 7
+    },
+    "events": ["modern", [{"operation": "agent", "exportName": "ask", "requestId": "7"}, "Error"]]
+  },
+  "sse": {
+    "status": 200,
+    "mime": "text/event-stream",
+    "reply": {
+      "result": {"content": [{"type": "text", "text": "Error: agent operation failed"}], "structuredContent": {"error": {"message": "agent operation failed", "code": "AGENT_FAILED"}}, "isError": true, "resultType": "complete", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "limited", "version": "1"}}},
+      "jsonrpc": "2.0",
+      "id": 7
+    },
+    "events": ["modern", [{"operation": "agent", "exportName": "ask", "requestId": "7"}, "Error"]]
+  }
+}

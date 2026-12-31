@@ -6,6 +6,7 @@ use super::surface::{
 };
 use super::{Js, JsResult, policy, text};
 use crate::js_glue::{callback::bind_callback, promise::promise};
+use crate::mcp::catalog;
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, inputs: &J::Value, hooks: J::Value) -> JsResult<J> {
     let at = |index: &'static str| js.get_static(inputs, index);
@@ -16,7 +17,7 @@ pub(super) fn dispatch<J: Js>(js: J, action: &str, inputs: &J::Value, hooks: J::
             let kind = js
                 .text(&js.get_static(&host, "authenticationKind")?)
                 .unwrap_or_default();
-            if kind != "none" && kind != "unknown" {
+            if catalog::records_authentication(&kind) {
                 let handles = begin_attempt(js, &hooks, super::surface_auth::authenticate(js, &host)?)?;
                 settle(js, &handles, "success", &[])?;
             }
@@ -75,24 +76,21 @@ pub(super) fn bridge_remote_tool<J: Js>(js: J, hooks: &J::Value, [owner, name, r
     let definition = js.record_static(&[("name", name), ("description", summary), ("parameters", parameters)])?;
     let output = js.get_static(&remote, "outputSchema")?;
     if is_json_object(js, hooks, &output)? {
-        let properties =
-            js.record_static(&[("structuredContent", clone(js, js.get_static(&remote, "outputSchema")?)?)])?;
-        let schema = js.record_static(&[
-            ("type", js.string("object")),
-            ("properties", properties),
-            ("required", js.array(&[js.string("structuredContent")])?),
-        ])?;
+        let content = clone(js, js.get_static(&remote, "outputSchema")?)?;
+        let shape = catalog::output_schema(serde_json::Value::Null);
+        let schema = js.parse(js.string(&shape.to_string()))?;
+        js.set(&js.get_static(&schema, "properties")?, "structuredContent", &content)?;
         js.define(&definition, "experimentalOutputSchema", &schema)?;
     }
     js.define(&definition, "timeoutMs", &js.get_static(&owner, "toolCallTimeoutMs")?)?;
     attach_callbacks(js, hooks, &definition, &target)?;
     let trusted = js.equal(&js.get_static(&owner, "trustReadOnlyAnnotations")?, &js.boolean(true));
-    if trusted
-        && js.equal(
+    if catalog::concurrency_safe(trusted, || {
+        Ok::<_, J::Error>(js.equal(
             &js.opt_get_static(&js.get_static(&remote, "annotations")?, "readOnlyHint")?,
             &js.boolean(true),
-        )
-    {
+        ))
+    })? {
         js.define(
             &definition,
             "isConcurrencySafe",
@@ -187,10 +185,10 @@ pub(super) fn execute_remote_tool<J: Js>(js: J, target: J::Value, args: J::Value
 }
 
 fn check_generation<J: Js>(js: J, target: &J::Value, owner: &J::Value, generation: &J::Value) -> JsResult<J, ()> {
-    if !js.equal(generation, &js.call_static(owner, "generation", &[])?) {
+    if let Err(reason) = catalog::generation(js.equal(generation, &js.call_static(owner, "generation", &[])?)) {
         let hooks = js.get_static(target, "hooks")?;
         let codes = js.get_static(&hooks, "EXPERIMENTAL_NESTED_TOOL_ERROR_CODES")?;
-        let message = js.string("The MCP connection changed after tool discovery");
+        let message = js.string(reason);
         let args = [message, js.get_static(&codes, "STALE_CATALOG")?];
         return Err(js.throw(js.call(&js.get_static(&hooks, "ToolError")?, "respondToModel", &args)?));
     }
@@ -198,7 +196,7 @@ fn check_generation<J: Js>(js: J, target: &J::Value, owner: &J::Value, generatio
         let server = js
             .text(&text(js, &[js.get_static(owner, "serverName")?])?)
             .unwrap_or_default();
-        return Err(js.error("Error", &format!("MCP server '{server}' is not connected")));
+        return Err(js.error("Error", &catalog::disconnected(&server)));
     }
     Ok(())
 }

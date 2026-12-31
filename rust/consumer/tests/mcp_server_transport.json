@@ -1,0 +1,56 @@
+{
+  "hosts": [
+    {"value": "localhost:8000", "local": true, "accepted": true, "reply": []},
+    {"value": "localhost:8000", "local": false, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Host: localhost"}, "id": null}]},
+    {"value": "[::1]:7000", "local": true, "accepted": true, "reply": []},
+    {"value": "[::1]:7000", "local": false, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Host: [::1]"}, "id": null}]},
+    {"value": "", "local": true, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Missing Host header"}, "id": null}]},
+    {"value": "", "local": false, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Missing Host header"}, "id": null}]},
+    {"value": ":", "local": true, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Host header: :"}, "id": null}]},
+    {"value": ":", "local": false, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Host header: :"}, "id": null}]},
+    {"value": "SDK.example:81", "local": true, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Host: sdk.example"}, "id": null}]},
+    {"value": "SDK.example:81", "local": false, "accepted": true, "reply": []},
+    {"value": "other.example", "local": true, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Host: other.example"}, "id": null}]},
+    {"value": "other.example", "local": false, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Host: other.example"}, "id": null}]}
+  ],
+  "origins": [
+    {"value": "http://127.0.0.1", "local": true, "accepted": true, "reply": []},
+    {"value": "http://127.0.0.1", "local": false, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Origin: 127.0.0.1"}, "id": null}]},
+    {"value": "https://sdk.example", "local": true, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Origin: sdk.example"}, "id": null}]},
+    {"value": "https://sdk.example", "local": false, "accepted": true, "reply": []},
+    {"value": "null", "local": true, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Origin header: null"}, "id": null}]},
+    {"value": "null", "local": false, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Origin header: null"}, "id": null}]},
+    {"value": "", "local": true, "accepted": true, "reply": []},
+    {"value": "", "local": false, "accepted": true, "reply": []},
+    {"value": "http://other.example", "local": true, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Origin: other.example"}, "id": null}]},
+    {"value": "http://other.example", "local": false, "accepted": false, "reply": [403, {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Invalid Origin: other.example"}, "id": null}]}
+  ],
+  "body": [
+    {"status": 413, "connection": "close", "reads": 0, "response": {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Payload Too Large: Request body must not exceed 4 bytes"}, "id": null}},
+    {"status": 413, "connection": "close", "reads": 1, "response": {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Payload Too Large: Request body must not exceed 4 bytes"}, "id": null}}
+  ],
+  "listen": {
+    "status": 200,
+    "mime": "text/event-stream",
+    "replies": [
+      {"jsonrpc": "2.0", "method": "notifications/subscriptions/acknowledged", "params": {"notifications": {}, "_meta": {"io.modelcontextprotocol/subscriptionId": 4}}},
+      {"jsonrpc": "2.0", "id": 4, "result": {"resultType": "complete", "_meta": {"io.modelcontextprotocol/subscriptionId": 4, "io.modelcontextprotocol/serverInfo": {"name": "limited", "version": "1"}}}}
+    ],
+    "errors": [],
+    "evidence": [["request", "logical-start", null, null], ["request", "attempt-start", null, null], ["request", "attempt-terminal", "success", null], ["request", "logical-terminal", "success", null]]
+  },
+  "refused": {
+    "status": 200,
+    "mime": "application/json",
+    "replies": [{"jsonrpc": "2.0", "error": {"code": -32603, "message": "Subscription limit reached"}, "id": 4}],
+    "errors": ["subscriptions/listen refused: subscription limit reached (0)"],
+    "evidence": [["request", "logical-start", null, null], ["request", "attempt-start", null, null], ["request", "attempt-terminal", "success", null], ["request", "logical-terminal", "success", null]]
+  },
+  "invalid": {
+    "status": 200,
+    "mime": "application/json",
+    "replies": [{"jsonrpc": "2.0", "error": {"code": -32602, "message": "Invalid params: 'notifications' is required and must be a valid SubscriptionFilter"}, "id": 4}],
+    "errors": [],
+    "evidence": [["request", "logical-start", null, null], ["request", "attempt-start", null, null], ["request", "attempt-terminal", "success", null], ["request", "logical-terminal", "success", null]]
+  }
+}

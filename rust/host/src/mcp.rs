@@ -142,6 +142,19 @@ impl Transport for Http {
     }
 }
 
+mod agents;
+mod handler;
+pub use handler::McpHandler;
 mod process;
-pub use crate::core::mcp::handler::{McpHandler, McpRequest, McpResponse, McpServerOptions};
+mod serve;
+mod web;
+pub use crate::core::io::{HttpRequest, HttpResponse};
+pub use crate::core::mcp::handler::{
+    AgentReply, Era, HeaderPolicy, McpAgent, McpAgentSessionContext, McpApprovals, McpFuture, McpOperation, McpRequest,
+    McpRequestAuthInfo, McpResponse, McpServerErrorContext, McpServerEvent, McpServerFailure, McpServerOptions,
+    ResponseMode,
+};
+pub use agents::{McpConversation, McpSessionAgent};
 pub use process::{Process, StdioClient, StdioOptions, StdioStartupError, connect_stdio};
+pub use serve::{McpCloseError, McpServerCloseReport, McpServerHandle, McpServerState, McpStdioServer, serve_stdio};
+pub use web::{McpNotifier, McpWebServer};

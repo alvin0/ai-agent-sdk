@@ -1,0 +1,68 @@
+{
+  "ok": {
+    "first": {"state": "closed", "deadlineReached": false, "unsettledRequests": 0},
+    "same": true,
+    "count": 1,
+    "evidence": [
+      ["request", "logical-start", null, null],
+      ["request", "attempt-start", null, null],
+      ["request", "attempt-terminal", "success", null],
+      ["request", "logical-terminal", "success", null],
+      ["close", "logical-start", null, null],
+      ["close", "attempt-start", null, null],
+      ["close", "attempt-terminal", "success", null],
+      ["close", "logical-terminal", "success", null]
+    ]
+  },
+  "failed": {
+    "first": {
+      "state": "closed",
+      "deadlineReached": false,
+      "unsettledRequests": 0,
+      "error": {
+        "code": "MCP_NODE_SERVER_CLOSE_FAILED",
+        "stage": "mcp-stdio-server-close",
+        "message": "Node MCP server cleanup did not complete",
+        "usageCoverage": {"logicalCalls": 0, "attempts": 0, "complete": 0, "partial": 0, "estimated": 0, "missing": 0, "notApplicable": 0, "possiblyBilledAttemptsWithoutUsage": 0},
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    },
+    "same": true,
+    "count": 1,
+    "evidence": [["close", "logical-start", null, null], ["close", "attempt-start", null, null], ["close", "attempt-terminal", "error", "MCP_NODE_SERVER_CLOSE_FAILED"], ["close", "logical-terminal", "error", "MCP_NODE_SERVER_CLOSE_FAILED"]]
+  },
+  "timeout": {
+    "first": {
+      "state": "closed",
+      "deadlineReached": true,
+      "unsettledRequests": 1,
+      "error": {
+        "code": "MCP_NODE_SERVER_CLOSE_TIMEOUT",
+        "stage": "mcp-stdio-server-close",
+        "message": "Node MCP server cleanup reached its deadline",
+        "usageCoverage": {"logicalCalls": 0, "attempts": 0, "complete": 0, "partial": 0, "estimated": 0, "missing": 0, "notApplicable": 0, "possiblyBilledAttemptsWithoutUsage": 0},
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    },
+    "same": true,
+    "count": 1,
+    "evidence": [["request", "logical-start", null, null], ["request", "attempt-start", null, null], ["close", "logical-start", null, null], ["close", "attempt-start", null, null], ["close", "attempt-terminal", "error", "MCP_NODE_SERVER_CLOSE_TIMEOUT"], ["close", "logical-terminal", "error", "MCP_NODE_SERVER_CLOSE_TIMEOUT"]]
+  },
+  "abort": {
+    "first": {
+      "state": "closed",
+      "deadlineReached": false,
+      "unsettledRequests": 1,
+      "error": {
+        "code": "MCP_NODE_SERVER_CLOSE_ABORTED",
+        "stage": "mcp-stdio-server-close",
+        "message": "Node MCP server cleanup wait was aborted",
+        "usageCoverage": {"logicalCalls": 0, "attempts": 0, "complete": 0, "partial": 0, "estimated": 0, "missing": 0, "notApplicable": 0, "possiblyBilledAttemptsWithoutUsage": 0},
+        "possiblyBilledAttemptsWithoutUsage": 0
+      }
+    },
+    "same": true,
+    "count": 1,
+    "evidence": [["request", "logical-start", null, null], ["request", "attempt-start", null, null], ["close", "logical-start", null, null], ["close", "attempt-start", null, null], ["close", "attempt-terminal", "aborted", null], ["close", "logical-terminal", "aborted", null]]
+  }
+}

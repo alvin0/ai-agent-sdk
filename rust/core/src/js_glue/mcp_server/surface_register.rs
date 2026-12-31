@@ -2,6 +2,7 @@
 //! preferred runtime agents, each a uniquely named MCP tool within the export limits.
 
 use super::{Js, JsResult};
+use crate::mcp::exports::{self, Limit};
 
 pub(super) fn register<J: Js>(js: J, hooks: &J::Value, context: &J::Value, limits: &J::Value) -> JsResult<J> {
     let options = js.get(context, "options")?;
@@ -46,8 +47,11 @@ fn validate<J: Js>(js: J, hooks: &J::Value, lists: [&J::Value; 3], limits: &J::V
         length(js, &defined)?
     };
     let max = js.get(limits, "maxExports")?;
-    if length(js, schemas)? + defined_count + length(js, runtime)? > js.numeric(&max).unwrap_or_default() {
-        let message = format!("MCP server exceeds the {}-export limit", number_text(js, max)?);
+    if Limit::Count.exceeded(
+        length(js, schemas)? + defined_count + length(js, runtime)?,
+        js.numeric(&max).unwrap_or_default(),
+    ) {
+        let message = Limit::Count.message(number_text(js, max)?);
         return Err(js.error("RangeError", &message));
     }
     let mut summaries = Vec::new();
@@ -67,8 +71,11 @@ fn validate<J: Js>(js: J, hooks: &J::Value, lists: [&J::Value; 3], limits: &J::V
     let definitions = js.array(&[schemas.clone(), js.array(&summaries)?, js.array(&names)?])?;
     let bytes = hook(js, hooks, "serializedBytes", &[definitions])?;
     let max = js.get(limits, "maxDefinitionBytes")?;
-    if js.numeric(&bytes).unwrap_or_default() > js.numeric(&max).unwrap_or_default() {
-        let message = format!("MCP server definitions exceed the {}-byte limit", number_text(js, max)?);
+    if Limit::Definitions.exceeded(
+        js.numeric(&bytes).unwrap_or_default(),
+        js.numeric(&max).unwrap_or_default(),
+    ) {
+        let message = Limit::Definitions.message(number_text(js, max)?);
         return Err(js.error("RangeError", &message));
     }
     Ok(())
@@ -79,7 +86,7 @@ fn reserve<J: Js>(js: J, context: &J::Value, name: &J::Value) -> JsResult<J, ()>
     let names = js.get(context, "names")?;
     if js.truthy(&js.call(&names, "has", std::slice::from_ref(name))?) {
         let name = number_text(js, name.clone())?;
-        return Err(js.error("TypeError", &format!("duplicate MCP export '{name}'")));
+        return Err(js.error("TypeError", &exports::duplicate(&name)));
     }
     js.call(&names, "add", std::slice::from_ref(name))?;
     Ok(())
@@ -143,9 +150,14 @@ fn defined_agents<J: Js>(js: J, hooks: &J::Value, context: &J::Value) -> JsResul
         }
         if js.nullish(&description) {
             let agent_name = number_text(js, js.get(&definition, "name")?)?;
-            description = js.string(&format!("Run the {agent_name} agent for one conversational turn."));
+            description = js.string(&exports::description(&agent_name, true));
         }
-        let input = hook(js, hooks, "captureInputSchema", &[js.get(hooks, "agentInputSchema")?])?;
+        let input = hook(
+            js,
+            hooks,
+            "captureInputSchema",
+            &[js.parse(js.string(&exports::parameters(true).to_string()))?],
+        )?;
         let config = js.record(&[("description", description), ("inputSchema", input)])?;
         let target = js.record(&[("definition", agent), ("request", js.get(context, "request")?)])?;
         let call = bind_handler(js, hooks, options.clone(), ("callAgent", target))?;
@@ -170,9 +182,9 @@ fn runtime_agents<J: Js>(js: J, hooks: &J::Value, context: &J::Value, entries: &
             js,
             hooks,
             "captureInputSchema",
-            &[js.get(hooks, "runtimeAgentInputSchema")?],
+            &[js.parse(js.string(&exports::parameters(false).to_string()))?],
         )?;
-        let description = js.string(&format!("Run the {label} agent for one turn."));
+        let description = js.string(&exports::description(&label, false));
         let config = js.record(&[("description", description), ("inputSchema", input)])?;
         let target = js.record(&[("name", name.clone()), ("agent", agent)])?;
         let call = bind_handler(js, hooks, options.clone(), ("callRuntimeAgent", target))?;

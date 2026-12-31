@@ -6,7 +6,7 @@ Rules: [WORKFLOW.md](WORKFLOW.md). **Primary objective: [full parity of the Rust
 
 The Rust SDK runs agents, sessions, teams, embeddings and model calls over HTTP without JavaScript, and most of the runtime is decided in the core. On 2026-12-29 the maintainer put six findings before any further migration: token accounting, Rust CI, streaming under backpressure, a complete team in Rust, performance evidence and the documents. Their state is in [rust-core-first.md](../plans/rust-core-first.md#findings-that-come-first). Two lanes work since 11:27 on 2026-12-30.
 
-On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: many of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. At `a3269bb6` it has 122 rows: 32 done, 86 partial, none missing, and 4 exist only for JavaScript. Since `4e28cac3` a row is only done when every public name and option of the TypeScript SDK has a documented counterpart in Rust or a reason why it exists only for JavaScript. Three rows did not pass that and were opened again, two of them are closed by now. The [order of work](../plans/rust-parity.md#priorities-since-2026-12-31) was CI and packages, then the missing rows. Both are done, the [partial rows](../plans/rust-parity.md#parts-of-p2) are left.
+On 2026-12-30 the maintainer made complete functional parity of an independent Rust SDK the primary objective. The table below says which parts of the runtime a Rust application can use. It does not say that every option of the TypeScript SDK exists in Rust: many of them are still missing. The matrix in [rust-parity.md](rust-parity.md) shows each capability with its test. It started with 118 rows and 3 done. On 2026-12-31, 08:30, it has 122 rows: 33 done, 85 partial, none missing, and 4 exist only for JavaScript. Since `4e28cac3` a row is only done when every public name and option of the TypeScript SDK has a documented counterpart in Rust or a reason why it exists only for JavaScript. Three rows did not pass that and were opened again, two of them are closed by now. The [order of work](../plans/rust-parity.md#priorities-since-2026-12-31) was CI and packages, then the missing rows. Both are done, the [partial rows](../plans/rust-parity.md#parts-of-p2) are left.
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
@@ -24,8 +24,8 @@ On 2026-12-30 the maintainer made complete functional parity of an independent R
 | Embedding | **yes**, OpenAI and Gemini over HTTP with cache | none in a decision | kept, except for [two getters](callback-parity.md#embeddings) | 3 texts 0.57 / 0.69×, 256 texts 0.73 / 0.67× (one run) | no valid run | – |
 | `AgentRuntime` | **yes** | start reads caller objects | kept | request 0.95 / 1.19×, start 1.50 / 1.60× | 3.09 / 1.54×, 4.74 / 2.04× | cost of request and start |
 | Observation, journals | in part: observer, bounded queue with background delivery, exporters for journal, HTTP, memory and spans, checkpoints | advanced journal | kept | with an exporter 0.84 / 0.62× (one run) | no valid run | one journal (paused) |
-| MCP | in part: client over HTTP and stdio, event streams, bearer renewal, tool handler | session pool, catalog swap | kept | – | – | notifications, reconnect, OAuth, hosting |
-| A2A | client **yes**, also with a client of the application; server in part: tasks per conversation, streams, subscriptions, error replies, task lists, executors of the application | – | kept | – | – | updates of an executor after the final status and repeated message ids are not ignored in the server |
+| MCP | in part: client over HTTP and stdio, event streams, bearer renewal; server for tools and agents with approvals, HTTP and stdio | session pool, catalog swap | kept | – | – | client: notifications, reconnect, OAuth; server: ping, cancelled requests, parallel requests on stdio, batches |
+| A2A | client **yes**, also with a client of the application; server **yes**: tasks per conversation, streams, subscriptions, error replies, task lists, executors of the application | – | kept | – | – | – |
 | Skills, project instructions | in part: catalog, activation, folders | admission of skills | kept | – | – | options that are still missing in the matrix |
 | Sandbox, decision, code mode | in part: policy, grants and supervised commands on Unix, evidence gates, programs through an executor of the application or the optional QuickJS | – | kept | – | – | code mode inside a session |
 
@@ -37,8 +37,8 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of 
 | Tests of the Rust host that no CI job ran | 9 files until finding 2, 0 after it |
 | Upgrade tests that also pass on 0.1.19 | 976 of 976 on the release build of `3b7e32cb`, native. The lane ran the same files on WASM |
 | Full suites on the release build of `3b7e32cb` | 9,453 pass, 0 fail, 4 are skipped, the same on native and WASM. On `046cac90` 11 failed: one real difference (a tool list with a wrong type was accepted), two from the order of private imports in declarations, eight that checked old internals. All are fixed |
-| Core ABI | 1038 since `2bcd1055` |
-| Modules of `js_glue` that still take business decisions | 85 |
+| Core ABI | 1039 |
+| Modules of `js_glue` that still take business decisions | 82 |
 | Lines of `js_glue` (information) | 122,493 (150,819 before the new direction) |
 
 **Against the targets** (≤1.1× the CPU, ≥2× the throughput, memory not above 0.1.19, native, medians of three valid runs of `3b7e32cb`):

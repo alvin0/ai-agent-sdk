@@ -7,7 +7,7 @@ use super::{
 };
 use crate::js_glue::callback::bind_callback;
 use crate::js_json_utf16::{decode_with, encode};
-use std::collections::HashSet;
+use crate::mcp::catalog;
 
 pub(super) fn definitions<J: Js>(
     js: J,
@@ -24,17 +24,14 @@ pub(super) fn definitions<J: Js>(
     // bindCatalog supplies a cloned object schema and callable execute
     // for every row. Prove the remaining registry facts here.
     let timeout = js.get_static(owner, "toolCallTimeoutMs")?;
-    if !js.is_undefined(&timeout) && !js.numeric(&timeout).is_some_and(|n| n.is_finite() && n > 0.0) {
+    let timeout = if js.is_undefined(&timeout) {
+        None
+    } else {
+        Some(js.numeric(&timeout).unwrap_or(f64::NAN))
+    };
+    let Some(projected) = catalog::project(&prefix, &rows, timeout) else {
         return Ok(None);
-    }
-    let mut names = HashSet::with_capacity(rows.len());
-    let mut projected = Vec::with_capacity(rows.len());
-    for (remote, description) in &rows {
-        if (remote.is_empty() && prefix.is_empty()) || !names.insert(remote.as_str()) || description.is_empty() {
-            return Ok(None);
-        }
-        projected.push((format!("{prefix}{remote}"), description));
-    }
+    };
     let metadata = serde_json::to_string(&projected).map_err(|error| js.error("Error", &error.to_string()))?;
     let metadata = js.parse(js.string(&decode_with(metadata, true)))?;
     let mut binding = js.get_static(owner, "catalogBinding")?;

@@ -8,23 +8,10 @@ import type { SdkMcpServerOptions } from './advanced-types.ts'
 import { assertIdentity, serializedBytes, type ResolvedMcpServerLimits } from './advanced-support.ts'
 import { callAgent, callRuntimeAgent, callSdkTool } from './advanced-calls.ts'
 import { captureInputSchema } from './input-schema.ts'
-const agentInputSchema = {
-  type: 'object' as const,
-  properties: {
-    input: { type: 'string' as const, minLength: 1 },
-    conversationId: { type: 'string' as const, minLength: 1 },
-  },
-  required: ['input'], additionalProperties: false,
-}
-const runtimeAgentInputSchema = {
-  type: 'object' as const, properties: { input: { type: 'string' as const, minLength: 1 } },
-  required: ['input'], additionalProperties: false,
-}
-
 interface RegistrationContext {
   server: McpServer; names: Set<string>; options: SdkMcpServerOptions; request: SdkMcpRequestContext;
 }
-const hooks = { preferredState, assertIdentity, serializedBytes, callSdkTool, callAgent, callRuntimeAgent, captureInputSchema, agentInputSchema, runtimeAgentInputSchema }
+const hooks = { preferredState, assertIdentity, serializedBytes, callSdkTool, callAgent, callRuntimeAgent, captureInputSchema }
 export function registerExports(ctx: RegistrationContext, limits: ResolvedMcpServerLimits): void {
   serverGlue('surface', ['register', [ctx, limits]], hooks)
 }

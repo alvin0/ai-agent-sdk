@@ -145,12 +145,13 @@ impl<S: TaskStore> Publisher<S> {
         caller: &ServerCallContext,
         update: Option<Publication>,
     ) -> Result<()> {
-        let (task, events) = if let Some(change) = update {
-            let mut task = self.next(base, &change)?;
-            let event = task.apply(change)?;
-            (task, vec![event])
+        let Some(mut task) = self.next(base, update.as_ref())? else {
+            return Ok(());
+        };
+        let events = if let Some(change) = update {
+            vec![task.apply(change)?]
         } else {
-            (base.clone(), TaskEvent::published(base))
+            TaskEvent::published(&task)
         };
         self.0.save(&task, caller).await?;
         let mut channel = self.1.0.lock().map_err(|_| A2aError("A2A event bus failed".into()))?;
@@ -160,15 +161,9 @@ impl<S: TaskStore> Publisher<S> {
         }
         Ok(())
     }
-    fn next(&self, base: &Task, change: &Publication) -> Result<Task> {
-        if matches!(change, Publication::Snapshot) {
-            return Ok(base.clone());
-        }
+    fn next(&self, base: &Task, change: Option<&Publication>) -> Result<Option<Task>> {
         let channel = self.1.0.lock().map_err(|_| A2aError("A2A event bus failed".into()))?;
-        channel
-            .latest
-            .clone()
-            .ok_or_else(|| A2aError("Publish the initial A2A task before updates".into()))
+        base.publication_base(channel.latest.as_ref(), change)
     }
 }
 impl<S: TaskStore + 'static> AgentServer<S> {

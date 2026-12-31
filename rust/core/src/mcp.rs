@@ -1,4 +1,5 @@
 mod agent_result;
+pub(crate) mod catalog;
 pub mod client;
 mod defaults;
 pub mod handler;
@@ -10,6 +11,7 @@ mod close;
 mod deadline;
 mod dispatch;
 mod effects;
+pub(crate) mod exports;
 pub(crate) mod lifecycle;
 mod options;
 #[cfg(feature = "js-glue")]

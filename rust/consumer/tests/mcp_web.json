@@ -1,0 +1,51 @@
+{
+  "replies": [
+    {
+      "status": 200,
+      "type": "text/event-stream",
+      "reply": {
+        "result": {
+          "tools": [
+            {"name": "echo", "description": "Repeat a word", "inputSchema": {"type": "object"}},
+            {"name": "ask", "description": "Run the support agent for one conversational turn.", "inputSchema": {"type": "object", "properties": {"input": {"type": "string", "minLength": 1}, "conversationId": {"type": "string", "minLength": 1}}, "required": ["input"], "additionalProperties": false}}
+          ]
+        },
+        "jsonrpc": "2.0",
+        "id": "one"
+      }
+    },
+    {
+      "status": 200,
+      "type": "text/event-stream",
+      "reply": {
+        "result": {
+          "content": [{"type": "text", "text": "Agent answer over MCP."}],
+          "structuredContent": {
+            "text": "Agent answer over MCP.",
+            "outcome": {
+              "reason": {"kind": "completed"},
+              "text": "Agent answer over MCP.",
+              "steps": 1,
+              "toolCalls": 0,
+              "traceId": "observed",
+              "usageReport": {"reported": {}, "coverage": {"logicalCalls": 1, "attempts": 0, "complete": 0, "partial": 0, "estimated": 0, "missing": 1, "notApplicable": 0, "possiblyBilledAttemptsWithoutUsage": 1}, "authoritative": false},
+              "mode": "basic",
+              "completed": true
+            },
+            "conversationId": "previous"
+          }
+        },
+        "jsonrpc": "2.0",
+        "id": "one"
+      }
+    },
+    {"status": 200, "type": "text/event-stream", "reply": {"result": {"content": [{"type": "text", "text": "Error: test"}], "structuredContent": {"error": {"message": "test", "code": "TOOL_DENIED"}}, "isError": true}, "jsonrpc": "2.0", "id": "one"}},
+    {"status": 200, "type": "text/event-stream", "reply": {"result": {"content": [{"type": "text", "text": "Input validation error: Invalid arguments for tool ask: data must have required property 'input'"}], "isError": true}, "jsonrpc": "2.0", "id": "one"}},
+    {"status": 202, "type": null, "reply": null},
+    {"status": 406, "type": "application/json", "reply": {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Not Acceptable: Client must accept both application/json and text/event-stream"}, "id": null}},
+    {"status": 415, "type": "application/json", "reply": {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Unsupported Media Type: Content-Type must be application/json"}, "id": null}},
+    {"status": 405, "type": "application/json", "reply": {"jsonrpc": "2.0", "error": {"code": -32000, "message": "Method not allowed."}, "id": null}}
+  ],
+  "trace": [["previous", "legacy", "reader"], "review", "ask"],
+  "events": [{"kind": "tools_list_changed"}, {"kind": "prompts_list_changed"}, {"kind": "resources_list_changed"}, {"kind": "resource_updated", "uri": "data:,test"}]
+}

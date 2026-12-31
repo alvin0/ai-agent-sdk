@@ -189,20 +189,7 @@ pub(super) fn advanced_registration(module: &mut Module) {
     link(module, false, &[Value("captureInputSchema")], "./input-schema.ts");
     verbatim(
         module,
-        "const agentInputSchema = {
-  type: 'object' as const,
-  properties: {
-    input: { type: 'string' as const, minLength: 1 },
-    conversationId: { type: 'string' as const, minLength: 1 },
-  },
-  required: ['input'], additionalProperties: false,
-}
-const runtimeAgentInputSchema = {
-  type: 'object' as const, properties: { input: { type: 'string' as const, minLength: 1 } },
-  required: ['input'], additionalProperties: false,
-}
-
-interface RegistrationContext {
+        "interface RegistrationContext {
   server: McpServer; names: Set<string>; options: SdkMcpServerOptions; request: SdkMcpRequestContext;
 }",
     );
@@ -214,8 +201,6 @@ interface RegistrationContext {
         "callAgent",
         "callRuntimeAgent",
         "captureInputSchema",
-        "agentInputSchema",
-        "runtimeAgentInputSchema",
     ];
     hooks(module, &names);
     let params = &[("ctx", "RegistrationContext"), ("limits", "ResolvedMcpServerLimits")];
