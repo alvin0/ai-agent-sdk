@@ -287,6 +287,7 @@ impl<'s> Run<'s> {
             self.events.extend(packet.events);
         }
         self.work = Work::default();
+        self.program = None;
     }
 }
 

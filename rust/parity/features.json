@@ -2063,7 +2063,7 @@
    "fixtures": ["upgrade-sandbox-contract"],
    "exports": {"sandbox": "SandboxApproval SandboxApprovalGrant SandboxApprovalScope approveSandboxEscalation isSandboxApproval isSandboxApprovalSpent requireSandboxApproval"}},
   {"id": "code", "title": "Execute code and nested programs", "area": "Execution and extensions", "state": "partial",
-   "open": "A program that ends while its child still runs breaks the agent run, the child has to be cancelled and awaited. Expose grant selection and code-only visibility, and verify retention, limits and cancellation across program activations.",
+   "open": "Expose grant selection and code-only visibility, and verify retention and limits across program activations.",
    "rust": ["code_mode::CodeModeTool", "code_mode::ProgramInvocation", "code_mode::CodeModeExecutor", "code_mode::ChildAccess", "code_mode::CodeModeLimits", "code_mode::CodeModeBridge",
      "code_mode::AgentProgram", "code_mode::CodeModeBuilder", "AgentBuilder::program"],
    "tests": ["consumer/code_program::code_limits_grants_and_retention_match_typescript", "consumer/code_program::cancellation_stops_an_executor_and_blocks_late_dispatch",

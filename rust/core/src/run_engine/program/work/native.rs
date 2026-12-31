@@ -12,9 +12,17 @@ use crate::{
 
 /// Identity of one child operation. Only the issuing program can continue it.
 pub struct ChildTicket {
+    drain: bool,
     child: ChildId,
     ticket: Ticket,
     pub(in crate::run_engine) owner: EffectId,
+}
+
+impl ChildTicket {
+    /// A dispatched body may ignore cancellation. Its work must settle before the parent.
+    pub fn drain(&self) -> bool {
+        self.drain
+    }
 }
 
 /// The next operation in the child pipeline.
@@ -52,20 +60,20 @@ impl Work {
     pub(in crate::run_engine::program) fn receipt(
         &mut self,
         ticket: ChildTicket,
-        completion: run_engine::Completion,
+        (completion, ended): (Option<run_engine::Completion>, bool),
         at: u64,
     ) -> Result<Reply, WireFault> {
-        if completion.id() != EffectId(ticket.ticket.0) {
+        if completion.as_ref().is_some_and(|c| c.id() != EffectId(ticket.ticket.0)) {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
         Ok(Reply {
             child: ticket.child,
             ticket: ticket.ticket,
             generation: self.active.as_ref().map(|call| call.definition),
-            completion: Some(receive(completion)?),
+            completion: completion.map(receive).transpose()?,
             at,
             authority_error: None,
-            closed: None,
+            closed: ended.then_some(super::Closed::Ended),
             fault: None,
         })
     }
@@ -90,6 +98,7 @@ fn receive(receipt: run_engine::Completion) -> Result<Completion, WireFault> {
 impl Publish for ProgramStep {
     fn step(step: child::Step<'_>, parent: &Parent) -> Result<Self, WireFault> {
         let ticket = ChildTicket {
+            drain: matches!(&step.effect, Some(Effect::Execute { .. } | Effect::Review { .. })),
             child: step.child,
             ticket: step.ticket,
             owner: parent.id,

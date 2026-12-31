@@ -1,7 +1,7 @@
 //! One borrowed capability, backed either by the standalone port or by an active turn.
 use super::{
-    CodeModeError, CodeModeExecutor, CodeModeRequest, NestedLoadResult, NestedToolResult, ProgramInvocation,
-    ProgramOutput, ProgramPolicy, ProgramTool, Result, Standalone, ToolUsage,
+    CodeModeError, CodeModeExecutor, CodeModeRequest, CodeModeRunResult, NestedLoadResult, NestedToolResult,
+    ProgramInvocation, ProgramOutput, ProgramPolicy, ProgramTool, Result, Standalone, ToolUsage,
 };
 use crate::run_engine::{EffectId, program::StoredResults};
 use serde_json::Value;
@@ -15,10 +15,22 @@ pub struct ChildCall {
     pub(in crate::run_engine) retain: bool,
 }
 
+impl ChildCall {
+    /// Refusal when the executor abandons a poll and requests a second child before settlement.
+    pub fn busy() -> CodeModeError {
+        let (code, message) = crate::run_engine::program::CALL_IN_FLIGHT;
+        CodeModeError::new(code, message)
+    }
+}
+
 /// Transport to the session that owns the parent tool.
 pub trait ChildPort: Send {
     /// Dispatch once and wait for the child policy to settle.
     fn send(&mut self, call: ChildCall) -> Pin<Box<dyn Future<Output = Result<NestedToolResult>> + Send + '_>>;
+    /// Active-time deadline, paused by human waits. Unbounded for unsupervised ports.
+    fn deadline(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(std::future::pending())
+    }
     /// Current epoch milliseconds for retention checks.
     fn now(&self) -> u64;
 }
@@ -49,11 +61,21 @@ impl ProgramStart {
             prelude: policy.prelude.clone(),
             catalog: self.catalog.clone(),
         };
+        let deadline = port.deadline();
         let mut bridge = CodeModeBridge {
             target: Target::Session(self, port),
             usage: Vec::new(),
         };
-        let result = executor.execute(request, &mut bridge).await;
+        let result = {
+            use futures_util::future::{Either, select};
+            let task = std::pin::pin!(executor.execute(request, &mut bridge));
+            match select(deadline, task).await {
+                Either::Left(_) => CodeModeRunResult::error(crate::code_mode::quickjs::deadline(
+                    &policy.limits().wall_ms.to_string(),
+                )),
+                Either::Right((result, _)) => result,
+            }
+        };
         crate::code_mode::contract::complete(result, policy.limits(), &bridge.usage)
     }
 }
@@ -83,20 +105,26 @@ impl<'a> CodeModeBridge<'a> {
 
     /// Count every request, including failed admission, against this grant.
     pub async fn call(&mut self, name: &str, args: Value, retain: bool) -> Result<NestedToolResult> {
-        let (result, known) = match &mut self.target {
-            Target::Standalone(host) => (host.request(name, args, retain).await, host.children.contains_key(name)),
+        // An executor may return after admission but before polling the response.
+        // Such a call counts as used and has no observed failure.
+        let known = match &self.target {
+            Target::Standalone(host) => host.children.contains_key(name),
+            Target::Session(start, _) => start.catalog.iter().any(|tool| tool.name() == name),
+        };
+        let row = crate::code_mode::contract::record(&mut self.usage, known.then_some(name))?;
+        let result = match &mut self.target {
+            Target::Standalone(host) => host.request(name, args, retain).await,
             Target::Session(start, port) => {
-                let known = start.catalog.iter().any(|tool| tool.name() == name);
-                let call = ChildCall {
+                port.send(ChildCall {
                     owner: start.owner,
                     name: name.into(),
                     args,
                     retain,
-                };
-                (port.send(call).await, known)
+                })
+                .await
             }
         };
-        crate::code_mode::contract::record(&mut self.usage, known.then_some(name), result.is_err())?;
+        row.failed = row.failed.saturating_add(u64::from(result.is_err()));
         result
     }
 

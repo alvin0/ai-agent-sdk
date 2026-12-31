@@ -1,0 +1,165 @@
+[
+  {
+    "mode": "leave",
+    "events": [
+      "body",
+      "child aborted",
+      "wait"
+    ],
+    "text": "end",
+    "calls": 3,
+    "results": [
+      "{\n  \"toolsUsed\": [\n    {\n      \"name\": \"child\",\n      \"calls\": 1,\n      \"failed\": 0\n    }\n  ],\n  \"result\": \"left\"\n}",
+      "1"
+    ]
+  },
+  {
+    "mode": "leave deaf",
+    "events": [
+      "body",
+      "child done",
+      "wait"
+    ],
+    "text": "end",
+    "calls": 3,
+    "results": [
+      "{\n  \"toolsUsed\": [\n    {\n      \"name\": \"child\",\n      \"calls\": 1,\n      \"failed\": 0\n    }\n  ],\n  \"result\": \"left\"\n}",
+      "1"
+    ]
+  },
+  {
+    "mode": "leave again",
+    "events": [
+      "body",
+      "child aborted",
+      "body",
+      "child aborted"
+    ],
+    "text": "end",
+    "calls": 4,
+    "results": [
+      "{\n  \"toolsUsed\": [\n    {\n      \"name\": \"child\",\n      \"calls\": 1,\n      \"failed\": 0\n    }\n  ],\n  \"result\": \"left\"\n}",
+      "{\n  \"toolsUsed\": [\n    {\n      \"name\": \"child\",\n      \"calls\": 1,\n      \"failed\": 0\n    }\n  ],\n  \"result\": \"left\"\n}"
+    ]
+  },
+  {
+    "mode": "leave again deaf",
+    "events": [
+      "body",
+      "child done",
+      "body",
+      "child done"
+    ],
+    "text": "end",
+    "calls": 4,
+    "results": [
+      "{\n  \"toolsUsed\": [\n    {\n      \"name\": \"child\",\n      \"calls\": 1,\n      \"failed\": 0\n    }\n  ],\n  \"result\": \"left\"\n}",
+      "{\n  \"toolsUsed\": [\n    {\n      \"name\": \"child\",\n      \"calls\": 1,\n      \"failed\": 0\n    }\n  ],\n  \"result\": \"left\"\n}"
+    ]
+  },
+  {
+    "mode": "wall",
+    "events": [
+      "body",
+      "child aborted",
+      "wait"
+    ],
+    "text": "end",
+    "calls": 3,
+    "results": [
+      "[PROGRAM_DEADLINE] the program exceeded 750ms\n{\"toolsUsed\":[{\"name\":\"child\",\"calls\":1,\"failed\":0}]}",
+      "1"
+    ]
+  },
+  {
+    "mode": "wall deaf",
+    "events": [
+      "body",
+      "child done",
+      "wait"
+    ],
+    "text": "end",
+    "calls": 3,
+    "results": [
+      "[PROGRAM_DEADLINE] the program exceeded 750ms\n{\"toolsUsed\":[{\"name\":\"child\",\"calls\":1,\"failed\":0}]}",
+      "1"
+    ]
+  },
+  {
+    "mode": "wall again",
+    "events": [
+      "body",
+      "child aborted",
+      "body",
+      "child aborted"
+    ],
+    "text": "end",
+    "calls": 4,
+    "results": [
+      "[PROGRAM_DEADLINE] the program exceeded 750ms\n{\"toolsUsed\":[{\"name\":\"child\",\"calls\":1,\"failed\":0}]}",
+      "[PROGRAM_DEADLINE] the program exceeded 750ms\n{\"toolsUsed\":[{\"name\":\"child\",\"calls\":1,\"failed\":0}]}"
+    ]
+  },
+  {
+    "mode": "wall again deaf",
+    "events": [
+      "body",
+      "child done",
+      "body",
+      "child done"
+    ],
+    "text": "end",
+    "calls": 4,
+    "results": [
+      "[PROGRAM_DEADLINE] the program exceeded 750ms\n{\"toolsUsed\":[{\"name\":\"child\",\"calls\":1,\"failed\":0}]}",
+      "[PROGRAM_DEADLINE] the program exceeded 750ms\n{\"toolsUsed\":[{\"name\":\"child\",\"calls\":1,\"failed\":0}]}"
+    ]
+  },
+  {
+    "mode": "approval",
+    "events": [
+      "approval",
+      "wait"
+    ],
+    "text": "end",
+    "calls": 2,
+    "results": [
+      "{\n  \"toolsUsed\": [\n    {\n      \"name\": \"child\",\n      \"calls\": 1,\n      \"failed\": 0\n    }\n  ],\n  \"result\": \"left\"\n}",
+      "1"
+    ]
+  },
+  {
+    "mode": "question",
+    "events": [
+      "question",
+      "wait"
+    ],
+    "text": "end",
+    "calls": 2,
+    "results": [
+      "{\n  \"toolsUsed\": [\n    {\n      \"name\": \"request_user_input\",\n      \"calls\": 1,\n      \"failed\": 0\n    }\n  ],\n  \"result\": \"left\"\n}",
+      "1"
+    ]
+  },
+  {
+    "mode": "budget",
+    "events": [
+      "body",
+      "child aborted"
+    ],
+    "text": "end",
+    "calls": 2,
+    "results": [
+      "{\n  \"toolsUsed\": [\n    {\n      \"name\": \"child\",\n      \"calls\": 1,\n      \"failed\": 0\n    }\n  ],\n  \"result\": \"left\"\n}",
+      "This call was not run: the turn has spent its tool-call budget. Further work calls will not run either, so do not retry it. Answer now from what you already have, and say plainly what is unverified or unfinished."
+    ]
+  },
+  {
+    "mode": "ledger",
+    "events": [
+      "body",
+      "child aborted"
+    ],
+    "message": "run exceeded 1 tool calls"
+  }
+]

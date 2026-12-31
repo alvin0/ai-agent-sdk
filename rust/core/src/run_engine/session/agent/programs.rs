@@ -70,6 +70,25 @@ impl Session {
         receipt: Completion,
         at: (&str, u64),
     ) -> Result<ChildPacket, Error> {
+        self.continue_child(ticket, (Some(receipt), false), at)
+    }
+
+    /// The executor returned. Cut off pending permissions or report the final settlement of a body.
+    pub fn end_child(
+        &mut self,
+        ticket: ChildTicket,
+        receipt: Option<Completion>,
+        at: (&str, u64),
+    ) -> Result<ChildPacket, Error> {
+        self.continue_child(ticket, (receipt, true), at)
+    }
+
+    fn continue_child(
+        &mut self,
+        ticket: ChildTicket,
+        receipt: (Option<Completion>, bool),
+        at: (&str, u64),
+    ) -> Result<ChildPacket, Error> {
         let active = self
             .state
             .active

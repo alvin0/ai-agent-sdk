@@ -63,6 +63,15 @@ impl Work {
     }
 
     pub(super) async fn perform(&mut self, host: &Resources, signals: &Signals) -> Result<Receipts, Error> {
+        self.perform_for(host, signals, &signals.local).await
+    }
+
+    pub(super) async fn perform_for(
+        &mut self,
+        host: &Resources,
+        signals: &Signals,
+        cancel: &Cancel,
+    ) -> Result<Receipts, Error> {
         if self.estimation.active() {
             return self.estimation.perform(host).await;
         }
@@ -74,7 +83,7 @@ impl Work {
                 self.waiting = None;
             } else if let Some(effect) = self.effects.pop_front() {
                 self.performed = true;
-                self.dispatch(effect, host, signals.local.clone())?;
+                self.dispatch(effect, host, cancel.clone())?;
             } else {
                 return self.receipts(host);
             }

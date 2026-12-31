@@ -27,7 +27,7 @@ On 2026-12-30 the maintainer made complete functional parity of an independent R
 | MCP | in part: client over HTTP and stdio, event streams, bearer renewal; server for tools and agents with approvals, HTTP and stdio | session pool, catalog swap | kept | – | – | client: notifications, reconnect, OAuth; server: ping, cancelled requests, parallel requests on stdio, batches |
 | A2A | client **yes**, also with a client of the application; server **yes**: tasks per conversation, streams, subscriptions, error replies, task lists, executors of the application | – | kept | – | – | – |
 | Skills, project instructions | in part: catalog, activation, folders | admission of skills | kept | – | – | options that are still missing in the matrix |
-| Sandbox, decision, code mode | in part: policy, grants and supervised commands on Unix, evidence gates, programs through an executor of the application or the optional QuickJS | – | kept | – | – | code mode inside a session works, but a program that ends before its child breaks the run |
+| Sandbox, decision, code mode | in part: policy, grants and supervised commands on Unix, evidence gates, programs through an executor of the application or the optional QuickJS | – | kept | – | – | code mode: grant selection and tools that only a program sees |
 
 CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of three valid runs of `3b7e32cb` in [product-benchmark.md](product-benchmark.md), where not marked "one run". "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. "Rust independent" means that a Rust application can use it today.
 

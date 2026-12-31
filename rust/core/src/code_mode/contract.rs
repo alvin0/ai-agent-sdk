@@ -234,7 +234,10 @@ impl CodeModeLimits {
     }
 }
 
-pub(crate) fn record(rows: &mut Vec<ToolUsage>, granted: Option<&str>, failed: bool) -> Result<(), CodeModeError> {
+pub(crate) fn record<'a>(
+    rows: &'a mut Vec<ToolUsage>,
+    granted: Option<&str>,
+) -> Result<&'a mut ToolUsage, CodeModeError> {
     let names = rows
         .iter()
         .filter_map(|row| match &row.tool {
@@ -244,17 +247,20 @@ pub(crate) fn record(rows: &mut Vec<ToolUsage>, granted: Option<&str>, failed: b
         .collect::<Vec<_>>();
     let selector = super::output::usage(&json!(granted), &json!(names));
     let key: UsageKey = serde_json::from_value(selector).map_err(|_| CodeModeError::internal())?;
-    if let Some(row) = rows.iter_mut().find(|r| r.tool == key) {
-        row.calls = row.calls.saturating_add(1);
-        row.failed = row.failed.saturating_add(u64::from(failed));
-    } else {
-        rows.push(ToolUsage {
-            tool: key,
-            calls: 1,
-            failed: u64::from(failed),
-        });
+    let row = match rows.iter().position(|row| row.tool == key) {
+        Some(index) => rows.get_mut(index),
+        None => {
+            rows.push(ToolUsage {
+                tool: key,
+                calls: 0,
+                failed: 0,
+            });
+            rows.last_mut()
+        }
     }
-    Ok(())
+    .ok_or_else(CodeModeError::internal)?;
+    row.calls = row.calls.saturating_add(1);
+    Ok(row)
 }
 
 use super::NestedSchema;

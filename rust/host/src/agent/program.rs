@@ -2,7 +2,7 @@
 mod deadline;
 use super::{Resources, agent, cancellation::Signals, work::Work};
 use crate::{
-    Error, Event, PreparedTool, ToolMode, ToolReview,
+    Cancel, Error, Event, PreparedTool, ToolMode, ToolReview,
     code_mode::{AgentProgram, CodeModeError, NestedToolResult, ProgramInvocation, now},
     core::{
         code_mode::{ChildCall, ChildPort, ProgramStart},
@@ -97,17 +97,23 @@ async fn execute(
     sender: mpsc::Sender<Command>,
 ) -> Result<Value, Error> {
     let ms = program.policy.limits().wall_ms;
-    let (clock, wait) = deadline::open(ms);
+    let (clock, _) = deadline::open(ms);
     let mut port = Transport {
         sender,
         clock,
         parent: input.call_id.clone(),
+        ended: Cancel::new(),
+        pending: None,
     };
-    let result = tokio::select! {
-        biased;
-        ()=deadline::elapsed(wait)=> Err(crate::core::code_mode::quickjs::deadline(&ms.to_string())),
-        output=program.run(start,input,&mut port)=>output,
-    };
+    let result = program.run(start, input, &mut port).await;
+    port.close();
+    if let Some(child) = port.pending.take() {
+        // The body owns the parent's scheduler ticket until its last child has retired.
+        child
+            .await
+            .map_err(|_| Error::host("program child retired without a receipt"))?
+            .ok();
+    }
     serde_json::to_value(result.map_err(failure)?).map_err(|error| Error::host(error.to_string()))
 }
 
@@ -115,15 +121,33 @@ struct Transport {
     sender: mpsc::Sender<Command>,
     parent: String,
     clock: deadline::Clock,
+    pending: Option<oneshot::Receiver<Reply>>,
+    ended: Cancel,
+}
+
+impl Transport {
+    fn close(&self) {
+        self.ended.cancel("the program has ended");
+    }
+}
+
+impl Drop for Transport {
+    fn drop(&mut self) {
+        self.close();
+    }
 }
 
 impl ChildPort for Transport {
     fn send(&mut self, call: ChildCall) -> Pin<Box<dyn Future<Output = Reply> + Send + '_>> {
         Box::pin(async move {
+            if self.pending.is_some() {
+                return Err(ChildCall::busy());
+            }
             let (reply, rx) = oneshot::channel();
             let waiter = Waiter {
                 reply,
                 clock: self.clock.clone(),
+                ended: self.ended.clone(),
             };
             let command = Command {
                 call,
@@ -131,9 +155,15 @@ impl ChildPort for Transport {
                 parent: self.parent.clone(),
             };
             self.sender.send(command).await.map_err(|_| CodeModeError::aborted())?;
-            rx.await.map_err(|_| CodeModeError::aborted())?
+            let result = self.pending.insert(rx).await;
+            self.pending = None;
+            result.map_err(|_| CodeModeError::aborted())?
         })
     }
+    fn deadline(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(deadline::elapsed(self.clock.subscribe()))
+    }
+
     fn now(&self) -> u64 {
         now()
     }
@@ -146,6 +176,7 @@ struct Command {
 }
 
 struct Waiter {
+    ended: Cancel,
     reply: oneshot::Sender<Reply>,
     clock: deadline::Clock,
 }
@@ -194,14 +225,21 @@ impl Driver {
             let packet = state.call_child(command.call, &host.clock.now().at)?;
             return Ok((command.waiter, packet));
         }
-        let mut receipts = self.work.perform(host, signals).await?;
+        let (waiter, ticket) = self.pending.as_ref().ok_or_else(|| Error::host("missing child"))?;
+        let receipt = tokio::select! {
+            biased;
+            _=waiter.ended.cancelled(),if !ticket.drain()=>None,
+            reply=self.work.perform_for(host,signals,&waiter.ended)=>Some(reply?.replies.pop()
+                .ok_or_else(||Error::host("missing child receipt"))?),
+        };
         let (waiter, ticket) = self.pending.take().ok_or_else(|| Error::host("missing child"))?;
-        let receipt = receipts
-            .replies
-            .pop()
-            .ok_or_else(|| Error::host("missing child receipt"))?;
         host.handlers.deliver_hooks(state)?;
-        let packet = state.resume_child(ticket, receipt, (&host.clock.now().at, now()))?;
+        let stamp = host.clock.now();
+        let at = (stamp.at.as_str(), now());
+        let packet = match receipt {
+            Some(reply) if waiter.ended.reason().is_none() => state.resume_child(ticket, reply, at)?,
+            other => state.end_child(ticket, other, at)?,
+        };
         Ok((waiter, packet))
     }
 
@@ -217,6 +255,7 @@ impl Driver {
                 self.work.effects.push_back(*effect);
             }
             ProgramStep::Return(result) => {
+                self.work = Work::default();
                 deadline::update(&waiter.clock, false);
                 let _sent = waiter.reply.send(result);
             }

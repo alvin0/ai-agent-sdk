@@ -229,7 +229,7 @@ impl Programs {
     pub(in crate::run_engine) fn native_resume(
         &mut self,
         ticket: ChildTicket,
-        receipt: crate::run_engine::Completion,
+        receipt: (Option<crate::run_engine::Completion>, bool),
         at: u64,
     ) -> Result<ProgramStep, WireFault> {
         let parent = self
