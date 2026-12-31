@@ -33,11 +33,20 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | `snapshot()` while a worker waits in the queue | lists the started ones | lists the waiting one too |
 | A2A: second task after the first was canceled while its session was made | completes | fails |
 | MCP server: a result block with an `undefined` property | text and image arrive | the answer breaks, an image becomes text |
+| MCP results on WebAssembly (browsers, edge, Deno, worker threads) | `1004.9999999999999` stays as it is | the last digits change: `1005` |
+| MCP results nested deeper than 128 levels | arrive | the call fails with "recursion limit exceeded" |
+| Managed team: `workerTimeoutMs` for a `send_input` task, `operationTimeoutMs` for a wake | the time in the queue counts, so the task or the wake ends at the limit | the limit starts with the run, so it is answered later |
+| `spawn_agents` with names and ids above 48 KiB in total (about 90 tasks) | refused before a worker starts | **all workers start** and cost money |
+| Managed team: a role with `tools` and a program tool in the worker options | the program has no grants | the program can call the other tools of the role |
+| Managed team: only `skills` in `workerSessionOptions` and tools with approvals on the lead | the constructor throws | the first spawn is refused |
+| `progress_updates` with wrong targets; `task_list` with `status: null`; an unknown actor on the board | the old updates stop; an error; "unknown collaboration member" | the old updates go on, and the model reads `5000.0` in place of `5000`; all tasks; "unknown team member" |
+| Provider errors: a refused redirect; a message above 2,048 bytes; many emoji inside a text about the context window | the attempt has the request id; its code is `UNKNOWN`; `INVALID_REQUEST` | no request id; `INVALID_REQUEST`; `CONTEXT_WINDOW_EXCEEDED` |
+| `sandboxSpawnOptions` with `null` for `detached` or `stdin` | the default | `null` stays |
 | Copilot: `endpointOverrides` with `undefined`, `tokenCache: null` | refused, default cache | accepted, the request fails |
 | Copilot: cause of a failed token exchange | keeps name and `code` | loses both |
 | Antigravity: text of tool arguments | `{"1":true,"2":true,"n":1}` | `{"n":1.0,"2":true,"1":true}`, the same value |
 
-Suspected from the source and not run yet: JSON deeper than 128 levels from a provider, the last digit of numbers in MCP results on WebAssembly, an abort of an embedding while its key source or its cache answers, the request id of a refused redirect, `defaultContextWindow: 0` for an unknown model, a kept program value after another tool went away, memory after a run without usage, and smaller points in teams and servers.
+Suspected from the source and not run yet: a provider event that is itself nested deeper than 128 levels, an abort of an embedding while its cache answers or right after a retry wait, a kept program value after another tool went away, memory after a run without usage, a lock file on a very slow disk, a Codex catalog with a window written as a float, and a body with `NaN` for a built-in protocol.
 
 ### State of the whole check
 
