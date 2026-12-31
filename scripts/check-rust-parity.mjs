@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { checkDocumented, checkPublic, compile, consumer } from './rust-parity/evidence.mjs'
 import { counterparts } from './rust-parity/counterparts.mjs'
-import { changedGlue, checkMigrations } from './rust-parity/migrations.mjs'
+import { changedGlue, checkDestinations, checkMigrations } from './rust-parity/migrations.mjs'
 import { render, validate } from './rust-parity/matrix.mjs'
 
 const { values } = parseArgs({ options: {
@@ -44,6 +44,8 @@ const added = validate(rows, glue, inventory)
 if (values.base && !/^0+$/.test(values.base)) {
   const before = previous(values.base, 'rust/parity/glue.json')
   checkMigrations(before, glue, { changed: changedGlue(values.base), fixtures, added })
+} else {
+  checkDestinations(glue)
 }
 if (!values.surface) {
   const { library, passed } = consumer()

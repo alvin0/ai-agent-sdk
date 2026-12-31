@@ -43,6 +43,12 @@ pub struct ProgramStart {
 }
 
 impl ProgramStart {
+    pub(super) fn bridge(self, port: &mut dyn ChildPort) -> CodeModeBridge<'_> {
+        CodeModeBridge {
+            target: Target::Session(self, port),
+            usage: Vec::new(),
+        }
+    }
     /// Execute against the active turn. Only the granted descriptors are visible to the guest.
     pub async fn execute(
         self,
@@ -62,10 +68,7 @@ impl ProgramStart {
             catalog: self.catalog.clone(),
         };
         let deadline = port.deadline();
-        let mut bridge = CodeModeBridge {
-            target: Target::Session(self, port),
-            usage: Vec::new(),
-        };
+        let mut bridge = self.bridge(port);
         let result = {
             use futures_util::future::{Either, select};
             let task = std::pin::pin!(executor.execute(request, &mut bridge));

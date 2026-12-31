@@ -35,10 +35,30 @@ impl Context {
     }
     /// Recorded tool names and public result excerpts in recovery order.
     pub fn evidence(&self) -> impl ExactSizeIterator<Item = (&str, &str)> {
-        self.recovery
-            .evidence
-            .iter()
-            .map(|item| (item.tool_name.as_str(), item.text.as_str()))
+        self.recovery.evidence()
+    }
+}
+
+fn block(text: &str) -> ContentBlock {
+    ContentBlock {
+        kind: "text".into(),
+        fields: ExtraFields::from_iter([("text".into(), json!(text)), ("phase".into(), json!("final-answer"))]),
+    }
+}
+
+fn source() -> serde_json::Value {
+    json!({"kind":"app","producer":"terminal-recovery"})
+}
+
+impl Recovery {
+    /// Use a fresh caller-supplied identity and optional formatted text. Never appends to the journal.
+    pub fn message(self, identity: &str, formatted: Option<&str>) -> crate::model::Message {
+        let id = crate::run_engine::message_id::message_id(identity, "terminal-recovery");
+        crate::model::Message {
+            role: "assistant".into(),
+            content: vec![block(&self.finish(formatted))],
+            extra: ExtraFields::from_iter([("source".into(), source()), ("id".into(), json!(id))]),
+        }
     }
 }
 
@@ -202,14 +222,7 @@ impl Active {
                 .map_err(WireFault::Run)?;
         }
         self.recovered = true;
-        let message = self.run.message(
-            "assistant",
-            vec![ContentBlock {
-                kind: "text".into(),
-                fields: ExtraFields::from_iter([("text".into(), json!(text)), ("phase".into(), json!("final-answer"))]),
-            }],
-            json!({"kind":"app","producer":"terminal-recovery"}),
-        );
+        let message = self.run.message("assistant", vec![block(&text)], source());
         self.run.history.push(message.clone());
         terminal.history.push(HistoryEvent::Assistant {
             message: message.clone(),

@@ -1,6 +1,66 @@
 use crate::js_text::is_js_whitespace;
 use std::borrow::Cow;
 
+pub(crate) const HIDDEN: &str = "reasoning";
+pub(crate) const VISIBLE: &str = "text";
+pub(crate) const ASSISTANT: &str = "assistant";
+
+/// Provenance and block projection for a retained draft or an invalid marker.
+pub(crate) struct AnswerMessage {
+    pub(crate) retained: &'static str,
+    pub(crate) block: &'static str,
+    pub(crate) phase: &'static str,
+    pub(crate) role: &'static str,
+    pub(crate) source: &'static str,
+    pub(crate) producer: &'static str,
+}
+
+pub(crate) fn answer(empty: bool) -> AnswerMessage {
+    AnswerMessage {
+        retained: HIDDEN,
+        block: VISIBLE,
+        phase: "final-answer",
+        role: ASSISTANT,
+        source: "app",
+        producer: if empty {
+            "deep-mode-invalid-marker"
+        } else {
+            "deep-mode-kept-answer"
+        },
+    }
+}
+
+pub(crate) fn objective<T, E>(
+    user: bool,
+    contains: impl FnOnce([&'static str; 3]) -> Result<T, E>,
+) -> Result<Option<T>, E> {
+    user.then(|| contains(["user", "agent-message", "a2a-message"]))
+        .transpose()
+}
+
+pub(crate) fn only_text<E>(visible: bool, every_text: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
+    Ok(visible && every_text()?)
+}
+
+pub(crate) fn replace_history<T, E>(
+    assistant: bool,
+    cut: bool,
+    text: impl FnOnce() -> Result<T, E>,
+    mut matches: impl FnMut(&T, HistoryMatch) -> Result<bool, E>,
+) -> Result<Option<&'static str>, E> {
+    if !assistant {
+        return Ok(None);
+    }
+    let value = text()?;
+    let restore = matches(&value, HistoryMatch::Full)? || cut && matches(&value, HistoryMatch::Partial)?;
+    Ok(restore.then_some("replace"))
+}
+
+pub(crate) enum HistoryMatch {
+    Full,
+    Partial,
+}
+
 const MARKER: &[u8] = super::super::control_names::UNCHANGED_ANSWER_MARKER.as_bytes();
 
 fn marker_prefix(units: &[u16]) -> bool {

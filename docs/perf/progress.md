@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Self-check in deep mode, fused actions (2026-12-31)
+
+- **Range:** the commit after `c0122490`. Core ABI stays 1041.
+- **Matrix:** 122 capabilities: 41 done, 77 partial, 0 missing, 4 only for JavaScript. New: `deep`.
+- **Rust:** an application reads the accepted self-check of an answer, lets a tool that only reports progress run next to it, builds a recovery message without a model, and joins up to 64 tool calls into one action (`ActionFusion`).
+- **Shared rules:** the steps of a fused action and its report (`run_engine/program/sdk/fusion.rs`), the check of a self-check (`mode/submission.rs`), the kept answer (`agent_mode/answer/marker.rs`).
+- **`js_glue`:** 68 modules still take business decisions, 71 before. The matrix check refuses evidence that is compiled only for the binding.
+- **Regression of the TypeScript SDK, fixed:** `defineActionFusion` read the option `steps` once less than 0.1.19 when the list was too long. No release contains it.
+- **Found by the review before the commit:** the first version changed error texts and tool names of JavaScript that end in the middle of a character pair, and lost the error code of a program in Rust. Both have tests now.
+- **Checks of the lane:** 437 tests of the Rust consumer with an empty `PATH`, 60 comparisons on 0.1.19, native and WASM tests of the changed areas.
+
 ## A factory for each worker, closing a team, delegation presets (2026-12-31)
 
 - **Range:** the commit after `5812c845`. Core ABI stays 1041.

@@ -9,7 +9,7 @@ pub(crate) mod control_text;
 pub mod draft;
 mod progress;
 pub mod setup;
-mod submission;
+pub(crate) mod submission;
 pub mod user_input;
 
 pub use progress::{ProgressEvent, SUBMISSION, advance as advance_progress, progress};

@@ -130,16 +130,37 @@
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "run_engine/lifecycle_hooks",
     "decision": "Read inherited JavaScript fields with native null and undefined failures. Output::validate checks decisions.",
     "modules": ["core/hook_decision.rs"]},
-  {"audited": true, "kind": "business", "core": "agent_mode",
-    "decision": "The standalone completion tool still selects instructions and checks sibling tool exemptions.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "mode/submission",
+    "decision": "Preserve sparse evidence, live catalog lookups and callback receivers when executing the control.",
+    "evidence": {
+      "items": ["mode/submission.rs#review", "mode/submission.rs#decide", "mode/submission.rs#checked",
+        "mode/submission.rs#substantive", "agent_mode.rs#submission_allowed"],
+      "fixtures": ["upgrade-deep-submission", "upgrade-deep-control"],
+      "removed": "Removed call selection, sibling exemptions, summary and evidence checks and refusal instructions. JavaScript retains the history methods and getter order."
+    },
     "modules": ["core/agent/mode_completion.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "mode/user_input",
     "decision": "InputSettlement and deep/question own withdrawal, timeout, result and draft invalidation. JS invokes the live broker, preserves response identity and signals, and delivers events.",
     "modules": ["core/agent/user_input_tool.rs"]},
-  {"audited": false, "kind": "business", "core": "agent_mode", "decision": "Control deep completion, fused steps and terminal answers.",
-    "modules": [
-      "core/agent/action_fusion.rs", "core/agent/mode_marker.rs"
-    ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "run_engine/program/sdk/fusion",
+    "decision": "Capture JS callbacks and execute child requests on the active nested port.",
+    "evidence": {
+      "items": ["run_engine/program/sdk/fusion.rs#Plan", "run_engine/program/sdk/fusion.rs#run",
+        "run_engine/program/sdk/fusion.rs#check_step", "run_engine/program/sdk/fusion.rs#check_size"],
+      "fixtures": ["upgrade-deep-submission", "upgrade-deep-action-plan"],
+      "removed": "Removed child selection, size validation, failure classification, short circuit and result accounting from the JS adapter."
+    },
+    "modules": ["core/agent/action_fusion.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "agent_mode/answer/marker",
+    "decision": "Adapt UTF-16, native array methods, live history identities and original exceptions.",
+    "evidence": {
+      "items": ["agent_mode/answer/marker.rs#only_text", "agent_mode/answer/marker.rs#answer",
+        "agent_mode/answer/marker.rs#replace_history", "agent_mode/answer/marker.rs#objective",
+        "mode/draft.rs#reconcile", "mode/draft.rs#invalidate"],
+      "fixtures": ["upgrade-deep-control", "upgrade-deep-submission"],
+      "removed": "Removed answer source and producer selection, sole text tests, task source filtering and replacement conditions. History indices and JS string handling stay local."
+    },
+    "modules": ["core/agent/mode_marker.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "tool/grant",
     "decision": "Read JavaScript code points and return the shared section identifier.",
     "evidence": {
@@ -283,7 +304,7 @@
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/teardown",
     "decision": "Keep JS capability slots and promise identity. Apply the next close effect and forward the receipt.",
     "evidence": {
-      "items": ["team/teardown.rs#WorkerClose", "team/teardown.rs#Close", "team/teardown.rs#TeamClose",
+      "items": ["team/teardown.rs#WorkerClose", "team/teardown.rs#TeamClose",
         "team/teardown.rs#stop", "team/teardown.rs#outcome",
         "run_engine/session/team_sessions/disposal.rs#Closing"],
       "fixtures": ["upgrade-team-drain", "upgrade-team-observer-close", "upgrade-team-removal", "upgrade-managed-rust"],
@@ -322,7 +343,7 @@
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/defaults",
     "decision": "Capture option values in caller order and construct the roster and mailbox handles.",
     "evidence": {
-      "items": ["team/defaults.rs#DELIVERY", "team/host_ports/delivery.rs#options",
+      "items": ["team/defaults.rs#MEMBERS", "team/defaults.rs#MESSAGE_BYTES", "team/defaults.rs#MAILBOX_BYTES", "team/host_ports/delivery.rs#options",
         "run_engine/session/team_sessions/coordinator/delivery.rs#DeliveryLimits"],
       "fixtures": ["upgrade-team-limits", "upgrade-team-mailbox"],
       "removed": "Removed the six duplicated admission and mailbox defaults and the duplicate team id length."

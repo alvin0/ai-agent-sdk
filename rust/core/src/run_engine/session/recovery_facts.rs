@@ -164,16 +164,27 @@ fn evidence<'a>(events: impl Iterator<Item = &'a HistoryEvent>, tools: &ToolCata
 }
 
 fn label(reason: &Reason) -> String {
-    match reason {
-        Reason::BudgetExhausted { budget, .. } => format!("{} budget exhausted", budget.label()),
-        Reason::MaxTokens => "model output limit reached".into(),
-        Reason::UsageUnavailable { .. } => "usage accounting unavailable".into(),
-        Reason::Completed
-        | Reason::Aborted
-        | Reason::Error { .. }
-        | Reason::ConcludedByTool { .. }
-        | Reason::HistoryLimit { .. }
-        | Reason::EventBufferOverflow
-        | Reason::HostFailure { .. } => "execution could not finish".into(),
+    let budget = match reason {
+        Reason::BudgetExhausted { budget, .. } => Some(budget.label()),
+        _ => None,
+    };
+    crate::agent_loop::terminal::label(reason.name(), budget)
+}
+
+impl super::agent::Session {
+    /// Prepare a recovery from the committed journal, with no model call or history append.
+    /// Supply an empty string if no answer is available.
+    pub fn terminal_recovery(&self, reason: &super::agent::EndReason, text: &str) -> Recovery {
+        let budget = match reason {
+            super::agent::EndReason::BudgetExhausted { budget, .. } => Some(budget.label()),
+            _ => None,
+        };
+        let label = crate::agent_loop::terminal::label(reason.kind(), budget);
+        let snapshot = self.state.log.snapshot();
+        let entries = snapshot.after(0).unwrap_or_default();
+        let events = entries.iter().map(|row| &row.event);
+        let prior = inspect(events.clone().rev(), entries.len());
+        let evidence = evidence(events.skip(prior.start), &self.state.tool_catalog);
+        Recovery::new(&label, text, evidence)
     }
 }

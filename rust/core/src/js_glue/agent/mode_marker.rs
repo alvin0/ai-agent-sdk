@@ -1,5 +1,6 @@
 use super::{Js, JsResult, overlay};
 use crate::{
+    agent_mode::answer::marker,
     io::bridge::policy::Fault,
     js_glue::text_units::{MARKER_CONTAINS, MARKER_NONEMPTY_PREFIX, MARKER_PREFIX, matches_marker, strip_marker},
     mode,
@@ -34,14 +35,16 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsRes
 }
 
 fn sole_text<J: Js>(js: J, list: &J::Value) -> JsResult<J> {
-    let visible = js.function(move |[block, _, _]| Ok(js.boolean(!is_type(js, &block, "reasoning")?)))?;
+    let visible = js.function(move |[block, _, _]| Ok(js.boolean(!is_type(js, &block, marker::HIDDEN)?)))?;
     let said = js.call(list, "filter", &[visible])?;
-    let is_text = js.function(move |[block, _, _]| Ok(js.boolean(is_type(js, &block, "text")?)))?;
-    if !js.truthy(&js.get(&said, "length")?) || !js.truthy(&js.call(&said, "every", &[is_text])?) {
+    let is_text = js.function(move |[block, _, _]| Ok(js.boolean(is_type(js, &block, marker::VISIBLE)?)))?;
+    if !marker::only_text(js.truthy(&js.get(&said, "length")?), || -> JsResult<J, bool> {
+        Ok(js.truthy(&js.call(&said, "every", &[is_text])?))
+    })? {
         return Ok(js.undefined());
     }
     let text = js.function(move |[block, _, _]| {
-        if is_type(js, &block, "text")? {
+        if is_type(js, &block, marker::VISIBLE)? {
             js.get(&block, "text")
         } else {
             Ok(js.string(""))
@@ -59,7 +62,10 @@ fn latest<J: Js>(js: J, history: &J::Value) -> JsResult<J> {
     let list = js.call(&js.global_value("Array")?, "from", &[entries])?;
     js.call(&list, "reverse", &[])?;
     let assistant = js.function(move |[entry, _, _]| {
-        Ok(js.boolean(js.equal(&js.get(&js.get(&entry, "event")?, "kind")?, &js.string("assistant"))))
+        Ok(js.boolean(js.equal(
+            &js.get(&js.get(&entry, "event")?, "kind")?,
+            &js.string(marker::ASSISTANT),
+        )))
     })?;
     js.call(&list, "find", &[assistant])
 }
@@ -134,31 +140,24 @@ impl<J: Js> Marker<'_, J> {
 
     fn message(&self, answer: J::Value, content: J::Value) -> JsResult<J> {
         let js = self.js;
+        let plan = marker::answer(js.equal(&answer, &js.string("")));
         let text = js.record(&[
-            ("type", js.string("text")),
+            ("type", js.string(plan.block)),
             ("text", answer.clone()),
-            ("phase", js.string("final-answer")),
+            ("phase", js.string(plan.phase)),
         ])?;
         let blocks = if js.is_undefined(&content) {
             js.array(&[text])?
         } else {
-            let reasoning = js.function(move |[block, _, _]| Ok(js.boolean(is_type(js, &block, "reasoning")?)))?;
+            let keep = plan.retained;
+            let reasoning = js.function(move |[block, _, _]| Ok(js.boolean(is_type(js, &block, keep)?)))?;
             let filtered = js.call(&content, "filter", &[reasoning])?;
             let blocks = js.call(&js.global_value("Array")?, "from", &[filtered])?;
             js.call(&blocks, "push", &[text])?;
             blocks
         };
-        let producer = if js.equal(&answer, &js.string("")) {
-            "deep-mode-invalid-marker"
-        } else {
-            "deep-mode-kept-answer"
-        };
-        let source = js.record(&[("kind", js.string("app")), ("producer", js.string(producer))])?;
-        let input = js.record(&[
-            ("role", js.string("assistant")),
-            ("content", blocks),
-            ("source", source),
-        ])?;
+        let source = js.record(&[("kind", js.string(plan.source)), ("producer", js.string(plan.producer))])?;
+        let input = js.record(&[("role", js.string(plan.role)), ("content", blocks), ("source", source)])?;
         js.call(self.hooks, "createMessage", &[input])
     }
 
@@ -166,29 +165,43 @@ impl<J: Js> Marker<'_, J> {
         let js = self.js;
         let target = latest(js, history)?;
         let event = js.opt_get(&target, "event")?;
-        if !js.equal(&js.opt_get(&event, "kind")?, &js.string("assistant")) {
-            return Ok(js.undefined());
-        }
-        let blocks = js.get(&js.get(&js.get(&target, "event")?, "message")?, "content")?;
-        let visible = js.function(move |[block, _, _]| {
-            if is_type(js, &block, "text")? {
-                js.array(&[js.get(&block, "text")?])
-            } else {
-                js.array(&[])
-            }
-        })?;
-        let parts = js.call(&blocks, "flatMap", &[visible])?;
-        let text = js.call(&parts, "join", &[js.string("")])?;
-        if matches_marker(js, &text, MARKER_CONTAINS)? || (cut && matches_marker(js, &text, MARKER_NONEMPTY_PREFIX)?) {
-            let event = js.record(&[("kind", js.string("assistant")), ("message", replacement)])?;
+        let assistant = js.equal(&js.opt_get(&event, "kind")?, &js.string(marker::ASSISTANT));
+        let operation = marker::replace_history(
+            assistant,
+            cut,
+            || self.visible_text(&target),
+            |text, test| {
+                let kind = match test {
+                    marker::HistoryMatch::Full => MARKER_CONTAINS,
+                    marker::HistoryMatch::Partial => MARKER_NONEMPTY_PREFIX,
+                };
+                matches_marker(js, text, kind)
+            },
+        )?;
+        if let Some(op) = operation {
+            let event = js.record(&[("kind", js.string(marker::ASSISTANT)), ("message", replacement)])?;
             let replace = js.record(&[
-                ("op", js.string("replace")),
+                ("op", js.string(op)),
                 ("from", js.get(&target, "seq")?),
                 ("to", js.get(&target, "seq")?),
             ])?;
             js.call(history, "append", &[event, replace])?;
         }
         Ok(js.undefined())
+    }
+
+    fn visible_text(&self, target: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let blocks = js.get(&js.get(&js.get(target, "event")?, "message")?, "content")?;
+        let visible = js.function(move |[block, _, _]| {
+            if is_type(js, &block, marker::VISIBLE)? {
+                js.array(&[js.get(&block, "text")?])
+            } else {
+                js.array(&[])
+            }
+        })?;
+        let parts = js.call(&blocks, "flatMap", &[visible])?;
+        js.call(&parts, "join", &[js.string("")])
     }
 
     fn task_changed(&self, history: &J::Value, seq: J::Value) -> JsResult<J> {
@@ -270,11 +283,12 @@ impl<J: Js> Marker<'_, J> {
 
 fn task_source<J: Js>(js: J, entry: &J::Value) -> JsResult<J> {
     let event = js.get(entry, "event")?;
-    if !js.equal(&js.get(&event, "kind")?, &js.string("user")) {
-        return Ok(js.boolean(false));
-    }
-    let event = js.get(entry, "event")?;
-    let kind = js.get(&js.get(&js.get(&event, "message")?, "source")?, "kind")?;
-    let sources = js.array(&[js.string("user"), js.string("agent-message"), js.string("a2a-message")])?;
-    js.call(&sources, "includes", &[kind])
+    let user = js.equal(&js.get(&event, "kind")?, &js.string("user"));
+    let hit = marker::objective(user, |names| {
+        let event = js.get(entry, "event")?;
+        let kind = js.get(&js.get(&js.get(&event, "message")?, "source")?, "kind")?;
+        let sources = js.array(&names.map(|name| js.string(name)))?;
+        js.call(&sources, "includes", &[kind])
+    })?;
+    Ok(hit.unwrap_or_else(|| js.boolean(false)))
 }

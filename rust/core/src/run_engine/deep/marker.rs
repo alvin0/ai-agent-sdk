@@ -1,6 +1,7 @@
 //! Keep a single possible marker suffix across sequential text blocks.
 use crate::{
-    agent_mode::control_names::UNCHANGED_ANSWER_MARKER as MARKER, model::ContentBlock, provider_http::policy::js_trim,
+    agent_mode::answer::marker, agent_mode::control_names::UNCHANGED_ANSWER_MARKER as MARKER, model::ContentBlock,
+    provider_http::policy::js_trim,
 };
 use serde_json::Value;
 
@@ -50,16 +51,19 @@ impl StreamMarker {
 }
 
 pub(in crate::run_engine) fn exact(blocks: &[ContentBlock]) -> bool {
-    match_marker(blocks, |text| text == MARKER)
+    match_marker(blocks, false)
 }
 
 pub(in crate::run_engine) fn prefix(blocks: &[ContentBlock]) -> bool {
-    match_marker(blocks, |text| !text.is_empty() && MARKER.starts_with(text))
+    match_marker(blocks, true)
 }
 
-fn match_marker(blocks: &[ContentBlock], check: impl FnOnce(&str) -> bool) -> bool {
-    let visible = blocks.iter().filter(|block| block.kind != "reasoning");
-    if visible.clone().any(|block| block.kind != "text") {
+fn match_marker(blocks: &[ContentBlock], cut: bool) -> bool {
+    let visible = blocks.iter().filter(|block| block.kind != marker::HIDDEN);
+    let all = marker::only_text(visible.clone().next().is_some(), || {
+        Ok::<_, std::convert::Infallible>(visible.clone().all(|block| block.kind == marker::VISIBLE))
+    });
+    if !matches!(all, Ok(true)) {
         return false;
     }
     let mut pieces = visible.filter_map(|block| block.fields.get("text").and_then(Value::as_str));
@@ -70,7 +74,20 @@ fn match_marker(blocks: &[ContentBlock], check: impl FnOnce(&str) -> bool) -> bo
         return false;
     }
     let text = std::iter::once(first).chain(pieces).collect::<String>();
-    check(js_trim(&text))
+    // At this stage a complete marker must occupy the entire visible answer.
+    // History restoration can also recognize it in an already assembled message.
+    let Ok(replacement) = marker::replace_history(
+        true,
+        cut,
+        || Ok::<_, std::convert::Infallible>(js_trim(&text)),
+        |text, kind| {
+            Ok(match kind {
+                marker::HistoryMatch::Full => *text == MARKER,
+                marker::HistoryMatch::Partial => !text.is_empty() && MARKER.starts_with(*text),
+            })
+        },
+    );
+    replacement.is_some()
 }
 
 fn js_whitespace(ch: char) -> bool {

@@ -3,7 +3,10 @@ use super::{
     CodeModeBuilder, CodeModeError, CodeModeExecutor, ProgramExposure, ProgramInvocation, ProgramOutput,
     ProgramSelector,
 };
+use crate::core::code_mode::Fusion;
 use crate::core::code_mode::{ChildPort, ProgramPolicy, ProgramStart};
+use crate::{ActionFusionStep, Error, PreparedTool, Tool, ToolContext, ToolMode, ToolReview, ToolSchema};
+use serde_json::Value;
 use std::{pin::Pin, sync::Arc};
 
 pub(crate) type Result<T> = std::result::Result<T, CodeModeError>;
@@ -34,7 +37,7 @@ impl<E: CodeModeExecutor> Execute for E {
 #[derive(Clone)]
 pub struct AgentProgram {
     pub(crate) policy: ProgramPolicy,
-    executor: Arc<dyn Execute>,
+    executor: Executor,
 }
 
 impl<E: CodeModeExecutor + 'static> CodeModeBuilder<E> {
@@ -66,8 +69,28 @@ impl<E: CodeModeExecutor + 'static> CodeModeBuilder<E> {
             ProgramPolicy::new(names, self.maximum, self.limits, self.prelude)?.call_style(self.executor.call_style());
         Ok(AgentProgram {
             policy,
-            executor: Arc::new(self.executor),
+            executor: Executor::Code(Arc::new(self.executor)),
         })
+    }
+}
+
+#[derive(Clone)]
+enum Executor {
+    Code(Arc<dyn Execute>),
+    Actions(Arc<Fusion>),
+}
+
+pub(crate) enum Invocation {
+    Code(ProgramInvocation),
+    Actions(Value, ToolContext),
+}
+
+impl Invocation {
+    pub(crate) fn id(&self) -> &str {
+        match self {
+            Self::Code(input) => &input.call_id,
+            Self::Actions(_, context) => &context.call_id,
+        }
     }
 }
 
@@ -118,18 +141,86 @@ impl AgentProgram {
                 let program = executors.iter().find(|entry| entry.policy.name() == policy.name())?;
                 Some(Self {
                     policy: policy.clone(),
-                    executor: Arc::clone(&program.executor),
+                    executor: program.executor.clone(),
                 })
             })
             .collect()
     }
 
-    pub(crate) fn run<'a>(
-        &'a self,
-        start: ProgramStart,
-        input: ProgramInvocation,
-        port: &'a mut dyn ChildPort,
-    ) -> Output<'a> {
-        self.executor.start(start, (&self.policy, input), port)
+    pub(crate) fn prepare(&self, review: &ToolReview) -> Result<Invocation> {
+        let context = &review.context;
+        if matches!(&self.executor, Executor::Actions(_)) {
+            return Ok(Invocation::Actions(review.args.clone(), context.clone()));
+        }
+        let source = self.policy.source(review.args.clone())?;
+        let mut input = ProgramInvocation::new(&context.call_id, source, context.cancel.clone());
+        input.turn = context.turn;
+        input.step = context.step;
+        Ok(Invocation::Code(input))
+    }
+
+    pub(crate) async fn run(&self, start: ProgramStart, input: Invocation, port: &mut dyn ChildPort) -> Result<Value> {
+        match (&self.executor, input) {
+            (Executor::Code(executor), Invocation::Code(input)) => {
+                let output = executor.start(start, (&self.policy, input), port).await?;
+                self.policy.publish(output).map_err(CodeModeError::from)
+            }
+            (Executor::Actions(fusion), Invocation::Actions(args, context)) => {
+                fusion.invoke(start, (args, context.cancel), port).await
+            }
+            _ => Err(CodeModeError::new(
+                "INVALID_GRANT",
+                "program and invocation do not match",
+            )),
+        }
+    }
+}
+
+/// An exclusive sequence of 1 to 64 child tool calls. Use [Self::grant] to install it with its permissions.
+#[derive(Clone)]
+pub struct ActionFusion(Arc<Fusion>);
+impl ActionFusion {
+    /// Declare a program with one mapping per child. The initial grant contains only those children.
+    pub fn new(
+        name: impl Into<String>,
+        description: impl Into<String>,
+        parameters: Value,
+        steps: impl IntoIterator<Item = ActionFusionStep>,
+    ) -> Result<Self> {
+        let schema = ToolSchema {
+            name: name.into(),
+            description: description.into(),
+            parameters,
+            timeout: None,
+        };
+        Ok(Self(Arc::new(Fusion::new(schema, steps)?)))
+    }
+    /// Child names in first occurrence order. Repeated steps share one permission.
+    pub fn allowed_tools(&self) -> impl Iterator<Item = &str> {
+        self.0.policy().allowed_tools()
+    }
+
+    /// Number of child calls granted to the fusion, one per declared step.
+    pub fn max_calls(&self) -> u16 {
+        self.0.policy().max_calls()
+    }
+
+    /// Install with [crate::AgentBuilder::program]. All steps use the active session's budget and policies.
+    pub fn grant(&self) -> AgentProgram {
+        AgentProgram {
+            policy: self.0.policy().clone(),
+            executor: Executor::Actions(self.0.clone()),
+        }
+    }
+}
+
+impl Tool for ActionFusion {
+    fn schema(&self) -> ToolSchema {
+        self.0.policy().schema()
+    }
+
+    fn prepare(&self, _: Value, _: ToolContext) -> std::result::Result<PreparedTool, Error> {
+        let error = self.0.unmounted();
+        Ok(PreparedTool::new(ToolMode::Exclusive, async move { Err(error) }))
     }
 }

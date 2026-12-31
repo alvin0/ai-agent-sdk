@@ -3,7 +3,7 @@ use crate::{
     agent_mode::{self, Fact},
     io::bridge::policy::Fault,
     js_glue::{Type, callback::bind_callback},
-    mode,
+    mode::{self, submission},
 };
 use serde_json::{Value, json};
 
@@ -13,7 +13,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: J::Value) -> JsResu
         Some("parse") => parse(js, input),
         Some("fromResult") => {
             if js.type_of(&input) != Type::Object || js.is_array(&input)? {
-                return Err(js.error("Error", "submit_result result must be an object"));
+                return Err(js.error("Error", submission::RESULT));
             }
             parse(js, fields(js, &input)?)
         }
@@ -30,13 +30,8 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: J::Value) -> JsResu
 }
 
 fn instruction<J: Js>(js: J, state: &J::Value) -> JsResult<J> {
-    let tag = if js.is_undefined(&js.get(state, "draftAnswer")?) {
-        "accept"
-    } else {
-        "acceptWithDraft"
-    };
-    let text = mode::policy("modeControlText", &json!(tag)).map_err(|error| js.error(error.name, &error.message))?;
-    Ok(js.string(text.as_str().unwrap_or_default()))
+    let draft = !js.is_undefined(&js.get(state, "draftAnswer")?);
+    Ok(js.string(submission::accepted(draft)))
 }
 
 fn fields<J: Js>(js: J, input: &J::Value) -> JsResult<J> {
@@ -76,12 +71,6 @@ fn submission_fact<J: Js>(
         "evidenceLength" => {
             *evidence = js.get(input, "evidence")?;
             let length = js.numeric(&js.get(evidence, "length")?).unwrap_or_default();
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "JavaScript array length is an unsigned 32-bit integer"
-            )]
-            let length = length as u32;
             Ok(json!(length))
         }
         _ => {
@@ -125,70 +114,65 @@ fn submit<J: Js>(js: J, data: &J::Value, input: &J::Value) -> JsResult<J> {
         "invalidateDraftAfterSteering",
         &[state.clone(), history.clone()],
     )?;
-    let calls = latest_calls(js, &history)?;
-    if !agent_mode::submission_allowed(|fact| submission_gate(js, data, &calls, (&name, fact)))? {
-        return js.record(&[
-            ("accepted", js.boolean(false)),
-            (
-                "instruction",
-                js.string(concat!(
-                    "Review the tool results, then call submit_result exactly once without substantive ",
-                    "sibling tools. This batch has no accepted self-check."
-                )),
-            ),
-        ]);
+    let eligible = submission::review(
+        |scope| latest_calls(js, &history, scope),
+        |calls| count_submissions(js, calls, &name),
+        |calls| has_sibling(js, data, calls),
+    )?;
+    let result = submission::decide(eligible, || -> JsResult<J, _> {
+        let summary = js.get(input, "summary")?;
+        let evidence = js.call(&js.global_value("Array")?, "from", &[js.get(input, "evidence")?])?;
+        Ok(((summary, evidence), !js.is_undefined(&js.get(&state, "draftAnswer")?)))
+    })?;
+    let instruction = js.string(result.instruction);
+    match result.submission {
+        None => js.record(&[("accepted", js.boolean(false)), ("instruction", instruction)]),
+        Some((summary, evidence)) => js.record(&[
+            ("accepted", js.boolean(true)),
+            ("summary", summary),
+            ("evidence", evidence),
+            ("instruction", instruction),
+        ]),
     }
-    let summary = js.get(input, "summary")?;
-    let evidence = js.call(&js.global_value("Array")?, "from", &[js.get(input, "evidence")?])?;
-    js.record(&[
-        ("accepted", js.boolean(true)),
-        ("summary", summary),
-        ("evidence", evidence),
-        ("instruction", instruction(js, &state)?),
-    ])
 }
 
-fn latest_calls<J: Js>(js: J, history: &J::Value) -> JsResult<J> {
+fn latest_calls<J: Js>(js: J, history: &J::Value, (role, kind): submission::LatestCalls) -> JsResult<J> {
     let messages = js.call(history, "messages", &[])?;
-    let assistant = js.function(move |[message, _, _]| {
-        Ok(js.boolean(js.equal(&js.get(&message, "role")?, &js.string("assistant"))))
-    })?;
-    let latest = js.call(&messages, "findLast", &[assistant])?;
+    let check =
+        js.function(move |[message, _, _]| Ok(js.boolean(js.equal(&js.get(&message, "role")?, &js.string(role)))))?;
+    let latest = js.call(&messages, "findLast", &[check])?;
     if js.nullish(&latest) {
         return js.array(&[]);
     }
-    let tool =
-        js.function(move |[block, _, _]| Ok(js.boolean(js.equal(&js.get(&block, "type")?, &js.string("tool-call")))))?;
-    let calls = js.call(&js.get(&latest, "content")?, "filter", &[tool])?;
+    let matching =
+        js.function(move |[block, _, _]| Ok(js.boolean(js.equal(&js.get(&block, "type")?, &js.string(kind)))))?;
+    let calls = js.call(&js.get(&latest, "content")?, "filter", &[matching])?;
     if js.nullish(&calls) { js.array(&[]) } else { Ok(calls) }
 }
 
-fn submission_gate<J: Js>(
-    js: J,
-    data: &J::Value,
-    calls: &J::Value,
-    (name, fact): (&J::Value, Fact),
-) -> JsResult<J, f64> {
-    if fact == Fact::ExactlyOneSubmission {
-        let exact = bind_callback(js, name, move |[name, call, _]| {
-            Ok(js.boolean(js.equal(&name, &js.get(&call, "name")?)))
-        })?;
-        let selected = js.call(calls, "filter", &[exact])?;
-        return Ok(flag(js.equal(&js.get(&selected, "length")?, &js.number(1.0))));
-    }
-    let test = bind_callback(js, data, move |[data, call, _]| {
-        if js.equal(&js.get(&call, "name")?, &js.get(&data, "name")?) {
-            return Ok(js.boolean(false));
-        }
-        let tools = js.get(&data, "tools")?;
-        let tool = if js.nullish(&tools) {
-            js.undefined()
-        } else {
-            js.call(&tools, "get", &[js.get(&call, "name")?])?
-        };
-        Ok(js.boolean(!js.equal(&js.opt_get(&tool, "completionExempt")?, &js.boolean(true))))
+fn count_submissions<J: Js>(js: J, calls: &J::Value, name: &J::Value) -> JsResult<J, Option<f64>> {
+    let exact = bind_callback(js, name, move |[name, call, _]| {
+        Ok(js.boolean(js.equal(&name, &js.get(&call, "name")?)))
     })?;
-    Ok(flag(!js.truthy(&js.call(calls, "some", &[test])?)))
+    let selected = js.call(calls, "filter", &[exact])?;
+    Ok(js.numeric(&js.get(&selected, "length")?))
+}
+
+fn has_sibling<J: Js>(js: J, data: &J::Value, calls: &J::Value) -> JsResult<J, bool> {
+    let test = bind_callback(js, data, move |[data, call, _]| {
+        let check = js.equal(&js.get(&call, "name")?, &js.get(&data, "name")?);
+        let substantive = submission::substantive(check, || -> JsResult<J, bool> {
+            let tools = js.get(&data, "tools")?;
+            let tool = if js.nullish(&tools) {
+                js.undefined()
+            } else {
+                js.call(&tools, "get", &[js.get(&call, "name")?])?
+            };
+            Ok(js.equal(&js.opt_get(&tool, "completionExempt")?, &js.boolean(true)))
+        })?;
+        Ok(js.boolean(substantive))
+    })?;
+    Ok(js.truthy(&js.call(calls, "some", &[test])?))
 }
 
 fn eligible<J: Js>(

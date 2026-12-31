@@ -8,6 +8,22 @@ use std::future::Future;
 
 pub(super) type Formatter = Box<dyn Fn(&crate::TerminalRecoveryContext) -> Result<String, Error> + Send + Sync>;
 
+impl crate::Session {
+    /// Read this conversation's terminal facts without advancing it. Use empty text for an unanswered request.
+    pub fn terminal_recovery(&self, reason: &crate::EndReason, text: &str) -> crate::TerminalRecovery {
+        self.state.terminal_recovery(reason, text)
+    }
+
+    /// Give the recovery message a fresh id. None uses the default text. The caller decides whether to append it.
+    pub fn create_terminal_recovery_message(
+        &self,
+        recovery: crate::TerminalRecovery,
+        formatted: Option<&str>,
+    ) -> Result<crate::Message, Error> {
+        Ok(recovery.message(&self.resources.identity::<16>()?, formatted))
+    }
+}
+
 impl SessionBuilder {
     /// Supply a recovery message without starting another request. Disabled by default.
     /// An empty result or an error selects the engine's default text.

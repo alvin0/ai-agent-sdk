@@ -1,0 +1,299 @@
+{
+  "deep": [
+    {
+      "mode": "keep",
+      "text": "draft",
+      "complete": true,
+      "count": 0,
+      "steps": 3,
+      "results": [
+        [
+          "submit",
+          "{\n  \"accepted\": true,\n  \"summary\": \"checked\",\n  \"evidence\": [\n    \"notes\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+        ]
+      ],
+      "actions": []
+    },
+    {
+      "mode": "partial",
+      "text": "draft",
+      "complete": false,
+      "count": 0,
+      "steps": 3,
+      "results": [
+        [
+          "submit",
+          "{\n  \"accepted\": true,\n  \"summary\": \"checked\",\n  \"evidence\": [\n    \"notes\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+        ]
+      ],
+      "actions": []
+    },
+    {
+      "mode": "reason",
+      "text": "draft",
+      "complete": true,
+      "count": 0,
+      "steps": 3,
+      "results": [
+        [
+          "submit",
+          "{\n  \"accepted\": true,\n  \"summary\": \"checked\",\n  \"evidence\": [\n    \"notes\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+        ]
+      ],
+      "actions": []
+    },
+    {
+      "mode": "literal",
+      "text": "text",
+      "complete": true,
+      "count": 0,
+      "steps": 3,
+      "results": [
+        [
+          "submit",
+          "{\n  \"accepted\": true,\n  \"summary\": \"checked\",\n  \"evidence\": [\n    \"notes\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+        ]
+      ],
+      "actions": []
+    },
+    {
+      "mode": "suffix",
+      "text": "new",
+      "complete": true,
+      "count": 0,
+      "steps": 3,
+      "results": [
+        [
+          "submit",
+          "{\n  \"accepted\": true,\n  \"summary\": \"checked\",\n  \"evidence\": [\n    \"notes\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+        ]
+      ],
+      "actions": []
+    },
+    {
+      "mode": "changed",
+      "text": "final",
+      "complete": true,
+      "count": 1,
+      "steps": 5,
+      "results": [
+        [
+          "submit",
+          "{\n  \"accepted\": false,\n  \"instruction\": \"Review the tool results, then call submit_result exactly once without substantive sibling tools. This batch has no accepted self-check.\"\n}"
+        ],
+        [
+          "p",
+          "reported"
+        ],
+        [
+          "again",
+          "{\n  \"accepted\": true,\n  \"summary\": \"checked\",\n  \"evidence\": [\n    \"notes\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+        ]
+      ],
+      "actions": [
+        "progress"
+      ]
+    },
+    {
+      "mode": "exempt",
+      "text": "draft",
+      "complete": true,
+      "count": 1,
+      "steps": 3,
+      "results": [
+        [
+          "submit",
+          "{\n  \"accepted\": true,\n  \"summary\": \"checked\",\n  \"evidence\": [\n    \"notes\"\n  ],\n  \"instruction\": \"This self-check is accepted for the current run. You already gave the user a complete answer earlier in this run, before this check. If no user message or delegated task arrived after that answer and it still satisfies every current requirement, reply with exactly <<deep-mode:answer-unchanged>> and nothing else. If a user message or delegated task arrived after that answer, give the complete answer to the latest request in full, even if the earlier answer seems correct. If this check found something to correct or add, also give the complete corrected answer in full, as if the earlier one did not exist: never summarize it, point back to it, or say the self-check passed. Do not call submit_result again in this run unless you perform new substantive tool work that invalidates this submission. A later user request or worker follow-up starts a new run and needs its own self-check.\"\n}"
+        ],
+        [
+          "p",
+          "reported"
+        ]
+      ],
+      "actions": [
+        "progress"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "mode": "ok",
+      "text": "ok",
+      "complete": true,
+      "count": 3,
+      "steps": 2,
+      "results": [
+        [
+          "x",
+          "{\n  \"ok\": true,\n  \"completedSteps\": 2,\n  \"results\": [\n    {\n      \"tool\": \"edit\",\n      \"value\": 1\n    },\n    {\n      \"tool\": \"test\",\n      \"value\": 2\n    }\n  ]\n}"
+        ]
+      ],
+      "log": [
+        [
+          "edit",
+          {
+            "label": "first"
+          }
+        ],
+        [
+          "mapping",
+          [
+            1
+          ]
+        ],
+        [
+          "test",
+          {
+            "previous": 1
+          }
+        ],
+        [
+          "check",
+          2
+        ]
+      ]
+    },
+    {
+      "mode": "reject",
+      "text": "ok",
+      "complete": true,
+      "count": 3,
+      "steps": 2,
+      "results": [
+        [
+          "x",
+          "{\n  \"ok\": false,\n  \"completedSteps\": 2,\n  \"results\": [\n    {\n      \"tool\": \"edit\",\n      \"value\": 1\n    },\n    {\n      \"tool\": \"test\",\n      \"value\": 2\n    }\n  ],\n  \"failedTool\": \"test\",\n  \"error\": {\n    \"code\": \"FUSION_STEP_REJECTED\",\n    \"message\": \"The step did not meet the host success condition.\"\n  }\n}"
+        ]
+      ],
+      "log": [
+        [
+          "edit",
+          {
+            "label": "first"
+          }
+        ],
+        [
+          "mapping",
+          [
+            1
+          ]
+        ],
+        [
+          "test",
+          {
+            "previous": 1
+          }
+        ],
+        [
+          "check",
+          2
+        ]
+      ]
+    },
+    {
+      "mode": "mapping",
+      "text": "ok",
+      "complete": true,
+      "count": 2,
+      "steps": 2,
+      "results": [
+        [
+          "x",
+          "{\n  \"ok\": false,\n  \"completedSteps\": 1,\n  \"results\": [\n    {\n      \"tool\": \"edit\",\n      \"value\": 1\n    }\n  ],\n  \"failedTool\": \"test\",\n  \"error\": {\n    \"code\": \"FUSION_ARGUMENTS_FAILED\",\n    \"message\": \"The host could not prepare this step; completed steps were not rolled back.\"\n  }\n}"
+        ]
+      ],
+      "log": [
+        [
+          "edit",
+          {
+            "label": "first"
+          }
+        ],
+        [
+          "mapping",
+          [
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "mode": "predicate",
+      "text": "ok",
+      "complete": true,
+      "count": 3,
+      "steps": 2,
+      "results": [
+        [
+          "x",
+          "{\n  \"ok\": false,\n  \"completedSteps\": 2,\n  \"results\": [\n    {\n      \"tool\": \"edit\",\n      \"value\": 1\n    },\n    {\n      \"tool\": \"test\",\n      \"value\": 2\n    }\n  ],\n  \"failedTool\": \"test\",\n  \"error\": {\n    \"code\": \"FUSION_STEP_REJECTED\",\n    \"message\": \"The step did not meet the host success condition.\"\n  }\n}"
+        ]
+      ],
+      "log": [
+        [
+          "edit",
+          {
+            "label": "first"
+          }
+        ],
+        [
+          "mapping",
+          [
+            1
+          ]
+        ],
+        [
+          "test",
+          {
+            "previous": 1
+          }
+        ],
+        [
+          "check",
+          2
+        ]
+      ]
+    },
+    {
+      "mode": "budget",
+      "text": "ok",
+      "complete": true,
+      "count": 2,
+      "steps": 2,
+      "results": [
+        [
+          "x",
+          "{\n  \"ok\": false,\n  \"completedSteps\": 1,\n  \"results\": [\n    {\n      \"tool\": \"edit\",\n      \"value\": 1\n    }\n  ],\n  \"failedTool\": \"test\",\n  \"error\": {\n    \"code\": \"PROGRAM_BUDGET_EXHAUSTED\",\n    \"message\": \"the turn has spent its tool-call budget\"\n  }\n}"
+        ]
+      ],
+      "log": [
+        [
+          "edit",
+          {
+            "label": "first"
+          }
+        ],
+        [
+          "mapping",
+          [
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "mode": "missing",
+      "text": "ok",
+      "complete": true,
+      "count": 1,
+      "steps": 2,
+      "results": [
+        [
+          "x",
+          "[FUSION_GRANT_REQUIRED] Mount the fusion grant in experimentalPrograms."
+        ]
+      ],
+      "log": []
+    }
+  ]
+}

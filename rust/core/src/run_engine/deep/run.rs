@@ -79,15 +79,15 @@ fn accepts(result: &ToolResult) -> bool {
 }
 
 pub(in crate::run_engine) fn changes_objective(message: &crate::model::Message) -> bool {
-    message.role == "user"
-        && matches!(
-            message
-                .extra
-                .get("source")
-                .and_then(|source| source.get("kind"))
-                .and_then(Value::as_str),
-            Some("user" | "agent-message" | "a2a-message")
-        )
+    let Ok(answer) = crate::agent_mode::answer::marker::objective(message.role == "user", |sources| {
+        let source = message
+            .extra
+            .get("source")
+            .and_then(|source| source.get("kind"))
+            .and_then(Value::as_str);
+        Ok::<_, std::convert::Infallible>(source.is_some_and(|kind| sources.contains(&kind)))
+    });
+    answer.unwrap_or(false)
 }
 
 impl AgentRun {

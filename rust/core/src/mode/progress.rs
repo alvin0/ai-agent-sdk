@@ -5,7 +5,7 @@ use crate::{
 use serde_json::{Value, json};
 
 /// Only this tool can offer a completion candidate.
-pub const SUBMISSION: &str = "submit_result";
+pub const SUBMISSION: &str = crate::agent_mode::control_names::COMPLETE;
 
 /// Transitions that can change a completion candidate.
 #[derive(Clone, Copy)]
@@ -84,13 +84,9 @@ fn submissions_valid(host: &mut Effect<'_>) -> Result<bool, Fault> {
     let Some(calls) = calls.as_array() else {
         return Ok(false);
     };
-    if calls.iter().filter(|call| *call == SUBMISSION).count() != 1 {
-        return Ok(false);
-    }
-    for (index, call) in calls.iter().enumerate() {
-        if call != SUBMISSION && host("siblingExempt", json!(index))? != true {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    super::submission::isolated(
+        calls.iter().enumerate(),
+        |(_, name)| *name == SUBMISSION,
+        |(index, _)| Ok(host("siblingExempt", json!(index))? == true),
+    )
 }

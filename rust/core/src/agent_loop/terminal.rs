@@ -57,13 +57,40 @@ impl Evidence {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Recovery {
+/// Provider-free recovery for a terminal step. It does not mark a task as complete.
+pub struct Recovery {
     pub(crate) text: String,
     pub(crate) default_text: String,
     pub(crate) evidence: Vec<Evidence>,
 }
 
+pub(crate) fn label(kind: &str, budget: Option<&str>) -> String {
+    match kind {
+        "budget-exhausted" => format!("{} budget exhausted", budget.unwrap_or_default()),
+        "max-tokens" => "model output limit reached".into(),
+        "usage-unavailable" => "usage accounting unavailable".into(),
+        _ => "execution could not finish".into(),
+    }
+}
+
 impl Recovery {
+    /// Partial answer after removing control markers. Empty if the run yielded no text.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Default text if formatting is omitted, fails or returns blank text.
+    pub fn default_text(&self) -> &str {
+        &self.default_text
+    }
+
+    /// Up to eight public excerpts, in conversation order.
+    pub fn evidence(&self) -> impl ExactSizeIterator<Item = (&str, &str)> {
+        self.evidence
+            .iter()
+            .map(|item| (item.tool_name.as_str(), item.text.as_str()))
+    }
+
     pub(crate) fn new(label: &str, previous: &str, mut evidence: Vec<Evidence>) -> Self {
         let text = public_text(previous);
         if evidence.len() > 8 {
@@ -148,12 +175,7 @@ fn recorded_results(fx: &mut Effect<'_>) -> Result<Vec<Evidence>, Fault> {
 pub fn recovery(input: &Value, fx: &mut Effect<'_>) -> Result<Value, Fault> {
     let previous = fx("text", Value::Null)?;
     let evidence = recorded_results(fx)?;
-    let label = match input.get("kind").and_then(Value::as_str) {
-        Some("budget-exhausted") => format!("{} budget exhausted", input.get("budget").map_or("", text)),
-        Some("max-tokens") => "model output limit reached".into(),
-        Some("usage-unavailable") => "usage accounting unavailable".into(),
-        _ => "execution could not finish".into(),
-    };
+    let label = label(input.get("kind").map_or("", text), input.get("budget").map(text));
     let recovery = Recovery::new(&label, text(&previous), evidence);
     let formatted = fx("format", json!(&recovery)).ok();
     Ok(json!(recovery.finish(formatted.as_ref().and_then(Value::as_str))))

@@ -13,7 +13,8 @@ pub use crate::core::code_mode::{
     RetainRefused, SchemaKind, ToolUsage, UsageKey, normalize_code, render_code_mode_types,
 };
 use crate::{Tool, core::code_mode::ProgramGrant};
-pub use agent::AgentProgram;
+pub(crate) use agent::Invocation;
+pub use agent::{ActionFusion, AgentProgram};
 #[cfg(feature = "code-mode-quickjs")]
 pub use quickjs::{QuickJsCodeExecutor, QuickJsMode, QuickJsWorkerEvent};
 use std::{

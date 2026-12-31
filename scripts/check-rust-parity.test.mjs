@@ -145,3 +145,19 @@ test('migrations accept only the added fields verified for their fixture', () =>
   assert.throws(() => migrate(['memory']), /memory/)
   assert.throws(() => migrate(undefined), /added/)
 })
+
+for (const [gate, item] of [
+  ['function', 'provider_http/stream.rs#reading'],
+  ['impl block', 'a2a/capacity.rs#change'],
+  ['module', 'provider_http/call/exchange/binding.rs#Work'],
+]) {
+  test(`migration evidence rejects a JS-only ${gate} even alongside a shared rule`, () => {
+    const modules = ['core/agent/team_helpers/board.rs']
+    const evidence = {
+      items: ['team/board.rs#Board', item], fixtures: ['upgrade-team-board'], removed: 'Moved into the board.',
+    }
+    const target = { kind: 'runtime', modules, audited: true, evidence }
+    const git = { changed: () => true, fixtures: new Set(evidence.fixtures) }
+    assert.throws(() => checkMigrations([{ kind: 'business', modules }], [target], git), /core item/)
+  })
+}

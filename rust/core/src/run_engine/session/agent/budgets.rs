@@ -10,6 +10,8 @@ pub struct ToolBudget {
     pub max_output_tokens: Option<u32>,
     /// Exclude the call from the tool count. False by default.
     pub exempt: bool,
+    /// Allow the same batch to submit a deep-mode self-check. False by default.
+    pub completion_exempt: bool,
 }
 
 impl ToolBudget {
@@ -18,6 +20,7 @@ impl ToolBudget {
         Self {
             max_output_tokens: None,
             exempt: true,
+            completion_exempt: false,
         }
     }
 }

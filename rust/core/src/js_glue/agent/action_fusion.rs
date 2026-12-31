@@ -4,6 +4,7 @@ use crate::js_glue::{
     callback::bind_callback,
     promise::{Scope, promise},
 };
+use crate::run_engine::program::sdk::fusion;
 
 pub(super) fn create<J: Js>(js: J, options: &J::Value, hooks: J::Value) -> JsResult<J> {
     let steps = capture(js, options)?;
@@ -21,185 +22,176 @@ pub(super) fn create<J: Js>(js: J, options: &J::Value, hooks: J::Value) -> JsRes
     }
     js.define(&definition, "execute", &execute)?;
     let tool = js.call(&hooks, "defineTool", &[definition])?;
-    let names = js.function(move |[step, _, _]| js.get(&step, "tool"))?;
-    let unique = js.new_instance("Set", &[js.call(&steps, "map", &[names])?])?;
-    let allow = freeze(js, js.call(&js.global_value("Array")?, "from", &[unique])?)?;
+    let names = named(js, &steps)?;
+    let plan = fusion::Plan::capture(names.into_iter().map(|(name, _)| name), |a, b| js.equal(a, b));
+    let allow = freeze(js, js.array(&plan.allow)?)?;
     let grant = freeze(
         js,
         js.record(&[
             ("tool", js.get(options, "name")?),
             ("allow", allow),
-            ("maxCalls", js.get(&steps, "length")?),
+            ("maxCalls", js.number(f64::from(plan.maximum))),
         ])?,
     )?;
     freeze(js, js.record(&[("tool", tool), ("grant", grant)])?)
 }
 
+type NamedSteps<V> = Vec<(V, V)>;
+
+fn named<J: Js>(js: J, steps: &J::Value) -> JsResult<J, NamedSteps<J::Value>> {
+    js.elements(steps)?
+        .into_iter()
+        .map(|step| Ok((js.get(&step, "tool")?, step)))
+        .collect()
+}
+
 fn capture<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
     let steps = js.get(options, "steps")?;
-    if !js.is_array(&steps)?
-        || !js
-            .numeric(&js.get(&js.get(options, "steps")?, "length")?)
-            .is_some_and(|length| (1.0..=64.0).contains(&length))
-        || js
-            .numeric(&js.get(&js.get(options, "steps")?, "length")?)
-            .is_some_and(|length| length > 64.0)
-    {
-        return Err(js.error("RangeError", "fusion requires 1..64 steps"));
+    let length = || -> JsResult<J, Option<f64>> { Ok(js.numeric(&js.get(&js.get(options, "steps")?, "length")?)) };
+    if !fusion::check_size(js.is_array(&steps)?, length)? {
+        return Err(js.error("RangeError", fusion::SIZE));
     }
     let map = js.function(move |[step, _, _]| {
         if js.type_of(&step) != Type::Object {
-            return Err(js.error("TypeError", "fusion steps must be a dense list of objects"));
+            return Err(js.error("TypeError", fusion::DENSE));
         }
         freeze(js, overlay(js, step, &[])?)
     })?;
     let steps = js.call(&js.global_value("Array")?, "from", &[js.get(options, "steps")?, map])?;
     let check = bind_callback(js, options, move |[options, step, _]| valid_step(js, &options, &step))?;
     if !js.truthy(&js.call(&steps, "every", &[check])?) {
-        return Err(js.error(
-            "TypeError",
-            "fusion steps require a distinct child tool and an arguments callback",
-        ));
+        return Err(js.error("TypeError", fusion::DEFINITION));
     }
     Ok(steps)
 }
 
 fn valid_step<J: Js>(js: J, options: &J::Value, step: &J::Value) -> JsResult<J> {
     let name = js.get(step, "tool")?;
-    if js.type_of(&name) != Type::String
-        || !js.truthy(&js.call(&name, "trim", &[])?)
-        || js.equal(&js.get(step, "tool")?, &js.get(options, "name")?)
-        || js.type_of(&js.get(step, "arguments")?) != Type::Function
-    {
-        return Ok(js.boolean(false));
-    }
-    let accept = js.get(step, "accept")?;
-    Ok(js.boolean(js.is_undefined(&accept) || js.type_of(&js.get(step, "accept")?) == Type::Function))
+    let valid = fusion::check_step::<J::Error>(
+        js.type_of(&name) == Type::String,
+        || Ok(js.truthy(&js.call(&name, "trim", &[])?)),
+        || Ok(js.equal(&js.get(step, "tool")?, &js.get(options, "name")?)),
+        |callback| match callback {
+            fusion::Callback::Arguments => Ok(js.type_of(&js.get(step, "arguments")?) == Type::Function),
+            fusion::Callback::Accept => {
+                Ok(js.is_undefined(&js.get(step, "accept")?) || js.type_of(&js.get(step, "accept")?) == Type::Function)
+            }
+        },
+    )?;
+    Ok(js.boolean(valid))
 }
 
 async fn run<J: Js>(js: J, scope: Scope<J>, state: J::Value, (args, context): (J::Value, J::Value)) -> JsResult<J> {
     let hooks = js.get(&state, "hooks")?;
     let port = js.call(&hooks, "nestedToolPort", std::slice::from_ref(&context))?;
     if js.is_undefined(&port) {
+        let failure = fusion::grant_required();
         let class = js.get(&hooks, "ToolError")?;
         let error = js.call(
             &class,
             "respondToModel",
-            &[
-                js.string("Mount the fusion grant in experimentalPrograms."),
-                js.string("FUSION_GRANT_REQUIRED"),
-            ],
+            &[js.string(&failure.message), js.string(&failure.code)],
         )?;
         return Err(js.throw(error));
     }
-    let runner = Runner {
+    let mut runner = Runner {
         js,
+        scope,
         port,
         args,
         context,
-        values: js.array(&[])?,
-        results: js.array(&[])?,
     };
-    for step in js.elements(&js.get(&state, "steps")?)? {
-        if let Some(failure) = runner.step(&scope, &step).await? {
-            return Ok(failure);
-        }
+    let steps = named(js, &js.get(&state, "steps")?)?;
+    let report = fusion::run(steps, &mut runner).await?;
+    deliver(js, report)
+}
+
+fn deliver<J: Js>(js: J, report: fusion::Report<J::Value, J::Value>) -> JsResult<J> {
+    let mut rows = Vec::with_capacity(report.results.len());
+    for row in report.results {
+        rows.push(js.record(&[("tool", row.tool), ("value", row.value)])?);
     }
-    runner.result(true)
+    let result = js.record(&[
+        ("ok", js.boolean(report.ok)),
+        ("completedSteps", js.number(f64::from(report.completed_steps))),
+        ("results", js.array(&rows)?),
+    ])?;
+    if let Some((tool, error)) = report.failed_tool.zip(report.error) {
+        js.set(&result, "failedTool", &tool)?;
+        let failure = js.record(&[("code", error.code), ("message", error.message)])?;
+        js.set(&result, "error", &failure)?;
+    }
+    Ok(result)
 }
 
 struct Runner<J: Js> {
     js: J,
+    scope: Scope<J>,
     port: J::Value,
     args: J::Value,
     context: J::Value,
-    values: J::Value,
-    results: J::Value,
 }
 
-impl<J: Js> Runner<J> {
-    async fn step(&self, scope: &Scope<J>, step: &J::Value) -> JsResult<J, Option<J::Value>> {
+impl<J: Js> fusion::Effects<J::Value, J::Value> for Runner<J> {
+    type Value = J::Value;
+    type Error = J::Error;
+    fn text(&self, text: &'static str) -> J::Value {
+        self.js.string(text)
+    }
+    fn before(&self) -> JsResult<J, ()> {
         let js = self.js;
-        js.call(&js.get(&self.context, "signal")?, "throwIfAborted", &[])?;
-        let args = match self.arguments(step) {
-            Ok(args) => args,
+        js.call(&js.get(&self.context, "signal")?, "throwIfAborted", &[])
+            .map(drop)
+    }
+    fn arguments(&self, step: &J::Value, values: &[J::Value]) -> JsResult<J, Option<J::Value>> {
+        let js = self.js;
+        let prepare = || {
+            let callback = js.get(step, "arguments")?;
+            let prior = freeze(js, js.array(values)?)?;
+            synchronous(js, js.invoke(&callback, step, &[self.args.clone(), prior])?)
+        };
+        match prepare() {
+            Ok(value) => Ok(Some(value)),
             Err(error) => {
                 js.caught(error)?;
-                return self
-                    .failed(
-                        step,
-                        js.string("FUSION_ARGUMENTS_FAILED"),
-                        js.string("The host could not prepare this step; completed steps were not rolled back."),
-                    )
-                    .map(Some);
+                Ok(None)
             }
-        };
-        let result = scope
-            .wait_result(js.call(&self.port, "call", &[js.get(step, "tool")?, args]))
-            .await?;
-        if !js.truthy(&js.get(&result, "ok")?) {
-            return self
-                .failed(step, js.get(&result, "code")?, js.get(&result, "message")?)
-                .map(Some);
         }
-        js.call(&self.values, "push", &[js.get(&result, "value")?])?;
-        let recorded = js.record(&[("tool", js.get(step, "tool")?), ("value", js.get(&result, "value")?)])?;
-        js.call(&self.results, "push", &[recorded])?;
-        if !self.accept(step, &result)? {
-            return self
-                .failed(
-                    step,
-                    js.string("FUSION_STEP_REJECTED"),
-                    js.string("The step did not meet the host success condition."),
-                )
-                .map(Some);
-        }
-        Ok(None)
     }
-
-    fn arguments(&self, step: &J::Value) -> JsResult<J> {
+    async fn call(
+        &mut self,
+        name: &J::Value,
+        args: J::Value,
+    ) -> JsResult<J, Result<J::Value, fusion::Failure<J::Value>>> {
         let js = self.js;
-        let prepare = js.get(step, "arguments")?;
-        let values = js.call(&js.global_value("Array")?, "from", std::slice::from_ref(&self.values))?;
-        synchronous(
-            js,
-            js.invoke(&prepare, step, &[self.args.clone(), freeze(js, values)?])?,
-        )
+        let result = self
+            .scope
+            .wait_result(js.call(&self.port, "call", &[name.clone(), args]))
+            .await?;
+        if js.truthy(&js.get(&result, "ok")?) {
+            return Ok(Ok(js.get(&result, "value")?));
+        }
+        Ok(Err(fusion::Failure {
+            code: js.get(&result, "code")?,
+            message: js.get(&result, "message")?,
+        }))
     }
-
-    fn accept(&self, step: &J::Value, result: &J::Value) -> JsResult<J, bool> {
+    fn accept(&self, step: &J::Value, value: &J::Value) -> JsResult<J, Option<bool>> {
         let js = self.js;
         let check = || {
             if js.is_undefined(&js.get(step, "accept")?) {
-                return Ok(true);
+                return Ok(None);
             }
-            let accept = js.call(step, "accept", &[js.get(result, "value")?])?;
-            Ok(js.equal(&synchronous(js, accept)?, &js.boolean(true)))
+            let accepted = js.call(step, "accept", std::slice::from_ref(value))?;
+            Ok(Some(js.equal(&synchronous(js, accepted)?, &js.boolean(true))))
         };
         match check() {
             Ok(accepted) => Ok(accepted),
             Err(error) => {
                 js.caught(error)?;
-                Ok(false)
+                Ok(Some(false))
             }
         }
-    }
-
-    fn result(&self, success: bool) -> JsResult<J> {
-        let js = self.js;
-        js.record(&[
-            ("ok", js.boolean(success)),
-            ("completedSteps", js.get(&self.values, "length")?),
-            ("results", self.results.clone()),
-        ])
-    }
-
-    fn failed(&self, step: &J::Value, code: J::Value, message: J::Value) -> JsResult<J> {
-        let js = self.js;
-        let result = self.result(false)?;
-        js.set(&result, "failedTool", &js.get(step, "tool")?)?;
-        js.set(&result, "error", &js.record(&[("code", code), ("message", message)])?)?;
-        Ok(result)
     }
 }
 

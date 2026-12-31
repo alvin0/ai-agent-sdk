@@ -201,6 +201,13 @@ impl FunctionTool {
         self
     }
 
+    /// Allow a reporting-only call as a sibling of submit_result. Defaults to false.
+    /// This does not change the number of calls charged to the run.
+    pub fn completion_exempt(mut self, exempt: bool) -> Self {
+        self.budget.completion_exempt = exempt;
+        self
+    }
+
     /// Decide whether this invocation may overlap other safe calls. Defaults to exclusive.
     /// This replaces an earlier classification, including a blanket parallel declaration.
     pub fn is_concurrency_safe(mut self, classify: impl Fn(&Value) -> bool + Send + Sync + 'static) -> Self {
@@ -298,6 +305,13 @@ impl ToolCall {
             args,
             ToolContext::new(self.call_id.clone(), position.0, position.1, cancel),
         ))
+    }
+}
+
+impl From<Error> for crate::code_mode::CodeModeError {
+    fn from(error: Error) -> Self {
+        let record = failure(error);
+        Self::new(record.code, record.message)
     }
 }
 

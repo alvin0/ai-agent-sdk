@@ -1,6 +1,7 @@
 //! Deep-mode decisions use a retained self-check and the current tool batch.
 use crate::{
     agent_mode::{DeepModeDecision, Fact, deep_mode_decision},
+    mode::submission,
     provider_http::policy::js_trim,
 };
 use serde::{Deserialize, Serialize};
@@ -62,38 +63,18 @@ impl Mode {
 pub(super) struct Generation(pub(super) u32);
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-pub(super) struct Submission {
-    summary: String,
-    evidence: Vec<String>,
+/// A self-check that survived its tool batch and any later steering.
+pub struct Submission {
+    /// The model's nonempty summary.
+    pub summary: String,
+    /// Evidence supplied by the model. Can be empty.
+    pub evidence: Vec<String>,
 }
 
 impl Submission {
     pub(super) fn parse(value: Value) -> Result<Self, &'static str> {
-        let fields = value.as_object().ok_or("submit_result arguments must be an object")?;
-        let summary = fields
-            .get("summary")
-            .and_then(Value::as_str)
-            .filter(|s| !js_trim(s).is_empty())
-            .ok_or("summary must be a non-empty string")?;
-        let evidence = fields
-            .get("evidence")
-            .and_then(Value::as_array)
-            .and_then(|items| {
-                items
-                    .iter()
-                    .map(|value| {
-                        value
-                            .as_str()
-                            .filter(|text| !js_trim(text).is_empty())
-                            .map(str::to_owned)
-                    })
-                    .collect()
-            })
-            .ok_or("evidence must be an array of non-empty strings")?;
-        Ok(Self {
-            summary: summary.to_owned(),
-            evidence,
-        })
+        let (summary, evidence) = submission::fields(value)?;
+        Ok(Self { summary, evidence })
     }
 }
 
@@ -149,16 +130,11 @@ impl Deep {
         generation: Generation,
     ) -> Result<Value, &'static str> {
         let submission = Submission::parse(input)?;
-        if !eligible {
-            return Ok(json!({
-                "accepted": false,
-                "instruction": concat!(
-                    "Review the tool results, then call submit_result exactly once without substantive ",
-                    "sibling tools. This batch has no accepted self-check.",
-                ),
-            }));
-        }
-        let instruction = super::deep_prompts::accepted(self.draft.is_some());
+        let answer = submission::decide(eligible, || Ok::<_, &'static str>((submission, self.draft.is_some())))?;
+        let instruction = answer.instruction;
+        let Some(submission) = answer.submission else {
+            return Ok(json!({ "accepted": false, "instruction": instruction }));
+        };
         let result = json!({
             "accepted": true, "summary": submission.summary,
             "evidence": submission.evidence, "instruction": instruction,
@@ -293,16 +269,15 @@ impl Deep {
     }
 }
 
-fn isolated_submission<'a>(calls: impl IntoIterator<Item = Call<'a>>) -> bool {
-    let mut submitted = false;
-    let isolated = calls.into_iter().all(|call| {
-        if call.name == SUBMIT {
-            !std::mem::replace(&mut submitted, true)
-        } else {
-            call.completion_exempt
-        }
-    });
-    isolated && submitted
+fn isolated_submission<'a>(calls: impl Iterator<Item = Call<'a>> + Clone) -> bool {
+    match submission::isolated(
+        calls,
+        |call| call.name == SUBMIT,
+        |call| Ok::<_, Infallible>(call.completion_exempt),
+    ) {
+        Ok(allowed) => allowed,
+        Err(never) => match never {},
+    }
 }
 
 pub(super) struct StopFacts {

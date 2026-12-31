@@ -185,7 +185,7 @@ impl ToolRegistration {
             name,
             classify_concurrency: true,
             budget_exempt: budget.exempt,
-            completion_exempt: false,
+            completion_exempt: budget.completion_exempt,
             awaits_person: false,
             timeout: timeout_ms.and_then(super::super::tool_deadline::BodyDeadline::new),
             max_output_tokens: budget

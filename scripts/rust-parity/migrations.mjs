@@ -1,7 +1,8 @@
 // Compare each prior business module, even if its inventory row was split.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
+import { sharedItem } from './core-items.mjs'
 import { checkAdded } from './reference.mjs'
 
 const root = resolve('rust/core/src')
@@ -12,8 +13,7 @@ function coreItem(item) {
   if (!match || match[1].split('/').includes('js_glue')) return false
   const file = resolve(root, match[1])
   if (!existsSync(file) || realpathSync(file) !== file || !file.startsWith(root + sep)) return false
-  const symbol = new RegExp('\\b(?:fn|struct|enum|trait|type|const)\\s+' + match[2] + '\\b')
-  return symbol.test(readFileSync(file, 'utf8').replace(/\/\/[^\n]*|\/\*[^]*?\*\//g, ''))
+  return sharedItem(root, file, match[2])
 }
 
 function need(ok, module, reason) {
@@ -56,7 +56,17 @@ function checkEvidence(proof, module, fixtures, added) {
   return evidence
 }
 
+export function checkDestinations(glue) {
+  for (const row of glue) {
+    if (row.kind === 'business') continue
+    for (const item of row.evidence?.items ?? []) {
+      need(coreItem(item), row.modules[0], 'unknown or JS-only core item ' + item)
+    }
+  }
+}
+
 export function checkMigrations(previous, glue, { changed, fixtures, added = new Map(), prior = priorChange }) {
+  checkDestinations(glue)
   const byModule = new Map(glue.flatMap(row => row.modules.map(module => [module, row])))
   for (const module of previous.filter(row => row.kind === 'business').flatMap(row => row.modules)) {
     const row = byModule.get(module)

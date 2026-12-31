@@ -3,7 +3,7 @@ mod deadline;
 use super::{Resources, agent, cancellation::Signals, work::Work};
 use crate::{
     Cancel, Error, Event, PreparedTool, ToolMode, ToolReview,
-    code_mode::{AgentProgram, CodeModeError, NestedToolResult, ProgramInvocation, now},
+    code_mode::{AgentProgram, CodeModeError, Invocation, NestedToolResult, now},
     core::{
         code_mode::{ChildCall, ChildPort, ProgramStart},
         run_engine::{
@@ -73,11 +73,7 @@ impl Launches {
         Ok(())
     }
     fn prepare(&mut self, program: &AgentProgram, slot: SlotId, review: &ToolReview) -> Result<PreparedTool, Error> {
-        let source = program.policy.source(review.args.clone()).map_err(failure)?;
-        let context = &review.context;
-        let mut input = ProgramInvocation::new(&context.call_id, source, context.cancel.clone());
-        input.turn = context.turn;
-        input.step = context.step;
+        let input = program.prepare(review).map_err(failure)?;
         let (tx, rx) = oneshot::channel();
         self.slots.insert(slot, tx);
         let program = program.clone();
@@ -91,7 +87,7 @@ impl Launches {
 
 async fn execute(
     program: AgentProgram,
-    input: ProgramInvocation,
+    input: Invocation,
     start: ProgramStart,
     sender: mpsc::Sender<Command>,
 ) -> Result<Value, Error> {
@@ -100,7 +96,7 @@ async fn execute(
     let mut port = Transport {
         sender,
         clock,
-        parent: input.call_id.clone(),
+        parent: input.id().to_owned(),
         ended: Cancel::new(),
         pending: None,
     };
@@ -113,7 +109,7 @@ async fn execute(
             .map_err(|_| Error::host("program child retired without a receipt"))?
             .ok();
     }
-    program.policy.publish(result.map_err(failure)?)
+    result.map_err(failure)
 }
 
 struct Transport {

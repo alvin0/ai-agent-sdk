@@ -1,6 +1,9 @@
 //! A single standalone invocation using the session's admission port and retained store.
+mod action;
 mod bridge;
+pub(crate) mod fusion;
 mod mcp;
+pub use action::{ActionFusionStep, Fusion};
 mod policy;
 mod scope;
 use super::{

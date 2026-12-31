@@ -149,20 +149,17 @@ impl AgentRun {
     }
 
     fn marker_answer_message(&mut self, raw: Vec<ContentBlock>) -> std::sync::Arc<Message> {
-        let mut content: Vec<_> = raw.into_iter().filter(|block| block.kind == "reasoning").collect();
+        let plan = crate::agent_mode::answer::marker::answer(self.text.is_empty());
+        let mut content: Vec<_> = raw.into_iter().filter(|block| block.kind == plan.retained).collect();
         content.push(ContentBlock {
-            kind: "text".into(),
-            fields: ExtraFields::from_iter([
-                ("text".into(), json!(self.text)),
-                ("phase".into(), json!("final-answer")),
-            ]),
+            kind: plan.block.into(),
+            fields: ExtraFields::from_iter([("text".into(), json!(self.text)), ("phase".into(), json!(plan.phase))]),
         });
-        let producer = if self.text.is_empty() {
-            "deep-mode-invalid-marker"
-        } else {
-            "deep-mode-kept-answer"
-        };
-        self.message("assistant", content, json!({ "kind": "app", "producer": producer }))
+        self.message(
+            plan.role,
+            content,
+            json!({ "kind": plan.source, "producer": plan.producer }),
+        )
     }
 }
 

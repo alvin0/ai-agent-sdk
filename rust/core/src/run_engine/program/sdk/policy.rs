@@ -16,6 +16,7 @@ use std::sync::Arc;
 #[derive(Clone, Debug)]
 pub struct ProgramPolicy {
     name: String,
+    action: Option<Arc<ToolSchema>>,
     description: Option<String>,
     types: bool,
     pub(super) result_only: bool,
@@ -31,6 +32,28 @@ pub struct ProgramPolicy {
 }
 
 impl ProgramPolicy {
+    pub(super) fn action(schema: ToolSchema, plan: super::fusion::Plan) -> super::Result<Self> {
+        let maximum = u16::try_from(plan.maximum).map_err(|_| super::CodeModeError::internal())?;
+        let mut policy = Self::new(plan.allow, maximum, CodeModeLimits::default(), None)?
+            .named(schema.name.clone())
+            .types(false);
+        policy.action = Some(Arc::new(schema));
+        Ok(policy)
+    }
+
+    /// Exact child names in grant order. Source-based permissions are resolved only at execution.
+    pub fn allowed_tools(&self) -> impl Iterator<Item = &str> {
+        self.allow.iter().flatten().filter_map(|entry| match entry {
+            ProgramSelector::Tool(name) => Some(name.as_str()),
+            ProgramSelector::Source(_) => None,
+        })
+    }
+
+    /// Calls allowed per invocation. An action fusion gets one call per step by default.
+    pub fn max_calls(&self) -> u16 {
+        self.maximum
+    }
+
     /// Capture named children. Limits must be valid and the call allowance must be 1 through 1,000.
     pub fn new(
         allow: impl IntoIterator<Item = impl Into<String>>,
@@ -41,6 +64,7 @@ impl ProgramPolicy {
         limits.check()?;
         let policy = Self {
             name: crate::code_mode::DEFAULT_TOOL_NAME.into(),
+            action: None,
             description: None,
             types: true,
             result_only: false,
@@ -75,6 +99,9 @@ impl ProgramPolicy {
 
     /// Capture the model-facing schema once when registering this program.
     pub fn schema(&self) -> ToolSchema {
+        if let Some(schema) = &self.action {
+            return schema.as_ref().clone();
+        }
         let surface = self.surface();
         let description = surface.get("description").and_then(Value::as_str).unwrap_or_default();
         ToolSchema {

@@ -5,6 +5,9 @@ pub use ai_agent_sdk_core as core;
 
 mod agent;
 pub mod code_mode;
+pub use code_mode::ActionFusion;
+pub use core::agent_mode::control_names::UNCHANGED_ANSWER_MARKER;
+pub use core::code_mode::ActionFusionStep;
 pub mod hooks;
 pub use agent::context;
 pub use agent::execution;
@@ -27,8 +30,9 @@ pub use agent::{NextDecision, ToolInterceptor};
 pub use core::memory::archive::LogInfo;
 pub use core::memory::archive::{ArchiveRequest, ContextOptimizationMetrics};
 pub use core::run_engine::agent::controls::{
-    AgentMode, Commentary, UserInputAnswer, UserInputChoice, UserInputDecision, UserInputQuestion, UserInputRequest,
-    UserInputRequestId, UserInputResponse,
+    AGENT_CONTROL_TOOLS, AgentControlTools, AgentMode, Commentary, CompletionSubmission, TerminalRecovery,
+    UserInputAnswer, UserInputChoice, UserInputDecision, UserInputQuestion, UserInputRequest, UserInputRequestId,
+    UserInputResponse,
 };
 pub use core::run_engine::agent::pending::ApprovalDecision;
 pub use core::run_engine::agent::{DenialSource, PermissionDecision, PermissionDenied, PermissionRequest};

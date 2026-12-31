@@ -1,12 +1,39 @@
 //! Deep-mode and human input policy for a standalone session.
 use super::{Definition, Error, SessionConfig, SessionOptions, ToolSchema};
+pub use crate::agent_loop::terminal::Recovery as TerminalRecovery;
 use crate::run_engine::deep::{self, clarification};
 pub use clarification::{
     Choice as UserInputChoice, Question as UserInputQuestion, Request as UserInputRequest,
     RequestId as UserInputRequestId,
     answers::{UserInputAnswer, UserInputDecision, UserInputResponse},
 };
-pub use deep::Mode as AgentMode;
+pub use deep::{Mode as AgentMode, Submission as CompletionSubmission};
+
+/// Reserved names installed by a deep-mode agent.
+pub struct AgentControlTools {
+    /// Submit a self-check. Not exposed in basic mode.
+    pub complete: &'static str,
+    /// Ask the user for guidance. Only available with a broker.
+    pub request_user_input: &'static str,
+}
+
+/// Default control names, also used by the model and tool receipts.
+pub const AGENT_CONTROL_TOOLS: AgentControlTools = AgentControlTools {
+    complete: deep::SUBMIT,
+    request_user_input: clarification::ASK,
+};
+
+impl super::Response {
+    /// Whether the agent completed its task. In deep mode this requires a current accepted self-check.
+    pub fn completed(&self) -> bool {
+        self.outcome.completed
+    }
+
+    /// Current completion submission. Absent in basic mode or after invalidation.
+    pub fn completion(&self) -> Option<&CompletionSubmission> {
+        self.outcome.completion.as_ref()
+    }
+}
 use std::{sync::Arc, time::Duration};
 
 /// How much progress commentary the model should provide. Defaults to automatic.

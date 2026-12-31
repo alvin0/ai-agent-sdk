@@ -154,20 +154,22 @@ impl AgentRun {
             interrupted,
             sanitized,
         } = draft;
-        let mut source = ExtraFields::from_iter([
-            ("kind".into(), json!("model")),
-            ("provider".into(), json!(self.config.provider)),
-            ("model".into(), json!(self.config.model)),
-        ]);
-        if let Some(replay) = replay {
-            source.insert("replayState".into(), replay);
-        }
+        use crate::agent_mode::answer::marker;
         let source = if sanitized {
-            json!({"kind":"app", "producer":"deep-mode-kept-answer"})
+            let plan = marker::answer(false);
+            json!({"kind":plan.source,"producer":plan.producer})
         } else {
-            Value::Object(source)
+            let mut fields = ExtraFields::from_iter([
+                ("kind".into(), json!("model")),
+                ("provider".into(), json!(self.config.provider)),
+                ("model".into(), json!(self.config.model)),
+            ]);
+            if let Some(replay) = replay {
+                fields.insert("replayState".into(), replay);
+            }
+            Value::Object(fields)
         };
-        let message = self.message("assistant", blocks, source);
+        let message = self.message(marker::ASSISTANT, blocks, source);
         // Keep one immutable body for the journal, public event and terminal response.
         self.history.push(message.clone());
         step.history.push(HistoryEvent::Assistant {
