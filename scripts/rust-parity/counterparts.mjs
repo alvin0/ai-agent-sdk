@@ -1,6 +1,17 @@
-// A name can be re-exported by several entry points, or inherited by several option bags.
+// Count reexports once. Distinct owner types can have different semantics for a shared spelling.
 function names(groups) {
   return new Set(Object.values(groups ?? {}).flatMap(list => list.split(' ')))
+}
+
+function members(fields) {
+  const result = new Set()
+  for (const [group, names] of Object.entries(fields ?? {})) {
+    for (const key of group.split(' ')) {
+      const owner = key.slice(key.indexOf(':') + 1)
+      for (const name of names.split(' ')) result.add(owner + '.' + name)
+    }
+  }
+  return result
 }
 
 function checkNames(row, declared, mapping) {
@@ -15,7 +26,8 @@ function checkNames(row, declared, mapping) {
 }
 
 function reason(key, value) {
-  if (Object.keys(value).length !== 1 || typeof value.js !== 'string' || !value.js.trim()) {
+  if (Object.keys(value).length !== 1 || typeof value.js !== 'string' || !value.js.trim() ||
+    /^(?:not needed|not applicable|n\/a|none)\.?$/i.test(value.js.trim())) {
     throw new Error(`Missing JavaScript reason for ${key}`)
   }
   return value.js
@@ -27,14 +39,14 @@ function references(key, value, field) {
   for (const path of paths) {
     if (typeof path !== 'string' || !path) throw new Error(`Invalid Rust reference for ${key}`)
     if (field && !/[A-Z]\w*::[a-z]\w*$/.test(path)) {
-      throw new Error(`${key} needs a setter or public field, got ${path}`)
+      throw new Error(`${key} needs a public method or field, got ${path}`)
     }
   }
   return paths
 }
 
 export function counterparts(row) {
-  const fields = names(row.fields)
+  const fields = members(row.fields)
   const declared = new Set([...names(row.exports), ...fields])
   const { for: mapping = {} } = row
   checkNames(row, declared, mapping)

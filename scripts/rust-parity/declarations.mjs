@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { API, SymbolFlags } from 'typescript/unstable/sync'
+import { API, SignatureKind, SymbolFlags, TypeFlags } from 'typescript/unstable/sync'
+import { SyntaxKind } from 'typescript/unstable/ast'
 
 function entries(root) {
   return readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(({ name }) => {
@@ -22,22 +23,32 @@ function entries(root) {
   })
 }
 
-// Inspect every union member. Querying a union itself returns only common properties.
-function fields(checker, exported) {
-  const symbol = exported.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported
-  const options = /(?:Options|Input|Config|Limits)$/
-  if (!options.test(exported.name) && !options.test(symbol.name)) return []
-  return objectFields(checker, checker.getDeclaredTypeOfSymbol(symbol))
+function visible(member) {
+  const declaration = member.valueDeclaration?.resolve()
+  const hidden = token => token.kind === SyntaxKind.PrivateKeyword
+  return declaration?.name?.kind !== SyntaxKind.PrivateIdentifier && !declaration?.modifiers?.some(hidden)
 }
 
-function objectFields(checker, type) {
-  const names = new Set()
-  for (const part of type.isUnionType() ? type.getTypes() : [type]) {
-    if (!(part.isObjectType() || part.isIntersectionType())) continue
-    if (checker.isArrayType(part) || checker.isTupleType(part)) continue
-    for (const member of checker.getPropertiesOfType(part)) names.add(member.name)
-  }
-  return [...names].sort()
+// Include the distinct fields of every union arm. Branded primitives are not input records.
+function properties(checker, type) {
+  const parts = type.isUnionType() ? type.getTypes() : [type]
+  return parts.flatMap(part => {
+    if (!(part.isObjectType() || part.isIntersectionType())) return []
+    if (part.isIntersectionType() && part.getTypes().some(t => t.flags & TypeFlags.Primitive)) return []
+    if (checker.isArrayType(part) || checker.isTupleType(part)) return []
+    return checker.getPropertiesOfType(part).filter(visible)
+  })
+}
+
+function argumentsOf(checker, symbol) {
+  const type = checker.getTypeOfSymbol(symbol)
+  if (!type) return []
+  const variants = type.isUnionType() ? type.getTypes() : [type]
+  const signatures = variants.flatMap(part => [
+    ...checker.getSignaturesOfType(part, SignatureKind.Call),
+    ...checker.getSignaturesOfType(part, SignatureKind.Construct),
+  ])
+  return signatures.flatMap(signature => signature.getParameters().map(param => checker.getTypeOfSymbol(param)))
 }
 
 function inspect({ checker, program }, { key, file }) {
@@ -47,10 +58,75 @@ function inspect({ checker, program }, { key, file }) {
   if (!module) throw new Error(`Build the package declarations first. Cannot load ${file}`)
   const exports = checker.getExportsOfModule(module)
   if (!exports.length) throw new Error(`No exports found in ${file}`)
-  return exports.flatMap(symbol => {
-    const name = `${key}:${symbol.name}`
-    return [name, ...fields(checker, symbol).map(prop => `${name}.${prop}`)]
+  return exports.map(exported => {
+    const symbol = exported.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported
+    const type = checker.getDeclaredTypeOfSymbol(symbol)
+    const members = properties(checker, type)
+    const methods = symbol.flags & (SymbolFlags.Class | SymbolFlags.Interface)
+      ? members.filter(member => member.flags & SymbolFlags.Method) : []
+    if (symbol.flags & SymbolFlags.Class) {
+      methods.push(...properties(checker, checker.getTypeOfSymbol(symbol)).filter(m => m.flags & SymbolFlags.Method))
+    }
+    return { key: key + ':' + exported.name, symbol, type, members, methods, name: exported.name }
   })
+}
+
+function declaredHere(type, exported) {
+  const symbol = type.getSymbol()
+  return exported.has(symbol?.id) || symbol?.declarations.some(d => d.path.includes('/packages/'))
+}
+
+function inputChildren(checker, type, exported) {
+  if (type.isUnionType() || type.isIntersectionType()) return type.getTypes()
+  if (type.isTypeParameter()) return [checker.getBaseConstraintOfType(type)]
+  if (!type.isObjectType()) return []
+  // An application-supplied callback receives SDK results. Neither side of its signature is a nested input.
+  if (checker.getSignaturesOfType(type, SignatureKind.Call).length) return []
+  const children = type.isTypeReference() ? [...checker.getTypeArguments(type)] : []
+  // Containers expose their arguments, not e.g. the fields of Array.prototype.
+  if (!declaredHere(type, exported)) return children
+  for (const member of properties(checker, type)) {
+    if (member.flags & SymbolFlags.Property) children.push(checker.getTypeOfSymbol(member))
+  }
+  return children
+}
+
+function inputs(checker, items) {
+  const owners = new Set()
+  const seen = new Set()
+  const exported = new Set(items.map(item => item.symbol.id))
+  const pending = []
+  const suffix = /(?:Options|Input|Config|Limits)$/
+  for (const { symbol, type, name, methods } of items) {
+    if (suffix.test(name) || suffix.test(symbol.name)) {
+      owners.add(symbol.id)
+      pending.push(type)
+    }
+    for (const callable of [symbol, ...methods]) pending.push(...argumentsOf(checker, callable))
+  }
+  while (pending.length) {
+    const type = pending.pop()
+    if (!type || seen.has(type.id)) continue
+    seen.add(type.id)
+    for (const symbol of [type.getAliasSymbol(), type.getSymbol()]) {
+      if (symbol) owners.add(symbol.id)
+    }
+    pending.push(...inputChildren(checker, type, exported))
+  }
+  return owners
+}
+
+function inventory(project, entries) {
+  const all = entries.flatMap(entry => inspect(project, entry))
+  const items = all.filter(item => typeof item !== 'string')
+  const params = inputs(project.checker, items)
+  const names = new Set(all.filter(item => typeof item === 'string'))
+  for (const { key, symbol, members, methods } of items) {
+    names.add(key)
+    const fields = params.has(symbol.id) ? [...members, ...methods] : methods
+    for (const field of fields) names.add(key + '.' + field.name.replace(/^__@(.+)@\d+$/, '$1'))
+  }
+  return [...names].sort()
 }
 
 export function declarations() {
@@ -58,7 +134,7 @@ export function declarations() {
   try {
     const config = resolve('scripts/rust-parity/tsconfig.json')
     const project = api.updateSnapshot({ openProjects: [config] }).getProject(config)
-    return [...entries('packages'), ...entries('rust/npm')].flatMap(entry => inspect(project, entry)).sort()
+    return inventory(project, [...entries('packages'), ...entries('rust/npm')])
   } finally {
     api.close()
   }

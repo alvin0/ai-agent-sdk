@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The matrix lists methods and nested input types (2026-12-31)
+
+- **Range:** the commit after `a639f5ff`. No product code changed.
+- **Before:** the check listed the exports of each package and the fields of types whose name ends in `Options`, `Input`, `Config` or `Limits`. It listed no method of a public class or interface (479 on 127 types) and no field of other types an application passes in, for example `ToolDefinition` or `ManagedAgentRole`.
+- **Now:** each of them is a name of its own, for example `AgentTeam.followup`. A row can only be `done` when every name has a public Rust item or a reason why it cannot exist in Rust.
+- **Matrix:** 122 capabilities: **35 done, 83 partial**, 0 missing, 4 only for JavaScript. Six rows went back from done to partial: `usage`, `delegate`, `team-bills`, `code`, `a2a-client`, `a2a-server`. Each names what it lacks. Nothing stopped working, the old count was too high.
+- **Checks:** 19 tests of the check, 462 names mapped in the 35 rows.
+
 ## Teams of independent agents, transfer of a worker (2026-12-31)
 
 - **Range:** the commit after `45bde245`. Core ABI 1042: an explicit transfer of a worker is a command of its own.

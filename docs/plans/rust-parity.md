@@ -25,7 +25,7 @@ Lines, percentages of Rust, file counts and the size of `js_glue` are not measur
 
 `rust/parity/features.json` holds one row for each capability: identity, area, the TypeScript exports and option fields it covers, the public Rust items, the tests, the state (`done`, `partial`, `missing`, `binding`) and what is open. `scripts/check-rust-parity.mjs` runs in CI and fails when
 
-- a public export of a published package, or a field of a public options type, belongs to no row or to two,
+- a public export of a published package, a method of a public class or interface, or a field of a type that an application passes in, belongs to no row or to two (methods and nested input types since 2026-12-31, 17:05),
 - a Rust item of a row does not exist in the public API,
 - a `done` row names no test, or a test that did not run or did not pass,
 - a row was `done` before and is not any more,

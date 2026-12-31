@@ -62,14 +62,40 @@ function validateGlue(glue, modules) {
 // Only an older summary without the new evidence can move from done to partial.
 const reopened = new Set(['intercept'])
 
+// A pre-owner table could not assign methods. It may expose a new gap once, only if
+// every earlier name keeps a counterpart and all newly missing members are named.
+function qualified(row) {
+  return Object.keys(row.for ?? {}).some(key => key.includes('.'))
+}
+
+function mappedName(item) {
+  return item.slice(item.indexOf(':') + 1)
+}
+
+function ownerAudit(before, after) {
+  if (!before.for || after?.state !== 'partial') return false
+  const prior = new Set(surface(before).map(mappedName))
+  const mapped = new Set(Object.keys(after.for ?? {}))
+  for (const name of prior) if (!mapped.has(name)) return false
+  const gaps = surface(after).map(mappedName).filter(name => !mapped.has(name))
+  const listed = new Set(after.open?.match(/\w+\.\w+/g))
+  return gaps.length > 0 && gaps.every(name => listed.has(name))
+}
+
+function priorSummary(row, exceptions, current) {
+  return exceptions.has(row.id) && !Object.hasOwn(row, 'for') && current.get(row.id) === 'partial'
+}
+
 export function checkProgress(rows, previous, exceptions = reopened) {
   const current = new Map(rows.map(row => [row.id, row.state]))
   for (const id of exceptions) {
     requireValue(!current.has(id) || current.get(id) === 'partial', `Remove the audit exception for ${id}`)
   }
+  const legacy = !previous.some(qualified)
   for (const row of previous) {
     if (row.state !== 'done' || current.get(row.id) === 'done') continue
-    const audited = exceptions.has(row.id) && !Object.hasOwn(row, 'for') && current.get(row.id) === 'partial'
+    const audited = priorSummary(row, exceptions, current)
+    if (legacy && ownerAudit(row, rows.find(item => item.id === row.id))) continue
     requireValue(audited, `Completion regression for ${row.id}`)
   }
 }
@@ -106,7 +132,7 @@ export function render(rows, glue) {
     'Partial rows may cite tests for the implemented subset. A binding row explains its JavaScript dependency.',
     'upgrade- compares with 0.1.19. added- records a newer option on this branch’s native package.',
     'Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration target and test.',
-    'The Names column counts distinct exports and fields with a Rust counterpart or an explicit JavaScript reason.',
+    'Names counts exports and qualified members mapped to Rust or given an explicit JavaScript reason.',
   ]
   for (const area of new Set(rows.map(row => row.area))) {
     lines.push('', `## ${area}`, '', '| Capability | State | Names | Rust API | Tests and comparisons | Open |',

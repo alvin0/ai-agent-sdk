@@ -5,7 +5,7 @@ import { checkProgress, render, validate } from './rust-parity/matrix.mjs'
 const feature = {
   id: 'answers', area: 'agent', title: 'Get an answer', state: 'done',
   exports: { core: 'Agent AgentInput' }, fields: { 'core:AgentInput': 'model' },
-  for: { Agent: 'Agent', AgentInput: ['AgentBuilder', 'AgentDefinition'], model: 'AgentBuilder::model' },
+  for: { Agent: 'Agent', AgentInput: ['AgentBuilder', 'AgentDefinition'], 'AgentInput.model': 'AgentBuilder::model' },
   rust: ['Agent'], tests: ['consumer/agent::parity'], fixtures: ['upgrade-example'],
 }
 const glue = [{ modules: ['core/js_glue.rs'], kind: 'runtime', decision: 'Invoke callbacks', core: 'run_engine' }]
@@ -49,9 +49,9 @@ test('declaration walk includes type-only reexports, inherited options and non-c
 test('a completed row maps every name and points at concrete setters', () => {
   const mapped = (values) => check({ for: { ...feature.for, ...values } })
   assert.throws(() => check({ for: undefined }), /Agent/)
-  assert.throws(() => check({ for: { Agent: 'Agent', model: 'AgentBuilder::model' } }), /AgentInput/)
-  assert.throws(() => mapped({ model: 'AgentBuilder' }), /model/)
-  assert.throws(() => mapped({ model: ['AgentBuilder::model', 'Agent'] }), /model/)
+  assert.throws(() => check({ for: { Agent: 'Agent', 'AgentInput.model': 'AgentBuilder::model' } }), /AgentInput/)
+  assert.throws(() => mapped({ 'AgentInput.model': 'AgentBuilder' }), /model/)
+  assert.throws(() => mapped({ 'AgentInput.model': ['AgentBuilder::model', 'Agent'] }), /model/)
   assert.throws(() => mapped({ Gone: 'Agent' }), /Gone/)
   assert.throws(() => mapped({ AgentInput: [] }), /AgentInput/)
   assert.throws(() => mapped({ AgentInput: { js: ' ' } }), /AgentInput/)
@@ -63,7 +63,7 @@ test('a completed row maps every name and points at concrete setters', () => {
 
 test('partial rows can leave a gap but cannot claim unrelated names', () => {
   const partial = { state: 'partial', open: 'Constructor missing' }
-  check({ ...partial, for: { model: 'AgentBuilder::model' } }, { previous: [] })
+  check({ ...partial, for: { 'AgentInput.model': 'AgentBuilder::model' } }, { previous: [] })
   assert.throws(() => check({ ...partial, for: { extra: 'Agent' } }, { previous: [] }), /extra/)
 })
 
@@ -112,7 +112,7 @@ function boardProof(option, added = [option]) {
   const owner = 'core/agent:ManagedAgentTeamOptions'
   const fixtures = ['added-team-channels']
   const row = { ...feature, exports: {}, fields: { [owner]: option }, fixtures, added,
-    for: { [option]: 'Team::board' } }
+    for: { ['ManagedAgentTeamOptions.' + option]: 'Team::board' } }
   const entry = { ...glue[0], evidence: { fixtures }, added }
   const data = { ...inventory, fixtures: new Set(fixtures), api: [owner + '.' + option] }
   return { row, entry, data }
@@ -161,3 +161,39 @@ for (const [gate, item] of [
     assert.throws(() => checkMigrations([{ kind: 'business', modules }], [target], git), /core item/)
   })
 }
+
+test('track methods and parameter objects by owner, including reexports, symbol keys and aliased inputs', async () => {
+  const { declarations } = await import('./rust-parity/declarations.mjs')
+  const api = new Set(declarations())
+  for (const item of [
+    'core/agent:AgentTeam.followup', 'core/agent:TeamPort.attach', 'core:RuntimeAgentRunHandle.asyncIterator',
+    'core/agent:SendAgentMessageRequest.delivery', 'core/agent:AgentDefinition.id',
+    'core/agent:ManagedAgentRole.name', 'core/agent:ActionFusionStep.accept',
+    'core/agent:ToolDefinition.name', 'core/agent:TurnHooks.beforeStep',
+  ]) assert.ok(api.has(item), item)
+  assert.ok(!api.has('core/agent:SendAgentMessageResult.messageId'))
+  assert.ok(!api.has('core/agent:AgentTeamEvent.type'))
+  assert.ok(!api.has('core/agent:AgentTeam.ownRemoteTask'))
+  assert.ok(![...api].some(item => item.includes('__@')))
+})
+
+test('a method and a setting with the same spelling each require a qualified counterpart', () => {
+  const keys = { fields: { 'core:Agent core:AgentInput': 'model' } }
+  const data = { api: [...inventory.api, 'core:Agent.model'] }
+  assert.throws(() => check(keys, data), /model/)
+  const mapping = { Agent: 'Agent', AgentInput: 'AgentDefinition', 'AgentInput.model': 'AgentBuilder::model' }
+  assert.throws(() => check({ ...keys, for: mapping }, data), /Agent\.model/)
+  assert.throws(() => check({ ...keys, for: { ...mapping, 'Agent.model': { js: 'Not needed' } } }, data), /reason/)
+  check({ ...keys, for: { ...mapping, 'Agent.model': 'Agent::model' } }, data)
+})
+
+
+test('the owner audit can reopen only newly discovered gaps and only against the unqualified inventory', () => {
+  const legacy = [{ ...feature, for: { Agent: 'Agent', AgentInput: 'AgentBuilder', model: 'AgentBuilder::model' } }]
+  const missing = { ...feature, fields: { ...feature.fields, 'core:Agent': 'finish' }, state: 'partial',
+    open: 'Expose Agent.finish in the SDK.' }
+  checkProgress([missing], legacy)
+  assert.throws(() => checkProgress([{ ...missing, open: 'later' }], legacy), /regression/)
+  assert.throws(() => checkProgress([{ ...missing, for: {} }], legacy), /regression/)
+  assert.throws(() => checkProgress([missing], [feature]), /regression/)
+})

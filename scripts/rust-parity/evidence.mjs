@@ -63,7 +63,7 @@ export function checkDocumented(root, items) {
       pages.set(owner, readFileSync(resolve(dir, page), 'utf8'))
     }
     const page = pages.get(owner)
-    if (member && !['method', 'structfield'].some(kind => page.includes(`id="${kind}.${member}"`))) {
+    if (member && !['method', 'tymethod', 'structfield'].some(kind => page.includes(`id="${kind}.${member}"`))) {
       throw new Error(`Undocumented or hidden member ${item}`)
     }
   }
