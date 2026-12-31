@@ -14,14 +14,10 @@ for tool in cc ar as ld ranlib; do
 done
 (
   export PATH="$bin"
-  for js in node nodejs pnpm npm tsc; do
+  for js in node nodejs npm pnpm yarn deno bun tsc wasm-pack; do
     if command -v "$js"; then exit 1; fi
   done
   cargo test --locked
 )
-tree=$(PATH="$bin" cargo tree --locked -e normal)
-printf '%s\n' "$tree"
-if grep -Eq '(^|[[:space:]])(napi(-[^ ]*)?|wasm-bindgen(-[^ ]*)?|js-sys|web-sys) v' <<<"$tree"; then
-  echo 'Found a JavaScript binding dependency in the standalone graph' >&2
-  exit 1
-fi
+python=$(command -v python3)
+PATH="$bin" "$python" -B ../../scripts/rust_graph.py "$PWD"

@@ -1,19 +1,19 @@
 """Test the exact contents of both distributions under a PATH without JavaScript."""
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
 import tarfile
 import tomllib
 
+import rust_graph
+
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST = 'ai-agent-sdk'
 CORE = HOST + '-core'
 PACKAGE = Path(os.environ['CARGO_TARGET_DIR']) / 'package'
-BINDINGS = re.compile(r'^(?:napi|wasm-bindgen|js-sys|web-sys)(?:-\S+)? v', re.MULTILINE)
 VENDOR = '[patch.crates-io]\nai-agent-sdk-core = { path = "../core" }\n'
 
 
@@ -50,13 +50,12 @@ def unpack(name, destination):
 
 
 def graph(path, *flags):
-    output = subprocess.check_output(
-        ['cargo', 'tree', '--locked', '--edges', 'normal', '--prefix', 'none', '--format', '{p}', *flags],
-        cwd=path, text=True)
-    require(not BINDINGS.search(output), f'Unexpected JS binding in {path}\n{output}')
+    engine = 'code-mode-quickjs' in flags
+    if path.name == 'consumer':
+        engine = 'code-mode-quickjs' in manifest(path)['dependencies'][HOST].get('features', [])
+    output = rust_graph.verify(path, flags, engine)
     require(str(ROOT) not in output, f'Found repository dependency in {path}\n{output}')
     if path.name == 'app':
-        engine = 'code-mode-quickjs' in flags
         for name in ['rquickjs', 'rquickjs-core', 'rquickjs-sys']:
             included = any(line.startswith(name + ' v') for line in output.splitlines())
             require(included == engine, f'Unexpected {name} selection for {flags}\n{output}')
@@ -103,6 +102,11 @@ ai-agent-sdk = { path = "../host" }
     assert_eq!(agent.definition().id, "offline");
     Ok(())
 }
+
+#[test]
+fn construct_offline_agent() -> Result<(), Box<dyn std::error::Error>> {
+    main()
+}
 """)
     # Start from the consumer's resolution, pruning only its test and benchmark dependencies.
     shutil.copyfile(stage / 'rust/consumer/Cargo.lock', app / 'Cargo.lock')
@@ -114,6 +118,22 @@ ai-agent-sdk = { path = "../host" }
         graph(app, *flags)
         command = 'run' if feature == 'default' else 'check'
         subprocess.run(['cargo', command, '--locked', *flags], cwd=app, check=True)
+
+
+def export_smoke(app):
+    output = os.environ.get('SDK_PACKAGE_ARTIFACT')
+    if not output:
+        return
+    root = Path(output)
+    root.mkdir()
+    version = manifest(ROOT)['workspace']['package']['version']
+    for name, archive in [(HOST, 'host.crate'), (CORE, 'core.crate')]:
+        shutil.copyfile(PACKAGE / f'{name}-{version}.crate', root / archive)
+    shutil.copyfile(ROOT / 'scripts/check-rust-clean.sh', root / 'check-rust-clean.sh')
+    for relative in ('Cargo.toml', 'Cargo.lock', 'src/main.rs'):
+        destination = root / 'app' / relative
+        destination.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(app / relative, destination)
 
 
 def portable(core, features):
@@ -143,6 +163,7 @@ def main():
     consumer(stage)
     application(stage, host['features'])
     portable(rust / 'core', core['features'])
+    export_smoke(rust / 'app')
 
 
 if __name__ == '__main__':

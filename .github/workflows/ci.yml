@@ -545,6 +545,8 @@ jobs:
         run: pnpm check:supply-chain
 
   rust-quality:
+    outputs:
+      toolchain: ${{ steps.rust-version.outputs.toolchain }}
     name: Rust (${{ matrix.check }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -563,8 +565,36 @@ jobs:
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
           rustup override set "$RUST_VERSION"
+      - id: rust-version
+        shell: bash
+        run: echo "toolchain=$RUST_VERSION" >> "$GITHUB_OUTPUT"
       - name: Run Rust gate
+        env:
+          SDK_PACKAGE_ARTIFACT: ${{ runner.temp }}/sdk-clean
         run: bash .github/scripts/rust-quality.sh
+      - name: Publish verified Cargo packages and isolated smoke application
+        if: matrix.check == 'packages'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: sdk-clean
+          path: ${{ runner.temp }}/sdk-clean
+          if-no-files-found: error
+          retention-days: 1
+
+  rust-clean:
+    name: Rust (clean runner)
+    needs: rust-quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container: rust:${{ needs.rust-quality.outputs.toolchain }}-slim
+    steps:
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: sdk-clean
+          path: smoke
+      - name: Compile, test and run without a checkout or JavaScript tools
+        shell: bash
+        run: bash smoke/check-rust-clean.sh
 
   native-carriers:
     needs: functional
@@ -576,7 +606,7 @@ jobs:
 
   deterministic:
     if: ${{ always() && github.ref != 'refs/heads/version-0.1.18-rust' }}
-    needs: [rust-artifacts, boundary-build, functional, rust-backends, supply-chain, rust-quality, native-carriers]
+    needs: [rust-artifacts, boundary-build, functional, rust-backends, supply-chain, rust-quality, rust-clean, native-carriers]
     runs-on: ubuntu-latest
     steps:
       - *checkout
@@ -588,10 +618,12 @@ jobs:
           RUST_BACKENDS: ${{ needs.rust-backends.result }}
           SUPPLY_CHAIN: ${{ needs.supply-chain.result }}
           RUST_QUALITY: ${{ needs.rust-quality.result }}
+          RUST_CLEAN: ${{ needs.rust-clean.result }}
           NATIVE_CARRIERS: ${{ needs.native-carriers.result }}
         run: |
           test "$ARTIFACTS" = success &&
             test "$BOUNDARY" = success && test "$FUNCTIONAL" = success &&
             test "$RUST_BACKENDS" = success &&
             test "$SUPPLY_CHAIN" = success && test "$RUST_QUALITY" = success &&
+            test "$RUST_CLEAN" = success &&
             test "$NATIVE_CARRIERS" = success

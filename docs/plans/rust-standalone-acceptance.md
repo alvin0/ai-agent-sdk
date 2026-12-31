@@ -32,7 +32,8 @@ Each scenario has the same case in TypeScript, so that both SDKs can be compared
 
 ## Checks of the dependency graph
 
-- `cargo tree -e normal` of the consumer contains no `napi`, `wasm-bindgen`, `js-sys` or `web-sys`.
+- `cargo tree -e normal,build` contains no `napi`, `wasm-bindgen`, `js-sys`, `web-sys` and no JavaScript engine, on each of the seven supported targets, for the defaults and for every public feature alone (`scripts/rust_graph.py`). `rquickjs` appears only with the feature `code-mode-quickjs`.
+- The CI job "Rust (clean runner)" builds, tests and runs an application from the packaged crates in an image that has only Rust and a C linker.
 - The core builds with default features and with each feature alone, without `js-glue`.
 - `rust/core/src` outside `js_glue` does not name `js_glue`, except behind the feature.
 - The consumer builds and its tests pass with an empty `PATH` apart from the Rust toolchain and a linker.
