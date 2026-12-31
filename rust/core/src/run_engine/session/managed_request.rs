@@ -42,18 +42,26 @@ pub(super) struct SpawnRequest {
     writes: Option<Vec<String>>,
 }
 
-#[derive(Serialize)]
+/// A validated request after defaults, role constraints and dependency checks.
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Resolved {
-    pub(super) name: String,
-    pub(super) task: String,
+pub struct Resolved {
+    /// Assigned worker address, unique within this team.
+    pub name: String,
+    /// The task sent to this worker.
+    pub task: String,
+    /// Optional focus supplied by the lead.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) specialty: Option<String>,
-    pub(super) context: Context,
+    pub specialty: Option<String>,
+    /// History selection after role resolution. Fresh by default.
+    pub context: Context,
+    /// Named role when one was requested.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) role: Option<String>,
-    pub(super) depends_on: Vec<String>,
-    pub(super) writes: Vec<String>,
+    pub role: Option<String>,
+    /// Earlier assignments required by this task. Empty by default.
+    pub depends_on: Vec<String>,
+    /// Declared write scopes after normalization. Empty by default.
+    pub writes: Vec<String>,
 }
 
 #[derive(Debug)]

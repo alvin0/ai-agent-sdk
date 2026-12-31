@@ -37,7 +37,15 @@ impl Turn {
 }
 type Dispatch = (LinkedWork, Turn);
 
+struct Finished(Cancel);
+impl Drop for Finished {
+    fn drop(&mut self) {
+        self.0.cancel("settled");
+    }
+}
+
 pub(super) struct Pending {
+    settled: Cancel,
     ready: Option<oneshot::Sender<Dispatch>>,
     signal: Cancel,
     started: bool,
@@ -45,6 +53,11 @@ pub(super) struct Pending {
 }
 
 impl Pending {
+    pub(super) fn request_stop(&self, reason: &str) -> Cancel {
+        self.signal.cancel(reason);
+        self.settled.clone()
+    }
+
     pub(super) fn activate(&mut self, work: LinkedWork) -> Option<Release> {
         let sender = self.ready.take()?;
         let (poll, polled) = oneshot::channel();
@@ -99,12 +112,18 @@ impl Call {
         let (ready, work) = oneshot::channel();
         let signal = Cancel::new();
         let deadline = timeout.map(|d| Instant::now() + d);
+        let settled = Cancel::new();
+        let notify = Finished(settled.clone());
         let job = self.run(tx, work, (signal.clone(), deadline));
         (
             Pending {
                 ready: Some(ready),
                 signal,
-                task: Some(tokio::spawn(job)),
+                settled,
+                task: Some(tokio::spawn(async move {
+                    job.await;
+                    drop(notify);
+                })),
                 started: false,
             },
             rx,
@@ -142,7 +161,11 @@ impl Call {
     }
 
     async fn perform(&self, work: oneshot::Receiver<Dispatch>, signal: &Cancel, turn: &mut Turn) -> Outcome {
-        let (input, order) = work.await.map_err(|_| Error::Team(super::super::TeamError::Detached))?;
+        let (input, order) = tokio::select! {
+            biased;
+            reason = signal.cancelled() => return Err(Error::Cancelled {reason: reason.to_owned()}),
+            input = work => input.map_err(|_| Error::Team(super::super::TeamError::Detached))?,
+        };
         *turn = order;
         let mut transport = self.transport.lock().await;
         {
@@ -152,6 +175,11 @@ impl Call {
                 .ok_or(Error::Team(super::super::TeamError::Closed))?;
             let mut driver = owner.lock().await;
             driver.check()?;
+            if let Some(reason) = signal.reason() {
+                return Err(Error::Cancelled {
+                    reason: reason.to_owned(),
+                });
+            }
             let pending = driver
                 .links
                 .pending

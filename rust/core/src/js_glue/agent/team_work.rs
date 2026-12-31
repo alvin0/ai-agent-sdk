@@ -5,6 +5,7 @@ use crate::js_glue::{
     promise::{Deferred, Scope, promise},
     team_signals::{combine, optional_deadline},
 };
+use crate::team::teardown;
 
 pub(super) fn dispatch<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<J> {
     let operation = js.text(&js.get(&args, "0")?).unwrap_or_default();
@@ -137,7 +138,9 @@ impl<J: Js> Work<J> {
         loop {
             let tail = js.get(member, "tail")?;
             scope.wait_result(abortable(js, tail.clone(), signal)).await?;
-            if js.equal(&tail, &js.get(member, "tail")?) && js.equal(&js.get(member, "pending")?, &js.number(0.0)) {
+            if teardown::remote_idle(js.equal(&tail, &js.get(member, "tail")?), || {
+                js.get(member, "pending").map(|value| js.equal(&value, &js.number(0.0)))
+            })? {
                 return Ok(js.undefined());
             }
         }
@@ -189,7 +192,8 @@ impl<J: Js> Work<J> {
     fn active(&self) -> JsResult<J> {
         let js = self.js;
         if js.truthy(&self.get("disposed")?) {
-            let message = concat(js, "A2A team '", &[self.option("id")?, js.string("' is disposed")])?;
+            let (prefix, suffix) = teardown::DISPOSED;
+            let message = concat(js, prefix, &[self.option("id")?, js.string(suffix)])?;
             return Err(js.throw(js.new_instance("Error", &[message])?));
         }
         Ok(js.undefined())

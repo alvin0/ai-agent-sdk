@@ -96,17 +96,20 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/compaction",
     "decision": "Order skill discovery before a manual summary and route a refused discovery through the runtime when attached.",
     "modules": ["core/session/flow/compaction.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/team_sessions",
-    "decision": "Choose the fallback observer and worker prompt source, then bind tools, compaction and discovery to the worker.",
-    "modules": ["core/session/flow/member.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/team_sessions",
-    "decision": "Prefer caller tools over managed controls. Pass the worker summary request to the same compaction host as a session.",
-    "modules": ["core/session/flow/member/callbacks.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "team/worker_launch",
+    "decision": "Observer fallback, prompt source, callable projection and caller tool precedence are compiled only for the binding. The Rust host decides them on its own. Share one form first.",
+    "modules": ["core/session/flow/member.rs", "core/session/flow/member/callbacks.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/session/team_sessions/resident/options",
     "decision": "Capture caller options and callbacks. Use the coordinator enums for delegation, access, surface and write policy.",
     "modules": ["core/session/managed/configuration.rs"]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "run_engine/session/team_sessions",
-    "decision": "Report the constructed session identity to provision. Keep the first position and last implementation for duplicate worker tool names while applying worker option layers.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/factory",
+    "decision": "Capture options and JS equality, preserve receiver identity and construct a session from the issued plan.",
+    "evidence": {
+      "items": ["team/factory.rs#worker_tools",
+        "run_engine/session/team_sessions/coordinator/worker_setup.rs#apply_setup"],
+      "fixtures": ["upgrade-team-wiring", "upgrade-team-lean-results", "upgrade-team-template"],
+      "removed": "Replaced first-position last-implementation selection in unique_tools with worker_tools. The setup plan now supplies the definition, option layers, grants and session receipt."
+    },
     "modules": ["core/session/managed/setup/session.rs"]},
   {"audited": true, "kind": "compatibility", "core": "composition/registry/catalog", "decision": "Preserve getter order and clone JavaScript metadata. Share default generation state, catalog budgets, duplicate checks and provider identity diagnostics.",
     "modules": [
@@ -277,22 +280,63 @@
       "core/skill_provider_definition.rs", "core/skill_revision.rs", "core/skill_tools/definitions.rs", "core/skill_tools/resource.rs",
       "core/skill_tools.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "team", "decision": "Admit and retain managed workers, configure roles and close them.",
-    "modules": [
-      "core/session/managed/close.rs", "core/session/managed/lifetime.rs", "core/session/managed/members.rs",
-      "core/session/managed/roster.rs", "core/session/managed/start.rs", "core/session/managed/wait.rs"
-    ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/teardown",
+    "decision": "Keep JS capability slots and promise identity. Apply the next close effect and forward the receipt.",
+    "evidence": {
+      "items": ["team/teardown.rs#WorkerClose", "team/teardown.rs#Close", "team/teardown.rs#TeamClose",
+        "team/teardown.rs#stop", "team/teardown.rs#outcome",
+        "run_engine/session/team_sessions/disposal.rs#Closing"],
+      "fixtures": ["upgrade-team-drain", "upgrade-team-observer-close", "upgrade-team-removal", "upgrade-managed-rust"],
+      "removed": "Removed the hand-ordered close sequence, the ownership of cancellation and the choice of the reported failure. The binding runs the requested effects."
+    },
+    "modules": ["core/session/managed/close.rs", "core/session/managed/lifetime.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "team/teardown",
+    "decision": "The core owns drain errors and timeout precedence. Tracking local and remote tail changes, follow-up wakes and the disposal join still branch in the binding.",
+    "modules": ["core/agent/team_work/lifecycle.rs", "core/agent/team_work.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "team",
+    "decision": "S5b3 owns refusal of active removal in roster.rs:154, idle, wake and detach routing in wait.rs:104-238, and the rows of transferred workers after disposal in members.rs.",
+    "modules": ["core/session/managed/members.rs", "core/session/managed/roster.rs", "core/session/managed/wait.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/managed_catalog",
+    "decision": "Build listeners, bind the selected lead prompt and connect the team ports.",
+    "evidence": {
+      "items": ["team/managed_catalog.rs#disclosure", "team/managed_catalog.rs#Disclosure"],
+      "fixtures": ["upgrade-team-strategy", "upgrade-team-roles", "upgrade-team-wiring"],
+      "removed": "The binding no longer combines legacy and progressive flags or selects which source supplies lead instructions."
+    },
+    "modules": ["core/session/managed/start.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/coordination",
     "decision": "Keep source object identity. coordination::{notice,bind_sources,wait_error} select notices, projections and waits.",
     "modules": [
       "core/team_notices.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "team", "decision": "Select members, board operations, ownership, progress and result policy.",
-    "modules": [
-      "core/agent/team_control_plane/configuration.rs",
-      "core/agent/team_control_plane.rs",
-      "core/agent/team_results/compact.rs", "core/host_helpers/roles.rs", "core/session/flow/join.rs"
-    ]},
+  {"audited": false, "kind": "business", "core": "team", "decision": "Select members, board operations, ownership and join continuation.",
+    "modules": ["core/agent/team_control_plane.rs", "core/session/flow/join.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/compact_results",
+    "decision": "Preserve the live structured value and JS serialization while rendering the core projection.",
+    "evidence": {
+      "items": ["team/compact_results.rs#project", "team/compact_results.rs#preview", "team/compact_results.rs#compact"],
+      "fixtures": ["upgrade-team-lean-results", "upgrade-team-reports"],
+      "removed": "Removed missing text fallback, failure message selection and the structured retention and clipping policy from the binding."
+    },
+    "modules": ["core/agent/team_results/compact.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/defaults",
+    "decision": "Capture option values in caller order and construct the roster and mailbox handles.",
+    "evidence": {
+      "items": ["team/defaults.rs#DELIVERY", "team/host_ports/delivery.rs#options",
+        "run_engine/session/team_sessions/coordinator/delivery.rs#DeliveryLimits"],
+      "fixtures": ["upgrade-team-limits", "upgrade-team-mailbox"],
+      "removed": "Removed the six duplicated admission and mailbox defaults and the duplicate team id length."
+    },
+    "modules": ["core/agent/team_control_plane/configuration.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility",
+    "core": "run_engine/session/team_sessions/resident/presets",
+    "decision": "Freeze the public objects and preserve caller tool identities and iteration order.",
+    "evidence": {
+      "items": ["run_engine/session/team_sessions/resident/presets.rs#managed_agent_role_presets"],
+      "fixtures": ["upgrade-team-strategy"],
+      "removed": "The shared typed presets own descriptions, when to use each role, tool scope and fork policy."
+    },
+    "modules": ["core/host_helpers/roles.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/ordered",
     "decision": "Retain JS object identity with WeakMap and Map while a slot is live.",
     "evidence": {
@@ -835,14 +879,8 @@
       "removed": "The managed catalog and board own tool order, control flags, id checks and wake eligibility."
     },
     "modules": ["core/agent/team_helpers/board.rs"]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/host_ports",
-    "added": ["messageBoard"],
-    "decision": "Keep Map and WeakMap handles, tokens, original receiver identity and argument arity.",
-    "evidence": {
-      "items": ["team/host_ports.rs#Attachment", "team/host_ports.rs#after", "team/host_ports.rs#name"],
-      "fixtures": ["upgrade-team", "added-team-channels"],
-      "removed": "Attachment selects retained sessions and resolves the default name after successful calls."
-    },
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "team/host_ports",
+    "decision": "Attachment selects retained sessions and the default member name, but is compiled only for the binding. S5b3 shares both with attached members of the Rust host.",
     "modules": ["core/agent/team_control_plane/receiver.rs"]},
   {"audited": true, "kind": "runtime", "core": "team",
     "decision": "Schedule the board change callbacks, serialize writes and keep snapshots frozen.",
@@ -868,7 +906,7 @@
       "core/agent/team_progress/channel.rs", "core/agent/team_progress/effects.rs", "core/agent/team_progress.rs",
       "core/agent/team_result_tools/dependency.rs", "core/agent/team_result_tools.rs", "core/agent/team_results/capture.rs",
       "core/agent/team_results.rs", "core/agent/team_roster.rs", "core/agent/team_support/response.rs", "core/agent/team_support.rs",
-      "core/agent/team_tools.rs", "core/agent/team_work/lifecycle.rs", "core/agent/team_work.rs", "core/agent/team_write_scopes.rs",
+      "core/agent/team_tools.rs", "core/agent/team_write_scopes.rs",
       "core/session/flow/linked.rs", "core/session/flow/member/settlement.rs",
       "core/session/flow/member/stores.rs", "core/team_signals.rs"
     ]},

@@ -2,6 +2,7 @@
 //! hook bodies. Keep the definition decision next to the access decision.
 use super::{Fault, Value, decode, json};
 use crate::run_engine::host_executor::{HostAction, HostOperation, WireAction};
+use crate::team::factory::{Access, Source, access};
 use serde::Deserialize;
 type Decision = WireAction<&'static str, [(); 0]>;
 struct Setup;
@@ -42,11 +43,10 @@ struct Sources {
 
 impl Sources {
     fn select(&self) -> &'static str {
-        if self.factory {
-            return "factory";
-        }
-        if self.template {
-            return "worker";
+        match Source::select(self.factory, self.template) {
+            Source::Factory => return "factory",
+            Source::Template => return "worker",
+            Source::Lead => {}
         }
         if !self.lead_options
             && !self.common
@@ -108,11 +108,11 @@ impl Overlay<'_> {
             _ => &["base", "factory"][..],
         };
         let indices = self.apply_overrides();
-        let access = match self.source {
-            "factory" | "worker" => "own",
-            _ if self.tools => "own",
-            _ if self.inherit == Some(json!(["boolean", false])) => "strip",
-            _ => "inherit",
+        let inherit = (self.inherit == Some(json!(["boolean", false]))).then_some(false);
+        let access = match access(matches!(self.source, "factory" | "worker"), self.tools, inherit) {
+            Access::Own => "own",
+            Access::Strip => "strip",
+            Access::Inherit => "inherit",
         };
         let reuse = self.source == "template"
             && access == "inherit"

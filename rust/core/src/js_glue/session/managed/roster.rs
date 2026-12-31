@@ -196,11 +196,14 @@ impl<J: Js> super::Team<J> {
     fn check_lead(&self, team: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
         let roster = js.get_static(team, "roster")?;
-        for member in js.elements(&js.call_static(&roster, "members", &[])?)? {
-            if js.equal(&js.get_static(&member, "role")?, &js.string("lead")) {
-                let id = js.text(&js.get_static(team, "id")?).unwrap_or_default();
-                return Err(js.error("Error", &format!("A2A team '{id}' already has a lead")));
-            }
+        let members = js.elements(&js.call_static(&roster, "members", &[])?)?;
+        let roles = members.iter().map(|member| {
+            js.get_static(member, "role")
+                .map(|role| js.equal(&role, &js.string("lead")))
+        });
+        if crate::team::Roster::lead_conflict(roles)? {
+            let id = js.text(&js.get_static(team, "id")?).unwrap_or_default();
+            return Err(js.error("Error", &crate::team::Roster::duplicate_lead(&id)));
         }
         Ok(())
     }

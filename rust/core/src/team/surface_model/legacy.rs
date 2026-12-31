@@ -16,16 +16,10 @@ fn strategy(input: &Value, host: &mut Effect<'_>) -> Result<String, Fault> {
     let mode = input
         .get("mode")
         .map_or("proactive", |mode| mode.as_str().unwrap_or_default());
-    let prefix = match mode {
-        "explicit" => concat!(
-            "Delegate only when the user or host instructions explicitly ask ",
-            "for agents, delegation, or parallel work."
-        ),
-        "proactive" => "Default to doing the work directly; use the team when its benefit outweighs coordination cost.",
-        _ => return Err(Fault::new("TypeError", "invalid managed delegationMode")),
-    };
+    let mode =
+        crate::team::managed_prompt::Delegation::from_name(mode).map_err(|reason| Fault::new("TypeError", reason))?;
     let guidance = host("strategy", NIL)?;
-    Ok(format!("{prefix} {}", guidance.as_str().unwrap_or_default()))
+    Ok(mode.strategy(guidance.as_str().unwrap_or_default()))
 }
 
 fn lead(input: &Value, host: &mut Effect<'_>) -> Reply {

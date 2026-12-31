@@ -1,4 +1,5 @@
 use super::{Js, JsResult, Team};
+use crate::team::defaults;
 
 impl<J: Js> Team<J> {
     pub(super) fn init(&self, options: J::Value, own: J::Value) -> JsResult<J> {
@@ -40,18 +41,18 @@ impl<J: Js> Team<J> {
         };
         self.set(
             "id",
-            self.helper("boundedString", &[id, js.string("team id"), js.number(1024.0)])?,
+            self.helper(
+                "boundedString",
+                &[
+                    id,
+                    js.string(defaults::ID_LABEL),
+                    js.number(f64::from(defaults::ID_LIMIT)),
+                ],
+            )?,
         )?;
         let limits = js.object()?;
-        for (field, default) in [
-            ("maxMembers", 8.0),
-            ("maxMessageBytes", 64.0 * 1024.0),
-            ("maxLinkedResultBytes", 1024.0 * 1024.0),
-            ("maxMessages", 10_000.0),
-            ("maxMailboxBytes", 64.0 * 1024.0 * 1024.0),
-            ("maxMetadataBytes", 8.0 * 1024.0),
-        ] {
-            let value = self.limit(options, field, default)?;
+        for (field, default) in defaults::DELIVERY {
+            let value = self.limit(options, field, f64::from(default))?;
             js.set(&limits, field, &value)?;
             if matches!(field, "maxMessageBytes" | "maxLinkedResultBytes" | "maxMessages") {
                 self.set(field, value)?;

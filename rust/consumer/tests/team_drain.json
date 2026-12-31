@@ -1,0 +1,96 @@
+{
+  "limits": [
+    {
+      "option": "team.disposeTimeoutMs",
+      "error": [
+        null,
+        "Timeout must be a bounded integer number of milliseconds"
+      ]
+    },
+    {
+      "option": "team.observerTimeoutMs",
+      "error": [
+        null,
+        "Timeout must be a bounded integer number of milliseconds"
+      ]
+    },
+    {
+      "option": "closeTimeoutMs",
+      "error": [
+        null,
+        "Timeout must be a bounded integer number of milliseconds"
+      ]
+    },
+    {
+      "option": "observerTimeoutMs",
+      "error": [
+        null,
+        "Timeout must be a bounded integer number of milliseconds"
+      ]
+    },
+    {
+      "option": "spawnTimeoutMs",
+      "error": [
+        null,
+        "Timeout must be a bounded integer number of milliseconds"
+      ]
+    },
+    {
+      "option": "workerTimeoutMs",
+      "error": [
+        null,
+        "Timeout must be a bounded integer number of milliseconds"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "mode": "idle",
+      "cancel": null,
+      "close": null,
+      "again": null,
+      "disposed": [
+        null,
+        "A2A team 'offline' is disposed"
+      ]
+    },
+    {
+      "mode": "local",
+      "cancel": [
+        "TEAM_CANCELLATION_TIMEOUT",
+        "A2A member 'peer' did not cancel within 25ms"
+      ],
+      "close": [
+        "TEAM_DISPOSE_TIMEOUT",
+        "A2A team 'offline' did not dispose within 25ms"
+      ],
+      "again": [
+        "TEAM_DISPOSE_TIMEOUT",
+        "A2A team 'offline' did not dispose within 25ms"
+      ],
+      "disposed": [
+        null,
+        "A2A team 'offline' is disposed"
+      ]
+    },
+    {
+      "mode": "remote",
+      "cancel": [
+        "TEAM_CANCELLATION_TIMEOUT",
+        "A2A member 'peer' did not cancel within 25ms"
+      ],
+      "close": [
+        "TEAM_DISPOSE_TIMEOUT",
+        "A2A team 'offline' did not dispose within 25ms"
+      ],
+      "again": [
+        "TEAM_DISPOSE_TIMEOUT",
+        "A2A team 'offline' did not dispose within 25ms"
+      ],
+      "disposed": [
+        null,
+        "A2A team 'offline' is disposed"
+      ]
+    }
+  ]
+}

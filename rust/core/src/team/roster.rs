@@ -90,10 +90,29 @@ impl Roster {
     }
 
     pub(crate) fn admit_lead(&self) -> Result<(), String> {
-        if self.locals.iter().any(|member| member.lead) {
-            return Err(format!("A2A team '{}' already has a lead", self.id));
+        let Ok(conflict) = Self::lead_conflict(
+            self.locals
+                .iter()
+                .map(|member| Ok::<_, std::convert::Infallible>(member.lead)),
+        );
+        if conflict {
+            return Err(Self::duplicate_lead(&self.id));
         }
         Ok(())
+    }
+
+    /// Check only through the first lead. Never inspect later roles after a conflict.
+    pub(crate) fn lead_conflict<E>(members: impl Iterator<Item = Result<bool, E>>) -> Result<bool, E> {
+        for member in members {
+            if member? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub(crate) fn duplicate_lead(id: &str) -> String {
+        format!("A2A team '{id}' already has a lead")
     }
 
     fn members(&self, local: bool) -> &[Member] {

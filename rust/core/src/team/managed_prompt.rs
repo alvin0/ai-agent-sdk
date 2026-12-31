@@ -31,7 +31,7 @@ pub enum Tools {
 }
 
 pub(crate) fn collaborative_lead(delegation: Delegation, manual: bool, surface: Surface) -> String {
-    let legacy = legacy_lead(matches!(delegation, Delegation::Explicit), manual).replacen(
+    let legacy = legacy_lead(delegation, manual).replacen(
         "Keep coordination in the parent.",
         "Coordinate shared work through the task board and bounded peer messages.",
         1,
@@ -68,8 +68,8 @@ pub(crate) fn lead_guidance(
         (Surface::Lean, true, _) => eager_guidance(&depth_limited_lead(manual)),
         (Surface::Lean, false, false) => prompt::progressive_lead(explicit, manual),
         (_, true, _) => depth_limited_lead(manual),
-        (Surface::Lean, false, true) => eager_guidance(&legacy_lead(explicit, manual)),
-        (Surface::Legacy, false, _) => legacy_lead(explicit, manual),
+        (Surface::Lean, false, true) => eager_guidance(&legacy_lead(delegation, manual)),
+        (Surface::Legacy, false, _) => legacy_lead(delegation, manual),
     }
 }
 
@@ -143,16 +143,32 @@ fn depth_limited_lead(manual: bool) -> String {
     format!("{strategy} {MANAGED_RUNTIME} {}", lead_end(manual))
 }
 
-fn legacy_lead(explicit: bool, manual: bool) -> String {
-    let prefix = if explicit {
-        "Delegate only when the user or host instructions explicitly ask for agents, delegation, or parallel work."
-    } else {
-        "Default to doing the work directly; use the team when its benefit outweighs coordination cost."
-    };
-    let strategy = super::guidance_text::DELEGATION_STRATEGY;
+impl Delegation {
+    /// Parse a supplied mode. Absence selects the proactive default.
+    pub fn from_name(label: &str) -> Result<Self, &'static str> {
+        Self::deserialize(serde::de::value::StrDeserializer::<serde::de::value::Error>::new(label))
+            .map_err(|_| "invalid managed delegationMode")
+    }
+
+    pub(crate) fn strategy(self, guidance: &str) -> String {
+        let prefix = match self {
+            Self::Explicit => concat!(
+                "Delegate only when the user or host instructions explicitly ask ",
+                "for agents, delegation, or parallel work."
+            ),
+            Self::Proactive => {
+                "Default to doing the work directly; use the team when its benefit outweighs coordination cost."
+            }
+        };
+        format!("{prefix} {guidance}")
+    }
+}
+
+fn legacy_lead(delegation: Delegation, manual: bool) -> String {
+    let strategy = delegation.strategy(super::guidance_text::DELEGATION_STRATEGY);
     let workers = concat!(
         "Use spawn_agent for one worthwhile task; spawn_agents for justified fan-out. ",
         "Overflow queues FIFO within host limits; capacity is a limit, not a target.",
     );
-    format!("{prefix} {strategy} {MANAGED_RUNTIME} {workers} {}", lead_end(manual))
+    format!("{strategy} {MANAGED_RUNTIME} {workers} {}", lead_end(manual))
 }

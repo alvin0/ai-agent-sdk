@@ -3,6 +3,7 @@
 mod board;
 mod channels;
 pub use board::CollaborationBoard;
+pub use resident::DEFAULT_WORKER_CLOSE_TIMEOUT_MS;
 pub use resident::{
     CollaborationBoardSnapshot, CollaborationTask, CollaborationTaskStatus, CollaborationTaskView,
     CreateCollaborationTask, TaskFilter, UpdateCollaborationTask,
@@ -28,12 +29,18 @@ pub use resident::{
     TeamProgressEvent, TeamProgressHostStopReason, TeamProgressMember, TeamProgressOptions, TeamProgressPhase,
     TeamProgressSchedule, TeamProgressState, TeamProgressStopReason,
 };
+mod factory;
 mod result;
 mod task;
 use super::{Resources, SessionBuilder, cancellation::Signals, work::Work};
 use crate::{Cancel, Error, Report, Response, core::run_engine::resident};
 use driver::{Driver, Port};
+pub use factory::WorkerSession;
 use resident::Member;
+pub use resident::{DEFAULT_SPAWN_SETUP_TIMEOUT_MS, WorkerRequest};
+pub use resident::{
+    DELEGATION_STRATEGY, MANAGED_DELEGATION_RUNTIME, build_delegation_strategy, managed_agent_role_presets,
+};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -90,6 +97,8 @@ pub struct Team {
 pub struct TeamBuilder {
     id: Option<String>,
     lead: SessionBuilder,
+    lead_conversation_id: Option<String>,
+    factories: factory::Callbacks,
     worker: Option<SessionBuilder>,
     name: String,
     limits: Limits,
@@ -135,6 +144,8 @@ impl TeamBuilder {
         let (board_store, board) = self.board.unzip();
         let stores = store::Queue::open(memory, board);
         let settings = resident::Settings {
+            factories: self.factories.profile(),
+            lead_conversation_id: self.lead_conversation_id,
             board_store,
             memory_store,
             id: self.id.map_or_else(|| lead.host.identity::<16>(), Ok)?,
@@ -146,7 +157,12 @@ impl TeamBuilder {
         };
         let core = resident::Team::open((&lead.definition, &worker.definition), settings, lead.host.clock.now())?;
         Ok(Team {
-            inner: Driver::open(core, lead, worker, (address, self.listeners, stores.clone()))?,
+            inner: Driver::open(
+                core,
+                lead,
+                (worker, self.factories),
+                (address, self.listeners, stores.clone()),
+            )?,
             stores,
         })
     }
@@ -173,6 +189,7 @@ impl Port {
         }
         Ok(Self {
             host: Arc::new(host),
+            overrides: None,
             definition,
         })
     }
@@ -196,6 +213,8 @@ impl Team {
             id: None,
             lead,
             worker: None,
+            lead_conversation_id: None,
+            factories: Default::default(),
             name: "lead".into(),
             limits: Limits::default(),
             options: TeamOptions::default(),
@@ -207,19 +226,7 @@ impl Team {
 
     /// Reserve a worker and start any work released by its admission.
     pub async fn spawn(&self, task: Task) -> Result<Worker, Error> {
-        self.open_stores(None).await?;
-        let mut owner = self.inner.lock().await;
-        owner.admit_worker()?;
-        let name = task.name.clone();
-        let now = owner.now();
-        let opening = owner.core.spawn(task, now);
-        if opening.is_err() {
-            owner.publish();
-        }
-        let (member, batch) = opening?;
-        let worker = owner.handle(member, name);
-        owner.drive(batch).await?;
-        Ok(worker)
+        self.spawn_with_cancel(task, Cancel::new()).await
     }
 
     /// Send a message to a busy member or wake one that has completed.
@@ -330,11 +337,6 @@ impl Team {
     /// It cannot keep close waiting for the lock or deliver mail after close returns.
     pub async fn close_worker(&self, worker: &Worker) -> Result<(), Error> {
         self.inner.lock().await.close_worker(worker).await
-    }
-
-    /// Stop new work, cancel pending operations and wait for their teardown.
-    pub async fn close(&self) -> Result<(), Error> {
-        self.inner.lock().await.close().await
     }
 }
 

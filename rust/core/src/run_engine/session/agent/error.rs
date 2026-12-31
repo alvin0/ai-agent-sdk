@@ -34,6 +34,15 @@ impl std::error::Error for TeamError {}
 pub enum Error {
     /// A team operation used a handle that is no longer valid.
     Team(TeamError),
+    /// Cancellation or disposal exhausted the shared deadline.
+    TeamTimeout {
+        /// Stable cancellation or disposal error code.
+        code: String,
+        /// Public error text, including the deadline in milliseconds.
+        message: String,
+        /// Members with unsettled operations at the deadline, once per member.
+        members: Vec<String>,
+    },
     /// The agent or session could not be opened.
     Config { message: String },
     /// Provider failure with retry metadata retained.
@@ -62,6 +71,14 @@ pub enum Error {
 }
 
 impl Error {
+    /// Members still running at the team deadline, empty for all other errors.
+    pub fn unresponsive_members(&self) -> &[String] {
+        match self {
+            Self::TeamTimeout { members, .. } => members,
+            _ => &[],
+        }
+    }
+
     /// Invalid agent or session settings.
     pub fn config(message: impl Into<String>) -> Self {
         Self::Config {
@@ -125,7 +142,10 @@ impl fmt::Display for Error {
             | Self::Hook { message, .. }
             | Self::Host { message } => f.write_str(message),
             Self::Cancelled { reason } => f.write_str(reason),
-            Self::Model { code, message, .. } | Self::Tool { code, message } | Self::Limit { code, message } => {
+            Self::Model { code, message, .. }
+            | Self::Tool { code, message }
+            | Self::Limit { code, message }
+            | Self::TeamTimeout { code, message, .. } => {
                 write!(f, "{code}: {message}")
             }
         }

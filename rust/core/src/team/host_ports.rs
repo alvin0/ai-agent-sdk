@@ -89,13 +89,15 @@ pub(crate) fn failure_class(code: &str) -> &'static str {
 
 fn drain(input: &Value) -> Value {
     let name = input.get("name").and_then(Value::as_str).unwrap_or_default();
-    let timeout = input.get("timeoutMs").and_then(Value::as_u64).unwrap_or(30_000);
-    let (subject, verb, code) = if input.get("member") == Some(&Value::Bool(true)) {
-        ("member", "cancel", "TEAM_CANCELLATION_TIMEOUT")
+    use super::teardown::{DEFAULT_MS, Drain};
+    let timeout = input.get("timeoutMs").and_then(Value::as_u64).unwrap_or(DEFAULT_MS);
+    let kind = if input.get("member") == Some(&Value::Bool(true)) {
+        Drain::Member
     } else {
-        ("team", "dispose", "TEAM_DISPOSE_TIMEOUT")
+        Drain::Team
     };
-    let message = format!("A2A {subject} '{name}' did not {verb} within {timeout}ms");
+    let message = kind.message(name, timeout);
+    let code = kind.code();
     json!({"timeout":timeout,"error":{"name":"AgentSdkError","code":code,"message":message}})
 }
 

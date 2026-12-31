@@ -1,5 +1,6 @@
 use super::{Js, JsResult, Live};
 use crate::js_glue::Type;
+use crate::team::teardown::{self, Cleanup, LeadEnd, TeamClose, TeamStep};
 use std::slice::from_ref;
 
 impl<J: Js> Live<J> {
@@ -64,7 +65,10 @@ impl<J: Js> Live<J> {
         }
         let progress = js.get_static(&self.get("binding")?, "progress")?;
         let aborted = js.get_static(&signal, "aborted")?;
-        if !js.equal(&progress, &js.boolean(true)) || !js.equal(&aborted, &js.boolean(false)) {
+        if !teardown::progress_listener(
+            js.equal(&progress, &js.boolean(true)),
+            js.equal(&aborted, &js.boolean(false)),
+        ) {
             return Ok(pending);
         }
         let halt = self.bind(&[], |s, _| {
@@ -142,41 +146,56 @@ impl<J: Js> Live<J> {
         self.method("closed", "abort", from_ref(&cause))?;
         let join = self.method("synthesis", "pending", &[])?;
         // An application can run the lead independently of the team.
-        let lead =
-            if js.is_undefined(&join) && !js.truthy(&self.get("waking")?) && !js.truthy(&self.get("runningWake")?) {
-                None
-            } else {
-                self.cancel_lead(cause.clone())?
-            };
-        let transport = self.method("linked", "dispose", from_ref(&cause))?;
-        let told = self.cancel_all(&cause)?;
-        let draining = self.method("effects", "dispose", &[cause])?;
-        let workers = if js.truthy(&end_members) {
-            let end = self.bind(&[], |s, _| s.end_all())?;
-            js.call_static(&draining, "then", &[end])?
-        } else {
-            draining
-        };
-        let mut tasks = vec![transport, workers, join];
-        tasks.extend(lead);
-        tasks.extend(told);
-        let joined = self.settle(tasks)?;
+        let close = TeamClose::plan(
+            !js.is_undefined(&join),
+            || self.get("waking").map(|flag| js.truthy(&flag)),
+            || self.get("runningWake").map(|flag| js.truthy(&flag)),
+            js.truthy(&end_members),
+        )?;
+        let joined = self.issue_close(close, cause, join)?;
         let ended = js.call_static(&joined, "then", &[self.bind(&[], Self::end_lead)?])?;
         let done = js.call_static(&ended, "then", &[self.bind(&[plan], Self::finish)?])?;
         js.set_static(&self.state, "disposeTask", &done)?;
         js.invoke(&publish, &js.undefined(), &[])?;
         Ok(done)
     }
+    fn issue_close(&self, close: TeamClose, cause: J::Value, join: J::Value) -> JsResult<J> {
+        let mut lead = None;
+        let mut told = Vec::new();
+        let mut tasks = Vec::new();
+        for step in close.steps() {
+            match step {
+                TeamStep::Lead => lead = self.cancel_lead(cause.clone())?,
+                TeamStep::Transport => tasks.push(self.method("linked", "dispose", from_ref(&cause))?),
+                TeamStep::Workers { end_members } => {
+                    told = self.cancel_all(&cause)?;
+                    tasks.push(self.drain_workers(&cause, end_members)?);
+                }
+            }
+        }
+        tasks.push(join);
+        tasks.extend(lead);
+        tasks.extend(told);
+        self.settle(tasks)
+    }
+    fn drain_workers(&self, cause: &J::Value, end: bool) -> JsResult<J> {
+        let draining = self.method("effects", "dispose", from_ref(cause))?;
+        if !end {
+            return Ok(draining);
+        }
+        let after = self.bind(&[], |s, _| s.end_all())?;
+        self.team.js.call_static(&draining, "then", &[after])
+    }
     /// The lead ends after all others. Its history stays readable. The outcomes of the others stay the result.
     fn end_lead(&self, args: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         self.put("settled", self.arg(args, 0))?;
         let lifecycle = js.get_static(&self.get("lead")?, "lifecycle")?;
-        if js.is_undefined(&js.get_static(&lifecycle, "registry")?) {
-            return Ok(js.undefined());
-        }
-        if !self.lead_runs()? {
-            return self.method("lead", "close", &[]);
+        let registry = !js.is_undefined(&js.get_static(&lifecycle, "registry")?);
+        match LeadEnd::plan(registry, || self.lead_runs())? {
+            LeadEnd::Detached => return Ok(js.undefined()),
+            LeadEnd::Close => return self.method("lead", "close", &[]),
+            LeadEnd::WaitForIdle => {}
         }
         let close = self.bind(&[], |s, _| s.method("lead", "close", &[]))?;
         js.call_static(&self.method("lead", "whenIdle", &[])?, "then", &[close])
@@ -187,11 +206,10 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let ended = self.dispose(args)?;
         let [shared, cleared] = js.read_slots(&self.state, ["shared", "cleared"])?;
-        if !js.nullish(&shared) {
-            return Ok(ended);
-        }
-        if !js.is_undefined(&cleared) {
-            return Ok(cleared);
+        match Cleanup::handle(!js.nullish(&shared), !js.is_undefined(&cleared)) {
+            Cleanup::Host => return Ok(ended),
+            Cleanup::Pending => return Ok(cleared),
+            Cleanup::Clear => {}
         }
         let done = js.call_static(&ended, "then", &[self.bind(&[], |s, _| s.clear_handle())?])?;
         self.put("cleared", done.clone())?;
@@ -218,12 +236,17 @@ impl<J: Js> Live<J> {
         js.set_static(&self.state, "terminal", &terminal)?;
         self.timeline(&js.get_static(&terminal, "closed")?)?;
         let propagate = js.get_static(&self.arg(args, 0), "propagate")?;
-        if js.equal(&propagate, &js.string("transport")) {
-            let link = js.get_static(&self.get("settled")?, "0")?;
-            if js.equal(&js.get_static(&link, "status")?, &js.string("rejected")) {
-                return Err(js.throw(js.get_static(&link, "reason")?));
-            }
-        }
+        teardown::outcome(
+            js.equal(&propagate, &js.string(teardown::PROPAGATE)),
+            || {
+                let link = js.get_static(&self.get("settled")?, "0")?;
+                if js.equal(&js.get_static(&link, "status")?, &js.string("rejected")) {
+                    return Err(js.throw(js.get_static(&link, "reason")?));
+                }
+                Ok(())
+            },
+            Ok(()),
+        )?;
         Ok(js.undefined())
     }
 }

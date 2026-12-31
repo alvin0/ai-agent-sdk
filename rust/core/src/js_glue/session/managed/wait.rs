@@ -230,7 +230,7 @@ impl<J: Js> Live<J> {
             self.method("team", "detachWorker", from_ref(&id))?;
             let slot = self.slot(&id)?;
             if js.truthy(&slot) {
-                js.set_static(&slot, "detached", &js.boolean(true))?;
+                js.set_static(&slot, "transferred", &js.boolean(true))?;
                 self.put("hasDetached", js.boolean(true))?;
             }
         }

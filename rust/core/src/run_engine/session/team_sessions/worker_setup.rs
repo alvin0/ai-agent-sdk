@@ -144,7 +144,7 @@ impl Setups {
         self.settle((member, id), now, receipt.checked()?)
     }
 
-    fn settle<C>(
+    pub(super) fn settle<C>(
         &mut self,
         (member, id): (MemberId, SetupId),
         now: f64,

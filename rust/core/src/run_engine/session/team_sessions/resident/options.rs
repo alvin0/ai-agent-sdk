@@ -18,9 +18,28 @@ pub type ModelToolSurface = crate::team::managed_catalog::Surface;
 /// Defaults to rejecting overlapping writes.
 pub type WriteScopePolicy = crate::run_engine::session::managed_members::ScopePolicy;
 
+/// Release a worker even without a final receipt after 30 seconds by default.
+pub const DEFAULT_WORKER_CLOSE_TIMEOUT_MS: u32 = 30_000;
+
 /// Policy for a lead and its worker template.
 #[derive(Clone, Debug, Default)]
 pub struct TeamOptions {
+    /// Nested control plane depth for the spawn limit, zero by default.
+    pub depth: Option<u32>,
+    /// Team ancestry in observations, zero by default and independent of managed spawn depth.
+    pub team_depth: Option<u32>,
+    /// Parent team id for a nested team. Absent by default.
+    pub parent_team_id: Option<String>,
+    /// Description of the lead for the team roster, absent by default.
+    pub lead_description: Option<String>,
+    /// Wake the lead on worker settlement unless explicitly disabled.
+    pub auto_lead_coordination: Option<bool>,
+    /// Permit the model to cancel a running worker unless explicitly disabled.
+    pub allow_model_worker_cancellation: Option<bool>,
+    /// Bound on cancelling one member or draining the team. Defaults to 30,000 milliseconds.
+    pub dispose_timeout_ms: Option<u32>,
+    /// Bound on stopping an owned worker before releasing its slot. Defaults to 30,000 milliseconds.
+    pub close_timeout_ms: Option<u32>,
     /// Message channels and permissions. Disabled by default.
     pub message_board: Option<ManagedMessageBoardOptions>,
     /// Maximum number of addresses, including the lead. Defaults to no additional limit.
@@ -163,13 +182,6 @@ pub struct SendAgentMessageResult {
 
 fn parse<'a, T: serde::Deserialize<'a>>(label: &'a str) -> Option<T> {
     T::deserialize(serde::de::value::StrDeserializer::<serde::de::value::Error>::new(label)).ok()
-}
-
-impl DelegationMode {
-    /// Decode an explicitly supplied delegation mode. The default on omission is proactive.
-    pub fn from_name(label: &str) -> Result<Self, &'static str> {
-        parse(label).ok_or("invalid managed delegationMode")
-    }
 }
 
 impl WorkerTeamTools {

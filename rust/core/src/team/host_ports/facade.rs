@@ -119,7 +119,7 @@ fn lookup_error(f: &Value) -> Result<Value, Fault> {
     let message = match op {
         "running" => format!("cannot remove running managed worker '{name}'"),
         "attached" => format!("unknown local A2A member '{name}'"),
-        "member" => format!("unknown A2A member '{name}'"),
+        "member" => crate::team::teardown::missing(name),
         _ => format!("unknown managed worker '{name}'"),
     };
     Err(Fault::new("Error", message))

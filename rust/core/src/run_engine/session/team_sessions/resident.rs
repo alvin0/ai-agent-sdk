@@ -1,6 +1,13 @@
 //! A resident coordinator. Member effects, generations and wakes follow the
 //! same batch protocol as the wire adapter. The host owns every pending future.
+mod factory;
+pub use factory::*;
 mod batch;
+mod presets;
+pub use presets::*;
+mod cleanup;
+pub use crate::team::teardown::{TeamClose, TeamStep, WorkerClose, WorkerStep};
+pub use cleanup::{CleanupDeadline, MemberCancellation};
 mod board;
 pub use board::*;
 mod join;
@@ -60,6 +67,10 @@ pub struct Settings {
     pub board_store: Option<TeamStoreOptions>,
     /// True when the host reuses the lead as the worker definition.
     pub generated: bool,
+    /// Conversation to use for the lead. Defaults to the team id.
+    pub lead_conversation_id: Option<String>,
+    /// Callbacks for newly admitted workers, both absent by default.
+    pub factories: WorkerFactories,
 }
 
 /// A named task. Worker names, dependencies and write scopes are checked at admission.
@@ -118,7 +129,10 @@ struct Entry {
 
 /// A single-owner team. Only the host can start a ready member or return its receipts.
 pub struct Team {
+    cleanup: cleanup::Limits,
     state: JsonTeamSessions,
+    factories: WorkerFactories,
+    configured: BTreeMap<MemberId, factory::Configured>,
     join: join::Lead,
     entries: BTreeMap<MemberId, Entry>,
     lead_settings: RequestSettings,
@@ -147,6 +161,8 @@ impl Team {
         };
         let mut state = JsonTeamSessions::default();
         let name = settings.lead.clone();
+        let factories = settings.factories;
+        let cleanup = cleanup::Limits::new(&settings.id, &settings.options, settings.limits.worker_timeout_ms)?;
         let instructions = state.0.open_resident(definitions, settings, now)?;
         let entries = BTreeMap::from([(
             MemberId::LEAD,
@@ -157,7 +173,10 @@ impl Team {
             },
         )]);
         Ok(Self {
+            cleanup,
             state,
+            factories,
+            configured: BTreeMap::new(),
             entries,
             join: join::Lead::default(),
             lead_settings: definitions.0.into(),
@@ -291,6 +310,7 @@ impl Team {
     /// Finish after the interrupted runs published their terminal packets.
     pub fn finish_dispose(&mut self, now: Moment) -> Result<(), Error> {
         self.state.0.finish_dispose(&now.into())?;
+        self.configured.clear();
         self.entries.clear();
         Ok(())
     }

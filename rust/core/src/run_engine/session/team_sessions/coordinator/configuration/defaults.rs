@@ -12,7 +12,7 @@ pub(super) const fn default_specialty_limit() -> u64 {
 }
 
 pub(super) const fn default_workers() -> u32 {
-    7
+    crate::team::defaults::MEMBERS - 1
 }
 
 pub(super) const fn default_dependency_limit() -> u64 {
@@ -24,7 +24,7 @@ pub(super) const fn default_task_limit() -> u64 {
 }
 
 pub(super) const fn default_message_limit() -> u32 {
-    65_536
+    crate::team::defaults::MESSAGE_BYTES
 }
 
 use super::{Config, Context, Deserialize, ManagedFault, managed_prompt};

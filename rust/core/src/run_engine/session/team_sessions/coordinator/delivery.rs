@@ -42,6 +42,7 @@ pub enum Overflow {
     EvictOldest,
 }
 
+use crate::team::defaults;
 impl Default for DeliveryLimits {
     fn default() -> Self {
         Self {
@@ -49,12 +50,12 @@ impl Default for DeliveryLimits {
             parent_team_id: None,
             wait_timeout_ms: None,
             min_wait_timeout_ms: super::super::resident::DEFAULT_MIN_WAIT_TIMEOUT_MS,
-            max_messages: 10_000,
+            max_messages: defaults::MESSAGES,
             max_members: None,
-            max_metadata_bytes: 8 * 1024,
-            max_linked_result_bytes: 1024 * 1024,
+            max_metadata_bytes: defaults::METADATA_BYTES,
+            max_linked_result_bytes: defaults::LINKED_RESULT_BYTES,
             operation_timeout_ms: None,
-            max_mailbox_bytes: 64 * 1024 * 1024,
+            max_mailbox_bytes: defaults::MAILBOX_BYTES,
             mailbox_overflow: Overflow::EvictOldest,
         }
     }

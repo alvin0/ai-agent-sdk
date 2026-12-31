@@ -3,6 +3,7 @@
 use super::{Js, JsResult, Live, Team, from_ref};
 use crate::js_glue::iterable;
 use crate::js_glue::promise::Deferred;
+use crate::team::teardown::{MemberEnd, TeamClose};
 
 impl<J: Js> Team<J> {
     pub(super) fn open_state(&self, binding: J::Value, [shared, previous, delivery]: [J::Value; 3]) -> JsResult<J> {
@@ -110,27 +111,35 @@ impl<J: Js> Live<J> {
         if !js.truthy(&self.get("hasDetached")?) {
             return js.get_static(&self.get("binding")?, "emptyView");
         }
-        let names = js.new_instance("Set", &[])?;
+        let names = js.new_instance("Map", &[])?;
         iterable::for_each(js, &self.method("capabilities", "keys", &[])?, |id| {
-            if js.truthy(&js.get_static(&self.slot(&id)?, "detached")?) {
-                js.call_static(&names, "add", &[self.name_of(&id)?])?;
+            if let MemberEnd::Keep(status) = self.member_end(&id)? {
+                js.call_static(&names, "set", &[self.name_of(&id)?, js.string(status)])?;
             }
             Ok(())
         })?;
         let mut rows = Vec::new();
         for row in js.elements(&js.parse(self.method("team", "workers", &[])?)?)? {
-            if js.truthy(&js.call_static(&names, "has", &[js.get_static(&row, "name")?])?) {
-                js.set_static(&row, "status", &js.string("closed"))?;
+            let status = js.call_static(&names, "get", &[js.get_static(&row, "name")?])?;
+            if !js.is_undefined(&status) {
+                js.set_static(&row, "status", &status)?;
                 rows.push(row);
             }
         }
         js.stringify(js.array(&rows)?)
     }
+    fn member_end(&self, id: &J::Value) -> JsResult<J, MemberEnd> {
+        let js = self.team.js;
+        Ok(TeamClose::member(
+            js.truthy(&js.get_static(&self.slot(id)?, "transferred")?),
+        ))
+    }
+
     pub(super) fn end_all(&self) -> JsResult<J> {
         let js = self.team.js;
         let mut tasks = Vec::new();
         iterable::for_each(js, &self.method("capabilities", "keys", &[])?, |id| {
-            if !js.truthy(&js.get_static(&self.slot(&id)?, "detached")?) {
+            if matches!(self.member_end(&id)?, MemberEnd::EndLifecycle) {
                 tasks.push(self.end_member(&[id])?);
             }
             Ok(())

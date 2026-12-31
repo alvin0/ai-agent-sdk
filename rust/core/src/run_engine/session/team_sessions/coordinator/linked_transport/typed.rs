@@ -82,6 +82,10 @@ impl Send<'_> {
 }
 
 impl Coordinator {
+    pub(in crate::run_engine::session::team_sessions) fn link_named(&self, name: &str) -> Option<LinkId> {
+        self.hosted.lookup(name).map(LinkId)
+    }
+
     pub(in crate::run_engine::session::team_sessions::coordinator) fn enqueue(
         &mut self,
         request: Request,

@@ -123,8 +123,10 @@ impl Pending {
     }
 
     pub(super) async fn take(mut self) -> Result<Ready, Error> {
-        let task = self.task.take().ok_or_else(|| Error::host("no pending team work"))?;
-        task.await.map_err(|err| Error::host(err.to_string()))
+        let task = self.task.as_mut().ok_or_else(|| Error::host("no pending team work"))?;
+        let ready = task.await.map_err(|err| Error::host(err.to_string()))?;
+        self.task.take();
+        Ok(ready)
     }
 
     pub(super) async fn stop(self, signal: &Cancel) -> Result<Work, Error> {

@@ -164,25 +164,41 @@ impl<J: Js> Live<J> {
     fn cancel_group(&self, a: &[J::Value]) -> JsResult<J> {
         let ids = self.arg(a, 0);
         let reason = self.arg(a, 1);
-        self.task(move |s, job| async move {
-            let js = s.team.js;
-            let members = js.elements(&ids)?;
-            let mut pending = Vec::new();
-            for member in &members {
-                pending.push(s.method("effects", "cancel", &[member.clone(), reason.clone()])?);
+        self.task(move |s, job| s.drain_group(job, ids, reason))
+    }
+    async fn drain_group(self, job: super::Scope<J>, ids: J::Value, reason: J::Value) -> JsResult<J> {
+        use crate::team::teardown::{GroupStep, TeamClose};
+        let js = self.team.js;
+        let members = js.elements(&ids)?;
+        for (step, join) in TeamClose::group() {
+            let pending = match step {
+                GroupStep::Cancel => self.interrupt_group(&members, &reason)?,
+                GroupStep::End => self.end_group(&members)?,
+            };
+            if matches!(step, GroupStep::End) && pending.is_empty() {
+                continue;
             }
-            pending.extend(s.cancel_each(&members, &reason)?);
-            let tasks = js.array(&pending)?;
-            job.wait_result(Ok(s.all("all", tasks)?)).await?;
-            let mut ended = Vec::new();
-            for member in &members {
-                ended.extend(Some(s.end_member(from_ref(member))?).filter(|end| !js.is_undefined(end)));
+            job.wait_result(Ok(self.all(join, js.array(&pending)?)?)).await?;
+        }
+        self.empty()
+    }
+    fn interrupt_group(&self, members: &[J::Value], reason: &J::Value) -> JsResult<J, Vec<J::Value>> {
+        let mut pending = Vec::new();
+        for member in members {
+            pending.push(self.method("effects", "cancel", &[member.clone(), reason.clone()])?);
+        }
+        pending.extend(self.cancel_each(members, reason)?);
+        Ok(pending)
+    }
+    fn end_group(&self, members: &[J::Value]) -> JsResult<J, Vec<J::Value>> {
+        let mut pending = Vec::new();
+        for member in members {
+            let end = self.end_member(from_ref(member))?;
+            if !self.team.js.is_undefined(&end) {
+                pending.push(end);
             }
-            if !ended.is_empty() {
-                job.wait_result(Ok(s.all("allSettled", js.array(&ended)?)?)).await?;
-            }
-            s.empty()
-        })
+        }
+        Ok(pending)
     }
     /// The host's own `cancel` also gets the lead of a stopped run.
     fn cancel_lead_through_host(&self, a: &[J::Value]) -> JsResult<J> {

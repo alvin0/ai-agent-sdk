@@ -1,4 +1,5 @@
 use super::{Js, JsResult, Scope, Wake, Work, concat};
+use crate::team::teardown::{self, Drain};
 
 impl<J: Js> Work<J> {
     pub(super) async fn cancel(self, scope: Scope<J>, member: J::Value, reason: J::Value) -> JsResult<J> {
@@ -17,12 +18,13 @@ impl<J: Js> Work<J> {
             task
         };
         let timeout = self.option("disposeTimeoutMs")?;
+        let (subject, verb) = Drain::Member.parts();
         let message = concat(
             js,
-            "A2A member '",
+            subject,
             &[
                 js.get(&member, "name")?,
-                js.string("' did not cancel within "),
+                js.string(verb),
                 self.option("disposeTimeoutMs")?,
                 js.string("ms"),
             ],
@@ -30,7 +32,7 @@ impl<J: Js> Work<J> {
         scope
             .wait_result(self.helper(
                 "withTimeout",
-                &[task, timeout, message, js.string("TEAM_CANCELLATION_TIMEOUT")],
+                &[task, timeout, message, js.string(Drain::Member.code())],
             ))
             .await?;
         Ok(js.undefined())
@@ -58,7 +60,7 @@ impl<J: Js> Work<J> {
         js.call(&self.get("lifecycle")?, "abort", std::slice::from_ref(&reason))?;
         let local = self.iterable(self.host("localMembers", &[])?)?;
         let remote = self.iterable(self.host("remoteMembers", &[])?)?;
-        let can_wait = !remote.is_empty() || self.has_wakes(&local)?;
+        let can_wait = teardown::needs_timer(!remote.is_empty(), || self.has_wakes(&local))?;
         let mut pending = Vec::with_capacity(local.len() + remote.len());
         for member in local.into_iter().chain(remote) {
             let options = self.get("options")?;
@@ -81,12 +83,7 @@ impl<J: Js> Work<J> {
             let timeout = self.option("disposeTimeoutMs")?;
             self.helper(
                 "withTimeout",
-                &[
-                    settled,
-                    timeout,
-                    self.dispose_message()?,
-                    js.string("TEAM_DISPOSE_TIMEOUT"),
-                ],
+                &[settled, timeout, self.dispose_message()?, js.string(Drain::Team.code())],
             )?
         } else {
             settled
@@ -125,7 +122,7 @@ impl<J: Js> Work<J> {
         let result = js.get(results, &js.text(&key).unwrap_or_default())?;
         let args = [
             self.dispose_message()?,
-            js.string("TEAM_DISPOSE_TIMEOUT"),
+            js.string(Drain::Team.code()),
             js.record(&[("cause", js.get(&result, "reason")?)])?,
         ];
         let error = js.construct(&js.get(&self.hooks, "AgentSdkError")?, &args)?;
@@ -134,12 +131,13 @@ impl<J: Js> Work<J> {
 
     fn dispose_message(&self) -> JsResult<J> {
         let js = self.js;
+        let (subject, verb) = Drain::Team.parts();
         concat(
             js,
-            "A2A team '",
+            subject,
             &[
                 self.option("id")?,
-                js.string("' did not dispose within "),
+                js.string(verb),
                 self.option("disposeTimeoutMs")?,
                 js.string("ms"),
             ],

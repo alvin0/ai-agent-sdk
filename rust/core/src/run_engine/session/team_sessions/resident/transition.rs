@@ -69,7 +69,9 @@ impl Team {
             .get(&member.0)
             .ok_or_else(|| Error::host("member no longer attached"))?;
         let mut definition = base.clone();
-        if let Some(board) = &self.state.0.managed {
+        if let Some(board) = &self.state.0.managed
+            && !self.custom_definition(member)
+        {
             board.specialize(member.0, &mut definition.instructions);
         }
         if !entry.instructions.is_empty() {
@@ -153,7 +155,9 @@ impl Team {
                 .as_ref()
                 .and_then(|owner| owner.conversation(member.0))
                 .ok_or_else(|| Error::host("missing member conversation"))?;
-            let source = if member == Member::lead() {
+            let source = if let Some(worker) = self.configured.get(&member.0) {
+                &worker.source
+            } else if member == Member::lead() {
                 &self.hook_sources.0
             } else {
                 &self.hook_sources.1
@@ -165,7 +169,9 @@ impl Team {
         } else {
             None
         };
-        let settings = if member == Member::lead() {
+        let settings = if let Some(worker) = self.configured.get(&member.0) {
+            worker.settings
+        } else if member == Member::lead() {
             self.lead_settings
         } else {
             self.worker_settings

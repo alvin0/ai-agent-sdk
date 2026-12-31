@@ -1,0 +1,39 @@
+{
+  "template": {
+    "log": [
+      "one",
+      "extra",
+      "two",
+      "base"
+    ],
+    "calls": [
+      [
+        "extra"
+      ],
+      [
+        "extra"
+      ],
+      [
+        "base"
+      ],
+      [
+        "base"
+      ]
+    ],
+    "members": [
+      [
+        "one",
+        "id-one"
+      ],
+      [
+        "two",
+        "id-two"
+      ]
+    ]
+  },
+  "aborted": {
+    "error": "change of plan",
+    "workers": [],
+    "calls": 0
+  }
+}

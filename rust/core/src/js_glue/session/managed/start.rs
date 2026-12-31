@@ -1,4 +1,5 @@
 use super::{Js, JsResult, Live, from_ref};
+use crate::team::managed_catalog::{self, Surface};
 
 impl<J: Js> Live<J> {
     pub(super) fn initialize(
@@ -210,9 +211,8 @@ impl<J: Js> Live<J> {
              markPending:2,wake:1,beginWait:2,recordOutcome:0,detach:1,instructionsFor:1,cancel:2,notifySteer:1",
         )
     }
-    fn lead_prompt(&self, surface: &J::Value) -> JsResult<J> {
-        let js = self.team.js;
-        if js.equal(surface, &js.string("legacy")) {
+    fn lead_prompt(&self, source: Surface) -> JsResult<J> {
+        if source == Surface::Legacy {
             return self.bind(&[], |s, _| {
                 s.method("surface", "instructionsFor", &[s.get("leadName")?])
             });
@@ -225,11 +225,14 @@ impl<J: Js> Live<J> {
         let name = self.get("leadName")?;
         let options = self.get("options")?;
         let [surface, disclosure] = js.read_slots(&options, ["modelToolSurface", "progressiveToolDisclosure"])?;
-        let eager = js.equal(&surface, &js.string("legacy")) || js.equal(&disclosure, &js.boolean(false));
+        let plan = managed_catalog::disclosure(
+            js.equal(&surface, &js.string("legacy")),
+            js.equal(&disclosure, &js.boolean(false)),
+        );
         let port = js.record_static(&[
-            ("eager", js.boolean(eager)),
+            ("eager", js.boolean(plan.eager)),
             ("attach", self.field("linked", "attach")?),
-            ("instructionsFor", self.lead_prompt(&surface)?),
+            ("instructionsFor", self.lead_prompt(plan.instructions)?),
             ("toolsFor", self.field("grants", "sessionTools")?),
         ])?;
         if js.truthy(&self.get("callerTeam")?) {

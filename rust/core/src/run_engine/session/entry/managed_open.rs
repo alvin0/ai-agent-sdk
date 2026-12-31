@@ -59,9 +59,13 @@ pub(super) fn open(f: &Value) -> Result<Value, Fault> {
     let timeout = deadlines(f)?;
     let surface = team_decisions::reuse_surface([f["shared"] == true, f["previous"] == true]);
     let enabled = f["progressDisabled"] != true;
+    let policy = crate::team::factory::coordination(
+        f.get("auto").and_then(Value::as_bool),
+        f.get("cancel").and_then(Value::as_bool),
+    );
     let access = json!({
-        "manualLead": f["auto"]==false, "eagerCatalog": f["disclosure"]==false,
-        "progress":enabled,"protectedWorkers":f["cancel"]==false,
+        "manualLead": policy.manual, "eagerCatalog": f["disclosure"]==false,
+        "progress":enabled,"protectedWorkers":policy.protected,
     });
     let team_id = f
         .get("sharedId")

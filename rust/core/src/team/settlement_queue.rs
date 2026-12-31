@@ -36,21 +36,7 @@ struct CompactReport<'a, S> {
     worker: &'a str,
     status: &'a S,
     #[serde(flatten)]
-    fields: CompactFields<'a>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CompactFields<'a> {
-    text: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    error: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    structured: Option<&'a Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    structured_truncated: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    structured_preview: Option<String>,
+    fields: compact_results::Fields<&'a Value>,
 }
 
 #[derive(Serialize)]
@@ -241,20 +227,11 @@ pub(crate) fn lean_row(row: &Value) -> Value {
 fn compact_fields<'a>(
     (text, error, structured): (&str, Option<&str>, Option<&'a Value>),
     maximum: f64,
-) -> serde_json::Result<CompactFields<'a>> {
+) -> serde_json::Result<compact_results::Fields<&'a Value>> {
     let encoded_structured = structured.map(serde_json::to_string).transpose()?;
     compact_results::compact(maximum, |budget| {
         let budget = budget.to_string().parse().unwrap_or(usize::MAX);
-        let preview = encoded_structured
-            .as_deref()
-            .filter(|value| !compact_results::fits(value, budget));
-        let fields = CompactFields {
-            text: compact_results::shorten_text(text, budget),
-            error: error.map(|value| compact_results::shorten_text(value, budget)),
-            structured: preview.is_none().then_some(structured).flatten(),
-            structured_truncated: preview.map(|_| true),
-            structured_preview: preview.map(|value| compact_results::shorten_text(value, budget)),
-        };
+        let fields = compact_results::project(Some(text), error, structured.zip(encoded_structured.as_deref()), budget);
         let encoded = serde_json::to_string(&fields)?;
         let bytes = crate::js_json_utf16::decode_with(encoded, true).len();
         Ok((fields, bytes))

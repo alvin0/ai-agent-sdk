@@ -38,6 +38,12 @@ pub(super) struct Links {
     accepted: std::collections::BTreeSet<LinkedSendId>,
 }
 
+impl Links {
+    pub(super) fn pending(&self) -> bool {
+        !self.pending.is_empty()
+    }
+}
+
 /// A link is a capability for exactly one registration. Dropping it leaves the link intact.
 #[derive(Clone)]
 pub struct LinkedAgent {
@@ -52,7 +58,10 @@ impl LinkedAgent {
 
     /// Latest availability, metadata and outcome.
     pub async fn view(&self) -> Result<LinkedAgentMember, Error> {
-        self.driver()?.lock().await.core.peer(self.id)
+        let owner = self.driver()?;
+        let driver = owner.lock().await;
+        driver.check()?;
+        driver.core.peer(self.id)
     }
 
     /// Remove an idle member. Fails without cancelling anything if a send is still pending.
@@ -92,7 +101,7 @@ impl Team {
             protocol: transport.protocol().to_owned(),
         };
         let mut driver = self.inner.lock().await;
-        driver.check()?;
+        driver.core.check_attachment(driver.closed)?;
         let now = driver.now();
         let (id, member) = driver.core.link_agent(peer, now)?;
         driver
@@ -206,6 +215,15 @@ impl Driver {
             self.listeners.emit(&AgentTeamEvent::MessageAccepted(message));
         }
         Ok(())
+    }
+
+    pub(super) fn signal_links(&self, link: Option<LinkId>, reason: &str) -> Result<Vec<(String, Cancel)>, Error> {
+        self.links
+            .pending
+            .iter()
+            .filter(|(id, _)| link.is_none_or(|target| target == id.link()))
+            .map(|(id, pending)| Ok((self.core.peer(id.link())?.name, pending.request_stop(reason))))
+            .collect()
     }
 
     pub(super) async fn close_links(&mut self) {

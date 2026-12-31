@@ -1,10 +1,9 @@
 //! Build the session of a worker from what its factory has returned.
 use super::super::super::{JsonTeamSessions, worker_setup::Configured};
 use super::super::{Fault, JsonSession, ManagedFault, MemberId, RosterFault, WireFault, start_mail, worker_id};
-use super::{Ready, ResultStep};
+use super::{Granted, ResultStep};
 use crate::model::Message;
 use crate::run_engine::session::{Stamp, managed_request::Context};
-use serde_json::value::to_raw_value;
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Why no worker starts. A refusal ends only this worker.
@@ -71,7 +70,7 @@ impl JsonTeamSessions {
         JsonSession::from_config(config).map_err(refused)
     }
 
-    fn provision(&mut self, member: MemberId, mut configured: Configured, at: &Stamp) -> Result<Ready, Failure> {
+    fn provision(&mut self, member: MemberId, mut configured: Configured, at: &Stamp) -> Result<Granted, Failure> {
         let agent_id = configured.agent_id.clone();
         let conversation = configured.conversation_id.take();
         if conversation
@@ -119,14 +118,9 @@ impl JsonTeamSessions {
         **current = candidate;
         owner.join_team((member, worker), (&agent_id, conversation), at)?;
         let mail = owner.stage_held(start_mail::Step::Task, member)?;
-        let worker = owner.members.worker(worker).ok_or(RosterFault::UnknownWorker)?;
-        Ok(Ready {
-            driver: serde_json::Value::Null,
-            launch: None,
-            settlement: crate::team::host_ports::ready_settlement(),
+        Ok(Granted {
             agent_id,
             use_lead_tools: inherits,
-            worker: to_raw_value(worker).map_err(WireFault::Output)?,
             tool_scope,
             mail,
         })

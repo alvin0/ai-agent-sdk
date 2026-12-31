@@ -86,7 +86,7 @@ pub fn effect_entry(bits: u32) -> EffectProfile {
 /// and factory reads. A zero result indicates rejection.
 pub fn team_close_default(queue: f64) -> u32 {
     if queue.fract() == 0.0 && (0.0..=1024.0).contains(&queue) {
-        30_000
+        super::resident::DEFAULT_WORKER_CLOSE_TIMEOUT_MS
     } else {
         0
     }

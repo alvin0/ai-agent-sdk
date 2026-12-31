@@ -9,10 +9,15 @@ mod composed;
 pub mod composed_runtime;
 pub mod coordination;
 pub mod deadline;
+pub(crate) mod defaults;
+pub mod factory;
 pub mod features;
 pub(crate) mod forum;
 pub mod guidance_text;
 pub(crate) mod memory;
+pub(crate) mod teardown;
+#[cfg(feature = "js-glue")]
+pub(crate) mod worker_launch;
 pub use board::Board;
 mod delegation;
 pub(crate) mod drive;

@@ -37,6 +37,18 @@ impl Schema {
     }
 }
 
+pub(crate) struct Disclosure {
+    pub(crate) eager: bool,
+    pub(crate) instructions: Surface,
+}
+
+pub(crate) fn disclosure(legacy: bool, disabled: bool) -> Disclosure {
+    Disclosure {
+        eager: legacy || disabled,
+        instructions: if legacy { Surface::Legacy } else { Surface::Lean },
+    }
+}
+
 /// How to present team controls and instructions to a model.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]

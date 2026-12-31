@@ -1,3 +1,4 @@
+use super::super::managed_scheduling::{decode, encode};
 use super::{Js, JsResult};
 use crate::team::compact_results;
 use serde_json::Value;
@@ -6,34 +7,40 @@ pub(super) fn fields<J: Js>(js: J, outcome: &J::Value, maximum: f64) -> JsResult
     compact_results::compact(maximum, |budget| {
         let budget = budget.to_string().parse().unwrap_or(usize::MAX);
         let text = js.get(outcome, "text")?;
-        let text = if js.nullish(&text) { js.string("") } else { text };
-        let fields = js.record(&[("text", shorten(js, text, budget)?)])?;
-        if js.equal(&js.get(outcome, "kind")?, &js.string("failed")) {
-            js.define(&fields, "error", &shorten(js, js.get(outcome, "message")?, budget)?)?;
+        let text = (!js.nullish(&text)).then(|| encode(js, text)).transpose()?;
+        let error = compact_results::failure(js.equal(&js.get(outcome, "kind")?, &js.string("failed")), || {
+            encode(js, js.get(outcome, "message")?)
+        })?;
+        let data = (!js.is_undefined(&js.get(outcome, "structured")?))
+            .then(|| {
+                let value = js.get(outcome, "structured")?;
+                stringify(js, value.clone()).map(|encoded| (value, encoded))
+            })
+            .transpose()?;
+        let plan = compact_results::project(
+            text.as_ref().and_then(Value::as_str),
+            error.as_ref().map(|x| x.as_str().unwrap_or_default()),
+            data.as_ref()
+                .map(|(slot, encoded)| (slot, encoded.as_str().unwrap_or_default())),
+            budget,
+        );
+        let fields = js.record(&[("text", decode(js, &Value::String(plan.text))?)])?;
+        if let Some(error) = plan.error {
+            js.define(&fields, "error", &decode(js, &Value::String(error))?)?;
         }
-        if !js.is_undefined(&js.get(outcome, "structured")?) {
-            let structured = js.get(outcome, "structured")?;
-            let serialized = stringify(js, structured.clone())?;
-            if compact_results::fits(serialized.as_str().unwrap_or_default(), budget) {
-                js.define(&fields, "structured", &structured)?;
-            } else {
-                js.define(&fields, "structuredTruncated", &js.boolean(true))?;
-                js.define(&fields, "structuredPreview", &shorten_value(js, &serialized, budget)?)?;
-            }
+        if let Some(value) = plan.structured {
+            js.define(&fields, "structured", value)?;
+        }
+        if let Some(clipped) = plan.structured_truncated {
+            js.define(&fields, "structuredTruncated", &js.boolean(clipped))?;
+        }
+        if let Some(text) = plan.structured_preview {
+            js.define(&fields, "structuredPreview", &decode(js, &Value::String(text))?)?;
         }
         let serialized = stringify(js, fields.clone())?;
         let size = crate::js_json_utf16::text_size(serialized.as_str().unwrap_or_default()).1;
         Ok((fields, size))
     })
-}
-
-fn shorten<J: Js>(js: J, text: J::Value, budget: usize) -> JsResult<J> {
-    let encoded = super::super::managed_scheduling::encode(js, text)?;
-    shorten_value(js, &encoded, budget)
-}
-
-fn shorten_value<J: Js>(js: J, text: &Value, budget: usize) -> JsResult<J> {
-    super::super::managed_scheduling::decode(js, &Value::String(compact_results::shorten(text, budget)))
 }
 
 fn stringify<J: Js>(js: J, value: J::Value) -> JsResult<J, Value> {

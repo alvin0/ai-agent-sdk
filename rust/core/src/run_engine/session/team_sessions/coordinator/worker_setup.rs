@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 mod provision;
+mod typed;
 mod view;
 
 #[derive(Serialize)]
@@ -89,6 +90,13 @@ struct Finished {
     drive: serde_json::Value,
 }
 
+struct Granted {
+    agent_id: String,
+    use_lead_tools: bool,
+    tool_scope: Option<super::roles::Scope>,
+    mail: Option<super::caller_mail::Send>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Ready {
@@ -108,8 +116,8 @@ struct Ready {
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
-enum ResultStep {
-    Ready(Box<Ready>),
+enum ResultStep<R = Granted> {
+    Ready(Box<R>),
     Failed {
         message: String,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -229,7 +237,7 @@ impl JsonTeamSessions {
         self.publish_wait_boundary(&results, ready)
     }
 
-    fn accept_worker_setup(&mut self, finished: Finished) -> Result<(ResultStep, Vec<MemberId>), ManagedFault> {
+    fn accept_worker_setup(&mut self, finished: Finished) -> Result<(ResultStep<Ready>, Vec<MemberId>), ManagedFault> {
         let Finished {
             member,
             id,
@@ -248,17 +256,9 @@ impl JsonTeamSessions {
             .setups
             .accept((member, id), stamp.monotonic_ms, outcome)
             .map_err(WireFault::Run)?;
-        let (mut step, ready) = match setup {
-            Outcome::Ready(config) => self.provision_worker(member, config, &stamp)?,
-            Outcome::Failed(message) => self.reject_worker_setup(member, (message, false), &stamp)?,
-            Outcome::Expired => self.reject_worker_setup(
-                member,
-                ("The operation was aborted due to timeout".into(), true),
-                &stamp,
-            )?,
-            Outcome::Cancelled => (ResultStep::Cancelled, Vec::new()),
-            Outcome::Stale => (ResultStep::Stale, Vec::new()),
-        };
+        let (step, ready) = self.apply_setup(member, setup, &stamp)?;
+        let attempt = step.attempt();
+        let mut step = self.publication(member, step)?;
         if let ResultStep::Ready(ready) = &mut step {
             if let Some(owner) = &mut self.0.managed {
                 let run = drive.pointer("/first/runId").and_then(serde_json::Value::as_str);
@@ -267,13 +267,66 @@ impl JsonTeamSessions {
             ready.launch = source.map(|source| super::roles::Launch::new(member, source, &drive));
             ready.driver = super::roles::worker_driver(&drive, ready.tool_scope.as_ref());
         }
-        if let Some(attempt) = step.attempt() {
-            self.0.setup_finished(member, attempt, &stamp)?;
-        }
-        if matches!(step, ResultStep::Failed { .. }) {
-            self.0.discard_failed_setup(member, &stamp)?;
-        }
+        self.complete_setup(member, attempt, &stamp)?;
         Ok((step, ready))
+    }
+
+    fn apply_setup(
+        &mut self,
+        member: MemberId,
+        setup: Outcome<super::super::worker_setup::Configured>,
+        stamp: &Stamp,
+    ) -> Result<(ResultStep, Vec<MemberId>), ManagedFault> {
+        match setup {
+            Outcome::Ready(config) => self.provision_worker(member, config, stamp),
+            Outcome::Failed(message) => self.reject_worker_setup(member, (message, false), stamp),
+            Outcome::Expired => {
+                self.reject_worker_setup(member, ("The operation was aborted due to timeout".into(), true), stamp)
+            }
+            Outcome::Cancelled => Ok((ResultStep::Cancelled, Vec::new())),
+            Outcome::Stale => Ok((ResultStep::Stale, Vec::new())),
+        }
+    }
+
+    fn complete_setup(
+        &mut self,
+        member: MemberId,
+        attempt: Option<Attempt>,
+        stamp: &Stamp,
+    ) -> Result<(), ManagedFault> {
+        let failed = matches!(attempt, Some(Attempt::Failed(_)));
+        if let Some(attempt) = attempt {
+            self.0.setup_finished(member, attempt, stamp)?;
+        }
+        if failed {
+            self.0.discard_failed_setup(member, stamp)?;
+        }
+        Ok(())
+    }
+
+    fn publication(&self, member: MemberId, step: ResultStep) -> Result<ResultStep<Ready>, ManagedFault> {
+        let granted = match step {
+            ResultStep::Ready(data) => data,
+            ResultStep::Cancelled => return Ok(ResultStep::Cancelled),
+            ResultStep::Stale => return Ok(ResultStep::Stale),
+            ResultStep::Failed { message, expired } => return Ok(ResultStep::Failed { message, expired }),
+        };
+        let owner = self.0.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        let worker = owner
+            .members
+            .worker(worker_id(member)?)
+            .ok_or(super::RosterFault::UnknownWorker)?;
+        let worker = serde_json::value::to_raw_value(worker).map_err(WireFault::Output)?;
+        Ok(ResultStep::Ready(Box::new(Ready {
+            driver: serde_json::Value::Null,
+            launch: None,
+            settlement: crate::team::host_ports::ready_settlement(),
+            agent_id: granted.agent_id,
+            use_lead_tools: granted.use_lead_tools,
+            worker,
+            tool_scope: granted.tool_scope,
+            mail: granted.mail,
+        })))
     }
 
     fn reject_worker_setup(

@@ -13,7 +13,9 @@ pub(super) fn call(state: &State, op: &str, input: &Value, host: &mut Effect<'_>
             Ok(NIL)
         }
         "lazy.progressive" => Ok(json!(
-            !yes(input, "legacy") && !yes(input, "eager") && !yes(input, "collaboration") && !flag(host, "limit", NIL)?
+            !crate::team::managed_catalog::disclosure(yes(input, "legacy"), yes(input, "eager")).eager
+                && !yes(input, "collaboration")
+                && !flag(host, "limit", NIL)?
         )),
         "lazy.guidance" | "lazy.take" => {
             let take = op == "lazy.take";

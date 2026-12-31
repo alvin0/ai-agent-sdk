@@ -29,7 +29,7 @@ pub(super) struct Launches {
 }
 
 pub(super) fn prepare(
-    host: &Resources,
+    (host, tools): (&Resources, &super::Tools),
     (slot, review): (SlotId, &mut ToolReview),
     launches: &mut Option<Box<Launches>>,
     exclusive: &dyn Fn() -> bool,
@@ -44,8 +44,7 @@ pub(super) fn prepare(
     {
         return launches.prepare(program, slot, review);
     }
-    let tool = host
-        .tools
+    let tool = tools
         .get(&review.tool_name)
         .ok_or_else(|| Error::host("missing tool handle"))?;
     tool.prepare_with_policy(review.args.clone(), review.context.clone(), &|| {

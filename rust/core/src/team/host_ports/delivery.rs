@@ -46,18 +46,20 @@ struct Input<'a> {
     entries: Vec<(&'a str, &'a str, Value)>,
 }
 
+const FIELD_MAP: [(&str, &str); 5] = [
+    ("messageByteLimit", "maxMessageBytes"),
+    ("observer", "onEvent"),
+    ("agentObserver", "onAgentEvent"),
+    ("observerTimeoutMs", "observerTimeoutMs"),
+    ("disposeTimeoutMs", "disposeTimeoutMs"),
+];
+
 pub(super) fn options(input: &Value) -> Result<Value, Fault> {
     let Input { object, entries } = decode(input)?;
     if !object {
         return Ok(Value::Null);
     }
-    let fields = [
-        ("messageByteLimit", "maxMessageBytes"),
-        ("observer", "onEvent"),
-        ("agentObserver", "onAgentEvent"),
-        ("observerTimeoutMs", "observerTimeoutMs"),
-        ("disposeTimeoutMs", "disposeTimeoutMs"),
-    ];
+    let fields = FIELD_MAP;
     let given = |name: &str| {
         let entry = entries
             .iter()
@@ -104,6 +106,9 @@ pub(super) fn options(input: &Value) -> Result<Value, Fault> {
             return Ok(Value::Null);
         }
     }
-    Ok(json!({"text":check_id.then_some("id"),"label":"team id","limit":1024,
-              "fields":fields,"delivery":delivery}))
+    Ok(
+        json!({"text":check_id.then_some("id"),"label":crate::team::defaults::ID_LABEL,
+              "limit":crate::team::defaults::ID_LIMIT,
+              "fields":fields,"delivery":delivery}),
+    )
 }

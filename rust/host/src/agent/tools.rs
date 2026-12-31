@@ -12,6 +12,7 @@ use tokio::time::Sleep;
 
 #[derive(Default)]
 pub(super) struct Group {
+    pub(super) overrides: Option<std::sync::Arc<super::Tools>>,
     pub(super) programs: Option<Box<super::program::Launches>>,
     pub(super) parent: Option<String>,
     pub(super) requests: super::callbacks::Requests,
@@ -62,9 +63,13 @@ impl super::SessionBuilder {
 }
 
 impl Resources {
-    fn prepare(&self, call: ToolCall, at: (u32, u32), cancel: Cancel) -> Result<PreparedTool, Error> {
-        let tool = self
-            .tools
+    fn prepare(
+        &self,
+        (tools, call): (&super::Tools, ToolCall),
+        at: (u32, u32),
+        cancel: Cancel,
+    ) -> Result<PreparedTool, Error> {
+        let tool = tools
             .get(call.name())
             .ok_or_else(|| Error::host("missing tool handle"))?;
         let Some(logger) = &self.handlers.logger else {
@@ -77,6 +82,9 @@ impl Resources {
 }
 
 impl Group {
+    fn catalog<'a>(&'a self, host: &'a Resources) -> &'a super::Tools {
+        self.overrides.as_deref().unwrap_or(&host.tools)
+    }
     pub(super) async fn review(&mut self, host: &Resources, review: &mut super::callbacks::Review) -> Completion {
         let slot = review.slot;
         let decision = self.requests.advance(review).await;
@@ -96,7 +104,12 @@ impl Group {
         };
         let mut replacement = call.clone();
         replacement.args = args;
-        let Ok(work) = super::program::prepare(host, (slot, &mut replacement), &mut self.programs, &|| true) else {
+        let Ok(work) = super::program::prepare(
+            (host, self.overrides.as_deref().unwrap_or(&host.tools)),
+            (slot, &mut replacement),
+            &mut self.programs,
+            &|| true,
+        ) else {
             return false;
         };
         *call = replacement;
@@ -115,12 +128,17 @@ impl Group {
             && self.programs.is_none()
             && self.parent.is_none()
         {
-            return host.prepare(call, at, cancel);
+            return host.prepare((self.catalog(host), call), at, cancel);
         }
         let mut review = call.review(at, cancel)?;
         review.context.logger.clone_from(&host.handlers.logger);
         review.context.parent_call_id.clone_from(&self.parent);
-        let work = super::program::prepare(host, (slot, &mut review), &mut self.programs, &|| exclusive)?;
+        let work = super::program::prepare(
+            (host, self.overrides.as_deref().unwrap_or(&host.tools)),
+            (slot, &mut review),
+            &mut self.programs,
+            &|| exclusive,
+        )?;
         self.requests.calls.insert(slot, (review, call.into_raw_arguments()));
         Ok(work)
     }
@@ -135,7 +153,7 @@ impl Group {
             Effect::ExecuteTool {
                 id, call, step, turn, ..
             } => {
-                match host.prepare(call, (turn, step), cancel) {
+                match host.prepare((self.catalog(host), call), (turn, step), cancel) {
                     Ok(tool) => return Ok(Some(Pending::Execute(id, tool))),
                     Err(error) => replies.push(Completion::executed(id, Err(error))),
                 }

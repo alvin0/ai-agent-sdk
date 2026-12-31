@@ -1,4 +1,5 @@
 use super::{Js, JsResult, Live, from_ref};
+use crate::team::teardown::{self, Close, Stop, TeamClose, WorkerClose, WorkerStep};
 
 impl<J: Js> Live<J> {
     pub(super) fn end_member(&self, a: &[J::Value]) -> JsResult<J> {
@@ -26,7 +27,7 @@ impl<J: Js> Live<J> {
     }
     pub(super) fn cancel(&self, a: &[J::Value]) -> JsResult<J> {
         let name = self.arg(a, 0);
-        let reason = self.reason(self.arg(a, 1), "A2A member work cancelled")?;
+        let reason = self.reason(self.arg(a, 1), teardown::CANCEL)?;
         self.task(move |s, job| s.do_cancel(job, name, reason))
     }
     fn reason(&self, given: J::Value, message: &'static str) -> JsResult<J> {
@@ -73,16 +74,15 @@ impl<J: Js> Live<J> {
     /// The answers of the host for the workers that have joined the team.
     pub(super) fn cancel_each(&self, ids: &[J::Value], reason: &J::Value) -> JsResult<J, Vec<J::Value>> {
         let js = self.team.js;
-        let mut told = Vec::new();
-        if !self.cancels_through_host()? {
-            return Ok(told);
-        }
-        for id in ids {
-            if !js.nullish(&js.opt_get_static(&self.slot(id)?, "prepared")?) {
-                told.push(self.cancel_through_host(self.name_of(id)?, reason.clone())?);
-            }
-        }
-        Ok(told)
+        TeamClose::notify(
+            self.cancels_through_host()?,
+            ids,
+            |id| {
+                js.opt_get_static(&self.slot(id)?, "prepared")
+                    .map(|slot| !js.nullish(&slot))
+            },
+            |id| self.cancel_through_host(self.name_of(id)?, reason.clone()),
+        )
     }
     async fn do_cancel(self, job: super::Scope<J>, name: J::Value, reason: J::Value) -> JsResult<J> {
         let operation = match self.route(&name)? {
@@ -92,13 +92,11 @@ impl<J: Js> Live<J> {
                 self.addressed(&name)?;
                 let id = self.member(&name)?;
                 let scope = self.method("closing", "get", from_ref(&id))?;
-                if !self.team.js.is_undefined(&scope) {
-                    self.cancel_once(&scope, id, reason)?
-                } else if self.runs_for_message(&id)? {
-                    self.method("effects", "cancel", &[id, reason])?
-                } else {
-                    // Only a run that a message started ends. The task of the worker goes on.
-                    return self.empty();
+                let closing = !self.team.js.is_undefined(&scope);
+                match teardown::stop(closing, !closing && self.runs_for_message(&id)?) {
+                    Stop::Close => self.cancel_once(&scope, id, reason)?,
+                    Stop::Interrupt => self.method("effects", "cancel", &[id, reason])?,
+                    Stop::Keep => return self.empty(),
                 }
             }
         };
@@ -122,30 +120,35 @@ impl<J: Js> Live<J> {
         if !js.nullish(&current) {
             return Ok(current);
         }
-        let task = self.task(move |s, job| async move {
-            s.method("team", "beginCloseWorker", from_ref(&id))?;
-            let cancel = s.method("effects", "cancel", &[id.clone(), reason])?;
-            job.wait_result(Ok(cancel)).await?;
-            if s.terminal()? {
-                return s.empty();
-            }
-            s.method("team", "detachWorker", from_ref(&id))?;
-            let ended = s.end_member(from_ref(&id))?;
-            if !js.is_undefined(&ended) {
-                job.wait_result(Ok(ended)).await?;
-            }
-            if s.terminal()? {
-                return s.empty();
-            }
-            let method = if s.cancels_through_host()? {
-                "cancelMember"
-            } else {
-                "closeWorker"
-            };
-            s.method("team", method, &[id])
-        })?;
+        let task = self.task(move |s, job| s.finish_cancel(job, id, reason))?;
         js.set_static(scope, "cancellation", &task)?;
         Ok(task)
+    }
+    async fn finish_cancel(self, job: super::Scope<J>, id: J::Value, reason: J::Value) -> JsResult<J> {
+        let mut close = WorkerClose::default();
+        while let Some(step) = close.next(true, || self.terminal(), || self.cancels_through_host())? {
+            match step {
+                WorkerStep::Cancel => {
+                    self.method("team", "beginCloseWorker", from_ref(&id))?;
+                    let cancel = self.method("effects", "cancel", &[id.clone(), reason.clone()])?;
+                    job.wait_result(Ok(cancel)).await?;
+                }
+                WorkerStep::EndLifecycle => {
+                    self.end_worker(&job, &id).await?;
+                }
+                WorkerStep::Settle { retain: true } => return self.method("team", "cancelMember", &[id]),
+                WorkerStep::Settle { retain: false } => return self.method("team", "closeWorker", &[id]),
+            }
+        }
+        self.empty()
+    }
+    async fn end_worker(&self, job: &super::Scope<J>, id: &J::Value) -> JsResult<J, ()> {
+        self.method("team", "detachWorker", from_ref(id))?;
+        let ended = self.end_member(from_ref(id))?;
+        if !self.team.js.is_undefined(&ended) {
+            job.wait_result(Ok(ended)).await?;
+        }
+        Ok(())
     }
     /// Without a name the host has no worker that it could cancel.
     pub(super) fn start_close(&self, id: J::Value, name: J::Value, reason: J::Value) -> JsResult<J> {
@@ -157,26 +160,30 @@ impl<J: Js> Live<J> {
         }
         let scope = js.object()?;
         self.method("closing", "set", &[id.clone(), scope.clone()])?;
-        let start = if js.is_undefined(&name) {
-            self.cancel_once(&scope, id.clone(), reason.clone())?
-        } else if self.cancels_through_host()? && self.runs_for_message(&id)? {
-            // Only the host ends a run that a message started. The worker closes behind its answer.
-            self.tell_host(name, reason.clone(), |_, told| Ok(told))?
-        } else if self.cancels_through_host()? {
-            let closed = self.cancel_once(&scope, id.clone(), reason.clone())?;
-            let told = self.cancel_through_host(name, reason.clone())?;
-            self.all("all", js.array(&[closed, told])?)?
-        } else {
-            // int32y run-managed-team.ts:378
-            let surface = self.get("surface")?;
-            js.call_labeled(&surface, ("cancel", "surface.cancel"), &[name, reason.clone()])?
+        let plan = Close::plan(
+            !js.is_undefined(&name),
+            || self.cancels_through_host(),
+            || self.runs_for_message(&id),
+        )?;
+        let start = match plan {
+            Close::Local => self.cancel_once(&scope, id.clone(), reason.clone())?,
+            Close::Host => self.tell_host(name, reason.clone(), |_, told| Ok(told))?,
+            Close::Both => {
+                let closed = self.cancel_once(&scope, id.clone(), reason.clone())?;
+                let told = self.cancel_through_host(name, reason.clone())?;
+                self.all("all", js.array(&[closed, told])?)?
+            }
+            Close::Surface => {
+                let surface = self.get("surface")?;
+                js.call_labeled(&surface, ("cancel", "surface.cancel"), &[name, reason.clone()])?
+            }
         };
         let cancel = self.bind(&[scope.clone(), id.clone(), reason], |s, a| {
             s.cancel_once(&s.arg(a, 0), s.arg(a, 1), s.arg(a, 2))
         })?;
         let cancelled = js.call_static(&start, "then", &[cancel])?;
         let remove = self.bind(from_ref(&id), |s, a| {
-            if s.cancels_through_host()? && !s.terminal()? {
+            if teardown::should_remove(s.cancels_through_host()?, || s.terminal())? {
                 let id = s.arg(a, 0);
                 s.method("team", "remove", from_ref(&id))?;
                 s.forget(&[id])?;
@@ -199,7 +206,7 @@ impl<J: Js> Live<J> {
     pub(super) fn close_worker(&self, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         let name = self.arg(a, 0);
-        let reason = self.reason(self.arg(a, 1), "managed worker closed")?;
+        let reason = self.reason(self.arg(a, 1), teardown::CLOSE)?;
         self.task(move |s, job| async move {
             let view = s.lookup(&name)?;
             let member = js.get_static(&view, "member")?;

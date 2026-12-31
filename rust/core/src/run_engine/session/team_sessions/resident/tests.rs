@@ -29,6 +29,8 @@ fn team() -> Result<Team, Error> {
     };
     let settings = Settings {
         generated: false,
+        lead_conversation_id: None,
+        factories: Default::default(),
         memory_store: None,
         board_store: None,
         options: Default::default(),

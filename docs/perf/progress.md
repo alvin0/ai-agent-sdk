@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## A factory for each worker, closing a team, delegation presets (2026-12-31)
+
+- **Range:** the commit after `5812c845`. Core ABI stays 1041.
+- **Matrix:** 122 capabilities: 40 done, 78 partial, 0 missing, 4 only for JavaScript. New: `delegate` and `team-close`.
+- **Rust:** a team builds an agent of its own for each worker (`worker_factory`, `worker_session_options_factory`, `worker_session_tools`) within one time limit, and the caller can cancel this setup. `cancel_member` ends the work a message started and leaves the task of the worker running. `Team::close` ends at its time limit, names the members that did not answer, and repeats the first result when it is called again. The three role presets and the delegation text are public.
+- **Shared rules:** the order of closing a worker and a team, time limits and their errors (`team/teardown.rs`), the choice of definition, tools and rights of a worker (`team/factory.rs`), the size limits (`team/defaults.rs`), short results (`team/compact_results.rs`). The binding and the Rust host call the same functions.
+- **`js_glue`:** 71 modules still take business decisions, 75 before. Seven left with evidence. Two files of the A2A team (`team_work`) had the wrong label and are `business` now, and so is `receiver`, which had left on 2026-12-31 without a shared rule.
+- **Found by the review:** a worker that finished while the team waited for a slow member lost its last report in the Rust SDK. Fixed, with a test.
+- **Checks of the lane:** 433 tests of the Rust consumer with an empty `PATH`, 109 comparisons on 0.1.19, 3,164 native tests of the changed areas. Two tests with a time limit only pass on an optimized build, as before.
+
 ## Selection of program tools, live tool sources, program host (2026-12-31)
 
 - **Range:** the commit after `bee5fce4`. Core ABI stays 1041. No change of the WASM modules or of production TypeScript.

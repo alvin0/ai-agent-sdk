@@ -1,6 +1,7 @@
 //! Tokio executes the published effects. Only the core assigns worker slots,
 //! admits mail, orders wakeups or releases a generation to its waiters.
 mod dispatch;
+mod disposal;
 use super::{
     Cancel, Error, Member, Resources, Signals, Work, Worker, needs_template,
     resident::{self, Batch, Dispatch},
@@ -8,6 +9,7 @@ use super::{
     task::{self, Activity, Invocation, Notice, Ready, Receipt},
 };
 use crate::core::run_engine::agent::{Definition, RunInput};
+use disposal::Closing;
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{Arc, Weak},
@@ -19,6 +21,7 @@ use tokio::{
 
 #[derive(Clone)]
 pub(super) struct Port {
+    pub(super) overrides: Option<Arc<super::super::Tools>>,
     pub(super) host: Arc<Resources>,
     pub(super) definition: Arc<Definition>,
 }
@@ -27,11 +30,13 @@ pub(super) struct Driver {
     pub(super) core: resident::Team,
     pub(super) lead: Port,
     pub(super) links: super::links::Links,
-    worker: Port,
+    pub(super) worker: Port,
+    pub(super) workers: super::factory::Workers,
     sender: task::Mail,
     active: BTreeMap<Member, Activity>,
     results: BTreeMap<Member, watch::Sender<State>>,
     pub(super) closed: bool,
+    closing: Option<Closing>,
     pub(super) board: Arc<super::board::Queue>,
     pub(super) stores: Option<Arc<super::store::Queue>>,
     pub(super) owner: Weak<Mutex<Driver>>,
@@ -45,7 +50,7 @@ impl Driver {
     pub(super) fn open(
         mut core: resident::Team,
         lead: Port,
-        worker: Port,
+        (worker, callbacks): (Port, super::factory::Callbacks),
         (address, listeners, stores): (String, super::progress::Listeners, Option<Arc<super::store::Queue>>),
     ) -> Result<Arc<Mutex<Self>>, Error> {
         let runtime = tokio::runtime::Handle::try_current().map_err(|err| Error::config(err.to_string()))?;
@@ -62,10 +67,12 @@ impl Driver {
                 lead,
                 links: Default::default(),
                 worker,
+                workers: super::factory::Workers::new(callbacks),
                 sender,
                 active: BTreeMap::new(),
                 results: BTreeMap::new(),
                 closed: false,
+                closing: None,
                 board: Arc::default(),
                 stores,
                 address,
@@ -83,6 +90,9 @@ impl Driver {
         while let Some(notice) = rx.recv().await {
             let Some(owner) = team.upgrade() else { break };
             let mut driver = owner.lock().await;
+            if driver.closed {
+                continue;
+            }
             let member = notice.member;
             if let Err(error) = driver.advance(notice).await {
                 driver.fail(member, error);
@@ -94,7 +104,7 @@ impl Driver {
         if member == Member::lead() {
             &self.lead
         } else {
-            &self.worker
+            self.workers.port(member).unwrap_or(&self.worker)
         }
     }
 
@@ -142,6 +152,8 @@ impl Driver {
         parent: Option<Cancel>,
     ) -> Result<Batch, Error> {
         self.check()?;
+        let mut work = Work::default();
+        work.tools.overrides.clone_from(&self.port(member).overrides);
         let host = &self.port(member).host;
         let mut permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
         let prompt = text.is_some();
@@ -191,7 +203,7 @@ impl Driver {
                 expires,
                 permit,
                 pending: None,
-                work: Work::default(),
+                work,
             },
         );
         Ok(batch)
@@ -271,6 +283,7 @@ impl Driver {
                 self.dispatch(reply, &mut waves)?;
             }
             for removed in batch.removed {
+                self.workers.retire(removed);
                 self.active.retain(|id, _| !id.same_session(removed));
                 self.results.retain(|id, _| !id.same_session(removed));
             }
@@ -278,7 +291,14 @@ impl Driver {
                 self.stop_workers(&cancellation.targets, &mut waves).await?;
                 waves.push_back(self.core.acknowledge(cancellation, self.now())?);
             }
-            for member in batch.ready {
+            self.start_ready(batch.ready, &mut waves)?;
+        }
+        Ok(())
+    }
+
+    fn start_ready(&mut self, ready: Vec<Member>, waves: &mut VecDeque<Batch>) -> Result<(), Error> {
+        for member in ready {
+            if !self.preparing(member)? {
                 waves.push_back(self.start(member, None, None)?);
             }
         }
@@ -303,7 +323,11 @@ impl Driver {
             .get_mut(&member)
             .ok_or_else(|| Error::host("no active member"))?;
         if let Some(task) = run.pending.take() {
-            run.work = task.stop(&run.signals.local).await?;
+            let deadline = self.core.worker_deadline();
+            let limit = tokio::time::sleep(deadline.duration());
+            if let Some(ready) = deadline.wait(task.stop(&run.signals.local), limit).await? {
+                run.work = ready?;
+            }
         }
         if let Some(summary) = run.work.summary.take() {
             return Ok(summary.stop(self.core.maintenance(member)?, "member stopped"));
@@ -338,46 +362,20 @@ impl Driver {
 
     pub(super) async fn close_worker(&mut self, worker: &Worker) -> Result<(), Error> {
         let member = self.attached(worker)?;
-        self.core.begin_close(member)?;
-        if self.active.contains_key(&member) {
-            let batch = self.interrupt(member, "worker closed".into()).await?;
-            self.drive(batch).await?;
-        }
-        let batch = self.core.close(member, self.now())?;
-        self.drive(batch).await
-    }
-
-    pub(super) async fn close(&mut self) -> Result<(), Error> {
-        if self.closed {
-            return Ok(());
-        }
-        self.core.begin_dispose(self.now())?;
-        self.resume_progress(resident::ProgressReceipt::Stop(
-            resident::TeamProgressStopReason::Closed,
-        ))?;
-        self.closed = true;
-        if let Some(queue) = &self.stores {
-            queue.stop();
-        }
-        self.board.close();
-        self.listeners.begin_close();
-        self.close_links().await;
-        for member in self.active.keys().copied().collect::<Vec<_>>() {
-            if self.active.contains_key(&member) {
-                let batch = self.interrupt(member, super::TeamError::Closed.to_string()).await?;
-                self.drive(batch).await?;
+        let mut close = resident::WorkerClose::default();
+        while let Some(step) = close.advance() {
+            match step {
+                resident::WorkerStep::Cancel => {
+                    self.core.begin_close(member)?;
+                    self.cancel_local(member, "worker closed").await?;
+                }
+                resident::WorkerStep::Settle { retain: false } => {
+                    let batch = self.core.close(member, self.now())?;
+                    self.drive(batch).await?;
+                }
+                _ => return Err(Error::host("unexpected worker lifecycle effect")),
             }
         }
-        self.listeners.drain().await;
-        self.results.clear();
-        self.core.finish_dispose(self.now())?;
-        self.publish();
-        self.events = None;
-        if self.listeners.event.is_some() {
-            let view = self.core.snapshot(self.now())?;
-            self.listeners.emit(&super::AgentTeamEvent::TeamDisposed(view.team_id));
-        }
-        self.listeners = Default::default();
         Ok(())
     }
 }

@@ -3,6 +3,15 @@ use crate::js_glue::run_effects::compact::Compaction;
 use std::slice::from_ref;
 
 impl<J: Js> Flow<J> {
+    pub(super) fn worker_identity(&self, driver: &J::Value) -> JsResult<J> {
+        let js = self.js;
+        let ids = js.get_static(driver, "first")?;
+        if js.nullish(&ids) {
+            return self.h("memberIdentity", &[]);
+        }
+        js.set_static(driver, "first", &js.undefined())?;
+        Ok(ids)
+    }
     pub(super) fn worker_event(&self, cell: &J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         let name = js.get_static(&js.get_static(cell, "member")?, "name")?;
@@ -17,14 +26,14 @@ impl<J: Js> Flow<J> {
     pub(super) fn worker_control(&self, cell: &J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         let name = js.get_static(&js.get_static(cell, "member")?, "name")?;
-        if let Some(tool) = self.caller_tool(&js.get_static(cell, "caller")?, args)? {
-            return Ok(tool);
-        }
-        let tools = js.invoke(&js.get_static(cell, "controls")?, &js.undefined(), &[name])?;
-        self.h(
-            "findTool",
-            &[tools, args.first().cloned().unwrap_or_else(|| js.undefined())],
-        )
+        let caller = self.caller_tool(&js.get_static(cell, "caller")?, args)?;
+        crate::team::worker_launch::control(caller, || {
+            let tools = js.invoke(&js.get_static(cell, "controls")?, &js.undefined(), &[name])?;
+            self.h(
+                "findTool",
+                &[tools, args.first().cloned().unwrap_or_else(|| js.undefined())],
+            )
+        })
     }
     pub(super) fn worker_data(&self, cell: &J::Value) -> JsResult<J> {
         let js = self.js;

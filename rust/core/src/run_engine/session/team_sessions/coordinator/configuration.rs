@@ -129,7 +129,7 @@ impl Config {
             || [self.worker_timeout_ms, self.spawn_timeout_ms]
                 .into_iter()
                 .flatten()
-                .any(|ms| !(1..=2_147_483_647).contains(&ms))
+                .any(|ms| !crate::leaf::valid_timeout(f64::from(ms), false))
             || self
                 .max_retained_workers
                 .is_some_and(|value| !(1..=9_007_199_254_740_991).contains(&value))

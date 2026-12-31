@@ -201,11 +201,9 @@ impl TeamObserver {
     /// Check that an explicit bound fits in a whole number of timer-safe milliseconds.
     pub fn timeout(value: Option<std::time::Duration>) -> Result<std::time::Duration, Error> {
         let timeout = value.unwrap_or_else(|| std::time::Duration::from_millis(u64::from(DEFAULT_OBSERVER_MS)));
-        let ms = timeout.as_millis();
-        if !timeout.subsec_nanos().is_multiple_of(1_000_000)
-            || !(1..=u128::from(crate::leaf::constants::MAX_TIMER_MS)).contains(&ms)
-        {
-            return Err(Error::config("invalid team observer timeout"));
+        let ms = u32::try_from(timeout.as_millis()).map_err(|_| Error::config(crate::leaf::TIMEOUT_ERROR))?;
+        if !timeout.subsec_nanos().is_multiple_of(1_000_000) || !crate::leaf::valid_timeout(f64::from(ms), false) {
+            return Err(Error::config(crate::leaf::TIMEOUT_ERROR));
         }
         Ok(timeout)
     }

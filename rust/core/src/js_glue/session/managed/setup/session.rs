@@ -64,7 +64,6 @@ impl<J: Js> Setup<J> {
         }
         Ok(outcome)
     }
-    /// The last tool with a name wins, at the place of the first one.
     fn unique_tools(&self, config: &J::Value) -> JsResult<J, ()> {
         let js = self.live.team.js;
         let tools = js.get_static(config, "tools")?;
@@ -72,19 +71,16 @@ impl<J: Js> Setup<J> {
             return Ok(());
         }
         let tools = js.elements(&tools)?;
-        let mut unique: Vec<(J::Value, J::Value)> = Vec::with_capacity(tools.len());
-        for tool in &tools {
-            let name = js.get_static(tool, "name")?;
-            match unique.iter_mut().find(|(known, _)| js.equal(known, &name)) {
-                Some(row) => row.1.clone_from(tool),
-                None => unique.push((name, tool.clone())),
-            }
-        }
-        if unique.len() == tools.len() {
+        let count = tools.len();
+        let named = tools
+            .into_iter()
+            .map(|tool| js.get_static(&tool, "name").map(|name| (name, tool)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let unique = crate::team::factory::worker_tools(named, |a, b| js.equal(a, b));
+        if unique.len() == count {
             return Ok(());
         }
-        let tools = unique.into_iter().map(|(_, tool)| tool).collect::<Vec<_>>();
-        js.set_static(config, "tools", &js.array(&tools)?)
+        js.set_static(config, "tools", &js.array(&unique)?)
     }
     fn construct_worker(&self, definition: &J::Value, options: J::Value, choice: &J::Value) -> JsResult<J> {
         let js = self.live.team.js;

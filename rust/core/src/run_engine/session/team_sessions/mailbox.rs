@@ -163,7 +163,8 @@ pub(super) struct Mailbox {
 
 impl Default for Mailbox {
     fn default() -> Self {
-        Self::new(10_000.0, 64.0 * 1024.0 * 1024.0, true)
+        use crate::team::defaults;
+        Self::new(f64::from(defaults::MESSAGES), f64::from(defaults::MAILBOX_BYTES), true)
     }
 }
 

@@ -176,10 +176,10 @@ fn structured_page(
     let size = js_json_utf16::text_size(serialized);
     let fields = if key == "structured" {
         json!({ "structuredTruncated": offset > 0 || text.encode_utf16().count() < size.0, "structuredPreview": text })
-    } else if size.1 <= budget {
-        json!({ "retainStructured": true })
+    } else if let Some(preview) = super::compact_results::preview(serialized, budget) {
+        json!({ "structuredTruncated": true, "structuredPreview": preview })
     } else {
-        json!({ "structuredTruncated": true, "structuredPreview": truncate(serialized, budget) })
+        json!({ "retainStructured": true })
     };
     match fields {
         Value::Object(fields) => fields,

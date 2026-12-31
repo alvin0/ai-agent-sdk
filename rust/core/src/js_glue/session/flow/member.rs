@@ -2,6 +2,7 @@
 //! reentrant callbacks share the JS cell for lazy data and accepted response.
 use super::{Flow, Js, JsResult, inherited_tools};
 use crate::js_glue::{promise::promise, request_facts};
+use crate::team::worker_launch::{Delivery, Projection, Prompt};
 mod callbacks;
 mod settlement;
 mod stores;
@@ -67,18 +68,17 @@ impl<J: Js> Flow<J> {
         let driver = js.get_static(prepared, "driver")?;
         let policy = js.get_static(&self.h("queueBindings", &[])?, "memberHost")?;
         // A team can observe only some runs of a worker.
-        let fallback = js.is_undefined(event) && self.flag(&driver, "fallback")?;
-        let mode = if js.is_undefined(event) && !fallback {
-            js.string("direct")
-        } else {
-            js.get_static(&driver, "delivery")?
+        let route = Delivery::resolve(!js.is_undefined(event), || self.flag(&driver, "fallback"))?;
+        let mode = match route {
+            Delivery::Direct => js.string("direct"),
+            _ => js.get_static(&driver, "delivery")?,
         };
         let delivery = js.get(
             &js.get_static(&policy, "delivery")?,
             &js.text(&mode).unwrap_or_default(),
         )?;
         let visitor = if self.flag(&delivery, "trace")? {
-            let receiver = if fallback {
+            let receiver = if matches!(route, Delivery::Session) {
                 js.get_static(&js.get_static(&owner, "options")?, "onEvent")?
             } else {
                 self.bind(
@@ -177,15 +177,6 @@ impl<J: Js> Flow<J> {
             compaction,
         })
     }
-    fn worker_identity(&self, driver: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let ids = js.get_static(driver, "first")?;
-        if js.nullish(&ids) {
-            return self.h("memberIdentity", &[]);
-        }
-        js.set_static(driver, "first", &js.undefined())?;
-        Ok(ids)
-    }
 
     fn worker_schemas(
         &self,
@@ -200,10 +191,15 @@ impl<J: Js> Flow<J> {
             native.clone()
         };
         let [layout, interactive] = js.read_slots(profile, ["surface", "interactive"])?;
-        if !js.is_undefined(&w.launch)
-            && self.flag(&w.launch, "callableOnly")?
-            && js.equal(&js.get_static(&layout, "trailing")?, &js.number(0.))
-        {
+        let projection = Projection::resolve(
+            !js.is_undefined(&w.launch),
+            || self.flag(&w.launch, "callableOnly"),
+            || {
+                js.get_static(&layout, "trailing")
+                    .map(|count| !js.equal(&count, &js.number(0.)))
+            },
+        )?;
+        if matches!(projection, Projection::Callable) {
             let all = self.h(
                 "projectCallable",
                 &[tools.clone(), js.get_static(&self.host, "toolSchema")?],
@@ -224,14 +220,15 @@ impl<J: Js> Flow<J> {
         let js = self.js;
         let caller = js.get_static(transport, "caller")?;
         let prompt = js.opt_get_static(&caller, "prompt")?;
-        let instructions = if js.is_undefined(&prompt) {
-            js.get_static(transport, "instructions")?
-        } else {
-            prompt
-        };
-        let domain = js.get_static(driver, "domain")?;
-        let skills = js.is_undefined(&domain) || js.truthy(&domain);
-        self.system(owner, profile, (instructions, skills))
+        let plan = Prompt::resolve(
+            (!js.is_undefined(&prompt)).then_some(prompt),
+            || js.get_static(transport, "instructions"),
+            || {
+                js.get_static(driver, "domain")
+                    .map(|v| (!js.is_undefined(&v)).then(|| js.truthy(&v)))
+            },
+        )?;
+        self.system(owner, profile, (plan.instructions, plan.skills))
     }
     fn worker_run(&self, w: &Worker<J::Value>, r: &Request<J::Value>) -> JsResult<J, Run<J::Value>> {
         let js = self.js;

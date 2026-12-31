@@ -94,21 +94,20 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
     }
 }
 
+pub(crate) const TIMEOUT_ERROR: &str = "Timeout must be a bounded integer number of milliseconds";
+
+pub(crate) fn valid_timeout(ms: f64, allow_zero: bool) -> bool {
+    let minimum = if allow_zero { 0.0 } else { 1.0 };
+    ms.fract() == 0.0 && (minimum..=f64::from(constants::MAX_TIMER_MS)).contains(&ms)
+}
+
 pub(crate) fn timeout(input: &Value) -> Result<Value, Fault> {
-    let minimum = if input.get("allowZero") == Some(&Value::Bool(true)) {
-        0.0
-    } else {
-        1.0
-    };
+    let zero = input.get("allowZero") == Some(&Value::Bool(true));
     input
         .get("value")
-        .filter(|value| {
-            value
-                .as_f64()
-                .is_some_and(|ms| ms.fract() == 0.0 && (minimum..=f64::from(constants::MAX_TIMER_MS)).contains(&ms))
-        })
+        .filter(|value| value.as_f64().is_some_and(|ms| valid_timeout(ms, zero)))
         .cloned()
-        .ok_or_else(|| Fault::new("RangeError", "Timeout must be a bounded integer number of milliseconds"))
+        .ok_or_else(|| Fault::new("RangeError", TIMEOUT_ERROR))
 }
 
 pub fn binding(

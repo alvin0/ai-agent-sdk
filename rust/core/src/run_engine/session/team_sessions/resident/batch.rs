@@ -161,6 +161,7 @@ impl Team {
             });
         }
         for id in take(&mut state.removed) {
+            self.configured.remove(&id);
             self.entries.remove(&id);
             batch.removed.push(Member(id, Default::default()));
         }
@@ -203,8 +204,13 @@ impl Team {
                 delay_ms: wait.delay_ms,
             }
         });
-        let settled =
-            member == Member::lead() || !self.state.0.managed.as_ref().is_some_and(|owner| owner.pending(row.id));
+        let settled = member == Member::lead()
+            || !self
+                .state
+                .0
+                .managed
+                .as_ref()
+                .is_some_and(|owner| owner.awaiting_wake(row.id));
         Dispatch {
             member,
             settled,

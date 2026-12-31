@@ -224,7 +224,7 @@ impl Coordinator {
                 Rejection::Capacity => self.no_place(),
                 Rejection::Lead => argument(
                     "TEAM_INVALID_MEMBER",
-                    format!("A2A team '{}' already has a lead", self.identity.team_id),
+                    crate::team::Roster::duplicate_lead(&self.identity.team_id),
                 ),
                 error => rejection(name, error),
             })?;

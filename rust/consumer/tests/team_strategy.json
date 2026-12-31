@@ -1,0 +1,75 @@
+{
+  "defaultMs": 30000,
+  "roles": [
+    {
+      "name": "explorer",
+      "description": "Read-only investigation and evidence gathering.",
+      "whenToUse": "An independent question can be answered without editing files.",
+      "instructions": "Inspect and report evidence with file references. Do not modify the workspace.",
+      "tools": [
+        "inspect",
+        "search"
+      ]
+    },
+    {
+      "name": "worker",
+      "description": "Implement and verify a bounded task within its assigned write scope.",
+      "whenToUse": "A concrete implementation can run in parallel with disjoint writes."
+    },
+    {
+      "name": "reviewer",
+      "description": "Read-only review with fresh context.",
+      "whenToUse": "An artifact exists and needs an independent correctness check.",
+      "instructions": "Review independently. Report actionable findings with evidence; do not edit files.",
+      "tools": [
+        "inspect",
+        "search"
+      ],
+      "context": "fresh"
+    }
+  ],
+  "defaults": [
+    {
+      "name": "explorer",
+      "description": "Read-only investigation and evidence gathering.",
+      "whenToUse": "An independent question can be answered without editing files.",
+      "instructions": "Inspect and report evidence with file references. Do not modify the workspace.",
+      "tools": []
+    },
+    {
+      "name": "worker",
+      "description": "Implement and verify a bounded task within its assigned write scope.",
+      "whenToUse": "A concrete implementation can run in parallel with disjoint writes."
+    },
+    {
+      "name": "reviewer",
+      "description": "Read-only review with fresh context.",
+      "whenToUse": "An artifact exists and needs an independent correctness check.",
+      "instructions": "Review independently. Report actionable findings with evidence; do not edit files.",
+      "tools": [],
+      "context": "fresh"
+    }
+  ],
+  "explicit": "Delegate only when the user or host instructions explicitly ask for agents, delegation, or parallel work. Delegation adds worker context, startup and synthesis cost. Do small or sequential tasks directly. Use one worker when a bounded side task or fresh-context check justifies that cost. Fan out for many independent items when accuracy or time benefits justify cost. Inspect scope first; once fan-out is justified, plan partitions before reading bulk inputs. Size chunks carefully: accuracy degrades as items per worker grow; prefer more, smaller chunks within slot and queue limits. Keep immediate critical-path blockers and tightly coupled work local. Batch worthwhile independent work. Worker brief: objective, inputs, output, write scope, verification. Use disjoint write sets, including your own. Do not redo delegated work; continue useful non-overlapping work. For fresh context, give a self-contained brief. For fork, state only new information; the worker sees completed conversation turns, not this in-flight turn. Stay responsive to user updates. Keep coordination in the parent. Child output is a report to synthesize: review evidence, resolve gaps, and return the caller-requested result in the requested format. Wait sparingly, only when a result blocks your next step. Do not busy-poll status or repeat short waits.",
+  "proactive": "Default to doing the work directly; use the team when its benefit outweighs coordination cost. Delegation adds worker context, startup and synthesis cost. Do small or sequential tasks directly. Use one worker when a bounded side task or fresh-context check justifies that cost. Fan out for many independent items when accuracy or time benefits justify cost. Inspect scope first; once fan-out is justified, plan partitions before reading bulk inputs. Size chunks carefully: accuracy degrades as items per worker grow; prefer more, smaller chunks within slot and queue limits. Keep immediate critical-path blockers and tightly coupled work local. Batch worthwhile independent work. Worker brief: objective, inputs, output, write scope, verification. Use disjoint write sets, including your own. Do not redo delegated work; continue useful non-overlapping work. For fresh context, give a self-contained brief. For fork, state only new information; the worker sees completed conversation turns, not this in-flight turn. Stay responsive to user updates. Keep coordination in the parent. Child output is a report to synthesize: review evidence, resolve gaps, and return the caller-requested result in the requested format. Wait sparingly, only when a result blocks your next step. Do not busy-poll status or repeat short waits.",
+  "guidance": "Delegation adds worker context, startup and synthesis cost. Do small or sequential tasks directly. Use one worker when a bounded side task or fresh-context check justifies that cost. Fan out for many independent items when accuracy or time benefits justify cost. Inspect scope first; once fan-out is justified, plan partitions before reading bulk inputs. Size chunks carefully: accuracy degrades as items per worker grow; prefer more, smaller chunks within slot and queue limits. Keep immediate critical-path blockers and tightly coupled work local. Batch worthwhile independent work. Worker brief: objective, inputs, output, write scope, verification. Use disjoint write sets, including your own. Do not redo delegated work; continue useful non-overlapping work. For fresh context, give a self-contained brief. For fork, state only new information; the worker sees completed conversation turns, not this in-flight turn. Stay responsive to user updates. Keep coordination in the parent. Child output is a report to synthesize: review evidence, resolve gaps, and return the caller-requested result in the requested format. Wait sparingly, only when a result blocks your next step. Do not busy-poll status or repeat short waits.",
+  "runtime": "Runtime: results are pushed automatically; wait_agents joins selected workers and returns only new results. Finished workers auto-release slots; get_agent_result reads capped retained pages.",
+  "root": {
+    "parent": "parent",
+    "depth": 2,
+    "tools": [
+      "spawn_agent",
+      "spawn_agents",
+      "close_agent",
+      "wait_agents"
+    ]
+  },
+  "child": {
+    "parent": "parent",
+    "depth": 2,
+    "tools": [
+      "close_agent",
+      "wait_agents"
+    ]
+  }
+}

@@ -4,18 +4,18 @@ impl<J: Js> Flow<J> {
     pub(super) fn control(&self, d: &J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;
         let caller = js.get_static(d, "caller")?;
-        if let Some(tool) = self.caller_tool(&caller, args)? {
-            return Ok(tool);
-        }
-        let catalog = js.call_static(&js.get_static(d, "owner")?, "effectiveCatalog", &[])?;
-        if js.nullish(&catalog) {
-            return Ok(js.undefined());
-        }
-        js.call_static(
-            &catalog,
-            "get",
-            &[args.first().cloned().unwrap_or_else(|| js.undefined())],
-        )
+        let caller = self.caller_tool(&caller, args)?;
+        crate::team::worker_launch::control(caller, || {
+            let catalog = js.call_static(&js.get_static(d, "owner")?, "effectiveCatalog", &[])?;
+            if js.nullish(&catalog) {
+                return Ok(js.undefined());
+            }
+            js.call_static(
+                &catalog,
+                "get",
+                &[args.first().cloned().unwrap_or_else(|| js.undefined())],
+            )
+        })
     }
     pub(super) fn source(&self, d: &J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;

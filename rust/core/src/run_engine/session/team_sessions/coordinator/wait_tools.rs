@@ -58,6 +58,12 @@ impl Coordinator {
             .collect()
     }
 
+    // During disposal a member still shows as running until transport cleanup completes.
+    // No further wake can take its place, so publish its terminal report immediately.
+    pub(in crate::run_engine::session::team_sessions) fn awaiting_wake(&self, target: MemberId) -> bool {
+        !self.closing && self.pending(target)
+    }
+
     pub(in crate::run_engine::session::team_sessions) fn pending(&self, target: MemberId) -> bool {
         worker_id(target)
             .ok()

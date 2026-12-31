@@ -43,7 +43,7 @@ impl From<Capabilities> for Closing {
             reason: (!host.supplied).then_some(super::DISPOSED),
             stop_progress: host.progress,
             end_members: host.worker_lifecycle || host.factory,
-            propagate: "transport",
+            propagate: crate::team::teardown::PROPAGATE,
         }
     }
 }

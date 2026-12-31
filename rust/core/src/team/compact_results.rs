@@ -33,3 +33,44 @@ pub fn shorten(text: &Value, maximum: usize) -> String {
 pub(super) fn shorten_text(text: &str, maximum: usize) -> String {
     truncate(text, maximum)
 }
+
+use serde::Serialize;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Fields<T> {
+    pub(crate) text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) structured: Option<T>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) structured_truncated: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) structured_preview: Option<String>,
+}
+
+pub(crate) fn preview(serialized: &str, budget: usize) -> Option<String> {
+    (!fits(serialized, budget)).then(|| shorten_text(serialized, budget))
+}
+
+pub(crate) fn project<T>(
+    text: Option<&str>,
+    error: Option<&str>,
+    structured: Option<(T, &str)>,
+    budget: usize,
+) -> Fields<T> {
+    let clipped = structured.as_ref().and_then(|(_, value)| preview(value, budget));
+    Fields {
+        text: shorten_text(text.unwrap_or_default(), budget),
+        error: error.map(|value| shorten_text(value, budget)),
+        structured: structured.filter(|_| clipped.is_none()).map(|(value, _)| value),
+        structured_truncated: clipped.as_ref().map(|_| true),
+        structured_preview: clipped,
+    }
+}
+
+#[cfg(feature = "js-glue")]
+pub(crate) fn failure<T, E>(failed: bool, read: impl FnOnce() -> Result<T, E>) -> Result<Option<T>, E> {
+    failed.then(read).transpose()
+}
