@@ -140,28 +140,14 @@ pub(super) fn image_count(event: &super::HistoryEvent) -> usize {
 }
 
 fn container(kind: &str) -> bool {
-    matches!(kind, "tool-result" | "native-tool-call")
+    use crate::leaf::message::media::{Action, Selection};
+    matches!(Selection::new(false, false).action(kind), Action::Enter)
 }
 
 pub(super) fn images(block: &ContentBlock) -> usize {
-    if container(&block.kind) {
-        nested_images(block.fields.get("content"))
-    } else {
-        usize::from(block.kind == "image")
-    }
-}
-
-fn nested_images(content: Option<&Value>) -> usize {
-    content
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|item| match item.get("type").and_then(Value::as_str) {
-            Some("image") => 1,
-            Some(kind) if container(kind) => nested_images(item.get("content")),
-            _ => 0,
-        })
-        .sum()
+    let mut found = crate::leaf::message::media::Inventory::default();
+    found.include(block);
+    found.images
 }
 
 struct Projection<'a> {

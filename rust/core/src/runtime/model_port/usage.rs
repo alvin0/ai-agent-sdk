@@ -22,16 +22,7 @@ pub(super) fn counters(source: Option<&Value>) -> [f64; 6] {
     })
 }
 
-pub(super) fn present(mask: f64, bit: f64) -> bool {
-    (mask / bit).floor() % 2. == 1.
-}
-
-pub(super) fn invalid(mask: f64) -> impl Iterator<Item = &'static str> {
-    COUNTER_KEYS
-        .into_iter()
-        .zip([1., 2., 4., 8., 16., 32.])
-        .filter_map(move |(key, bit)| present(mask, bit).then_some(key))
-}
+pub(super) use crate::accounting::classification::{flag as present, keys as invalid};
 
 fn failure(coverage: &str, overflow: bool, bad: f64, relations: f64) -> Option<Value> {
     if overflow {
@@ -72,15 +63,14 @@ fn coverage(facts: &Value, attempts: &[Value], complete: bool, supplemented: boo
         };
     }
     let sent = attempts.iter().filter(|a| text(a, "dispatchState") != "not-sent");
-    if sent.clone().next().is_none() {
-        "not-applicable"
-    } else if !supplemented && sent.clone().all(|a| text(a, "coverage") == "complete") {
-        "complete"
-    } else if sent.clone().any(any) || sent.clone().all(|a| text(a, "coverage") == "complete") {
-        "partial"
-    } else {
-        "missing"
-    }
+    let complete = sent.clone().all(|a| text(a, "coverage") == "complete");
+    crate::accounting::classification::Coverage::classify(
+        sent.clone().next().is_some(),
+        !supplemented && complete,
+        complete || sent.clone().any(any),
+        false,
+    )
+    .name()
 }
 
 fn partial(facts: &Value, attempts: &[Value], present: bool) -> &'static str {

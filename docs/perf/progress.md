@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Images, documents and usage counters as Rust functions (2026-12-31)
+
+- **Range:** the commit after `41f7ca0c`. Core ABI stays 1042.
+- **Matrix:** 122 capabilities: **39 done, 79 partial**, 0 missing, 4 only for JavaScript. New: `images`, `documents`, `counter-api`.
+- **Corrected in the Rust SDK:** an image or a document inside a tool result reached a model that reads only text, and the strict policy did not refuse it. Now the same rule as in 0.1.19 goes into tool results and calls of native tools. The stored history keeps the original.
+- **Rust:** `content_has_image`, `project_images_for_text_model`, `text_only_image_text` and the same three for documents, `ModelRequest::project_input`, and the module `usage` with validation, addition, coverage and the bill of a run from its attempts.
+- **Shared rules:** what a content block is and how it is replaced (`leaf/message/media.rs`), the class of a provider bill (`accounting/classification.rs`), the summary of a run (`accounting/usage/summary.rs`). They replace two or three copies each.
+- **`js_glue`:** still 63 modules with business decisions. This part removed copies from modules that already counted as compatibility.
+- **Checks of the lane:** 467 tests of the Rust consumer with an empty `PATH`, 28 comparisons on 0.1.19, native tests.
+
 ## Token budget counts every attempt again (2026-12-31)
 
 - **Range:** the commit after `1afc55de`. Core ABI stays 1042. It corrects a regression from `223ad99f` on this branch, never published.

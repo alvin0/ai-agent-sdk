@@ -84,8 +84,15 @@ pub use core::history::image_constants::{
     DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST, MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS,
 };
 pub use core::history::storage::HistoryLimits;
-pub use core::run_engine::agent::DirectEntry;
 pub use core::run_engine::agent::UsageEstimationReport;
+pub use core::run_engine::agent::{
+    DirectEntry, ImageMediaType, content_has_document, content_has_image, project_documents_for_text_model,
+    project_images_for_text_model, text_only_document_text, text_only_image_text,
+};
+/// Counter validation, coverage and logical provider bills.
+pub mod usage {
+    pub use ai_agent_sdk_core::run_engine::usage_api::*;
+}
 /// A journal event. Estimates and billed usage use integer token counts.
 pub type HistoryEvent = core::run_engine::HistoryEvent<u64, Usage>;
 /// Summary and source positions of a completed checkpoint.

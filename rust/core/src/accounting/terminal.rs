@@ -12,14 +12,7 @@ pub use format::{InvalidDeliveryData, prepare_terminal};
 pub(crate) use format::{safe_record_error, terminal_errors};
 
 pub const STATUSES: &[&str] = &["success", "error", "aborted", "rejected", "unknown"];
-pub const COUNTERS: &[&str] = &[
-    "inputTokens",
-    "outputTokens",
-    "totalTokens",
-    "cacheReadTokens",
-    "cacheWriteTokens",
-    "reasoningTokens",
-];
+pub const COUNTERS: &[&str] = &crate::observation::constants::COUNTER_KEYS;
 pub const COVERAGE_KEYS: &[&str] = &[
     "logicalCalls",
     "attempts",

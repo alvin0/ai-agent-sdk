@@ -1,0 +1,505 @@
+{
+  "policies": [
+    {
+      "calls": 0,
+      "code": "UNSUPPORTED_IMAGE_INPUT"
+    },
+    {
+      "calls": 0,
+      "code": "UNSUPPORTED_DOCUMENT_INPUT"
+    },
+    {
+      "calls": 1,
+      "content": [
+        {
+          "type": "text",
+          "text": "[image omitted: the selected model does not accept image input (image/png)]"
+        },
+        {
+          "type": "text",
+          "text": "[document omitted: the selected model does not accept document input (doc)]"
+        }
+      ]
+    }
+  ],
+  "image": {
+    "input": [
+      [
+        {
+          "type": "text",
+          "text": "nothing"
+        }
+      ],
+      [
+        {
+          "type": "tool-result",
+          "toolCallId": "tool",
+          "isError": true,
+          "content": [
+            {
+              "type": "text",
+              "text": "before"
+            },
+            {
+              "type": "native-tool-call",
+              "name": "preview",
+              "id": "view",
+              "providerState": {
+                "opaque": true
+              },
+              "content": [
+                {
+                  "type": "image",
+                  "source": {
+                    "kind": "base64",
+                    "mediaType": "image/png",
+                    "data": "YQ=="
+                  },
+                  "detail": "low"
+                },
+                {
+                  "type": "image",
+                  "source": {
+                    "kind": "url",
+                    "url": "https://example.invalid/🙂.gif"
+                  }
+                },
+                {
+                  "type": "image",
+                  "source": {
+                    "kind": "file",
+                    "fileId": ""
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "YQ=="
+          },
+          "detail": "low"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "url",
+            "url": "https://example.invalid/🙂.gif"
+          }
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "file",
+            "fileId": ""
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "base64",
+            "mediaType": "application/pdf",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "url",
+            "url": "https://example.invalid/🙂.pdf"
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "file",
+            "fileId": "doc"
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "file",
+            "fileId": "ignored"
+          },
+          "filename": ""
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "url",
+            "url": "x"
+          },
+          "filename": "résumé.pdf",
+          "citations": true
+        }
+      ]
+    ],
+    "has": [
+      false,
+      true,
+      true
+    ],
+    "projected": [
+      [
+        {
+          "type": "text",
+          "text": "nothing"
+        }
+      ],
+      [
+        {
+          "type": "tool-result",
+          "toolCallId": "tool",
+          "isError": true,
+          "content": [
+            {
+              "type": "text",
+              "text": "before"
+            },
+            {
+              "type": "native-tool-call",
+              "name": "preview",
+              "id": "view",
+              "providerState": {
+                "opaque": true
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "[image omitted: the selected model does not accept image input (image/png)]"
+                },
+                {
+                  "type": "text",
+                  "text": "[image omitted: the selected model does not accept image input (https://example.invalid/🙂.gif)]"
+                },
+                {
+                  "type": "text",
+                  "text": "[image omitted: the selected model does not accept image input ()]"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": "[image omitted: the selected model does not accept image input (image/png)]"
+        },
+        {
+          "type": "text",
+          "text": "[image omitted: the selected model does not accept image input (https://example.invalid/🙂.gif)]"
+        },
+        {
+          "type": "text",
+          "text": "[image omitted: the selected model does not accept image input ()]"
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "base64",
+            "mediaType": "application/pdf",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "url",
+            "url": "https://example.invalid/🙂.pdf"
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "file",
+            "fileId": "doc"
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "file",
+            "fileId": "ignored"
+          },
+          "filename": ""
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "url",
+            "url": "x"
+          },
+          "filename": "résumé.pdf",
+          "citations": true
+        }
+      ]
+    ],
+    "remains": [
+      false,
+      false,
+      false
+    ],
+    "texts": [
+      "[image omitted: the selected model does not accept image input (image/png)]",
+      "[image omitted: the selected model does not accept image input (https://example.invalid/🙂.gif)]",
+      "[image omitted: the selected model does not accept image input ()]"
+    ]
+  },
+  "document": {
+    "input": [
+      [
+        {
+          "type": "text",
+          "text": "nothing"
+        }
+      ],
+      [
+        {
+          "type": "tool-result",
+          "toolCallId": "tool",
+          "isError": true,
+          "content": [
+            {
+              "type": "text",
+              "text": "before"
+            },
+            {
+              "type": "native-tool-call",
+              "name": "preview",
+              "id": "view",
+              "providerState": {
+                "opaque": true
+              },
+              "content": [
+                {
+                  "type": "document",
+                  "source": {
+                    "kind": "base64",
+                    "mediaType": "application/pdf",
+                    "data": "Yg=="
+                  }
+                },
+                {
+                  "type": "document",
+                  "source": {
+                    "kind": "url",
+                    "url": "https://example.invalid/🙂.pdf"
+                  }
+                },
+                {
+                  "type": "document",
+                  "source": {
+                    "kind": "file",
+                    "fileId": "doc"
+                  }
+                },
+                {
+                  "type": "document",
+                  "source": {
+                    "kind": "file",
+                    "fileId": "ignored"
+                  },
+                  "filename": ""
+                },
+                {
+                  "type": "document",
+                  "source": {
+                    "kind": "url",
+                    "url": "x"
+                  },
+                  "filename": "résumé.pdf",
+                  "citations": true
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "YQ=="
+          },
+          "detail": "low"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "url",
+            "url": "https://example.invalid/🙂.gif"
+          }
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "file",
+            "fileId": ""
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "base64",
+            "mediaType": "application/pdf",
+            "data": "Yg=="
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "url",
+            "url": "https://example.invalid/🙂.pdf"
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "file",
+            "fileId": "doc"
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "file",
+            "fileId": "ignored"
+          },
+          "filename": ""
+        },
+        {
+          "type": "document",
+          "source": {
+            "kind": "url",
+            "url": "x"
+          },
+          "filename": "résumé.pdf",
+          "citations": true
+        }
+      ]
+    ],
+    "has": [
+      false,
+      true,
+      true
+    ],
+    "projected": [
+      [
+        {
+          "type": "text",
+          "text": "nothing"
+        }
+      ],
+      [
+        {
+          "type": "tool-result",
+          "toolCallId": "tool",
+          "isError": true,
+          "content": [
+            {
+              "type": "text",
+              "text": "before"
+            },
+            {
+              "type": "native-tool-call",
+              "name": "preview",
+              "id": "view",
+              "providerState": {
+                "opaque": true
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "[document omitted: the selected model does not accept document input (application/pdf)]"
+                },
+                {
+                  "type": "text",
+                  "text": "[document omitted: the selected model does not accept document input (https://example.invalid/🙂.pdf)]"
+                },
+                {
+                  "type": "text",
+                  "text": "[document omitted: the selected model does not accept document input (doc)]"
+                },
+                {
+                  "type": "text",
+                  "text": "[document omitted: the selected model does not accept document input ()]"
+                },
+                {
+                  "type": "text",
+                  "text": "[document omitted: the selected model does not accept document input (résumé.pdf)]"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "type": "image",
+          "source": {
+            "kind": "base64",
+            "mediaType": "image/png",
+            "data": "YQ=="
+          },
+          "detail": "low"
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "url",
+            "url": "https://example.invalid/🙂.gif"
+          }
+        },
+        {
+          "type": "image",
+          "source": {
+            "kind": "file",
+            "fileId": ""
+          }
+        },
+        {
+          "type": "text",
+          "text": "[document omitted: the selected model does not accept document input (application/pdf)]"
+        },
+        {
+          "type": "text",
+          "text": "[document omitted: the selected model does not accept document input (https://example.invalid/🙂.pdf)]"
+        },
+        {
+          "type": "text",
+          "text": "[document omitted: the selected model does not accept document input (doc)]"
+        },
+        {
+          "type": "text",
+          "text": "[document omitted: the selected model does not accept document input ()]"
+        },
+        {
+          "type": "text",
+          "text": "[document omitted: the selected model does not accept document input (résumé.pdf)]"
+        }
+      ]
+    ],
+    "remains": [
+      false,
+      false,
+      false
+    ],
+    "texts": [
+      "[document omitted: the selected model does not accept document input (application/pdf)]",
+      "[document omitted: the selected model does not accept document input (https://example.invalid/🙂.pdf)]",
+      "[document omitted: the selected model does not accept document input (doc)]",
+      "[document omitted: the selected model does not accept document input ()]",
+      "[document omitted: the selected model does not accept document input (résumé.pdf)]"
+    ]
+  }
+}

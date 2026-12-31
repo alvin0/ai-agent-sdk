@@ -31,7 +31,7 @@ mod projection;
 mod user;
 pub use super::compaction::{CompactionEvent, CompactionStep};
 pub use document::{Document, DocumentSource};
-pub use projection::{InputModality, InputPolicy};
+pub use projection::*;
 pub use user::{DirectEntry, MessageSource, UserInput, UserMessage};
 /// What the host should perform next during foreground maintenance.
 pub type CompactionAction = crate::run_engine::maintenance_rounds::Next;
@@ -55,7 +55,7 @@ pub use format::OutputFormat;
 pub use serde::de::DeserializeOwned;
 mod generation;
 mod image;
-pub use image::{Image, ImageDetail, ImageSource};
+pub use image::{Image, ImageDetail, ImageMediaType, ImageSource};
 mod error;
 mod estimation;
 pub use estimation::{EstimateUsage, UsageEstimationReport, UsageSettings};

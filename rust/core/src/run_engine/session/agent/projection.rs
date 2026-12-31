@@ -1,14 +1,13 @@
 //! Project only the request copy of the messages. The session retains the originals.
-use super::{Error, Model, ModelRequest, RequestTemplate};
+use super::{Document, DocumentSource, Error, Image, ImageSource, Model, ModelRequest, RequestTemplate};
 use crate::{
-    leaf::message,
-    model::{ContentBlock, ExtraFields},
+    leaf::message::media::{Media, Selection},
+    model::{ContentBlock, Message},
     model_limits::{ModelInputFact, model_input_plan},
     run_engine::{Completion, EffectId, model_modality::StrictInput},
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 /// An input block the selected model can read. No declared list means unrestricted input.
 pub type InputModality = crate::run_engine::model_modality::Kind;
@@ -64,13 +63,38 @@ impl RequestTemplate {
 
     /// Apply provider capabilities to this request. Unknown modalities leave the input unchanged.
     pub fn project(&self, request: &mut ModelRequest, provider: &dyn Model) -> Result<(), Error> {
-        let media = request.messages.attachments();
+        request.project_input(provider, self.image_policy, self.document_policy)
+    }
+}
+
+impl ModelRequest {
+    /// Project unsupported input on this request only. Unknown model capabilities leave it unchanged.
+    /// Each medium defaults to [InputPolicy::Project] in agent sessions.
+    pub fn project_input(
+        &mut self,
+        provider: &dyn Model,
+        image: InputPolicy,
+        document: InputPolicy,
+    ) -> Result<(), Error> {
+        let media = self.messages.attachments();
         if !media.image && !media.document {
             return Ok(());
         }
-        let Some(supported) = provider.input_modalities(&request.model) else {
+        let Some(supported) = provider.input_modalities(&self.model) else {
             return Ok(());
         };
+        self.project_for_modalities(supported, image, document)
+    }
+
+    /// Use the call's explicit list of supported modalities instead of a model lookup.
+    /// Strict policies reject before modifying the message list.
+    pub fn project_for_modalities(
+        &mut self,
+        supported: &[InputModality],
+        image: InputPolicy,
+        document: InputPolicy,
+    ) -> Result<(), Error> {
+        let media = self.messages.attachments();
         let plan = model_input_plan(|fact| {
             Ok::<_, Error>(match fact {
                 ModelInputFact::UnsupportedImage => {
@@ -79,48 +103,63 @@ impl RequestTemplate {
                 ModelInputFact::UnsupportedDocument => {
                     u32::from(media.document && !supported.contains(&InputModality::Document))
                 }
-                ModelInputFact::ImagePolicy => self.image_policy.fact(),
-                ModelInputFact::DocumentPolicy => self.document_policy.fact(),
+                ModelInputFact::ImagePolicy => image.fact(),
+                ModelInputFact::DocumentPolicy => document.fact(),
             })
         })?;
         let Some((image, document)) = plan.projection() else {
-            let failure = plan.failure(&request.model);
+            let failure = plan.failure(&self.model);
             return Err(Error::model(failure.0, failure.1));
         };
-        if image || document {
-            replace(request, image, document)?;
+        if !image && !document {
+            return Ok(());
+        }
+        let selected = Selection::new(image, document);
+        for row in self.messages.iter_mut() {
+            if selected.contains(&row.content) {
+                selected.project(&mut Arc::make_mut(row).content);
+            }
         }
         Ok(())
     }
 }
 
-fn replace(request: &mut ModelRequest, image: bool, document: bool) -> Result<(), Error> {
-    let affected = |block: &ContentBlock| image && block.kind == "image" || document && block.kind == "document";
-    for row in request.messages.iter_mut() {
-        if !row.content.iter().any(affected) {
-            continue;
-        }
-        for block in &mut Arc::make_mut(row).content {
-            if affected(block) {
-                *block = placeholder(block)?;
-            }
-        }
-    }
-    Ok(())
+/// Check for an image, including results nested in provider and application tools.
+pub fn content_has_image(content: &[ContentBlock]) -> bool {
+    Selection::from(Media::Image).contains(content)
 }
 
-fn placeholder(block: &ContentBlock) -> Result<ContentBlock, Error> {
-    let source = block.fields.get("source");
-    let kind = source.and_then(|item| item.get("kind")?.as_str());
-    let key = message::source_detail(|name| Ok::<_, Error>(kind == Some(name)))?;
-    let detail = block
-        .fields
-        .get("filename")
-        .or_else(|| source?.get(key))
-        .and_then(Value::as_str);
-    let text = message::omitted(&block.kind, detail);
-    Ok(ContentBlock {
-        kind: "text".into(),
-        fields: ExtraFields::from_iter([("text".into(), text.into())]),
-    })
+/// Check for a document, including results nested in provider and application tools.
+pub fn content_has_document(content: &[ContentBlock]) -> bool {
+    Selection::from(Media::Document).contains(content)
+}
+
+/// Replace images with text. Borrow the history when no block changes.
+pub fn project_images_for_text_model(messages: &[Message]) -> Cow<'_, [Message]> {
+    Selection::from(Media::Image).projected(messages)
+}
+
+/// Replace documents with text. Borrow the history when no block changes.
+pub fn project_documents_for_text_model(messages: &[Message]) -> Cow<'_, [Message]> {
+    Selection::from(Media::Document).projected(messages)
+}
+
+/// Placeholder for an unsupported image. Inline data contributes only its media type.
+pub fn text_only_image_text(image: &Image) -> String {
+    let detail = match &image.source {
+        ImageSource::Base64 { media_type, .. } => media_type,
+        ImageSource::Url { url } => url,
+        ImageSource::File { file_id } => file_id,
+    };
+    Media::Image.text(None, Some(detail))
+}
+
+/// Placeholder for an unsupported document. A supplied filename takes precedence, including the empty string.
+pub fn text_only_document_text(document: &Document) -> String {
+    let detail = match &document.source {
+        DocumentSource::Pdf(_) => super::document::PDF,
+        DocumentSource::Url(url) => url,
+        DocumentSource::File(id) => id,
+    };
+    Media::Document.text(document.filename.as_deref(), Some(detail))
 }

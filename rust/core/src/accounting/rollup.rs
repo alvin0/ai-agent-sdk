@@ -1,3 +1,4 @@
+use super::classification::Coverage;
 use super::{COUNTER_COUNT, MISSING, UsageValidation, safe_sum};
 
 const MISSING_COVERAGE: u8 = 0;
@@ -29,16 +30,12 @@ impl super::UsageCounters {
 
 pub fn usage_coverage_decisions() -> [u8; 16] {
     std::array::from_fn(|facts| {
-        if facts & 1 == 0 {
-            NOT_APPLICABLE
-        } else if facts & 2 != 0 {
-            COMPLETE
-        } else if facts & 4 != 0 {
-            PARTIAL
-        } else if facts & 8 != 0 {
-            ESTIMATED
-        } else {
-            MISSING_COVERAGE
+        match Coverage::classify(facts & 1 != 0, facts & 2 != 0, facts & 4 != 0, facts & 8 != 0) {
+            Coverage::NotApplicable => NOT_APPLICABLE,
+            Coverage::Complete => COMPLETE,
+            Coverage::Partial => PARTIAL,
+            Coverage::Estimated => ESTIMATED,
+            Coverage::Missing => MISSING_COVERAGE,
         }
     })
 }
@@ -81,16 +78,18 @@ fn js_max(left: f64, right: f64) -> f64 {
 pub fn usage_coverage_rollup(rows: &[f64]) -> [f64; 7] {
     let mut totals = [0.0; 7];
     for &[attempts, coverage, billed] in rows.as_chunks::<3>().0 {
-        totals[0] += attempts;
-        match coverage {
-            2.0 => totals[1] += 1.0,
-            1.0 => totals[2] += 1.0,
-            4.0 => totals[3] += 1.0,
-            0.0 => totals[4] += 1.0,
-            3.0 => totals[5] += 1.0,
-            _ => {}
-        }
-        totals[6] = safe_sum(totals[6], billed).value;
+        let [sends, complete, partial, estimated, missing, idle, unreported] = &mut totals;
+        *sends += attempts;
+        *unreported = safe_sum(*unreported, billed).value;
+        let class = match coverage {
+            2.0 => Coverage::Complete,
+            1.0 => Coverage::Partial,
+            4.0 => Coverage::Estimated,
+            0.0 => Coverage::Missing,
+            3.0 => Coverage::NotApplicable,
+            _ => continue,
+        };
+        *class.bucket([complete, partial, estimated, missing, idle]) += 1.0;
     }
     totals
 }

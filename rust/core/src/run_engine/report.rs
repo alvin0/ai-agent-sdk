@@ -33,21 +33,7 @@ pub enum Status {
     Unknown,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-/// How much of a provider bill is known.
-pub enum Coverage {
-    /// Complete final counters.
-    Complete,
-    /// At least one reported counter but no complete final bill.
-    Partial,
-    /// An estimate is available.
-    Estimated,
-    /// No reported counters for potentially billed work.
-    Missing,
-    /// No provider work was dispatched.
-    NotApplicable,
-}
+pub use crate::accounting::classification::Coverage;
 
 pub(super) use crate::accounting::budget::AttemptDispatch as DispatchState;
 
@@ -150,23 +136,14 @@ pub(super) struct UsageReport<'a> {
 
 impl<'a> UsageReport<'a> {
     pub(super) fn new(usage: &'a UsageEvidence, calls: &[ModelRecord]) -> Self {
-        let mut coverage = CoverageCounts {
-            logical_calls: calls.len(),
-            ..CoverageCounts::default()
-        };
+        let mut coverage = CoverageCounts::default();
         let mut authoritative = usage.authoritative;
         for call in calls {
-            coverage.attempts += call.attempts.len();
-            coverage.possibly_billed_attempts_without_usage = coverage
-                .possibly_billed_attempts_without_usage
-                .saturating_add(call.possibly_billed_attempts_without_usage);
-            match call.coverage {
-                Coverage::Complete => coverage.complete += 1,
-                Coverage::Partial => coverage.partial += 1,
-                Coverage::Estimated => coverage.estimated += 1,
-                Coverage::Missing => coverage.missing += 1,
-                Coverage::NotApplicable => coverage.not_applicable += 1,
-            }
+            coverage.record(
+                call.coverage,
+                call.attempts.len(),
+                call.possibly_billed_attempts_without_usage,
+            );
             authoritative &= call.authoritative;
         }
         Self {
@@ -281,6 +258,20 @@ impl OwnedUsageReport {
 }
 
 impl CoverageCounts {
+    pub(super) fn record(&mut self, coverage: Coverage, attempts: usize, missing: u64) {
+        self.logical_calls += 1;
+        self.attempts += attempts;
+        self.possibly_billed_attempts_without_usage =
+            self.possibly_billed_attempts_without_usage.saturating_add(missing);
+        *coverage.bucket([
+            &mut self.complete,
+            &mut self.partial,
+            &mut self.estimated,
+            &mut self.missing,
+            &mut self.not_applicable,
+        ]) += 1;
+    }
+
     fn merge(&mut self, report: Self) {
         self.logical_calls = self.logical_calls.saturating_add(report.logical_calls);
         self.attempts = self.attempts.saturating_add(report.attempts);

@@ -1,20 +1,14 @@
+pub(crate) mod summary;
 use super::{
     UsageCounters,
-    budget::{self, AttemptDispatch, Attempts},
+    budget::{self, AttemptDispatch},
     rollup::usage_coverage_rollup,
     sum_usage_counters,
 };
 use crate::io::bridge::policy::{Effect, Fault};
 use serde_json::{Map, Value, json};
 
-const KEYS: [&str; 6] = [
-    "inputTokens",
-    "outputTokens",
-    "totalTokens",
-    "cacheReadTokens",
-    "cacheWriteTokens",
-    "reasoningTokens",
-];
+use crate::observation::constants::COUNTER_KEYS as KEYS;
 const OVERFLOW: &str = "USAGE_COUNTER_OVERFLOW";
 
 pub(crate) const TOTAL_FIELDS: [(&str, &str); 4] = [
@@ -48,10 +42,11 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
         }
         "usageAuthoritative" => {
             let reported = field(input, "reported");
-            if !flag(input, "authoritative")
-                || reported.get("inputTokens").is_none()
-                || reported.get("outputTokens").is_none()
-            {
+            if !super::classification::authoritative(
+                flag(input, "authoritative"),
+                reported.get("inputTokens").is_some(),
+                reported.get("outputTokens").is_some(),
+            ) {
                 return Ok(Value::Null);
             }
             Ok(Value::Object(project(reported, KEYS)))
@@ -63,35 +58,19 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
 fn aggregate(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let facts = host("coverage", Value::Null)?;
     let coverage = coverage_rows(&facts);
-    if rows(&facts).is_empty() {
-        return Ok(json!({
-            "usage": {
-                "reported": {"inputTokens": 0, "outputTokens": 0, "totalTokens": 0},
-                "coverage": coverage,
-                "authoritative": true,
-            },
-            "diagnostics": [],
-        }));
-    }
-
-    let mut diagnostics = Vec::new();
-    let reported = sum(&host("reported", Value::Null)?, &mut diagnostics)?;
-    let estimates = host("estimated", Value::Null)?;
-    let estimated = if rows(&estimates).is_empty() {
-        None
-    } else {
-        Some(sum(&estimates, &mut diagnostics)?)
+    let mut columns = Columns {
+        host,
+        invalid: flag(input, "invalidEvidence"),
     };
-    let reports = host("budget", Value::Null)?;
-    let budget = rollup(rows(&reports), &mut diagnostics);
-    let good_reports = host("authoritative", Value::Null)?.as_bool() == Some(true);
-    let authoritative = good_reports && diagnostics.is_empty() && !flag(input, "invalidEvidence");
-    let mut usage = json!({ "reported": reported, "coverage": coverage, "authoritative": authoritative });
+    let summary = summary::summarize(&mut columns, rows(&facts).is_empty())?;
+    let diagnostics = summary.warnings.into_iter().map(overflow).collect::<Vec<_>>();
+    let mut usage =
+        json!({"reported":fields(summary.reported),"coverage":coverage,"authoritative":summary.authoritative});
     if let Some(usage) = usage.as_object_mut() {
-        usage.extend(estimated.map(|value| ("estimated".into(), value)));
-        usage.extend(budget.map(|value| ("budgetTokens".into(), json!(value))));
+        usage.extend(summary.estimated.map(|value| ("estimated".into(), fields(value))));
+        usage.extend(summary.budget.map(|value| ("budgetTokens".into(), json!(value))));
     }
-    Ok(json!({ "usage": usage, "diagnostics": diagnostics }))
+    Ok(json!({"usage":usage,"diagnostics":diagnostics}))
 }
 
 fn project<'a>(input: &Value, keys: impl IntoIterator<Item = &'a str>) -> Map<String, Value> {
@@ -100,19 +79,42 @@ fn project<'a>(input: &Value, keys: impl IntoIterator<Item = &'a str>) -> Map<St
         .collect()
 }
 
-fn sum(values: &Value, diagnostics: &mut Vec<Value>) -> Result<Value, Fault> {
-    let counters = rows(values).iter().map(read_counters);
-    let total = sum_usage_counters(counters)
-        .map_err(|_| Fault::new("TypeError", "usage counters must be validated before aggregation"))?;
-    if total.overflow {
-        diagnostics.push(overflow("usage aggregation"));
-    }
-    Ok(Value::Object(
+fn fields(counters: UsageCounters) -> Value {
+    Value::Object(
         KEYS.into_iter()
-            .zip(total.counters.values())
+            .zip(counters.values())
             .filter_map(|(key, value)| Some((key.to_owned(), json!(value?))))
             .collect(),
-    ))
+    )
+}
+struct Columns<'a, 'b> {
+    host: &'a mut Effect<'b>,
+    invalid: bool,
+}
+impl summary::Evidence for Columns<'_, '_> {
+    type Error = Fault;
+    fn totals(&mut self, estimates: bool) -> Result<Option<super::UsageCounterTotal>, Fault> {
+        let values = (self.host)(if estimates { "estimated" } else { "reported" }, Value::Null)?;
+        if estimates && rows(&values).is_empty() {
+            return Ok(None);
+        }
+        sum_usage_counters(rows(&values).iter().map(read_counters))
+            .map(Some)
+            .map_err(|_| Fault::new("TypeError", super::classification::INVALID))
+    }
+    fn charges(&mut self, cost: &mut summary::Charges) -> Result<(), Fault> {
+        let reports = (self.host)("budget", Value::Null)?;
+        for report in rows(&reports) {
+            cost.record(
+                budget_total(report),
+                rows(field(report, "attempts")).iter().map(attempt_cost),
+            );
+        }
+        Ok(())
+    }
+    fn exact(&mut self) -> Result<bool, Fault> {
+        Ok((self.host)("authoritative", Value::Null)?.as_bool() == Some(true) && !self.invalid)
+    }
 }
 
 pub(crate) fn read_counters(row: &Value) -> UsageCounters {
@@ -139,31 +141,34 @@ pub(super) fn without_reported(counters: UsageCounters, reported: &Value) -> Map
         .collect()
 }
 
-fn overflow(title: &str) -> Value {
-    json!({ "type": "AgentAccountingError", "message": format!("{title} saturated at Number.MAX_SAFE_INTEGER"),
-        "code": OVERFLOW })
+/// Check earlier errors for evidence that prevents authoritative totals.
+/// The second check runs only when the first code did not match.
+pub fn invalidates<E>(mut matches: impl FnMut(&'static str) -> Result<bool, E>) -> Result<bool, E> {
+    Ok(matches(OVERFLOW)? || matches("USAGE_INVALID")?)
 }
 
-fn rollup(reports: &[Value], diagnostics: &mut Vec<Value>) -> Option<f64> {
-    let mut running = None;
-    for report in reports {
-        let mut attempts = Attempts::default();
-        for attempt in rows(field(report, "attempts")) {
-            let dispatch = match attempt.get("dispatchState").and_then(Value::as_str) {
-                Some("not-sent") => AttemptDispatch::NotSent,
-                Some("sent") => AttemptDispatch::Sent,
-                _ => AttemptDispatch::Unknown,
-            };
-            let authoritative = attempt.get("coverage").and_then(Value::as_str) == Some("complete");
-            if attempts.include(dispatch, total(attempt, authoritative)) {
-                diagnostics.push(overflow("attempt usage budget"));
-            }
-        }
-        if budget::accumulate(&mut running, attempts.charge(budget_total(report))) {
-            diagnostics.push(overflow("usage budget"));
-        }
-    }
-    running
+fn warning(title: &str) -> (String, &'static str) {
+    (format!("{title} saturated at Number.MAX_SAFE_INTEGER"), OVERFLOW)
+}
+
+/// Diagnostic for a single saturating counter addition. Returns None for exact sums.
+pub fn aggregation_warning(saturated: bool) -> Option<(String, &'static str)> {
+    saturated.then(|| warning("usage aggregation"))
+}
+
+fn overflow(title: &str) -> Value {
+    let (message, code) = warning(title);
+    json!({"type":"AgentAccountingError","message":message,"code":code})
+}
+
+fn attempt_cost(attempt: &Value) -> (AttemptDispatch, Option<f64>) {
+    let dispatch = match attempt.get("dispatchState").and_then(Value::as_str) {
+        Some("not-sent") => AttemptDispatch::NotSent,
+        Some("sent") => AttemptDispatch::Sent,
+        _ => AttemptDispatch::Unknown,
+    };
+    let authoritative = attempt.get("coverage").and_then(Value::as_str) == Some("complete");
+    (dispatch, total(attempt, authoritative))
 }
 
 fn budget_total(report: &Value) -> Option<f64> {

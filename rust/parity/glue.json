@@ -79,11 +79,11 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "agent_definition",
     "decision": "Select non-null overrides and merge inherited compaction fields while preserving live tool identities.",
     "modules": ["core/definition_host.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "model_limits",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "model_limits",
     "decision": "Preserve user getters, Array.some, spread order and exception classes during input projection.",
     "modules": ["core/host_helpers/model_input.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "leaf/message",
-    "decision": "Own original content handles, invoke message factories, freeze projections and preserve array methods.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "leaf/message",
+    "decision": "Own content handles, factory calls, freezing and array methods. leaf/message/media::classify selects nested tool results and projection blocks.",
     "modules": ["core/message.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "agent_definition",
     "decision": "Keep descriptors, caller getter order and frozen snapshots while the core admits output format names and schema bounds.",
@@ -437,8 +437,16 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "accounting", "decision": "Map JavaScript values and identity for the core operation. Accumulate usage, commit ledger records and enforce report budgets.",
     "modules": [
-      "core/core_surface/usage.rs", "core/ledger_support.rs", "core/ledger_usage.rs", "core/usage.rs"
+      "core/core_surface/usage.rs", "core/ledger_support.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "accounting/usage",
+    "decision": "Capture counters in property order, retain thrown values and freeze the selected report.",
+    "evidence": {
+      "items": ["accounting/classification.rs#has", "accounting/classification.rs#push", "accounting/classification.rs#classify", "accounting/usage/summary.rs#summarize", "accounting/usage.rs#invalidates"],
+      "fixtures": ["upgrade-usage-values", "upgrade-attempt-budget"],
+      "removed": "Removed counter presence, rejection of invalid addition, mask interpretation, prior error classification and the overflow warning from the glue."
+    },
+    "modules": ["core/usage.rs", "core/ledger_usage.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "memory/optimizer_policy",
     "decision": "Read options in order, collect tool IDs and create linked abort signals for turn hooks.",
     "modules": ["core/agent/agent_helpers/optimizer.rs"]},

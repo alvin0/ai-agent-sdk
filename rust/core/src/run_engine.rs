@@ -89,6 +89,8 @@ mod tool_result;
 mod trace;
 mod turn;
 mod usage;
+/// Counter validation and usage evidence for custom providers and reports.
+pub mod usage_api;
 mod usage_policy;
 mod wire;
 mod work_clock;

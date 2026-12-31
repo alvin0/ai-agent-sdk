@@ -1,10 +1,12 @@
+pub(crate) mod media;
 use crate::io::bridge::policy::{Effect, Fault};
+use media::{Action, Media};
 use serde_json::{Value, json};
 
 pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let kind = match operation {
-        "hasImage" | "imagePlaceholder" | "projectImages" => "image",
-        "hasDocument" | "documentPlaceholder" | "projectDocuments" => "document",
+        "hasImage" | "imagePlaceholder" | "projectImages" => Media::Image,
+        "hasDocument" | "documentPlaceholder" | "projectDocuments" => Media::Document,
         _ => return create(operation, input, host),
     };
     match operation {
@@ -48,54 +50,52 @@ fn tag(host: &mut Effect<'_>, input: &Value, field: &str) -> Result<Value, Fault
     host("tag", json!([input, field]))
 }
 
-fn has(input: &Value, kind: &str, host: &mut Effect<'_>) -> Result<bool, Fault> {
+fn action(input: &Value, kind: Media, host: &mut Effect<'_>) -> Result<Action, Fault> {
+    media::classify(kind.into(), |key| Ok(tag(host, input, "type")?.as_str() == Some(key)))
+}
+
+fn has(input: &Value, kind: Media, host: &mut Effect<'_>) -> Result<bool, Fault> {
     let mut stack = vec![elements(input, host)?.into_iter()];
     while let Some(level) = stack.last_mut() {
-        if let Some(block) = level.next() {
-            if tag(host, &block, "type")?.as_str() == Some(kind) {
-                return Ok(true);
-            }
-            if nested_type(&block, host)? {
+        let Some(block) = level.next() else {
+            stack.pop();
+            continue;
+        };
+        match action(&block, kind, host)? {
+            Action::Replace(_) => return Ok(true),
+            Action::Enter => {
                 let children = field(host, &block, "content")?;
                 stack.push(elements(&children, host)?.into_iter());
             }
-        } else {
-            stack.pop();
+            Action::Retain => {}
         }
     }
     Ok(false)
 }
 
-fn nested_type(input: &Value, host: &mut Effect<'_>) -> Result<bool, Fault> {
-    Ok(tag(host, input, "type")?.as_str() == Some("tool-result")
-        || tag(host, input, "type")?.as_str() == Some("native-tool-call"))
-}
-
-fn project(input: &Value, kind: &str, host: &mut Effect<'_>) -> Result<Value, Fault> {
+fn project(input: &Value, kind: Media, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let mut output = Vec::new();
     for block in elements(input, host)? {
-        output.push(if tag(host, &block, "type")?.as_str() == Some(kind) {
-            let text = placeholder(&block, kind, host)?;
-            host("shape", json!({ "type": "text", "text": text }))?
-        } else if nested_type(&block, host)? {
-            let children = field(host, &block, "content")?;
-            if has(&children, kind, host)? {
+        let next = match action(&block, kind, host)? {
+            Action::Replace(target) => {
+                let text = placeholder(&block, target, host)?;
+                host("shape", json!({ "type": "text", "text": text }))?
+            }
+            Action::Enter if has(&field(host, &block, "content")?, kind, host)? => {
                 let children = field(host, &block, "content")?;
                 let projected = project(&children, kind, host)?;
-                host_patch(&block, json!({ "content": projected }), host)?
-            } else {
-                block
+                host_patch(&block, json!({"content":projected}), host)?
             }
-        } else {
-            block
-        });
+            Action::Enter | Action::Retain => block,
+        };
+        output.push(next);
     }
     host("array", json!(output))
 }
 
-fn placeholder(input: &Value, kind: &str, host: &mut Effect<'_>) -> Result<Value, Fault> {
+fn placeholder(input: &Value, kind: Media, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let mut detail = Value::Null;
-    if kind == "document" {
+    if kind.filename() {
         let filename = field(host, input, "filename")?;
         detail = host("optionalString", filename)?;
     }
@@ -105,7 +105,7 @@ fn placeholder(input: &Value, kind: &str, host: &mut Effect<'_>) -> Result<Value
         let handle = field(host, &source, key)?;
         detail = host("string", handle)?;
     }
-    Ok(Value::String(omitted(kind, detail.as_str())))
+    Ok(Value::String(omitted(kind.name(), detail.as_str())))
 }
 
 pub(crate) fn source_detail<E>(mut is: impl FnMut(&str) -> Result<bool, E>) -> Result<&'static str, E> {

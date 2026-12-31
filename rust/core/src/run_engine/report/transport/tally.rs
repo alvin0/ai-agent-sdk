@@ -214,17 +214,13 @@ impl Tally {
             };
         };
         let merged = total.counters.lower_bound(stream);
-        let coverage = if all(|coverage| coverage == Coverage::NotApplicable) {
-            Coverage::NotApplicable
-        } else if all(|coverage| matches!(coverage, Coverage::Missing | Coverage::NotApplicable)) {
-            Coverage::Missing
-        } else if merged == total.counters
-            && all(|coverage| matches!(coverage, Coverage::Complete | Coverage::NotApplicable))
-        {
-            Coverage::Complete
-        } else {
-            Coverage::Partial
-        };
+        let coverage = Coverage::classify(
+            !all(|coverage| coverage == Coverage::NotApplicable),
+            merged == total.counters
+                && all(|coverage| matches!(coverage, Coverage::Complete | Coverage::NotApplicable)),
+            !all(|coverage| matches!(coverage, Coverage::Missing | Coverage::NotApplicable)),
+            false,
+        );
         Totals {
             reported: merged,
             exact: !total.overflow && matches!(coverage, Coverage::Complete | Coverage::NotApplicable),

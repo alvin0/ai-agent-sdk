@@ -36,13 +36,12 @@ pub(super) struct Attachments {
 
 impl Attachments {
     fn include(&mut self, message: &Message) {
+        let mut found = crate::leaf::message::media::Inventory::default();
         for block in &message.content {
-            match block.kind.as_str() {
-                "image" => self.image = true,
-                "document" => self.document = true,
-                _ => (),
-            }
+            found.include(block);
         }
+        self.image |= found.images != 0;
+        self.document |= found.documents;
     }
 }
 

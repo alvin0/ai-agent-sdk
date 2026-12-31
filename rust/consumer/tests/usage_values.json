@@ -1,0 +1,622 @@
+{
+  "validate": [
+    {
+      "row": {},
+      "present": false,
+      "raw": {
+        "reported": {},
+        "invalidFields": [],
+        "complete": false,
+        "overflow": false
+      },
+      "normalized": {
+        "reported": {},
+        "invalidFields": [],
+        "complete": false,
+        "overflow": false
+      }
+    },
+    {
+      "row": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "present": true,
+      "raw": {
+        "reported": {
+          "inputTokens": 0,
+          "outputTokens": 0
+        },
+        "invalidFields": [],
+        "complete": true,
+        "overflow": false
+      },
+      "normalized": {
+        "reported": {
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "invalidFields": [],
+        "complete": true,
+        "overflow": false
+      }
+    },
+    {
+      "row": {
+        "inputTokens": 8,
+        "cacheReadTokens": 2
+      },
+      "present": true,
+      "raw": {
+        "reported": {
+          "inputTokens": 8,
+          "cacheReadTokens": 2
+        },
+        "invalidFields": [],
+        "complete": false,
+        "overflow": false
+      },
+      "normalized": {
+        "reported": {
+          "inputTokens": 8,
+          "cacheReadTokens": 2
+        },
+        "invalidFields": [],
+        "complete": false,
+        "overflow": false
+      }
+    },
+    {
+      "row": {
+        "inputTokens": 10,
+        "outputTokens": 4,
+        "totalTokens": 21,
+        "cacheReadTokens": 3,
+        "cacheWriteTokens": 2,
+        "reasoningTokens": 1
+      },
+      "present": true,
+      "raw": {
+        "reported": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 21,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        },
+        "invalidFields": [],
+        "complete": true,
+        "overflow": false
+      },
+      "normalized": {
+        "reported": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 21,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        },
+        "invalidFields": [],
+        "complete": true,
+        "overflow": false
+      }
+    },
+    {
+      "row": {
+        "inputTokens": -2,
+        "outputTokens": 3,
+        "totalTokens": 1,
+        "reasoningTokens": 4,
+        "cacheReadTokens": 0.5
+      },
+      "present": true,
+      "raw": {
+        "reported": {
+          "outputTokens": 3
+        },
+        "invalidFields": [
+          "inputTokens",
+          "cacheReadTokens",
+          "totalTokens",
+          "reasoningTokens"
+        ],
+        "complete": false,
+        "overflow": false
+      },
+      "normalized": {
+        "reported": {
+          "outputTokens": 3
+        },
+        "invalidFields": [
+          "inputTokens",
+          "cacheReadTokens",
+          "totalTokens",
+          "reasoningTokens"
+        ],
+        "complete": false,
+        "overflow": false
+      }
+    },
+    {
+      "row": {
+        "totalTokens": 0
+      },
+      "present": true,
+      "raw": {
+        "reported": {
+          "totalTokens": 0
+        },
+        "invalidFields": [],
+        "complete": false,
+        "overflow": false
+      },
+      "normalized": {
+        "reported": {
+          "totalTokens": 0
+        },
+        "invalidFields": [],
+        "complete": false,
+        "overflow": false
+      }
+    },
+    {
+      "row": {
+        "inputTokens": 9007199254740991,
+        "outputTokens": 1
+      },
+      "present": true,
+      "raw": {
+        "reported": {
+          "inputTokens": 9007199254740991,
+          "outputTokens": 1
+        },
+        "invalidFields": [],
+        "complete": false,
+        "overflow": true
+      },
+      "normalized": {
+        "reported": {
+          "inputTokens": 9007199254740991,
+          "outputTokens": 1
+        },
+        "invalidFields": [],
+        "complete": false,
+        "overflow": true
+      }
+    },
+    {
+      "row": {
+        "inputTokens": 6,
+        "outputTokens": 5,
+        "totalTokens": 1
+      },
+      "present": true,
+      "raw": {
+        "reported": {
+          "inputTokens": 6,
+          "outputTokens": 5
+        },
+        "invalidFields": [
+          "totalTokens"
+        ],
+        "complete": false,
+        "overflow": false
+      },
+      "normalized": {
+        "reported": {
+          "inputTokens": 6,
+          "outputTokens": 5
+        },
+        "invalidFields": [
+          "totalTokens"
+        ],
+        "complete": false,
+        "overflow": false
+      }
+    },
+    {
+      "row": {
+        "outputTokens": 3,
+        "reasoningTokens": 4
+      },
+      "present": true,
+      "raw": {
+        "reported": {
+          "outputTokens": 3
+        },
+        "invalidFields": [
+          "reasoningTokens"
+        ],
+        "complete": false,
+        "overflow": false
+      },
+      "normalized": {
+        "reported": {
+          "outputTokens": 3
+        },
+        "invalidFields": [
+          "reasoningTokens"
+        ],
+        "complete": false,
+        "overflow": false
+      }
+    }
+  ],
+  "addition": [
+    {
+      "values": [],
+      "result": {
+        "counters": {},
+        "overflow": false
+      }
+    },
+    {
+      "values": [
+        {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 21,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        },
+        {
+          "inputTokens": 0,
+          "outputTokens": 0
+        }
+      ],
+      "result": {
+        "counters": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        },
+        "overflow": false
+      }
+    },
+    {
+      "values": [
+        {
+          "inputTokens": 8,
+          "cacheReadTokens": 2
+        },
+        {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 21,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        }
+      ],
+      "result": {
+        "counters": {
+          "inputTokens": 18,
+          "outputTokens": 4,
+          "cacheReadTokens": 5,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        },
+        "overflow": false
+      }
+    },
+    {
+      "values": [
+        {
+          "inputTokens": 9007199254740991,
+          "outputTokens": 0
+        },
+        {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 21,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        }
+      ],
+      "result": {
+        "counters": {
+          "inputTokens": 9007199254740991,
+          "outputTokens": 4,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        },
+        "overflow": true
+      }
+    },
+    {
+      "values": [
+        {
+          "inputTokens": -2,
+          "outputTokens": 3,
+          "totalTokens": 1,
+          "reasoningTokens": 4,
+          "cacheReadTokens": 0.5
+        }
+      ],
+      "error": "TypeError: usage counters must be validated before aggregation"
+    },
+    {
+      "values": [
+        {
+          "inputTokens": 6,
+          "outputTokens": 5
+        },
+        {
+          "outputTokens": 7
+        }
+      ],
+      "result": {
+        "counters": {
+          "inputTokens": 6,
+          "outputTokens": 12
+        },
+        "overflow": false
+      }
+    }
+  ],
+  "classify": [
+    {
+      "plain": "not-applicable",
+      "estimate": "not-applicable",
+      "missing": 0
+    },
+    {
+      "plain": "not-applicable",
+      "estimate": "not-applicable",
+      "missing": 0
+    },
+    {
+      "plain": "complete",
+      "estimate": "complete",
+      "missing": 0
+    },
+    {
+      "plain": "missing",
+      "estimate": "estimated",
+      "missing": 1
+    },
+    {
+      "plain": "missing",
+      "estimate": "estimated",
+      "missing": 1
+    },
+    {
+      "plain": "partial",
+      "estimate": "partial",
+      "missing": 1
+    },
+    {
+      "plain": "partial",
+      "estimate": "partial",
+      "missing": 0
+    }
+  ],
+  "summary": [
+    {
+      "summary": {
+        "reported": {
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "coverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "authoritative": true
+      },
+      "totals": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      },
+      "authoritative": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 0
+      },
+      "budget": 0
+    },
+    {
+      "summary": {
+        "reported": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 21,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        },
+        "budgetTokens": 21,
+        "coverage": {
+          "logicalCalls": 1,
+          "attempts": 1,
+          "complete": 1,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "authoritative": true
+      },
+      "totals": {
+        "inputTokens": 10,
+        "outputTokens": 4,
+        "cachedInputTokens": 3,
+        "reasoningTokens": 1
+      },
+      "authoritative": {
+        "inputTokens": 10,
+        "outputTokens": 4,
+        "totalTokens": 21,
+        "cacheReadTokens": 3,
+        "cacheWriteTokens": 2,
+        "reasoningTokens": 1
+      },
+      "budget": 21
+    },
+    {
+      "summary": {
+        "reported": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 21,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        },
+        "budgetTokens": 31,
+        "coverage": {
+          "logicalCalls": 1,
+          "attempts": 2,
+          "complete": 0,
+          "partial": 1,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "authoritative": false
+      },
+      "totals": {
+        "inputTokens": 10,
+        "outputTokens": 4,
+        "cachedInputTokens": 3,
+        "reasoningTokens": 1
+      },
+      "authoritative": null,
+      "budget": 31
+    },
+    {
+      "summary": {
+        "reported": {},
+        "estimated": {
+          "inputTokens": 6,
+          "outputTokens": 5
+        },
+        "budgetTokens": 11,
+        "coverage": {
+          "logicalCalls": 1,
+          "attempts": 1,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 1,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        "authoritative": false
+      },
+      "totals": {},
+      "authoritative": null,
+      "budget": 11
+    },
+    {
+      "summary": {
+        "reported": {},
+        "coverage": {
+          "logicalCalls": 1,
+          "attempts": 1,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 1,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "authoritative": false
+      },
+      "totals": {},
+      "authoritative": null,
+      "budget": null
+    },
+    {
+      "summary": {
+        "reported": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 21,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        },
+        "estimated": {
+          "inputTokens": 6,
+          "outputTokens": 5
+        },
+        "budgetTokens": 32,
+        "coverage": {
+          "logicalCalls": 2,
+          "attempts": 2,
+          "complete": 1,
+          "partial": 0,
+          "estimated": 1,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        "authoritative": false
+      },
+      "totals": {
+        "inputTokens": 10,
+        "outputTokens": 4,
+        "cachedInputTokens": 3,
+        "reasoningTokens": 1
+      },
+      "authoritative": null,
+      "budget": 32
+    },
+    {
+      "summary": {
+        "reported": {
+          "inputTokens": 9007199254740991,
+          "outputTokens": 4,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 2,
+          "reasoningTokens": 1
+        },
+        "budgetTokens": 9007199254740991,
+        "coverage": {
+          "logicalCalls": 2,
+          "attempts": 2,
+          "complete": 2,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "authoritative": false
+      },
+      "totals": {
+        "inputTokens": 9007199254740991,
+        "outputTokens": 4,
+        "cachedInputTokens": 3,
+        "reasoningTokens": 1
+      },
+      "authoritative": null,
+      "budget": 9007199254740991
+    }
+  ],
+  "selection": [
+    21,
+    21,
+    11,
+    15,
+    null
+  ]
+}

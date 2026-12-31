@@ -3,6 +3,8 @@ use crate::model::{ContentBlock, ExtraFields};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+pub(super) const PDF: &str = "application/pdf";
+
 /// Location of a document. The SDK does not fetch remote sources.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
@@ -15,12 +17,28 @@ pub enum DocumentSource {
     File(String),
 }
 
+impl DocumentSource {
+    /// The source discriminator written to model requests.
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Self::Pdf(_) => "base64",
+            Self::Url(_) => "url",
+            Self::File(_) => "file",
+        }
+    }
+
+    /// Only inline documents declare a media type. Currently PDF is the only inline format.
+    pub const fn media_type(&self) -> Option<&'static str> {
+        if matches!(self, Self::Pdf(_)) { Some(PDF) } else { None }
+    }
+}
+
 impl Serialize for DocumentSource {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let value = match self {
-            Self::Pdf(data) => json!({"kind":"base64", "mediaType":"application/pdf", "data":data}),
-            Self::Url(url) => json!({"kind":"url", "url":url}),
-            Self::File(id) => json!({"kind":"file","fileId":id}),
+            Self::Pdf(data) => json!({"kind":self.kind(), "mediaType":PDF, "data":data}),
+            Self::Url(url) => json!({"kind":self.kind(), "url":url}),
+            Self::File(id) => json!({"kind":self.kind(),"fileId":id}),
         };
         value.serialize(serializer)
     }

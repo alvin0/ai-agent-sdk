@@ -1,6 +1,7 @@
 //! Token-counter validation and saturating accounting shared by SDK runtimes.
 
 pub mod budget;
+pub(crate) mod classification;
 pub mod delivery;
 pub mod estimate;
 pub mod estimator_policy;
@@ -134,7 +135,7 @@ pub struct UsageValidation {
 }
 
 impl UsageValidation {
-    fn read(values: [f64; COUNTER_COUNT], normalized_provider: bool) -> Self {
+    pub(crate) fn read(values: [f64; COUNTER_COUNT], normalized_provider: bool) -> Self {
         let mut invalid_fields = 0;
         let mut counters = [None; COUNTER_COUNT];
         for ((index, value), counter) in values.into_iter().enumerate().zip(&mut counters) {
@@ -209,14 +210,14 @@ pub fn validate_usage_counters(values: &[f64], normalized_provider: bool) -> [f6
 }
 
 #[derive(Clone, Copy, Debug)]
-struct CounterSum {
+pub(crate) struct CounterSum {
     counters: [Option<f64>; COUNTER_COUNT],
     overflow: bool,
     comparable_total: bool,
 }
 
 impl CounterSum {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             counters: [None; COUNTER_COUNT],
             overflow: false,
@@ -240,7 +241,7 @@ impl CounterSum {
         }
     }
 
-    fn finish(self) -> UsageCounterTotal {
+    pub(crate) fn finish(self) -> UsageCounterTotal {
         let mut report = UsageValidation {
             counters: UsageCounters::from_values(self.counters),
             ..UsageValidation::default()
@@ -264,7 +265,7 @@ pub struct UsageCounterTotal {
 }
 
 impl UsageCounterTotal {
-    fn encode(self) -> [f64; 7] {
+    pub(crate) fn encode(self) -> [f64; 7] {
         let [input, output, total, cache_read, cache_write, reasoning] =
             self.counters.values().map(|value| value.unwrap_or(MISSING));
         [
@@ -287,11 +288,7 @@ pub fn sum_usage_counters(
 ) -> Result<UsageCounterTotal, UsageValidation> {
     let mut sum = CounterSum::new();
     for counters in values {
-        let validation = counters.validate(false);
-        if validation.invalid_fields != 0 || validation.invalid_relationships != 0 {
-            return Err(validation);
-        }
-        sum.extend(validation);
+        sum.push(counters.validate(false))?;
     }
     Ok(sum.finish())
 }

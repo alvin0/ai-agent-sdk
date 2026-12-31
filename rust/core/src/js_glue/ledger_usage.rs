@@ -1,7 +1,10 @@
 mod estimate;
 
 use super::{Js, JsResult, Type, composition::to_host, ledger_support::policy, session::freeze};
-use crate::accounting::{terminal::COUNTERS, usage::TOTAL_FIELDS};
+use crate::accounting::{
+    terminal::COUNTERS,
+    usage::{TOTAL_FIELDS, aggregation_warning, invalidates},
+};
 use serde_json::{Map, Value, json};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
@@ -49,10 +52,7 @@ fn aggregate<J: Js>(js: J, reports: &J::Value, errors: &J::Value, hooks: &J::Val
     let mut invalid = false;
     for error in array_items(js, errors)? {
         let error = error?;
-        let code = js.get_static(&error, "code")?;
-        if js.equal(&code, &js.string("USAGE_COUNTER_OVERFLOW"))
-            || js.equal(&js.get_static(&error, "code")?, &js.string("USAGE_INVALID"))
-        {
+        if invalidates(|name| Ok::<_, J::Error>(js.equal(&js.get_static(&error, "code")?, &js.string(name))))? {
             invalid = true;
             break;
         }
@@ -108,14 +108,12 @@ fn array_items<J: Js>(js: J, source: &J::Value) -> JsResult<J, impl Iterator<Ite
 fn coverage<J: Js>(js: J, row: &J::Value) -> JsResult<J, [Value; 3]> {
     let count = js.get_static(&js.get_static(row, "attempts")?, "length")?;
     let coverage = js.get_static(row, "coverage")?;
-    let code = match js.text(&coverage).as_deref() {
-        Some("complete") => 2,
-        Some("partial") => 1,
-        Some("estimated") => 4,
-        Some("missing") => 0,
-        Some("not-applicable") => 3,
-        _ => -1,
-    };
+    let name = js.text(&coverage);
+    let code = crate::observation::constants::COVERAGE_BY_CODE
+        .iter()
+        .position(|key| Some(*key) == name.as_deref())
+        .and_then(|index| i32::try_from(index).ok())
+        .unwrap_or(-1);
     let billed = js.get_static(row, "possiblyBilledAttemptsWithoutUsage")?;
     Ok([json_value(js, count)?, json!(code), json_value(js, billed)?])
 }
@@ -194,16 +192,8 @@ fn json_value<J: Js>(js: J, value: J::Value) -> JsResult<J, Value> {
 
 fn counter_sets<J: Js>(js: J, input: J::Value, errors: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let result = hook(js, hooks, "addUsageCounters", &[input])?;
-    if js.truthy(&js.get_static(&result, "overflow")?) {
-        let error = hook(
-            js,
-            hooks,
-            "accountingError",
-            &[
-                js.string("usage aggregation saturated at Number.MAX_SAFE_INTEGER"),
-                js.string("USAGE_COUNTER_OVERFLOW"),
-            ],
-        )?;
+    if let Some((message, code)) = aggregation_warning(js.truthy(&js.get_static(&result, "overflow")?)) {
+        let error = hook(js, hooks, "accountingError", &[js.string(&message), js.string(code)])?;
         js.call_static(errors, "push", &[error])?;
     }
     js.get_static(&result, "counters")

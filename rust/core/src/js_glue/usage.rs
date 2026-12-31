@@ -1,5 +1,5 @@
 use super::{Js, JsResult, Type, leaf_effect as effect};
-use crate::accounting::{add_usage_counter_sets, validate_usage_counters};
+use crate::accounting::{CounterSum, UsageValidation, classification, validate_usage_counters};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -25,17 +25,12 @@ pub(super) fn execute<J: Js>(
             validation(js, &validate_usage_counters(&row(js, &value)?, normalize))
         }
         "add" => {
-            let mut rows = Vec::new();
+            let mut sum = CounterSum::new();
             super::iterable::for_each(js, &value, |value| {
-                let row = row(js, &value)?;
-                let [_, _, _, _, _, _, invalid, relationships, _] = validate_usage_counters(&row, false);
-                if invalid != 0.0 || relationships != 0.0 {
-                    return Err(js.error("TypeError", "usage counters must be validated before aggregation"));
-                }
-                rows.extend(row);
-                Ok(())
+                sum.push(UsageValidation::read(row(js, &value)?, false))
+                    .map_err(|_| js.error("TypeError", classification::INVALID))
             })?;
-            let totals = add_usage_counter_sets(&rows);
+            let totals = sum.finish().encode();
             let total = js.record(&[
                 ("counters", counters(js, &totals, false)?),
                 ("overflow", js.boolean(totals.last() == Some(&1.0))),
@@ -107,25 +102,14 @@ pub(super) fn validation<J: Js>(js: J, values: &[f64; 9]) -> JsResult<J> {
     effect::freeze(js, result)
 }
 
-pub(super) fn has_flag(mask: f64, bit: f64) -> bool {
-    (mask / bit).floor() % 2.0 == 1.0
-}
-
-fn mask_keys(mask: f64) -> impl Iterator<Item = &'static str> {
-    KEYS.into_iter()
-        .zip([1.0, 2.0, 4.0, 8.0, 16.0, 32.0])
-        .filter_map(move |(key, bit)| has_flag(mask, bit).then_some(key))
-}
+pub(super) use classification::flag as has_flag;
+use classification::keys as mask_keys;
 
 fn has<J: Js>(js: J, value: &J::Value) -> JsResult<J, bool> {
-    if !js.is_undefined(value) {
-        for key in KEYS {
-            if !js.is_undefined(&js.get_static(value, key)?) {
-                return Ok(true);
-            }
-        }
+    if js.is_undefined(value) {
+        return Ok(false);
     }
-    Ok(false)
+    classification::has(|_, key| Ok(!js.is_undefined(&js.get_static(value, key)?)))
 }
 
 fn coverage<J: Js>(js: J, operation: &str, attempts: &J::Value, estimate: &J::Value) -> JsResult<J> {
