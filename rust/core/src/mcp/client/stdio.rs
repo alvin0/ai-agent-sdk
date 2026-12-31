@@ -91,6 +91,16 @@ impl Line {
 
     /// Parse one bounded frame. Ignore non-JSON logging lines and peer notifications.
     pub fn decode(bytes: &[u8], max: u32) -> Result<Option<Value>, McpError> {
+        let Some(message) = Self::parse(bytes, max)? else {
+            return Ok(None);
+        };
+        if message.get("id").is_none() && message.get("method").is_some() {
+            return Ok(None);
+        }
+        Ok(Some(message))
+    }
+
+    pub(in crate::mcp) fn parse(bytes: &[u8], max: u32) -> Result<Option<Value>, McpError> {
         if bytes.len() > usize::try_from(max).unwrap_or(usize::MAX) {
             return Err(McpError::new(format!(
                 "ReadBuffer exceeded maximum size of {max} bytes"
@@ -102,9 +112,6 @@ impl Line {
         let Ok(message) = serde_json::from_slice::<Value>(bytes) else {
             return Ok(None);
         };
-        if message.get("id").is_none() && message.get("method").is_some() {
-            return Ok(None);
-        }
         Ok(Some(message))
     }
 }

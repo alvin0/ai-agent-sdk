@@ -42,6 +42,11 @@ impl SessionSnapshot {
 }
 
 impl Session {
+    /// Conversation identifier after request binding, absent for an unbound session.
+    pub fn conversation_id(&self) -> Option<&str> {
+        self.session_id.as_deref()
+    }
+
     /// Reuse the snapshot identity, or draw one for a fresh session or a legacy snapshot.
     /// Bind it once for all model and summary requests made from this template.
     pub fn bind_requests(

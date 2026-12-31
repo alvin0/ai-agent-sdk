@@ -23,7 +23,7 @@ fn failed(error: Error) -> McpError {
     McpError::new(error.to_string())
 }
 
-/// A session returned by the factory. The conversation id defaults to the caller's id.
+/// A session returned by the factory. The conversation id defaults to the session's current id.
 #[derive(Clone)]
 pub struct McpConversation {
     session: Arc<Mutex<Session>>,
@@ -101,7 +101,6 @@ impl McpAgent for McpSessionAgent {
     fn run(&self, context: McpAgentSessionContext, input: String) -> McpFuture<'_, AgentReply> {
         Box::pin(async move {
             let cancel = context.cancel.clone();
-            let conversation_id = context.conversation_id.clone();
             let conversation = (self.factory)(context).await?;
             let mut session = conversation.session.lock().await;
             let snapshot = session.snapshot().map_err(failed)?;
@@ -112,7 +111,7 @@ impl McpAgent for McpSessionAgent {
             let response = session.run_with_cancel(input, cancel).await.map_err(failed)?;
             Ok(AgentReply::Answer {
                 response: Box::new(response),
-                conversation_id: conversation.id.or(conversation_id),
+                conversation_id: conversation.id.or_else(|| session.conversation_id().map(str::to_owned)),
             })
         })
     }

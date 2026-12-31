@@ -101,6 +101,10 @@ async fn borrowed_streams_do_not_wait_forever_for_a_peer() -> Test {
         options.operation_timeout_ms = 30;
         let handler = McpHandler::new(options);
         let (mut source, reader) = tokio::io::duplex(256);
+        if mode == "read" {
+            // An idle server has no deadline. An unfinished frame does.
+            source.write_all(b"{").await?;
+        }
         if mode == "write" {
             source
                 .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}\n")
@@ -117,5 +121,35 @@ async fn borrowed_streams_do_not_wait_forever_for_a_peer() -> Test {
             .ok_or("missing timeout")?;
         assert_eq!(error.message, format!("MCP stdio {mode} timed out"));
     }
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn close_counts_both_the_active_writer_and_its_waiter() -> Test {
+    let (mut source, reader) = tokio::io::duplex(256);
+    let sink = Sink {
+        mode: "timeout",
+        entered: Arc::default(),
+    };
+    let handler = McpHandler::new(McpServerOptions::new("host", "1"));
+    let started = Arc::new(Notify::new());
+    let notify = started.clone();
+    let count = AtomicU32::new(0);
+    let handle = McpStdioServer::new(handler)
+        .close_timeout(Duration::from_millis(25))?
+        .on_evidence(move |_| {
+            if count.fetch_add(1, Ordering::SeqCst) == 1 {
+                notify.notify_one();
+            }
+        })
+        .serve(BufReader::new(reader), sink);
+    for id in [1, 2] {
+        let ping = json!({"jsonrpc":"2.0","method":"ping","id":id});
+        source.write_all(format!("{ping}\n").as_bytes()).await?;
+    }
+    tokio::time::timeout(Duration::from_secs(1), started.notified()).await?;
+    let report = handle.close(&Cancel::new()).await;
+    assert!(report.deadline_reached);
+    assert_eq!(report.unsettled_requests, 2);
     Ok(())
 }

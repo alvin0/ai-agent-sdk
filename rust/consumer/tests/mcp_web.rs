@@ -1,7 +1,9 @@
 //! An HTTP application using a real SDK session and approval broker without the JS transport.
 use ai_agent_sdk::{
     Agent, ApprovalBroker, ApprovalDecision, Cancel, Chunk, Finish, ModelRequest, Runtime, ToolDecision,
-    mcp::{HttpRequest, McpHandler, McpRequestAuthInfo, McpServerOptions, McpSessionAgent, McpWebServer},
+    mcp::{
+        HttpRequest, McpConversation, McpHandler, McpRequestAuthInfo, McpServerOptions, McpSessionAgent, McpWebServer,
+    },
     tool,
 };
 use serde_json::{Value, json};
@@ -42,7 +44,13 @@ fn catalog(trace: Log) -> Result<McpHandler> {
             context.auth.as_ref().map(|info| &info.client_id)
         ]));
         let session = runtime.session(&assistant).open();
-        async move { session }
+        async move {
+            let current = McpConversation::from(session?);
+            Ok(match context.conversation_id {
+                None => current,
+                Some(id) => current.id(id),
+            })
+        }
     });
     let echo = tool("echo", "Repeat a word", json!({"type":"object"}), move |_: Value, _| {
         calls.push(json!("execute"));

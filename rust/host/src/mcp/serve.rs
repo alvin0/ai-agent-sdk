@@ -1,10 +1,11 @@
 //! Newline-delimited JSON streams with bounded shutdown and request evidence.
-use super::{McpError, McpHandler, McpRequest, McpResponse};
+use super::{McpError, McpHandler, McpResponse};
+use crate::core::mcp::handler::PendingWrites;
 pub use crate::core::node::mcp_server::{McpCloseError, McpServerState};
 use crate::{
     Cancel, IntegrationStatus, OperationEvidence,
     core::{
-        mcp::client::stdio::Line,
+        mcp::handler::StdioSession,
         node::mcp_server::{Boundary, settle},
     },
     evidence::Observer,
@@ -36,7 +37,7 @@ pub struct McpStdioServer {
     logger: Option<Logger>,
 }
 impl McpStdioServer {
-    /// Serve one request at a time, with a 30 second close deadline.
+    /// Serve calls concurrently with a single writer and a 30 second close deadline.
     pub fn new(handler: McpHandler) -> Self {
         Self {
             handler,
@@ -56,6 +57,11 @@ impl McpStdioServer {
     /// Send observations to this logger. Disabled by default.
     pub fn logger(mut self, logger: Logger) -> Self {
         self.logger = Some(logger);
+        self
+    }
+    /// Report invalid peer messages without ending the connection. Ignored by default.
+    pub fn on_error(mut self, callback: impl Fn(McpError) + Send + Sync + 'static) -> Self {
+        self.handler.0 = self.handler.0.on_http_error(callback);
         self
     }
     /// Observe content-free operation records. Disabled by default.
@@ -154,74 +160,111 @@ fn transport_error(_: std::io::Error) -> McpError {
     McpError::new("MCP stdio transport failed")
 }
 
-async fn run<R, W>(handler: McpHandler, mut reader: R, mut writer: W, state: State) -> Result<(), McpError>
+async fn read_frame(
+    reader: &mut (impl AsyncBufRead + Unpin),
+    buffer: &mut Vec<u8>,
+    handler: &McpHandler,
+) -> Result<usize, McpError> {
+    buffer.clear();
+    // No response is due while the client is idle. Bound completion of a started line.
+    if reader.fill_buf().await.map_err(transport_error)?.is_empty() {
+        return Ok(0);
+    }
+    let budget = Duration::from_millis(handler.options().operation_timeout_ms.into());
+    let mut frame = reader.take(u64::from(handler.options().max_input_bytes) + 1);
+    tokio::time::timeout(budget, frame.read_until(b'\n', buffer))
+        .await
+        .map_err(|_| McpError::new("MCP stdio read timed out"))?
+        .map_err(transport_error)
+}
+
+async fn run<R, W>(handler: McpHandler, mut reader: R, writer: W, state: State) -> Result<(), McpError>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
     let mut buffer = Vec::new();
-    let limit = handler.options().max_input_bytes;
+    let peer = StdioSession::new(&handler.0);
+    let mut writer = Mutex::new(writer);
     let budget = Duration::from_millis(handler.options().operation_timeout_ms.into());
-    loop {
-        buffer.clear();
-        let mut frame = (&mut reader).take(u64::from(limit) + 1);
-        let count = tokio::select! {
-            biased;
-            _=state.stop.cancelled()=>break,
-            _=tokio::time::sleep(budget)=>return Err(McpError::new("MCP stdio read timed out")),
-            count=frame.read_until(b'\n',&mut buffer)=>count.map_err(transport_error)?,
-        };
-        if count == 0 {
-            break;
+    {
+        let mut running = PendingWrites::default();
+        while receive(
+            read_frame(&mut reader, &mut buffer, &handler),
+            &state.stop,
+            &mut running,
+        )
+        .await?
+        {
+            if let Some(task) = peer.accept(&buffer)? {
+                state.pending.fetch_add(1, Ordering::AcqRel);
+                running.push(respond(task, &writer, &state, budget));
+            }
         }
-        let Some(value) = Line::decode(&buffer, limit)? else {
-            continue;
-        };
-        let request: McpRequest = serde_json::from_value(value).map_err(|_| McpError::new("Invalid MCP request"))?;
-        if request.is_notification() {
-            continue;
+        while let Some(sent) = running.next().await {
+            sent?;
         }
-        state.pending.store(1, Ordering::Release);
-        let scope = state.observer.begin(FAMILY, &["request"]);
-        let sent = respond(&handler, request, &mut writer).await;
-        state.pending.store(0, Ordering::Release);
-        let code = sent
-            .as_ref()
-            .map_or(Some("MCP_STDIO_SEND_FAILED"), |reply| reply.error_code());
-        let status = if code.is_some() {
-            IntegrationStatus::Error
-        } else {
-            IntegrationStatus::Success
-        };
-        scope.complete(status, code);
-        sent?;
     }
     let grace = Duration::from_millis(handler.options().teardown_timeout_ms.into());
-    tokio::time::timeout(grace, writer.shutdown())
+    tokio::time::timeout(grace, writer.get_mut().shutdown())
         .await
         .map_err(|_| McpError::new("MCP stdio shutdown timed out"))?
         .map_err(transport_error)
 }
 
+async fn receive(
+    read: impl Future<Output = Result<usize, McpError>>,
+    stop: &Cancel,
+    running: &mut PendingWrites<impl Future<Output = Result<(), McpError>>>,
+) -> Result<bool, McpError> {
+    tokio::pin!(read);
+    loop {
+        tokio::select! {
+            biased;
+            _ = stop.cancelled() => return Ok(false),
+            Some(sent) = running.next(), if !running.is_empty() => sent?,
+            count = &mut read => return Ok(count? > 0),
+        }
+    }
+}
+
 async fn respond(
-    handler: &McpHandler,
-    request: McpRequest,
-    writer: &mut (impl AsyncWrite + Unpin),
-) -> Result<McpResponse, McpError> {
-    let response = handler
-        .handle(request, Cancel::new())
-        .await
-        .ok_or_else(|| McpError::new("Missing MCP response"))?;
-    let mut bytes = serde_json::to_vec(&response).map_err(|_| McpError::new("Invalid MCP response"))?;
+    work: impl Future<Output = Option<McpResponse>>,
+    writer: &Mutex<impl AsyncWrite + Unpin>,
+    state: &State,
+    budget: Duration,
+) -> Result<(), McpError> {
+    let scope = state.observer.begin(FAMILY, &["request"]);
+    let reply = work.await;
+    let sent = match &reply {
+        None => Ok(()),
+        Some(response) => write_reply(writer, response, budget).await,
+    };
+    state.pending.fetch_sub(1, Ordering::AcqRel);
+    let (status, code) = match (sent.is_ok(), reply) {
+        (false, _) => (IntegrationStatus::Error, Some("MCP_STDIO_SEND_FAILED")),
+        (true, None) => (IntegrationStatus::Aborted, None),
+        (true, Some(packet)) if packet.error_code().is_some() => (IntegrationStatus::Error, packet.error_code()),
+        _ => (IntegrationStatus::Success, None),
+    };
+    scope.complete(status, code);
+    sent
+}
+
+async fn write_reply(
+    writer: &Mutex<impl AsyncWrite + Unpin>,
+    response: &McpResponse,
+    budget: Duration,
+) -> Result<(), McpError> {
+    let mut bytes = serde_json::to_vec(response).map_err(|_| McpError::new("Invalid MCP response"))?;
     bytes.push(b'\n');
-    let budget = Duration::from_millis(handler.options().operation_timeout_ms.into());
     let send = async {
-        writer.write_all(&bytes).await?;
-        writer.flush().await
+        let mut sink = writer.lock().await;
+        sink.write_all(&bytes).await?;
+        sink.flush().await
     };
     tokio::time::timeout(budget, send)
         .await
         .map_err(|_| McpError::new("MCP stdio write timed out"))?
-        .map_err(transport_error)?;
-    Ok(response)
+        .map_err(transport_error)
 }

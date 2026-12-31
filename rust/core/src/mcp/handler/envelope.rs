@@ -21,24 +21,33 @@ pub enum ResponseMode {
     Json,
 }
 impl McpRequest {
-    fn meta(&self) -> Option<&Value> {
+    pub(super) fn meta(&self) -> Option<&Value> {
         match &self.method {
-            Method::List { params } => params.meta.as_ref(),
+            Method::List { params } | Method::Ping { params } => params.meta.as_ref(),
             Method::Listen { params } => params.meta.as_ref(),
             Method::Call { params } => params.meta.as_ref(),
             _ => None,
         }
     }
 
-    fn rejection(&self, code: i32, message: &str, data: Value) -> Answer {
+    pub(super) fn rejection(&self, code: i32, message: &str, data: Value) -> Answer {
         let reply = json!({"jsonrpc":"2.0","error":{"code":code,"message":message,"data":data},"id":self.id});
         response(400, "application/json", reply.to_string())
     }
 }
 impl McpHandler {
-    pub(super) fn negotiate(&self, request: &McpRequest) -> Result<bool, Answer> {
+    pub(super) fn negotiate(&self, request: &McpRequest, header: Option<&str>) -> Result<bool, Answer> {
         let meta = request.meta().unwrap_or(&Value::Null);
         let version = meta.get(PROTOCOL);
+        if header == Some(CURRENT) && version.is_none() {
+            let mut message =
+                format!("Invalid params: the MCP-Protocol-Version header names protocol revision {CURRENT}, ");
+            message.push_str("but the request is missing the required per-request envelope key(s): _meta");
+            self.rejected(format!(
+                "Rejected inbound request (modern-header-without-claim): {message}"
+            ));
+            return Err(request.rejection(-32602, &message, json!({"envelope":{"missing":["_meta"]}})));
+        }
         if version.is_none() && !self.options.reject_legacy {
             return Ok(false);
         }

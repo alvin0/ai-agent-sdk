@@ -1,11 +1,16 @@
 //! HTTP envelopes for a stateless MCP endpoint. I/O and deadlines belong to the host.
-use super::{McpError, McpHandler, McpRequestAuthInfo};
+use super::{
+    CURRENT, McpError, McpHandler, McpRequest, McpRequestAuthInfo, Method,
+    frame::{Invalid, SUPPORTED, parse},
+};
 use crate::{
     io::{HttpRequest, HttpResponse},
     mcp::{request_size_fits, server},
     run_engine::agent::Cancel,
 };
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use serde::Serialize;
+use serde_json::Value;
 use serde_json::json;
 
 pub(super) type Answer = HttpResponse<Vec<u8>>;
@@ -84,7 +89,10 @@ fn fits(length: usize, limit: u32) -> bool {
     u32::try_from(length).is_ok_and(|bytes| request_size_fits(f64::from(bytes), f64::from(limit)))
 }
 fn accepts(request: &HttpRequest, kind: &str) -> bool {
-    header(request, "accept").is_some_and(|v| v.split(',').any(|mime| mime.trim().starts_with(kind)))
+    header(request, "accept").is_some_and(|v| {
+        v.split(',')
+            .any(|mime| mime.trim().to_ascii_lowercase().starts_with(kind))
+    })
 }
 fn admit(request: &HttpRequest, limit: u32) -> Option<Answer> {
     if request.method != "POST" {
@@ -97,7 +105,7 @@ fn admit(request: &HttpRequest, limit: u32) -> Option<Answer> {
             "Not Acceptable: Client must accept both application/json and text/event-stream",
         ));
     }
-    if !header(request, "content-type").is_some_and(|v| v.starts_with("application/json")) {
+    if !header(request, "content-type").is_some_and(|v| v.to_ascii_lowercase().starts_with("application/json")) {
         return Some(failed(
             415,
             -32000,
@@ -124,16 +132,35 @@ impl McpHandler {
         if let Some(response) = admit(&request, self.options.max_input_bytes) {
             return Ok(response);
         }
-        let body = request.body.unwrap_or_default();
+        let protocol = header(&request, "mcp-protocol-version");
+        let body = request.body.as_deref().unwrap_or_default();
         if !fits(body.len(), self.options.max_input_bytes) {
             return Ok(too_large(false));
         }
-        let message = match serde_json::from_slice(&body) {
-            Ok(v) => v,
-            Err(error) if error.is_data() => return Ok(failed(400, -32600, "Invalid Request")),
-            Err(_) => return Ok(failed(400, -32700, "Parse error")),
+        let messages = match self.messages(body, protocol) {
+            Ok(messages) => messages,
+            Err(response) => return Ok(response),
         };
-        let modern = match self.negotiate(&message) {
+        let answer = if messages.len() > 1 {
+            self.batch(messages, auth, cancel).await?
+        } else if let Some(message) = messages.into_iter().next() {
+            self.single(message, auth, (cancel, protocol)).await?
+        } else {
+            response(202, "", String::new())
+        };
+        if !fits(answer.body.len(), self.options.max_output_bytes) {
+            return Ok(too_large(true));
+        }
+        Ok(answer)
+    }
+
+    async fn single(
+        &self,
+        message: McpRequest,
+        auth: Option<McpRequestAuthInfo>,
+        (cancel, protocol): (Cancel, Option<&str>),
+    ) -> Result<Answer, McpError> {
+        let modern = match self.negotiate(&message, protocol) {
             Ok(modern) => modern,
             Err(response) => return Ok(response),
         };
@@ -152,10 +179,34 @@ impl McpHandler {
         } else {
             response(200, "text/event-stream", format!("event: message\ndata: {json}\n\n"))
         };
-        if !fits(answer.body.len(), self.options.max_output_bytes) {
-            return Ok(too_large(true));
-        }
         Ok(answer)
+    }
+
+    async fn batch(
+        &self,
+        messages: Vec<McpRequest>,
+        auth: Option<McpRequestAuthInfo>,
+        cancel: Cancel,
+    ) -> Result<Answer, McpError> {
+        let jobs = FuturesUnordered::new();
+        let mut children = Vec::new();
+        for request in messages {
+            let child = Cancel::new();
+            children.push(child.clone());
+            jobs.push(self.handle_with_auth(request, child, auth.clone()));
+        }
+        let collect = collect_batch(jobs, self.options.max_output_bytes);
+        let stop = std::pin::pin!(cancel.cancelled());
+        let collect = std::pin::pin!(collect);
+        match futures_util::future::select(stop, collect).await {
+            futures_util::future::Either::Left((reason, _)) => {
+                for child in children {
+                    child.cancel(reason);
+                }
+                Err(McpError::new(reason))
+            }
+            futures_util::future::Either::Right((answer, _)) => answer,
+        }
     }
 }
 
@@ -176,4 +227,89 @@ impl McpHandler {
         response.headers.push(("connection".into(), "close".into()));
         Some(response)
     }
+}
+
+impl McpHandler {
+    fn messages(&self, body: &[u8], protocol: Option<&str>) -> Result<Vec<McpRequest>, Answer> {
+        let value = serde_json::from_slice(body).map_err(|_| failed(400, -32700, "Parse error: Invalid JSON"))?;
+        let messages = match value {
+            Value::Array(rows) if rows.is_empty() => {
+                return Err(self.invalid("empty-batch", "empty JSON-RPC batch", Value::Null));
+            }
+            Value::Array(rows) => self.decode_batch(rows)?,
+            one => {
+                let id = one.get("id").cloned().unwrap_or_default();
+                match parse(one) {
+                    Err(Invalid) => {
+                        return Err(self.invalid(
+                            "invalid-json-rpc-body",
+                            "the request body is not a valid JSON-RPC message",
+                            id,
+                        ));
+                    }
+                    Ok(Some(request)) if !request.is_notification() => vec![request],
+                    _ => Vec::new(),
+                }
+            }
+        };
+        if let Some(version) = protocol
+            && version != CURRENT
+            && !SUPPORTED.contains(&version)
+        {
+            let supported = SUPPORTED.join(", ");
+            let text =
+                format!("Bad Request: Unsupported protocol version: {version} (supported versions: {supported})");
+            return Err(failed(400, -32000, &text));
+        }
+        Ok(messages)
+    }
+
+    fn decode_batch(&self, rows: Vec<Value>) -> Result<Vec<McpRequest>, Answer> {
+        let count = rows.len();
+        let mut messages = Vec::new();
+        for row in rows {
+            match parse(row) {
+                Ok(Some(message)) if !message.is_notification() => messages.push(message),
+                Err(Invalid) => {
+                    return Err(self.invalid(
+                        "batch-with-invalid-element",
+                        "JSON-RPC batch contains an invalid message",
+                        Value::Null,
+                    ));
+                }
+                _ => {}
+            }
+        }
+        if count > 1 && messages.iter().any(|m| matches!(m.method, Method::Initialize { .. })) {
+            return Err(failed(
+                400,
+                -32600,
+                "Invalid Request: Only one initialization request is allowed",
+            ));
+        }
+        Ok(messages)
+    }
+
+    fn invalid(&self, code: &str, detail: &str, id: Value) -> Answer {
+        let message = format!("Bad Request: {detail}");
+        self.rejected(format!("Rejected inbound request ({code}): {message}"));
+        let body = json!({"jsonrpc":"2.0","error":{"code":-32600,"message":message},"id":id});
+        response(400, "application/json", body.to_string())
+    }
+}
+
+async fn collect_batch(
+    mut jobs: FuturesUnordered<impl Future<Output = Option<super::McpResponse>>>,
+    limit: u32,
+) -> Result<Answer, McpError> {
+    let mut output = String::new();
+    while let Some(reply) = jobs.next().await {
+        let Some(packet) = reply else { continue };
+        let body = serde_json::to_string(&packet).map_err(|_| McpError::new("Invalid MCP reply"))?;
+        output.push_str(&format!("event: message\ndata: {body}\n\n"));
+        if !fits(output.len(), limit) {
+            return Ok(too_large(true));
+        }
+    }
+    Ok(response(200, "text/event-stream", output))
 }

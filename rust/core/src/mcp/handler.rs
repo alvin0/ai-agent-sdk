@@ -24,68 +24,12 @@ pub use ports::{AgentReply, Era, McpAgent, McpAgentSessionContext, McpApprovals,
 pub use scope::{McpOperation, McpServerErrorContext, McpServerFailure};
 pub use web::McpServerEvent;
 
-/// Identity and byte budgets for an MCP tool server.
-#[non_exhaustive]
-pub struct McpServerOptions {
-    /// Public server name.
-    pub name: String,
-    /// Public server version.
-    pub version: String,
-    /// Maximum number of exported agents and tools combined. Defaults to 1,024.
-    pub max_exports: u32,
-    /// Byte budget for export metadata. Defaults to 4 MiB.
-    pub max_definition_bytes: u32,
-    /// Optional instructions returned during initialization. Absent by default.
-    pub instructions: Option<String>,
-    /// Refuse requests without modern protocol metadata. Off by default.
-    pub reject_legacy: bool,
-    /// Listener capacity. Defaults to 1,024. Zero refuses new subscriptions.
-    /// With the SDK's static catalog every accepted listen completes immediately, so no
-    /// keepalive timer is needed.
-    pub max_subscriptions: u32,
-    /// Modern reply format. Defaults to automatic selection.
-    pub response_mode: ResponseMode,
-    /// Return private exception details to clients. Disabled by default.
-    pub expose_internal_errors: bool,
-    /// Per-operation deadline. Also bounds each HTTP body read and stdio read or write.
-    /// Defaults to the maximum timer delay (2,147,483,647 ms).
-    pub operation_timeout_ms: u32,
-    /// Time to settle a cancelled invocation. Defaults to 30 seconds.
-    pub teardown_timeout_ms: u32,
-    /// Maximum time to await a diagnostic observer. Defaults to five seconds.
-    pub observer_timeout_ms: u32,
-    /// Raw HTTP adapter stream limit. Defaults to 4 MiB, before the handler's own input checks.
-    pub max_request_body_size: u32,
-    /// Argument budget before execution. Defaults to 1 MiB.
-    pub max_input_bytes: u32,
-    /// Result budget after execution. Defaults to 4 MiB.
-    pub max_output_bytes: u32,
-}
-
-impl McpServerOptions {
-    /// Start with the SDK input and output budgets.
-    pub fn new(name: impl Into<String>, version: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            version: version.into(),
-            instructions: None,
-            response_mode: ResponseMode::Auto,
-            reject_legacy: false,
-            max_subscriptions: 1024,
-            expose_internal_errors: false,
-            operation_timeout_ms: 2_147_483_647,
-            teardown_timeout_ms: 30_000,
-            observer_timeout_ms: 5_000,
-            max_exports: 1024,
-            max_definition_bytes: 4 * 1024 * 1024,
-            max_request_body_size: 4 * 1024 * 1024,
-            max_input_bytes: 1024 * 1024,
-            max_output_bytes: super::defaults::RESULT,
-        }
-    }
-}
-
-#[derive(Deserialize, Serialize)]
+mod frame;
+mod limits;
+mod stdio;
+pub use limits::McpServerOptions;
+pub use stdio::{PendingWrites, StdioSession};
+#[derive(PartialEq, Eq, Hash, Clone, Deserialize, Serialize)]
 #[serde(untagged)]
 enum Id {
     Text(String),
@@ -95,6 +39,15 @@ enum Id {
 #[derive(Deserialize)]
 #[serde(tag = "method")]
 enum Method {
+    #[serde(rename = "ping")]
+    Ping {
+        #[serde(default)]
+        params: List,
+    },
+    #[serde(rename = "notifications/cancelled")]
+    Cancel { params: Cancellation },
+    #[serde(skip)]
+    Invalid(Outcome),
     #[serde(rename = "initialize")]
     Initialize { params: Init },
     #[serde(rename = "server/discover")]
@@ -113,6 +66,13 @@ enum Method {
     },
     #[serde(other)]
     Unknown,
+}
+
+#[derive(Deserialize)]
+struct Cancellation {
+    #[serde(rename = "requestId")]
+    request_id: Id,
+    reason: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -162,7 +122,7 @@ pub struct McpResponse {
 #[serde(rename_all = "lowercase")]
 enum Outcome {
     Result(Value),
-    Error { code: i32, message: &'static str },
+    Error { code: i32, message: String },
 }
 
 struct Entry {
@@ -226,7 +186,7 @@ impl McpHandler {
         let outcome = if request.jsonrpc != "2.0" {
             Outcome::Error {
                 code: -32600,
-                message: "Invalid Request",
+                message: "Invalid Request".into(),
             }
         } else {
             self.dispatch(request.method, &id, (cancel, auth.map(Arc::new))).await
@@ -239,17 +199,31 @@ impl McpHandler {
     }
 
     fn initialize(&self, version: &str, info: Value) -> Value {
-        let version = match version {
-            "2025-06-18" | "2025-03-26" | "2024-11-05" => version,
-            _ => LEGACY,
+        let version = if frame::SUPPORTED.contains(&version) {
+            version
+        } else {
+            LEGACY
         };
-        let mut init = json!({"protocolVersion":version,"serverInfo":info,"capabilities":{"tools":{}}});
+        let mut init =
+            json!({"protocolVersion":version,"serverInfo":info,"capabilities":{"tools":{"listChanged":false}}});
         if let Some(map) = init.as_object_mut()
             && let Some(text) = &self.options.instructions
         {
             map.insert("instructions".into(), json!(text));
         }
         init
+    }
+
+    fn list(&self, meta: Option<Value>) -> Value {
+        let tools: Vec<_> = self
+            .entries
+            .iter()
+            .map(|entry| {
+                let schema = &entry.schema;
+                json!({"name":schema.name,"description":schema.description,"inputSchema":schema.parameters})
+            })
+            .collect();
+        complete(json!({"tools":tools}), meta)
     }
 
     async fn dispatch(
@@ -263,22 +237,20 @@ impl McpHandler {
             Method::Initialize {
                 params: Init { version },
             } => self.initialize(&version, info),
+            Method::Invalid(error) => return error,
+            Method::Ping { params: List { meta } } => complete(json!({}), meta),
             Method::Discover => json!({"resultType":"complete","supportedVersions":[CURRENT],
                 "serverInfo":info,"capabilities":{"tools":{}}}),
-            Method::List { params: List { meta } } => {
-                let tools: Vec<_> = self
-                    .entries
-                    .iter()
-                    .map(|entry| {
-                        let schema = &entry.schema;
-                        json!({"name":schema.name,"description":schema.description,"inputSchema":schema.parameters})
-                    })
-                    .collect();
-                complete(json!({"tools":tools}), meta)
-            }
+            Method::List { params: List { meta } } => self.list(meta),
             Method::Call {
                 params: Call { name, arguments, meta },
             } => {
+                if !self.entries.iter().any(|entry| entry.schema.name == name) {
+                    return Outcome::Error {
+                        code: -32602,
+                        message: format!("Tool {name} not found"),
+                    };
+                }
                 let call_id = match id {
                     Id::Text(text) => text.clone(),
                     Id::Number(n) => n.to_string(),
@@ -303,10 +275,10 @@ impl McpHandler {
                     .await;
                 complete(reply.get("result").cloned().unwrap_or_default(), meta)
             }
-            Method::Unknown | Method::Listen { .. } => {
+            Method::Unknown | Method::Cancel { .. } | Method::Listen { .. } => {
                 return Outcome::Error {
                     code: -32601,
-                    message: "Method not found",
+                    message: "Method not found".into(),
                 };
             }
         };
@@ -371,7 +343,14 @@ impl McpHandler {
             Ok(value) => value,
             Err(failure) => return failure,
         };
-        let text = TextEncoding::Unicode.json_text(&output, true);
+        let text = output
+            .as_str()
+            .map_or_else(|| TextEncoding::Unicode.json_text(&output, true), str::to_owned);
+        let output = if output.is_object() {
+            output
+        } else {
+            json!({"result":output})
+        };
         let tool = json!({"content":[{"type":"text","text":text}],"value":output});
         server::finish_tool(
             &json!({"bytes":tool.to_string().len(),"tool":tool}),

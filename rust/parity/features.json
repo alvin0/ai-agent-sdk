@@ -22,8 +22,10 @@
    "exports": {"core/agent core": "AgentDefinitionOverrides CloneAgentOverrides cloneAgent"}},
   {"id": "session", "title": "Send a message and get a reply", "area": "Agents and sessions", "state": "partial",
    "open": "The Rust input accepts text. Typed heterogeneous agent input and source metadata remain open.",
-   "rust": ["Session", "Response", "Message", "Role"],
-   "tests": ["consumer/agent::run_on_tokio", "consumer/agent::parity"],
+   "rust": ["Session", "Session::conversation_id", "Response", "Message", "Role"],
+   "fixtures": ["upgrade-mcp-frames"],
+   "tests": ["consumer/agent::run_on_tokio", "consumer/agent::parity",
+     "consumer/mcp_frames::snapshots_preserve_the_public_conversation_id"],
    "exports": {
       "core/agent": "AgentInput AgentInvocationOptions AgentResponse AgentRunOutcome AgentSession AgentSessionOptions RuntimeAgentInvocationOptions RuntimeAgentResponse RuntimeAgentSession RuntimeAgentSessionOptions",
       "core": "AgentInput RuntimeAgentInvocationOptions RuntimeAgentResponse RuntimeAgentSession RuntimeAgentSessionOptions"
@@ -1626,7 +1628,7 @@
       "mcp-node:McpStdioClientOptions": "args clientName clientVersion closeTimeoutMs command cwd env logger maxBufferSize maxCatalogBytes maxToolResultBytes maxTools onStateChange operationTimeoutMs prefixToolNames protocol reconnect serverName signal stderr toolCallTimeoutMs toolFilter trustReadOnlyAnnotations"
     }},
   {"id": "mcp-server", "title": "Serve MCP tools, agents and notifications", "area": "Protocols", "state": "partial",
-   "open": "Stdio serves one request at a time, ignores notifications/cancelled, stops at a line that is no request and when it idles longer than the operation timeout. ping, the not-found error for unknown tools, the conversation id of a new session, JSON-RPC batches, the MCP-Protocol-Version header and the answers to malformed bodies are missing (T1).",
+   "open": "Four kinds of malformed requests still get another answer than in 0.1.19: an id written as 1.0, wrong parameters of initialize and of the list cursor, a _meta that is no object, and unknown keys beside the JSON-RPC fields (P7m).",
    "for": {
      "McpAgentSessionContext": "mcp::McpAgentSessionContext",
      "McpAgentTool": "mcp::McpSessionAgent",
@@ -1692,6 +1694,10 @@
      "mcp::McpWebServer", "mcp::serve_stdio", "mcp::McpNotifier", "mcp::McpServerEvent", "mcp::McpRequestAuthInfo", "mcp::McpApprovals",
      "mcp::McpOperation", "mcp::McpServerFailure", "mcp::McpServerErrorContext", "mcp::ResponseMode", "mcp::HeaderPolicy"],
    "tests": ["consumer/mcp_server_close::repeated_shutdown_preserves_drain_and_failure_evidence",
+     "consumer/mcp_server_close::close_counts_both_the_active_writer_and_its_waiter",
+     "consumer/mcp_frames::idle_peer_interleaving_and_cancel_by_request_id",
+     "consumer/mcp_frames::http_batch_version_admission_and_invalid_requests",
+     "consumer/mcp_frames::fresh_sessions_return_their_continuation_id",
      "consumer/mcp_handler::catalog_arguments_and_result_limits_match_typescript",
      "consumer/mcp_server_options::failures_deadlines_and_http_versions_are_observable",
      "consumer/mcp_server_transport::host_and_origin_filters_match_the_official_middleware",
@@ -1699,7 +1705,7 @@
      "consumer/mcp_server_transport::subscriptions_advertise_only_available_notifications",
      "consumer/mcp_web::http_agents_approvals_and_notifications_match_typescript",
      "consumer/mcp_web::stdio_frames_share_the_recorded_tool_listing_and_skip_notifications"],
-   "fixtures": ["upgrade-mcp-server-close", "upgrade-mcp-peers", "upgrade-mcp-web", "upgrade-mcp-server-options", "upgrade-mcp-server-transport"],
+   "fixtures": ["upgrade-mcp-frames", "upgrade-mcp-server-close", "upgrade-mcp-peers", "upgrade-mcp-web", "upgrade-mcp-server-options", "upgrade-mcp-server-transport"],
    "exports": {
       "mcp-node-server": "McpNodeServerCloseReport McpNodeServerHandle McpServerDefinition McpWebServer NodeMcpRequestHandler ToNodeHandlerOptions createMcpServer hostHeaderValidation localhostHostValidation localhostOriginValidation originValidation serveMcpStdio serveSdkMcpStdio toNodeHandler toNodeMcpHandler",
       "mcp-server mcp/server": "McpAgentSessionContext McpAgentTool McpServerDefinition McpServerErrorContext McpWebServer SdkMcpCallContext SdkMcpCallToolResult SdkMcpEventBus SdkMcpHandlerOptions SdkMcpHandlerRequestOptions SdkMcpHttpHandler SdkMcpNotifier SdkMcpRequestContext SdkMcpServer SdkMcpServerOptions createMcpServer createSdkMcpHandler createSdkMcpServer"
