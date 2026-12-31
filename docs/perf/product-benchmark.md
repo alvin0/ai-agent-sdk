@@ -1,6 +1,117 @@
 # Product benchmark
 
-## Latest: release build of 3b7e32cb (2026-12-30, 02:53 to 04:59 UTC+7)
+## Latest: release build of a479c303 (2026-12-31, 12:06 to 13:43 UTC+7)
+
+Commit `a479c303`, release builds of the native add-on (54.4 MB) and of the core WASM (26.8 MB, 8.9 MB gzipped), against 0.1.19 from npm. Same machine and rules as before: linux x64, AMD Ryzen 3 PRO 4350G, 8 logical CPUs, Node v24.13.0, rustc 1.99.1. Every number is the median of **three valid runs**, with the smallest and the largest run in brackets. A run is valid when the one-minute load stays at or below 2.0 and other programs use at most 0.5 cores. 5 of 58 runs were invalid. They were repeated and are not part of any number. All ratios are new version divided by 0.1.19. The team store and the task board (`67a0463a`, `307cb530`) are newer than this build.
+
+### Four subjects after warm-up
+
+One fresh process per workload and subject. It runs until three windows in a row agree within 10%, then 100 single operations are measured.
+
+| Workload | Subject | CPU | Throughput | p95 latency | Peak RSS |
+|---|---|---:|---:|---:|---:|
+| simple | native | 0.50 [0.47–0.79] | 1.53 [1.35–1.72] | 0.58 [0.33–0.77] | 0.90 [0.89–0.90] |
+| simple | WASM | 0.72 [0.71–0.87] | 1.18 [0.92–1.32] | 0.71 [0.46–1.22] | 0.96 [0.94–1.11] |
+| one-tool | native | 0.57 [0.57–0.65] | 1.60 [1.39–1.62] | 0.67 [0.61–0.86] | 0.92 [0.89–1.03] |
+| one-tool | WASM | 0.91 [0.88–0.97] | 1.15 [1.08–1.20] | 1.00 [0.90–1.20] | 0.95 [0.89–1.05] |
+| stream-reader | native | 1.05 [0.98–1.15] | 0.93 [0.87–0.97] | 1.01 [0.87–1.04] | 0.86 [0.84–1.19] |
+| stream-reader | WASM | 1.15 [1.07–1.20] | 0.87 [0.87–0.94] | 1.02 [0.91–1.16] | 1.09 [1.08–1.53] |
+| create-session | native | 0.75 [0.72–0.95] | 1.34 [1.05–1.41] | 0.86 [0.83–1.32] | 1.17 [1.17–1.17] |
+| create-session | WASM | 0.77 [0.72–0.92] | 1.33 [1.10–1.42] | 0.85 [0.66–0.91] | 1.26 [1.26–1.26] |
+| runtime-http | native | 1.24 [1.10–1.48] | 0.83 [0.78–0.87] | 1.06 [0.84–1.19] | 0.85 [0.84–0.86] |
+| runtime-http | WASM | 1.25 [1.17–1.48] | 0.74 [0.73–0.77] | 1.04 [0.94–1.09] | 1.14 [0.80–1.16] |
+| start-runtime | native | 1.85 [1.79–2.01] | 0.49 [0.49–0.50] | 2.13 [1.96–2.56] | 0.94 [0.91–0.99] |
+| start-runtime | WASM | 2.16 [1.88–3.18] | 0.45 [0.36–0.49] | 2.18 [1.84–3.11] | 1.02 [0.97–1.02] |
+| steps-3x4 | native | 0.43 [0.40–0.50] | 2.27 [1.97–2.36] | 0.28 [0.26–0.42] | 1.17 [1.07–1.18] |
+| steps-3x4 | WASM | 0.57 [0.56–0.62] | 1.73 [1.56–1.73] | 0.44 [0.40–0.46] | 1.04 [1.02–1.07] |
+| team-2 | native | 0.56 [0.52–0.63] | 1.63 [1.47–1.76] | 0.43 [0.35–0.62] | 0.90 [0.85–0.97] |
+| team-2 | WASM | 0.80 [0.78–0.81] | 1.28 [1.23–1.37] | 0.68 [0.53–0.69] | 0.95 [0.91–0.99] |
+
+The Rust SDK alone, without Node.js, N-API or WebAssembly, in absolute numbers next to the others:
+
+| Workload | 0.1.19 CPU ms | Native CPU ms | WASM CPU ms | **Rust CPU ms** | Rust operations per s | Rust p95 ms | Rust peak RSS MB | Rust allocations |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| simple | 2.50 | 1.29 | 1.77 | 0.076 | 13,310 | 0.080 | 12 | 363 |
+| one-tool | 3.43 | 1.99 | 3.15 | 0.143 | 7,053 | 0.149 | 13 | 635 |
+| stream-reader | 10.8 | 11.5 | 12.6 | 2.89 | 347 | 3.07 | 13 | 9,401 |
+| create-session | 0.026 | 0.021 | 0.020 | 0.005 | 255,866 | 0.004 | 9 | 32 |
+| runtime-http | 7.13 | 8.86 | 9.34 | 0.778 | 1,640 | 0.699 | 16 | 1,165 |
+| start-runtime | 1.31 | 2.33 | 2.82 | 0.169 | 7,101 | 0.155 | 9 | 420 |
+| steps-3x4 | 10.2 | 4.32 | 5.81 | 0.469 | 2,138 | 0.478 | 13 | 2,445 |
+| team-2 | 9.88 | 5.94 | 7.92 | 0.489 | 2,049 | 0.545 | 14 | 2,121 |
+
+The peak RSS of the three JavaScript subjects is 159 to 330 MB here. The workloads have the same shape in all subjects, but the model and the tools of the Rust subject are written in Rust. `runtime-http` uses a real TCP connection in Rust and a simulated `fetch` in JavaScript. So the Rust column shows what a Rust application pays. It is no measure of how fast the same code would be in the other language.
+
+### Paired plan, young and steady processes
+
+Four alternating pairs of fresh processes per run, 25 samples per process. "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. Peak RSS is from a separate process with 8 operations. This is the first plan with three valid runs for every workload on both backends.
+
+| Workload | Backend | CPU young | CPU steady | Throughput young | Throughput steady | Peak RSS |
+|---|---|---:|---:|---:|---:|---:|
+| simple | native | 0.56 [0.53–0.59] | 0.58 [0.57–0.77] | 1.54 [1.49–1.67] | 1.51 [1.30–1.78] | 1.24 [1.23–1.24] |
+| simple | WASM | 2.70 [2.54–2.90] | 0.86 [0.69–0.93] | 0.84 [0.79–0.92] | 1.14 [1.13–1.28] | 1.71 [1.70–1.71] |
+| one-tool | native | 0.57 [0.52–0.60] | 0.69 [0.55–0.84] | 1.61 [1.50–1.77] | 1.56 [1.35–1.60] | 1.20 [1.19–1.20] |
+| one-tool | WASM | 1.86 [1.78–1.93] | 0.84 [0.73–0.97] | 0.90 [0.89–0.94] | 1.15 [1.14–1.27] | 1.62 [1.61–1.63] |
+| stream-reader | native | 0.96 [0.88–1.10] | 0.92 [0.91–0.97] | 0.98 [0.86–1.08] | 0.97 [0.95–0.99] | 1.34 [1.33–1.37] |
+| stream-reader | WASM | 1.39 [1.39–1.43] | 1.08 [1.04–1.09] | 0.87 [0.84–0.87] | 0.92 [0.91–0.95] | 1.75 [1.74–1.76] |
+| steps-3x4 | native | 0.61 [0.52–0.70] | 0.39 [0.37–0.43] | 1.94 [1.61–2.28] | 2.45 [2.28–2.48] | 1.13 [1.13–1.13] |
+| steps-3x4 | WASM | 1.43 [1.36–1.44] | 0.61 [0.55–0.66] | 1.33 [1.33–1.42] | 1.71 [1.57–1.81] | 1.48 [1.48–1.49] |
+| steps-8x12 | native | 0.28 [0.26–0.30] | 0.22 [0.22–0.23] | 3.51 [3.27–3.73] | 4.05 [3.98–4.21] | 1.02 [1.02–1.02] |
+| steps-8x12 | WASM | 0.44 [0.43–0.44] | 0.27 [0.27–0.29] | 2.78 [2.74–2.81] | 3.33 [3.18–3.38] | 1.40 [1.39–1.40] |
+| create-session | native | 0.31 [0.24–0.48] | 1.01 [0.67–1.02] | 1.92 [1.40–2.35] | 0.99 [0.98–1.53] | 1.19 [1.19–1.20] |
+| create-session | WASM | 0.22 [0.22–0.29] | 0.79 [0.75–0.94] | 2.08 [2.07–2.45] | 1.27 [1.08–1.36] | 1.78 [1.77–1.79] |
+| runtime-http | native | 0.96 [0.90–0.99] | 1.08 [0.84–1.12] | 1.04 [1.00–1.11] | 0.97 [0.84–1.13] | 1.28 [1.27–1.28] |
+| runtime-http | WASM | 3.38 [3.25–3.40] | 1.56 [1.43–1.64] | 0.60 [0.59–0.61] | 0.76 [0.72–0.78] | 1.53 [1.52–1.54] |
+| start-runtime | native | 1.72 [1.61–1.83] | 1.44 [1.41–1.57] | 0.56 [0.52–0.60] | 0.64 [0.55–0.71] | 1.26 [1.26–1.27] |
+| start-runtime | WASM | 4.27 [4.07–4.36] | 2.29 [2.25–2.53] | 0.38 [0.37–0.39] | 0.44 [0.42–0.47] | 1.69 [1.67–1.71] |
+| direct | native | 1.27 [1.09–1.34] | 1.29 [1.23–1.37] | 0.76 [0.72–0.89] | 0.75 [0.68–0.77] | 1.22 [1.21–1.22] |
+| direct | WASM | 3.12 [3.04–3.20] | 1.92 [1.86–1.95] | 0.52 [0.50–0.53] | 0.59 [0.53–0.67] | 1.64 [1.61–1.65] |
+| observation | native | 0.89 [0.83–0.93] | 0.62 [0.56–0.73] | 1.16 [1.12–1.25] | 1.09 [1.03–1.30] | 1.18 [1.18–1.19] |
+| observation | WASM | 1.62 [1.61–1.63] | 1.23 [1.13–1.50] | 0.77 [0.76–0.78] | 0.75 [0.69–0.75] | 1.60 [1.59–1.61] |
+| team-3 | native | 0.51 [0.47–0.54] | 0.61 [0.60–0.66] | 1.84 [1.71–1.96] | 1.60 [1.48–1.68] | 1.17 [1.17–1.18] |
+| team-3 | WASM | 1.50 [1.49–1.53] | 0.99 [0.92–1.01] | 1.21 [1.16–1.22] | 1.26 [1.19–1.29] | 1.43 [1.42–1.45] |
+| embedMany-3 | native | 0.52 [0.49–0.65] | 0.56 [0.56–0.64] | 1.78 [1.35–1.83] | 1.70 [1.52–1.79] | 1.21 [1.21–1.22] |
+| embedMany-3 | WASM | 0.96 [0.93–0.97] | 0.75 [0.74–0.84] | 1.20 [1.15–1.25] | 1.26 [1.24–1.37] | 1.69 [1.69–1.71] |
+| embedMany-256 | native | 0.65 [0.60–0.69] | 0.61 [0.56–0.62] | 1.56 [1.53–1.62] | 1.52 [1.52–1.68] | 1.17 [1.17–1.18] |
+| embedMany-256 | WASM | 1.05 [1.03–1.08] | 0.71 [0.70–0.77] | 1.22 [1.19–1.25] | 1.32 [1.29–1.34] | 1.60 [1.59–1.61] |
+| agents-100 | native | 0.40 [0.38–0.41] | 0.41 [0.41–0.42] | 2.34 [2.29–2.45] | 2.34 [2.34–2.39] | 0.62 [0.62–0.63] |
+
+Native cold start, a process that runs one operation: CPU 0.64 [0.62–0.66], throughput 1.52 [1.49–1.57], peak RSS 1.23 [1.23–1.24].
+
+`steps-3x4` in a young native process was measured again with five more valid runs, because the median was just under the target. They gave 0.56 [0.55–0.61] for the CPU and 2.08 [1.91–2.14] for the throughput. Over all eight runs the throughput is 2.06 [1.61–2.28].
+
+### Against the targets
+
+The [targets](../../scripts/perf/product/targets.json) apply to the native binding and did not change.
+
+| Target | Result |
+|---|---|
+| CPU at most 1.1: simple, one tool, streaming | **met** in both plans, 0.50 to 1.05 |
+| Throughput at least 2: 8 steps × 12 tools | **met**, 3.51 / 4.05 |
+| Throughput at least 2: 3 steps × 4 tools | **met** in a steady process (2.45, and 2.27 in the plan with four subjects). At the limit in a young one: 1.94 in the planned runs, 2.06 with the five extra runs |
+| CPU at most 1.1: request through a runtime over HTTP | met in the paired plan (0.96 / 1.08), **not met** in the plan with four subjects (1.24) |
+| CPU at most 1.1: start of a runtime (proposed) | **not met**, 1.72 / 1.44 |
+| Peak RSS at most 1.0 | **not met** after a few operations, 1.02 to 1.34, except for 100 agents (0.62). In a long-running process 0.85 to 1.17 |
+
+### What it means
+
+- **Regressions against 0.1.19, native:** start of a runtime (2.3 ms instead of 1.3 ms), direct runs (1.27 / 1.29), HTTP requests in one of the two plans, memory after a few operations.
+- **WASM** is slower at the start of a process, because V8 compiles 27 MB of code: 1.4 to 4.3 times the CPU of 0.1.19, except for creating a session, embeddings and 8 steps with 12 tools. After some seconds it is faster than 0.1.19 for a simple request, one tool, steps with tools, embeddings and creating a session, equal for a team, and slower for streaming (1.08), observation (1.23), HTTP (1.56), direct runs (1.92) and the start (2.29).
+- **Rust alone** starts a runtime in 0.17 ms now, 2.4 ms before, because the providers share one certificate store.
+- **Compared with `3b7e32cb`**, 210 ratios of both reports. Most changes are within the range of the runs. Better outside of it: the start of a runtime in Rust alone, and on WASM (4.74 to 4.27 in a young process). Worse outside of it: creating a session, in a young native process (0.19 to 0.31) and in Rust alone (0.003 to 0.005 ms), one tool in Rust alone (7,997 to 7,053 operations per second), native streaming (0.88 to 0.92), and on WASM one tool in a young process (1.64 to 1.86) and streaming (1.01 to 1.08). A simple request in Rust alone needs 363 allocations instead of 328. The features that were added since then are the likely cause, this is not proven yet.
+
+### How to repeat it
+
+```sh
+node scripts/perf/product/repeat.mjs 3 subjects <npm 0.1.19> <workspace> subjects.json \
+  --profile=bench --native-profile=release --wasm-profile=wasm-release
+node scripts/perf/product/repeat.mjs 3 native <npm 0.1.19> <workspace> native.json simple one-tool …
+node scripts/perf/product/repeat.mjs 3 wasm <npm 0.1.19> <workspace> wasm.json simple one-tool
+```
+
+The workloads ran in groups of one to four. All samples of all runs, the comparisons and the logs are in [raw/2026-12-31-a479c303.tar.xz](raw/2026-12-31-a479c303.tar.xz).
+
+## Before: release build of 3b7e32cb (2026-12-30, 02:53 to 04:59 UTC+7)
 
 Commit `3b7e32cb`, release builds of the native add-on (54.1 MB) and of the core WASM (26.7 MB, 8.9 MB gzipped), against 0.1.19 from npm. linux x64, AMD Ryzen 3 PRO 4350G, 8 logical CPUs, Node v24.13.0, rustc 1.99.1. Every number is the median of **three valid runs**, with the smallest and the largest run in brackets. A run is valid when the one-minute load stays at or below 2.0 and other programs use at most 0.5 cores. Invalid runs were repeated and are not part of any number. All ratios are new version divided by 0.1.19.
 

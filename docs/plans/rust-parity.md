@@ -46,7 +46,7 @@ Done: a Rust application builds, passes its tests and runs from the packaged cra
 2. The two capabilities of the first list that were not finished: the task board (`board`) and the shared memory of a team (`team-memory`). **Done** on 2026-12-31.
 3. The business modules of `js_glue`, in the order teams, skills, providers and authentication, run engine, history, memory, code mode, MCP.
 4. The other `partial` rows, together with the modules of their area.
-5. The complete benchmark on a release build of the current code: Rust alone, native add-on, WebAssembly, TypeScript 0.1.19.
+5. The complete benchmark on a release build of the current code: Rust alone, native add-on, WebAssembly, TypeScript 0.1.19. **Done** for `a479c303`, see [product-benchmark.md](../perf/product-benchmark.md). It runs again before a release.
 6. A stronger proof that the Rust SDK stands alone: a runner that has only Rust, and a check of normal and build dependencies. **Done** in `a479c303`.
 
 What counts:

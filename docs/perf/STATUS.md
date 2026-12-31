@@ -10,26 +10,26 @@ On 2026-12-30 the maintainer made complete functional parity of an independent R
 
 | Module | Rust independent | JS dependency | Parity with 0.1.19 | Native CPU, young / steady | WASM CPU | Remaining work |
 |---|---|---|---|---|---|---|
-| Runs and turns | **yes** | the binding performs effects | kept | simple 0.54 / 0.63×, one tool 0.55 / 0.56× | 2.80 / 0.65×, 1.64 / 0.72× | peak memory |
-| Streaming of a run | **yes** | the binding performs effects | kept | 0.95 / 0.88× | 1.31 / 1.01× | – |
-| Direct run | engine only | the binding performs effects | kept | 1.19 / 1.35× | 3.24 / 1.80× | cost |
-| Tools, permission, approval | **yes**, with lifecycle hooks, interceptors, approval brokers, a journal and durable operations | the binding performs effects | kept | 3×4 0.56 / 0.41×, 8×12 0.28 / 0.22× | 1.41 / 0.61×, 0.42 / 0.28× | options that are still missing in the matrix |
-| Sessions | **yes**: snapshot, restore, store, hooks | the binding performs effects | kept | create 0.19 / 0.96× | 0.18 / 0.79× | – |
+| Runs and turns | **yes** | the binding performs effects | kept | simple 0.56 / 0.58×, one tool 0.57 / 0.69× | 2.70 / 0.86×, 1.86 / 0.84× | peak memory |
+| Streaming of a run | **yes** | the binding performs effects | kept | 0.96 / 0.92× | 1.39 / 1.08× | – |
+| Direct run | engine only | the binding performs effects | kept | 1.27 / 1.29× | 3.12 / 1.92× | cost |
+| Tools, permission, approval | **yes**, with lifecycle hooks, interceptors, approval brokers, a journal and durable operations | the binding performs effects | kept | 3×4 0.61 / 0.39×, 8×12 0.28 / 0.22× | 1.43 / 0.61×, 0.44 / 0.27× | options that are still missing in the matrix |
+| Sessions | **yes**: snapshot, restore, store, hooks | the binding performs effects | kept | create 0.31 / 1.01× | 0.22 / 0.79× | – |
 | History, memory, compaction | in part: compaction in a session and of a journal alone, spill store, image retention, limits, verified log extracts, optimizer with archive | public classes keep their own rows | kept | see final-benchmark.md | – | options that are still missing in the matrix |
-| Teams | **yes**, workers with tools, mock model and HTTP, a task board, message channels and shared notes with a store, linked members on other machines | the binding performs effects | kept, bursts of more than 8 refused spawns can differ | 2 workers, steady 0.62×; 3 workers 0.54 / 0.56× (one run) | 2 workers, steady 0.82× | options that are still missing in the matrix |
+| Teams | **yes**, workers with tools, mock model and HTTP, a task board, message channels and shared notes with a store, linked members on other machines | the binding performs effects | kept, bursts of more than 8 refused spawns can differ | 2 workers, steady 0.56×; 3 workers 0.51 / 0.61× | 2 workers, steady 0.80×; 3 workers 1.50 / 0.99× | options that are still missing in the matrix |
 | Model call, retry, failover | **yes** for four wire formats, with options, structured answers, images and PDFs, limits of the model, HTTP/2 | the binding performs the request | kept | – | – | options that are still missing in the matrix |
 | Token accounting | **yes** since `adb1002b` | none in a decision | kept, 28 cases on one fixture | – | – | – |
 | Protocol codecs | yes, JSON in and out | – | kept | – | – | typed request and chunks |
 | Providers, login, registry | in part: OpenAI, Anthropic, Gemini, Codex, Copilot, Antigravity and TypeSafe by name, sign-in and renewal, retry policy, registry of models | – | kept | – | – | options that are still missing in the matrix |
-| Embedding | **yes**, OpenAI and Gemini over HTTP with cache | none in a decision | kept, except for [two getters](callback-parity.md#embeddings) | 3 texts 0.57 / 0.69×, 256 texts 0.73 / 0.67× (one run) | no valid run | – |
-| `AgentRuntime` | **yes** | start reads caller objects | kept | request 0.95 / 1.19×, start 1.50 / 1.60× | 3.09 / 1.54×, 4.74 / 2.04× | cost of request and start |
-| Observation, journals | in part: observer, bounded queue with background delivery, exporters for journal, HTTP, memory and spans, checkpoints | advanced journal | kept | with an exporter 0.84 / 0.62× (one run) | no valid run | one journal (paused) |
+| Embedding | **yes**, OpenAI and Gemini over HTTP with cache | none in a decision | kept, except for [two getters](callback-parity.md#embeddings) | 3 texts 0.52 / 0.56×, 256 texts 0.65 / 0.61× | 0.96 / 0.75×, 1.05 / 0.71× | – |
+| `AgentRuntime` | **yes** | start reads caller objects | kept | request 0.96 / 1.08×, start 1.72 / 1.44× | 3.38 / 1.56×, 4.27 / 2.29× | cost of request and start |
+| Observation, journals | in part: observer, bounded queue with background delivery, exporters for journal, HTTP, memory and spans, checkpoints | advanced journal | kept | with an exporter 0.89 / 0.62× | 1.62 / 1.23× | one journal (paused) |
 | MCP | in part: client over HTTP and stdio, event streams, bearer renewal; server for tools and agents with approvals, HTTP and stdio | session pool, catalog swap | kept | – | – | client: notifications, reconnect, OAuth; server: ping, cancelled requests, parallel requests on stdio, batches |
 | A2A | client **yes**, also with a client of the application; server **yes**: tasks per conversation, streams, subscriptions, error replies, task lists, executors of the application | – | kept | – | – | – |
 | Skills, project instructions | in part: catalog, activation, folders | admission of skills | kept | – | – | options that are still missing in the matrix |
 | Sandbox, decision, code mode | in part: policy, grants and supervised commands on Unix, evidence gates, programs through an executor of the application or the optional QuickJS | – | kept | – | – | code mode: grant selection and tools that only a program sees |
 
-CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of three valid runs of `3b7e32cb` in [product-benchmark.md](product-benchmark.md), where not marked "one run". "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. "Rust independent" means that a Rust application can use it today.
+CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of three valid runs of `a479c303` in [product-benchmark.md](product-benchmark.md). "Young" is a process after 40 operations, "steady" one that has run the operation for at least 3 seconds. "Rust independent" means that a Rust application can use it today.
 
 | Number | Value |
 |---|---|
@@ -41,23 +41,23 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of 
 | Modules of `js_glue` that still take business decisions | 76 |
 | Lines of `js_glue` (information) | 122,493 (150,819 before the new direction) |
 
-**Against the targets** (≤1.1× the CPU, ≥2× the throughput, memory not above 0.1.19, native, medians of three valid runs of `3b7e32cb`):
+**Against the targets** (≤1.1× the CPU, ≥2× the throughput, memory not above 0.1.19, native, medians of three valid runs of `a479c303`):
 
 | Target | Young | Steady |
 |---|---|---|
-| Simple request ≤1.1× | 0.54×, met | 0.63×, met |
-| One tool ≤1.1× | 0.55×, met | 0.56×, met |
-| Streaming ≤1.1× | 0.95×, met | 0.88×, met |
-| `AgentRuntime` over HTTP ≤1.1× | 0.95×, met | 1.19×, **not met** |
-| Several steps, 3 steps × 4 tools ≥2× | 2.08×, met | 2.28×, met |
-| Many tools, 8 steps × 12 tools ≥2× | 3.49×, met | 4.17×, met |
-| Memory ≤1.0×: peak RSS | 1.02–1.37× after a few operations, **not met** | 0.86–1.19× |
+| Simple request ≤1.1× | 0.56×, met | 0.58×, met |
+| One tool ≤1.1× | 0.57×, met | 0.69×, met |
+| Streaming ≤1.1× | 0.96×, met | 0.92×, met |
+| `AgentRuntime` over HTTP ≤1.1× | 0.96×, met | 1.08× in one plan, 1.24× in the other, **not met** |
+| Several steps, 3 steps × 4 tools ≥2× | 1.94×, 2.06× with five extra runs, **at the limit** | 2.45×, met |
+| Many tools, 8 steps × 12 tools ≥2× | 3.51×, met | 4.05×, met |
+| Memory ≤1.0×: peak RSS | 1.02–1.34× after a few operations, **not met** | 0.85–1.17× |
 
-**Rust alone**, CPU after warm-up: 0.07 ms for a simple request, 0.13 ms with one tool, 0.51 ms for 3 steps with 4 tools, 0.43 ms for a team with two workers, 0.72 ms for a request over a real HTTP connection, 8 to 13 MB of peak memory. Start of a runtime 2.4 ms, which is too slow.
+**Rust alone**, CPU after warm-up: 0.08 ms for a simple request, 0.14 ms with one tool, 0.47 ms for 3 steps with 4 tools, 0.49 ms for a team with two workers, 0.78 ms for a request over a real HTTP connection, 0.17 ms for the start of a runtime (2.4 ms before), 9 to 16 MB of peak memory.
 
 **Behaviour against 0.1.19:** no open regression is known. Five differences in the lifecycle hooks (tool duration, `InstructionsLoaded` of skills, checked arguments of the team controls, invalid team calls, identity of a worker) were found on 2026-12-31 and fixed on the same day, and so were two differences of managed teams (the conversation id of a worker, a wait that stayed empty). The hook inputs are the same as in 0.1.19 in 16 team scenes, the older scenes run as tests. The comparison runs again on the build that is released. The remaining differences are listed in [upgrade-check-0.1.19.md](upgrade-check-0.1.19.md).
 
-**Open regressions against 0.1.19 in cost:** start of a runtime (2.6 ms instead of 1.3 ms), team of a runtime (1.9 instead of 0.7 ms), direct runs (1.19 / 1.35×), HTTP requests in a long-running process (1.19×), peak memory after a few operations. In a long process with real I/O the memory stays level at 1.3 to 1.5× of 0.1.19. With a fake model that never waits it grows by about 70 MB per session of 200 steps, see the [upgrade check](upgrade-check-0.1.19.md#memory-of-a-long-process). On WASM the first operations of a process as well (1.3 to 4.7×), because V8 compiles 27 MB of code. The lane works on them now.
+**Open regressions against 0.1.19 in cost:** start of a runtime (2.3 ms instead of 1.3 ms), team of a runtime (1.9 instead of 0.7 ms, measured on `3b7e32cb`), direct runs (1.27 / 1.29×), HTTP requests in a long-running process (1.08 to 1.24×), peak memory after a few operations. In a long process with real I/O the memory stays level at 1.3 to 1.5× of 0.1.19. With a fake model that never waits it grows by about 70 MB per session of 200 steps, see the [upgrade check](upgrade-check-0.1.19.md#memory-of-a-long-process). On WASM the first operations of a process as well (1.4 to 4.3×), because V8 compiles 27 MB of code. They are worked on after the parity rows, unless a part of the parity work touches the same code.
 
 **After the benchmark** (commits `13019157` and `ca922638`, not measured in a quiet run yet): the system certificates are read once per process, which cuts the start of a Rust runtime from 2.81 to 0.24 ms of CPU in five alternating pairs. Records of the observation move into the queue without a copy, which saves 5.5% of the CPU instructions of an HTTP request. The time of that request did not change measurably.
 

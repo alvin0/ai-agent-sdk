@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Programs in the turn of an agent, a team with board and stores, benchmark (2026-12-31)
+
+- **Range:** `297d9f53` to `be15ab4c`. Core ABI 1041. One lane works since 08:49.
+- **Matrix:** 122 capabilities: 37 done, 81 partial, 0 missing, 4 only for JavaScript. New: `questions`, `team-memory`, `board`.
+- **`js_glue`:** 76 modules still take business decisions, 85 before. A module leaves this class only with evidence now: items of the core, comparison specs and what was removed.
+- **Regressions of the TypeScript SDK, all fixed:** duration of a tool in `PostToolUse`, `InstructionsLoaded` for skills that the model loads, order of the tools on a team lead with code mode, the conversation id of a worker, an empty `wait_agents` when a worker ends very quickly.
+- **Teams:** the application reads and changes the task board, posts in message channels and keeps channels and notes in a store. A store call never holds the lock of the team.
+- **Programs:** a program calls the tools of the agent in its turn. A program that ends first cancels its child and waits for it, as in 0.1.19.
+- **CI:** a new job builds and runs a Rust application in an image that has only Rust and a C linker. The run of `307cb530` failed in two places, because two specs used options that 0.1.19 does not have and one spec compared two random ids. The run of `be15ab4c` is green.
+- **Benchmark of `a479c303`:** see [product-benchmark.md](product-benchmark.md). The start of a runtime in Rust alone went from 2.4 to 0.17 ms. Creating a session became more expensive. Three targets are still not met: start of a runtime, HTTP requests in one of the two plans, peak memory.
+
 ## Lifecycle hooks around tools and the A2A server protocol (2026-12-31)
 
 - **Range:** `833dafe6` to `a3269bb6`, three parts of two lanes. Core ABI stays 1038.
