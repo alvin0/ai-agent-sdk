@@ -44,6 +44,7 @@ function added(messages: GenerateOptions["messages"]) {
 export class ScriptModel extends ModelAdapter {
   readonly log: string[] = []
   readonly inputs: string[] = []
+  readonly requests: GenerateOptions[] = []
   readonly #counts = new Map<string, number>()
   readonly script: Script
 
@@ -52,7 +53,9 @@ export class ScriptModel extends ModelAdapter {
     this.script = script
   }
 
-  override async *stream({ messages, system = "", signal }: GenerateOptions): AsyncGenerator<StreamChunk> {
+  #select(request: GenerateOptions) {
+    this.requests.push(request)
+    const { messages, system = "" } = request
     const text = system + JSON.stringify(messages)
     const name = system.includes("Lead.") ? "lead" : /managed worker '(\w+)'|agent-team member '(\w+)'/.exec(text)
       ?.slice(1).find(value => value !== undefined) ?? "?"
@@ -63,6 +66,12 @@ export class ScriptModel extends ModelAdapter {
     this.log.push(`${name} ${count}: ${input.map(brief).filter(line => line !== "").join(" | ")}`)
     const step = this.script[name]?.[count - 1]
     const turn: Turn = Array.isArray(step) ? { call: step as unknown as Call } : step as Turn | undefined ?? {}
+    return { name, count, turn }
+  }
+
+  override async *stream(request: GenerateOptions): AsyncGenerator<StreamChunk> {
+    const { name, count, turn } = this.#select(request)
+    const { signal } = request
     if (turn.after !== undefined) await Promise.race([turn.after(), new Promise<never>((_, reject) => {
       signal?.addEventListener("abort", () => { reject(signal.reason as Error) })
     })])
@@ -87,7 +96,8 @@ export function told(events: readonly AgentTeamEvent[], ...kinds: readonly strin
     if (event.type !== "team-timeline" || !kinds.includes(event.kind)) return []
     const { kind, member, activation, workers, code, busy } = event as unknown as Readonly<Record<string, unknown>>
     const cause = activation as { source: string; sender?: string } | undefined
-    return [[kind, member, cause?.source, cause?.sender, workers, code, busy === undefined ? "" : `busy=${busy as number}`]
+    return [[kind, member, cause?.source, cause?.sender, workers, code,
+      busy === undefined ? "" : `busy=${busy as number}`]
       .filter(Boolean).join(" ")]
   })
 }
@@ -104,5 +114,5 @@ export function openScript(script: Script, options: object = {}) {
     registry, lead: define("lead", "Lead."), workerTemplate: define("worker", "Work."), delegationMode: "proactive",
     progressiveToolDisclosure: false, team: { onEvent: event => { events.push(event) } }, ...options,
   })
-  return { team, log: model.log, inputs: model.inputs, events }
+  return { team, log: model.log, inputs: model.inputs, requests: model.requests, events }
 }

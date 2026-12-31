@@ -13,7 +13,8 @@ pub(super) fn memory(
         ));
     }
     match owner.memory_tool(member, (tool, arguments), at) {
-        Ok(value) => rendered(value),
+        Ok(crate::team::journal::Step::Ready(value)) => rendered(value),
+        Ok(crate::team::journal::Step::Call { .. }) => Err(WireFault::Run(Fault::CompletionOrder).into()),
         Err(message) => Ok(invalid(message)),
     }
 }

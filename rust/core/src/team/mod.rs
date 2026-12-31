@@ -17,6 +17,7 @@ pub use board::Board;
 mod delegation;
 pub(crate) mod drive;
 pub mod join;
+pub(crate) mod journal;
 mod lifecycle;
 mod managed_batch;
 pub(crate) use managed_batch::{compact_worker_error, compact_worker_warnings};

@@ -50,6 +50,8 @@ pub struct MemoryWrite {
 }
 
 /// A request to read or conditionally write task memory.
+#[derive(Serialize)]
+#[serde(tag = "action", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum StoreOperation {
     /// Read the record for this key.
     Load {

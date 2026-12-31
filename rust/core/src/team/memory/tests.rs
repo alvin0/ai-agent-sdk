@@ -9,6 +9,7 @@ fn open(config: Value) -> Result<Box<Memory>, String> {
 fn note(memory: &mut Memory, body: Value) -> Result<Value, String> {
     memory
         .note(&body.to_string(), "/root/worker", "2026-12-17T00:00:00Z")
+        .map(|step| json!(step))
         .map_err(str::to_owned)
 }
 fn binding(requirement: &str) -> Value {
@@ -72,7 +73,7 @@ fn read_bound_includes_json_escaping() -> Result<(), String> {
 #[test]
 fn revision_and_visibility_follow_matching_receipt() -> Result<(), String> {
     let mut m = open(binding("required"))?;
-    let load = m.load()?;
+    let load = json!(m.load()?);
     assert_eq!(
         *load.pointer("/request/key").ok_or("missing field")?,
         r#"["ai-agent-sdk-team-memory",1,"tenant","dev"]"#
@@ -136,7 +137,7 @@ fn concurrent_members_require_the_prior_ticket_to_settle() -> Result<(), String>
     assert!(m.note(write, "/root/b", "2026-12-18T00:00:01Z").is_err());
     assert!(m.rows.is_empty());
     m.settle(2, json!({"status":"committed","revision":"r1"}))?;
-    let next = m.note(write, "/root/b", "2026-12-18T00:00:01Z")?;
+    let next = json!(m.note(write, "/root/b", "2026-12-18T00:00:01Z")?);
     assert_eq!(
         *next.pointer("/request/input/expectedRevision").ok_or("revision")?,
         "r1"

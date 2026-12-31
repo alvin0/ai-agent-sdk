@@ -1,0 +1,276 @@
+{
+  "reference": "native TypeScript (shared memory since 223ad99f)",
+  "errors": [
+    {
+      "fault": "load",
+      "requirement": "required",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+        ]
+      ],
+      "results": [
+        {
+          "code": "TEAM_MEMORY_FAILED",
+          "message": "required team memory store failed"
+        },
+        {
+          "code": "TEAM_MEMORY_FAILED",
+          "message": "required team memory store failed"
+        }
+      ]
+    },
+    {
+      "fault": "load",
+      "requirement": "best-effort",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+        ]
+      ],
+      "results": [
+        "ok",
+        "ok"
+      ]
+    },
+    {
+      "fault": "save",
+      "requirement": "required",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+          null
+        ]
+      ],
+      "results": [
+        {
+          "code": "TEAM_MEMORY_FAILED",
+          "message": "required team memory store failed"
+        },
+        {
+          "code": "TEAM_MEMORY_FAILED",
+          "message": "required team memory store failed"
+        }
+      ]
+    },
+    {
+      "fault": "save",
+      "requirement": "best-effort",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+          null
+        ]
+      ],
+      "results": [
+        "ok",
+        "ok"
+      ]
+    },
+    {
+      "fault": "stale",
+      "requirement": "required",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+          null
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+          "2"
+        ]
+      ],
+      "results": [
+        "ok",
+        {
+          "code": "TEAM_MEMORY_FAILED",
+          "message": "required team memory store failed"
+        }
+      ]
+    },
+    {
+      "fault": "stale",
+      "requirement": "best-effort",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+          null
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+          "2"
+        ]
+      ],
+      "results": [
+        "ok",
+        "ok"
+      ]
+    }
+  ],
+  "fork": {
+    "blind": {
+      "code": null,
+      "message": "worker role does not permit a memory fork"
+    },
+    "conflict": {
+      "code": null,
+      "message": "fork requires team memory and cannot be combined with context"
+    },
+    "calls": [
+      [
+        "load",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+        null
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+        "2"
+      ],
+      [
+        "load",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+      ]
+    ],
+    "notes": [
+      [
+        "/root",
+        "shared note"
+      ],
+      [
+        "/root/alpha",
+        "worker note"
+      ]
+    ],
+    "private": false,
+    "shared": true,
+    "updated": true
+  },
+  "isolation": {
+    "calls": [
+      [
+        "load",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+      ],
+      [
+        "load",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+        null
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+        "3"
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+        null
+      ],
+      [
+        "load",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"blue\"]"
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"blue\"]",
+        null
+      ],
+      [
+        "load",
+        "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+      ]
+    ],
+    "notes": [
+      [
+        "note:1",
+        "/root",
+        "one"
+      ],
+      [
+        "note:2",
+        "/root",
+        "two"
+      ]
+    ],
+    "commits": [
+      "ok",
+      "ok"
+    ],
+    "conflict": {
+      "code": "TEAM_MEMORY_FAILED",
+      "message": "required team memory store failed"
+    },
+    "full": {
+      "code": "TEAM_MEMORY_FAILED",
+      "message": "team memory capacity reached"
+    }
+  },
+  "close": [
+    {
+      "fault": "hang-load",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+        ]
+      ],
+      "result": {
+        "code": "TEAM_MEMORY_FAILED",
+        "message": "team memory load cancelled"
+      },
+      "aborted": true
+    },
+    {
+      "fault": "hang-save",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]"
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-memory\",1,\"tenant\",\"red\"]",
+          null
+        ]
+      ],
+      "result": {
+        "code": "TEAM_MEMORY_FAILED",
+        "message": "required team memory store failed"
+      },
+      "aborted": true
+    }
+  ]
+}

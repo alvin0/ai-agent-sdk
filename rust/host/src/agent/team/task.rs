@@ -50,6 +50,7 @@ pub(super) struct Invocation {
     pub(super) signals: Arc<Signals>,
     pub(super) expires: Option<Instant>,
     pub(super) pause: Option<Pause>,
+    pub(super) store: Option<super::store::Job>,
     pub(super) delivery: Option<super::progress::RunDelivery>,
 }
 
@@ -82,6 +83,7 @@ impl Invocation {
                 if let Some(delivery) = self.delivery.take() {
                     delivery.perform().await;
                 }
+                if let Some(job)=self.store.take(){ return job.perform(host).await.map(Receipt::Performed); }
                 if let Some(wait)=self.pause.take(){
                     return timer(wait).await;
                 }

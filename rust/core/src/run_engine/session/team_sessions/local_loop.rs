@@ -23,7 +23,7 @@ pub(super) struct Waiting {
     pub(super) effect: EffectId,
     pub(super) delay_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    memory: Option<serde_json::Value>,
+    pub(super) memory: Option<super::coordinator::memory::Command>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) cancellation: Option<super::coordinator::closing::Cancel>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -144,10 +144,12 @@ impl TeamRun {
         durable.then(|| {
             let mut waiting = Waiting::setup(id);
             waiting.route = "persist";
-            waiting.memory = Some(serde_json::json!({
-                "action":"tool","member":member,"tool":tool,
-                "arguments":args,"at":timestamp.at
-            }));
+            waiting.memory = Some(super::coordinator::memory::Command::Tool {
+                member,
+                tool,
+                arguments: Some(args.to_owned()),
+                at: timestamp.at.clone(),
+            });
             waiting
         })
     }

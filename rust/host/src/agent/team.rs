@@ -3,6 +3,7 @@
 mod driver;
 mod links;
 mod observation;
+mod store;
 pub use links::{
     LinkAgentOptions, LinkedAgent, LinkedAgentResult, LinkedAgentResultKind, LinkedAgentSendInput,
     LinkedAgentTransport, SendMessageOptions,
@@ -33,8 +34,8 @@ pub use resident::{
 pub use resident::{
     AgentMessage, AgentMessageRecord, CollaborationOptions, DEFAULT_MIN_WAIT_TIMEOUT_MS, DelegationMode, Delivery,
     Limits, MailboxOptions, MailboxOverflow, ManagedMemoryEntry, ManagedMemoryKind, ManagedMemoryNote, MemberUsage,
-    ModelToolSurface, RoleMemory, SendAgentMessageResult, SpawnContext, Task, TeamMemoryOptions, TeamOptions,
-    TeamUsage, TeamWakeReason, WorkerRole, WorkerTeamTools, WriteScopePolicy,
+    ModelToolSurface, RoleMemory, SendAgentMessageResult, SpawnContext, SpawnFork, Task, TeamMemoryOptions,
+    TeamOptions, TeamStoreOptions, TeamUsage, TeamWakeReason, WorkerRole, WorkerTeamTools, WriteScopePolicy,
 };
 pub use result::Worker;
 
@@ -70,6 +71,7 @@ pub use result::Worker;
 /// ```
 pub struct Team {
     inner: Arc<Mutex<Driver>>,
+    stores: Option<Arc<store::Queue>>,
 }
 
 /// Resources and admission policy for a new team.
@@ -80,6 +82,7 @@ pub struct TeamBuilder {
     name: String,
     limits: Limits,
     options: TeamOptions,
+    memory: Option<store::Binding>,
     listeners: progress::Listeners,
 }
 
@@ -115,7 +118,12 @@ impl TeamBuilder {
         let generated = self.worker.is_none();
         let worker = self.worker.map(Port::new).transpose()?.unwrap_or_else(|| lead.clone());
         let address = self.name.clone();
+        let (memory_store, stores) = self
+            .memory
+            .map(|(binding, store)| (binding, store::Queue::open(store)))
+            .unzip();
         let settings = resident::Settings {
+            memory_store,
             id: self.id.map_or_else(|| lead.host.identity::<16>(), Ok)?,
             seed: lead.host.identity::<16>()?,
             lead: self.name,
@@ -125,7 +133,8 @@ impl TeamBuilder {
         };
         let core = resident::Team::open((&lead.definition, &worker.definition), settings, lead.host.clock.now())?;
         Ok(Team {
-            inner: Driver::open(core, lead, worker, (address, self.listeners))?,
+            inner: Driver::open(core, lead, worker, (address, self.listeners, stores.clone()))?,
+            stores,
         })
     }
 }
@@ -177,12 +186,14 @@ impl Team {
             name: "lead".into(),
             limits: Limits::default(),
             options: TeamOptions::default(),
+            memory: None,
             listeners: progress::Listeners::default(),
         }
     }
 
     /// Reserve a worker and start any work released by its admission.
     pub async fn spawn(&self, task: Task) -> Result<Worker, Error> {
+        self.open_stores(None).await?;
         let mut owner = self.inner.lock().await;
         owner.admit_worker()?;
         let name = task.name.clone();
@@ -229,6 +240,7 @@ impl Team {
 
     /// Read team memory in insertion order. Returns an error if memory was not enabled.
     pub async fn memory(&self) -> Result<Vec<ManagedMemoryEntry>, Error> {
+        self.open_stores(None).await?;
         self.inner.lock().await.core.memory()
     }
 
@@ -240,9 +252,7 @@ impl Team {
         Fut: std::future::Future<Output = Result<ManagedMemoryNote, Error>>,
     {
         let note = review(self.memory().await?).await?;
-        let mut team = self.inner.lock().await;
-        let now = team.now();
-        team.core.consolidate(note, now)
+        self.write_note(note).await
     }
 
     /// Snapshot retained local messages in delivery order, including quiet messages and settlements.
@@ -287,6 +297,7 @@ impl Team {
 
     /// A cancellation reaches a waiting lead and its outstanding delegated work.
     pub async fn run_with_cancel(&self, prompt: impl Into<String>, cancel: Cancel) -> Result<Response, Error> {
+        self.open_stores(Some(&cancel)).await?;
         let lead = {
             let mut owner = self.inner.lock().await;
             let batch = owner.start(Member::lead(), Some(prompt.into()), Some(cancel))?;

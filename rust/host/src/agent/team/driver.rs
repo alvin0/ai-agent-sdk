@@ -32,6 +32,7 @@ pub(super) struct Driver {
     active: BTreeMap<Member, Activity>,
     results: BTreeMap<Member, watch::Sender<State>>,
     pub(super) closed: bool,
+    pub(super) stores: Option<Arc<super::store::Queue>>,
     pub(super) owner: Weak<Mutex<Driver>>,
     pub(super) listeners: super::progress::Listeners,
     pub(super) address: String,
@@ -44,7 +45,7 @@ impl Driver {
         mut core: resident::Team,
         lead: Port,
         worker: Port,
-        (address, listeners): (String, super::progress::Listeners),
+        (address, listeners, stores): (String, super::progress::Listeners, Option<Arc<super::store::Queue>>),
     ) -> Result<Arc<Mutex<Self>>, Error> {
         let runtime = tokio::runtime::Handle::try_current().map_err(|err| Error::config(err.to_string()))?;
         let (sender, rx) = mpsc::unbounded_channel();
@@ -64,6 +65,7 @@ impl Driver {
                 active: BTreeMap::new(),
                 results: BTreeMap::new(),
                 closed: false,
+                stores,
                 address,
                 caller: None,
                 listeners,
@@ -350,6 +352,9 @@ impl Driver {
             resident::TeamProgressStopReason::Closed,
         ))?;
         self.closed = true;
+        if let Some(queue) = &self.stores {
+            queue.stop();
+        }
         self.listeners.begin_close();
         self.close_links().await;
         for member in self.active.keys().copied().collect::<Vec<_>>() {

@@ -10,17 +10,21 @@ pub(in crate::run_engine) struct Restored {
     explicit_original_objective: bool,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RestoredItem {
-    id: String,
-    kind: Kind,
-    content: String,
-    created_at: String,
-    updated_at: String,
-}
+use crate::team::journal::RestoredItem;
 
 impl crate::run_engine::agent::MemorySnapshot {
+    pub(crate) fn journal(items: Vec<RestoredItem>) -> Self {
+        Self(Restored {
+            version: super::SNAPSHOT_VERSION,
+            items,
+            explicit_original_objective: false,
+        })
+    }
+
+    pub(crate) fn into_journal(self) -> Option<Vec<RestoredItem>> {
+        (self.0.version == super::SNAPSHOT_VERSION && !self.0.explicit_original_objective).then_some(self.0.items)
+    }
+
     // The application store omits an unset objective. Session checkpoints retain it.
     pub(in crate::run_engine) fn write<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]

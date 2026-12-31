@@ -29,6 +29,7 @@ fn team() -> Result<Team, Error> {
     };
     let settings = Settings {
         generated: false,
+        memory_store: None,
         options: Default::default(),
         id: "team".into(),
         seed: "0123456789abcdef0123456789abcdef".into(),

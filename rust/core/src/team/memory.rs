@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::sync::{Arc, RwLock};
 pub(crate) use store::Binding;
 use store::Journal;
+pub use store::TeamStoreOptions;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -25,7 +26,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn label(self) -> &'static str {
+    pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Objective => "objective",
             Self::Constraint => "constraint",
@@ -301,6 +302,17 @@ pub struct TeamMemoryOptions {
     /// Lead-authored notes to apply in order. Empty by default.
     pub seed: Vec<Note>,
 }
+impl Config {
+    pub(crate) fn resident(options: Option<TeamMemoryOptions>, store: Option<TeamStoreOptions>) -> Option<Self> {
+        let Some(binding) = store else {
+            return options.map(Into::into);
+        };
+        let mut config = Self::from(options.unwrap_or_default());
+        config.binding = Some(binding.into());
+        Some(config)
+    }
+}
+
 impl From<TeamMemoryOptions> for Config {
     fn from(input: TeamMemoryOptions) -> Self {
         let TeamMemoryOptions {

@@ -26,7 +26,7 @@ mod local;
 mod local_mail;
 pub(super) mod meeting;
 mod member_view;
-mod memory;
+pub(super) mod memory;
 mod messages;
 mod model_input;
 mod places;

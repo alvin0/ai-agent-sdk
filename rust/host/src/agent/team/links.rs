@@ -113,6 +113,7 @@ impl Team {
         message: impl Into<AgentMessage>,
         SendMessageOptions { delivery, cancel }: SendMessageOptions,
     ) -> Reply {
+        self.open_stores(Some(&cancel)).await?;
         let outcome = {
             let mut driver = self.inner.lock().await;
             driver.check()?;

@@ -35,7 +35,7 @@ impl Config {
         let roles = role_definitions(options.roles)?;
         Ok(Self {
             message_board: None,
-            memory: options.memory.map(Into::into),
+            memory: crate::team::memory::Config::resident(options.memory, settings.memory_store),
             identity_seed: settings.seed,
             lead_conversation_id: Some(settings.id.clone()),
             team_id: settings.id,

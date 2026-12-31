@@ -16,6 +16,8 @@ use std::mem::take;
 
 /// A pause can be released by the corresponding timer or an earlier wake.
 pub struct Pause {
+    /// A tool paused for an application store, otherwise absent.
+    pub store: Option<super::StoreTool>,
     pub(super) effect: Option<EffectId>,
     /// No duration means only an external wake can release the member.
     pub delay_ms: Option<f64>,
@@ -193,6 +195,7 @@ impl Team {
                 });
             }
             Pause {
+                store: wait.memory.map(|op| super::StoreTool::new(wait.effect, op)),
                 effect: Some(wait.effect),
                 delay_ms: wait.delay_ms,
             }

@@ -226,8 +226,10 @@ impl CollaborationOptions {
     }
 }
 
+pub use crate::run_engine::session::managed_request::Fork as SpawnFork;
 pub use crate::team::memory::{
     Kind as ManagedMemoryKind, Note as ManagedMemoryNote, Record as ManagedMemoryEntry, TeamMemoryOptions,
+    TeamStoreOptions,
 };
 
 impl super::Team {
@@ -241,15 +243,20 @@ impl super::Team {
             .map(|mem| mem.records())
             .ok_or_else(|| super::Error::host("team memory unavailable"))
     }
+}
 
-    /// Apply a lead-authored note using the same admission as the team memory tool.
+impl super::Team {
+    /// Install a lead note in an in-memory team. Bound teams use [super::Team::store_step].
     pub fn consolidate(&mut self, note: ManagedMemoryNote, at: super::Moment) -> Result<(), super::Error> {
-        self.state
+        let owner = self
+            .state
             .0
             .managed
             .as_mut()
-            .ok_or_else(|| super::Error::host("team memory unavailable"))?
-            .consolidate(note, &at.at)
-            .map_err(super::Error::host)
+            .ok_or_else(|| super::Error::host("team memory unavailable"))?;
+        if owner.memory.as_ref().is_some_and(|memory| memory.durable()) {
+            return Err(super::Error::host("team memory requires a store receipt"));
+        }
+        owner.consolidate(note, &at.at).map(drop).map_err(super::Error::host)
     }
 }

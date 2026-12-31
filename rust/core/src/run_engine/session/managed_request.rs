@@ -63,17 +63,22 @@ pub(super) enum Invalid {
     WriteScope(String),
 }
 
-#[derive(Deserialize)]
+/// Select what the worker receives from the lead when shared memory is enabled.
+/// Omit to use the worker context. Cannot be combined with an explicit context.
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Fork {
+pub enum Fork {
+    /// Carry over the lead's available context.
     All,
+    /// Begin a fresh conversation.
     None,
+    /// Share only team memory. Rejected if the role forbids memory or requires full context.
     Memory,
 }
 impl SpawnRequest {
     pub(super) fn resident(task: super::team_sessions::resident::Task) -> Self {
         Self {
-            fork: None,
+            fork: task.fork,
             name: Some(task.name),
             task: task.task,
             context: task.context,

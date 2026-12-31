@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { checkDocumented, checkPublic, compile, consumer } from './rust-parity/evidence.mjs'
 import { counterparts } from './rust-parity/counterparts.mjs'
+import { changedGlue, checkMigrations } from './rust-parity/migrations.mjs'
 import { render, validate } from './rust-parity/matrix.mjs'
 
 const { values } = parseArgs({ options: {
@@ -18,11 +19,11 @@ const tablePath = 'docs/perf/rust-parity.md'
 const rows = JSON.parse(readFileSync(featurePath, 'utf8'))
 const glue = JSON.parse(readFileSync('rust/parity/glue.json', 'utf8'))
 
-function previous(ref = 'HEAD') {
+function previous(ref = 'HEAD', path = featurePath) {
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' })
   if (!/^(?:HEAD|[a-f0-9]{40})$/.test(ref)) throw new Error(`Unexpected comparison ref ${ref}`)
-  if (/^0+$/.test(ref) || !git('ls-tree', ref, '--', featurePath)) return []
-  return JSON.parse(git('show', ref + ':' + featurePath))
+  if (/^0+$/.test(ref) || !git('ls-tree', ref, '--', path)) return []
+  return JSON.parse(git('show', ref + ':' + path))
 }
 
 function glueModules() {
@@ -40,6 +41,10 @@ const fixtures = new Set(readdirSync('tests/unit/rust-host').filter(file => file
 const api = values.rust ? undefined : (await import('./rust-parity/declarations.mjs')).declarations()
 const inventory = { api, fixtures, modules: glueModules(), previous: previous(values.base) }
 validate(rows, glue, inventory)
+if (values.base && !/^0+$/.test(values.base)) {
+  const before = previous(values.base, 'rust/parity/glue.json')
+  checkMigrations(before, glue, { changed: changedGlue(values.base), fixtures })
+}
 if (!values.surface) {
   const { library, passed } = consumer()
   validate(rows, glue, { ...inventory, passed })

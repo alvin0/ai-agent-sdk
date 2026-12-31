@@ -4,7 +4,7 @@ impl Driver {
         let Dispatch {
             member,
             packet,
-            pause,
+            mut pause,
             tools,
             settled,
         } = reply;
@@ -30,6 +30,11 @@ impl Driver {
             );
             return Ok(());
         }
+        let store = pause
+            .as_mut()
+            .and_then(|wait| wait.store.take())
+            .map(|tool| super::super::store::Job::bind(self, tool))
+            .transpose()?;
         let port = self.port(member);
         let host = port.host.clone();
         let template = if tools.is_empty() && !packet.effects.iter().any(needs_template) {
@@ -49,7 +54,7 @@ impl Driver {
             waves.push_back(self.core.resume(member, receipts)?);
             return Ok(());
         }
-        Self::launch(run, member, (host, &self.sender), (pause, delivery));
+        Self::launch(run, member, (host, &self.sender), (pause, delivery, store));
         Ok(())
     }
 
@@ -59,7 +64,7 @@ impl Driver {
             .active
             .get_mut(&member)
             .ok_or_else(|| Error::host("inactive team member"))?;
-        Self::launch(run, member, (host, &self.sender), (None, None));
+        Self::launch(run, member, (host, &self.sender), (None, None, None));
         Ok(())
     }
 
@@ -67,9 +72,14 @@ impl Driver {
         run: &mut Activity,
         member: Member,
         (host, sender): (Arc<Resources>, &task::Mail),
-        (pause, delivery): (Option<resident::Pause>, Option<super::super::progress::RunDelivery>),
+        (pause, delivery, store): (
+            Option<resident::Pause>,
+            Option<super::super::progress::RunDelivery>,
+            Option<super::super::store::Job>,
+        ),
     ) {
         let invocation = Invocation {
+            store,
             work: std::mem::take(&mut run.work),
             signals: run.signals.clone(),
             expires: run.expires,

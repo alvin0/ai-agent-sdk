@@ -192,10 +192,16 @@
       "core/compaction_errors.rs", "core/compaction_windows/content.rs", "core/compaction_windows/prune.rs",
       "core/compaction_windows.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "memory", "decision": "Resolve capture limits, memory revisions and writes.",
-    "modules": [
-      "core/memory_capacity.rs"
-    ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "memory/capacity",
+    "decision": "Read JS arguments and return number codes for the application memory capacity handle.",
+    "evidence": {
+      "items": ["memory/capacity.rs#MemoryCapacity", "memory/capacity.rs#check", "memory/capacity.rs#commit",
+        "memory/capacity.rs#restore", "memory/capacity.rs#forget"],
+      "fixtures": ["upgrade-caller-memory-limits", "upgrade-caller-memory"],
+      "removed": "Capacity admission and id advancement moved to MemoryCapacity. Team journals use their own limits.",
+      "unchanged": "223ad99fbb92eca5ab2070cfa47131758bc4b93d"
+    },
+    "modules": ["core/memory_capacity.rs"]},
   {"audited": false, "kind": "business", "core": "observability", "decision": "Restrict exposed error fields, diagnostics and captured content.",
     "modules": [
       "core/privacy.rs"
@@ -275,8 +281,18 @@
     "modules": [
       "core/agent/team_control_plane/configuration.rs",
       "core/agent/team_control_plane/receiver.rs", "core/agent/team_control_plane.rs",
-      "core/agent/team_results/compact.rs", "core/host_helpers/roles.rs", "core/session/flow/join.rs", "core/team_slot_store.rs"
+      "core/agent/team_results/compact.rs", "core/host_helpers/roles.rs", "core/session/flow/join.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/ordered",
+    "decision": "Retain JS object identity with WeakMap and Map while a slot is live.",
+    "evidence": {
+      "items": ["team/ordered.rs#OrderedSlots", "team/ordered.rs#allocate", "team/ordered.rs#retain",
+        "team/ordered.rs#drain", "team/ordered.rs#remove"],
+      "fixtures": ["upgrade-team-reports", "upgrade-team-limits", "upgrade-team-replies"],
+      "removed": "OrderedSlots chooses slot allocation, insertion order, eviction and draining of retained results.",
+      "unchanged": "223ad99fbb92eca5ab2070cfa47131758bc4b93d"
+    },
+    "modules": ["core/team_slot_store.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "run_engine/execution",
     "decision": "Freeze JS operations, preserve key and UTF-16 identity, and await the chosen store and backend.",
     "modules": ["core/agent/tool_execution.rs"]},

@@ -2,7 +2,10 @@
 use super::super::mailbox::{Delivery, Input};
 use super::super::{JsonTeamSessions, controls};
 use super::{Coordinator, ManagedFault, MemberId, Stamp, TeamRun};
-use crate::team::forum::Reply;
+use crate::team::{
+    forum::Reply,
+    journal::{Receipt, Step},
+};
 use crate::{
     run_engine::wire::{decode, encode},
     team::managed_catalog::Tool,
@@ -16,7 +19,7 @@ impl Coordinator {
         &mut self,
         note: crate::team::memory::Note,
         at: &str,
-    ) -> Result<(), &'static str> {
+    ) -> Result<Step, &'static str> {
         let author = self.author(MemberId::LEAD)?;
         if self.closing {
             return Err("team memory unavailable");
@@ -25,7 +28,6 @@ impl Coordinator {
             .as_mut()
             .ok_or("team memory unavailable")?
             .write_note(note, &author, at)
-            .map(drop)
     }
 
     fn author(&self, member: MemberId) -> Result<String, &'static str> {
@@ -65,7 +67,7 @@ impl Coordinator {
         member: MemberId,
         (tool, args): (Tool, &str),
         at: &str,
-    ) -> Result<Value, &'static str> {
+    ) -> Result<Step, &'static str> {
         if !self.memory_allowed(member) || self.closing {
             return Err("team memory unavailable");
         }
@@ -73,21 +75,31 @@ impl Coordinator {
         let memory = self.memory.as_mut().ok_or("team memory unavailable")?;
         match tool {
             Tool::MemoryNote => memory.note(args, &author, at),
-            Tool::MemoryRead => memory.read(args),
+            Tool::MemoryRead => memory.read(args).map(Step::Ready),
             _ => Err("invalid team memory tool"),
         }
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
-enum Command {
+pub(in crate::run_engine::session::team_sessions) enum Command {
     Open,
+    #[serde(skip)]
+    Note {
+        note: crate::team::memory::Note,
+        at: String,
+    },
     Tool {
         member: MemberId,
         tool: Tool,
         arguments: Option<String>,
         at: String,
+    },
+    #[serde(skip)]
+    Journal {
+        id: u32,
+        result: Receipt,
     },
     Receipt {
         id: u32,
@@ -99,17 +111,31 @@ enum Command {
 }
 
 impl Coordinator {
-    fn board_open(&mut self) -> Result<Value, &'static str> {
-        self.forum.as_mut().map_or(Ok(Value::Null), |b| b.load())
+    fn board_open(&mut self) -> Result<Step, &'static str> {
+        self.forum
+            .as_mut()
+            .map_or(Ok(Value::Null), |b| b.load())
+            .map(Step::Ready)
     }
-    fn open_stores(&mut self) -> Result<Value, &'static str> {
-        if let Some(memory) = self.memory.as_mut() {
-            let request = memory.load()?;
-            if !request.is_null() {
-                return Ok(request);
-            }
+    fn open_stores(&mut self) -> Result<Step, &'static str> {
+        if let Some(memory) = self.memory.as_mut()
+            && let step @ Step::Call { .. } = memory.load()?
+        {
+            return Ok(step);
         }
         self.board_open()
+    }
+    fn apply_memory(&mut self, id: u32, result: Receipt) -> Result<Step, &'static str> {
+        let value = self
+            .memory
+            .as_mut()
+            .ok_or("team memory unavailable")?
+            .settle(id, result)?;
+        if value.is_null() {
+            self.board_open()
+        } else {
+            Ok(Step::Ready(value))
+        }
     }
     fn target(&self, who: &str) -> Option<MemberId> {
         if who == "/root" {
@@ -173,16 +199,22 @@ impl TeamRun {
         }
         reply.value
     }
-    fn transact(&mut self, command: Command) -> Result<Value, &'static str> {
+    pub(in crate::run_engine::session::team_sessions) fn transact(
+        &mut self,
+        command: Command,
+    ) -> Result<Step, &'static str> {
         let owner = self.managed.as_mut().ok_or("team unavailable")?;
         match command {
             Command::Open => owner.open_stores(),
+            Command::Note { note, at } => owner.consolidate(note, &at),
             Command::Tool {
                 member,
                 tool,
                 arguments,
                 at,
-            } if tool.is_board() => self.forum_tool(member, (tool, arguments.as_deref().unwrap_or("{}")), (&at, true)),
+            } if tool.is_board() => self
+                .forum_tool(member, (tool, arguments.as_deref().unwrap_or("{}")), (&at, true))
+                .map(Step::Ready),
             Command::Tool {
                 member,
                 tool,
@@ -195,21 +227,27 @@ impl TeamRun {
                 board: true,
             } => {
                 let reply = owner.forum.as_mut().ok_or("board unavailable")?.receipt(id, result)?;
-                Ok(self.board_delivery(reply))
+                Ok(Step::Ready(self.board_delivery(reply)))
             }
+            Command::Journal { id, result } => owner.apply_memory(id, result),
             Command::Receipt {
                 id,
                 result,
                 board: false,
-            } => {
-                let value = owner
-                    .memory
-                    .as_mut()
-                    .ok_or("team memory unavailable")?
-                    .settle(id, result)?;
-                if value.is_null() { owner.board_open() } else { Ok(value) }
-            }
-            Command::Snapshot => Ok(owner.memory.as_ref().ok_or("team memory unavailable")?.snapshot()),
+            } => owner.apply_memory(id, result.into()),
+            Command::Snapshot => Ok(Step::Ready(
+                owner.memory.as_ref().ok_or("team memory unavailable")?.snapshot(),
+            )),
+        }
+    }
+}
+
+impl Command {
+    pub(in crate::run_engine::session::team_sessions) fn code(&self) -> &'static str {
+        if matches!(self, Self::Receipt { board: true, .. }) || matches!(self,Self::Tool{tool,..} if tool.is_board()) {
+            "TEAM_BOARD_FAILED"
+        } else {
+            "TEAM_MEMORY_FAILED"
         }
     }
 }
@@ -217,18 +255,13 @@ impl TeamRun {
 impl JsonTeamSessions {
     /// The host serializes store calls on one promise. No lock spans a callback.
     pub fn team_memory(&mut self, packet: &str) -> Result<String, ManagedFault> {
-        let command = decode(packet)?;
-        let board = matches!(&command, Command::Receipt { board: true, .. })
-            || matches!(&command,Command::Tool{tool,..} if tool.is_board());
+        let command: Command = decode(packet)?;
+        let code = command.code();
         let reply = self.0.transact(command);
-        let code = if board {
-            "TEAM_BOARD_FAILED"
-        } else {
-            "TEAM_MEMORY_FAILED"
-        };
         let output = match reply {
-            Ok(value) if value.get("request").is_some() => value,
-            Ok(value) => {
+            Ok(call @ Step::Call { .. }) => return Ok(encode(&call)?),
+            Ok(Step::Ready(value)) if value.get("request").is_some() => value,
+            Ok(Step::Ready(value)) => {
                 let rendered = controls::rendered(value)?;
                 json!({"result":{"value":rendered.value,"content":rendered.content,"admitted":true}})
             }

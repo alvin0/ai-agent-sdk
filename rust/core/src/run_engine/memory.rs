@@ -17,29 +17,9 @@ use std::collections::BTreeMap;
 pub(super) const SNAPSHOT_VERSION: u8 = 1;
 const OBJECTIVE: &str = "original-objective";
 
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-enum Kind {
-    Objective,
-    Constraint,
-    Decision,
-    Fact,
-    Progress,
-    NextStep,
-}
+use crate::team::memory::Kind;
 
 impl Kind {
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Objective => "objective",
-            Self::Constraint => "constraint",
-            Self::Decision => "decision",
-            Self::Fact => "fact",
-            Self::Progress => "progress",
-            Self::NextStep => "next-step",
-        }
-    }
-
     const fn index(self) -> f64 {
         match self {
             Self::Objective => 0.0,
@@ -279,7 +259,7 @@ impl Memory {
         });
         let mut layout = Vec::with_capacity(rows.len().saturating_mul(2));
         for row in &rows {
-            let prefix = 7.0 + f64::from(text_units(row.kind.name())?) + f64::from(text_units(&row.id)?);
+            let prefix = 7.0 + f64::from(text_units(row.kind.label())?) + f64::from(text_units(&row.id)?);
             layout.extend([row.kind.index(), prefix]);
         }
         let available = max_chars
@@ -306,7 +286,7 @@ impl Memory {
                 .get(usize::try_from(position).map_err(|_| Fault::InvalidMemory)?)
                 .ok_or(Fault::InvalidMemory)?;
             let content = escaped.remove(&position).ok_or(Fault::InvalidMemory)?;
-            let prefix = format!("\n- {} [{}]: ", item.kind.name(), item.id);
+            let prefix = format!("\n- {} [{}]: ", item.kind.label(), item.id);
             rendered.push_str(&prefix);
             rendered.push_str(&window(content, [head, tail, kind])?);
         }

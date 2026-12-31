@@ -7,9 +7,11 @@ mod observation;
 pub use links::*;
 mod options;
 pub use observation::*;
+mod store;
 mod transition;
 pub use super::timeline::WakeReason as TeamWakeReason;
 pub use options::*;
+pub use store::*;
 /// Lower bound for a requested worker wait when the application supplies no override.
 pub const DEFAULT_MIN_WAIT_TIMEOUT_MS: u32 = 10_000;
 use super::{Generation, JsonTeamSessions, ManagedFault, MemberId, coordinator};
@@ -50,6 +52,8 @@ pub struct Settings {
     pub limits: Limits,
     /// Team policy, with no named roles by default.
     pub options: TeamOptions,
+    /// Optional application storage. Absent for local teams.
+    pub memory_store: Option<TeamStoreOptions>,
     /// True when the host reuses the lead as the worker definition.
     pub generated: bool,
 }
@@ -67,6 +71,8 @@ pub struct Task {
     pub specialty: Option<String>,
     /// Override the initial context for this task. None uses the role or team default.
     pub context: Option<SpawnContext>,
+    /// Select a shared memory fork. Unset by default.
+    pub fork: Option<SpawnFork>,
     /// Already admitted workers whose results are needed.
     pub depends_on: Vec<String>,
     /// Paths this worker intends to modify.

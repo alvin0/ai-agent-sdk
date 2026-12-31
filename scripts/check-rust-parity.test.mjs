@@ -83,3 +83,27 @@ test('the table counts names once and displays the JavaScript reasons', () => {
     for: { ...feature.for, AgentInput: { js: 'JS object alias' } } }
   assert.match(render([row], []), /3\/3 .*AgentInput .*JS object alias/)
 })
+
+import { checkMigrations } from './rust-parity/migrations.mjs'
+
+test('a migrated module needs a neutral destination, executable comparisons and a real change', () => {
+  const modules = ['core/agent/team_helpers/board.rs']
+  const previous = [{ kind: 'business', modules }]
+  const evidence = {
+    items: ['team/board.rs#Board'], fixtures: ['upgrade-team-board'],
+    removed: 'Task edits moved into the board.',
+  }
+  const row = { kind: 'runtime', modules, audited: true, evidence }
+  const check = (data, changed = true) => checkMigrations(previous, [{ ...row, evidence: data }], {
+    changed: () => changed, prior: sha => sha === '223ad99f', fixtures: new Set(['upgrade-team-board']),
+  })
+  check(evidence)
+  assert.throws(() => check(null), /evidence/)
+  assert.throws(() => check({ ...evidence, removed: '' }), /removed/)
+  assert.throws(() => check({ ...evidence, items: ['js_glue/agent.rs#Board'] }), /core item/)
+  assert.throws(() => check({ ...evidence, items: ['team/board.rs#Nonexistent'] }), /core item/)
+  assert.throws(() => check({ ...evidence, fixtures: ['absent'] }), /comparison/)
+  assert.throws(() => check(evidence, false), /unchanged/)
+  assert.throws(() => check({ ...evidence, unchanged: 'fake' }, false), /unchanged/)
+  check({ ...evidence, unchanged: '223ad99f' }, false)
+})

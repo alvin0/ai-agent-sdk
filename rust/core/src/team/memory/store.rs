@@ -1,6 +1,10 @@
 //! One journal per team. Publication occurs only after a successful CAS,
 //! or a transition to local-only mode under best-effort persistence.
-use super::{Kind, Memory, Note, Record, valid};
+use super::{Memory, Note, Record, valid};
+use crate::{
+    run_engine::agent::{MemorySnapshot, MemoryWrite, StoreOperation},
+    team::journal::{Receipt, Request, RestoredItem, Step},
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -17,7 +21,7 @@ enum Scope {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Binding {
+struct Captured {
     binding_id: String,
     requirement: Requirement,
     scope: Scope,
@@ -31,6 +35,57 @@ struct Store {
     load: String,
     commit: String,
 }
+/// Durable storage in a team namespace, required by default.
+/// The namespace and team id determine the key. Use a stable team id to restore it.
+#[derive(Clone, Debug)]
+pub struct TeamStoreOptions {
+    namespace: String,
+    id: String,
+    required: bool,
+}
+
+impl TeamStoreOptions {
+    /// Use this namespace and binding id. A store failure stops the operation by default.
+    pub fn new(namespace: impl Into<String>, binding_id: impl Into<String>) -> Self {
+        Self {
+            namespace: namespace.into(),
+            id: binding_id.into(),
+            required: true,
+        }
+    }
+
+    /// Fall back to local state after a failed load or write. No further writes are attempted.
+    pub fn best_effort(mut self) -> Self {
+        self.required = false;
+        self
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(from = "Captured")]
+pub(crate) struct Binding {
+    options: TeamStoreOptions,
+    store: Option<Store>,
+}
+impl From<Captured> for Binding {
+    fn from(captured: Captured) -> Self {
+        let Scope::Team { namespace } = captured.scope;
+        Self {
+            options: TeamStoreOptions {
+                namespace,
+                id: captured.binding_id,
+                required: matches!(captured.requirement, Requirement::Required),
+            },
+            store: Some(captured.store),
+        }
+    }
+}
+impl From<TeamStoreOptions> for Binding {
+    fn from(options: TeamStoreOptions) -> Self {
+        Self { options, store: None }
+    }
+}
+
 enum State {
     Local,
     Unloaded,
@@ -53,26 +108,23 @@ fn identity(s: &str, max: usize) -> bool {
 }
 impl Binding {
     pub(crate) fn destination(self, domain: &str, team: &str) -> Result<(String, bool), &'static str> {
-        let Binding {
-            binding_id,
-            requirement,
-            scope: Scope::Team { namespace },
-            store,
-        } = self;
-        if store.kind != "memory-store"
-            || store.api_version != 1
-            || store.load != "function"
-            || store.commit != "function"
-        {
+        let TeamStoreOptions {
+            namespace,
+            id: binding_id,
+            required,
+        } = self.options;
+        if self.store.is_some_and(|store| {
+            store.kind != "memory-store"
+                || store.api_version != 1
+                || store.load != "function"
+                || store.commit != "function"
+        }) {
             return Err("invalid team memory store");
         }
         if !identity(&namespace, 8192) || !identity(&binding_id, 256) || !identity(team, 8192) {
             return Err("invalid team memory binding");
         }
-        Ok((
-            json!([domain, 1, namespace, team]).to_string(),
-            matches!(requirement, Requirement::Required),
-        ))
+        Ok((json!([domain, 1, namespace, team]).to_string(), required))
     }
 }
 impl Journal {
@@ -90,16 +142,18 @@ impl Journal {
         }
         Ok(journal)
     }
-    fn issue(&mut self, pending: Pending, mut request: Value) -> Result<Value, &'static str> {
+    fn issue(&mut self, pending: Pending, operation: StoreOperation) -> Result<Step, &'static str> {
         if self.pending.is_some() {
             return Err("team memory store busy");
         }
         self.sequence = self.sequence.checked_add(1).ok_or("team memory ticket overflow")?;
-        let fields = request.as_object_mut().ok_or("invalid store request")?;
-        fields.insert("id".into(), json!(self.sequence));
-        fields.insert("key".into(), json!(self.key));
         self.pending = Some(pending);
-        Ok(json!({"request":request}))
+        Ok(Step::Call {
+            request: Request {
+                id: self.sequence,
+                operation,
+            },
+        })
     }
     fn failed(&mut self) -> Result<(), &'static str> {
         if self.required {
@@ -111,57 +165,42 @@ impl Journal {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Snapshot {
-    version: u8,
-    items: Vec<Item>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Item {
-    id: String,
-    kind: Kind,
-    content: String,
-    created_at: String,
-    updated_at: String,
-}
-fn encode(row: &Record) -> Value {
-    json!({"id":row.id,"kind":row.kind,"content":json!(["team-v1",row.author,row.pinned,row.text]).to_string(),
-        "createdAt":row.created_at,"updatedAt":row.updated_at})
-}
-fn revision(result: &Value) -> Option<String> {
-    result
-        .get("revision")?
-        .as_str()
-        .filter(|r| identity(r, 1024))
-        .map(str::to_owned)
+fn encode(row: &Record) -> RestoredItem {
+    RestoredItem {
+        id: row.id.clone(),
+        kind: row.kind,
+        content: json!(["team-v1", row.author, row.pinned, row.text]).to_string(),
+        created_at: row.created_at.clone(),
+        updated_at: row.updated_at.clone(),
+    }
 }
 
 impl Memory {
     pub(crate) fn durable(&self) -> bool {
         !matches!(self.journal.state, State::Local)
     }
-    pub(crate) fn load(&mut self) -> Result<Value, &'static str> {
+    pub(crate) fn load(&mut self) -> Result<Step, &'static str> {
         match self.journal.state {
-            State::Unloaded => self
-                .journal
-                .issue(Pending::Load, json!({"action":"load","maxItems":self.limits.items})),
+            State::Unloaded => self.journal.issue(
+                Pending::Load,
+                StoreOperation::Load {
+                    key: self.journal.key.clone(),
+                    max_items: self.limits.items,
+                },
+            ),
             State::Failed => Err("required team memory store failed"),
-            _ => Ok(Value::Null),
+            _ => Ok(Step::Ready(Value::Null)),
         }
     }
-    fn restore(&mut self, value: Value) -> Option<()> {
-        let Snapshot { version: 1, items } = serde_json::from_value(value).ok()? else {
-            return None;
-        };
+    fn restore(&mut self, snapshot: MemorySnapshot) -> Option<()> {
+        let items = snapshot.into_journal()?;
         if items.len() > self.limits.items {
             return None;
         }
         let mut rows = Vec::new();
         let mut ids = std::collections::HashSet::new();
         let mut size = 0;
-        for Item {
+        for RestoredItem {
             id,
             kind,
             content,
@@ -202,15 +241,15 @@ impl Memory {
         self.rows = rows;
         Some(())
     }
-    pub(crate) fn note(&mut self, arguments: &str, author: &str, at: &str) -> Result<Value, &'static str> {
+    pub(crate) fn note(&mut self, arguments: &str, author: &str, at: &str) -> Result<Step, &'static str> {
         let note: Note = serde_json::from_str(arguments).map_err(|_| "invalid memory_note arguments")?;
         self.write_note(note, author, at)
     }
 
-    pub(crate) fn write_note(&mut self, note: Note, author: &str, at: &str) -> Result<Value, &'static str> {
+    pub(crate) fn write_note(&mut self, note: Note, author: &str, at: &str) -> Result<Step, &'static str> {
         let row = self.prepare(note, author, at)?;
         match &self.journal.state {
-            State::Local => self.publish(row),
+            State::Local => self.publish(row).map(Step::Ready),
             State::Ready(revision) => {
                 let mut items = self.rows.iter().map(encode).collect::<Vec<_>>();
                 if let Some(index) = self.rows.iter().position(|r| r.id == row.id) {
@@ -218,9 +257,17 @@ impl Memory {
                 } else {
                     items.push(encode(&row));
                 }
-                let input = json!({"expectedRevision":revision,"snapshot":{"version":1,"items":items}});
-                self.journal
-                    .issue(Pending::Commit(row), json!({"action":"commit","input":input}))
+                let input = MemoryWrite {
+                    expected_revision: revision.clone(),
+                    snapshot: MemorySnapshot::journal(items),
+                };
+                self.journal.issue(
+                    Pending::Commit(row),
+                    StoreOperation::Commit {
+                        key: self.journal.key.clone(),
+                        input,
+                    },
+                )
             }
             _ => Err("team memory store unavailable"),
         }
@@ -231,35 +278,18 @@ impl Memory {
         self.refresh()?;
         Ok(value)
     }
-    pub(crate) fn settle(&mut self, id: u32, mut result: Value) -> Result<Value, &'static str> {
+    pub(crate) fn settle(&mut self, id: u32, result: impl Into<Receipt>) -> Result<Value, &'static str> {
         if id != self.journal.sequence {
             return Err("stale team memory receipt");
         }
-        let status = result.get_mut("status").map(Value::take);
-        let status = status.as_ref().and_then(Value::as_str);
-        let aborted = result.pointer("/facts/callerAborted") == Some(&Value::Bool(true));
+        let receipt = result.into();
+        let aborted = matches!(receipt, Receipt::Failed { cancelled: true });
         match self.journal.pending.take().ok_or("unexpected team memory receipt")? {
-            Pending::Load => {
-                match status {
-                    Some("loaded")
-                        if let Some(rev) = revision(&result)
-                            && result
-                                .get_mut("snapshot")
-                                .and_then(|v| self.restore(v.take()))
-                                .is_some() =>
-                    {
-                        self.journal.state = State::Ready(Some(rev));
-                        self.refresh()?;
-                    }
-                    Some("not-found") => self.journal.state = State::Ready(None),
-                    _ if aborted => return Err("team memory load cancelled"),
-                    _ => self.journal.failed()?,
-                }
-                Ok(Value::Null)
-            }
+            Pending::Load => self.loaded(receipt, aborted),
             Pending::Commit(row) => {
-                if status == Some("committed")
-                    && let Some(rev) = revision(&result)
+                if let Receipt::Committed(rev) = receipt
+                    && identity(&rev, 1024)
+                    && !matches!(&self.journal.state, State::Ready(Some(old)) if *old == rev)
                 {
                     self.journal.state = State::Ready(Some(rev));
                 } else {
@@ -271,5 +301,21 @@ impl Memory {
                 self.publish(row)
             }
         }
+    }
+    fn loaded(&mut self, receipt: Receipt, aborted: bool) -> Result<Value, &'static str> {
+        match receipt {
+            Receipt::Loaded(rev, snapshot) if identity(&rev, 1024) => {
+                if self.restore(snapshot).is_some() {
+                    self.journal.state = State::Ready(Some(rev));
+                    self.refresh()?;
+                } else {
+                    self.journal.failed()?;
+                }
+            }
+            Receipt::Missing => self.journal.state = State::Ready(None),
+            _ if aborted => return Err("team memory load cancelled"),
+            _ => self.journal.failed()?,
+        }
+        Ok(Value::Null)
     }
 }
