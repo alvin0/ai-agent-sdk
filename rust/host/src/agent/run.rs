@@ -17,6 +17,13 @@ pub struct Session {
 }
 
 impl Session {
+    /// Append a pending message. Text defaults to user provenance. Returns the history entry count.
+    /// Pass [crate::UserInput::Pending] to [Self::run] to answer without appending another message.
+    pub fn inject(&mut self, input: impl Into<crate::UserMessage>) -> Result<u32, Error> {
+        self.state.require_open()?;
+        self.state.inject(input.into(), &self.resources.identity::<16>()?)
+    }
+
     /// Run to completion. Dropping the future interrupts active work.
     pub async fn run(&mut self, input: impl Into<crate::UserInput>) -> Result<Response, Error> {
         Run::new(self, input.into(), false).finish().await
@@ -87,6 +94,13 @@ impl<'s> Run<'s> {
         deliver: impl FnOnce(&mut agent::Session) -> Result<(), Error>,
     ) -> Result<(), Error> {
         deliver(self.state)
+    }
+
+    /// Send a message between events. Returns the entry count including queued input.
+    /// Text defaults to user provenance. An active request keeps its original prompt.
+    pub fn inject(&mut self, input: impl Into<crate::UserMessage>) -> Result<u32, Error> {
+        self.state.require_open()?;
+        self.state.inject(input.into(), &self.host.identity::<16>()?)
     }
 
     /// Attach a cancellation signal before polling the invocation.

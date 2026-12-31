@@ -83,8 +83,8 @@ impl AgentRun {
         }
         match self.model_stage {
             ModelStage::ForcedFinal => self.finish_budget_answer(step, finish),
-            _ if self.continue_for_steering() => self.continue_with_input(step),
             ModelStage::Process => self.finish_structured_process(step),
+            _ if self.continue_for_steering() => self.continue_with_input(step),
             _ => self.consider_terminal(step, Reason::Completed),
         }
     }

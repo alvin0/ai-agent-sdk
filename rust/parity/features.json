@@ -28,10 +28,15 @@
       "core/agent:CloneAgentOverrides core:CloneAgentOverrides": "commentary compaction contextSections contextWindow description effort experimentalCodeMode id inputModalities instructions maxTokens maxToolCalls maxTurns memory mode model name nativeTools outputFormat provider providerOptions skillIds skillOptions skills toolChoice tools"
     }},
   {"id": "session", "title": "Send a message and get a reply", "area": "Agents and sessions", "state": "partial",
-   "open": "The Rust input accepts text. Typed heterogeneous agent input and source metadata remain open.",
+   "open": "Rust accepts typed input and source metadata. Caller-assigned message IDs and injection from another task into a borrowed session remain open for S4.",
+   "for": {
+     "AgentSession.inject": ["Session::inject", "Run::inject"],
+     "RuntimeAgentSession.inject": ["Session::inject", "Run::inject"]
+   },
    "rust": ["Session", "Session::conversation_id", "Response", "Message", "Role"],
-   "fixtures": ["upgrade-mcp-frames"],
-   "tests": ["consumer/agent::run_on_tokio", "consumer/agent::parity",
+   "fixtures": ["upgrade-maintenance-mail", "upgrade-mcp-frames"],
+   "tests": ["consumer/maintenance_mail::input_during_pressure_is_outside_the_replaced_prefix",
+     "consumer/agent::run_on_tokio", "consumer/agent::parity",
      "consumer/mcp_frames::snapshots_preserve_the_public_conversation_id"],
    "exports": {
       "core/agent": "AgentInput AgentInvocationOptions AgentResponse AgentRunOutcome AgentSession AgentSessionOptions RuntimeAgentInvocationOptions RuntimeAgentResponse RuntimeAgentSession RuntimeAgentSessionOptions",
@@ -255,7 +260,9 @@
      "resolveCompactionConfig": "resolve_compaction_config"
    },
    "rust": ["resolve_compaction_config", "Compaction", "CompactionTrigger", "CompactionBackoff", "AgentBuilder::compaction", "SessionBuilder::compaction"],
-   "tests": ["consumer/limit_decisions::summary_event_cap_does_not_bypass_usage_policy",
+   "tests": ["consumer/maintenance_mail::a_worker_takes_mail_while_compacting",
+     "consumer/maintenance_mail::pre_compact_joins_nonempty_instructions",
+     "consumer/limit_decisions::summary_event_cap_does_not_bypass_usage_policy",
      "consumer/limit_decisions::refused_summary_must_not_replace_the_original_messages",
      "consumer/limit_decisions::a_summary_stream_error_still_counts",
      "consumer/compaction_config::resolve_defaults_overrides_and_errors_without_a_session",
@@ -263,7 +270,7 @@
      "consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol",
      "consumer/maintenance::interrupted_summary_retains_billed_progress_and_releases_its_provider",
      "consumer/maintenance::a_shortened_prefix_does_not_hide_messages_of_the_current_turn"],
-   "fixtures": ["upgrade-limit-decisions", "upgrade-maintenance", "upgrade-compaction", "upgrade-compaction-config"],
+   "fixtures": ["upgrade-maintenance-mail", "upgrade-limit-decisions", "upgrade-maintenance", "upgrade-compaction", "upgrade-compaction-config"],
    "exports": {
       "core/agent": "AgentCompactionConfig AgentCompactionOptions CompactionBackoffReason resolveCompactionConfig",
       "core/memory": "AgentCompactionConfig AgentCompactionOptions resolveCompactionConfig",
@@ -605,9 +612,10 @@
   {"id": "structured", "title": "Request and validate structured output", "area": "Request and content", "state": "partial",
    "open": "The standalone direct turn still needs to accept the same schema and output checker.",
    "rust": ["AgentBuilder::output_format", "OutputFormat", "Run::with_output_format", "ModelRequest", "Response"],
-   "tests": ["consumer/structured::schemas_and_validators_only_apply_to_the_final_output",
+   "tests": ["consumer/queued_turns::structured_output_handles_the_steer_in_the_final_request",
+     "consumer/structured::schemas_and_validators_only_apply_to_the_final_output",
      "consumer/structured::checked_output_format_names_match_the_definition"],
-   "fixtures": ["upgrade-agent-structured"],
+   "fixtures": ["upgrade-agent-structured", "upgrade-queued-turns"],
    "exports": {"core/agent core/tools": "RuntimeSchema", "core": "JsonSchemaOutputFormat ModelOutputFormat RuntimeSchema TextOutputFormat"},
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core/provider:GenerateOptions core:AgentDefinitionInput core:GenerateOptions core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "outputFormat",
@@ -1185,7 +1193,8 @@
    },
    "rust": ["HookInput::activated_skill", "Session::close", "Session::reset", "SessionBuilder::hook_message_events", "HookMessageEvent",
      "HookData", "Hook", "HookEvent", "HookInput", "HookOutput", "HookFailurePolicy", "Hook::background", "SessionBuilder"],
-   "tests": ["consumer/compact_hooks::compaction_decisions_control_summary_requests_and_retained_results",
+   "tests": ["consumer/queued_turns::a_stop_with_an_empty_reason_does_not_notify_the_caller",
+     "consumer/compact_hooks::compaction_decisions_control_summary_requests_and_retained_results",
      "consumer/hook_skill::activation_reports_the_source_and_id_once",
      "consumer/hook_errors::body_time_excludes_the_slow_result_interceptor",
      "consumer/lifecycle_end::each_session_generation_ends_once_and_remembers_the_last_model",
@@ -1197,7 +1206,7 @@
      "consumer/lifecycle_end::reset_opens_a_distinct_conversation_for_requests_and_hooks",
      "consumer/team_hook_input::worker_and_batch_expose_the_same_identity_even_after_unknown_tools",
      "consumer/hook_transports::matched_background_answer_arrives_once_and_cannot_stop_a_run"],
-   "fixtures": ["upgrade-hook-activation", "upgrade-hook-team-input", "upgrade-hook-duration", "upgrade-compact-hooks", "upgrade-hook-skill", "upgrade-hook-errors", "upgrade-lifecycle-end", "upgrade-tool-hooks", "upgrade-hook-events", "upgrade-lifecycle-admission", "upgrade-hook-unix"],
+   "fixtures": ["upgrade-queued-turns", "upgrade-hook-activation", "upgrade-hook-team-input", "upgrade-hook-duration", "upgrade-compact-hooks", "upgrade-hook-skill", "upgrade-hook-errors", "upgrade-lifecycle-end", "upgrade-tool-hooks", "upgrade-hook-events", "upgrade-lifecycle-admission", "upgrade-hook-unix"],
    "exports": {
       "core/agent": "CheckpointContext DEFAULT_HOOK_TIMEOUT_MS DEFAULT_STOP_HOOK_CONTINUATION_LIMIT HOOK_EVENT_NAMES HOOK_MATCH_FIELD HookBaseInput HookCommonOutput HookErrorInfo HookEventInputMap HookEventName HookEventOutputMap HookFailurePolicy HookHandler HookInput HookMessageEvent HookOutput HookRegistration LifecycleHooksConfig defineHooks",
       "core": "LifecycleHooksConfig"

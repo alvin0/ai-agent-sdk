@@ -31,7 +31,8 @@ impl Registry {
         } else if matches!(result.decision, Some((Decision::Block, _))) {
             Action::Block
         } else {
-            Action::Proceed(result.instructions.join("\n\n"))
+            result.instructions.retain(|text| !text.is_empty());
+            Action::Proceed(result.instructions.join("\n"))
         };
         delivery.append(event, result);
         Ok((action, delivery))

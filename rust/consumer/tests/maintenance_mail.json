@@ -1,0 +1,103 @@
+{
+  "auto": {
+    "receipts": [
+      4,
+      5
+    ],
+    "tail": "\nsecond point",
+    "messages": [
+      [
+        "last request",
+        "please verify",
+        "also check"
+      ]
+    ]
+  },
+  "manual": {
+    "receipts": [
+      4,
+      5
+    ],
+    "tail": "\nsecond point",
+    "messages": [
+      [
+        "last request",
+        "please verify",
+        "also check"
+      ]
+    ]
+  },
+  "runtime": {
+    "receipts": [
+      4,
+      5
+    ],
+    "tail": "\nsecond point",
+    "messages": [
+      [
+        "last request",
+        "please verify",
+        "also check"
+      ]
+    ]
+  },
+  "manualRuntime": {
+    "receipts": [
+      4,
+      5
+    ],
+    "tail": "\nsecond point",
+    "messages": [
+      [
+        "last request",
+        "please verify",
+        "also check"
+      ]
+    ]
+  },
+  "broken": {
+    "receipts": [
+      4,
+      5
+    ],
+    "tail": "\nsecond point",
+    "messages": [
+      [
+        "last request",
+        "please verify",
+        "also check"
+      ]
+    ]
+  },
+  "overflow": {
+    "receipt": 4,
+    "visibility": [
+      false,
+      false,
+      true
+    ]
+  },
+  "refused": {
+    "receipt": 4,
+    "failure": "Agent run did not complete",
+    "kept": true,
+    "delivered": true
+  },
+  "plainLog": [
+    "before-model-request:undefined",
+    "before-tool-dispatch:undefined",
+    "before-model-request:undefined"
+  ],
+  "runtimeLog": [
+    "before-model-request:function",
+    "before-tool-dispatch:function",
+    "before-model-request:function"
+  ],
+  "worker": {
+    "receipt": "sent",
+    "prompts": [
+      false,
+      true
+    ]
+  }
+}

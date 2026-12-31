@@ -43,7 +43,8 @@ function modelCheckpoint(host: EffectLease, effect: Action<"checkpointModel">, t
   }
   task.reject = error => rejection(id, "checkpointModel", error)
   return bounded(task.context, signal, current => direct!.hooks!.checkpoint!({
-    kind: "before-model-request", request: input, snapshot: deepFreeze(task.context!.snapshot!), signal: current,
+    ...host.loggerContext(), kind: "before-model-request", request: input,
+    snapshot: deepFreeze(task.context!.snapshot!), signal: current,
   }))
 }
 
@@ -65,7 +66,8 @@ function toolCheckpoint(host: EffectLease, effect: Action<"checkpointTool">, tas
     return rejection(id, "toolCheckpoint", cause)
   }
   const invoke = (caller: AbortSignal) => Promise.resolve(bounded(task.context, caller, signal =>
-    host.direct!.hooks!.checkpoint!({ kind: "before-tool-dispatch", call: deepFreeze(effect.call),
+    host.direct!.hooks!.checkpoint!({ ...host.loggerContext(), kind: "before-tool-dispatch",
+      call: deepFreeze(effect.call),
       snapshot: deepFreeze(task.context!.snapshot!), signal })))
   return timer ? timer.read(invoke, undefined, "checkpoint") : invoke(host.signal)
 }

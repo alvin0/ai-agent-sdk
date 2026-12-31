@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 #[derive(Clone, Copy)]
 pub(in crate::run_engine) enum Consumer {
-    BeforeTurnEnd,
+    BeforeTurnEnd { appended: bool },
     Final { yielded: bool },
 }
 
@@ -89,7 +89,7 @@ impl AgentRun {
         (reason, consumer): (Reason, Consumer),
         decision: StopDecision,
     ) -> Result<(), Fault> {
-        if matches!(consumer, Consumer::BeforeTurnEnd)
+        if matches!(consumer, Consumer::BeforeTurnEnd { .. })
             && let Some(run) = self.lifecycle.as_mut()
             && let Some(worker) = run.worker.as_ref()
             && let Some(wave) = run.registry.wave(HookEvent::SubagentStop, Some(&worker.agent_type))
@@ -129,7 +129,7 @@ impl AgentRun {
         let (mut output, _) = run.registry.settle(wave, reply).map_err(|_| Fault::CompletionKind)?;
         let stop = stop.or_else(|| output.stop.take());
         let blocked = blocked.or_else(|| match (output.decision.take(), consumer) {
-            (Some((Decision::Block, message)), Consumer::BeforeTurnEnd)
+            (Some((Decision::Block, message)), Consumer::BeforeTurnEnd { .. })
                 if run.stop_continuations < super::event::DEFAULT_STOP_HOOK_CONTINUATION_LIMIT =>
             {
                 Some((
@@ -179,7 +179,7 @@ impl AgentRun {
     ) -> Result<(), Fault> {
         let run = self.lifecycle.as_mut().ok_or(Fault::CompletionOrder)?;
         run.stop_continuations = run.stop_continuations.checked_add(1).ok_or(Fault::IdExhausted)?;
-        if self.config.emit_events {
+        if self.config.emit_events && !reason.is_empty() {
             step.events.push(Event::HookSystemMessage {
                 run_id,
                 conversation_id,
@@ -207,7 +207,8 @@ impl AgentRun {
 
     fn after_lifecycle_stop(&mut self, step: &mut Step, reason: Reason, consumer: Consumer) -> Result<(), Fault> {
         match consumer {
-            Consumer::BeforeTurnEnd => self.leave_stop_hooks(step, reason),
+            Consumer::BeforeTurnEnd { appended: true } => self.next_model(step),
+            Consumer::BeforeTurnEnd { appended: false } => self.leave_stop_hooks(step, reason),
             Consumer::Final { yielded } => self.finish_turn(step, reason, (false, yielded)),
         }
     }

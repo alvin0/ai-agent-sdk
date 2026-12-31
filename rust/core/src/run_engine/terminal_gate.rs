@@ -97,18 +97,25 @@ impl AgentRun {
             if can_continue && self.lifecycle.is_some() {
                 self.imply_hook(Operation::BeforeCompletion);
             }
-            self.after_before_completion(step, reason, can_continue)
+            self.after_before_completion(step, reason, (can_continue, false))
         }
     }
 
-    fn after_before_completion(&mut self, step: &mut Step, reason: Reason, can_continue: bool) -> Result<(), Fault> {
+    fn after_before_completion(
+        &mut self,
+        step: &mut Step,
+        reason: Reason,
+        (can_continue, appended): (bool, bool),
+    ) -> Result<(), Fault> {
         if !can_continue || self.lifecycle.is_none() {
             self.end_turn(step, reason, can_continue)
         } else if self.answer_stands() {
             if let Some(run) = &mut self.lifecycle {
                 run.asked_stop = true;
             }
-            self.lifecycle_stop(step, reason, Consumer::BeforeTurnEnd)
+            self.lifecycle_stop(step, reason, Consumer::BeforeTurnEnd { appended })
+        } else if appended {
+            self.next_model(step)
         } else {
             self.leave_stop_hooks(step, reason)
         }
@@ -303,13 +310,12 @@ impl AgentRun {
                 .extend(staged.iter().cloned().map(|message| HistoryEvent::User { message }));
             self.history.extend(staged);
         }
-        if can_continue && self.history.len() > previous_history {
-            return self.next_model(step);
-        }
+        let appended = can_continue && self.history.len() > previous_history;
         match hook {
             Hook::BeforeCompletion if !user_selected && self.lifecycle.is_some() => {
-                self.after_before_completion(step, reason, can_continue)
+                self.after_before_completion(step, reason, (can_continue, appended))
             }
+            _ if appended => self.next_model(step),
             Hook::BeforeCompletion if can_continue && self.injected.extending() => self.continue_with_input(step),
             Hook::BeforeCompletion => self.end_turn(step, reason, can_continue),
             Hook::OnTurnEnd => self.close_turn(step, reason, can_continue),

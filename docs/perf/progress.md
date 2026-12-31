@@ -2,6 +2,20 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Messages during a summary, checkpoints and Stop hooks as in 0.1.19 (2026-12-31)
+
+- **Range:** the commit after `82e3db01`. Core ABI stays 1042, the matrix stays at 40 done and 78 partial.
+- **How they were found:** the second comparison of the sources (tools, hooks, sessions), each point recorded on 0.1.19 first. They existed on this branch only.
+- **Corrected for TypeScript applications:**
+  - `session.inject()` works while a summary is written, automatic or by `compact()`. The message stays in the history and reaches the next request, also when the summary fails or is refused. A message to a team member that writes a summary arrives too.
+  - The `checkpoint` hook gets the `logger` of the runtime again.
+  - With structured output and tools, a message that arrives during the last work answer goes into the final request directly. The branch had made one request more.
+  - When `beforeCompletion` appends to the history itself, the Stop hooks still run. A block without a text sends no empty system message.
+  - Several `customInstructions` of PreCompact hooks are joined with one line break, empty ones are left out.
+- **Equal after all:** a queued message in a repeated request, together with a continuing `onTurnEnd`, and as an application notice.
+- **Rust:** `Session::inject` and `Run::inject` send a message between runs and between events.
+- **Checks of the lane:** 488 tests of the Rust consumer with an empty `PATH`, all native comparison specs, both new specs on 0.1.19.
+
 ## Ten differences in limits and cost corrected (2026-12-31)
 
 - **Range:** the commit after `9555268e`. Core ABI stays 1042, the matrix stays at 40 done and 78 partial.

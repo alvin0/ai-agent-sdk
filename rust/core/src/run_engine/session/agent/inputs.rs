@@ -2,6 +2,20 @@
 use super::super::{Input, TraceDetails, commands::CutOff};
 use super::{AbortStep, Arc, CallTiming, Message, Moment, Packet, Stamp, Start};
 
+impl super::Session {
+    /// Admit a user message under a fresh host identity. Append immediately unless a request is in flight.
+    /// The returned entry count includes queued messages. The next request sees them in arrival order.
+    pub fn inject(&mut self, input: super::UserMessage, id: &str) -> Result<u32, super::Error> {
+        self.require_open()?;
+        let prompt = super::super::input::prompt_id(id);
+        let input = Input::Message(Box::new(input.into_message(prompt)));
+        let message = input
+            .into_message(id, self.state.log.next_entry())
+            .map_err(super::super::WireFault::Run)?;
+        Ok(self.state.inject_message(message)?)
+    }
+}
+
 /// Input to a fresh run. Identity and timestamps come from the host.
 pub struct RunInput {
     /// Application prompt.

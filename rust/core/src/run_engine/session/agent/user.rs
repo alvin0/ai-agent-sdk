@@ -62,6 +62,12 @@ pub struct UserMessage {
     source: MessageSource,
 }
 
+impl<T: Into<String>> From<T> for UserMessage {
+    fn from(text: T) -> Self {
+        Self::new().text(text)
+    }
+}
+
 impl UserMessage {
     /// Begin an empty prompt from the user. Add content before running.
     pub fn new() -> Self {

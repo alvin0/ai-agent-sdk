@@ -1,0 +1,156 @@
+{
+  "retry": {
+    "requests": [
+      {
+        "tools": true,
+        "choice": null,
+        "format": null,
+        "texts": []
+      },
+      {
+        "tools": true,
+        "choice": null,
+        "format": null,
+        "texts": [
+          "steer"
+        ]
+      }
+    ],
+    "stored": [
+      "steer"
+    ]
+  },
+  "continued": {
+    "requests": [
+      {
+        "tools": true,
+        "choice": null,
+        "format": null,
+        "texts": []
+      },
+      {
+        "tools": true,
+        "choice": null,
+        "format": null,
+        "texts": [
+          "first",
+          "review",
+          "steer"
+        ]
+      }
+    ],
+    "stored": [
+      "review",
+      "steer"
+    ]
+  },
+  "app": {
+    "requests": [
+      {
+        "tools": true,
+        "choice": null,
+        "format": null,
+        "texts": []
+      },
+      {
+        "tools": true,
+        "choice": null,
+        "format": null,
+        "texts": [
+          "first",
+          "review",
+          "steer"
+        ]
+      }
+    ],
+    "stored": [
+      "review",
+      "steer"
+    ]
+  },
+  "structured": {
+    "requests": [
+      {
+        "tools": true,
+        "choice": null,
+        "format": "text",
+        "texts": []
+      },
+      {
+        "tools": true,
+        "choice": "none",
+        "format": "json_schema",
+        "texts": [
+          "first",
+          "steer"
+        ]
+      }
+    ],
+    "stored": [
+      "steer"
+    ]
+  },
+  "gated": {
+    "requests": [
+      {
+        "tools": true,
+        "choice": null,
+        "format": "text",
+        "texts": []
+      },
+      {
+        "tools": true,
+        "choice": "none",
+        "format": "json_schema",
+        "texts": [
+          "first",
+          "steer"
+        ]
+      }
+    ],
+    "stored": [
+      "steer"
+    ]
+  },
+  "appended": {
+    "requests": [
+      {
+        "tools": true,
+        "choice": null,
+        "format": null,
+        "texts": []
+      },
+      {
+        "tools": true,
+        "choice": null,
+        "format": null,
+        "texts": [
+          "first",
+          "review"
+        ]
+      }
+    ],
+    "stops": 2,
+    "messages": 0
+  },
+  "empty": {
+    "requests": [
+      {
+        "tools": true,
+        "choice": null,
+        "format": null,
+        "texts": []
+      },
+      {
+        "tools": true,
+        "choice": null,
+        "format": null,
+        "texts": [
+          "first"
+        ]
+      }
+    ],
+    "stops": 2,
+    "messages": 0
+  }
+}

@@ -109,9 +109,7 @@ impl JsonSession {
 
     pub(super) fn inject_message(&mut self, message: impl Into<Arc<Message>>) -> Result<u32, WireFault> {
         let message = message.into();
-        if self.compaction.is_some() {
-            return Err(WireFault::Run(crate::run_engine::Fault::AlreadyStarted));
-        }
+        // A checkpoint replaces only the selected prefix. Appends leave its generation valid.
         if let Some(active) = &mut self.active {
             let changes_objective = crate::run_engine::deep::changes_objective(&message);
             let count = if active.run.input_is_parked() || active.run.injected.count() > 0 {
