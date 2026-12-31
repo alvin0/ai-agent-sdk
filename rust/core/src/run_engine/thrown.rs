@@ -3,13 +3,7 @@
 use super::{FailureDiagnostic, Fault, ToolOutcome, ToolResult, failure_span::HostFailure, protocol::ToolFailure};
 use serde::{Deserialize, Serialize};
 
-/// The choice that a public tool error states. Any other value states none.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-enum Disposition {
-    RespondToModel,
-    Fatal,
-}
+use crate::tool::errors::ToolErrorDisposition as Disposition;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -33,6 +27,21 @@ impl Thrown {
             disposition: fatal.then_some(Disposition::Fatal),
         }
     }
+    pub(super) fn fatal_tool(code: String, message: String) -> Self {
+        let mut thrown = Self::execution(
+            ToolFailure {
+                code,
+                message,
+                extra: None,
+            },
+            true,
+        );
+        if let Some(error) = &mut thrown.diagnostic {
+            error.fatal_tool = true;
+        }
+        thrown
+    }
+
     /// An error that the host reported by its address alone. It ends the run.
     pub(super) fn retained(error: u32, diagnostic: Option<FailureDiagnostic>) -> Self {
         Self {

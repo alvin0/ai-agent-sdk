@@ -1,11 +1,11 @@
 use super::{Fault, ToolOutcome, ToolResult, protocol::ToolFailure, wire};
 use crate::model::{ContentBlock, ExtraFields};
-use crate::tool::errors::DEFAULT_CONTENT_PREFIX;
+use crate::tool::errors::failure_text;
 use crate::tool::result::not_lossless;
 use serde_json::{Value, json};
 
 mod budget;
-mod rendering;
+pub(super) mod rendering;
 pub(in crate::run_engine) use budget::TokenLimit;
 pub(in crate::run_engine) mod spill;
 
@@ -73,7 +73,7 @@ impl ToolOutcome {
         let is_error = error.is_some();
         let content = match (content, &error) {
             (Some(content), _) => content,
-            (None, Some(error)) => vec![text_block(format!("{DEFAULT_CONTENT_PREFIX}{}", error.message))],
+            (None, Some(error)) => vec![text_block(failure_text(&error.message))],
             (None, None) => vec![text_block(render_value(value.as_ref())?)],
         };
         let meta = render_error.map_or(meta, |error| Some(json!({"renderError": error})));
@@ -167,7 +167,7 @@ impl ToolResult {
             undefined_fields: None,
             extra: Default::default(),
             is_error: true,
-            content: vec![text_block(format!("{DEFAULT_CONTENT_PREFIX}{message}"))],
+            content: vec![text_block(failure_text(&message))],
             error: Some(ToolFailure {
                 extra: Default::default(),
                 code: "INVALID_TOOL_RESULT".into(),

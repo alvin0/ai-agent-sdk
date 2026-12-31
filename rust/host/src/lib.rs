@@ -129,6 +129,9 @@ pub use core::run_engine::retention::{
     ImagePersistence, ImageRetention, ImageRetentionInfo, ImageRetentionMetrics, ImageRetentionSnapshot,
 };
 pub use core::run_engine::{CompactionBackoff, CompactionTrigger, ToolMode, ToolResult};
+pub use core::run_engine::{ToolError, ToolErrorModelInput, tool_error_disposition, tool_failure};
+pub use core::tool::errors::{TOOL_ERROR_CODES, ToolErrorCodes, ToolErrorDisposition, ToolOutputOverflowPolicy};
+mod tool_output;
 pub use core::run_engine::{
     History, HistorySnapshot, HistoryWrite, normalize_tool_pairing, project_history_surface, project_messages,
 };
@@ -136,6 +139,7 @@ pub use core::run_engine::{
     HistoryAppend, HistoryEntry, HistoryReplacement, HistorySequence, HistorySurfaceNode, SurfaceOp,
 };
 pub use runtime::{Observer, Runtime};
+pub use tool_output::{ToolErrorRendering, render_tool_error};
 
 pub mod decision;
 pub mod embedding;

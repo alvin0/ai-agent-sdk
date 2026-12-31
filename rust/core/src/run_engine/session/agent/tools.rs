@@ -1,6 +1,7 @@
 //! Two-phase tool port. Preparing a call validates arguments without starting its body.
 use super::{Cancel, Error, ToolSchema};
 use crate::run_engine::protocol::{ToolFailure, ToolSettlementOutcome};
+use crate::run_engine::tool_result::rendering::{body_outcome, settlement};
 use crate::run_engine::{
     Completion, EffectId, SlotId, ToolCall, ToolMode, ToolOutcome, ToolPreparation, ToolSettlement,
 };
@@ -317,8 +318,8 @@ impl From<Error> for crate::code_mode::CodeModeError {
 
 fn failure(error: Error) -> ToolFailure {
     let (code, message) = match error {
-        Error::Tool { code, message } => (code, message),
-        other => ("TOOL_FAILED".into(), other.to_string()),
+        Error::Tool { code, message } | Error::FatalTool { code, message } => (code, message),
+        other => (crate::tool::errors::TOOL_ERROR_CODES.failed.into(), other.to_string()),
     };
     ToolFailure {
         extra: None,
@@ -369,7 +370,7 @@ impl Completion {
     pub fn executed(id: EffectId, result: Result<Value, Error>) -> Self {
         Self::Tool {
             id,
-            result: Box::new(local_outcome(result)),
+            result: Box::new(body_outcome(result)),
         }
     }
 }
@@ -377,7 +378,7 @@ impl Completion {
 impl ToolSettlement {
     /// A scheduled call returned or its timer fired.
     pub fn settled(slot: SlotId, result: Option<Result<Value, Error>>) -> Self {
-        let outcome = result.map_or(ToolSettlementOutcome::TimedOut, |result| local_outcome(result).into());
+        let outcome = result.map_or(ToolSettlementOutcome::TimedOut, settlement);
         Self { slot, outcome }
     }
 }

@@ -206,6 +206,10 @@ impl Work {
                 let saved = self.take_checkpoint(request)?;
                 self.model(id, saved, host)?;
             }
+            Effect::RenderToolError { id, failure } => {
+                let text = host.handlers.renderer.render(&failure);
+                self.replies.push(Completion::ToolErrorRendered { id, text });
+            }
             effect @ Effect::SpillToolOutput { .. } => {
                 self.waiting = Some(host.save_spill(effect)?);
             }

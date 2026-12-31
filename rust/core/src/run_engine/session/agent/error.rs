@@ -62,6 +62,13 @@ pub enum Error {
     Hook { code: String, message: String },
     /// A failure to prepare or run a tool.
     Tool { code: String, message: String },
+    /// A tool error that ends the turn instead of requesting another model step.
+    FatalTool {
+        /// Stable application or SDK code.
+        code: String,
+        /// Model-safe error description.
+        message: String,
+    },
     /// A hard limit stopped work.
     Limit { code: String, message: String },
     /// The caller cancelled this operation.
@@ -77,6 +84,16 @@ impl Error {
             Self::TeamTimeout { members, .. } => members,
             _ => &[],
         }
+    }
+
+    pub(super) fn from_tool_diagnostic(diagnostic: &crate::run_engine::FailureDiagnostic) -> Self {
+        let failure = diagnostic.tool_failure();
+        crate::run_engine::ToolError {
+            code: failure.code,
+            message: failure.message,
+            disposition: crate::tool::errors::ToolErrorDisposition::of(diagnostic.fatal_tool),
+        }
+        .into()
     }
 
     /// Invalid agent or session settings.
@@ -114,7 +131,7 @@ impl Error {
     /// An execution failure that the model can react to.
     pub fn tool(message: impl Into<String>) -> Self {
         Self::Tool {
-            code: "TOOL_FAILED".into(),
+            code: crate::tool::errors::TOOL_ERROR_CODES.failed.into(),
             message: message.into(),
         }
     }
@@ -144,6 +161,7 @@ impl fmt::Display for Error {
             Self::Cancelled { reason } => f.write_str(reason),
             Self::Model { code, message, .. }
             | Self::Tool { code, message }
+            | Self::FatalTool { code, message }
             | Self::Limit { code, message }
             | Self::TeamTimeout { code, message, .. } => {
                 write!(f, "{code}: {message}")

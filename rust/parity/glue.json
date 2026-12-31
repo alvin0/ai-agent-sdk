@@ -662,9 +662,17 @@
     "modules": [
       "core/testkit_copilot.rs", "core/testkit_embedding_suite.rs", "core/testkit_report.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "tool/errors",
+    "decision": "Read the iterator and error fields in order, freeze the callback input, invoke the renderer and preserve unchanged results by identity.",
+    "evidence": {
+      "items": ["tool/errors.rs#render_plan", "tool/errors.rs#rendering", "tool/errors.rs#validate_rendering"],
+      "fixtures": ["upgrade-tool-values"],
+      "removed": "Moved eligibility for rendering, the renderer option check and the decision to use default text after a failed or blank reply to the core."
+    },
+    "modules": ["core/agent/tool_errors.rs"]},
   {"audited": false, "kind": "compatibility", "core": "tool", "decision": "Map JavaScript values and identity for the core operation. Select tools, validate schema and handle execution results.",
     "modules": [
-      "core/agent/tool_errors.rs", "core/agent/tool_registry.rs", "core/composition/tool_snapshot.rs",
+      "core/agent/tool_registry.rs", "core/composition/tool_snapshot.rs",
       "core/tool_flow/control.rs", "core/tool_flow/setup.rs", "core/tool_flow.rs", "core/tool_schema.rs"
     ]},
   {"audited": false, "kind": "dead", "core": "accounting", "decision": "Superseded ledger route. Preserve raw test assertions before removal.",

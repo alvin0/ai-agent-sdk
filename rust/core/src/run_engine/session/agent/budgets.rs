@@ -26,6 +26,13 @@ impl ToolBudget {
 }
 
 impl Definition {
+    pub(super) fn uses_spill_store(&self) -> bool {
+        self.limits
+            .tool_result_overflow
+            .unwrap_or_default()
+            .uses_store(self.spill_tool_output)
+    }
+
     /// Replace the ordered catalog and the corresponding budgets. Empty by default.
     pub fn catalog(&mut self, tools: impl Iterator<Item = (ToolSchema, ToolBudget)>) {
         self.tool_budgets.clear();

@@ -226,7 +226,9 @@ fn execution(root: &Node, limits: Option<&Node>, (mode, agent, turns): (&str, bo
         }
     }
     let spills = optional(root, "spillStore").is_some();
-    if spills && bound("toolResultOverflow").is_none_or(|v| v != "truncate") {
+    let overflow =
+        crate::tool::errors::ToolOutputOverflowPolicy::resolve(bound("toolResultOverflow").and_then(Value::as_str));
+    if overflow.uses_store(spills) {
         config.insert("spillToolOutput".into(), Value::Bool(true));
     }
     if root.get("accounting").is_some() {

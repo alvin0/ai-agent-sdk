@@ -86,6 +86,8 @@ mod tool_policy;
 mod tool_policy_driver;
 mod tool_post;
 mod tool_result;
+pub use protocol::ToolFailure as ToolErrorModelInput;
+pub use tool_result::rendering::{ToolError, ToolRendering, tool_error_disposition, tool_failure};
 mod trace;
 mod turn;
 mod usage;

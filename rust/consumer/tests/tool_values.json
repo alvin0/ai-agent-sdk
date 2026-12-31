@@ -1,0 +1,264 @@
+{
+  "codes": {
+    "UNKNOWN_TOOL": "UNKNOWN_TOOL",
+    "INVALID_ARGUMENTS": "INVALID_ARGUMENTS",
+    "MALFORMED_ARGUMENTS": "MALFORMED_ARGUMENTS",
+    "TIMEOUT": "TOOL_TIMEOUT",
+    "ABORTED": "TOOL_ABORTED",
+    "ABORTED_BEFORE_DISPATCH": "TOOL_ABORTED_BEFORE_DISPATCH",
+    "DENIED": "TOOL_DENIED",
+    "INVALID_RESULT": "INVALID_TOOL_RESULT",
+    "FAILED": "TOOL_FAILED",
+    "BUDGET_EXHAUSTED": "TOOL_BUDGET_EXHAUSTED",
+    "CHECKPOINT_FAILED": "CHECKPOINT_FAILED",
+    "TEARDOWN_TIMEOUT": "TOOL_TEARDOWN_TIMEOUT"
+  },
+  "failure": {
+    "isError": true,
+    "error": {
+      "message": "safe failure",
+      "code": "REMOTE_FAILURE"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Error: safe failure"
+      }
+    ],
+    "meta": {
+      "note": 1
+    },
+    "additionalContext": [
+      {
+        "type": "text",
+        "text": "Read this."
+      }
+    ]
+  },
+  "rendered": [
+    {
+      "isError": true,
+      "error": {
+        "message": "safe failure",
+        "code": "REMOTE_FAILURE"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "[REMOTE_FAILURE] safe failure"
+        }
+      ],
+      "meta": {
+        "note": 1
+      },
+      "additionalContext": [
+        {
+          "type": "text",
+          "text": "Read this."
+        }
+      ]
+    },
+    {
+      "isError": true,
+      "error": {
+        "message": "safe failure",
+        "code": "REMOTE_FAILURE"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Error: safe failure"
+        }
+      ],
+      "meta": {
+        "note": 1
+      },
+      "additionalContext": [
+        {
+          "type": "text",
+          "text": "Read this."
+        }
+      ]
+    },
+    {
+      "isError": true,
+      "error": {
+        "message": "safe failure",
+        "code": "REMOTE_FAILURE"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "safe failure (REMOTE_FAILURE)"
+        }
+      ],
+      "meta": {
+        "note": 1
+      },
+      "additionalContext": [
+        {
+          "type": "text",
+          "text": "Read this."
+        }
+      ]
+    },
+    {
+      "isError": true,
+      "error": {
+        "message": "safe failure",
+        "code": "REMOTE_FAILURE"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "[REMOTE_FAILURE] safe failure"
+        }
+      ],
+      "meta": {
+        "note": 1
+      },
+      "additionalContext": [
+        {
+          "type": "text",
+          "text": "Read this."
+        }
+      ]
+    },
+    {
+      "isError": true,
+      "error": {
+        "message": "safe failure",
+        "code": "REMOTE_FAILURE"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "[REMOTE_FAILURE] safe failure"
+        }
+      ],
+      "meta": {
+        "note": 1
+      },
+      "additionalContext": [
+        {
+          "type": "text",
+          "text": "Read this."
+        }
+      ]
+    }
+  ],
+  "retained": true,
+  "choices": [
+    {
+      "disposition": "fatal",
+      "code": "TOOL_FAILED"
+    },
+    {
+      "disposition": "respond-to-model",
+      "code": "TOOL_FAILED"
+    },
+    {
+      "disposition": "respond-to-model",
+      "code": null
+    }
+  ],
+  "rows": [
+    {
+      "text": "done",
+      "error": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "[REMOTE_FAILURE] safe failure"
+        }
+      ]
+    },
+    {
+      "text": "done",
+      "error": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "Error: safe failure"
+        }
+      ]
+    },
+    {
+      "text": "done",
+      "error": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "safe failure (REMOTE_FAILURE)"
+        }
+      ]
+    },
+    {
+      "text": "done",
+      "error": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "[REMOTE_FAILURE] safe failure"
+        }
+      ]
+    },
+    {
+      "text": "done",
+      "error": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "[REMOTE_FAILURE] safe failure"
+        }
+      ]
+    },
+    {
+      "text": "done",
+      "error": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me read \n\n[... 1110 estimated tokens omitted from the middle ...]\n\nme read me read me read me read me read me read me read me read me read me read me read me read me read me read me read me \n\n[Output was 1200 estimated tokens, over this call's budget of 90. Omitted output does not mean the operation failed. Check an existing receipt or current state; repeat the operation only when the host confirms it is safe.]"
+        }
+      ]
+    }
+  ],
+  "seen": [
+    "REMOTE_FAILURE",
+    "safe failure"
+  ],
+  "fatal": {
+    "calls": 1,
+    "original": true
+  },
+  "spills": [
+    {
+      "content": [
+        {
+          "type": "text",
+          "text": "help help help help help help help help help help help help hel\n\n[... 101 estimated tokens omitted from the middle ...]\n\nlp help help help help help help \n\n[Output was 125 estimated tokens, over this call's budget of 24. Omitted output does not mean the operation failed. Check an existing receipt or current state; repeat the operation only when the host confirms it is safe.]"
+        }
+      ],
+      "saved": false
+    },
+    {
+      "content": [
+        {
+          "type": "text",
+          "text": "help help help help help help help help help he\n\n[... 107 estimated tokens omitted from the middle ...]\n\nhelp help help help help \n\n[Output exceeded this call's budget of 24 estimated tokens. The full 500 bytes are saved. Call read_tool_output with locator \"spill:t:1\" to read the rest, or with a pattern to search it.]"
+        }
+      ],
+      "saved": true
+    },
+    {
+      "content": [
+        {
+          "type": "text",
+          "text": "help help help help help help help help help he\n\n[... 107 estimated tokens omitted from the middle ...]\n\nhelp help help help help \n\n[Output exceeded this call's budget of 24 estimated tokens. The full 500 bytes are saved. Call read_tool_output with locator \"spill:t:1\" to read the rest, or with a pattern to search it.]"
+        }
+      ],
+      "saved": true
+    }
+  ]
+}

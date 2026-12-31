@@ -71,7 +71,9 @@ pub struct Limits {
     pub tool_result_bytes: Option<u32>,
     /// Time for the tool pipeline. No additional deadline by default.
     pub tool_duration: Option<Duration>,
-    /// Maximum tokens in a tool result. No global token cap by default.
+    /// Overflow policy. Defaults to storing large results when a store is configured.
+    pub tool_result_overflow: Option<crate::tool::errors::ToolOutputOverflowPolicy>,
+    /// Maximum tokens in a tool result. Defaults to 10,000.
     pub tool_result_tokens: Option<u32>,
     /// Repetition and error thresholds. Defaults to warnings only.
     pub guards: Option<super::GuardLimits>,
@@ -314,7 +316,7 @@ impl Definition {
             ledger_limits: self.ledger_limits.map(Into::into),
             usage_policy: self.usage_policy.0,
             tools: self.tools.iter().map(|tool| tool.register(self.budget(tool))).collect(),
-            spill_tool_output: self.spill_tool_output,
+            spill_tool_output: self.uses_spill_store(),
             history_limits: self.history_limits.clone(),
             images: self.image_retention.as_ref().map(|policy| policy.policy()),
             memory: self.memory.unwrap_or(true).then(Default::default),
@@ -325,8 +327,8 @@ impl Definition {
                 ..Default::default()
             },
             use_tool_scheduler: true,
-            legacy_tool_errors: false,
-            custom_tool_errors: false,
+            legacy_tool_errors: self.callbacks.tool_rendering.disabled(),
+            custom_tool_errors: self.callbacks.tool_rendering.customized(),
             ..SessionConfig::default()
         };
         self.limits.apply(&mut config)?;

@@ -342,13 +342,16 @@ pub struct ToolOutcome {
     pub(super) unshared: Option<Box<super::thrown::Thrown>>,
 }
 
+/// Public error fields available to the model-facing renderer.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(from = "host::Failure")]
 pub struct ToolFailure {
     #[serde(flatten)]
     pub(super) extra: Option<Box<crate::model::ExtraFields>>,
-    pub(super) message: String,
-    pub(super) code: String,
+    /// Message safe to deliver to the model.
+    pub message: String,
+    /// Stable built-in or application error code.
+    pub code: String,
 }
 
 const fn budgeted_default() -> bool {

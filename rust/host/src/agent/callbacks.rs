@@ -32,6 +32,7 @@ type FallibleHandler<I, O> = Handler<I, Result<O, Error>>;
 
 #[derive(Default)]
 pub(super) struct Handlers {
+    pub(super) renderer: crate::ToolErrorRendering,
     pub(super) logger: Option<crate::core::run_engine::agent::ToolLogger>,
     pub(super) hook_message_events: bool,
     pub(super) ask: Option<questions::Ask>,
@@ -56,6 +57,7 @@ pub(super) struct Handlers {
 impl Handlers {
     pub(super) fn profile(&self) -> Callbacks {
         Callbacks {
+            tool_rendering: self.renderer.mode(),
             hook_message_events: self.hook_message_events,
             checkpoint_tools: self.checkpoint_tools,
             terminal_recovery: self.recovery.is_some(),
@@ -270,5 +272,13 @@ impl Requests {
             }
         };
         Ok(Some(Pending::Callback(work)))
+    }
+}
+
+impl super::SessionBuilder {
+    /// Set tool failure rendering for sessions and direct runs. Defaults to the code and safe message.
+    pub fn tool_error_rendering(mut self, rendering: crate::ToolErrorRendering) -> Self {
+        self.handlers.renderer = rendering;
+        self
     }
 }

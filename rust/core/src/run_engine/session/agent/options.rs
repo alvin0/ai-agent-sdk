@@ -161,6 +161,7 @@ impl Limits {
             tool_result_bytes: self.tool_result_bytes.or(defaults.tool_result_bytes),
             tool_duration: self.tool_duration.or(defaults.tool_duration),
             tool_result_tokens: self.tool_result_tokens.or(defaults.tool_result_tokens),
+            tool_result_overflow: self.tool_result_overflow.or(defaults.tool_result_overflow),
             guards: self.guards.or(defaults.guards),
             on_exhausted: self.on_exhausted.or(defaults.on_exhausted),
             ..defaults

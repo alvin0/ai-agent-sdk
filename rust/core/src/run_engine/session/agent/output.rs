@@ -184,11 +184,7 @@ impl End {
                 })
             }
             (Some(response::TerminalFault::HostFailure { .. }), Some(diagnostic)) if diagnostic.name == "ToolError" => {
-                let failure = diagnostic.tool_failure();
-                Err(Error::Tool {
-                    code: failure.code,
-                    message: failure.message,
-                })
+                Err(Error::from_tool_diagnostic(diagnostic))
             }
             _ => EndReason::from_engine(&outcome.reason, fault),
         };

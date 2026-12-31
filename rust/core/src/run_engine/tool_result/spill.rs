@@ -42,7 +42,7 @@ impl Overflow {
         }) = record
             && let Some(amount) = bytes.as_f64()
         {
-            let preview_budget = (maximum_as_float * 0.75).floor().max(1.0);
+            let preview_budget = crate::tool::result::preview_budget(maximum_as_float);
             let (text, _) = crate::agent_loop::output::shorten_to(&text, preview_budget);
             let notice = crate::tool::result::overflow_notice(&json!({
                 "budget": budget,

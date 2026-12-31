@@ -43,7 +43,7 @@ impl AgentRun {
     pub(in crate::run_engine) fn plan_tool_output(&self, name: &str, result: &ToolResult) -> Option<Overflow> {
         let turn = self.config.max_tool_result_tokens.unwrap_or(TokenLimit(10_000));
         let declared = self.tool_catalog.get(name).and_then(|tool| tool.max_output_tokens);
-        result.plan_text_overflow(declared.map_or(turn.0, |tool| tool.0.min(turn.0)))
+        result.plan_text_overflow(declared.map_or(turn.0, |tool| crate::tool::result::smaller(turn.0, tool.0)))
     }
 }
 
@@ -55,7 +55,7 @@ impl ToolResult {
             } else {
                 crate::js_json_utf16::text_size(block).0
             };
-            total.saturating_add(u64::try_from(width.div_ceil(4)).unwrap_or(u64::MAX))
+            total.saturating_add(u64::try_from(crate::tool::result::text_tokens(width)).unwrap_or(u64::MAX))
         });
         (estimated > maximum).then(|| Overflow {
             maximum,

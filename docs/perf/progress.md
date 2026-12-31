@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Tool failures: rendering, fatal errors and overflow in Rust (2026-12-31)
+
+- **Range:** the commit after `59239530`. Core ABI stays 1042.
+- **Matrix:** 122 capabilities: **40 done, 78 partial**, 0 missing, 4 only for JavaScript. New: `tool-output`.
+- **Corrected in the Rust SDK:** a tool could not end the turn with its error, every failure went to the model. `ToolError::fatal` does that now, and the caller gets the code and the message back.
+- **Rust:** `ToolError`, `tool_failure`, `tool_error_disposition`, `TOOL_ERROR_CODES`, `ToolErrorRendering` (standard, legacy or an own function), `render_tool_error`, `Limits::tool_result_overflow`.
+- **Shared rules:** which failure is rendered and when the default text replaces the answer of the application (`tool/errors.rs#render_plan`, `#rendering`), and when a large result goes to the store (`ToolOutputOverflowPolicy`). The binding only reads the JavaScript objects and calls the function.
+- **`js_glue`:** still 63 modules with business decisions. `agent/tool_errors.rs` already counted as compatibility and has evidence now.
+- **Checks of the lane:** 471 tests of the Rust consumer with an empty `PATH`, 1,594 native tests, 21 comparisons on 0.1.19.
+
 ## Images, documents and usage counters as Rust functions (2026-12-31)
 
 - **Range:** the commit after `41f7ca0c`. Core ABI stays 1042.

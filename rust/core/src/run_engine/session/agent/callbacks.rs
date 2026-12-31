@@ -21,6 +21,8 @@ use std::sync::Arc;
 /// Callbacks bound by the embedding application.
 #[derive(Clone, Debug, Default)]
 pub struct Callbacks {
+    /// How to render standard tool failures. Defaults to the code and safe message.
+    pub tool_rendering: crate::run_engine::ToolRendering,
     /// Preserve hook message identity in event readers. Off by default for text-only readers.
     pub hook_message_events: bool,
     /// Format partial results on an incomplete run. Disabled by default.

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 pub(crate) const RESULT_BYTES: u64 = 4 * 1024 * 1024;
 
 pub fn failure(message: &Value, code: &Value) -> Value {
-    let text = format!("Error: {}", message.as_str().unwrap_or_default());
+    let text = super::errors::failure_text(message.as_str().unwrap_or_default());
     json!({
         "isError": true,
         "error": { "message": message, "code": code },
@@ -71,10 +71,22 @@ fn wire_number(value: f64) -> Value {
     }
 }
 
+pub(crate) fn smaller<T: PartialOrd>(turn: T, tool: T) -> T {
+    if tool < turn { tool } else { turn }
+}
+
+pub(crate) fn preview_budget(budget: f64) -> f64 {
+    if budget.is_nan() {
+        budget
+    } else {
+        (budget * 0.75).floor().max(1.0)
+    }
+}
+
 pub fn budget(input: &Value) -> Value {
     match (number(field(input, "turn")), number(field(input, "tool"))) {
         (Some(turn), Some(tool)) if turn.is_nan() || tool.is_nan() => json!("NaN"),
-        (Some(turn), Some(tool)) => wire_number(turn.min(tool)),
+        (Some(turn), Some(tool)) => wire_number(smaller(turn, tool)),
         (turn, tool) => turn.or(tool).map_or(Value::Null, wire_number),
     }
 }
@@ -87,13 +99,10 @@ pub fn overflow(input: &Value) -> Value {
     if tokens <= budget {
         return Value::Null;
     }
-    let preview = if budget.is_nan() {
-        budget
-    } else {
-        (budget * 0.75).floor().max(1.0)
-    };
+    let preview = preview_budget(budget);
+    let policy = super::errors::ToolOutputOverflowPolicy::resolve(field(input, "policy").as_str());
     json!({
-        "spill": field(input, "store") == &Value::Bool(true) && field(input, "policy") != "truncate",
+        "spill": policy.uses_store(field(input, "store") == &Value::Bool(true)),
         "previewBudget": wire_number(preview),
     })
 }

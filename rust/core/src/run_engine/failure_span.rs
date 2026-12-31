@@ -22,6 +22,9 @@ pub struct Diagnostic {
     /// holds another text, for example a field of an object that is no error.
     #[serde(default, skip_serializing)]
     text: Option<String>,
+    /// Preserve a typed application's explicit disposition when returning its error.
+    #[serde(skip)]
+    pub(super) fatal_tool: bool,
 }
 
 impl super::Reason {
@@ -45,6 +48,7 @@ impl Diagnostic {
             status: None,
             cause_types: None,
             text: None,
+            fatal_tool: false,
         }
     }
 

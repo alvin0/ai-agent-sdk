@@ -69,7 +69,9 @@ impl RunLimits {
         result.insert("useToolScheduler".into(), Value::Bool(true));
         result.insert(
             "spillToolOutput".into(),
-            Value::Bool(self.spill && self.overflow.as_deref() != Some("truncate")),
+            Value::Bool(
+                crate::tool::errors::ToolOutputOverflowPolicy::resolve(self.overflow.as_deref()).uses_store(self.spill),
+            ),
         );
         if profile.mode != "basic" {
             result.insert(

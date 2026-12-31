@@ -1,17 +1,22 @@
 use super::{Js, JsResult, overlay, sync_iterator};
-use crate::{js_glue::Type, tool::errors};
+use crate::{
+    js_glue::Type,
+    tool::errors::{self, ErrorContent, RenderPlan, ToolRendering},
+};
 
 pub(super) fn dispatch<J: Js>(js: J, operation: &str, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let value = js.get(args, "0")?;
     match operation {
-        "toolErrorCode" if js.is_undefined(&value) => Ok(js.string("TOOL_FAILED")),
+        "toolErrorCode" if js.is_undefined(&value) => Ok(js.string(errors::TOOL_ERROR_CODES.failed)),
         "toolErrorCode" => Ok(value),
         "toolErrorRendering" => {
-            if js.is_undefined(&value) || js.equal(&value, &js.boolean(false)) || js.type_of(&value) == Type::Function {
-                Ok(value)
-            } else {
-                Err(js.error("TypeError", "toolErrorRendering must be false or a function"))
-            }
+            errors::validate_rendering(
+                js.is_undefined(&value),
+                js.equal(&value, &js.boolean(false)),
+                js.type_of(&value) == Type::Function,
+            )
+            .map_err(|message| js.error("TypeError", message))?;
+            Ok(value)
         }
         "renderToolError" => render(js, value, js.get(args, "1")?),
         "toolErrorDisposition" => {
@@ -36,12 +41,12 @@ fn has_disposition<J: Js>(js: J, value: &J::Value, hooks: &J::Value, kind: &str)
         && js.equal(&js.get(value, "disposition")?, &js.string(kind)))
 }
 
-fn default_content<J: Js>(js: J, result: &J::Value) -> JsResult<J, bool> {
+fn single<J: Js>(js: J, result: &J::Value) -> JsResult<J, Option<J::Value>> {
     let iterator = sync_iterator(js, &js.get(result, "content")?)?;
     let next = js.get(&iterator, "next")?;
     let first = js.invoke(&next, &iterator, &[])?;
     if js.truthy(&js.get(&first, "done")?) {
-        return Ok(false);
+        return Ok(None);
     }
     let block = js.get(&first, "value")?;
     let mut extra = false;
@@ -53,20 +58,35 @@ fn default_content<J: Js>(js: J, result: &J::Value) -> JsResult<J, bool> {
         js.get(&entry, "value")?;
         extra = true;
     }
-    if extra || !js.equal(&js.opt_get(&block, "type")?, &js.string("text")) {
-        return Ok(false);
-    }
-    let text = js.get(&block, "text")?;
+    Ok((!extra).then_some(block))
+}
+
+fn original<J: Js>(js: J, result: &J::Value, block: &J::Value) -> JsResult<J, bool> {
+    let text = js.get(block, "text")?;
     let message = js.get(&js.get(result, "error")?, "message")?;
     let expected = js.call(&js.string(errors::DEFAULT_CONTENT_PREFIX), "concat", &[message])?;
     Ok(js.equal(&text, &expected))
 }
 
 fn render<J: Js>(js: J, result: J::Value, rendering: J::Value) -> JsResult<J> {
-    if !js.truthy(&js.get(&result, "isError")?)
-        || js.equal(&rendering, &js.boolean(false))
-        || !default_content(js, &result)?
-    {
+    let failure = js.truthy(&js.get(&result, "isError")?);
+    let mode = if js.is_undefined(&rendering) {
+        ToolRendering::Standard
+    } else if js.equal(&rendering, &js.boolean(false)) {
+        ToolRendering::Legacy
+    } else {
+        ToolRendering::Custom
+    };
+    let plan = errors::render_plan(
+        mode,
+        failure,
+        || single(js, &result),
+        |block, fact| match fact {
+            ErrorContent::Text => Ok(js.equal(&js.opt_get(block, "type")?, &js.string("text"))),
+            ErrorContent::Original => original(js, &result, block),
+        },
+    )?;
+    if plan == RenderPlan::Preserve {
         return Ok(result);
     }
     let code = js.get(&js.get(&result, "error")?, "code")?;
@@ -84,22 +104,22 @@ fn render<J: Js>(js: J, result: J::Value, rendering: J::Value) -> JsResult<J> {
             ],
         )
     };
-    let text = if js.is_undefined(&rendering) {
-        fallback()?
+    let rendered = if plan == RenderPlan::Standard {
+        None
     } else {
         match js.invoke(&rendering, &js.undefined(), std::slice::from_ref(&view)) {
-            Ok(text) => text,
+            Ok(text) => Some(text),
             Err(error) => {
                 js.caught(error)?;
-                fallback()?
+                None
             }
         }
     };
-    let text = if js.text(&text).is_some_and(|value| errors::usable_rendering(&value)) {
-        text
-    } else {
-        fallback()?
-    };
+    let text = errors::rendering(
+        rendered,
+        |text| js.text(text).is_some_and(|value| errors::usable_rendering(&value)),
+        fallback,
+    )?;
     let block = js.record(&[("type", js.string("text")), ("text", text)])?;
     overlay(js, result, &[("content", js.array(&[block])?)])
 }

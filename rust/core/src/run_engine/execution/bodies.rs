@@ -29,6 +29,9 @@ pub fn execution_chain(
 impl PreparedTool {
     /// Render a local body result before returning it to a backend or operation store.
     pub fn local_outcome(value: Result<Value, Error>) -> Result<ToolResult, Error> {
+        if let Err(error @ Error::FatalTool { .. }) = value {
+            return Err(error);
+        }
         crate::run_engine::agent::local_outcome(value)
             .project_nested(true)
             .map_err(WireFault::Run)
@@ -65,6 +68,7 @@ impl ToolSettlement {
 
 fn execution_fault(error: Error) -> Thrown {
     let (failure, fatal) = match error {
+        Error::FatalTool { code, message } => return Thrown::fatal_tool(code, message),
         Error::Tool { code, message } => (
             ToolFailure {
                 code,
