@@ -93,7 +93,8 @@ it("looks up the checkpoint hook before projecting the tool call and reads the e
   const log: string[] = []
   const error = Object.defineProperty(new Error(), "message", { get() { log.push("message"); return "denied" } })
   const hooks = traced(log, { checkpoint() { log.push("called"); throw error } })
-  const host = effectCapabilities({ direct: { hooks }, timers: new Map(), signal, forget() { log.push("forget") } } as never)
+  const host = effectCapabilities({ direct: { hooks }, timers: new Map(), signal, loggerContext: () => ({}),
+    forget() { log.push("forget") } } as never)
   const reply = await host.perform({ kind: "checkpointTool", id: 2, slot: 3, args: 4, call: {} } as never, { snapshot: {} as never })
   expect(reply).toEqual({ kind: "toolCheckpoint", id: 2, failure: "denied",
     diagnostic: { type: "Error", message: "denied" } })
@@ -155,7 +156,7 @@ it("reads model checkpoint once and never shows a cause", async () => {
     cause: { get() { log.push("cause") } },
   })
   const hooks = traced(log, { checkpoint() { log.push("called"); throw error } })
-  const host = effectCapabilities({ direct: { hooks }, request: {}, signal } as never)
+  const host = effectCapabilities({ direct: { hooks }, request: {}, signal, loggerContext: () => ({}) } as never)
   const reply = await host.perform({ kind: "checkpointModel", id: 3, messages: [] } as never, { snapshot: {} as never })
   expect(reply).toEqual({ kind: "checkpointModel", id: 3, failure: "model denied",
     diagnostic: { type: "Error", message: "model denied" } })
