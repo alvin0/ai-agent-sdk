@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { checkAddedEvidence } from './reference.mjs'
 import { counterparts } from './counterparts.mjs'
 
 function requireValue(value, message) {
@@ -85,6 +86,7 @@ export function validate(rows, glue, inventory) {
   }
   checkProgress(rows, inventory.previous)
   validateGlue(glue, inventory.modules)
+  return checkAddedEvidence(rows, glue, inventory.fixtures, surface)
 }
 
 function cell(value) {
@@ -102,6 +104,7 @@ export function render(rows, glue) {
     'The inventory includes native carriers, npm manifests and executables, and the private conformance testkit.',
     'Glue module paths start at the crate’s src/js_glue directory. A class describes its main responsibility.',
     'Partial rows may cite tests for the implemented subset. A binding row explains its JavaScript dependency.',
+    'upgrade- compares with 0.1.19. added- records a newer option on this branch’s native package.',
     'Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration target and test.',
     'The Names column counts distinct exports and fields with a Rust counterpart or an explicit JavaScript reason.',
   ]

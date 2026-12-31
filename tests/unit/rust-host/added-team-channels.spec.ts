@@ -1,4 +1,4 @@
-// Reference: native TypeScript with managed channels since 223ad99f (after 0.1.19).
+// The messageBoard option postdates 0.1.19. Recorded on this branch’s native package (223ad99f).
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { expect, it } from "vitest"

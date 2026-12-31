@@ -327,10 +327,13 @@ it("uses the engine's lead redirect for a specialty on an otherwise reusable tem
       const [[slot, { value }]] = JSON.parse(finish.mock.results[0]!.value).value
       expect(slot).toBe(member)
       expect(value.launch).toMatchObject({ slot, source: "lead", callableOnly: drive.mode === "basic" })
-      const { initializedAt: _at, ...config } = outcome.config
+      const { conversationId, ...configured } = outcome
+      expect(conversationId).toMatch(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i)
+      expect(conversationId).toBe(team.team.members().find(worker => worker.name === "a")?.conversationId)
+      const { initializedAt: _at, ...config } = configured.config
       const { first: _ids, ...facts } = drive
       const messages = JSON.stringify(request.messages).replace(/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/gi, "<id>")
-      return { drive: facts, outcome: { ...outcome, config }, events, messages, system: request.system,
+      return { drive: facts, outcome: { ...configured, config }, events, messages, system: request.system,
         provider: request.provider, model: request.model, tools: request.tools?.map(t => t.name) }
     } finally {
       unsubscribe()

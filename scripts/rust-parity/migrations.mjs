@@ -2,6 +2,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
+import { checkAdded } from './reference.mjs'
 
 const root = resolve('rust/core/src')
 
@@ -44,23 +45,24 @@ function priorChange(sha, module) {
   }
 }
 
-function checkEvidence(proof, module, fixtures) {
+function checkEvidence(proof, module, fixtures, added) {
   const evidence = proof?.evidence
   need(evidence && proof.audited, module, 'audited migration evidence required')
   need(typeof evidence.removed === 'string' && evidence.removed.trim(), module, 'describe the decision removed')
   need(nonempty(evidence.items) && evidence.items.every(coreItem), module, 'unknown or missing core item')
   need(nonempty(evidence.fixtures) && evidence.fixtures.every(name => fixtures.has(name)), module,
     'missing comparison spec')
+  checkAdded(proof, evidence.fixtures, (name, field) => added.get(name)?.includes(field))
   return evidence
 }
 
-export function checkMigrations(previous, glue, { changed, fixtures, prior = priorChange }) {
+export function checkMigrations(previous, glue, { changed, fixtures, added = new Map(), prior = priorChange }) {
   const byModule = new Map(glue.flatMap(row => row.modules.map(module => [module, row])))
   for (const module of previous.filter(row => row.kind === 'business').flatMap(row => row.modules)) {
     const row = byModule.get(module)
     if (row?.kind === 'business') continue
     const proof = row ?? glue.find(group => group.evidence?.deleted?.includes(module))
-    const evidence = checkEvidence(proof, module, fixtures)
+    const evidence = checkEvidence(proof, module, fixtures, added)
     if (!changed(module)) {
       need(prior(evidence.unchanged, module), module,
         'evidence.unchanged must name the migration commit')

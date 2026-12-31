@@ -1,4 +1,4 @@
-// Team storage was introduced after 0.1.19. Reference: native TypeScript with 223ad99f.
+// Team memory and consolidateMemory postdate 0.1.19. Recorded on this branch’s native package (223ad99f).
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { expect, it } from "vitest"

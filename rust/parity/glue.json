@@ -825,10 +825,11 @@
     },
     "modules": ["core/agent/team_helpers/board.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/host_ports",
+    "added": ["messageBoard"],
     "decision": "Keep Map and WeakMap handles, tokens, original receiver identity and argument arity.",
     "evidence": {
       "items": ["team/host_ports.rs#Attachment", "team/host_ports.rs#after", "team/host_ports.rs#name"],
-      "fixtures": ["upgrade-team", "upgrade-team-channels"],
+      "fixtures": ["upgrade-team", "added-team-channels"],
       "removed": "Attachment selects retained sessions and resolves the default name after successful calls."
     },
     "modules": ["core/agent/team_control_plane/receiver.rs"]},

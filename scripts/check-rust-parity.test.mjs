@@ -107,3 +107,41 @@ test('a migrated module needs a neutral destination, executable comparisons and 
   assert.throws(() => check({ ...evidence, unchanged: 'fake' }, false), /unchanged/)
   check({ ...evidence, unchanged: '223ad99f' }, false)
 })
+
+function boardProof(option, added = [option]) {
+  const owner = 'core/agent:ManagedAgentTeamOptions'
+  const fixtures = ['added-team-channels']
+  const row = { ...feature, exports: {}, fields: { [owner]: option }, fixtures, added,
+    for: { [option]: 'Team::board' } }
+  const entry = { ...glue[0], evidence: { fixtures }, added }
+  const data = { ...inventory, fixtures: new Set(fixtures), api: [owner + '.' + option] }
+  return { row, entry, data }
+}
+
+test('added evidence can cite a public team option absent in 0.1.19', () => {
+  const { row, entry, data } = boardProof('messageBoard')
+  validate([row], [entry], data)
+})
+
+test('added evidence cannot replace comparisons of existing options or borrow an unrelated field', () => {
+  const { row, entry, data } = boardProof('collaboration')
+  assert.throws(() => validate([row], [entry], data), /0\.1\.19/)
+  assert.throws(() => validate([{ ...row, added: ['messageBoard'] }], glue, data), /messageBoard/)
+  const current = boardProof('messageBoard')
+  assert.throws(() => validate([{ ...current.row, added: [] }], glue, current.data), /added/)
+  assert.throws(() => validate([current.row], [entry], current.data), /collaboration/)
+  assert.throws(() => validate([current.row], [{ ...entry, added: ['memory'] }], current.data), /memory/)
+})
+
+test('migrations accept only the added fields verified for their fixture', () => {
+  const { row, entry, data } = boardProof('messageBoard')
+  const added = validate([row], [entry], data)
+  const evidence = { ...entry.evidence, items: ['team/board.rs#Board'], removed: 'Board operations moved.' }
+  const migrate = names => checkMigrations([{ ...entry, kind: 'business' }], [
+    { ...entry, added: names, evidence, audited: true },
+  ], { added, fixtures: data.fixtures, changed: () => true })
+  migrate(['messageBoard'])
+  assert.throws(() => migrate(['collaboration']), /0\.1\.19/)
+  assert.throws(() => migrate(['memory']), /memory/)
+  assert.throws(() => migrate(undefined), /added/)
+})

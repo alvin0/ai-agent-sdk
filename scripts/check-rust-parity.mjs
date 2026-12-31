@@ -36,14 +36,14 @@ function glueModules() {
   })
 }
 
-const fixtures = new Set(readdirSync('tests/unit/rust-host').filter(file => file.startsWith('upgrade-')
+const fixtures = new Set(readdirSync('tests/unit/rust-host').filter(file => /^(upgrade|added)-/.test(file)
   && file.endsWith('.spec.ts')).map(file => file.slice(0, -8)))
 const api = values.rust ? undefined : (await import('./rust-parity/declarations.mjs')).declarations()
 const inventory = { api, fixtures, modules: glueModules(), previous: previous(values.base) }
-validate(rows, glue, inventory)
+const added = validate(rows, glue, inventory)
 if (values.base && !/^0+$/.test(values.base)) {
   const before = previous(values.base, 'rust/parity/glue.json')
-  checkMigrations(before, glue, { changed: changedGlue(values.base), fixtures })
+  checkMigrations(before, glue, { changed: changedGlue(values.base), fixtures, added })
 }
 if (!values.surface) {
   const { library, passed } = consumer()
