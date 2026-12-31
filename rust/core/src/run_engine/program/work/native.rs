@@ -142,6 +142,7 @@ fn operation(effect: Effect<'_>, parent: &Parent, id: EffectId) -> Result<run_en
             step,
             exclusive_program: false,
             mode: None,
+            mode_if_matched: Vec::new(),
             pipeline: None,
         },
         Effect::Authorize { actions, .. } => ToolPolicy { id, slot, actions },

@@ -130,8 +130,19 @@ impl Registry {
 }
 
 impl Hooks {
-    pub(in crate::run_engine) fn rewrites(&self) -> bool {
-        self.before.is_some() || self.permission.is_some()
+    /// Foreground handlers that may change the parsed arguments. An unconditional
+    /// match needs no host predicates. Other expressions belong to the host.
+    pub(in crate::run_engine) fn rewriters(&self) -> (bool, Vec<u32>) {
+        let mut predicates = Vec::new();
+        let waves = self.before.iter().chain(&self.permission);
+        let handlers = waves.flat_map(|wave| &wave.handlers);
+        for handler in handlers.filter(|handler| !handler.background) {
+            if !handler.match_regex {
+                return (true, Vec::new());
+            }
+            predicates.push(handler.id.0);
+        }
+        (!predicates.is_empty(), predicates)
     }
 
     pub(in crate::run_engine) fn permissions(&self) -> (bool, bool) {

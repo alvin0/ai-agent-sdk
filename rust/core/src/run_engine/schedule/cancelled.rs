@@ -1,6 +1,6 @@
 //! Close each announced or queued tool call before an interrupted turn ends. The callbacks of a call
 //! that had started still hear that it was cancelled.
-use super::{Action, AgentRun, BatchCall, Fault, Pending, Phase, SlotId, Step, ToolCall, announce_tool};
+use super::{Action, AgentRun, BatchCall, Fault, Pending, Phase, SlotId, Step, ToolCall, Transition, announce_tool};
 use crate::run_engine::{
     FailureDiagnostic, Reason,
     failure_span::{BatchEnd, HostFailure},
@@ -9,17 +9,6 @@ use crate::run_engine::{
     thrown::{Thrown, cancelled},
     tool_after::{PostBatch, ResultRow, Stage},
 };
-
-impl super::group::Group {
-    fn cancel_stage(&mut self, step: &mut Step, call: &ToolCall, emit: bool) -> Stage {
-        if self.announces(call) {
-            announce_tool(step, call, emit);
-            Stage::Cut
-        } else {
-            Stage::Unheard
-        }
-    }
-}
 
 impl AgentRun {
     /// The abort can come before the host started the pending call, or after it.
@@ -45,6 +34,44 @@ impl AgentRun {
         aborted || self.told.cut_off.is_some()
     }
 
+    /// A synchronous abort from a body still lets the scheduler prepare the
+    /// following calls. Their modes decide where the announcements go.
+    fn interrupt_launch(&mut self, step: &mut Step, performed: bool) -> Result<bool, Fault> {
+        let action = match self.pending.as_slice() {
+            [Pending::StartTool(_, slot)] => {
+                let slot = *slot;
+                Transition::Rust(self.scheduled()?.queue.started(slot)?)
+            }
+            [Pending::PrepareTool(_, slot)] if !performed => {
+                let slot = *slot;
+                let Some(next) = self.scheduled()?.deferred.take() else {
+                    return Ok(false);
+                };
+                // The original preparation already opened its ledger entry.
+                self.prepare_action(step, slot, next.call)?
+            }
+            _ => return Ok(false),
+        };
+        let batch = self.scheduled()?;
+        batch.aborted = true;
+        // An undelivered recovery or refusal is cancelled too. The signal can have
+        // reached the host after announcement but before dispatch of the first body.
+        let started = std::mem::take(&mut batch.started);
+        for slot in batch.calls.keys() {
+            let result = super::ToolOutcome {
+                admitted: started.contains(slot),
+                ..cancelled()
+            };
+            batch.ready_results.insert(*slot, result.into());
+        }
+        match action {
+            Transition::Rust(next) => self.issue_action(step, next)?,
+            Transition::Host(effect) => step.effects.push(*effect),
+            Transition::Published => (),
+        }
+        Ok(true)
+    }
+
     /// Cut off the calls of the open batch. Returns whether there was one. It then also ends the run,
     /// if a callback still hears of its call only behind that.
     pub(in crate::run_engine) fn abort_tools(&mut self, step: &mut Step, performed: bool) -> Result<bool, Fault> {
@@ -55,6 +82,9 @@ impl AgentRun {
                     // This hook ended in front of the calls that end now.
                     let code = self.told.cut_off.as_ref().and_then(FailureDiagnostic::code);
                     self.ledger.fail(code);
+                }
+                if !self.scheduled()?.aborted && self.interrupt_launch(step, performed)? {
+                    return Ok(true);
                 }
                 return self.cut_batch(step, performed, None).map(|()| true);
             }
@@ -111,7 +141,6 @@ impl AgentRun {
         let policies = self.review_policies();
         let catalog = std::sync::Arc::clone(&self.tool_catalog);
         let legacy_errors = self.config.legacy_tool_errors;
-        let emit = self.config.emit_events;
         let shown = cancelled().project(legacy_errors)?;
         let plain = cancelled().project(true)?;
         let scheduled = self.scheduled()?;
@@ -145,10 +174,11 @@ impl AgentRun {
             rows.push(row);
         }
         if !ends {
-            rows.extend(unheard.into_iter().map(|call| {
-                let stage = scheduled.group.cancel_stage(step, &call, emit);
-                ResultRow::cut(call, false, stage, shown.clone())
-            }));
+            rows.extend(
+                unheard
+                    .into_iter()
+                    .map(|call| ResultRow::cut(call, false, Stage::Unheard, shown.clone())),
+            );
         }
         for row in &mut rows {
             if row.stage == Stage::Open {

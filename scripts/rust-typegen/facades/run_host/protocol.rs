@@ -125,6 +125,7 @@ pub(super) const OPERATIONS: &[Operation] = &[
             ("pipeline?", "ToolDeadline"),
             ("exclusiveProgram?", "true"),
             ("mode?", "'exclusive'"),
+            ("modeIfMatched?", "number[]"),
         ],
         receipt: "toolPrepared",
         delivery: Immediate,

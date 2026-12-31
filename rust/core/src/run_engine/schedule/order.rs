@@ -19,11 +19,8 @@ impl AgentRun {
         slot: SlotId,
         call: ToolCall,
     ) -> Result<Transition, Fault> {
-        if let Some(preparation) = self.scheduled()?.group.take(slot) {
-            return self.admit_group_member(step, (slot, call), preparation);
-        }
         if !self.scheduled()?.queue.occupied() {
-            if let Some(tool) = self.preview_tool(&call, true) {
+            if let Some(tool) = self.preview_tool(&call) {
                 self.scheduled()?.group.first = Some((slot, call.clone()));
                 let (_, pipeline) = self.call_deadlines(slot, tool)?;
                 return self.ask_host((slot, call), tool.id, (pipeline, false));
@@ -45,27 +42,6 @@ impl AgentRun {
         };
         let (_, pipeline) = self.call_deadlines(slot, tool)?;
         self.ask_host((slot, call), tool.id, (pipeline, false))
-    }
-
-    pub(super) fn admit_group_member(
-        &mut self,
-        step: &mut Step,
-        (slot, call): (SlotId, ToolCall),
-        preparation: ToolPreparation,
-    ) -> Result<Transition, Fault> {
-        if self.scheduled()?.queue.occupied() {
-            self.scheduled()?.deferred = Some(Deferred {
-                call,
-                preparation: None,
-            });
-        } else {
-            let refused = self.announce_call(step, slot, &call)?;
-            self.scheduled()?.refused = refused;
-        }
-        if let Some(preparation) = self.admit_preparation(step, slot, preparation)? {
-            self.apply_preparation(step, slot, preparation)?;
-        }
-        Ok(Transition::Published)
     }
 
     /// The calls before a held one have settled.
@@ -90,16 +66,15 @@ impl AgentRun {
         let Some(mut deferred) = self.scheduled()?.deferred.take() else {
             return Ok(Some(preparation));
         };
+        self.scheduled()?.group.current = Some(slot);
         if self.preparation_mode(&deferred.call.tool_name, &preparation) == Mode::Parallel {
             let refused = self.announce_call(step, slot, &deferred.call)?;
             self.scheduled()?.refused = refused;
             return Ok(Some(preparation));
         }
         let scheduled = self.scheduled()?;
-        // A preview's timer starts on its first admitted operation.
-        if scheduled.group.current == Some(slot) || !scheduled.pipeline.remove(&slot) {
-            deferred.preparation = Some(preparation);
-        }
+        // A change to shared state while waiting must not re-run the parser or classifier.
+        deferred.preparation = Some(preparation);
         scheduled.deferred = Some(deferred);
         let action = scheduled.queue.hold(slot)?;
         self.issue_action(step, action)?;
@@ -108,6 +83,14 @@ impl AgentRun {
 
     fn open_call(&mut self, step: &mut Step, slot: SlotId, call: ToolCall) -> Result<Transition, Fault> {
         let refused = self.announce_call(step, slot, &call)?;
+        if self.scheduled()?.aborted {
+            let result = refused.ok_or(Fault::CompletionOrder)?;
+            return Ok(Transition::Rust(self.scheduled()?.decline(
+                slot,
+                Mode::Exclusive,
+                result,
+            )?));
+        }
         let tool = self.offered_tool(&call.tool_name);
         let hosted = self.hosts_control(&call.tool_name);
         let refused = refused.or_else(|| {
@@ -177,9 +160,11 @@ impl AgentRun {
         tool: ToolId,
         (pipeline, exclusive_program): (Option<ToolDeadline>, bool),
     ) -> Result<Transition, Fault> {
+        let (rewrite, mode_if_matched) = self.rewriters(&call.tool_name);
         Ok(Transition::host(Effect::PrepareTool {
             exclusive_program,
-            mode: self.rewrites_arguments(&call.tool_name).then_some(Mode::Exclusive),
+            mode: rewrite.then_some(Mode::Exclusive),
+            mode_if_matched,
             pipeline,
             id: self.next_id()?,
             slot,
@@ -198,6 +183,13 @@ impl AgentRun {
         call: &ToolCall,
     ) -> Result<Option<ToolOutcome>, Fault> {
         announce_tool(step, call, self.config.emit_events);
+        if self.scheduled()?.aborted {
+            self.scheduled()?.calls.insert(slot, call.clone());
+            return Ok(Some(ToolOutcome {
+                admitted: false,
+                ..crate::run_engine::thrown::cancelled()
+            }));
+        }
         let tool = self.offered_tool(&call.tool_name);
         self.scheduled()?.calls.insert(slot, call.clone());
         if let Some(result) = self.confirmation_decline(&call.tool_name)? {
@@ -271,18 +263,22 @@ impl AgentRun {
         self.tool_catalog.get(name).is_some_and(|tool| tool.local)
     }
 
-    fn rewrites_arguments(&self, name: &str) -> bool {
+    fn rewriters(&self, name: &str) -> (bool, Vec<u32>) {
         self.lifecycle
             .as_ref()
             .and_then(|run| run.tool_hooks(name))
-            .is_some_and(|hooks| hooks.rewrites())
+            .map(|hooks| hooks.rewriters())
+            .unwrap_or_default()
     }
 
     /// A call that cannot run is exclusive, and so is a call with a hook that can replace its arguments.
     pub(super) fn preparation_mode(&self, name: &str, preparation: &ToolPreparation) -> Mode {
         match preparation {
-            ToolPreparation::Ready { mode, .. } if !self.rewrites_arguments(name) => *mode,
-            ToolPreparation::Ready { .. } | ToolPreparation::Failed { .. } => Mode::Exclusive,
+            ToolPreparation::Ready { mode, .. } => match self.rewriters(name) {
+                (true, tests) if tests.is_empty() => Mode::Exclusive,
+                _ => *mode,
+            },
+            ToolPreparation::Failed { .. } => Mode::Exclusive,
         }
     }
 

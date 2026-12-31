@@ -99,12 +99,14 @@ type Ticket = { index: number; parent: "foreground" | "background"; race: "signa
 type Launch = Pick<Accepted, "background" | "unmatched"> & { selected: Ticket[]; error?: string }
 type Retain = Parameters["retain"]
 
+export function matchExpression(callbacks: readonly CapturedRegistration[], id: number, name: string) {
+  const matcher = callbacks[id]!.matcher as RegExp
+  return new RegExp(matcher.source, matcher.flags).test(name)
+}
+
 function plan(callbacks: readonly CapturedRegistration[], parameters: Parameters) {
   const { handlers, subject } = parameters.wave
-  const matches = handlers.filter(row => row.matchRegex).map(({ id }) => {
-    const matcher = callbacks[id]!.matcher as RegExp
-    return new RegExp(matcher.source, matcher.flags).test(subject!)
-  })
+  const matches = handlers.filter(row => row.matchRegex).map(({ id }) => matchExpression(callbacks, id, subject!))
   const result = toolPolicy<Launch>("hookLaunch", { handlers, matches,
     foregroundAborted: parameters.foreground.aborted, hasBackground: parameters.background !== undefined,
     awaitForegroundTeardown: Boolean(parameters.awaitForegroundTeardown) })

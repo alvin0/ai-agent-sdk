@@ -101,6 +101,9 @@ pub enum Effect {
         exclusive_program: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         mode: Option<engine::tool_batch::Mode>,
+        /// Apply the requested mode if any of these host expressions match. Empty means unconditional.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        mode_if_matched: Vec<u32>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pipeline: Option<engine::tool_deadline::ToolDeadline>,
         id: EffectId,

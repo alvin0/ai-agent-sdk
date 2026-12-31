@@ -102,27 +102,26 @@ fn turn_through_callback_port() -> Result<(), Error> {
 }
 
 #[test]
-fn callback_descriptors_prepare_the_group_before_announcing_it() -> Result<(), Error> {
+fn callback_descriptors_classify_each_sibling_after_the_previous_launch() -> Result<(), Error> {
     let mut run = AgentRun::new(serde_json::from_value(json!({
         "provider":"offline","model":"gpt-6-luna","turn":1,"traceId":"trace","history":[],
         "tools":[{"name":"read","classifyConcurrency":true}],"maxParallel":2,"useToolScheduler":true
     }))?)?;
     let mut step = run.start()?;
-    for mut receipt in [
-        json!({"kind":"model","eof":true,"chunks":[
-            {"type":"tool-call-delta","index":0,"id":"a","name":"read","argumentsDelta":"{}"},
-            {"type":"tool-call-delta","index":1,"id":"b","name":"read","argumentsDelta":"{}"},
-            {"type":"finish","reason":{"kind":"tool-calls"}}]}),
-        json!({"kind":"toolPrepared","preparation":{"kind":"ready","args":1,"mode":"parallel"}}),
-        json!({"kind":"toolPrepared","preparation":{"kind":"ready","args":2,"mode":"parallel"}}),
+    let prepare = |args| json!({"kind":"toolPrepared","preparation":{"kind":"ready","args":args,"mode":"parallel"}});
+    let calls = json!({"kind":"model","eof":true,"chunks":[
+        {"type":"tool-call-delta","index":0,"id":"a","name":"read","argumentsDelta":"{}"},
+        {"type":"tool-call-delta","index":1,"id":"b","name":"read","argumentsDelta":"{}"},
+        {"type":"finish","reason":{"kind":"tool-calls"}}]});
+    for (kind, announced, mut receipt) in [
+        ("model", None, calls),
+        ("prepareTool", None, prepare(1)),
+        ("startTool", Some("a"), json!({"kind":"toolStarted"})),
+        ("prepareTool", None, prepare(2)),
     ] {
         let effect = serde_json::to_value(step.effects.first().ok_or("expected an effect")?)?;
-        assert!(
-            !step
-                .events
-                .iter()
-                .any(|event| matches!(event, crate::run_engine::Event::ToolCall { .. }))
-        );
+        assert_eq!(effect.get("kind"), Some(&json!(kind)));
+        assert_eq!(announced_call(&step), announced);
         receipt
             .as_object_mut()
             .ok_or("receipt")?
@@ -131,12 +130,18 @@ fn callback_descriptors_prepare_the_group_before_announcing_it() -> Result<(), E
     }
     let effect = serde_json::to_value(step.effects.first().ok_or("expected a body")?)?;
     assert_eq!(effect.get("kind"), Some(&json!("startTool")));
-    assert!(
-        step.events
-            .iter()
-            .any(|event| matches!(event, crate::run_engine::Event::ToolCall { .. }))
-    );
+    assert_eq!(announced_call(&step), Some("b"));
     Ok(())
+}
+
+fn announced_call(step: &crate::run_engine::Step) -> Option<&str> {
+    let mut calls = step.events.iter().filter_map(|event| match event {
+        crate::run_engine::Event::ToolCall { call, .. } => Some(call.call_id.as_str()),
+        _ => None,
+    });
+    let first = calls.next();
+    assert!(calls.next().is_none());
+    first
 }
 
 #[test]

@@ -171,15 +171,18 @@ impl Group {
             Effect::PrepareTool {
                 id,
                 mode,
+                mode_if_matched,
                 slot,
                 call,
                 step,
                 turn,
                 ..
             } => {
+                let fixed = mode.is_some() && host.handlers.matches_any(&mode_if_matched, call.name())?;
                 let mode = self
-                    .prepare(host, (slot, call, mode.is_some()), ((turn, step), cancel))
-                    .map(|tool| {
+                    .prepare(host, (slot, call, fixed), ((turn, step), cancel))
+                    .map(|mut tool| {
+                        tool.classify_policy(fixed);
                         let mode = tool.mode;
                         self.prepared.insert(slot, tool);
                         mode

@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Order of parallel tools and background hooks as in 0.1.19 (2027-01-01)
+
+- **Range:** the commit after `ed9001e1`. Core ABI 1042 → 1043, the matrix stays at 40 done and 78 partial.
+- **Corrected for TypeScript applications** (both differences on this branch only, never published):
+  - A hook with `async`, or with a RegExp matcher that does not match the tool, no longer makes the tools of a group run one after another. Only a hook that can change the call does that.
+  - In a group, each call is parsed and classified (`isConcurrencySafe`) after the call before it was started, not all of them in advance.
+  - A cancellation while the group starts announces and settles the calls that follow, with `TOOL_ABORTED`, also for a stored result.
+- **Rust:** the same rules in `run_engine/schedule/{order,group,cancelled}.rs`, checked through public tool and classifier callbacks (`tool_admission.rs`). A dropped reader does not call application code.
+- **Calls over the boundary:** ten parallel tools need 313 JavaScript and 271 Rust calls before and after.
+- **Checks of the lane:** 491 tests of the Rust consumer with an empty `PATH`, 1,079 of 1,079 selected WASM tests, the new comparison `upgrade-tool-admission` on 0.1.19.
+
 ## Messages during a summary, checkpoints and Stop hooks as in 0.1.19 (2026-12-31)
 
 - **Range:** the commit after `82e3db01`. Core ABI stays 1042, the matrix stays at 40 done and 78 partial.

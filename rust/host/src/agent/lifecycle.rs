@@ -139,6 +139,16 @@ impl Lifecycle {
 }
 
 impl Handlers {
+    pub(super) fn matches_any(&self, ids: &[u32], name: &str) -> Result<bool, Error> {
+        for &id in ids {
+            let slot = usize::try_from(id).map_err(|_| Error::host("unknown lifecycle hook"))?;
+            if self.lifecycle.matches(slot, name)? {
+                return Ok(true);
+            }
+        }
+        Ok(ids.is_empty())
+    }
+
     pub(super) fn tool_hooks(&self) -> bool {
         self.lifecycle.entries.iter().any(|entry| entry.hook.uses_tool_call())
     }

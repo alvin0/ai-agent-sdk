@@ -89,7 +89,7 @@ impl ScheduledTools {
                 return Err(Fault::CompletionKind);
             }
         };
-        Ok((result, Stage::Open))
+        Ok((result, if self.aborted { Stage::Cut } else { Stage::Open }))
     }
 
     fn expired_pipeline(&mut self, slot: SlotId) -> Result<ToolOutcome, Fault> {
@@ -207,7 +207,7 @@ impl AgentRun {
             self.end_failed_batch(step, end, aborted);
             return Ok(None);
         }
-        if aborted {
+        if aborted && matches!(action, Action::Finished) {
             let calls = std::mem::take(&mut scheduled.observed);
             self.end_aborted_tools(step, calls)?;
             return Ok(None);

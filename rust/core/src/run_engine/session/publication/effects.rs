@@ -313,7 +313,7 @@ impl Plan {
             [Effect::LifecycleAdmission { request, .. }] if request.survives_abort() => Some(Self::Cleanup),
             [Effect::MemoryStore { .. }] => Some(Self::Commit),
             [Effect::ToolPolicy { actions, .. }] if starts_broker(actions) => Some(Self::Commit),
-            [Effect::BeforeStep { .. }] if cut => Some(Self::Cleanup),
+            [Effect::BeforeStep { .. } | Effect::PrepareTool { .. }] if cut => Some(Self::Cleanup),
             [Effect::TerminalHook { .. }] if aborted || cut => Some(Self::Cleanup),
             [Effect::AfterToolBatch { late: true, .. }] => Some(Self::Late),
             [Effect::ToolAfter { .. } | Effect::RenderToolError { .. } | Effect::SpillToolOutput { .. }] if cut => {

@@ -26,7 +26,7 @@ impl AgentRun {
         preparation: ToolPreparation,
     ) -> Result<(), Fault> {
         if self.scheduled()?.group.first.is_some() {
-            return self.collect_group(step, slot, preparation);
+            return self.admit_head(step, slot, preparation);
         }
         if let Some(preparation) = self.admit_preparation(step, slot, preparation)? {
             return self.apply_preparation(step, slot, preparation);

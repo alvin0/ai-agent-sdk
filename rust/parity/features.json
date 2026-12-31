@@ -908,9 +908,11 @@
      "RuntimeAgentLimits.maxParallelToolCalls": "Limits::parallel"
    },
    "rust": ["ToolMode", "Limits", "FunctionTool::parallel", "SessionBuilder::limits"],
-   "tests": ["consumer/scenarios::concurrent_and_exclusive",
+   "tests": ["consumer/tool_admission::classification_observes_earlier_dispatch",
+     "consumer/tool_admission::only_matching_foreground_rules_can_force_exclusion",
+     "consumer/scenarios::concurrent_and_exclusive",
      "consumer/tool_execution::bounds_and_grouped_failure_match_typescript"],
-   "fixtures": ["upgrade-tool-execution"],
+   "fixtures": ["upgrade-tool-execution", "upgrade-tool-admission"],
    "fields": {"core/agent:AgentRuntimeLimits core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "maxParallelToolCalls"}},
   {"id": "tool-output", "title": "Limit and render tool results", "area": "Tools and callbacks", "state": "done",
    "for": {
@@ -1193,7 +1195,8 @@
    },
    "rust": ["HookInput::activated_skill", "Session::close", "Session::reset", "SessionBuilder::hook_message_events", "HookMessageEvent",
      "HookData", "Hook", "HookEvent", "HookInput", "HookOutput", "HookFailurePolicy", "Hook::background", "SessionBuilder"],
-   "tests": ["consumer/queued_turns::a_stop_with_an_empty_reason_does_not_notify_the_caller",
+   "tests": ["consumer/tool_admission::only_matching_foreground_rules_can_force_exclusion",
+     "consumer/queued_turns::a_stop_with_an_empty_reason_does_not_notify_the_caller",
      "consumer/compact_hooks::compaction_decisions_control_summary_requests_and_retained_results",
      "consumer/hook_skill::activation_reports_the_source_and_id_once",
      "consumer/hook_errors::body_time_excludes_the_slow_result_interceptor",
@@ -1206,7 +1209,7 @@
      "consumer/lifecycle_end::reset_opens_a_distinct_conversation_for_requests_and_hooks",
      "consumer/team_hook_input::worker_and_batch_expose_the_same_identity_even_after_unknown_tools",
      "consumer/hook_transports::matched_background_answer_arrives_once_and_cannot_stop_a_run"],
-   "fixtures": ["upgrade-queued-turns", "upgrade-hook-activation", "upgrade-hook-team-input", "upgrade-hook-duration", "upgrade-compact-hooks", "upgrade-hook-skill", "upgrade-hook-errors", "upgrade-lifecycle-end", "upgrade-tool-hooks", "upgrade-hook-events", "upgrade-lifecycle-admission", "upgrade-hook-unix"],
+   "fixtures": ["upgrade-tool-admission", "upgrade-queued-turns", "upgrade-hook-activation", "upgrade-hook-team-input", "upgrade-hook-duration", "upgrade-compact-hooks", "upgrade-hook-skill", "upgrade-hook-errors", "upgrade-lifecycle-end", "upgrade-tool-hooks", "upgrade-hook-events", "upgrade-lifecycle-admission", "upgrade-hook-unix"],
    "exports": {
       "core/agent": "CheckpointContext DEFAULT_HOOK_TIMEOUT_MS DEFAULT_STOP_HOOK_CONTINUATION_LIMIT HOOK_EVENT_NAMES HOOK_MATCH_FIELD HookBaseInput HookCommonOutput HookErrorInfo HookEventInputMap HookEventName HookEventOutputMap HookFailurePolicy HookHandler HookInput HookMessageEvent HookOutput HookRegistration LifecycleHooksConfig defineHooks",
       "core": "LifecycleHooksConfig"

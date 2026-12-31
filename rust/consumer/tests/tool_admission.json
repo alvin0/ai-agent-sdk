@@ -1,0 +1,197 @@
+{
+  "repeated": {
+    "trace": [
+      "classify1",
+      "start1",
+      "classify1",
+      "classify2"
+    ],
+    "codes": [
+      "ok",
+      "TOOL_ABORTED",
+      "TOOL_ABORTED"
+    ]
+  },
+  "parallel": {
+    "log": [
+      "parse1",
+      "classify1",
+      "start1",
+      "parse2",
+      "classify2",
+      "start2"
+    ],
+    "overlap": true,
+    "results": [
+      "ok",
+      "ok"
+    ]
+  },
+  "busy": {
+    "log": [
+      "parse1",
+      "classify1",
+      "start1",
+      "parse2",
+      "classify2",
+      "start2"
+    ],
+    "overlap": false,
+    "results": [
+      "ok",
+      "ok"
+    ]
+  },
+  "approve": {
+    "log": [
+      "parse1",
+      "classify1",
+      "approve",
+      "start1",
+      "parse2",
+      "classify2",
+      "approve",
+      "start2"
+    ],
+    "overlap": true,
+    "results": [
+      "ok",
+      "ok"
+    ]
+  },
+  "background": {
+    "log": [
+      "parse1",
+      "classify1",
+      "start1",
+      "parse2",
+      "classify2",
+      "start2"
+    ],
+    "overlap": true,
+    "results": [
+      "ok",
+      "ok"
+    ]
+  },
+  "other": {
+    "log": [
+      "parse1",
+      "classify1",
+      "start1",
+      "parse2",
+      "classify2",
+      "start2"
+    ],
+    "overlap": true,
+    "results": [
+      "ok",
+      "ok"
+    ]
+  },
+  "permission": {
+    "log": [
+      "parse1",
+      "classify1",
+      "start1",
+      "parse2",
+      "classify2",
+      "start2"
+    ],
+    "overlap": true,
+    "results": [
+      "ok",
+      "ok"
+    ]
+  },
+  "matching": {
+    "log": [
+      "parse1",
+      "start1",
+      "parse2",
+      "start2"
+    ],
+    "overlap": false,
+    "results": [
+      "ok",
+      "ok"
+    ]
+  },
+  "together": {
+    "trace": [
+      "parse1",
+      "classify1",
+      "start1",
+      "parse2",
+      "classify2"
+    ],
+    "events": [
+      "tool-call",
+      "tool-call",
+      "tool-result",
+      "tool-result"
+    ]
+  },
+  "alone": {
+    "trace": [
+      "parse1",
+      "classify1",
+      "start1",
+      "parse2",
+      "classify2"
+    ],
+    "events": [
+      "tool-call",
+      "tool-result",
+      "tool-call",
+      "tool-result"
+    ]
+  },
+  "full": {
+    "trace": [
+      "parse1",
+      "classify1",
+      "start1",
+      "parse2",
+      "classify2",
+      "parse3",
+      "classify3",
+      "parse4",
+      "classify4",
+      "parse5",
+      "classify5",
+      "parse6",
+      "classify6",
+      "parse7",
+      "classify7",
+      "parse8",
+      "classify8",
+      "parse9",
+      "classify9",
+      "parse10",
+      "classify10"
+    ],
+    "events": [
+      "tool-call",
+      "tool-call",
+      "tool-call",
+      "tool-call",
+      "tool-call",
+      "tool-call",
+      "tool-call",
+      "tool-call",
+      "tool-result",
+      "tool-result",
+      "tool-result",
+      "tool-result",
+      "tool-result",
+      "tool-result",
+      "tool-result",
+      "tool-result",
+      "tool-call",
+      "tool-call",
+      "tool-result",
+      "tool-result"
+    ]
+  }
+}

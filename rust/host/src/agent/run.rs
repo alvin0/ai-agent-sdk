@@ -191,7 +191,7 @@ impl<'s> Run<'s> {
             match self.advance().await {
                 Ok(packet) => self.accept(packet),
                 Err(error) => {
-                    self.interrupt(error.to_string());
+                    self.interrupt(error.to_string(), true);
                     self.result = Some(Err(error));
                 }
             }
@@ -306,7 +306,7 @@ impl<'s> Run<'s> {
         permit.finish_run(self.state.last_report(), status, self.host.clock.as_ref());
     }
 
-    fn interrupt(&mut self, reason: String) {
+    fn interrupt(&mut self, reason: String, prepare: bool) {
         if !std::mem::take(&mut self.active) {
             return;
         }
@@ -316,8 +316,33 @@ impl<'s> Run<'s> {
             Some(summary) => summary.stop(self.state.maintenance(), &reason),
             None => self.work.stopped(),
         };
-        if let Ok(packet) = self.state.stop(now, reason, stopped) {
+        let mut stopped = self.state.stop(now, reason.clone(), stopped);
+        while let Ok(mut packet) = stopped {
             self.events.extend(packet.events);
+            let Some(effect) = packet.effects.pop() else { break };
+            if !matches!(effect, crate::core::run_engine::Effect::PrepareTool { .. }) {
+                break;
+            }
+            // Only synchronous classifications remain. A dropped reader cannot call user code.
+            let mut replies = Vec::new();
+            let local = self.signals.local.clone();
+            let at = self.host.clock.now();
+            stopped = if prepare
+                && self
+                    .work
+                    .tools
+                    .dispatch(self.host, effect, (local, &mut replies))
+                    .is_ok()
+            {
+                self.state.resume(agent::Receipts {
+                    at,
+                    replies,
+                    model: None,
+                    estimate: None,
+                })
+            } else {
+                self.state.stop(at, reason.clone(), (None, false))
+            };
         }
         self.work = Work::default();
         self.program = None;
@@ -327,7 +352,7 @@ impl<'s> Run<'s> {
 impl Drop for Run<'_> {
     fn drop(&mut self) {
         if self.active {
-            self.interrupt("run dropped".into());
+            self.interrupt("run dropped".into(), false);
         }
         self.settle();
     }

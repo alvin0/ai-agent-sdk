@@ -14,6 +14,7 @@ import { runToolDeadline } from "./run-tool-deadline.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 import type { BodyReceipt, ToolReceipt, StartedReceipt, Effect } from "./run-protocol.ts"
 import type { Answer } from "./run-tool-around.ts"
+import { matchExpression } from "./run-lifecycle-wave.ts"
 import { runPipelineTimer } from "./run-pipeline-timer.ts"
 
 export const programHandles = () => ({ retained: new Map(), closes: new Map(), deadlines: new Map() })
@@ -157,6 +158,12 @@ export function execute(run: OpenRun, effect: Action<"execute" | "executeTool">)
     { kind: "tool", id, result: receipt.result } : run.executed(effect, receipt))
 }
 
+function requestedMode(run: OpenRun, { mode, modeIfMatched, call }: Action<"prepareTool">) {
+  if (modeIfMatched === undefined) return mode
+  const { callbacks } = run.direct!.lifecycle!
+  return modeIfMatched.some(id => matchExpression(callbacks, id, call.toolName)) ? mode : undefined
+}
+
 export function prepare(run: OpenRun, effect: Action<"prepareTool">): Reply {
   const { slot, call, turn, step, id } = effect
   const { leases } = run
@@ -166,7 +173,7 @@ export function prepare(run: OpenRun, effect: Action<"prepareTool">): Reply {
   leases.forget(slot)
   const signal = leases.timers.get(slot)?.signal ?? leases.toolSignal()
   const context = { ...run.logContext, ...call, turn, step, signal, tool: tool.tool, args: tool.args }
-  const mode = effect.mode ?? run.mode(context, tool)
+  const mode = requestedMode(run, effect) ?? run.mode(context, tool)
   if (effect.exclusiveProgram && (mode === false || mode === "exclusive")) {
     return run.exclusive(effect, slot, tool, context)
   }
