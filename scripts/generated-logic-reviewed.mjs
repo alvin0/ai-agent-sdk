@@ -86,9 +86,7 @@ const GROUPS = [
   ["Read the caller options in the order and as often as the original package does. Rust validates them.", {
     "packages/a2a/src/client/media.ts": "8200b58fea0f",
     "packages/protocol-openai-chat-completions/src/internal/media.ts": "8bf86f7ade2d",
-    "packages/provider-copilot/src/adapter.ts": "8cd1cda299b2",
     "packages/provider-copilot/src/option-reads.ts": "ec3147271be3",
-    "packages/provider-openai/src/adapter.ts": "4e5c14a38452",
   }],
   ["Pass stream packets to the Rust translator and yield its chunks.", {
     "packages/protocol-anthropic-messages/src/translate.ts": "b578d55f286e",
