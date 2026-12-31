@@ -38,17 +38,29 @@ Each finished part changes its rows in the same commit.
 
 ## Priorities since 2026-12-31
 
-Set by the maintainer. They replace the order of the slices below, the contents of the slices stay.
+Set by the maintainer, last changed on 2026-12-31, 09:21. They replace the order of the slices below, the contents of the slices stay.
 
-1. **P0:** CI is green and a proof runs in CI that a Rust application can use the packaged crates `ai-agent-sdk-core` and `ai-agent-sdk` without the repository and without Node.js.
-2. **P1:** the rows that are still `missing`. After P6ab these are `execution`, `team-progress`, `peers` and `quickjs`.
-3. **P2:** the `partial` rows. A part closes the rows it opens.
+Done: a Rust application builds from the packaged crates without the repository, and this runs in CI (P0). No row is `missing` any more (P1). CI has to stay green, a red job goes before everything else. The order from here on:
 
-In every part the business modules of `js_glue` that belong to the same area move into the core. `rust/parity/glue.json` lists 101 modules of kind `business` at this point, 25 of them audited. An entry changes its kind only when the decision has left the module, and it names the item of the core that took it over.
+1. Regressions against 0.1.19 come first, at any time.
+2. The two capabilities of the first list that are not finished: the task board (`board`) and the shared memory of a team (`team-memory`).
+3. The business modules of `js_glue`, in the order teams, skills, providers and authentication, run engine, history, memory, code mode, MCP.
+4. The other `partial` rows, together with the modules of their area.
+5. The complete benchmark on a release build of the current code: Rust alone, native add-on, WebAssembly, TypeScript 0.1.19.
+6. A stronger proof that the Rust SDK stands alone: a runner that has only Rust, and a check of normal and build dependencies.
+
+What counts:
+
+- A row that goes from `missing` to `partial` is not finished. Only `done` counts, with an implementation from end to end and a comparison of its behaviour with 0.1.19, including wrong and unusual input.
+- A module of `js_glue` does not count as migrated because its class changed. `glue.json` has to name the item of the core that decides now, the tests that cover it and what was removed from the glue. No decision may exist twice.
+
+An audit on 2026-12-31 went through all 44 modules that had left the class `business` until then. Three of them had no changed line in that commit (`hook_settings`, `hook_decision`, `tool_flow/admission`). They only convert JavaScript values, their rules were in the core already. `copilot_router` still repeats two small rules and is cleaned up with the providers. `glue.json` lists 82 modules of kind `business` now.
+
+One lane works since 2026-12-31. The letters S and T of the parts are kept as names.
 
 ### Parts of P2
 
-Every partial row belongs to one part. A part ends when its rows are `done` and the listed modules of `js_glue` have lost their decisions. A row that stays open keeps the exact missing point in `open` and moves to the next part by name, it is never closed with a narrower title. Two lanes work at the same time and own different files.
+Every partial row belongs to one part. A part ends when its rows are `done` and the listed modules of `js_glue` have lost their decisions. A row that stays open keeps the exact missing point in `open` and moves to the next part by name, it is never closed with a narrower title.
 
 | Part | Rows (identity in `features.json`) | Business modules of `js_glue` that go with it |
 |---|---|---|
