@@ -37,6 +37,13 @@ pub(super) fn begin(logger: Logger, record: ProviderResponseLogRecord) -> Option
     task.as_mut().poll(&mut cx).is_pending().then_some(task)
 }
 
+/// Wait for a callback that did not complete on its first poll.
+pub(super) async fn finish(pending: Option<Completion>) {
+    if let Some(completion) = pending {
+        completion.await;
+    }
+}
+
 async fn respond(logger: Logger, record: ProviderResponseLogRecord) {
     let mut task = std::pin::pin!(async move { logger(record).await });
     poll_fn(move |cx| catch_unwind(AssertUnwindSafe(|| task.as_mut().poll(cx))).unwrap_or(Poll::Ready(()))).await;

@@ -76,9 +76,7 @@ impl Effects {
                     .ok_or_else(|| Error::host("Missing response logger"))?;
                 let pending = super::logging::begin(logger, *record);
                 self.start(ticket, async move {
-                    if let Some(completion) = pending {
-                        completion.await;
-                    }
+                    super::logging::finish(pending).await;
                     Reply::new(ticket, Receipt::Ready)
                 });
             }
