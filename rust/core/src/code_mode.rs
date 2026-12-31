@@ -11,7 +11,7 @@ pub const DEFAULT_TOOL_NAME: &str = "run_code";
 mod declarations;
 mod default_limits;
 mod output;
-mod program;
+pub(crate) mod program;
 pub mod quickjs;
 
 pub(crate) use program::js_space;

@@ -80,6 +80,7 @@ impl CodeModeExecutor for QuickJsCodeExecutor {
     async fn execute(&self, request: CodeModeRequest, bridge: &mut CodeModeBridge<'_>) -> CodeModeRunResult {
         let ms = request.limits.wall_ms;
         let deadline = Instant::now() + Duration::from_millis(ms.into());
+        let standalone = !bridge.supervised();
         let program = match self.mode.prepare(&request) {
             Ok(source) => source,
             Err(error) => return CodeModeRunResult::error(error),
@@ -108,7 +109,7 @@ impl CodeModeExecutor for QuickJsCodeExecutor {
         let error = tokio::select! {
             biased;
             _=signal.cancelled()=>CodeModeError::aborted(),
-            _=sleep_until(deadline)=>quickjs::deadline(&ms.to_string()),
+            _=sleep_until(deadline), if standalone=>quickjs::deadline(&ms.to_string()),
             output=drive(recv,bridge,&mut reply)=>{
                 stop.0=None;
                 return logs.publish(output);

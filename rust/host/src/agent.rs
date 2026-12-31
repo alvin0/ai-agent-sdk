@@ -17,6 +17,7 @@ mod direct;
 pub use direct::{DirectRun, run_agent, run_turn};
 mod definitions;
 mod evidence;
+mod program;
 mod providers;
 pub use evidence::{EvidenceReducer, reduce_evidence};
 mod standalone;
@@ -45,6 +46,7 @@ type Tools = HashMap<String, Arc<dyn Tool>>;
 pub struct Agent {
     definition: Arc<Definition>,
     tools: Arc<Tools>,
+    programs: Arc<[crate::code_mode::AgentProgram]>,
 }
 
 impl Agent {
@@ -53,6 +55,7 @@ impl Agent {
         AgentBuilder {
             definition: Definition::new(id.into()),
             tools: Vec::new(),
+            programs: Vec::new(),
         }
     }
 
@@ -78,6 +81,7 @@ impl Agent {
 pub struct AgentBuilder {
     definition: Definition,
     tools: Vec<Arc<dyn Tool>>,
+    programs: Vec<crate::code_mode::AgentProgram>,
 }
 
 impl AgentBuilder {
@@ -143,40 +147,22 @@ impl AgentBuilder {
         self
     }
 
-    /// Register a tool in model catalog order.
-    pub fn tool(mut self, tool: impl Tool + 'static) -> Self {
-        self.tools.push(Arc::new(tool));
-        self
-    }
-
-    /// Set all default limits.
-    pub fn limits(mut self, limits: Limits) -> Self {
-        self.definition.limits = limits;
-        self
-    }
-
-    /// Set the work step budget.
-    pub fn max_steps(mut self, steps: u32) -> Self {
-        self.definition.limits.steps = Some(steps);
-        self
-    }
-
-    /// Enable or disable task memory.
-    pub fn memory(mut self, enabled: bool) -> Self {
-        self.definition.memory = Some(enabled);
-        self
-    }
-
     /// Validate before opening a session.
     pub fn build(mut self) -> Result<Agent, Error> {
-        self.definition
-            .catalog(self.tools.iter().map(|tool| (tool.schema(), tool.budget())));
+        self.definition.programs = self.programs.iter().map(|p| p.policy.clone()).collect();
+        let programs = self
+            .programs
+            .iter()
+            .map(|p| (p.policy.schema(), crate::ToolBudget::default()));
+        let tools = self.tools.iter().map(|tool| (tool.schema(), tool.budget()));
+        self.definition.catalog(tools.chain(programs));
         self.definition.validate()?;
         let names = self.definition.tools.iter().map(|schema| schema.name.clone());
         let tools = names.zip(self.tools).collect();
         Ok(Agent {
             definition: Arc::new(self.definition),
             tools: Arc::new(tools),
+            programs: self.programs.into(),
         })
     }
 }
@@ -318,6 +304,7 @@ impl SessionBuilder {
         let summary = definition.summary_provider(resolve)?.unwrap_or_else(|| model.clone());
         let (options, store) = self.store.unzip();
         let resources = Resources {
+            programs: self.agent.programs,
             estimator,
             providers: self.providers,
             store,
@@ -353,6 +340,7 @@ struct Resources {
     store: Option<Arc<dyn MemoryStore>>,
     owner: Option<Arc<Gate>>,
     tools: Arc<Tools>,
+    programs: Arc<[crate::code_mode::AgentProgram]>,
     model: Arc<dyn Model>,
     summary: Arc<dyn Model>,
     on_error: Option<retry::Handler>,

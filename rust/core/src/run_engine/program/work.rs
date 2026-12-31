@@ -1,5 +1,20 @@
 //! Own one exclusive program activation and the child work it can admit.
 mod approval;
+pub(in crate::run_engine) mod native;
+
+/// Project only at the boundary, while the caller's argument subtree is still borrowed.
+pub(super) trait Publish: Sized {
+    fn step(step: super::child::Step<'_>, _parent: &Parent) -> Result<Self, WireFault> {
+        Self::publish(Publication::Step { step: Box::new(step) })
+    }
+    fn publish(value: Publication<'_>) -> Result<Self, WireFault>;
+}
+
+impl Publish for String {
+    fn publish(value: Publication<'_>) -> Result<Self, WireFault> {
+        crate::run_engine::wire::encode(&value)
+    }
+}
 mod call;
 mod ending;
 mod reply;
@@ -44,8 +59,10 @@ struct Active {
 }
 
 pub(super) struct Parent {
+    pub(super) id: crate::run_engine::EffectId,
     pub(super) tool: ToolId,
     pub(super) slot: SlotId,
+    pub(super) place: (u32, u32),
     pub(super) call: String,
     pub(super) max_result_bytes: Option<u64>,
     pub(super) calls: ToolCap,
@@ -102,7 +119,7 @@ impl Work {
         })
     }
 
-    pub(super) fn call(&mut self, call: Call<'_>) -> Result<String, WireFault> {
+    pub(super) fn call<T: Publish>(&mut self, call: Call<'_>) -> Result<T, WireFault> {
         let access = self.port.request(&call.name, &call.name);
         let Admit::Execute(child_id) = access else {
             return refusal(access);
@@ -110,7 +127,7 @@ impl Work {
         if let Some(error) = call.authority_error {
             self.port.settled(child_id).map_err(port_fault)?;
             self.authority_failed(error);
-            return crate::run_engine::wire::encode(&Publication::Fatal { error });
+            return T::publish(Publication::Fatal { error });
         }
         let Some(granted) = self.allowed.get(&call.name) else {
             return Err(WireFault::Run(Fault::InvalidConfig));
@@ -168,7 +185,11 @@ impl Work {
         self.issue(child_id, plain.then_some(arguments))
     }
 
-    fn issue(&mut self, child_id: ChildId, plain: Option<&serde_json::value::RawValue>) -> Result<String, WireFault> {
+    fn issue<T: Publish>(
+        &mut self,
+        child_id: ChildId,
+        plain: Option<&serde_json::value::RawValue>,
+    ) -> Result<T, WireFault> {
         let active = self.active.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
         if plain.is_some() {
             self.port.dispatch(child_id).map_err(port_fault)?;
@@ -177,10 +198,10 @@ impl Work {
             }
         }
         let step = active.child.start(plain).map_err(WireFault::Run)?;
-        crate::run_engine::wire::encode(&Publication::Step { step: Box::new(step) })
+        T::step(step, &self.parent)
     }
 
-    pub(super) fn resume(&mut self, reply: Reply, store: &mut Store) -> Result<String, WireFault> {
+    pub(super) fn resume<T: Publish>(&mut self, reply: Reply, store: &mut Store) -> Result<T, WireFault> {
         let Some(active) = self.active.as_mut() else {
             return Err(WireFault::Run(Fault::CompletionOrder));
         };
@@ -192,7 +213,7 @@ impl Work {
         }
         if let Some(error) = reply.authority_error {
             self.authority_failed(error);
-            return crate::run_engine::wire::encode(&Publication::Fatal { error });
+            return T::publish(Publication::Fatal { error });
         }
         if let Some(closed) = reply.closed {
             let step = match &reply.fault {
@@ -202,7 +223,7 @@ impl Work {
             let Some(step) = step else {
                 return self.cut(closed, reply.fault);
             };
-            return crate::run_engine::wire::encode(&Publication::Step { step: Box::new(step) });
+            return T::step(step, &self.parent);
         }
         let completion = reply.completion.ok_or(WireFault::Run(Fault::CompletionKind))?;
         if reply.generation != Some(active.definition) {
@@ -230,15 +251,15 @@ impl Work {
                 charge(&mut self.charged, &mut self.remaining)?;
             }
         }
-        crate::run_engine::wire::encode(&Publication::Step { step: Box::new(step) })
+        T::step(step, &self.parent)
     }
 
-    fn complete(
+    fn complete<T: Publish>(
         &mut self,
         id: ChildId,
         output: ChildResult,
         (at, store): (u64, &mut Store),
-    ) -> Result<String, WireFault> {
+    ) -> Result<T, WireFault> {
         self.port.settled(id).map_err(port_fault)?;
         let Active {
             definition,
@@ -296,7 +317,7 @@ impl Work {
             }
             ChildResult::Stopped { message } => return self.stopped(message),
         };
-        crate::run_engine::wire::encode(&publication)
+        T::publish(publication)
     }
 
     fn record_conclusion(&mut self, name: &str, result: &ToolResult) {
@@ -351,15 +372,15 @@ fn port_fault(_: super::port::Fault) -> WireFault {
     WireFault::Run(Fault::CompletionOrder)
 }
 
-fn reject(code: &'static str, message: String) -> Result<String, WireFault> {
-    crate::run_engine::wire::encode(&Publication::Rejected {
+fn reject<T: Publish>(code: &'static str, message: String) -> Result<T, WireFault> {
+    T::publish(Publication::Rejected {
         ok: false,
         code,
         message,
     })
 }
 
-fn refusal(refusal: Admit) -> Result<String, WireFault> {
+fn refusal<T: Publish>(refusal: Admit) -> Result<T, WireFault> {
     let Admit::Refuse { code, message } = refusal else {
         return Err(WireFault::Run(Fault::CompletionOrder));
     };

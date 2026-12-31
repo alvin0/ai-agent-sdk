@@ -47,6 +47,7 @@ impl AgentRun {
             (id, slot),
             (&name, owner, call),
             ActivationLimits {
+                place,
                 lifecycle: self.lifecycle.as_ref().map(|run| std::sync::Arc::clone(&run.registry)),
                 callbacks: &self.config.tool_policy,
                 broker: self.config.approval_broker,

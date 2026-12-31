@@ -1,6 +1,7 @@
 //! Run an isolated executor with an explicit set of application-granted child tools.
 //! Enable `code-mode-quickjs` for `QuickJsCodeExecutor`. Building the engine requires a C compiler.
 //! No executor is installed by default.
+mod agent;
 #[cfg(feature = "code-mode-quickjs")]
 mod quickjs;
 pub use crate::core::code_mode::{
@@ -9,6 +10,7 @@ pub use crate::core::code_mode::{
     ProgramTool, Provenance, RetainRefused, ToolUsage, UsageKey,
 };
 use crate::{Tool, core::code_mode::ProgramGrant};
+pub use agent::AgentProgram;
 #[cfg(feature = "code-mode-quickjs")]
 pub use quickjs::{QuickJsCodeExecutor, QuickJsMode, QuickJsWorkerEvent};
 use std::{
@@ -62,7 +64,7 @@ impl<E: CodeModeExecutor> CodeModeTool<E> {
     }
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
 }

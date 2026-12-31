@@ -1,4 +1,4 @@
-use super::{Agent, AgentBuilder};
+use super::{Agent, AgentBuilder, Arc, Limits, Tool};
 
 impl Agent {
     /// Inspect this agent's validated settings. Changes through a copied builder leave this agent untouched.
@@ -15,6 +15,7 @@ impl Agent {
             .filter_map(|schema| self.tools.get(&schema.name).cloned())
             .collect();
         AgentBuilder {
+            programs: self.programs.to_vec(),
             definition: self.definition.as_ref().clone(),
             tools,
         }
@@ -37,6 +38,38 @@ impl AgentBuilder {
     /// Describe the agent for other participants. No description by default.
     pub fn description(mut self, description: impl Into<String>) -> Self {
         self.definition.description = Some(description.into());
+        self
+    }
+}
+
+impl AgentBuilder {
+    /// Register a tool in model catalog order.
+    pub fn tool(mut self, tool: impl Tool + 'static) -> Self {
+        self.tools.push(Arc::new(tool));
+        self
+    }
+
+    /// Set all default limits.
+    pub fn limits(mut self, limits: Limits) -> Self {
+        self.definition.limits = limits;
+        self
+    }
+
+    /// Set the work step budget.
+    pub fn max_steps(mut self, steps: u32) -> Self {
+        self.definition.limits.steps = Some(steps);
+        self
+    }
+
+    /// Enable or disable task memory.
+    pub fn memory(mut self, enabled: bool) -> Self {
+        self.definition.memory = Some(enabled);
+        self
+    }
+
+    /// Register an exclusive program after application tools. No programs are installed by default.
+    pub fn program(mut self, program: crate::code_mode::AgentProgram) -> Self {
+        self.programs.push(program);
         self
     }
 }

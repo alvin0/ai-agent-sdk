@@ -24,7 +24,7 @@ pub(in crate::run_engine::program) struct Config {
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub(in crate::run_engine::program) struct Ticket(pub(super) u32);
+pub(in crate::run_engine::program) struct Ticket(pub(in crate::run_engine::program) u32);
 
 /// A plain body only needs its identity and the admitted JSON value.
 /// Keep the protected raw subtree intact through the outer serialization.

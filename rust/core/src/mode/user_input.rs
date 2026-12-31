@@ -198,3 +198,74 @@ pub fn timeout_message(wait_ms: f64) -> String {
          state the assumption you make for each open question, and do not ask the same questions again in this run."
     )
 }
+
+/// Description for human-in-loop mode or ordinary deep mode.
+pub fn description(interactive: bool) -> &'static str {
+    if interactive {
+        concat!(
+            "Ask the user one to three short questions when a material choice or missing fact requires human input, ",
+            "then wait for the response. Provide 2-3 mutually exclusive suggestions; ",
+            "free-form input is added by the client."
+        )
+    } else {
+        concat!(
+            "Ask the user one to three short clarification questions only when blocked, then wait for the response. ",
+            "Provide suggested choices; free-form input is added by the client."
+        )
+    }
+}
+
+/// Visible result of an unanswered question. The model may continue.
+pub fn unanswered(wait_ms: f64) -> Value {
+    json!({"answered":false,"reason":timeout_message(wait_ms)})
+}
+
+/// Result of a user withdrawal. The tool succeeds and the turn ends.
+pub fn withdrawn() -> Value {
+    json!({"aborted":true})
+}
+
+impl InputSettlement {
+    /// If the deadline and caller both cancelled, cancellation of the caller takes precedence.
+    pub fn observe<E>(
+        abort: bool,
+        deadline: impl FnOnce() -> Result<bool, E>,
+        parent: impl FnOnce() -> Result<bool, E>,
+    ) -> Result<Self, E> {
+        Ok(input_settlement(abort, abort && deadline()? && !parent()?))
+    }
+
+    /// The wait is accounted before validating a live response.
+    pub const fn status(self) -> &'static str {
+        if self.interrupted() { "aborted" } else { "success" }
+    }
+
+    /// A response invalidates an earlier completion, even before validation.
+    pub const fn clears_draft(self) -> bool {
+        matches!(self, Self::Answered)
+    }
+
+    /// User withdrawal is final. A timeout leaves the run live.
+    pub const fn concludes(self) -> bool {
+        matches!(self, Self::Aborted)
+    }
+
+    /// The wait ended without an answer.
+    pub const fn interrupted(self) -> bool {
+        !matches!(self, Self::Answered)
+    }
+
+    /// Standalone tool payload. None uses the live response supplied by the broker.
+    pub fn payload(self, wait_ms: f64) -> Option<Value> {
+        match self {
+            Self::Aborted => Some(withdrawn()),
+            Self::Timeout => Some(unanswered(wait_ms)),
+            Self::Answered => None,
+        }
+    }
+}
+
+/// Account for a failed request under its actual cancellation status.
+pub fn failure_status(cancelled: bool) -> &'static str {
+    if cancelled { "aborted" } else { "error" }
+}

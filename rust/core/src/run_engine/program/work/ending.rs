@@ -37,7 +37,7 @@ fn cancelled(child: &Child) -> ToolFailure {
 impl Work {
     /// Close the port for the rest of the program. The open child fails with
     /// the answer that the program reads.
-    pub(super) fn refuse(&mut self, stop: Stop) -> Result<String, WireFault> {
+    pub(super) fn refuse<T: super::Publish>(&mut self, stop: Stop) -> Result<T, WireFault> {
         let answer = self.port.stop(stop);
         if let Admit::Refuse { code, message } = &answer {
             self.ending = Ending::failed(Some(ToolFailure {
@@ -51,7 +51,7 @@ impl Work {
 
     /// The program ended or was cancelled during this child. A callback that ignores
     /// this ends the run too.
-    pub(super) fn cut(&mut self, closed: Closed, deaf: Option<Thrown>) -> Result<String, WireFault> {
+    pub(super) fn cut<T: super::Publish>(&mut self, closed: Closed, deaf: Option<Thrown>) -> Result<T, WireFault> {
         let (code, message) = closed.refusal();
         let child = &self
             .active
@@ -82,7 +82,7 @@ impl Work {
 
     /// A lifecycle hook stopped the run during this child. The program reads
     /// that reason, and it cannot start another child.
-    pub(super) fn stopped(&mut self, message: String) -> Result<String, WireFault> {
+    pub(super) fn stopped<T: super::Publish>(&mut self, message: String) -> Result<T, WireFault> {
         const CODE: &str = "LIFECYCLE_HOOK_STOP";
         self.port.stop(Stop::Fatal);
         self.stop.get_or_insert_with(|| message.clone());

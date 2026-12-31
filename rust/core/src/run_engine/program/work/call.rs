@@ -52,6 +52,14 @@ pub(in crate::run_engine) fn argument_text(packet: &str) -> Option<&str> {
 }
 
 impl<'a> Arguments<'a> {
+    pub(super) fn json(value: &'a RawValue) -> Self {
+        Self {
+            kind: ArgumentKind::Json,
+            facts: 0,
+            value: Some(value),
+        }
+    }
+
     pub(in crate::run_engine::program) fn valid(self) -> Option<&'a RawValue> {
         if matches!(self.kind, ArgumentKind::Invalid) || crate::js_json::graph::json_graph(0, self.facts, 0) != 1 {
             return None;

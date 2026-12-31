@@ -58,27 +58,9 @@ impl JsonSession {
         let stamp: Option<Stamp> = stamp.filter(|_| visible).map(super::decode).transpose()?;
         let before = port.active_trace(id).map(|(_, child, _)| child.to_owned());
         let mut packet = port.resume_child(id, input)?;
-        let approval = port.take_approval(id);
-        let ended = before
-            .filter(|_| port.active_trace(id).is_none())
-            .map(|child| (child, port.ending(id)));
-        if let Some(wait) = &approval.answered {
-            active.run.hear_answer(wait);
-        }
-        if let Some((_, ending)) = &ended {
-            active.run.count_child(ending);
-        }
+        let trace = active.child_changes(id, before)?;
         if let Some(stamp) = stamp {
-            let changes: Vec<ProgramTrace<'_>> = [
-                approval.answered.as_ref().map(ProgramTrace::Answered),
-                ended
-                    .as_ref()
-                    .map(|(child, ending)| ProgramTrace::Close((child, ending))),
-                approval.asked.as_ref().map(ProgramTrace::Asked),
-            ]
-            .into_iter()
-            .flatten()
-            .collect();
+            let changes = trace.events();
             if !changes.is_empty() {
                 packet = active.publish_program(id, &changes, (&stamp, packet))?;
             }
@@ -146,5 +128,46 @@ impl Active {
         } else {
             Ok(output)
         }
+    }
+}
+
+pub(super) struct ChildChanges {
+    approval: program::Approval,
+    ended: Option<(String, program::Ending)>,
+}
+
+impl ChildChanges {
+    pub(super) fn events(&self) -> Vec<ProgramTrace<'_>> {
+        [
+            self.approval.answered.as_ref().map(ProgramTrace::Answered),
+            self.ended
+                .as_ref()
+                .map(|(child, ending)| ProgramTrace::Close((child, ending))),
+            self.approval.asked.as_ref().map(ProgramTrace::Asked),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
+impl Active {
+    pub(super) fn child_changes(&mut self, id: EffectId, before: Option<String>) -> Result<ChildChanges, WireFault> {
+        let port = self
+            .run
+            .programs
+            .as_deref_mut()
+            .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        let approval = port.take_approval(id);
+        let ended = before
+            .filter(|_| port.active_trace(id).is_none())
+            .map(|child| (child, port.ending(id)));
+        if let Some(wait) = &approval.answered {
+            self.run.hear_answer(wait);
+        }
+        if let Some((_, ending)) = &ended {
+            self.run.count_child(ending);
+        }
+        Ok(ChildChanges { approval, ended })
     }
 }

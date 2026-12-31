@@ -1,0 +1,145 @@
+[
+  {
+    "mode": "pass",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse child a", "before child", "body",
+      "after child", "PostToolUse child a", "complete", "after run_code", "PostToolUse run_code -"
+    ],
+    "children": [{"ok":true,"value":7,"schema":"unchecked"}],
+    "text": "ok",
+    "total": 2
+  },
+  {
+    "mode": "error",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse child a", "before child", "body",
+      "after child", "PostToolUseFailure child a", "complete", "after run_code",
+      "PostToolUse run_code -"
+    ],
+    "children": [{"ok":false,"code":"TOOL_FAILED","message":"worker failed"}],
+    "text": "ok",
+    "total": 2
+  },
+  {
+    "mode": "twice",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse child a", "before child", "body",
+      "after child", "PostToolUse child a", "PreToolUse child a", "before child", "body",
+      "after child", "PostToolUse child a", "complete", "after run_code", "PostToolUse run_code -"
+    ],
+    "children": [{"ok":true,"value":7,"schema":"unchecked"},{"ok":true,"value":7,"schema":"unchecked"}],
+    "text": "ok",
+    "total": 3
+  },
+  {
+    "mode": "limit",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse child a", "before child", "body",
+      "after child", "PostToolUse child a", "complete", "after run_code", "PostToolUse run_code -"
+    ],
+    "children": [
+      {"ok":true,"value":7,"schema":"unchecked"},
+      {"ok":false,"code":"PROGRAM_CALL_CAP","message":"the program reached its limit of 1 tool calls"}
+    ],
+    "text": "ok",
+    "total": 2
+  },
+  {
+    "mode": "allow",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse child a", "before child",
+      "PermissionRequest child a", "approval", "body", "after child", "PostToolUse child a",
+      "complete", "after run_code", "PostToolUse run_code -"
+    ],
+    "children": [{"ok":true,"value":7,"schema":"unchecked"}],
+    "text": "ok",
+    "total": 2
+  },
+  {
+    "mode": "deny",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse child a", "before child",
+      "PermissionRequest child a", "approval", "PermissionDenied child a", "complete",
+      "after run_code", "PostToolUse run_code -"
+    ],
+    "children": [{"ok":false,"code":"TOOL_DENIED","message":"check"}],
+    "text": "ok",
+    "total": 1
+  },
+  {
+    "mode": "filter",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse child a", "before child", "body",
+      "after child", "PostToolUse child a", "complete", "after run_code", "PostToolUse run_code -"
+    ],
+    "children": [{"ok":false,"code":"BLOCKED","message":"filtered"}],
+    "text": "ok",
+    "total": 2
+  },
+  {
+    "mode": "question",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse request_user_input a", "question",
+      "PostToolUse request_user_input a", "complete", "after run_code", "PostToolUse run_code -"
+    ],
+    "children": [{"ok":true,"value":{"answers":{"q":{"answers":["A"]}}},"schema":"unchecked"}],
+    "text": "ok",
+    "total": 1
+  },
+  {
+    "mode": "abort",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse request_user_input a", "question",
+      "PostToolUse request_user_input a", "complete", "after run_code", "PostToolUse run_code -"
+    ],
+    "children": [{"ok":true,"value":{"aborted":true},"schema":"unchecked"}],
+    "text": "",
+    "total": 1
+  },
+  {
+    "mode": "missing",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse request_user_input a", "question",
+      "PostToolUseFailure request_user_input a", "complete", "after run_code",
+      "PostToolUse run_code -"
+    ],
+    "children": [
+      {"ok":false,"code":"TOOL_FAILED","message":"the user-input broker returned no valid answer for \"q\""}
+    ],
+    "text": "ok",
+    "total": 1
+  },
+  {
+    "mode": "failed",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse request_user_input a", "question",
+      "PostToolUseFailure request_user_input a", "complete", "after run_code",
+      "PostToolUse run_code -"
+    ],
+    "children": [{"ok":false,"code":"TOOL_FAILED","message":"broker failed"}],
+    "text": "ok",
+    "total": 1
+  },
+  {
+    "mode": "timeout",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse request_user_input a", "question",
+      "PostToolUse request_user_input a", "complete", "after run_code", "PostToolUse run_code -"
+    ],
+    "children": [
+      {"ok":true,"value":{"answered":false,"reason":"The user did not answer within 0 seconds. Continue without their answer: state the assumption you make for each open question, and do not ask the same questions again in this run."},"schema":"unchecked"}
+    ],
+    "text": "ok",
+    "total": 1
+  },
+  {
+    "mode": "wait",
+    "events": [
+      "PreToolUse run_code -", "before run_code", "start", "PreToolUse request_user_input a", "question",
+      "PostToolUse request_user_input a", "complete", "after run_code", "PostToolUse run_code -"
+    ],
+    "children": [{"ok":true,"value":{"answers":{"q":{"answers":["A"]}}},"schema":"unchecked"}],
+    "text": "ok",
+    "total": 1
+  }
+]

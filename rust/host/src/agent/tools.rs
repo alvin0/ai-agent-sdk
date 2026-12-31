@@ -12,6 +12,8 @@ use tokio::time::Sleep;
 
 #[derive(Default)]
 pub(super) struct Group {
+    pub(super) programs: Option<Box<super::program::Launches>>,
+    pub(super) parent: Option<String>,
     pub(super) requests: super::callbacks::Requests,
     prepared: BTreeMap<SlotId, PreparedTool>,
     running: BTreeMap<SlotId, Body>,
@@ -73,15 +75,12 @@ impl Group {
         let Some((call, _)) = self.requests.calls.get_mut(&slot) else {
             return false;
         };
-        let Some(tool) = host.tools.get(&call.tool_name) else {
+        let mut replacement = call.clone();
+        replacement.args = args;
+        let Ok(work) = super::program::prepare(host, (slot, &mut replacement), &mut self.programs, &|| true) else {
             return false;
         };
-        // The group has already been scheduled. A revision revalidates the arguments only,
-        // so the parallelism answer no longer affects admission.
-        let Ok(work) = tool.prepare_with_policy(args.clone(), call.context.clone(), &|| true) else {
-            return false;
-        };
-        call.args = args;
+        *call = replacement;
         self.prepared.insert(slot, work);
         true
     }
@@ -92,17 +91,16 @@ impl Group {
         (slot, call, exclusive): (SlotId, ToolCall, bool),
         (at, cancel): ((u32, u32), Cancel),
     ) -> Result<PreparedTool, Error> {
-        if !host.handlers.reviews_tools() && !host.handlers.tool_hooks() {
+        if !host.handlers.reviews_tools()
+            && !host.handlers.tool_hooks()
+            && self.programs.is_none()
+            && self.parent.is_none()
+        {
             return host.prepare(call, at, cancel);
         }
-        let tool = host
-            .tools
-            .get(call.name())
-            .ok_or_else(|| Error::host("missing tool handle"))?;
-        let review = call.review(at, cancel)?;
-        let work = tool.prepare_with_policy(review.args.clone(), review.context.clone(), &|| {
-            exclusive || host.handlers.rewrites_arguments(&review)
-        })?;
+        let mut review = call.review(at, cancel)?;
+        review.context.parent_call_id.clone_from(&self.parent);
+        let work = super::program::prepare(host, (slot, &mut review), &mut self.programs, &|| exclusive)?;
         self.requests.calls.insert(slot, (review, call.into_raw_arguments()));
         Ok(work)
     }
@@ -183,6 +181,9 @@ impl Group {
             .prepared
             .remove(&slot)
             .ok_or_else(|| Error::host("unknown tool slot"))?;
+        if let Some(port) = self.programs.as_mut() {
+            port.launch(slot)?;
+        }
         let (work, deadline) = bodies::launch(
             work,
             deadline,

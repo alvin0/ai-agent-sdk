@@ -22,7 +22,7 @@ pub enum Attachment {
 
 pub(in crate::run_engine) struct Runtime {
     catalog: Catalog,
-    programs: Programs,
+    pub(in crate::run_engine) programs: Programs,
     parent: Option<(SlotId, EffectId)>,
 }
 
@@ -106,10 +106,12 @@ impl Runtime {
             children,
             config.remaining,
             Parent {
+                id,
                 tool: owner,
                 slot,
                 call,
                 max_result_bytes: config.max_result_bytes,
+                place: config.place,
                 calls: config.calls,
             },
         )?;
@@ -174,6 +176,7 @@ pub(in crate::run_engine) struct ActivationLimits<'a> {
     pub(in crate::run_engine) broker: bool,
     pub(in crate::run_engine) checkpoint: bool,
     pub(in crate::run_engine) legacy_errors: bool,
+    pub(in crate::run_engine) place: (u32, u32),
     pub(in crate::run_engine) pipeline: Option<PipelineDeadline>,
     pub(in crate::run_engine) remaining: Option<u32>,
     pub(in crate::run_engine) max_result_bytes: Option<u64>,

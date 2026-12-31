@@ -45,12 +45,16 @@ pub struct Run<'s> {
     result: Option<Result<Response, Error>>,
     delivered: bool,
     work: Work,
+    program: Option<Box<super::program::Driver>>,
     permit: Option<Permit>,
 }
 
 impl<'s> Run<'s> {
     fn new(session: &'s mut Session, input: crate::UserInput, streaming: bool) -> Self {
+        let mut work = Work::default();
+        let program = super::program::Driver::open(&session.resources, &mut work);
         Self {
+            program,
             session,
             input: Some(input),
             streaming,
@@ -59,7 +63,7 @@ impl<'s> Run<'s> {
             events: VecDeque::new(),
             result: None,
             delivered: false,
-            work: Work::default(),
+            work,
             permit: None,
         }
     }
@@ -175,6 +179,9 @@ impl<'s> Run<'s> {
         if let Some(permit) = &mut self.permit {
             permit.dispatch(&packet);
         }
+        if let Some(port) = self.work.tools.programs.as_mut() {
+            port.capture(&self.session.state, &mut packet);
+        }
         self.work.accept(&mut packet);
         self.events = packet.events.into();
         self.result = packet.end.map(|end| end.result);
@@ -197,6 +204,9 @@ impl<'s> Run<'s> {
             };
             if host.handlers.approve.is_some() || host.handlers.lifecycle_enabled() {
                 self.work.tools.requests.run_id = Some(input.run_id.clone());
+            }
+            if let Some(program) = self.program.as_mut() {
+                program.run_id.clone_from(&self.work.tools.requests.run_id);
             }
             self.signals.start(host.requests.timeout())?;
             if let Some(permit) = &mut self.permit {
@@ -227,6 +237,8 @@ impl<'s> Run<'s> {
             biased;
             error = self.signals.interrupted() => return Err(error),
             batch = self.work.perform(host, &self.signals) => batch?,
+            events=super::program::drive(&mut self.program,&mut self.session.state,host,&self.signals),
+                if self.program.is_some()=>return self.after_summary(events?,None),
         };
         if let Some(permit) = &mut self.permit {
             permit.complete(&receipts);

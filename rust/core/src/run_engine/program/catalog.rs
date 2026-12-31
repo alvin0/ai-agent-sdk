@@ -9,18 +9,36 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::run_engine) struct Config {
     #[serde(default)]
     restricted: bool,
+    #[serde(skip)]
+    fixed: Option<Arc<[ToolFacts]>>,
+    #[serde(skip)]
+    dispatch: Option<ToolCatalog>,
     grants: Vec<Grant>,
     native: Vec<String>,
     forced: Option<String>,
 }
 
 impl Config {
+    pub(super) fn fixed(grants: Vec<Grant>, native: Vec<String>, tools: Arc<[ToolFacts]>) -> Self {
+        Self {
+            grants,
+            native,
+            fixed: Some(tools),
+            dispatch: None,
+            restricted: false,
+            forced: None,
+        }
+    }
+
     pub(in crate::run_engine) fn for_session(mut self, tools: &ToolCatalog) -> Self {
+        if self.fixed.is_some() {
+            self.dispatch = Some(tools.clone());
+        }
         if self.restricted {
             self.grants.retain(|grant| tools.contains_key(&grant.tool));
         }
@@ -80,8 +98,8 @@ impl Catalog {
             exposure,
             forced: config.forced,
             version: None,
-            capabilities: Arc::default(),
-            full: None,
+            capabilities: config.fixed.unwrap_or_default(),
+            full: config.dispatch,
             program_names,
         })
     }

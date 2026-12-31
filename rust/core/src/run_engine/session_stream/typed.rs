@@ -31,7 +31,7 @@ impl StreamDelivery {
     }
 }
 
-fn project(frame: &Frame<'_>, detailed: bool) -> agent::Event {
+pub(super) fn project(frame: &Frame<'_>, detailed: bool) -> agent::Event {
     use agent::Event::*;
     match frame {
         Frame::Core { event, .. } | Frame::Untraced(event) => message_event(event, detailed),

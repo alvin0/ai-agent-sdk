@@ -4,7 +4,7 @@ use crate::{
         callback::bind_callback,
         promise::{Deferred, Scope, promise},
     },
-    mode::user_input::{InputSettlement, input_settlement, timeout_message},
+    mode::user_input::{InputSettlement, description, failure_status},
 };
 
 pub(super) fn create<J: Js>(js: J, options: &J::Value, hooks: J::Value) -> JsResult<J> {
@@ -16,14 +16,7 @@ pub(super) fn create<J: Js>(js: J, options: &J::Value, hooks: J::Value) -> JsRes
             tool.run(&scope).await
         })
     })?;
-    let description = if js.equal(&mode, &js.string("deep-human-in-loop")) {
-        "Ask the user one to three short questions when a material choice or missing fact requires human input, \
-         then wait for the response. Provide 2-3 mutually exclusive suggestions; \
-         free-form input is added by the client."
-    } else {
-        "Ask the user one to three short clarification questions only when blocked, then wait for the response. \
-         Provide suggested choices; free-form input is added by the client."
-    };
+    let description = description(js.equal(&mode, &js.string("deep-human-in-loop")));
     let definition = js.record(&[
         ("name", js.get(&hooks, "name")?),
         ("budgetExempt", js.boolean(true)),
@@ -130,7 +123,7 @@ impl<J: Js> InputTool<J> {
             self.emit_response(scope, request, js.string("abort")).await?;
         }
         if !js.is_undefined(&operation) {
-            let status = if self.aborted()? { "aborted" } else { "error" };
+            let status = failure_status(self.aborted()?);
             let detail = js.record(&[("error", error.clone())])?;
             self.end_accounting(&operation, status, Some(detail))?;
         }
@@ -140,26 +133,24 @@ impl<J: Js> InputTool<J> {
     fn finish(&self, response: J::Value, unanswered: &J::Value, operation: &J::Value) -> JsResult<J> {
         let js = self.js;
         let abort = js.equal(&response, &js.string("abort"));
-        let timeout = abort && js.truthy(&js.get(unanswered, "aborted")?) && !self.aborted()?;
-        match input_settlement(abort, timeout) {
-            InputSettlement::Timeout => {
-                self.end_accounting(operation, "aborted", None)?;
-                let message = timeout_message(js.numeric(&self.wait_ms).unwrap_or_default());
-                js.record(&[("answered", js.boolean(false)), ("reason", js.string(&message))])
+        let outcome = InputSettlement::observe(
+            abort,
+            || Ok(js.truthy(&js.get(unanswered, "aborted")?)),
+            || self.aborted(),
+        )?;
+        if outcome.concludes() {
+            js.set(&self.deep_state, "userAborted", &js.boolean(true))?;
+            js.call(&self.context, "concludeTurn", &[])?;
+        }
+        if outcome.clears_draft() {
+            for key in ["draftAnswer", "draftSeq", "completion"] {
+                js.set(&self.deep_state, key, &js.undefined())?;
             }
-            InputSettlement::Aborted => {
-                js.set(&self.deep_state, "userAborted", &js.boolean(true))?;
-                js.call(&self.context, "concludeTurn", &[])?;
-                self.end_accounting(operation, "aborted", None)?;
-                js.record(&[("aborted", js.boolean(true))])
-            }
-            InputSettlement::Answered => {
-                for key in ["draftAnswer", "draftSeq", "completion"] {
-                    js.set(&self.deep_state, key, &js.undefined())?;
-                }
-                self.end_accounting(operation, "success", None)?;
-                js.call(&self.hooks, "validateUserResponse", &[response, self.questions.clone()])
-            }
+        }
+        self.end_accounting(operation, outcome.status(), None)?;
+        match outcome.payload(js.numeric(&self.wait_ms).unwrap_or_default()) {
+            Some(value) => js.parse(js.string(&value.to_string())),
+            None => js.call(&self.hooks, "validateUserResponse", &[response, self.questions.clone()]),
         }
     }
 

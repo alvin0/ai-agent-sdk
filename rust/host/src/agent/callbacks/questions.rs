@@ -32,6 +32,12 @@ impl SessionBuilder {
         self
     }
 
+    /// Use a fixed reply for every question. By default no user-input broker is installed.
+    pub fn fixed_user_input_broker(self, response: impl Into<UserInputDecision>) -> Self {
+        let decision = response.into();
+        self.user_input(move |_| std::future::ready(decision.clone()))
+    }
+
     /// Time available for a reply. Defaults to the enclosing run deadline.
     pub fn user_input_timeout(mut self, timeout: Duration) -> Self {
         self.handlers.input_timeout = Some(timeout);

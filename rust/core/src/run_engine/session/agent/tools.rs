@@ -20,6 +20,8 @@ pub struct ToolContext {
     pub step: u32,
     /// Cancellation of the run.
     pub cancel: Cancel,
+    /// Program that made this request. Absent on top-level tools.
+    pub parent_call_id: Option<String>,
 }
 
 impl ToolContext {
@@ -30,6 +32,7 @@ impl ToolContext {
             turn,
             step,
             cancel,
+            parent_call_id: None,
         }
     }
 }

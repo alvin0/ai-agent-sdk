@@ -158,6 +158,8 @@ impl Limits {
 /// Immutable agent settings. A session receives its own copy before applying overrides.
 #[derive(Clone, Debug, Default)]
 pub struct Definition {
+    /// Program capabilities for this agent. No program is installed by default.
+    pub programs: Vec<crate::code_mode::ProgramPolicy>,
     /// How the agent completes a turn. Basic by default.
     pub mode: super::controls::AgentMode,
     /// Progress commentary policy. Automatic by default.

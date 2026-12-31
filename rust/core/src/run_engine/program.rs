@@ -12,6 +12,8 @@ mod route;
 mod runtime;
 pub mod sdk;
 mod work;
+pub use activation::StoredResults;
+pub use work::native::{ChildTicket, ProgramStep};
 
 pub(in crate::run_engine) use catalog::{AdmissionFault, Config};
 pub(in crate::run_engine) use child::Asks;
@@ -21,4 +23,4 @@ pub(crate) use closed::{CALL_IN_FLIGHT, Closed};
 pub(in crate::run_engine) use closed::{cancelled, gone, nothing_retained};
 pub(in crate::run_engine) use exposure::ToolFacts;
 pub(in crate::run_engine) use runtime::{Attachment, Runtime};
-pub(in crate::run_engine) use work::{Answered, Ending, argument_text};
+pub(in crate::run_engine) use work::{Answered, Approval, Ending, argument_text};

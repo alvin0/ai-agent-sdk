@@ -5,7 +5,7 @@ use crate::{
     run_engine::{ToolCall, arguments, protocol::ToolFailure, thrown::Thrown},
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::HashSet;
 
 pub(in crate::run_engine) const ASK: &str = crate::agent_mode::control_names::REQUEST_USER_INPUT;
@@ -37,20 +37,7 @@ pub enum PublicResponse {
 
 pub mod answers;
 pub(in crate::run_engine) const PARAMETERS: &str = include_str!("../../mode/user_input_schema.json");
-pub(in crate::run_engine) fn description(interactive: bool) -> &'static str {
-    if interactive {
-        concat!(
-            "Ask the user one to three short questions when a material choice or missing fact requires human input, ",
-            "then wait for the response. Provide 2-3 mutually exclusive suggestions; ",
-            "free-form input is added by the client."
-        )
-    } else {
-        concat!(
-            "Ask the user one to three short clarification questions only when blocked, then wait for the response. ",
-            "Provide suggested choices; free-form input is added by the client."
-        )
-    }
-}
+pub(in crate::run_engine) use user_input::description;
 
 /// Read the immutable schema through an explicit carrier entry once per mode.
 pub fn tool_schema(interactive: bool) -> Result<String, crate::run_engine::WireFault> {
@@ -226,10 +213,7 @@ impl Request {
                 })
             }
             Answer::Unanswered { .. } => Ok(Settlement::Unanswered {
-                result: json!({
-                    "answered": false,
-                    "reason": user_input::timeout_message(f64::from(deadline_ms.ok_or(Fault::WrongRequest)?)),
-                }),
+                result: user_input::unanswered(f64::from(deadline_ms.ok_or(Fault::WrongRequest)?)),
             }),
             Answer::Aborted { .. } => Ok(Settlement::Aborted),
             Answer::Failed { thrown, .. } => Ok(Settlement::Failed(thrown.with_text())),

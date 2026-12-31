@@ -30,7 +30,7 @@ pub(super) struct Provenance {
 #[derive(Serialize)]
 pub(super) struct Value {
     pub(super) value: Box<RawValue>,
-    schema: Schema,
+    pub(super) schema: Schema,
     pub(super) provenance: Provenance,
 }
 
@@ -83,6 +83,9 @@ pub(super) struct Store {
 }
 
 impl Store {
+    pub(super) fn source_name(&self, handle: &str) -> Option<&str> {
+        Some(&self.entries.get(handle)?.record.provenance.tool_name)
+    }
     pub(super) fn new(limits: Limits, seed: String) -> Self {
         Self {
             limits,

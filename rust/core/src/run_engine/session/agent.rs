@@ -2,6 +2,7 @@
 //! Construction and transitions use the same functions as the wire carrier.
 mod budgets;
 pub mod controls;
+pub mod programs;
 pub use super::TerminalRecoveryContext;
 pub use budgets::ToolBudget;
 /// Session closure and reset receipts.
@@ -236,6 +237,7 @@ impl Packet {
 
 /// A single-owner state machine. History survives runs and interruptions.
 pub struct Session {
+    programs: Option<Box<crate::run_engine::program::Config>>,
     request_settings: RequestSettings,
     agent_id: String,
     session_id: Option<String>,
@@ -330,6 +332,7 @@ impl Session {
         let queue = input.stream.then(RunEvents::typed);
         let mut command = Start::typed(input, reason, settings);
         command.route = route;
+        command.programs = self.programs.as_deref().cloned();
         command.trace_details.hook_message_events = self.hook_message_events;
         if self.state.lifecycle.is_some() {
             let id = self.lifecycle_id();

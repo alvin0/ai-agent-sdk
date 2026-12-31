@@ -5,7 +5,9 @@ type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 fn running_child() -> TestResult<Work> {
     let parent = Parent {
+        id: crate::run_engine::EffectId(1),
         tool: ToolId(1),
+        place: (1, 1),
         slot: serde_json::from_str("1")?,
         call: "parent".into(),
         max_result_bytes: None,
@@ -31,7 +33,7 @@ fn running_child() -> TestResult<Work> {
     let mut work = Work::new(2, BTreeMap::from([("lookup".into(), tool)]), Some(1), parent)?;
     let request = r#"{"name":"lookup","generation":{"tool":2,"generation":1},
         "plainArguments":true,"arguments":{"kind":"json","value":{}}}"#;
-    let step: Value = serde_json::from_str(&work.call(serde_json::from_str(request)?)?)?;
+    let step: Value = serde_json::from_str(&work.call::<String>(serde_json::from_str(request)?)?)?;
     assert_eq!(step.get("kind"), Some(&json!("step")));
     Ok(work)
 }
@@ -50,7 +52,7 @@ fn child_teardown_failure_survives_program_closure() -> TestResult {
     let fault = serde_json::from_value(json!({
         "error":7,"failure":{"code":"TOOL_TEARDOWN_TIMEOUT","message":"still running"},"disposition":"fatal"
     }))?;
-    let reply: Value = serde_json::from_str(&work.cut(Closed::Ended, Some(fault))?)?;
+    let reply: Value = serde_json::from_str(&work.cut::<String>(Closed::Ended, Some(fault))?)?;
     assert_eq!(reply.get("message"), Some(&json!("the program has ended")));
     assert_eq!(
         work.ending().failure.as_ref().map(|f| f.code.as_str()),

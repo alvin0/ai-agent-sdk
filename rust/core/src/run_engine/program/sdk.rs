@@ -1,4 +1,6 @@
 //! A single standalone invocation using the session's admission port and retained store.
+mod bridge;
+mod policy;
 use super::{
     Closed, catalog, context,
     exposure::{Exposure, Grant, Selector, ToolFacts},
@@ -11,6 +13,8 @@ use crate::run_engine::{
     agent::{Cancel, Error, Tool, ToolContext},
     protocol::ToolId,
 };
+pub use bridge::{ChildCall, ChildPort, CodeModeBridge, ProgramStart};
+pub use policy::ProgramPolicy;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, future::Future, sync::Arc};
@@ -21,7 +25,7 @@ type Children = BTreeMap<String, (Definition, Arc<dyn Tool>, ChildAccess)>;
 /// A tool visible to the isolated program. The executor cannot acquire the host callback.
 #[derive(Clone, Debug, Serialize)]
 #[serde(transparent)]
-pub struct ProgramTool(catalog::Descriptor);
+pub struct ProgramTool(pub(in crate::run_engine) catalog::Descriptor);
 impl ProgramTool {
     /// Name accepted by the bridge.
     pub fn name(&self) -> &str {
@@ -171,15 +175,14 @@ impl ProgramGrant {
         };
         let port = Port::new(self.maximum, self.children.keys().cloned()).map_err(|_| config())?;
         let store = Store::new(runtime::retention_limits().map_err(|_| config())?, host.0);
-        let mut bridge = CodeModeBridge {
+        let mut bridge = CodeModeBridge::local(Standalone {
             invocation,
             children: &self.children,
             port,
             store,
             now: host.1,
             sources: BTreeMap::new(),
-            usage: Vec::new(),
-        };
+        });
         let result = executor.execute(request, &mut bridge).await;
         crate::code_mode::contract::complete(result, self.limits, &bridge.usage)
     }
@@ -203,6 +206,8 @@ pub struct NestedToolResult {
 pub enum NestedSchema {
     /// Child tool did not advertise a result schema.
     Unchecked,
+    /// Value matched the declared result schema.
+    Validated,
 }
 
 /// Why a retained entry could not be stored.
@@ -212,11 +217,10 @@ pub struct RetainRefused(retained::Refused);
 
 use crate::code_mode::{NestedLoadResult, Provenance};
 /// The executor's borrowed port. Only one child may be in flight.
-pub struct CodeModeBridge<'a> {
+struct Standalone<'a> {
     children: &'a Children,
     invocation: ProgramInvocation,
     port: Port<String>,
-    usage: Vec<ToolUsage>,
     store: Store,
     sources: BTreeMap<String, Definition>,
     now: &'a (dyn Fn() -> u64 + Sync),
@@ -228,15 +232,7 @@ pub fn cancelled() -> CodeModeError {
     CodeModeError::new(code, message)
 }
 
-impl CodeModeBridge<'_> {
-    /// Count every request, including failed admission, against this grant.
-    pub async fn call(&mut self, name: &str, args: Value, retain: bool) -> Result<NestedToolResult> {
-        let result = self.request(name, args, retain).await;
-        let granted = self.children.contains_key(name).then_some(name);
-        crate::code_mode::contract::record(&mut self.usage, granted, result.is_err())?;
-        result
-    }
-
+impl Standalone<'_> {
     async fn request(&mut self, name: &str, args: Value, retain: bool) -> Result<NestedToolResult> {
         if self.invocation.signal.reason().is_some() {
             return Err(cancelled());
@@ -299,6 +295,7 @@ impl CodeModeBridge<'_> {
             turn: self.invocation.turn,
             step: self.invocation.step,
             cancel: self.invocation.signal.clone(),
+            parent_call_id: Some(self.invocation.call_id.clone()),
         };
         let error = |e| match e {
             Error::Tool { code, message } => CodeModeError::new(code, message),
@@ -310,7 +307,7 @@ impl CodeModeBridge<'_> {
     }
 
     /// Load a value retained by this program. Handles expire and cannot cross invocation boundaries.
-    pub fn load(&mut self, handle: &str) -> Result<NestedLoadResult> {
+    fn load(&mut self, handle: &str) -> Result<NestedLoadResult> {
         if self.port.is_stopped() {
             let (code, message) = super::closed::NOTHING_RETAINED;
             return Err(CodeModeError::new(code, message));
@@ -364,5 +361,17 @@ impl ChildAccess {
             Ok(Effect::Declined { reason }) => Err(CodeModeError::new("TOOL_DENIED", reason)),
             _ => Err(CodeModeError::internal()),
         }
+    }
+}
+
+impl From<retained::Refused> for RetainRefused {
+    fn from(reason: retained::Refused) -> Self {
+        Self(reason)
+    }
+}
+
+impl From<catalog::Descriptor> for ProgramTool {
+    fn from(value: catalog::Descriptor) -> Self {
+        Self(value)
     }
 }

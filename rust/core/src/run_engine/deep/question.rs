@@ -1,5 +1,6 @@
 //! The answer of a person, and the arguments of a control as its hooks and its body see them.
 use super::clarification::{Abort, Answer, Fault as Refusal, PublicResponse, Request, Settlement};
+use crate::mode::user_input::{self, InputSettlement};
 use crate::run_engine::{
     Fault, ToolOutcome,
     observation::record::Ended,
@@ -27,24 +28,21 @@ impl Request {
             ..ToolOutcome::default()
         };
         let abort = PublicResponse::Abort(Abort::Abort);
-        let mut left = false;
-        let (status, response) = match self.receive(answer, timeout_ms) {
+        let (outcome, response) = match self.receive(answer, timeout_ms) {
             Ok(Settlement::Answered {
                 response,
                 result: value,
             }) => {
                 result.value = Some(value);
-                (Status::Success, PublicResponse::Answered(response))
+                (InputSettlement::Answered, PublicResponse::Answered(response))
             }
             Ok(Settlement::Unanswered { result: value }) => {
                 result.value = Some(value);
-                (Status::Aborted, abort)
+                (InputSettlement::Timeout, abort)
             }
             Ok(Settlement::Aborted) => {
-                result.value = Some(json!({"aborted": true}));
-                result.concludes_turn = true;
-                left = true;
-                (Status::Aborted, abort)
+                result.value = Some(user_input::withdrawn());
+                (InputSettlement::Aborted, abort)
             }
             Ok(Settlement::Failed(thrown)) => {
                 let thrown = thrown.of_body();
@@ -57,7 +55,7 @@ impl Request {
                         thrown.outcome().into()
                     },
                     response: None,
-                    left,
+                    left: false,
                 });
             }
             Err(Refusal::InvalidAnswer { response, message }) => {
@@ -66,9 +64,16 @@ impl Request {
                     code: "TOOL_FAILED".into(),
                     message,
                 });
-                (Status::Success, PublicResponse::Answered(response))
+                (InputSettlement::Answered, PublicResponse::Answered(response))
             }
             Err(Refusal::WrongRequest) => return Err(Fault::CompletionOrder),
+        };
+        let left = outcome.concludes();
+        result.concludes_turn = left;
+        let status = if outcome.interrupted() {
+            Status::Aborted
+        } else {
+            Status::Success
         };
         Ok(Reply {
             ended: status.into(),

@@ -64,7 +64,7 @@ impl Definition {
         Ok(())
     }
 
-    pub(super) fn advertised(&self) -> Result<Arc<[ToolSchema]>, Error> {
+    pub(in crate::run_engine) fn advertised(&self) -> Result<Arc<[ToolSchema]>, Error> {
         if self.mode == AgentMode::Basic {
             return Ok(self.tools.clone());
         }

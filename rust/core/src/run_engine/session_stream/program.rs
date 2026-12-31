@@ -18,6 +18,29 @@ impl StreamDelivery {
         transition: ProgramTrace<'_>,
         at: &str,
     ) -> Result<bool, WireFault> {
+        self.with_program_trace(transition, at, |frame| {
+            self.queue.append(&[frame])?;
+            Ok(())
+        })
+        .map(|frame| frame.is_some() && self.surface == super::Surface::Agent)
+    }
+
+    pub(in crate::run_engine) fn nested_event(
+        &self,
+        transition: ProgramTrace<'_>,
+        at: &str,
+    ) -> Result<Option<crate::run_engine::agent::Event>, WireFault> {
+        self.with_program_trace(transition, at, |frame| {
+            Ok(super::typed::project(&frame, self.hook_message_events))
+        })
+    }
+
+    fn with_program_trace<T>(
+        &self,
+        transition: ProgramTrace<'_>,
+        at: &str,
+        publish: impl FnOnce(Frame<'_>) -> Result<T, WireFault>,
+    ) -> Result<Option<T>, WireFault> {
         let mut spans = self
             .spans
             .try_borrow_mut()
@@ -32,11 +55,6 @@ impl StreamDelivery {
             ProgramTrace::Asked(event) => Some(Frame::Untraced(event)),
             ProgramTrace::Answered(answered) => answered.event.as_ref().map(Frame::Untraced),
         };
-        if let Some(frame) = frame {
-            self.queue.append(&[frame])?;
-            // Inline streams drain with the next turn publication. There is no parked reader.
-            return Ok(self.surface == super::Surface::Agent);
-        }
-        Ok(false)
+        frame.map(publish).transpose()
     }
 }

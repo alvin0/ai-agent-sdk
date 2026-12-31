@@ -108,6 +108,7 @@ impl Session {
             ));
         }
         Ok(Self {
+            programs: definition.program_config()?.map(Box::new),
             session_id,
             agent_id: definition.id.clone(),
             request_settings: definition.into(),

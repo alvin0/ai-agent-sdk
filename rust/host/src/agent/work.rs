@@ -18,7 +18,7 @@ pub(super) struct Work {
     pub(super) summary: Option<super::compact::Summary>,
     pub(super) selected: Option<std::sync::Arc<dyn crate::Model>>,
     pub(super) template: Option<super::RequestTemplate>,
-    effects: VecDeque<Effect>,
+    pub(super) effects: VecDeque<Effect>,
     replies: Vec<Completion>,
     waiting: Option<Pending>,
     model: Option<ModelStream>,

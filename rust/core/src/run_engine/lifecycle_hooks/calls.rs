@@ -82,7 +82,7 @@ impl From<&ToolReview> for HookTool {
             tool_name: call.tool_name.clone(),
             tool_call_id: call.context.call_id.clone(),
             args: call.args.clone(),
-            parent_call_id: None,
+            parent_call_id: call.context.parent_call_id.clone(),
         }
     }
 }

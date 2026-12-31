@@ -40,6 +40,8 @@ pub enum UserInputDecision {
     Answered(UserInputResponse),
     /// The user withdrew the question.
     Abort,
+    /// The broker failed before answering. The tool receives this diagnostic.
+    Failed(String),
 }
 
 impl From<UserInputResponse> for UserInputDecision {
@@ -64,6 +66,17 @@ impl Completion {
     pub fn user_input(id: EffectId, request_id: RequestId, decision: Option<UserInputDecision>) -> Self {
         let answer = match decision {
             None => Answer::Unanswered { request_id },
+            Some(UserInputDecision::Failed(message)) => Answer::Failed {
+                request_id,
+                thrown: crate::run_engine::thrown::Thrown::execution(
+                    crate::run_engine::protocol::ToolFailure {
+                        code: "TOOL_FAILED".into(),
+                        message,
+                        extra: Default::default(),
+                    },
+                    false,
+                ),
+            },
             Some(UserInputDecision::Abort) => Answer::Aborted { request_id },
             Some(UserInputDecision::Answered(reply)) => Answer::Answered {
                 request_id,

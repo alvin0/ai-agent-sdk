@@ -256,6 +256,7 @@ impl McpHandler {
                     Id::Number(n) => n.to_string(),
                 };
                 let context = ToolContext {
+                    parent_call_id: None,
                     call_id,
                     turn: 1,
                     step: 1,

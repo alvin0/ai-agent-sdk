@@ -15,7 +15,7 @@ pub(super) enum Selector {
     Source { id: String, explicit: bool },
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Grant {
     pub(super) tool: String,

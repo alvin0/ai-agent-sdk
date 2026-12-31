@@ -31,13 +31,13 @@ pub(super) enum Output {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Available {
-    ok: bool,
-    value: Value,
-    schema: Schema,
+    pub(super) ok: bool,
+    pub(super) value: Value,
+    pub(super) schema: Schema,
     #[serde(skip_serializing_if = "Option::is_none")]
-    handle: Option<String>,
+    pub(super) handle: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    retain_refused: Option<Refused>,
+    pub(super) retain_refused: Option<Refused>,
 }
 
 impl Output {

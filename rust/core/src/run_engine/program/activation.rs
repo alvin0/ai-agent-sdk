@@ -12,8 +12,8 @@ use crate::run_engine::{
 };
 use serde::{Deserialize, Serialize};
 
-pub(super) struct Programs {
-    results: Store,
+pub(in crate::run_engine) struct Programs {
+    results: std::sync::Arc<std::sync::Mutex<Store>>,
     active: Option<Parent>,
 }
 
@@ -42,7 +42,7 @@ struct Loaded<'a> {
 impl Programs {
     pub(super) fn new(limits: Limits, run_seed: String) -> Self {
         Self {
-            results: Store::new(limits, run_seed),
+            results: std::sync::Arc::new(std::sync::Mutex::new(Store::new(limits, run_seed))),
             active: None,
         }
     }
@@ -70,7 +70,8 @@ impl Programs {
         let Some(parent) = self.active.as_mut().filter(|parent| parent.id == id) else {
             return closed::left(&reply);
         };
-        parent.work.resume(reply, &mut self.results)
+        let mut store = self.results.lock().map_err(|_| WireFault::Run(Fault::HostFailure))?;
+        parent.work.resume(reply, &mut store)
     }
 
     pub(super) fn load(&mut self, id: EffectId, packet: &str) -> Result<String, WireFault> {
@@ -90,7 +91,8 @@ impl Programs {
             return nothing_retained();
         }
         let owner = parent.owner;
-        match self.results.load(&handle, (owner, source), at) {
+        let mut store = self.results.lock().map_err(|_| WireFault::Run(Fault::HostFailure))?;
+        match store.load(&handle, (owner, source), at) {
             Ok(record) => encode(&Loaded { ok: true, record }),
             Err(cause) => {
                 let (code, message) = unavailable(cause);
@@ -100,10 +102,9 @@ impl Programs {
     }
 
     pub(super) fn release(&mut self, id: EffectId, handle: &str) -> Result<bool, WireFault> {
-        Ok(self
-            .parent(id)
-            .map(|parent| parent.owner)
-            .is_some_and(|owner| self.results.release(handle, owner)))
+        let owner = self.parent(id).map(|parent| parent.owner);
+        let mut store = self.results.lock().map_err(|_| WireFault::Run(Fault::HostFailure))?;
+        Ok(owner.is_some_and(|owner| store.release(handle, owner)))
     }
 
     pub(super) fn finish(&mut self, id: EffectId) -> Result<Summary, Fault> {
@@ -141,7 +142,9 @@ impl Programs {
 
     /// Returns what a program did that the run stopped.
     pub(super) fn close(&mut self) -> Option<Summary> {
-        self.results.close();
+        if let Ok(mut store) = self.results.lock() {
+            store.close();
+        }
         self.active.take().map(|parent| parent.work.finish())
     }
 
@@ -161,4 +164,81 @@ pub(super) fn unavailable(cause: Unavailable) -> (&'static str, String) {
         crate::agent_loop::program_constants::RESULT_UNAVAILABLE,
         format!("the retained result is {status}"),
     )
+}
+
+use super::work::native::{ChildTicket, ProgramStep};
+use crate::code_mode::{CodeModeError, NestedLoadResult, Provenance};
+
+/// Read authority for one program and its captured tool generations. Expires with the turn.
+pub struct StoredResults {
+    store: std::sync::Arc<std::sync::Mutex<Store>>,
+    owner: ToolId,
+    sources: std::collections::BTreeMap<String, Definition>,
+    /// Call that owns this program, used for nested event provenance.
+    pub parent: String,
+}
+
+impl StoredResults {
+    /// Retrieve a retained result after checking owner, tool version and expiration time.
+    pub fn load(&self, handle: &str, at: u64) -> Result<NestedLoadResult, CodeModeError> {
+        let mut store = self.store.lock().map_err(|_| CodeModeError::internal())?;
+        let definition = store.source_name(handle).and_then(|key| self.sources.get(key)).copied();
+        let row = store.load(handle, (self.owner, definition), at).map_err(|reason| {
+            let (code, message) = unavailable(reason);
+            CodeModeError::new(code, message)
+        })?;
+        let p = &row.provenance;
+        Ok(NestedLoadResult {
+            value: serde_json::from_str(row.value.get()).map_err(|_| CodeModeError::internal())?,
+            schema: row.schema.into(),
+            provenance: Provenance {
+                tool_name: p.tool_name.clone(),
+                call_id: p.call_id.clone(),
+                parent_call_id: p.parent_call_id.clone(),
+                stored_at: p.stored_at,
+            },
+        })
+    }
+}
+
+impl Programs {
+    pub(in crate::run_engine) fn reader(&self, id: EffectId) -> Result<StoredResults, WireFault> {
+        let parent = self
+            .active
+            .as_ref()
+            .filter(|p| p.id == id)
+            .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        Ok(StoredResults {
+            store: self.results.clone(),
+            owner: parent.owner,
+            sources: parent.work.sources(),
+            parent: parent.work.parent_call().into(),
+        })
+    }
+
+    pub(in crate::run_engine) fn native_start(
+        &mut self,
+        id: EffectId,
+        name: String,
+        call: (&serde_json::value::RawValue, bool),
+    ) -> Result<ProgramStep, WireFault> {
+        let parent = self.parent(id).ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        parent.work.request(name, call.0, call.1)
+    }
+
+    pub(in crate::run_engine) fn native_resume(
+        &mut self,
+        ticket: ChildTicket,
+        receipt: crate::run_engine::Completion,
+        at: u64,
+    ) -> Result<ProgramStep, WireFault> {
+        let parent = self
+            .active
+            .as_mut()
+            .filter(|p| p.id == ticket.owner)
+            .ok_or(WireFault::Run(Fault::CompletionOrder))?;
+        let reply = parent.work.receipt(ticket, receipt, at)?;
+        let mut store = self.results.lock().map_err(|_| WireFault::Run(Fault::HostFailure))?;
+        parent.work.resume(reply, &mut store)
+    }
 }

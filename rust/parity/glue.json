@@ -130,8 +130,8 @@
   {"audited": true, "kind": "business", "core": "agent_mode",
     "decision": "The standalone completion tool still selects instructions and checks sibling tool exemptions.",
     "modules": ["core/agent/mode_completion.rs"]},
-  {"audited": true, "kind": "business", "core": "run_engine",
-    "decision": "Standalone user input resets drafts, concludes aborted turns and accounts for the outcome.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "mode/user_input",
+    "decision": "InputSettlement and deep/question own withdrawal, timeout, result and draft invalidation. JS invokes the live broker, preserves response identity and signals, and delivers events.",
     "modules": ["core/agent/user_input_tool.rs"]},
   {"audited": false, "kind": "business", "core": "agent_mode", "decision": "Control deep completion, fused steps and terminal answers.",
     "modules": [
@@ -140,8 +140,11 @@
   {"audited": false, "kind": "business", "core": "code_mode", "decision": "Restrict program grants, nested calls, waits and code exposure.",
     "modules": [
       "core/agent/code_mode/resolve.rs", "core/agent/code_mode.rs", "core/agent/nested_grant.rs", "core/agent/program_exposure.rs",
-      "core/agent/program_grant.rs", "core/program_waits.rs"
+      "core/agent/program_grant.rs"
     ]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "tool/waits",
+    "decision": "ProgramWaits and ProgramTimer own wait transitions, live subscriber order and wall time. The host holds listener identities and arms and clears actual timers.",
+    "modules": ["core/program_waits.rs"]},
   {"audited": true, "kind": "runtime", "core": "composition/failover", "decision": "Invoke policy callbacks, adapt replay envelopes and preserve JS identity. Rust routing shares cooldown ordering, observer isolation and predicate failure defaults.",
     "modules": [
       "core/failover.rs", "core/failover/stream.rs"
