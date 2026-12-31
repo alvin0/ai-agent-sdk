@@ -93,7 +93,7 @@ pub(super) fn validate(raw: &UsageCounters) -> UsageValidation {
     read(raw).validate(false)
 }
 
-fn read(raw: &UsageCounters) -> Counters {
+pub(super) fn read(raw: &UsageCounters) -> Counters {
     let number = |value: &Option<Value>| value.as_ref().map(|value| value.as_f64().unwrap_or(f64::NAN));
     Counters {
         input_tokens: number(&raw.input_tokens),

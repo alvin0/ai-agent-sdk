@@ -180,7 +180,10 @@ fn merge_usage(before: Option<&Value>, next: Option<&Value>, host: &mut Effect<'
         set(
             &mut result,
             "budgetTokens",
-            json!((number(before, "budgetTokens") + number(next, "budgetTokens")).min(9_007_199_254_740_991.0)),
+            json!(crate::accounting::budget::merged(
+                Some(number(before, "budgetTokens")),
+                Some(number(next, "budgetTokens"))
+            )),
         );
     }
     Ok(Some(result))

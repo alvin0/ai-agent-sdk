@@ -55,7 +55,7 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of 
 
 **Rust alone**, CPU after warm-up: 0.08 ms for a simple request, 0.14 ms with one tool, 0.47 ms for 3 steps with 4 tools, 0.49 ms for a team with two workers, 0.78 ms for a request over a real HTTP connection, 0.17 ms for the start of a runtime (2.4 ms before), 9 to 16 MB of peak memory.
 
-**Behaviour against 0.1.19:** one regression is open since 2026-12-31, see [known defects](#known-defects). Five differences in the lifecycle hooks (tool duration, `InstructionsLoaded` of skills, checked arguments of the team controls, invalid team calls, identity of a worker) were found on 2026-12-31 and fixed on the same day, and so were two differences of managed teams (the conversation id of a worker, a wait that stayed empty). The hook inputs are the same as in 0.1.19 in 16 team scenes, the older scenes run as tests. The comparison runs again on the build that is released. The remaining differences are listed in [upgrade-check-0.1.19.md](upgrade-check-0.1.19.md).
+**Behaviour against 0.1.19:** no open regression is known, see [known defects](#known-defects) for the last one. Five differences in the lifecycle hooks (tool duration, `InstructionsLoaded` of skills, checked arguments of the team controls, invalid team calls, identity of a worker) were found on 2026-12-31 and fixed on the same day, and so were two differences of managed teams (the conversation id of a worker, a wait that stayed empty). The hook inputs are the same as in 0.1.19 in 16 team scenes, the older scenes run as tests. The comparison runs again on the build that is released. The remaining differences are listed in [upgrade-check-0.1.19.md](upgrade-check-0.1.19.md).
 
 **Open regressions against 0.1.19 in cost:** start of a runtime (2.3 ms instead of 1.3 ms), team of a runtime (1.9 instead of 0.7 ms, measured on `3b7e32cb`), direct runs (1.27 / 1.29×), HTTP requests in a long-running process (1.08 to 1.24×), peak memory after a few operations. In a long process with real I/O the memory stays level at 1.3 to 1.5× of 0.1.19. With a fake model that never waits it grows by about 70 MB per session of 200 steps, see the [upgrade check](upgrade-check-0.1.19.md#memory-of-a-long-process). On WASM the first operations of a process as well (1.4 to 4.3×), because V8 compiles 27 MB of code. They are worked on after the parity rows, unless a part of the parity work touches the same code.
 
@@ -67,7 +67,7 @@ CPU is the new version divided by 0.1.19, below 1 is faster. Source: medians of 
 
 ## Known defects
 
-- **Token budget and repeated model calls** (found 2026-12-31, since `223ad99f`, on this branch only, not published). When a provider repeats a call, 0.1.19 counts the tokens of every attempt against the limit of the run. This branch counts only the logical call. Recorded example with a limit of 250: 0.1.19 counts 320 and stops before the tool, this branch counts 107, runs the tool and stops one step later. It affects the TypeScript and the Rust SDK. The correction is the next part.
+None is open. The last one, found and corrected on 2026-12-31: when a provider repeated a model call, this branch counted only the logical call against the token limit of the run, 0.1.19 counts every attempt that was sent. It came in with `223ad99f` and was never published. Six recorded cases compare both languages now (`upgrade-attempt-budget`).
 
 ## History of the plan until 2026-12-28
 

@@ -313,15 +313,12 @@ pub fn sum_budget_buckets(values: &[f64]) -> f64 {
 /// Counts the greater of the logical call and its attempts without double-counting.
 /// Negative infinity represents absence and positive infinity represents overflow.
 pub fn fold_usage_budget(current: f64, attempts: f64, logical: f64) -> f64 {
-    let contribution = match (attempts == MISSING, logical == MISSING) {
-        (true, true) => return MISSING,
-        (_, true) => attempts,
-        (true, false) if logical.is_nan() => logical,
-        (true, false) => logical.max(0.0),
-        (false, false) if attempts.is_nan() || logical.is_nan() => f64::NAN,
-        (false, false) => logical.max(attempts),
+    let logical = (logical != MISSING).then_some(logical);
+    let attempts = (attempts != MISSING).then_some(attempts);
+    let Some(added) = budget::contribution(attempts, logical) else {
+        return MISSING;
     };
-    let total = safe_sum(current, contribution);
+    let total = safe_sum(current, added);
     if total.overflow { f64::INFINITY } else { total.value }
 }
 

@@ -52,11 +52,12 @@ pub use core::run_engine::{ModelStage, ToolCall};
 pub type AgentDefinition = core::run_engine::agent::Definition;
 pub use agent::team;
 pub use agent::{EvidenceReducer, reduce_evidence};
+pub use core::accounting::budget::AttemptDispatch;
 pub use core::composition::{IntegrationOperation, IntegrationStatus, InvalidIntegrationEvidence, OperationEvidence};
 pub use core::memory::compaction_text::COMPACTION_INSTRUCTION;
-pub use core::run_engine::CompactionStatus;
 pub use core::run_engine::agent::{CompactionDecision, resolve_compaction_config, select_compactable_prefix};
 pub use core::run_engine::agent::{CompactionEvent, CompactionStep};
+pub use core::run_engine::{AttemptStatus, CompactionStatus};
 pub use core::tool_output::reduction::{
     EvidenceInput, EvidenceLine, EvidenceModelLimits, EvidenceReason, EvidenceReduction, EvidenceReply,
     EvidenceRequest, EvidenceStatus, ProposedEvidence, diagnostic_line_numbers,

@@ -8,8 +8,8 @@ pub(super) mod transport;
 pub(super) use delivery::{Delivery, DeliveryBoundary, DeliveryMode};
 pub(super) use ledger::{Caps, Failure, Ledger, ToolCap};
 pub(super) use operations::{Opened, OperationCounts, OperationTally, Tallies};
+pub(in crate::run_engine) use projection::call_budget;
 use projection::{budget, estimated_totals};
-pub(in crate::run_engine) use projection::{call_budget, usage_budget};
 
 use super::usage::UsageEvidence;
 use crate::model::UsageCounters;
@@ -49,13 +49,7 @@ pub enum Coverage {
     NotApplicable,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub(super) enum DispatchState {
-    NotSent,
-    Sent,
-    Unknown,
-}
+pub(super) use crate::accounting::budget::AttemptDispatch as DispatchState;
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -281,10 +275,7 @@ impl OwnedUsageReport {
             }
         }
         self.estimated = estimated_totals(self.estimated.as_ref().into_iter().chain(report.estimated.as_ref()));
-        self.budget_tokens = match (self.budget_tokens, report.budget_tokens) {
-            (Some(a), Some(b)) => Some((a + b).min(9_007_199_254_740_991.0)),
-            (a, b) => a.or(b),
-        };
+        self.budget_tokens = crate::accounting::budget::merged(self.budget_tokens, report.budget_tokens);
         self.coverage.merge(report.coverage);
     }
 }

@@ -5,7 +5,6 @@ use super::{
 };
 use crate::accounting::{fold_usage_budget, is_safe_integer};
 use serde::Deserialize;
-use serde_json::Value;
 
 const MISSING: f64 = f64::NEG_INFINITY;
 
@@ -119,13 +118,7 @@ impl TokenBudget {
     }
 
     pub(super) fn record(&mut self, report: &ModelRecord) -> Option<Stop> {
-        let budget = report
-            .extra
-            .get("budgetTokens")
-            .and_then(Value::as_f64)
-            .into_iter()
-            .chain(super::report::call_budget(report))
-            .reduce(f64::max);
+        let budget = super::report::call_budget(report);
         let missing = (self.policy == MissingUsage::Stop)
             .then(|| unavailable(report))
             .flatten();
@@ -190,13 +183,24 @@ impl super::AgentRun {
         }
     }
 
-    pub(super) fn charge_stream(&mut self, evidence: &super::usage::UsageEvidence) {
+    pub(super) fn charge_stream(
+        &mut self,
+        evidence: &super::usage::UsageEvidence,
+        attempts: Option<&super::report::transport::Settlement>,
+    ) {
         let Some(id) = self.budget.tokens.as_mut().and_then(|budget| budget.stream.take()) else {
             return;
         };
         self.charge_budget(|budget| {
-            let missing = budget.policy == MissingUsage::Stop && !evidence.authoritative;
-            let tokens = super::report::usage_budget(&evidence.reported, None);
+            let missing =
+                budget.policy == MissingUsage::Stop && attempts.map_or(!evidence.authoritative, |rows| rows.missing());
+            let logical = crate::accounting::budget::tokens(
+                super::usage::read(&evidence.reported),
+                None,
+                evidence.authoritative,
+                None,
+            );
+            let tokens = attempts.map_or(logical, |rows| rows.budget(logical));
             budget.add(tokens, missing.then_some(&id));
             budget.stopped.clone()
         });

@@ -1,6 +1,6 @@
 //! Usage belongs to the attempt open when it arrived. A call can have several
 //! attempts, and their end callbacks need not run in reservation order.
-use super::{Counters, Coverage, ModelRecord, Transport, UsageCounters, projected, validate};
+use super::{Counters, Coverage, DispatchState, ModelRecord, Transport, UsageCounters, projected, validate};
 use crate::{
     accounting::{UsageValidation, sum_usage_counters},
     attempts::ModelAttemptSequence,
@@ -41,12 +41,14 @@ impl Reservations {
 impl Transport {
     pub(in crate::run_engine) fn tally(&self) -> Tally {
         let ended = self.attempts.iter().map(|row| Row {
+            dispatch: row.dispatch_state,
             number: row.attempt_number,
             diagnostic: None,
             counters: validate(&row.reported).counters,
             coverage: row.coverage,
         });
         let open = self.open.iter().flatten().map(|row| Row {
+            dispatch: DispatchState::unfinished(self.dispatched),
             number: row.attempt_number,
             diagnostic: None,
             counters: Counters::default(),
@@ -69,6 +71,7 @@ impl Transport {
 
 #[derive(Clone, Debug)]
 struct Row {
+    dispatch: DispatchState,
     number: u32,
     diagnostic: Option<&'static str>,
     counters: Counters,
@@ -98,6 +101,22 @@ pub(in crate::run_engine) struct Settlement {
 }
 
 impl Settlement {
+    pub(in crate::run_engine) fn budget(&self, logical: Option<f64>) -> Option<f64> {
+        use crate::accounting::budget::{Attempts, tokens};
+        let mut attempts = Attempts::default();
+        for row in &self.rows {
+            attempts.include(
+                row.dispatch,
+                tokens(row.counters, None, row.coverage == Coverage::Complete, None),
+            );
+        }
+        attempts.charge(logical)
+    }
+
+    pub(in crate::run_engine) fn missing(&self) -> bool {
+        self.totals.missing > 0
+    }
+
     pub(in crate::run_engine) fn charge(&self, usage: &mut Usage) -> UsageEvidence {
         usage.record(Some(&projected(self.totals.reported)), self.totals.exact)
     }

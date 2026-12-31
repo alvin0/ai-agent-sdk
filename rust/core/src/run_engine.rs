@@ -55,7 +55,7 @@ pub(crate) mod program;
 mod protocol;
 mod report;
 pub mod team_decisions;
-pub use report::transport::transport_attempt;
+pub use report::{Status as AttemptStatus, transport::transport_attempt};
 mod request_images;
 mod request_projection;
 mod request_retry;

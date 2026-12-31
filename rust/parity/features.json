@@ -719,11 +719,12 @@
    "fixtures": ["upgrade-http-usage"],
    "fields": {"core/agent:AgentRuntimeLimits core/agent:RuntimeAgentLimits core:RuntimeAgentLimits": "maxTotalTokens"}},
   {"id": "usage", "title": "Keep reported, partial and retried provider usage", "area": "Budgets and accounting", "state": "partial",
-   "open": "The public attempt bill lacks provider and dispatch detail. Extend it in Q1 for AttemptUsageReport.attemptId, AttemptUsageReport.dispatchState, AttemptUsageReport.durationMs, AttemptUsageReport.endedAt, AttemptUsageReport.error, AttemptUsageReport.estimated, AttemptUsageReport.firstOutputMs, AttemptUsageReport.httpStatus, AttemptUsageReport.origin, AttemptUsageReport.providerRequestId, AttemptUsageReport.spanId, AttemptUsageReport.startedAt, AttemptUsageReport.status.",
+   "open": "The public attempt bill lacks provider and timing detail. Extend it in Q1 for AttemptUsageReport.attemptId, AttemptUsageReport.durationMs, AttemptUsageReport.endedAt, AttemptUsageReport.error, AttemptUsageReport.estimated, AttemptUsageReport.firstOutputMs, AttemptUsageReport.httpStatus, AttemptUsageReport.origin, AttemptUsageReport.providerRequestId, AttemptUsageReport.spanId, AttemptUsageReport.startedAt, AttemptUsageReport.status.",
    "for": {
      "AttemptUsageReport": "AttemptUsage",
      "AttemptUsageReport.attemptNumber": "AttemptUsage::number",
      "AttemptUsageReport.coverage": "AttemptUsage::coverage",
+     "AttemptUsageReport.dispatchState": "AttemptUsage::dispatch_state",
      "AttemptUsageReport.reported": "AttemptUsage::usage",
      "TokenUsage": "Usage",
      "TokenUsage.cacheReadTokens": "Usage::cache_read_tokens",
@@ -741,9 +742,9 @@
      "UsageCounters.totalTokens": "Usage::total_tokens",
      "UsageCoverage": "Coverage"
    },
-   "rust": ["Usage", "AttemptUsage", "Coverage", "Report"],
-   "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/http_attempts::broken_retried_and_timed_out_bills"],
-   "fixtures": ["upgrade-http-usage", "upgrade-http-attempts"],
+   "rust": ["Usage", "AttemptUsage", "AttemptDispatch", "AttemptStatus", "ModelRequest::record_provider_attempt", "Coverage", "Report"],
+   "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/http_attempts::broken_retried_and_timed_out_bills", "consumer/attempt_budget::count_only_dispatched_attempts_before_starting_a_tool", "consumer/attempt_budget::direct_runs_and_team_bills_use_the_same_attempt_evidence", "consumer/attempt_stream::keep_previous_provider_bills_before_dispatching_a_tool"],
+   "fixtures": ["upgrade-http-usage", "upgrade-http-attempts", "upgrade-attempt-budget"],
    "exports": {
       "core/observability": "AttemptUsageReport UsageCounters UsageCoverage",
       "core/provider": "UsageCounters",

@@ -1,0 +1,183 @@
+{
+  "team": {
+    "budget": 320,
+    "calls": 1,
+    "executed": 0
+  },
+  "direct": {
+    "steps": 1,
+    "reason": {
+      "kind": "budget-exhausted",
+      "budget": "tokens",
+      "forcedFinalAnswer": false
+    },
+    "calls": 1,
+    "executed": 0,
+    "budget": 320
+  },
+  "rows": [
+    {
+      "mode": "sent",
+      "steps": 1,
+      "reason": {
+        "kind": "budget-exhausted",
+        "budget": "tokens",
+        "forcedFinalAnswer": false
+      },
+      "calls": 1,
+      "executed": 0,
+      "budget": 320,
+      "reported": {
+        "inputTokens": 100
+      },
+      "attempts": [
+        {
+          "dispatchState": "sent",
+          "reported": {
+            "inputTokens": 100
+          }
+        },
+        {
+          "dispatchState": "sent",
+          "reported": {
+            "totalTokens": 220
+          }
+        }
+      ]
+    },
+    {
+      "mode": "not-sent",
+      "steps": 2,
+      "reason": {
+        "kind": "completed"
+      },
+      "calls": 2,
+      "executed": 1,
+      "budget": 227,
+      "reported": {
+        "inputTokens": 105,
+        "outputTokens": 2
+      },
+      "attempts": [
+        {
+          "dispatchState": "not-sent",
+          "reported": {
+            "inputTokens": 100
+          }
+        },
+        {
+          "dispatchState": "sent",
+          "reported": {
+            "totalTokens": 220
+          }
+        }
+      ]
+    },
+    {
+      "mode": "total",
+      "steps": 2,
+      "reason": {
+        "kind": "completed"
+      },
+      "calls": 2,
+      "executed": 1,
+      "budget": 227,
+      "reported": {
+        "inputTokens": 5,
+        "outputTokens": 2,
+        "totalTokens": 227
+      },
+      "attempts": [
+        {
+          "dispatchState": "sent",
+          "reported": {
+            "totalTokens": 220
+          }
+        }
+      ]
+    },
+    {
+      "mode": "open",
+      "steps": 1,
+      "reason": {
+        "kind": "usage-unavailable",
+        "identified": true
+      },
+      "calls": 1,
+      "executed": 1,
+      "budget": 100,
+      "reported": {
+        "inputTokens": 100
+      },
+      "attempts": [
+        {
+          "dispatchState": "sent",
+          "reported": {
+            "inputTokens": 100
+          }
+        },
+        {
+          "dispatchState": "unknown",
+          "reported": {}
+        }
+      ]
+    },
+    {
+      "mode": "failover",
+      "steps": 1,
+      "reason": {
+        "kind": "budget-exhausted",
+        "budget": "tokens",
+        "forcedFinalAnswer": false
+      },
+      "calls": 2,
+      "executed": 0,
+      "budget": 320,
+      "reported": {
+        "inputTokens": 100
+      },
+      "attempts": [
+        {
+          "dispatchState": "sent",
+          "reported": {
+            "inputTokens": 100
+          }
+        },
+        {
+          "dispatchState": "sent",
+          "reported": {
+            "totalTokens": 220
+          }
+        }
+      ]
+    },
+    {
+      "mode": "summary",
+      "steps": 1,
+      "reason": {
+        "kind": "completed"
+      },
+      "calls": 2,
+      "executed": 0,
+      "budget": 327,
+      "reported": {
+        "inputTokens": 105,
+        "outputTokens": 2
+      },
+      "attempts": [
+        {
+          "dispatchState": "sent",
+          "reported": {
+            "inputTokens": 100
+          }
+        },
+        {
+          "dispatchState": "sent",
+          "reported": {
+            "totalTokens": 220
+          }
+        }
+      ]
+    }
+  ]
+}

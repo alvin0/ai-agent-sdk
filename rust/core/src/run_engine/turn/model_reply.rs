@@ -117,7 +117,7 @@ impl AgentRun {
 
     fn assemble_model(&mut self, step: &mut Step, mut round: Round) -> Result<(), Fault> {
         let evidence = round.record_usage_evidence(&mut self.usage);
-        self.charge_stream(&evidence);
+        self.charge_stream(&evidence, round.attempts.as_deref());
         let tail = round.take_tail(round.complete());
         let call = round.call_end()?;
         let sent = round.sent_usage();

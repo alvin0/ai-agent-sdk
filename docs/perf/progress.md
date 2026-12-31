@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Token budget counts every attempt again (2026-12-31)
+
+- **Range:** the commit after `1afc55de`. Core ABI stays 1042. It corrects a regression from `223ad99f` on this branch, never published.
+- **Defect:** a repeated model call was counted once against the token limit of a run. Example with a limit of 250, a first attempt with 100 input tokens and a second one with 220 in total: 0.1.19 counts 320 and stops before the tool. This branch counted 107, ran the tool and made one more model call. It affected both languages, and also direct runs, the lead of a team and a provider change after a failure.
+- **Correction:** one rule in `accounting/budget.rs`: the larger of the logical call and the sum of its sent attempts. The decision in a run, the report, a merged team bill and the public helpers use it. The second rule in `run_engine/report/projection.rs` is gone.
+- **Rust:** an adapter of the application can report its attempts (`ModelRequest::record_provider_attempt`), and `AttemptUsage` says whether an attempt reached the provider.
+- **How it was found:** by reading the 0.1.19 source for the next part, not by a test. The comparison (`upgrade-attempt-budget`) has six cases, direct runs and a team.
+- **Checks of the lane:** 461 tests of the Rust consumer with an empty `PATH`, 1,665 native tests, 24 comparisons on 0.1.19.
+
 ## Steering, a quiet team and results from outside (2026-12-31)
 
 - **Range:** the commit after `9ea87f46`. Core ABI stays 1042.

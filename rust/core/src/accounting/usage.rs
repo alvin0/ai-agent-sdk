@@ -1,4 +1,9 @@
-use super::{UsageCounters, budget::project_budget, rollup::usage_coverage_rollup, safe_sum, sum_usage_counters};
+use super::{
+    UsageCounters,
+    budget::{self, AttemptDispatch, Attempts},
+    rollup::usage_coverage_rollup,
+    sum_usage_counters,
+};
 use crate::io::bridge::policy::{Effect, Fault};
 use serde_json::{Map, Value, json};
 
@@ -10,7 +15,6 @@ const KEYS: [&str; 6] = [
     "cacheWriteTokens",
     "reasoningTokens",
 ];
-const BUCKETS: [&str; 4] = ["inputTokens", "cacheReadTokens", "cacheWriteTokens", "outputTokens"];
 const OVERFLOW: &str = "USAGE_COUNTER_OVERFLOW";
 
 pub(crate) const TOTAL_FIELDS: [(&str, &str); 4] = [
@@ -111,7 +115,7 @@ fn sum(values: &Value, diagnostics: &mut Vec<Value>) -> Result<Value, Fault> {
     ))
 }
 
-pub(super) fn read_counters(row: &Value) -> UsageCounters {
+pub(crate) fn read_counters(row: &Value) -> UsageCounters {
     let [a, b, c, d, e, f] = KEYS.map(|key| row.get(key).map(|v| v.as_f64().unwrap_or(f64::NAN)));
     UsageCounters {
         input_tokens: a,
@@ -143,34 +147,23 @@ fn overflow(title: &str) -> Value {
 fn rollup(reports: &[Value], diagnostics: &mut Vec<Value>) -> Option<f64> {
     let mut running = None;
     for report in reports {
-        let mut attempts = None;
+        let mut attempts = Attempts::default();
         for attempt in rows(field(report, "attempts")) {
-            if matches!(attempt.get("dispatchState").and_then(Value::as_str), Some("not-sent")) {
-                continue;
+            let dispatch = match attempt.get("dispatchState").and_then(Value::as_str) {
+                Some("not-sent") => AttemptDispatch::NotSent,
+                Some("sent") => AttemptDispatch::Sent,
+                _ => AttemptDispatch::Unknown,
+            };
+            let authoritative = attempt.get("coverage").and_then(Value::as_str) == Some("complete");
+            if attempts.include(dispatch, total(attempt, authoritative)) {
+                diagnostics.push(overflow("attempt usage budget"));
             }
-            let authoritative = matches!(attempt.get("coverage").and_then(Value::as_str), Some("complete"));
-            add(
-                &mut attempts,
-                total(attempt, authoritative),
-                "attempt usage budget",
-                diagnostics,
-            );
         }
-        let logical = budget_total(report);
-        let contribution = logical.map_or(attempts, |logical| Some(logical.max(attempts.unwrap_or(0.0))));
-        add(&mut running, contribution, "usage budget", diagnostics);
+        if budget::accumulate(&mut running, attempts.charge(budget_total(report))) {
+            diagnostics.push(overflow("usage budget"));
+        }
     }
     running
-}
-
-fn add(accumulated: &mut Option<f64>, next: Option<f64>, title: &str, diagnostics: &mut Vec<Value>) {
-    if let Some(next) = next {
-        let sum = safe_sum(accumulated.unwrap_or(0.0), next);
-        *accumulated = Some(sum.value);
-        if sum.overflow {
-            diagnostics.push(overflow(title));
-        }
-    }
 }
 
 fn budget_total(report: &Value) -> Option<f64> {
@@ -178,30 +171,12 @@ fn budget_total(report: &Value) -> Option<f64> {
 }
 
 fn total(report: &Value, authoritative: bool) -> Option<f64> {
-    if let Some(budget) = report.get("budgetTokens").and_then(Value::as_f64) {
-        return Some(budget);
-    }
-    let reported = field(report, "reported");
-    let estimate = if authoritative {
-        &Value::Null
-    } else {
-        field(report, "estimated")
-    };
-    let part = |key| reported.get(key).or_else(|| estimate.get(key)).and_then(Value::as_f64);
-    let total = part("totalTokens");
-    if authoritative && total.is_some() {
-        return total;
-    }
-    let parts = BUCKETS.map(part);
-    if parts.into_iter().all(|part| part.is_none()) {
-        return total;
-    }
-    let parts = parts.map(Option::unwrap_or_default);
-    if authoritative {
-        Some(super::sum_budget_buckets(&parts))
-    } else {
-        Some(project_budget(&parts, total.unwrap_or_default()))
-    }
+    budget::tokens(
+        read_counters(field(report, "reported")),
+        report.get("estimated").map(read_counters),
+        authoritative,
+        report.get("budgetTokens").and_then(Value::as_f64),
+    )
 }
 
 fn coverage_rows(facts: &Value) -> Value {

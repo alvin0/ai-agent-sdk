@@ -18,6 +18,8 @@ pub struct AttemptUsage {
     pub model_call_id: String,
     /// One-based index within that invocation.
     pub number: u32,
+    /// Whether this send reached the provider. Unknown sends can incur charges.
+    pub dispatch_state: DispatchState,
     /// The last counters reported for this attempt.
     pub usage: Usage,
     /// Whether the attempt provided a complete final usage report.
@@ -29,6 +31,7 @@ impl ModelRecord {
         self.attempts.iter().map(|row| AttemptUsage {
             model_call_id: self.model_call_id.clone(),
             number: row.attempt_number,
+            dispatch_state: row.dispatch_state,
             usage: Usage::from(&row.reported),
             coverage: row.coverage,
         })
@@ -36,6 +39,7 @@ impl ModelRecord {
 }
 
 struct Attempt {
+    dispatch: DispatchState,
     from_stream: bool,
     started: Moment,
     ended: Option<Moment>,
@@ -54,6 +58,24 @@ struct Tracker {
 pub struct AttemptLog(Option<Arc<Tracker>>);
 
 impl ModelRequest {
+    /// Supply one physical bill from a custom adapter, in request order, before the stream ends.
+    /// Call once per attempt, including failed sends. An unfinished attempt uses [Status::Unknown].
+    /// Without an attempt log the call has no effect. Adapters without retries can just stream usage.
+    pub fn record_provider_attempt(&self, status: Status, dispatch: DispatchState, reported: Usage) {
+        let Some(log) = &self.attempts.0 else { return };
+        let started = log.clock.now();
+        let usage = crate::run_engine::usage::provider(&reported.into());
+        log.push(Attempt {
+            ended: (status != Status::Unknown).then(|| started.clone()),
+            started,
+            usage,
+            dispatch,
+            status,
+            final_usage: status == Status::Success,
+            from_stream: false,
+        });
+    }
+
     /// Attach physical attempt reporting before handing this request to a provider.
     pub fn track_attempts(&mut self, clock: Arc<dyn Clock>) -> AttemptLog {
         self.attempts = AttemptLog(Some(Arc::new(Tracker {
@@ -61,6 +83,16 @@ impl ModelRequest {
             rows: Mutex::default(),
         })));
         self.attempts.clone()
+    }
+}
+
+impl Tracker {
+    fn push(&self, attempt: Attempt) {
+        let mut rows = self.rows.lock().unwrap_or_else(|error| error.into_inner());
+        if rows.last().is_some_and(|row| row.from_stream) {
+            rows.pop();
+        }
+        rows.push(attempt);
     }
 }
 
@@ -96,11 +128,8 @@ impl AttemptLog {
     pub(crate) fn begin(&self) {
         if let Some(log) = &self.0 {
             let started = log.clock.now();
-            let mut rows = log.rows.lock().unwrap_or_else(|error| error.into_inner());
-            if rows.last().is_some_and(|row| row.from_stream) {
-                rows.pop();
-            }
-            rows.push(Attempt {
+            log.push(Attempt {
+                dispatch: DispatchState::Sent,
                 from_stream: false,
                 started,
                 ended: None,
@@ -157,6 +186,7 @@ impl Attempt {
     fn stream(started: Moment) -> Self {
         Self {
             from_stream: true,
+            dispatch: DispatchState::Sent,
             started,
             ended: None,
             usage: UsageValidation::default(),
@@ -177,8 +207,8 @@ impl Attempt {
             started_at: self.started.at,
             ended_at: ended.at.clone(),
             duration_ms: (ended.monotonic_ms - self.started.elapsed_ms).max(0.),
-            dispatch_state: DispatchState::Sent,
-            coverage: super::coverage(false, complete, self.usage.counters),
+            dispatch_state: self.dispatch,
+            coverage: super::coverage(self.dispatch == DispatchState::NotSent, complete, self.usage.counters),
             reported: projected(self.usage.counters),
             extra: Default::default(),
         }

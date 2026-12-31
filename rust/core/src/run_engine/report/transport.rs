@@ -172,11 +172,7 @@ impl OpenAttempt {
             started_at: self.started.at,
             ended_at: record.ended_at.clone(),
             duration_ms,
-            dispatch_state: if sent {
-                DispatchState::Unknown
-            } else {
-                DispatchState::NotSent
-            },
+            dispatch_state: DispatchState::unfinished(sent),
             coverage: Coverage::Missing,
             reported: UsageCounters::default(),
             extra: extra
