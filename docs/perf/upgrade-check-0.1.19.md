@@ -2,7 +2,7 @@
 
 Before a release, the whole SDK was compared with the published 0.1.19: is an application that upgrades still served in the same way? This document has the areas that were checked, the faults that were found and fixed, and every difference that is left. A difference that is listed here is **not accepted yet**. That is the decision of the project owner.
 
-The comparison ran from 2026-12-26 to 2026-12-28 on the builds of that time. The input of the hooks, the changed tests of 0.1.19 and the memory of a long process were compared again on 2026-12-31. Cells that say "not measured again" need a run on the release build.
+The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that time. On 2026-12-31 it was repeated on a release build of commit `626ca4f4`: 88 comparison scripts, the complete tests of 0.1.19 on the native add-on and on WebAssembly, exports and types, Bun, Deno, Jest, Vitest, Next.js, esbuild and worker threads. It found no difference besides the open faults and the rows of this document. These areas have to run again on the build that is released.
 
 ## Open faults
 
@@ -36,7 +36,7 @@ The 31 packages of 0.1.19 were installed from npm, the new build next to them. S
 | Building blocks | approval and question brokers, spill stores, retry, failover, action fusion, context optimizer, evidence reducer, schema tools | the same |
 | Exported functions and classes | 402 functions with 74,316 calls, random call sequences on `History`, `AgentMemory`, `BlockAssembler`, `ToolRegistry` and `TextAccumulator` | the same for arguments of the documented types, after fixes |
 | End of the process | 21 programs that leave something open: a run, a stream, an approval, a runtime, a team, an error in a timer | the same exit code, output and time |
-| The tests of 0.1.19 | the test tree of the tag, unchanged, on the new build | 5,234 tests in 392 files: 5,187 pass, 44 fail, 3 are skipped. The 44 and two files that cannot be loaded read private fields, private modules, the source tree or the release script. None of them shows another behaviour. On 2026-12-31 the 44 unit test files that were changed since then ran again in their old version on the native add-on (734 tests, 690 pass). 41 of the failures and two files that cannot be loaded have the same reasons. Three tests ran out of time on the debug build and keep their old limits on a release build of 2026-12-30 |
+| The tests of 0.1.19 | the test tree of the tag, unchanged, on the new build | 5,234 tests in 392 files: 5,187 pass, 44 fail, 3 are skipped. The 44 and two files that cannot be loaded read private fields, private modules, the source tree or the release script. None of them shows another behaviour. On 2026-12-31 on the native add-on 5,184 pass and 47 fail, on WebAssembly 5,185 and 46. Two more tests than before compare a hash of the declarations of `core/provider` and `provider-openai`, where only comments and the order of imports changed. The last one creates and closes 1,030 teams within 5 s, which the native add-on missed once on a busy machine (5.8 s), see [Objects without work](#objects-without-work) |
 
 Every fix has a test that also passes on the TypeScript of 0.1.19. They are the `upgrade-*.spec.ts` files in `tests/unit/rust-host`, together with the `team-*` files.
 
@@ -229,11 +229,13 @@ These rows concern code that replaces parts of the SDK, for example a test with 
 
 | | 0.1.19 | New version |
 |---|---|---|
-| core on npm (tarball) | 1.4 MB | 35.4 MB, and 23.6 MB for the native add-on of the platform |
-| First import, native / WebAssembly | 198 ms | 86 ms / 1,409 ms |
-| First run, native / WebAssembly | 33 ms | 19 ms / 101 ms |
-| Memory after the first run, native / WebAssembly | 66 MiB | 74 MiB / 228 MiB |
-| Edge bundle (gzip) | 0.13 MB | about 10 MB |
+| core on npm (tarball) | 1.4 MB | 36.9 MB, and 21.4 MB for the native add-on of the platform |
+| First import, native / WebAssembly | 239 ms | 125 ms / 207 ms |
+| First run, native / WebAssembly | 43 ms | 27 ms / 88 ms |
+| Memory after the first run, native / WebAssembly | 71 MiB | 92 MiB / 108 MiB |
+| WebAssembly module of an edge bundle (gzip) | – | 8.9 MB |
+
+Times and memory are medians of five starts on 2026-12-31, on a machine with other work.
 
 - **Edge platforms with a small limit cannot run it.** Vercel Edge allows 1 to 4 MB after compression. Cloudflare Workers count 64 MiB without compression since 2026-09-04, so the module (about 30 MB) fits.
 - **esbuild with `format: 'iife'`** fails for the browser build, because the module uses top-level `await`. `format: 'esm'` works.
@@ -248,17 +250,29 @@ The same application ran on the published 0.1.19 and on the new version.
 |---|---|
 | Node.js 24 with 27 flags (`--jitless`, `--no-addons`, `--permission`, small heaps and others), containers with 40 to 256 MB | the same. `--frozen-intrinsics` fails in both |
 | Bun 1.3 | native add-on. 11 comparison scripts and the random stories give the same result as Node |
-| Deno 2.9 | WebAssembly. Not measured again |
-| Jest 30, Vitest 3 in every pool | the faults above are fixed. Not measured again |
+| Deno 2.9 | WebAssembly. 15 comparison scripts give the same result as Node |
+| Jest 30, Vitest 3 in every pool | the same test file passes in every pool. Under Jest and the `vm` pools, 0.1.19 hands out objects of another realm, the new version does not. Jest with `jsdom` fails in both |
 | Next.js 16.5, Turbopack and webpack, Node and Edge routes | builds and runs with the default configuration. 0.1.19 fails in Edge routes, because `AbortSignal.any` is missing there. A deployment that contains only traced files uses WebAssembly unless the add-on is named, the upgrade guide of the release will describe this |
-| One file built with esbuild | the start with the `createRequire` banner is fixed. Not measured again |
-| Worker threads | the faults with memory limits are fixed. Not measured again |
+| One file built with esbuild | ESM, CommonJS, with the `createRequire` banner and minified: works. The file has 13 MB instead of 0.6 MB and starts in 0.6 s instead of 0.15 s |
+| Worker threads | 12 workers next to the main thread, workers that call `process.exit`, and 160 workers terminated in the middle of a run: works |
 | Cloudflare Workers with a compatibility date before 2025-05-05 | these have no `WeakRef` and no `FinalizationRegistry`. Sessions and runtimes fail in 0.1.19 (`WeakRef is not defined`) and work now, but the WebAssembly memory grows by about 1 KB per run and 4 KB per closed runtime. A later date or the flag `enable_weak_ref` avoids that |
 | Pages with a Content Security Policy without `'wasm-unsafe-eval'`, engines without WebAssembly (Hermes) | **do not work**: "requires a Rust runtime". 0.1.19 runs there |
 
 ### Cost of a request
 
 See [STATUS.md](STATUS.md) and [product-benchmark.md](product-benchmark.md) for the current CPU numbers.
+
+### Objects without work
+
+Creating and closing an object that does nothing else, in ms of wall time, best of three rounds with 1,000 objects each on 2026-12-31, on a machine with other work:
+
+| | 0.1.19 | Native | WebAssembly |
+|---|---:|---:|---:|
+| Session of an agent | 0.05 | 0.04 | 0.06 |
+| Session of a runtime agent | 0.07 | 0.17 | 0.20 |
+| Managed team | 0.97 | 1.38 | 1.75 |
+| Team of a runtime | 0.65 | 1.94 | 2.28 |
+| Runtime with one provider | 1.54 | 2.63 | 3.31 |
 
 ### Memory of a long process
 
