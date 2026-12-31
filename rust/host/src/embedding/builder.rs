@@ -27,6 +27,13 @@ impl EmbeddingBuilder {
         }
     }
 
+    /// Require this embedding space before any provider call. By default any space is accepted.
+    /// A per-call space id overrides this requirement for that call only.
+    pub fn expected_space(mut self, id: impl Into<String>) -> Self {
+        self.settings.expected_space = ai_agent_sdk_core::embedding::engine::ExpectedSpace::Id(id.into());
+        self
+    }
+
     /// Require the provider to return this width.
     pub fn dimensions(mut self, width: u32) -> Self {
         self.dimensions = Some(width);

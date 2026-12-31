@@ -2,6 +2,18 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Retries of embeddings, released routes and fewer option reads as in 0.1.19 (2027-01-01)
+
+- **Range:** the commit after `eb514a34`. Core ABI 1044 → 1045, the matrix stays at 40 done and 78 partial.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - Embeddings with a retry count of `Infinity` tried again after every error, also after a refused key. Now only the listed codes are repeated, as in 0.1.19.
+  - An `expectedSpace` of `null` is refused before a request. The branch had ignored it.
+  - An adapter may give up all its routes while the plugin is set up, and claim them again.
+  - The Copilot adapter reads each limit once.
+- **Rust:** `EmbeddingBuilder::expected_space`, retries without a delay, and a retry limit of 64 bits. The rule which code is repeated has one owner (`embedding/engine/retry.rs`).
+- **Checks of the lane:** 506 tests of the Rust consumer with an empty `PATH`, 2,629 native tests in 399 files, 243 WASM tests, 10 comparisons on 0.1.19.
+- **Review:** this block and the four before it were read and applied together on 2027-01-01. The GitHub run after the last one covers all five.
+
 ## Response log, late options and header selection as in 0.1.19 (2027-01-01)
 
 - **Range:** the commit after `04f710bd`. Core ABI 1043 → 1044, the matrix stays at 40 done and 78 partial.

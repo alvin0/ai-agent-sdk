@@ -1,0 +1,30 @@
+{
+  "auth": {
+    "calls": 1,
+    "outcome": "AUTH"
+  },
+  "missing": {
+    "calls": 1,
+    "outcome": "RATE_LIMIT"
+  },
+  "uncapped": {
+    "calls": 2,
+    "outcome": "ok"
+  },
+  "always": {
+    "calls": 2,
+    "outcome": "ok"
+  },
+  "zero": {
+    "calls": 1,
+    "outcome": "ok"
+  },
+  "zeroRetry": {
+    "calls": 2,
+    "outcome": "ok"
+  },
+  "space": {
+    "calls": 0,
+    "outcome": "EMBEDDING_SPACE_INCOMPATIBLE"
+  }
+}

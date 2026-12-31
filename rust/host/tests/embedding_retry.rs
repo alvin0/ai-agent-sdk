@@ -23,7 +23,7 @@ struct Fixture {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Options {
-    max_retries: u32,
+    max_retries: u64,
     backoff: Backoff,
 }
 

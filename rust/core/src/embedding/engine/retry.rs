@@ -4,11 +4,11 @@ use crate::execution::retry::{ProviderRetryDelay, RetryAdmission, RetryBackoff, 
 /// Per-batch retry settings. The send itself counts as attempt one.
 #[derive(Clone, Debug)]
 pub struct RetryPolicy {
-    /// Number of retries, or no bound for a cancellable call.
-    pub max_retries: Option<u32>,
+    /// Maximum number of retries (five by default). None retries all failure codes except cancellation.
+    pub max_retries: Option<u64>,
     /// Codes eligible in bounded mode.
     pub retryable_codes: Vec<String>,
-    /// First exponential delay, cap and jitter.
+    /// First exponential delay, cap and jitter. Set both delays to zero for immediate retries.
     pub backoff: RetryBackoff,
 }
 
@@ -41,13 +41,23 @@ pub enum Recovery {
 }
 
 impl RetryPolicy {
+    /// A normal policy tests the code list even when the delay or retry budget is zero.
+    /// Only the absence of a filter selects unconditional retry.
+    pub fn from_provider(backoff: RetryBackoff, codes: Option<Vec<String>>, limit: Option<u64>) -> Self {
+        Self {
+            max_retries: codes.as_ref().map(|_| limit.unwrap_or(0)),
+            retryable_codes: codes.unwrap_or_default(),
+            backoff,
+        }
+    }
+
     pub(super) fn validate(&self) -> Result<(), EmbeddingError> {
         let RetryBackoff {
             initial_delay,
             max_delay,
             jitter_ratio,
         } = self.backoff;
-        if !(initial_delay > 0.0 && initial_delay <= max_delay && max_delay <= 2_147_483_647.0)
+        if !(initial_delay >= 0.0 && initial_delay <= max_delay && max_delay <= 2_147_483_647.0)
             || !(0.0..=1.0).contains(&jitter_ratio)
         {
             return Err(EmbeddingError::Configuration("invalid embedding retry backoff".into()));
@@ -79,7 +89,10 @@ impl RetryPolicy {
             always,
             allowed_code,
             retries: f64::from(attempt.saturating_sub(1)),
-            max_retries: self.max_retries.map_or(0.0, f64::from),
+            max_retries: self
+                .max_retries
+                .and_then(|n| serde_json::Number::from(n).as_f64())
+                .unwrap_or_default(),
         };
         if facts.admission() != RetryAdmission::Retry {
             return Recovery::Stop;

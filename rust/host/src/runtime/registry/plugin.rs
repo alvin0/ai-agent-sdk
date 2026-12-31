@@ -35,7 +35,8 @@ impl Registrar<'_> {
         self.staging.register(&state.directory, routes, model.clone())
     }
 
-    /// Validate a replacement before releasing any existing alias.
+    /// Validate a replacement before releasing any existing alias. An empty replacement
+    /// releases every alias and leaves the staged handle usable until setup ends.
     pub fn replace<P: Into<ProviderInfo>>(
         &mut self,
         key: &Staged,

@@ -114,11 +114,12 @@ impl Facts for Captured<'_> {
     }
 
     fn compatible(&self) -> Result<bool, Self::Error> {
-        Ok(self
-            .settings
-            .expected_space
-            .as_deref()
-            .is_none_or(|expected| expected == self.space))
+        use super::ExpectedSpace;
+        Ok(match &self.settings.expected_space {
+            ExpectedSpace::Any => true,
+            ExpectedSpace::Invalid => false,
+            ExpectedSpace::Id(expected) => expected == self.space,
+        })
     }
 }
 

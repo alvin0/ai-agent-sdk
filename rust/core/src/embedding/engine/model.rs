@@ -164,6 +164,20 @@ impl Profile {
     }
 }
 
+/// Space constraint checked before issuing any physical send.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(untagged)]
+pub enum ExpectedSpace {
+    /// No constraint was supplied.
+    #[default]
+    #[serde(skip)]
+    Any,
+    /// A caller supplied this space id.
+    Id(String),
+    /// The caller provided null instead of a space id.
+    Invalid,
+}
+
 /// One fully captured provider generation and user preferences.
 #[derive(Clone, Debug)]
 pub struct Settings {
@@ -192,7 +206,7 @@ pub struct Settings {
     /// Captured provider profile.
     pub profile: Profile,
     /// Required space, if any.
-    pub expected_space: Option<String>,
+    pub expected_space: ExpectedSpace,
     /// Required fallback group identity.
     pub group: Option<String>,
     /// Cache isolation scope. Absent disables caching.
@@ -217,7 +231,7 @@ impl Settings {
             catalog: Limits::default(),
             concurrency: 4,
             retry: RetryPolicy::default(),
-            expected_space: None,
+            expected_space: ExpectedSpace::Any,
             group: None,
             cache_scope: None,
         }

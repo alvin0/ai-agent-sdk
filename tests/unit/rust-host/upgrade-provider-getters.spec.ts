@@ -91,10 +91,32 @@ async function mixedModels() {
   return { before, ids, after: reads }
 }
 
+async function preparedReads() {
+  const reads: string[] = [], events: unknown[] = []
+  const options = new Proxy({
+    authStore: copilot(simulate(events, "init")).authStore, models: [{ id }],
+    requestTimeoutMs: 1000, maxResponseBytes: 4096, allowInsecureHttp: false, fetch: simulate(events, "bound"),
+  }, {
+    get(target, key, receiver) {
+      reads.push(String(key))
+      return Reflect.get(target, key, receiver)
+    },
+  })
+  const adapter = copilotAdapter(options)
+  const before = [...reads]
+  options.fetch = () => { throw new Error("late fetch mutation") }
+  options.models = [{ id: "late" }]
+  await adapter.prepareCall("copilot", id)
+  await adapter.prepareCall("copilot", id)
+  return { before, after: reads.slice(before.length), events }
+}
+
+
 async function sample() {
   return { open: await setup("openai", false), pilot: await setup("copilot", false),
     routes: await setup("openai", true), prefixes: await setup("copilot", true),
-    model: await direct("openai"), editor: await direct("copilot"), mixed: await mixedModels() }
+    model: await direct("openai"), editor: await direct("copilot"), mixed: await mixedModels(),
+    prepared: await preparedReads() }
 }
 
 const parity = process.env.RUST_AGENT_FIXTURE ?? "rust/consumer/tests/parity.json"

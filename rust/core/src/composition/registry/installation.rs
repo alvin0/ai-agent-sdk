@@ -147,6 +147,12 @@ impl<T> Default for Staging<T> {
     }
 }
 
+/// An adapter needs a route when it is installed. Replacement may release
+/// every alias without disposing the handle, including during setup.
+pub(crate) fn check_claim(count: usize, replacing: bool) -> Result<(), RegistryError> {
+    RegistryError::initial(count == 0 && !replacing)
+}
+
 impl<T> Staging<T> {
     /// Start with no routes.
     pub fn new() -> Self {
@@ -159,6 +165,7 @@ impl<T> Staging<T> {
         routes: &[ProviderInfo],
         except: Option<&Staged>,
     ) -> Result<(), RegistryError> {
+        check_claim(routes.len(), except.is_some())?;
         for info in routes {
             let occupied = self.0.iter().any(|entry| {
                 !except.is_some_and(|key| Arc::ptr_eq(&entry.token, &key.0))
@@ -181,7 +188,6 @@ impl<T> Staging<T> {
         routes: Vec<ProviderInfo>,
         model: T,
     ) -> Result<Staged, RegistryError> {
-        RegistryError::initial(routes.is_empty())?;
         self.check(directory, &routes, None)?;
         let token = Arc::new(());
         self.0.push(Entry {

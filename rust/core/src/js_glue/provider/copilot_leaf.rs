@@ -10,7 +10,7 @@ pub(super) fn dispatch<J: Js>(js: J, [action, inputs, _]: [J::Value; 3], hooks: 
     let second = js.get_static(&inputs, "1")?;
     match action.as_str() {
         "editorHeaders" => editor_headers(js, &first, hooks),
-        "catalogLimits" => catalog_limits(js, &first, hooks),
+        "catalogLimits" => catalog_limits(js, &first, hooks, false),
         "catalogCacheOptions" => js.call_static(
             hooks,
             "projectCopilotOptions",
@@ -46,31 +46,46 @@ pub(super) fn editor_headers<J: Js>(js: J, headers: &J::Value, hooks: &J::Value)
     )
 }
 
-pub(super) fn catalog_limits<J: Js>(js: J, options: &J::Value, hooks: &J::Value) -> JsResult<J> {
-    let input = js.object()?;
-    for key in [
+pub(super) fn catalog_limits<J: Js>(js: J, options: &J::Value, hooks: &J::Value, cache_default: bool) -> JsResult<J> {
+    let keys = [
         "maxCatalogBytes",
         "maxCatalogModels",
         "maxCatalogChunks",
         "catalogTimeoutMs",
-    ] {
-        let mut value = js.get(options, key)?;
-        if js.nullish(&value) {
-            value = js.undefined();
+    ];
+    // A getter may return a different value on a second read. Use the captured
+    // numbers to decide whether an adapter can reuse the frozen default.
+    let mut values: [J::Value; 4] = std::array::from_fn(|_| js.undefined());
+    for (slot, key) in values.iter_mut().zip(keys) {
+        *slot = js.get(options, key)?;
+    }
+    let insecure = !js.is_undefined(&js.get_static(options, "allowInsecureHttp")?);
+    let reuse = cache_default && !insecure && values.iter().all(|value| js.is_undefined(value));
+    let resolve = || {
+        let input = js.object()?;
+        for (key, mut value) in keys.into_iter().zip(values) {
+            if js.nullish(&value) {
+                value = js.undefined();
+            }
+            js.set_static(&input, key, &super::copilot_runtime::number(js, value)?)?;
         }
-        js.set_static(&input, key, &super::copilot_runtime::number(js, value)?)?;
+        if insecure {
+            js.set_static(
+                &input,
+                "allowInsecureHttp",
+                &js.get_static(options, "allowInsecureHttp")?,
+            )?;
+        }
+        freeze(
+            js,
+            js.call_static(hooks, "copilotPolicy", &[js.string("catalogLimits"), input])?,
+        )
+    };
+    if reuse {
+        super::cached_default(js, hooks, "defaultCatalogLimits", resolve)
+    } else {
+        resolve()
     }
-    if !js.is_undefined(&js.get_static(options, "allowInsecureHttp")?) {
-        js.set_static(
-            &input,
-            "allowInsecureHttp",
-            &js.get_static(options, "allowInsecureHttp")?,
-        )?;
-    }
-    freeze(
-        js,
-        js.call_static(hooks, "copilotPolicy", &[js.string("catalogLimits"), input])?,
-    )
 }
 
 fn api_token<J: Js>(js: J, raw: J::Value, hooks: &J::Value) -> JsResult<J> {

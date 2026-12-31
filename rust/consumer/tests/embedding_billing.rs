@@ -284,3 +284,97 @@ async fn cache_hits_prepare_credentials_without_sending_or_billing() -> Test {
     assert_eq!(actual, expected_http()?);
     Ok(())
 }
+
+use ai_agent_sdk::embedding::{RetryBackoff, RetryPolicy};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+#[derive(Default, Clone)]
+struct Attempts {
+    calls: Arc<AtomicU32>,
+    failure: Option<&'static str>,
+}
+
+impl EmbeddingProvider for Attempts {
+    async fn embed_batch(&self, batch: EmbeddingBatch) -> Result<BatchResult, ProviderError> {
+        if self.calls.fetch_add(1, Ordering::SeqCst) == 0
+            && let Some(code) = self.failure
+        {
+            return Err(ProviderError::new(code, "first call"));
+        }
+        let vectors = batch
+            .items
+            .iter()
+            .map(|item| Vector::new(item.index, vec![1.0, 2.0]))
+            .collect();
+        Ok(BatchResult {
+            vectors,
+            ..Default::default()
+        })
+    }
+}
+
+async fn attempt(
+    case: &str,
+    failure: Option<&'static str>,
+    retry: RetryPolicy,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    let source = Attempts {
+        failure,
+        ..Default::default()
+    };
+    let mut builder = EmbeddingModel::builder("fake", "m").dimensions(2).retry(retry);
+    if case == "space" {
+        builder = builder.expected_space("unrelated-index");
+    }
+    let model = builder.open(source.clone())?;
+    let answer = model.embed("a", Purpose::RetrievalQuery).await;
+    let outcome = answer.as_ref().map_or_else(|error| error.code(), |_| "ok");
+    Ok(json!({"calls":source.calls.load(Ordering::SeqCst),"outcome":outcome}))
+}
+
+#[tokio::test]
+async fn retry_mode_is_independent_of_the_code_filter_and_delay() -> Test {
+    let expected: Value = serde_json::from_str(include_str!("embedding_overrides.json"))?;
+    for (case, failure, limit, delay) in [
+        ("auth", Some("AUTH"), Some(u64::MAX), 1.0),
+        ("missing", Some("RATE_LIMIT"), Some(0), 1.0),
+        ("uncapped", Some("RATE_LIMIT"), Some(u64::MAX), 1.0),
+        ("always", Some("AUTH"), None, 1.0),
+        ("zero", None, Some(1), 0.0),
+        ("zeroRetry", Some("RATE_LIMIT"), Some(1), 0.0),
+        ("space", None, Some(1), 1.0),
+    ] {
+        let backoff = RetryBackoff {
+            initial_delay: delay,
+            max_delay: delay,
+            jitter_ratio: 0.0,
+        };
+        let retry = RetryPolicy {
+            max_retries: limit,
+            retryable_codes: vec!["RATE_LIMIT".into()],
+            backoff,
+        };
+        let actual = attempt(case, failure, retry).await?;
+        assert_eq!(expected.get(case), Some(&actual), "{case}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn overlapping_calls_do_not_change_the_handle_space_requirement() -> Test {
+    let query = Purpose::RetrievalQuery;
+    let source = Attempts::default();
+    let new_model = || EmbeddingModel::builder("fake", "m").dimensions(2);
+    let reference = new_model().open(Attempts::default())?.embed("first", query).await?;
+    let model = new_model().expected_space("other").open(source.clone())?;
+    let valid = ai_agent_sdk::embedding::CallOptions {
+        expected_space: Some(reference.space),
+        ..Default::default()
+    };
+    let (left, right) = tokio::join!(model.embed_with(["left"], query, valid), model.embed("right", query));
+    assert_eq!(left?.vectors.len(), 1);
+    let refused = right.err().ok_or("missing admission failure")?;
+    assert_eq!(refused.code(), "EMBEDDING_SPACE_INCOMPATIBLE");
+    assert_eq!(source.calls.load(Ordering::SeqCst), 1);
+    Ok(())
+}

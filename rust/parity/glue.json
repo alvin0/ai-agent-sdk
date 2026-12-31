@@ -509,9 +509,18 @@
     "modules": [
       "core/embedding_facade.rs", "core/embedding_packet/output.rs"
     ]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "embedding/engine",
+    "decision": "Decode call settings, surrogate pairs and typed-array slots from the host.",
+    "evidence": {
+      "items": ["embedding/engine/retry.rs#from_provider", "embedding/engine/retry.rs#recover",
+        "embedding/engine/admission.rs#compatible"],
+      "fixtures": ["upgrade-embedding-overrides"],
+      "removed": "The binding no longer truncates retry limits or conflates a missing limit and no filter. The engine also distinguishes null and missing space ids."
+    },
+    "modules": ["core/embedding_packet/input.rs"]},
   {"audited": false, "kind": "compatibility", "core": "embedding", "decision": "Map JavaScript values and identity for the core operation. Select embedding models, batches, vector formats and usage handling.",
     "modules": [
-      "core/embedding_packet/input.rs", "core/embedding_packet/ledger.rs",
+      "core/embedding_packet/ledger.rs",
       "core/embedding_packet.rs", "core/embedding_validation.rs", "core/provider/embedding.rs", "core/provider/embedding_catalog.rs"
     ]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "history/storage",

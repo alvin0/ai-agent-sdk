@@ -37,7 +37,9 @@ pub(super) async fn execute(
     options: CallOptions,
 ) -> Result<EmbeddingMany, EmbeddingError> {
     let mut settings = (*model.settings).clone();
-    settings.expected_space = options.expected_space.or(settings.expected_space);
+    if let Some(id) = options.expected_space {
+        settings.expected_space = ai_agent_sdk_core::embedding::engine::ExpectedSpace::Id(id);
+    }
     let inputs = texts
         .iter()
         .map(|text| Input::text(text, model.cache.is_some()))

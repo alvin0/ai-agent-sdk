@@ -81,8 +81,11 @@ export type Effect =
 export function retryFields(policy: ResolvedRetryPolicy | undefined) {
   if (!policy) return
   const { initialDelayMs, maxDelayMs, jitterRatio } = policy
-  return { initialDelayMs, maxDelayMs, jitterRatio, ...policy.mode === 'normal'
-    ? { maxRetries: policy.maxRetries, retryableCodes: [...policy.retryableCodes] } : {} }
+  const backoff = { initialDelayMs, maxDelayMs, jitterRatio }
+  if (policy.mode !== 'normal') return backoff
+  const { maxRetries, retryableCodes } = policy
+  // JSON turns Infinity into null. Preserve the reported value separately.
+  return { ...backoff, maxRetries, infinite: maxRetries === Infinity, retryableCodes: [...retryableCodes] }
 }
 
 function cacheFields(profile: EmbeddingProfile) {

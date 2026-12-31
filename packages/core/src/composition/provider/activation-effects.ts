@@ -226,7 +226,7 @@ class Activation {
     if (plan && input === provider.routes && !this.rows.length) return plan.routes
     const occupied = this.input.embedding ? [] : this.active(except)
     const routes = arrayData(input, COMPOSITION_LIMITS.routesPerProvider).map(scalar)
-    const facts = { routes, occupied, allowed: this.input.provider.routes }
+    const facts = { routes, occupied, allowed: this.input.provider.routes, replacing: except !== undefined }
     if (!decision<boolean>('claims', facts)) throw providerClaimError()
     return Object.freeze(routes as string[])
   }

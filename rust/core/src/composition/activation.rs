@@ -31,6 +31,8 @@ enum Step {
         expired: bool,
     },
     Claims {
+        #[serde(default)]
+        replacing: bool,
         routes: Vec<Value>,
         occupied: HashSet<String>,
         allowed: HashSet<String>,
@@ -86,10 +88,11 @@ pub(super) fn dispatch(input: &Value) -> PolicyResult {
             }))
         }
         Step::Claims {
+            replacing,
             routes,
             occupied,
             allowed,
-        } => claims(routes, occupied, &allowed),
+        } => claims(routes, occupied, &allowed, replacing),
         Step::CloseRow { id, code } => Ok(close_row(id, code)),
     }
 }
@@ -108,8 +111,13 @@ pub(super) fn covered(exact: bool) -> Value {
     json!(if exact { "ready" } else { "claims" })
 }
 
-fn claims(routes: Vec<Value>, mut occupied: HashSet<String>, allowed: &HashSet<String>) -> PolicyResult {
-    if routes.is_empty() {
+fn claims(
+    routes: Vec<Value>,
+    mut occupied: HashSet<String>,
+    allowed: &HashSet<String>,
+    replacing: bool,
+) -> PolicyResult {
+    if super::registry::installation::check_claim(routes.len(), replacing).is_err() {
         return Ok(Value::Bool(false));
     }
     for route in &routes {

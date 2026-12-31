@@ -18,7 +18,8 @@ struct Packet {
     truncation: String,
     concurrency: u32,
     retry: Option<Retry>,
-    expected: Option<String>,
+    #[serde(default)]
+    expected: crate::embedding::engine::ExpectedSpace,
     space: String,
     group: Option<String>,
     identity: Option<String>,
@@ -48,20 +49,24 @@ pub(super) struct Retry {
     max_delay_ms: f64,
     jitter_ratio: f64,
     max_retries: Option<u64>,
+    #[serde(default)]
+    infinite: bool,
     retryable_codes: Option<Vec<String>>,
 }
 
 impl From<Retry> for RetryPolicy {
     fn from(input: Retry) -> Self {
-        Self {
-            max_retries: input.max_retries.map(|n| u32::try_from(n).unwrap_or(u32::MAX)),
-            retryable_codes: input.retryable_codes.unwrap_or_default(),
-            backoff: RetryBackoff {
-                initial_delay: input.initial_delay_ms,
-                max_delay: input.max_delay_ms,
-                jitter_ratio: input.jitter_ratio,
-            },
-        }
+        let backoff = RetryBackoff {
+            initial_delay: input.initial_delay_ms,
+            max_delay: input.max_delay_ms,
+            jitter_ratio: input.jitter_ratio,
+        };
+        let limit = if input.infinite {
+            Some(u64::MAX)
+        } else {
+            input.max_retries
+        };
+        Self::from_provider(backoff, input.retryable_codes, limit)
     }
 }
 

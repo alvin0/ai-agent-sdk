@@ -123,3 +123,46 @@ fn setup_publication_and_cleanup_match_typescript() -> Test {
     assert_eq!(report, expected);
     Ok(())
 }
+
+#[test]
+fn a_staged_adapter_can_release_and_reclaim_the_same_route() -> Test {
+    use ai_agent_sdk::runtime::ProviderInfo;
+    let expected: Value = serde_json::from_str(include_str!("provider_release.json"))?;
+    let route = |name: &str| ProviderInfo {
+        id: "x".into(),
+        name: name.into(),
+    };
+    for case in ["release", "reclaim", "empty", "conflict"] {
+        let registry = ModelRegistry::new();
+        let result = registry.install(ProviderPlugin::new("p", "Fixture"), |stage| {
+            let initial = if case == "empty" { vec![] } else { vec![route("first")] };
+            let handle = stage.register(initial, echo)?;
+            if case != "conflict" {
+                stage.replace(&handle, Vec::<String>::new())?;
+            }
+            if case == "reclaim" {
+                stage.replace(&handle, [route("first")])?;
+            } else {
+                stage.register([route("next")], echo)?;
+            }
+            Ok(())
+        });
+        let recorded = expected.get(case).ok_or("missing case")?;
+        if recorded.get("code").is_some() {
+            assert!(result.is_err());
+            assert!(registry.providers().is_empty());
+        } else {
+            let mut installed = result?;
+            let routes = registry.providers();
+            let [only] = routes.as_slice() else {
+                return Err("expected one active route".into());
+            };
+            assert_eq!(only.id, "x");
+            assert_eq!(recorded.get(&only.name), Some(&json!(1)));
+            assert!(registry.resolve("x").is_some());
+            installed.dispose()?;
+            assert!(registry.providers().is_empty());
+        }
+    }
+    Ok(())
+}

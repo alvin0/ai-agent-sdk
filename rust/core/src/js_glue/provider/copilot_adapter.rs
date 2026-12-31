@@ -135,26 +135,7 @@ fn capture<J: Js>(js: J, options: &J::Value, hooks: &J::Value) -> JsResult<J, Ca
         super::copilot_leaf::editor_headers(js, &headers, hooks)?
     };
     let secrets = super::copilot_support::secrets(js, hooks)?;
-    let mut custom_limits = false;
-    for name in [
-        "maxCatalogBytes",
-        "maxCatalogModels",
-        "maxCatalogChunks",
-        "catalogTimeoutMs",
-        "allowInsecureHttp",
-    ] {
-        if !js.is_undefined(&js.get_static(options, name)?) {
-            custom_limits = true;
-            break;
-        }
-    }
-    let limits = if custom_limits {
-        super::copilot_leaf::catalog_limits(js, options, hooks)?
-    } else {
-        cached_default(js, hooks, "defaultCatalogLimits", || {
-            super::copilot_leaf::catalog_limits(js, options, hooks)
-        })?
-    };
+    let limits = super::copilot_leaf::catalog_limits(js, options, hooks, true)?;
     let id = default(js, js.get_static(options, "id")?, || {
         js.get_static(hooks, "COPILOT_ROUTE_ID")
     })?;

@@ -14,7 +14,7 @@ mod validation;
 pub(crate) use validation::number;
 
 pub use error::{Cancellation, EmbeddingError, Issue, ProviderError};
-pub use model::{Limits, Profile, Purpose, Settings, Truncation};
+pub use model::{ExpectedSpace, Limits, Profile, Purpose, Settings, Truncation};
 pub use report::{Advisory, Counters, Coverage, Notice, Outcome, Source, Usage, Warning, storage_vector};
 pub use retry::{Recovery, RetryPolicy};
 pub use validation::{VectorFacts, indexes, vectors};

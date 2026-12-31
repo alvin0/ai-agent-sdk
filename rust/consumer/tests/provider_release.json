@@ -1,0 +1,20 @@
+{
+  "release": {
+    "text": "ok",
+    "first": 0,
+    "next": 1
+  },
+  "reclaim": {
+    "text": "ok",
+    "first": 1,
+    "next": 0
+  },
+  "empty": {
+    "code": "RUNTIME_CONSTRUCTION_FAILED",
+    "message": "Agent runtime construction did not complete"
+  },
+  "conflict": {
+    "code": "RUNTIME_CONSTRUCTION_FAILED",
+    "message": "Agent runtime construction did not complete"
+  }
+}
