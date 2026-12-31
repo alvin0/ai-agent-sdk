@@ -1,7 +1,7 @@
 import type { MemoryStoreRequest, MemoryStoreCompletion, MemoryStoreDescriptor, StoreFailure } from "./run-receipts.ts"
 export type { MemoryStoreRequest, MemoryStoreCompletion, MemoryStoreDescriptor } from "./run-receipts.ts"
 import type { MemoryStore } from "../../agent/memory/persistence-types.ts"
-import type { AgentMemorySnapshot } from "../../agent/memory/memory.ts"
+import { AgentMemory, type AgentMemorySnapshot } from "../../agent/memory/memory.ts"
 import type { SdkLogger } from "../../logging/types.ts"
 import { deepFreeze } from "../../primitives/freeze.ts"
 import { timedScope } from "./run-abort-scope.ts"
@@ -54,7 +54,7 @@ function object(value: unknown): object {
   return value
 }
 
-// Persisted records must contain own data. A getter supplied by a store is never a value.
+// The outer store receipt is data. Snapshot items follow AgentMemory's ordinary property reads.
 function ownData(value: object, key: string, optional = false): unknown {
   const field = Object.getOwnPropertyDescriptor(value, key)
   if (optional && field === undefined) return
@@ -68,7 +68,7 @@ function storedText(value: object, key: string) {
   return text
 }
 
-function snapshot(value: object, max: number, expected: number): AgentMemorySnapshot {
+function journal(value: object, max: number, expected: number): AgentMemorySnapshot {
   const version = ownData(value, "version")
   const array = ownData(value, "items")
   if (version !== expected || !Array.isArray(array)) invalid()
@@ -95,7 +95,9 @@ function complete(request: Request, value: unknown): MemoryStoreCompletion {
   if (version === null) invalid()
   const revision = storedText(reply, "revision")
   if (action === "commit") return { kind: "memoryStoreSaved", id, result: { status: "committed", revision } }
-  const data = snapshot(object(ownData(reply, "snapshot")), request.maxItems, version)
+  const snapshot = ownData(reply, "snapshot")
+  const data = request.bindingId === undefined ? journal(object(snapshot), request.maxItems, version) :
+    AgentMemory.fromSnapshot(snapshot as AgentMemorySnapshot).snapshot()
   return { kind: "memoryStoreLoaded", id, result: { status: "loaded", revision, snapshot: data } }
 }
 

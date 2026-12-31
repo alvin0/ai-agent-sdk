@@ -34,8 +34,12 @@ fn validate_id_reads(host: &mut Effect<'_>) -> Result<(), Fault> {
     Ok(())
 }
 
+pub(crate) fn valid_id(id: &str) -> bool {
+    !id.is_empty() && text_size(id).0 <= 256 && !id.chars().any(whitespace)
+}
+
 pub fn selected_id(id: &Value) -> Result<(), Fault> {
-    if !id.is_string() || text(id).is_empty() || text_size(text(id)).0 > 256 || text(id).chars().any(whitespace) {
+    if !id.as_str().is_some_and(valid_id) {
         return Err(id_fault());
     }
     Ok(())
@@ -48,8 +52,12 @@ pub fn selected_kind(kind: &Value, host: &mut Effect<'_>) -> Result<(), Fault> {
     Err(kind_fault(&host("selectedKindDisplay", Value::Null)?))
 }
 
+pub(crate) fn valid_content(content: &str) -> bool {
+    !js_trim(content).is_empty()
+}
+
 pub fn selected_content(content: &Value) -> Result<(), Fault> {
-    if !content.is_string() || js_trim(text(content)).is_empty() {
+    if !content.as_str().is_some_and(valid_content) {
         return Err(content_fault());
     }
     Ok(())

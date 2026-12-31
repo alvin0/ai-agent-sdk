@@ -1,0 +1,59 @@
+{
+  "literal": {
+    "text": "ok",
+    "injected": true,
+    "commits": [
+      "  Uses pnpm.\n"
+    ]
+  },
+  "document": {
+    "text": "ok",
+    "injected": true,
+    "commits": [
+      "  Uses pnpm.\n"
+    ]
+  },
+  "invalid": {
+    "name": "AgentRunError",
+    "code": "MEMORY_LOAD_FAILED",
+    "message": "Agent run did not complete"
+  },
+  "disabled": {
+    "text": "ok",
+    "injected": false,
+    "commits": []
+  },
+  "time": {
+    "name": "AgentRunError",
+    "code": "MEMORY_LOAD_FAILED",
+    "message": "Agent run did not complete"
+  },
+  "empty": {
+    "name": "AgentRunError",
+    "code": "MEMORY_LOAD_FAILED",
+    "message": "Agent run did not complete"
+  },
+  "tooLong": {
+    "name": "AgentRunError",
+    "code": "MEMORY_LOAD_FAILED",
+    "message": "Agent run did not complete"
+  },
+  "limit": {
+    "name": "AgentRunError",
+    "code": "MEMORY_LOAD_FAILED",
+    "message": "Agent run did not complete"
+  },
+  "soft": {
+    "text": "ok",
+    "injected": false,
+    "commits": []
+  },
+  "items": {
+    "code": "MEMORY_BINDING_INVALID",
+    "message": "Memory binding is invalid"
+  },
+  "strict": {
+    "code": "MEMORY_BINDING_INVALID",
+    "message": "Memory binding is invalid"
+  }
+}

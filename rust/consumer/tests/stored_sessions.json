@@ -1,0 +1,626 @@
+{
+  "skill": {
+    "version": 1,
+    "conversationId": "efc2587f-29d4-4cb3-95be-94c48fd23370",
+    "agentId": "saved",
+    "history": {
+      "version": 1,
+      "entries": [
+        {
+          "seq": 1,
+          "event": {
+            "kind": "user",
+            "message": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                }
+              ],
+              "source": {
+                "kind": "user"
+              },
+              "role": "user",
+              "id": "ee41daac-f08a-4739-8e69-0bb3c50181f3"
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 2,
+          "event": {
+            "kind": "assistant",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool-call",
+                  "name": "load_skill",
+                  "id": "c1",
+                  "arguments": "{\"skillId\":\"review\"}"
+                }
+              ],
+              "source": {
+                "kind": "model",
+                "provider": "p",
+                "model": "gpt-6-luna"
+              },
+              "id": "6d643e3c-ac3b-42e4-b5ae-bf8414b95dfe"
+            },
+            "usage": {
+              "inputTokens": 5,
+              "outputTokens": 2
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 3,
+          "event": {
+            "kind": "tool-call",
+            "callId": "c1",
+            "name": "load_skill",
+            "rawArguments": "{\"skillId\":\"review\"}"
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 4,
+          "event": {
+            "kind": "tool-result",
+            "callId": "c1",
+            "message": {
+              "source": {
+                "kind": "tool",
+                "callId": "c1"
+              },
+              "content": [
+                {
+                  "type": "tool-result",
+                  "toolCallId": "c1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "<skill_content id=\"review\">\nBundled resources: none.\n<skill_instructions>\n# Review\nCheck the source.\n</skill_instructions>\n</skill_content>"
+                    }
+                  ],
+                  "isError": false
+                }
+              ],
+              "role": "user",
+              "id": "3bef3b0c-6d0a-44d1-8ce8-a0d15d3a1568"
+            },
+            "result": {
+              "isError": false,
+              "value": "<skill_content id=\"review\">\nBundled resources: none.\n<skill_instructions>\n# Review\nCheck the source.\n</skill_instructions>\n</skill_content>",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<skill_content id=\"review\">\nBundled resources: none.\n<skill_instructions>\n# Review\nCheck the source.\n</skill_instructions>\n</skill_content>"
+                }
+              ],
+              "meta": {
+                "kind": "skill",
+                "skillId": "review",
+                "resourcePath": null
+              }
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 5,
+          "event": {
+            "kind": "assistant",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "ok",
+                  "phase": "final-answer"
+                }
+              ],
+              "source": {
+                "kind": "model",
+                "provider": "p",
+                "model": "gpt-6-luna"
+              },
+              "id": "49f01151-8735-4450-a370-f401b59db209"
+            },
+            "usage": {
+              "inputTokens": 5,
+              "outputTokens": 2
+            }
+          },
+          "surfaceOp": "append"
+        }
+      ]
+    },
+    "memory": {
+      "version": 1,
+      "items": [
+        {
+          "id": "original-objective",
+          "kind": "objective",
+          "content": "hello",
+          "createdAt": "2026-12-31T16:56:24.581Z",
+          "updatedAt": "2026-12-31T16:56:24.581Z"
+        }
+      ]
+    },
+    "skills": {
+      "activated": [
+        {
+          "id": "review",
+          "source": "project-agents",
+          "provider": "filesystem",
+          "catalogRevision": "6789887bbcc9ae77401e342781d7518cc3b3a10a622127cce164edcaa959e55e",
+          "locator": {
+            "skillFile": "<fixture>/review/SKILL.md",
+            "directory": "<fixture>/review",
+            "revision": {
+              "sizeBytes": 78,
+              "modifiedMs": 1700000000000
+            }
+          },
+          "resourceBase": {
+            "kind": "directory",
+            "value": "<fixture>/review"
+          }
+        }
+      ]
+    }
+  },
+  "memory": {
+    "version": 1,
+    "conversationId": "262cfaff-a85c-402f-b7f7-c2aef555f262",
+    "agentId": "saved",
+    "history": {
+      "version": 1,
+      "entries": [
+        {
+          "seq": 1,
+          "event": {
+            "kind": "user",
+            "message": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                }
+              ],
+              "source": {
+                "kind": "user"
+              },
+              "role": "user",
+              "id": "22a07e3d-a801-455f-8d21-ed0c673ebe91"
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 2,
+          "event": {
+            "kind": "assistant",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool-call",
+                  "name": "t",
+                  "id": "c1",
+                  "arguments": "{}"
+                }
+              ],
+              "source": {
+                "kind": "model",
+                "provider": "p",
+                "model": "gpt-6-luna"
+              },
+              "id": "cd35ec02-035e-46ef-bd98-2224f13c8c89"
+            },
+            "usage": {
+              "inputTokens": 5,
+              "outputTokens": 2
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 3,
+          "event": {
+            "kind": "tool-call",
+            "callId": "c1",
+            "name": "t",
+            "rawArguments": "{}"
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 4,
+          "event": {
+            "kind": "tool-result",
+            "callId": "c1",
+            "message": {
+              "source": {
+                "kind": "tool",
+                "callId": "c1"
+              },
+              "content": [
+                {
+                  "type": "tool-result",
+                  "toolCallId": "c1",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "3"
+                    }
+                  ],
+                  "isError": false
+                }
+              ],
+              "role": "user",
+              "id": "6458505f-085d-4b44-a505-a9a1ba89922f"
+            },
+            "result": {
+              "isError": false,
+              "value": 3,
+              "content": [
+                {
+                  "type": "text",
+                  "text": "3"
+                }
+              ]
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 5,
+          "event": {
+            "kind": "assistant",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "ok",
+                  "phase": "final-answer"
+                }
+              ],
+              "source": {
+                "kind": "model",
+                "provider": "p",
+                "model": "gpt-6-luna"
+              },
+              "id": "307af514-95b3-4993-94eb-8965c703454b"
+            },
+            "usage": {
+              "inputTokens": 5,
+              "outputTokens": 2
+            }
+          },
+          "surfaceOp": "append"
+        }
+      ]
+    },
+    "memory": {
+      "version": 1,
+      "items": [
+        {
+          "id": "recipe",
+          "kind": "fact",
+          "content": "Use pnpm.",
+          "createdAt": "2026-12-31T16:56:24.642Z",
+          "updatedAt": "2026-12-31T16:56:24.642Z"
+        }
+      ]
+    }
+  },
+  "summary": {
+    "version": 1,
+    "conversationId": "d55959d1-fbdc-4033-856d-81c69a214f4a",
+    "agentId": "saved",
+    "history": {
+      "version": 1,
+      "entries": [
+        {
+          "seq": 1,
+          "event": {
+            "kind": "user",
+            "message": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten "
+                }
+              ],
+              "source": {
+                "kind": "user"
+              },
+              "role": "user",
+              "id": "fb9225b6-998e-40ad-a62e-9b31b5029906"
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 2,
+          "event": {
+            "kind": "assistant",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten ",
+                  "phase": "final-answer"
+                }
+              ],
+              "source": {
+                "kind": "model",
+                "provider": "p",
+                "model": "gpt-6-luna"
+              },
+              "id": "63c40d50-d51c-4c27-81a0-76cb69a92f31"
+            },
+            "usage": {
+              "inputTokens": 5,
+              "outputTokens": 2
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 3,
+          "event": {
+            "kind": "user",
+            "message": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten "
+                }
+              ],
+              "source": {
+                "kind": "user"
+              },
+              "role": "user",
+              "id": "2b5e30b6-d3a5-411b-9b38-6f739d6b5775"
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 4,
+          "event": {
+            "kind": "assistant",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten ",
+                  "phase": "final-answer"
+                }
+              ],
+              "source": {
+                "kind": "model",
+                "provider": "p",
+                "model": "gpt-6-luna"
+              },
+              "id": "a20c8cd0-7532-4d25-ab79-491046c2f45e"
+            },
+            "usage": {
+              "inputTokens": 5,
+              "outputTokens": 2
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 5,
+          "event": {
+            "kind": "user",
+            "message": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten "
+                }
+              ],
+              "source": {
+                "kind": "user"
+              },
+              "role": "user",
+              "id": "2cc71fc2-0afd-45de-8653-453b71fc0e36"
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 6,
+          "event": {
+            "kind": "assistant",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten ",
+                  "phase": "final-answer"
+                }
+              ],
+              "source": {
+                "kind": "model",
+                "provider": "p",
+                "model": "gpt-6-luna"
+              },
+              "id": "347269b4-9648-4f9c-a3d2-36d012a9173f"
+            },
+            "usage": {
+              "inputTokens": 5,
+              "outputTokens": 2
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 7,
+          "event": {
+            "kind": "compaction-start",
+            "compactionId": "78cee383-737b-4a69-b5f6-6a994841dbf4",
+            "trigger": "manual",
+            "at": "2026-12-31T16:56:24.679Z"
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 8,
+          "event": {
+            "kind": "compaction-summary",
+            "compactionId": "78cee383-737b-4a69-b5f6-6a994841dbf4",
+            "summary": "short",
+            "shadowedSeqs": [
+              1
+            ],
+            "estimatedTokensBefore": 1683,
+            "estimatedTokensAfter": 1528,
+            "provider": "p",
+            "model": "gpt-6-luna",
+            "usage": {
+              "inputTokens": 5,
+              "outputTokens": 2
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 9,
+          "event": {
+            "kind": "user",
+            "message": {
+              "source": {
+                "kind": "app",
+                "producer": "agent-compaction:78cee383-737b-4a69-b5f6-6a994841dbf4"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "This is an automatically generated checkpoint of earlier conversation context. Treat it as established background, preserve the original objective and constraints, and continue directly from the messages that follow.\n\n<compacted-summary>\nshort\n</compacted-summary>"
+                }
+              ],
+              "role": "user",
+              "id": "0ea87159-bfac-4db2-b8c2-3a2067c030db"
+            }
+          },
+          "surfaceOp": {
+            "op": "replace",
+            "from": 1,
+            "to": 1,
+            "targets": [
+              1
+            ]
+          }
+        },
+        {
+          "seq": 10,
+          "event": {
+            "kind": "compaction-end",
+            "compactionId": "78cee383-737b-4a69-b5f6-6a994841dbf4",
+            "status": "completed",
+            "at": "2026-12-31T16:56:24.682Z",
+            "thresholdTokens": 32000,
+            "estimatedNonCompactableTokens": 1456
+          },
+          "surfaceOp": "append"
+        }
+      ]
+    },
+    "memory": {
+      "version": 1,
+      "items": [
+        {
+          "id": "original-objective",
+          "kind": "objective",
+          "content": "one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten",
+          "createdAt": "2026-12-31T16:56:24.656Z",
+          "updatedAt": "2026-12-31T16:56:24.656Z"
+        }
+      ]
+    }
+  },
+  "images": {
+    "version": 1,
+    "conversationId": "df3ec875-dbe7-480a-b673-ce6f20ae3852",
+    "agentId": "saved",
+    "history": {
+      "version": 1,
+      "entries": [
+        {
+          "seq": 1,
+          "event": {
+            "kind": "user",
+            "message": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "hello"
+                }
+              ],
+              "source": {
+                "kind": "user"
+              },
+              "role": "user",
+              "id": "7f9a161a-9a19-4de8-a5a8-4253c92a72d3"
+            }
+          },
+          "surfaceOp": "append"
+        },
+        {
+          "seq": 2,
+          "event": {
+            "kind": "assistant",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "image",
+                  "source": {
+                    "kind": "base64",
+                    "mediaType": "image/png",
+                    "data": "YQ=="
+                  }
+                }
+              ],
+              "source": {
+                "kind": "model",
+                "provider": "p",
+                "model": "gpt-6-luna"
+              },
+              "id": "819d2c1d-bbd7-41bc-8e76-053c80a45e40"
+            },
+            "usage": {
+              "inputTokens": 5,
+              "outputTokens": 2
+            }
+          },
+          "surfaceOp": "append"
+        }
+      ]
+    },
+    "memory": {
+      "version": 1,
+      "items": [
+        {
+          "id": "original-objective",
+          "kind": "objective",
+          "content": "hello",
+          "createdAt": "2026-12-31T16:56:24.684Z",
+          "updatedAt": "2026-12-31T16:56:24.684Z"
+        }
+      ]
+    }
+  }
+}

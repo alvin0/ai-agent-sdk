@@ -43,22 +43,15 @@ impl Row<super::HistoryEvent> {
 
 impl Serialize for Row<super::HistoryEvent> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        #[derive(Serialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Body<'a, T> {
-            seq: Sequence,
-            event: &'a T,
-            surface_op: &'a Operation,
-        }
-        let body = Body {
-            seq: self.seq,
-            event: &self.event,
-            surface_op: &self.surface_op,
-        };
-        if let Some(order) = &self.order {
-            return order.write(self, serializer);
-        }
-        body.serialize(serializer)
+        super::order::Record(
+            super::Entry {
+                seq: u64::from(self.seq.value()),
+                event: &self.event,
+                surface_op: &self.surface_op,
+            },
+            &self.order,
+        )
+        .serialize(serializer)
     }
 }
 

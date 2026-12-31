@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 pub struct SessionSnapshot {
     version: u8,
     agent_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "conversationId", default, skip_serializing_if = "Option::is_none")]
     session_id: Option<String>,
     history: history_log::Checkpoint,
     memory: Option<memory::Restored>,

@@ -2,6 +2,18 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Stored sessions, history and memory of 0.1.19 open again (2027-01-01)
+
+- **Range:** the commit after `303ad70e`. Core ABI stays 1043, the matrix stays at 40 done and 78 partial.
+- **Fixtures:** four sessions saved with the published 0.1.19 (skill, memory, summary, images) are in the repository. Both versions open and run them, and 0.1.19 opens what this branch has saved.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - A session with an activated skill from the file system could be saved but failed at every run after it was opened. The order of the keys in the stored location no longer matters.
+  - Own fields of the application in a history row, its event or its `surfaceOp` are kept. The branch had refused such a snapshot. They count towards the byte limits.
+  - Tool results without their call and records of a summary that do not fit together are refused when the session is opened, with the texts of 0.1.19.
+  - Memory keeps spaces and line breaks at the ends of a text, ignores unknown fields of an item, and checks ids and dates as before.
+- **Rust:** `skills::FileReference`, `FileSystemSkills::resolve` and `FileCandidate::reference` find a stored skill again. A reference opens nothing by itself, the file has to be found below the configured directories with the same size and date.
+- **Checks of the lane:** 497 tests of the Rust consumer with an empty `PATH`, 1,767 native tests in 347 files, 69 comparisons on 0.1.19.
+
 ## Order of parallel tools and background hooks as in 0.1.19 (2027-01-01)
 
 - **Range:** the commit after `ed9001e1`. Core ABI 1042 → 1043, the matrix stays at 40 done and 78 partial.

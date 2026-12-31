@@ -1,17 +1,15 @@
 //! Restore a checked checkpoint into the Rust transcript.
 use super::{Fault, HistoryEvent, HistoryLog, WireFault, Write};
 use super::{
-    order::{HostWrite, Shapes, Stored},
+    order::{HostWrite, Order, Record, Shapes, Stored},
     transactions::Origin,
 };
+use crate::model::Message;
 use crate::run_engine::history_surface::Operation;
-use crate::{history::content::validate_stored, io::bridge::policy::Fault as HistoryFault, model::Message};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
-use std::collections::HashSet;
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(in crate::run_engine) struct Restored {
     version: u8,
     entries: Rows,
@@ -32,7 +30,6 @@ impl From<Vec<Box<RawValue>>> for Rows {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 /// Serializable, versioned history with no external resources.
 pub struct Checkpoint {
     version: u8,
@@ -56,12 +53,38 @@ impl From<Checkpoint> for Restored {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Clone)]
 struct Row {
     seq: u64,
     event: HistoryEvent,
     surface_op: Operation,
+    order: Order,
+}
+
+impl<'de> Deserialize<'de> for Row {
+    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        let row = Stored::extended(serde_json::Value::deserialize(de)?).map_err(serde::de::Error::custom)?;
+        Ok(Self {
+            seq: row.seq,
+            event: row.write.event,
+            surface_op: row.write.surface_op,
+            order: Some(std::sync::Arc::new(row.shape)),
+        })
+    }
+}
+
+impl Serialize for Row {
+    fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        Record(
+            super::Entry {
+                seq: self.seq,
+                event: &self.event,
+                surface_op: &self.surface_op,
+            },
+            &self.order,
+        )
+        .serialize(out)
+    }
 }
 
 impl HistoryLog {
@@ -69,7 +92,7 @@ impl HistoryLog {
         let budget = Self::empty(self.limits.before_pruning());
         let mut total = 0;
         for row in &snapshot.entries {
-            let size = budget.entry_size(&row.event, row.seq, &row.surface_op)?;
+            let size = budget.entry_size(&row.event, row.seq, (&row.surface_op, &row.order))?;
             total = budget.admit_size(total, size)?;
         }
         Ok(())
@@ -87,6 +110,7 @@ impl HistoryLog {
                 seq: u64::from(row.seq.value()),
                 event: row.event.clone(),
                 surface_op: row.surface_op.clone(),
+                order: row.order.clone(),
             })
             .collect();
         let base = u64::try_from(entries.len()).map_err(|_| WireFault::Run(Fault::IdExhausted))?;
@@ -99,6 +123,7 @@ impl HistoryLog {
                 seq,
                 event,
                 surface_op: Operation::default(),
+                order: None,
             });
         }
         Ok(Checkpoint { version: 1, entries })
@@ -108,29 +133,23 @@ impl HistoryLog {
         if snapshot.version != 1 {
             return Err(WireFault::Run(Fault::InvalidHistorySnapshot));
         }
-        self.restore_typed(snapshot.entries, Origin::Application)
+        self.restore_typed(snapshot.entries)
     }
 
-    fn restore_typed(&mut self, rows: Vec<Row>, origin: Origin<'_>) -> Result<(), WireFault> {
+    fn restore_typed(&mut self, rows: Vec<Row>) -> Result<(), WireFault> {
+        let mut orders = Vec::with_capacity(rows.len());
         let mut staged = Vec::with_capacity(rows.len());
         for (row, expected) in rows.into_iter().zip(1_u64..) {
             if row.seq != expected {
                 return Err(WireFault::Run(Fault::InvalidHistorySnapshot));
             }
+            orders.push(row.order);
             staged.push(Write {
                 event: row.event,
                 surface_op: row.surface_op,
             });
         }
-        self.restore_writes(staged, origin)
-    }
-
-    fn restore_writes(&mut self, staged: Vec<Write<HistoryEvent>>, origin: Origin<'_>) -> Result<(), WireFault> {
-        // Application writes use the same per-entry checks on replay and append.
-        if !matches!(origin, Origin::Application) {
-            validate(staged.iter().filter_map(|row| row.event.message().map(AsRef::as_ref)))?;
-        }
-        self.append_rows(staged, (false, None), origin)?;
+        self.append_rows(staged, (false, None), Origin::Restored(orders))?;
         Ok(())
     }
 }
@@ -139,14 +158,23 @@ impl HistoryLog {
     pub(in crate::run_engine) fn append_host(&mut self, input: &str) -> Result<&[super::Row<HistoryEvent>], WireFault> {
         let mut shapes = Shapes::default();
         let encoded = crate::js_json_utf16::encode(input);
-        let rows: Vec<HostWrite> = serde_json::from_str(&encoded).map_err(|error| {
-            // The public wire decoder defines diagnostics for malformed input.
-            WireFault::Input(
-                serde_json::from_str::<Vec<Write<HistoryEvent>>>(&encoded)
-                    .err()
-                    .unwrap_or(error),
-            )
-        })?;
+        let rows: Vec<HostWrite> = serde_json::from_str(&encoded)
+            .or_else(|original| {
+                let objects: Vec<serde_json::Value> = serde_json::from_str(&encoded)?;
+                objects
+                    .into_iter()
+                    .map(HostWrite::extended)
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|_| original)
+            })
+            .map_err(|error| {
+                // The public wire decoder defines diagnostics for malformed input.
+                WireFault::Input(
+                    serde_json::from_str::<Vec<Write<HistoryEvent>>>(&encoded)
+                        .err()
+                        .unwrap_or(error),
+                )
+            })?;
         let (writes, orders) = rows
             .into_iter()
             .map(|row| (row.write, shapes.intern(row.shape)))
@@ -167,40 +195,25 @@ impl HistoryLog {
             return Err(WireFault::Run(Fault::InvalidHistorySnapshot));
         }
         let entries = match restored.entries {
-            Rows::Typed(entries) => return self.restore_typed(entries, Origin::New),
+            Rows::Typed(entries) => return self.restore_typed(entries),
             Rows::Wire(entries) => entries,
         };
         let mut shapes = Shapes::default();
         let mut staged = Vec::with_capacity(entries.len());
         let mut orders = Vec::with_capacity(entries.len());
         for (row, expected) in entries.into_iter().zip(1_u64..) {
-            let entry: Stored = serde_json::from_str(row.get())
-                .map_err(|error| WireFault::Input(serde_json::from_str::<Row>(row.get()).err().unwrap_or(error)))?;
+            let entry: Stored = serde_json::from_str(row.get()).or_else(|original| {
+                serde_json::from_str(row.get())
+                    .and_then(Stored::extended)
+                    .map_err(|_| WireFault::Input(original))
+            })?;
             if entry.seq != expected {
                 return Err(WireFault::Run(Fault::InvalidHistorySnapshot));
             }
             staged.push(entry.write);
             orders.push(shapes.intern(entry.shape));
         }
-        self.restore_writes(staged, Origin::Host(orders))
+        self.append_rows(staged, (false, None), Origin::Restored(orders))?;
+        Ok(())
     }
-}
-
-fn validate<'a>(messages: impl IntoIterator<Item = &'a Message>) -> Result<(), WireFault> {
-    let mut ids = HashSet::new();
-    for (index, message) in messages.into_iter().enumerate() {
-        validate_stored(message, &format!("history message {}", index + 1), &mut |kind, id| {
-            if ids.insert((kind.to_owned(), id.to_owned())) {
-                Ok(())
-            } else {
-                Err(HistoryFault::new("TypeError", format!("duplicate {kind} id '{id}'")))
-            }
-        })
-        .map_err(|failure| {
-            WireFault::Run(Fault::InvalidHistoryContent {
-                message: failure.message,
-            })
-        })?;
-    }
-    Ok(())
 }

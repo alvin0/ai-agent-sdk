@@ -79,6 +79,7 @@ fn front(value: &str, path: &str) -> PolicyResult {
     Ok(json!({ "metadata": fields, "body": body }))
 }
 
+const DEFAULT_PROVIDER: &str = "filesystem";
 const MAX_DEPTH: usize = 16;
 const MAX_NODES: usize = 4_096;
 const KEY: &str = "allow_implicit_invocation";
@@ -181,7 +182,7 @@ fn shape(input: &Value) -> PolicyResult {
 }
 
 fn config(input: &Value) -> PolicyResult {
-    let mut config = json!({ "id": field(input, "id").as_str().unwrap_or("filesystem") });
+    let mut config = json!({ "id": field(input, "id").as_str().unwrap_or(DEFAULT_PROVIDER) });
     for (key, fallback, max) in [("maxCandidates", 1024, 10_000), ("maxRootEntries", 4096, 100_000)] {
         let value = field(input, key);
         if value.is_null() {

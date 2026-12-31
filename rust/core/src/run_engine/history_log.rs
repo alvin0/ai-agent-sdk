@@ -138,7 +138,7 @@ impl HistoryLog {
     }
 
     fn prepare(&self, event: HistoryEvent, seq: u64) -> Result<Pending, WireFault> {
-        let bytes = self.entry_size(&event, seq, &super::history_surface::Operation::default())?;
+        let bytes = self.entry_size(&event, seq, (&super::history_surface::Operation::default(), &None))?;
         Ok(Pending { event, bytes })
     }
 
@@ -146,9 +146,14 @@ impl HistoryLog {
         &self,
         event: &HistoryEvent,
         seq: u64,
-        surface_op: &super::history_surface::Operation,
+        (surface_op, order): (&super::history_surface::Operation, &order::Order),
     ) -> Result<u64, WireFault> {
-        let width = super::wire::message_bytes(&Entry { seq, event, surface_op })?;
+        let entry = Entry { seq, event, surface_op };
+        let width = if order::has_extensions(order) {
+            super::wire::message_bytes(&order::Record(entry, order))?
+        } else {
+            super::wire::message_bytes(&entry)?
+        };
         let bytes = u64::try_from(width).map_err(|_| {
             WireFault::Run(Fault::HistoryEntryBytes {
                 limit: self.limits.entry_bytes,

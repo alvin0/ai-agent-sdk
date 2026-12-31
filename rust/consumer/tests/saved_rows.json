@@ -1,0 +1,95 @@
+{
+  "file": {
+    "text": "ok",
+    "loaded": true,
+    "keys": [
+      "skillFile",
+      "directory",
+      "revision"
+    ]
+  },
+  "layers": [
+    false,
+    false,
+    false
+  ],
+  "rows": {
+    "before": true,
+    "after": true,
+    "local": "local",
+    "text": "ok",
+    "memory": [
+      {
+        "content": "Use pnpm.",
+        "extra": false
+      }
+    ],
+    "promptCount": 1,
+    "oldImage": false
+  },
+  "replacement": {
+    "before": true,
+    "after": true,
+    "local": "local",
+    "text": "ok",
+    "memory": [
+      {
+        "content": "one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten",
+        "extra": false
+      }
+    ],
+    "promptCount": 1,
+    "oldImage": false
+  },
+  "memory": {
+    "before": true,
+    "after": true,
+    "local": "local",
+    "text": "ok",
+    "memory": [
+      {
+        "content": " Use pnpm.\n",
+        "extra": false
+      }
+    ],
+    "promptCount": 1,
+    "oldImage": false
+  },
+  "images": {
+    "before": true,
+    "after": true,
+    "local": "local",
+    "text": "ok",
+    "memory": [
+      {
+        "content": "hello",
+        "extra": false
+      }
+    ],
+    "promptCount": 1,
+    "oldImage": true
+  },
+  "wrong": [
+    "TypeError",
+    "history entry 4 tool-result.message must carry exactly one matching tool-result block"
+  ],
+  "pending": true,
+  "retained": {
+    "owner": "a",
+    "key": "a.png",
+    "image": false,
+    "limit": "history snapshot entry exceeds the 1024-byte limit"
+  },
+  "date": [
+    "TypeError",
+    "history entry 7 compaction-start.at must be an ISO timestamp"
+  ],
+  "summary": [
+    "TypeError",
+    "history entry 8 compaction-summary has no matching compaction-start"
+  ],
+  "end": [
+    "TypeError",
+    "history entry 10 compaction-end has no matching compaction-start"
+  ]
+}

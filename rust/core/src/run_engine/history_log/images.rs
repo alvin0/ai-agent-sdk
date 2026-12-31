@@ -244,7 +244,7 @@ impl HistoryLog {
             let count = image_count(&row.event);
             let gone = count.min(excess);
             if gone > 0 {
-                row.order = None;
+                super::order::pruned(&mut row.order);
                 changes.counts.add(prune(&mut row.event, gone, &state.window)?);
                 excess -= gone;
             }
@@ -274,7 +274,7 @@ impl HistoryLog {
             let gone = count.min(excess);
             let mut projected = row.event.clone();
             changes.counts.add(prune(&mut projected, gone, &state.window)?);
-            let size = |event| self.entry_size(event, u64::from(row.seq.value()), &row.surface_op);
+            let size = |event| self.entry_size(event, u64::from(row.seq.value()), (&row.surface_op, &row.order));
             let previous = if let Some(width) = row.validated_bytes {
                 width.get()
             } else {
@@ -300,7 +300,7 @@ impl HistoryLog {
             state.rows.pop_front();
             state.changed.push(index);
             if let Some(previous) = self.entries.row_mut(index) {
-                previous.order = None;
+                super::order::pruned(&mut previous.order);
                 previous.event = event;
                 previous.validated_bytes = std::num::NonZeroU64::new(width);
             }

@@ -5,16 +5,92 @@ use crate::{
     node::field,
     skill::sdk::{Skill, SkillError, SkillSummary},
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;
+
+/// Persistable identity of a skill, independent of catalog ordering. A reference is
+/// not permission to open a path. Resolve it under the current provider's roots.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FileReference {
+    id: String,
+    source: String,
+    provider: String,
+    locator: Locator,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Locator {
+    skill_file: String,
+    directory: String,
+    revision: Revision,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Revision {
+    size_bytes: u64,
+    modified_ms: f64,
+}
+
+impl FileReference {
+    /// Skill identifier within its catalog.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Configured label of the root that supplied this skill.
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// Identifier of the provider that recorded this reference.
+    pub fn provider(&self) -> &str {
+        &self.provider
+    }
+
+    pub(crate) fn same_owner(owner: &str, provider: &str) -> bool {
+        owner == provider
+    }
+
+    /// Compare the owner, id and complete file revision, ignoring JSON key order.
+    pub fn matches(&self, candidate: &Self) -> bool {
+        self == candidate
+    }
+}
+
+/// Match the identity fields of a catalog entry to a stored reference. Only
+/// filesystem locators have a known schema. Foreign plugins own their opaque
+/// locator's encoding, including field order and absence.
+pub fn catalog_match(candidate: &Value, saved: &Value) -> bool {
+    match (FileReference::deserialize(candidate), FileReference::deserialize(saved)) {
+        (Ok(current), Ok(reference)) => reference.matches(&current),
+        (Err(_), Err(_)) => {
+            ["id", "source", "provider"]
+                .iter()
+                .all(|key| candidate.get(*key) == saved.get(*key))
+                && candidate.get("locator").map(Value::to_string) == saved.get("locator").map(Value::to_string)
+        }
+        _ => false,
+    }
+}
 
 /// A filesystem candidate with an opaque origin and revision. Only its provider may open it.
 #[derive(Clone)]
 pub struct FileCandidate {
     summary: SkillSummary,
     location: Value,
+    reference: FileReference,
     owner: Arc<()>,
 }
+impl FileCandidate {
+    /// Save this reference to locate the unchanged file after a restart.
+    pub fn reference(&self) -> &FileReference {
+        &self.reference
+    }
+}
+
 impl std::ops::Deref for FileCandidate {
     type Target = SkillSummary;
     fn deref(&self) -> &SkillSummary {
@@ -68,11 +144,29 @@ impl Files {
                 summary.validate()?;
                 Ok(FileCandidate {
                     summary,
+                    reference: FileReference::deserialize(&location)?,
                     location,
                     owner: self.owner.clone(),
                 })
             })
             .collect()
+    }
+
+    /// Look up a saved reference by discovery. Never issue I/O at a supplied path.
+    pub async fn resolve(
+        &self,
+        host: &impl Host,
+        reference: &FileReference,
+    ) -> Result<Option<FileCandidate>, SkillError> {
+        let mut lookup = self.clone();
+        if !FileReference::same_owner(reference.provider(), super::DEFAULT_PROVIDER)
+            || lookup.allowed.as_ref().is_some_and(|ids| !ids.contains(&reference.id))
+        {
+            return Ok(None);
+        }
+        lookup.allowed = Some(vec![reference.id.clone()]);
+        let discovered = lookup.list(host).await?;
+        Ok(discovered.into_iter().find(|item| reference.matches(item.reference())))
     }
 
     fn check(&self, item: &FileCandidate) -> Result<(), SkillError> {

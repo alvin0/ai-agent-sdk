@@ -81,9 +81,11 @@
       "core:RuntimeAgentRunEventContext": "runId schemaVersion sequence traceId"
     }},
   {"id": "snapshot", "title": "Save and resume a session", "area": "Agents and sessions", "state": "partial",
-   "open": "Resume options and the full history, skills and team state need a shared recording.",
+   "open": "Rust still needs restore of active skill references, team state and runtime bindings.",
    "rust": ["SessionSnapshot", "Session::snapshot", "SessionBuilder::restore"],
-   "tests": ["consumer/snapshot::checkpoint_round_trip_uses_the_rebound_provider"],
+   "fixtures": ["upgrade-saved-rows"],
+   "tests": ["consumer/saved_rows::history_extensions_survive_resume_and_replacement",
+     "consumer/snapshot::checkpoint_round_trip_uses_the_rebound_provider"],
    "exports": {"core/agent": "AgentResumeSessionOptions AgentSessionSnapshot RuntimeAgentSessionSnapshot", "core": "RuntimeAgentSessionSnapshot"},
    "fields": {
       "core/agent:AgentResumeSessionOptions": "snapshot",
@@ -141,7 +143,8 @@
      "HistoryEvent", "SummaryRecord", "EndRecord", "HistoryWrite::new",
      "History::restore_with_images", "History::image_retention_policy", "History::record_image_retention",
      "ImageRetentionMetrics", "project_history_surface", "project_messages"],
-   "tests": ["consumer/direct::direct_entry_points_preserve_the_supplied_journal_and_event_order", "consumer/ports::injectable_ports_and_history",
+   "tests": ["consumer/saved_rows::mismatched_tool_and_compaction_records_fail_at_resume",
+     "consumer/direct::direct_entry_points_preserve_the_supplied_journal_and_event_order", "consumer/ports::injectable_ports_and_history",
      "consumer/history_limits::history_capacity_rejections_and_committed_surface_match_the_reference",
      "consumer/history_transactions::atomic_replacement_and_restore_match_the_reference",
      "consumer/history_transactions::rejected_batches_preserve_generation_and_next_sequence",
@@ -156,7 +159,7 @@
      "consumer/projection::sparse_projection_reuses_the_surface_replay_plan",
      "consumer/visibility::earlier_hidden_targets_take_precedence_over_later_bad_events",
      "consumer/selection::sparse_writes_keep_the_given_span_and_target_order"],
-   "fixtures": ["upgrade-history-limits", "upgrade-history-transactions", "upgrade-history-attached",
+   "fixtures": ["upgrade-saved-rows", "upgrade-history-limits", "upgrade-history-transactions", "upgrade-history-attached",
       "upgrade-history-metadata", "upgrade-history-claims", "upgrade-history-retained", "upgrade-history-projection", "upgrade-history-visibility", "upgrade-history-selection"],
    "exports": {
       "core/agent": "History HistoryEntry HistoryEvent HistoryLimits HistorySnapshot HistorySurfaceNode SurfaceOp completedHistoryPrefix normalizeToolPairing projectHistorySurface projectMessages"
@@ -1446,7 +1449,9 @@
   {"id": "memory", "title": "Capture and inject task memory", "area": "Knowledge and memory", "state": "partial",
    "open": "Only enablement is exposed. Seeds, item limits, capture and retrieval need parity.",
    "rust": ["MemorySnapshot", "AgentBuilder::memory"],
-   "tests": ["consumer/snapshot::two_sessions_share_the_revision_and_the_persisted_task_memory"],
+   "fixtures": ["upgrade-saved-rows"],
+   "tests": ["consumer/saved_rows::memory_fields_are_projected_without_trimming",
+     "consumer/snapshot::two_sessions_share_the_revision_and_the_persisted_task_memory"],
    "exports": {
       "core/agent": "AgentMemory AgentMemoryConfig AgentMemoryConfigInput AgentMemoryItem AgentMemoryKind AgentMemorySeed AgentMemorySnapshot resolveMemoryConfig",
       "core/memory core": "AgentMemory AgentMemoryConfig AgentMemoryConfigInput AgentMemoryItem AgentMemoryKind AgentMemorySeed AgentMemorySnapshot MEMORY_ERROR_CODES resolveMemoryConfig"
@@ -1460,9 +1465,11 @@
       "core/agent:AgentMemorySnapshot core/memory:AgentMemorySnapshot core:AgentMemorySnapshot": "explicitOriginalObjective items version"
     }},
   {"id": "store", "title": "Share memory through a revisioned store", "area": "Knowledge and memory", "state": "partial",
-   "open": "Add store definitions, scope selection and a shared recording.",
+   "open": "Add store definitions and conversation scope selection.",
    "rust": ["MemoryStore", "StoreOptions", "StoredMemory", "MemoryWrite"],
-   "tests": ["consumer/snapshot::two_sessions_share_the_revision_and_the_persisted_task_memory", "consumer/snapshot::expired_load_never_acquires_a_write_revision"],
+   "fixtures": ["upgrade-memory-load"],
+   "tests": ["consumer/saved_rows::loaded_records_keep_spaces_and_reject_bad_identifiers_and_dates",
+     "consumer/snapshot::two_sessions_share_the_revision_and_the_persisted_task_memory", "consumer/snapshot::expired_load_never_acquires_a_write_revision"],
    "exports": {
       "core/agent": "WriteScopeConflictPolicy",
       "core/memory": "MEMORY_STORE_API_VERSION MemoryBinding MemoryCommitInput MemoryCommitResult MemoryLoadResult MemoryScope MemoryStore MemoryStoreDefinition MemoryStoreOptions defineMemoryStore",
@@ -1541,9 +1548,12 @@
     }},
   {"id": "skill-files", "title": "Load skills from files", "area": "Knowledge and memory", "state": "partial",
    "open": "Explicit root discovery, loading and resource reads work. Add implicit roots, YAML policy files and I/O notifications.",
-   "rust": ["skills::FileSystemSkills", "skills::FileCandidate"],
-   "tests": ["consumer/skill_sources::activation_and_resources_match_typescript"],
-   "fixtures": ["upgrade-skill-sources"],
+   "rust": ["skills::FileReference", "skills::FileReference::id", "skills::FileReference::source",
+     "skills::FileReference::provider", "skills::FileSystemSkills::resolve", "skills::FileCandidate::reference",
+     "skills::FileSystemSkills", "skills::FileCandidate"],
+   "tests": ["consumer/saved_rows::resolve_saved_skill_under_configured_roots_and_check_revision",
+     "consumer/skill_sources::activation_and_resources_match_typescript"],
+   "fixtures": ["upgrade-saved-rows", "upgrade-skill-sources"],
    "exports": {
       "skill-filesystem": "FileSystemSkillIoEvent FileSystemSkillIoPhase FileSystemSkillRoot FileSystemSkillsOptions discoverFileSystemSkills fileSystemSkillProviderPlugin fileSystemSkills"
     },

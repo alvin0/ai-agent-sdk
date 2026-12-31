@@ -9,14 +9,19 @@ import { callerJournal } from "./run-history-handle.ts"
 import type { SessionState } from "./run-leases.ts"
 import { sessionBinding } from "./session-bindings.ts"
 
+function activatedSkills(owner: AgentSession, state: SessionState) {
+  const skillCatalog = state.hasSkills ? owner.skills : undefined
+  const pendingSkillActivations = state.pendingSkills
+  if (skillCatalog === undefined && pendingSkillActivations === undefined) return
+  return sessionActivationSnapshot({ skillCatalog, pendingSkillActivations })
+}
+
 function decode(owner: AgentSession, state: SessionState, encoded: string): AgentSessionSnapshot {
   const contents = JSON.parse(encoded) as Record<string, unknown>
-  const { history, memory, memoryBindingId, pendingSkills } = state
+  const { history, memory, memoryBindingId } = state
   if (history && callerJournal(history)) contents.history = history.snapshot()
   if (memory && callerMemory(memory)) contents.memory = memory.snapshot()
-  const skillCatalog = state.hasSkills ? owner.skills : undefined
-  const activated = skillCatalog === undefined ? undefined
-    : sessionActivationSnapshot({ skillCatalog, pendingSkillActivations: pendingSkills })
+  const activated = activatedSkills(owner, state)
   const { version, skills } = sessionBinding<{ version: number; skills: boolean }>({
     snapshot: { activated: activated?.length },
   })

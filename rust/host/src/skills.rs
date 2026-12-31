@@ -1,6 +1,6 @@
 //! Ordered skill catalogs and bounded filesystem discovery.
 pub use crate::core::{
-    node::skill_fs::file::FileCandidate,
+    node::skill_fs::file::{FileCandidate, FileReference},
     skill::sdk::{Invocation, ResourceSummary, Skill, SkillCatalog, SkillError, SkillSummary},
 };
 use crate::{TokioHost, core::node::skill_fs::file::Files};
@@ -49,6 +49,14 @@ impl FileSystemSkills {
     /// Return metadata with opaque locations for subsequent use.
     pub async fn list(&self) -> Result<Vec<FileCandidate>, SkillError> {
         self.perform(async |files, host| files.list(&host).await).await
+    }
+
+    /// Resolve a saved identity under these roots and restrictions.
+    /// A missing, moved, modified or disallowed skill returns `None`.
+    pub async fn resolve(&self, reference: &FileReference) -> Result<Option<FileCandidate>, SkillError> {
+        let reference = reference.clone();
+        self.perform(async move |files, host| files.resolve(&host, &reference).await)
+            .await
     }
 
     /// Read a skill and its resource manifest.

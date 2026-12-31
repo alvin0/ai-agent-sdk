@@ -51,7 +51,7 @@ fn write_row(out: &mut Vec<u8>, row: &Row<HistoryEvent>) -> Result<()> {
     let Some(shape) = &row.order else {
         return serde_json::to_writer(out, row);
     };
-    if !shape.envelope.is_empty() || !matches!(row.surface_op, Operation::Append(_)) {
+    if shape.extra.is_some() || !shape.envelope.is_empty() || !matches!(row.surface_op, Operation::Append(_)) {
         return serde_json::to_writer(out, row);
     }
     out.extend_from_slice(br#"{"seq":"#);

@@ -1,5 +1,6 @@
 use super::{Js, JsResult, Scope, bind_callback, call_value, freeze, promise};
 use crate::js_glue::{callback::callback_with, sync_policy};
+use crate::node::skill_fs::file::{FileReference, catalog_match};
 use std::slice::from_ref;
 
 pub(super) fn create<J: Js>(js: J, options: J::Value, hooks: J::Value) -> JsResult<J> {
@@ -104,7 +105,12 @@ async fn resolve<J: Js>(
     provider: &J::Value,
     (reference, query): (&J::Value, &J::Value),
 ) -> JsResult<J> {
-    if !js.equal(&js.get(reference, "provider")?, &js.get(provider, "id")?) {
+    let owner = js.text(&js.get(reference, "provider")?);
+    let provider_id = js.text(&js.get(provider, "id")?);
+    if !owner
+        .zip(provider_id)
+        .is_some_and(|(owner, id)| FileReference::same_owner(&owner, &id))
+    {
         return Ok(js.undefined());
     }
     let lookup = lookup(js, query)?;
@@ -115,20 +121,28 @@ async fn resolve<J: Js>(
     })
     .await?;
     for candidate in js.elements(&candidates)? {
-        if js.equal(&js.get(&candidate, "id")?, &js.get(reference, "id")?)
-            && js.equal(&js.get(&candidate, "source")?, &js.get(reference, "source")?)
-            && same_json(js, js.get(&candidate, "locator")?, js.get(reference, "locator")?)?
-        {
+        let Some(discovered) = identity(js, &candidate)? else {
+            continue;
+        };
+        if identity(js, reference)?.is_some_and(|saved| catalog_match(&discovered, &saved)) {
             return Ok(candidate);
         }
     }
     Ok(js.undefined())
 }
 
-fn same_json<J: Js>(js: J, left: J::Value, right: J::Value) -> JsResult<J, bool> {
-    let equal = || Ok(js.equal(&js.stringify(left)?, &js.stringify(right)?));
-    equal().or_else(|error| {
-        js.caught(error)?;
-        Ok(false)
-    })
+fn identity<J: Js>(js: J, source: &J::Value) -> JsResult<J, Option<serde_json::Value>> {
+    let input = js.record(&[
+        ("id", js.get(source, "id")?),
+        ("source", js.get(source, "source")?),
+        ("provider", js.get(source, "provider")?),
+        ("locator", js.get(source, "locator")?),
+    ])?;
+    match sync_policy::encode(js, input) {
+        Ok(data) => Ok(Some(data)),
+        Err(error) => {
+            js.caught(error)?;
+            Ok(None)
+        }
+    }
 }

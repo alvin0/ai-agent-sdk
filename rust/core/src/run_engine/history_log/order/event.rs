@@ -90,6 +90,14 @@ impl super::Shape {
     }
 }
 
+pub(super) fn recognized(data: &serde_json::Value) -> serde_json::Result<impl Fn(&str) -> bool + use<>> {
+    let kind = Kind::deserialize(data.get("kind").unwrap_or(&serde_json::Value::Null))?;
+    Ok(move |name: &str| {
+        let input = serde::de::value::StrDeserializer::<serde_json::Error>::new(name);
+        Field::deserialize(input).is_ok_and(|key| kind.accepts(key))
+    })
+}
+
 impl Kind {
     fn accepts(self, key: Field) -> bool {
         use Field::*;

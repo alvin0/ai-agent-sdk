@@ -1,7 +1,7 @@
 use super::{Captured, Ordered, Shape, required};
 use crate::run_engine::{
     HistoryEvent,
-    history_log::{Row, Write},
+    history_log::{Entry, Write},
     history_surface::{Append, Operation, Replacement},
 };
 use serde::{
@@ -155,7 +155,7 @@ impl Serialize for Replace<'_> {
 impl Shape {
     pub(in crate::run_engine::history_log) fn write<S: Serializer>(
         &self,
-        row: &Row<HistoryEvent>,
+        row: &Entry<'_>,
         out: S,
     ) -> Result<S::Ok, S::Error> {
         let mut map = out.serialize_map(Some(3))?;
@@ -167,8 +167,8 @@ impl Shape {
         for field in fields {
             match field {
                 Field::Seq => map.serialize_entry("seq", &row.seq)?,
-                Field::Event => map.serialize_entry("event", &Ordered(&row.event, &self.event))?,
-                Field::SurfaceOp => match &row.surface_op {
+                Field::Event => map.serialize_entry("event", &Ordered(row.event, &self.event))?,
+                Field::SurfaceOp => match row.surface_op {
                     Operation::Append(_) => map.serialize_entry("surfaceOp", "append")?,
                     Operation::Replace(op) => map.serialize_entry("surfaceOp", &Replace(op, &self.replacement))?,
                 },

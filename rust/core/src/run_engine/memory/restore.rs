@@ -1,8 +1,8 @@
-use super::{Config, Fault, Item, Kind, Memory, OBJECTIVE, js_trim, text_units};
+use super::{Config, Fault, Item, Kind, Memory, OBJECTIVE, text_units};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub(in crate::run_engine) struct Restored {
     version: u8,
     items: Vec<RestoredItem>,
@@ -76,12 +76,12 @@ impl Memory {
     }
 
     fn add_restored(&mut self, row: RestoredItem) -> Result<(), Fault> {
-        if row.id.is_empty()
-            || row.id != js_trim(&row.id)
-            || row.content.is_empty()
-            || row.content != js_trim(&row.content)
-            || row.created_at.is_empty()
-            || row.updated_at.is_empty()
+        use crate::accounting::terminal::format::timestamp;
+        use crate::memory::records::validation::{valid_content, valid_id};
+        if !valid_id(&row.id)
+            || !valid_content(&row.content)
+            || !timestamp(&row.created_at)
+            || !timestamp(&row.updated_at)
             || self.rows.contains_key(&row.id)
         {
             return Err(Fault::InvalidMemory);

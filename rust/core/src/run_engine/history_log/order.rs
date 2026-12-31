@@ -2,6 +2,8 @@
 //! typed fields. Open extension maps already preserve their relative order.
 //! Intern layouts only within one admission batch, never across callers.
 mod event;
+mod extensions;
+pub(super) use extensions::{Record, has_extensions, pruned};
 mod json;
 pub(in crate::run_engine) use json::Full;
 mod message;
@@ -24,6 +26,7 @@ pub(super) struct Shapes(HashSet<Arc<Shape>>);
 
 #[derive(Default, Eq, PartialEq, Hash)]
 pub(super) struct Shape {
+    extra: Option<Box<extensions::Extensions>>,
     envelope: Vec<row::Field>,
     event: event::Layout,
     replacement: Vec<row::ReplacementField>,
@@ -31,6 +34,10 @@ pub(super) struct Shape {
 
 impl Shapes {
     pub(super) fn intern(&mut self, shape: Shape) -> Order {
+        // Extension payloads are specific to a single row, never a layout cache key.
+        if shape.extra.is_some() {
+            return Some(Arc::new(shape));
+        }
         if let Some(shape) = self.0.get(&shape) {
             return Some(shape.clone());
         }

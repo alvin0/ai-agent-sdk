@@ -101,7 +101,7 @@ async fn locate(fs: &Fs<'_, impl Host>, path: Value, listed_directory: bool) -> 
     let directory = fs.call("node.skill.realpath", path).await?;
     let skill_file = fs.path("node.path.join", json!([directory, "SKILL.md"])).await?;
     let exists = fs.call("node.skill.access", skill_file.clone()).await?;
-    Ok((exists == true).then(|| json!({ "directory": directory, "skillFile": skill_file })))
+    Ok((exists == true).then(|| json!({ "skillFile": skill_file, "directory": directory })))
 }
 
 pub(super) async fn list(fs: &Fs<'_, impl Host>, input: &Value) -> PolicyResult {

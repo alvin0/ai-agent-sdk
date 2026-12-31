@@ -22,6 +22,7 @@ pub(in crate::run_engine) struct ReservedInputs<'a> {
 pub(super) enum Origin<'a> {
     New,
     Application,
+    Restored(Vec<super::order::Order>),
     Host(Vec<super::order::Order>),
     Replay(&'a [Row<HistoryEvent>]),
 }
@@ -30,7 +31,7 @@ impl<'a> Origin<'a> {
     fn install_order(self, staged: &mut [Row<HistoryEvent>]) -> &'a [Row<HistoryEvent>] {
         match self {
             Origin::New | Origin::Application => &[],
-            Origin::Host(orders) => {
+            Origin::Host(orders) | Origin::Restored(orders) => {
                 for (row, order) in staged.iter_mut().zip(orders) {
                     row.order = order;
                 }
@@ -159,7 +160,7 @@ impl HistoryLog {
         through: u32,
         origin: &Origin<'_>,
     ) -> Result<(Transaction<HistoryEvent>, Option<Claims>), WireFault> {
-        if matches!(origin, Origin::Application) {
+        if matches!(origin, Origin::Application | Origin::Restored(_)) {
             let claims = super::standalone::check(self, &writes, through)?;
             return self
                 .entries
@@ -204,7 +205,7 @@ impl HistoryLog {
     fn admit_row_size(&self, row: &mut Row<HistoryEvent>, bytes: u64, omit_images: bool) -> Result<u64, WireFault> {
         let seq = u64::from(row.seq.value());
         let fit = |event: &HistoryEvent| {
-            let size = self.entry_size(event, seq, &row.surface_op)?;
+            let size = self.entry_size(event, seq, (&row.surface_op, &row.order))?;
             let total = bytes.saturating_add(size);
             if total > self.limits.bytes {
                 return Err(WireFault::Run(Fault::HistoryBytes {
