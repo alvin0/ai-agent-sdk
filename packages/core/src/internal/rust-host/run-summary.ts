@@ -71,6 +71,7 @@ interface Summary extends Input {
   delivery: Delivery
   selected: boolean
   report?: unknown
+  stream?: SummaryStream
 }
 
 function commit(run: Summary, fields: object): Action {
@@ -113,7 +114,7 @@ async function receive(run: Summary, action: Action, stream?: SummaryStream) {
     open(run, packet, dispatch)
     if (action.op === "emit") {
       if (action.key === "publish") publish(run, packet, dispatch)
-      return { packet, dispatch }
+      return { packet, dispatch, published: action.key === "publish" }
     }
     action = await effect(run, action, stream)
   }
@@ -185,7 +186,9 @@ class SummaryStream {
   async estimate(packet: Estimate, message?: string) {
     const estimator = this.run.owner.options.usagePolicy?.estimator
     if (estimator === undefined) throw new Error(message)
-    const estimatedUsage = await estimateUsage(estimator, packet, this.request, this.run.signal)
+    // Closing a failed cursor aborts its private lifetime. Its bill still belongs to the parent.
+    const request = this.finished ? this.request : { ...this.request, signal: this.run.parent }
+    const estimatedUsage = await estimateUsage(estimator, packet, request, this.run.parent)
     return commit(this.run, { estimatedUsage })
   }
 
@@ -242,6 +245,7 @@ async function openSummary(run: Summary, packet: Packet) {
   const request = { ...envelope(messages), signal }
   retainSummaryReplay(request, messages)
   const stream = new SummaryStream(run, request, prepared.stream(request, context))
+  run.stream = stream
   try { return await stream.complete(start) }
   finally { if (!stream.finished) await stream.cleanup() }
 }
@@ -289,8 +293,8 @@ export async function resumeSummary(input: Input) {
     const aborted = run.signal.aborted
     const failure = reason instanceof Error ? reason.message : String(reason)
     const action = commit(run, { modelReport: run.report, providerSequence, aborted, failure })
-    const { packet, dispatch } = await receive(run, action)
-    notify(run, packet, dispatch)
+    const { packet, dispatch, published } = await receive(run, action, run.stream)
+    if (!published) notify(run, packet, dispatch)
     throw reason
   }
 }

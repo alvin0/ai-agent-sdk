@@ -351,7 +351,7 @@ pub(super) fn closing_phase(block: &ContentBlock) -> TextPhase {
 
 fn emit_ends(
     step: &mut Step,
-    (indexes, blocks): (&[u32], &[ContentBlock]),
+    (indexes, blocks): (&[u64], &[ContentBlock]),
     incomplete: bool,
     message: Option<&Arc<Message>>,
 ) {

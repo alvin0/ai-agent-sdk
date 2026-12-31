@@ -82,13 +82,13 @@ pub(crate) struct PrefixFacts {
     pub(crate) start: bool,
     pub(crate) end: bool,
     pub(crate) ends_reasoning: bool,
-    pub(crate) block: u32,
+    pub(crate) block: u64,
 }
 
 /// Classify and account for an opt-in reasoning-only prefix. The host owns all
 /// chunk objects and interns its block identifiers into comparable IDs.
 pub struct ReasoningPrefix {
-    reasoning_blocks: HashSet<u32>,
+    reasoning_blocks: HashSet<u64>,
     held: f64,
     cap: f64,
 }
@@ -104,22 +104,22 @@ impl ReasoningPrefix {
 
     pub fn hold<E>(&mut self, mut read: impl FnMut(Fact) -> Result<u32, E>) -> Result<bool, E> {
         // Classification happens even at the cap, before committing the prefix.
-        let chunk = self.reasoning(&mut read)?;
+        let chunk = self.reasoning(&mut |key| read(key).map(u64::from))?;
         Ok(self.push(chunk))
     }
 
     pub(crate) fn hold_facts(&mut self, facts: PrefixFacts) -> bool {
-        let result: Result<_, std::convert::Infallible> = self.hold(|fact| {
+        let result: Result<_, std::convert::Infallible> = self.reasoning(&mut |fact| {
             Ok(match fact {
-                Fact::ReasoningDelta => u32::from(facts.delta),
-                Fact::ReasoningStart => u32::from(facts.start),
-                Fact::BlockEnd => u32::from(facts.end),
-                Fact::EndsReasoning => u32::from(facts.ends_reasoning),
+                Fact::ReasoningDelta => u64::from(facts.delta),
+                Fact::ReasoningStart => u64::from(facts.start),
+                Fact::BlockEnd => u64::from(facts.end),
+                Fact::EndsReasoning => u64::from(facts.ends_reasoning),
                 Fact::BlockId => facts.block,
             })
         });
-        let Ok(held) = result;
-        held
+        let Ok(chunk) = result;
+        self.push(chunk)
     }
 
     pub fn hold_reasoning(&mut self) -> bool {
@@ -134,7 +134,7 @@ impl ReasoningPrefix {
         hold
     }
 
-    fn reasoning<E>(&mut self, read: &mut impl FnMut(Fact) -> Result<u32, E>) -> Result<PrefixChunk, E> {
+    fn reasoning<E>(&mut self, read: &mut impl FnMut(Fact) -> Result<u64, E>) -> Result<PrefixChunk, E> {
         if read(Fact::ReasoningDelta)? != 0 {
             return Ok(PrefixChunk::Delta);
         }

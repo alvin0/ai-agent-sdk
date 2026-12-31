@@ -83,6 +83,14 @@ impl Request<'_> {
 }
 
 impl Receipts {
+    pub(in crate::run_engine::session) fn into_estimation(self) -> Result<(Reply, Moment), WireFault> {
+        if !self.replies.is_empty() || self.model.is_some() {
+            return Err(WireFault::Run(Fault::CompletionKind));
+        }
+        let value = self.estimate.ok_or(WireFault::Run(Fault::CompletionKind))?;
+        Ok((estimated(*value), self.at))
+    }
+
     /// Respond to one pending estimate. Return None on callback failure or timeout.
     pub fn estimated(id: String, result: Option<Usage>, at: Moment) -> Self {
         Self {

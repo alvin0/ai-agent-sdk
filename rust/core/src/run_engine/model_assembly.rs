@@ -10,8 +10,8 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Blocks {
-    arrival: Vec<u32>,
-    by_index: HashMap<u32, Block>,
+    arrival: Vec<u64>,
+    by_index: HashMap<u64, Block>,
 }
 
 struct Block {
@@ -37,7 +37,7 @@ pub(super) enum FinishMode {
 
 pub(super) struct Assembly {
     pub(super) blocks: Vec<ContentBlock>,
-    pub(super) indexes: Vec<u32>,
+    pub(super) indexes: Vec<u64>,
     pub(super) replay: Option<Value>,
     pub(super) duplicate_ids: Vec<String>,
 }
@@ -65,7 +65,7 @@ struct ToolCall {
 }
 
 impl Blocks {
-    fn get(&mut self, index: u32, kind: &str) -> &mut Block {
+    fn get(&mut self, index: u64, kind: &str) -> &mut Block {
         self.by_index.entry(index).or_insert_with(|| {
             self.arrival.push(index);
             let pending = match kind {
@@ -81,11 +81,11 @@ impl Blocks {
         })
     }
 
-    pub(super) fn open(&mut self, index: u32, kind: &str) {
+    pub(super) fn open(&mut self, index: u64, kind: &str) {
         self.get(index, kind);
     }
 
-    pub(super) fn complete(&mut self, index: u32, block: ContentBlock) {
+    pub(super) fn complete(&mut self, index: u64, block: ContentBlock) {
         let slot = self.get(index, &block.kind);
         slot.completed.get_or_insert(block);
         // The first complete block is authoritative. Never retain the
@@ -93,7 +93,7 @@ impl Blocks {
         slot.pending = PendingBlock::Other(String::new());
     }
 
-    pub(super) fn text(&mut self, index: u32, (kind, text): (&str, &str), label: Option<&Value>) {
+    pub(super) fn text(&mut self, index: u64, (kind, text): (&str, &str), label: Option<&Value>) {
         let block = self.get(index, kind);
         if block.completed.is_some() {
             return;
@@ -113,7 +113,7 @@ impl Blocks {
         }
     }
 
-    pub(super) fn tool(&mut self, index: u32, (id, name, fragment): (&str, Option<&str>, &str)) {
+    pub(super) fn tool(&mut self, index: u64, (id, name, fragment): (&str, Option<&str>, &str)) {
         let block = self.get(index, "tool-call");
         if block.completed.is_some() {
             return;
@@ -206,7 +206,7 @@ impl Blocks {
 }
 
 impl Assembly {
-    pub(super) fn text_phase(&self, index: u32) -> super::TextPhase {
+    pub(super) fn text_phase(&self, index: u64) -> super::TextPhase {
         let position = self.indexes.iter().position(|&seen| seen == index);
         position
             .and_then(|at| self.blocks.get(at))
@@ -317,7 +317,7 @@ impl Block {
         )
     }
 
-    fn finish(self, index: u32) -> Result<ContentBlock, Fault> {
+    fn finish(self, index: u64) -> Result<ContentBlock, Fault> {
         if let Some(block) = self.completed {
             return Ok(block);
         }

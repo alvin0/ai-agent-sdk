@@ -259,7 +259,7 @@ impl AgentRun {
         tool: Registration,
     ) -> Result<(Option<ToolDeadline>, Option<ToolDeadline>), Fault> {
         let staged = self.config.hooks.checkpoint || self.has_tool_policies();
-        let duration = self.config.max_tool_duration.filter(|_| !tool.awaits_person);
+        let duration = tool.pipeline(self.config.max_tool_duration);
         Ok(self.scheduled()?.set_deadline(slot, (tool.timeout, duration), staged))
     }
 }

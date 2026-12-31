@@ -76,6 +76,20 @@ fn coded(code: &str) -> Value {
 }
 
 pub(super) fn model_call(active: &Active, timing: ModelTiming, end: &ModelEnd) -> ModelRecord {
+    record(
+        (&active.run_id, &active.report_trace_id),
+        (&active.run.config.provider, &active.run.config.model),
+        timing,
+        end,
+    )
+}
+
+pub(super) fn record(
+    (run, trace): (&str, &str),
+    (provider, model): (&str, &str),
+    timing: ModelTiming,
+    end: &ModelEnd,
+) -> ModelRecord {
     let verdict = Verdict::of(end);
     let duration_ms = (timing.ended.monotonic_ms - timing.started.monotonic_ms).max(0.0);
     let coverage = if end.usage.is_none() {
@@ -87,12 +101,13 @@ pub(super) fn model_call(active: &Active, timing: ModelTiming, end: &ModelEnd) -
     };
     let error = verdict.error(&timing);
     let mut record = ModelRecord {
-        run_id: active.run_id.clone(),
-        trace_id: active.report_trace_id.clone(),
+        usage_required: false,
+        run_id: run.to_owned(),
+        trace_id: trace.to_owned(),
         model_call_id: timing.model_call_id,
         span_id: timing.span_id,
-        provider: Some(active.run.config.provider.clone()),
-        model: Some(active.run.config.model.clone()),
+        provider: Some(provider.to_owned()),
+        model: Some(model.to_owned()),
         status: verdict.status,
         started_at: timing.started.at,
         ended_at: timing.ended.at,

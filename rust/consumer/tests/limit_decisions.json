@@ -1,0 +1,472 @@
+{
+  "partial": [
+    {
+      "reason": "completed",
+      "estimates": [
+        "estimate"
+      ],
+      "calls": 2,
+      "coverage": [
+        "partial",
+        "complete"
+      ],
+      "budget": 14,
+      "errors": []
+    },
+    {
+      "reason": "completed",
+      "estimates": [
+        "estimate"
+      ],
+      "calls": 1,
+      "coverage": [
+        "partial"
+      ],
+      "budget": 7,
+      "errors": []
+    },
+    {
+      "reason": "completed",
+      "estimates": [
+        "estimate"
+      ],
+      "calls": 2,
+      "coverage": [
+        "partial",
+        "complete"
+      ],
+      "budget": 14,
+      "errors": []
+    },
+    {
+      "reason": "completed",
+      "estimates": [
+        "estimate"
+      ],
+      "calls": 1,
+      "coverage": [
+        "partial"
+      ],
+      "budget": 7,
+      "errors": []
+    }
+  ],
+  "limited": [
+    {
+      "reason": "USAGE_REQUIRED",
+      "errors": [
+        "USAGE_REQUIRED",
+        "USAGE_MISSING",
+        "OPERATION_FAILED",
+        "USAGE_REQUIRED",
+        "USAGE_REQUIRED"
+      ],
+      "models": [
+        "summary"
+      ],
+      "log": [],
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-end"
+      ],
+      "ends": [
+        "failed"
+      ]
+    },
+    {
+      "reason": "usage-unavailable",
+      "errors": [
+        "USAGE_MISSING",
+        "OPERATION_FAILED"
+      ],
+      "models": [
+        "summary"
+      ],
+      "log": [],
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-end"
+      ],
+      "ends": [
+        "failed"
+      ]
+    },
+    {
+      "reason": "completed",
+      "errors": [
+        "USAGE_MISSING",
+        "OPERATION_FAILED"
+      ],
+      "models": [
+        "summary",
+        "test"
+      ],
+      "budget": 9,
+      "log": [
+        "estimate"
+      ],
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-end",
+        "assistant"
+      ],
+      "ends": [
+        "failed"
+      ]
+    }
+  ],
+  "estimated": [
+    {
+      "reason": "error",
+      "errors": [
+        "INVALID_MODEL_STREAM"
+      ],
+      "models": [
+        "test"
+      ],
+      "budget": 7,
+      "estimates": [
+        "estimate"
+      ]
+    },
+    {
+      "reason": "error",
+      "errors": [
+        "INVALID_MODEL_STREAM"
+      ],
+      "models": [
+        "test"
+      ],
+      "budget": 7,
+      "estimates": [
+        "estimate"
+      ]
+    }
+  ],
+  "broken": [
+    {
+      "reason": "USAGE_REQUIRED",
+      "errors": [
+        "USAGE_REQUIRED",
+        "UNKNOWN",
+        "OPERATION_FAILED",
+        "USAGE_REQUIRED",
+        "USAGE_REQUIRED"
+      ],
+      "models": [
+        "summary"
+      ],
+      "log": [],
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-end"
+      ],
+      "ends": [
+        "failed"
+      ]
+    },
+    {
+      "reason": "usage-unavailable",
+      "errors": [
+        "USAGE_MISSING",
+        "UNKNOWN",
+        "OPERATION_FAILED"
+      ],
+      "models": [
+        "summary"
+      ],
+      "log": [],
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-end"
+      ],
+      "ends": [
+        "failed"
+      ]
+    },
+    {
+      "reason": "completed",
+      "errors": [
+        "UNKNOWN",
+        "OPERATION_FAILED"
+      ],
+      "models": [
+        "summary",
+        "test"
+      ],
+      "budget": 9,
+      "log": [
+        "estimate"
+      ],
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-end",
+        "assistant"
+      ],
+      "ends": [
+        "failed"
+      ]
+    }
+  ],
+  "plain": [
+    {
+      "outcome": "short",
+      "estimates": 0,
+      "calls": 1,
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-summary",
+        "user",
+        "compaction-end"
+      ],
+      "ends": []
+    },
+    {
+      "outcome": "short",
+      "estimates": 0,
+      "calls": 1,
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-summary",
+        "user",
+        "compaction-end"
+      ],
+      "ends": []
+    }
+  ],
+  "runtime": [
+    {
+      "outcome": {
+        "code": "USAGE_UNAVAILABLE",
+        "message": "Agent run did not complete"
+      },
+      "estimates": 0,
+      "calls": 1,
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-end"
+      ],
+      "ends": []
+    },
+    {
+      "outcome": {
+        "code": "USAGE_REQUIRED",
+        "message": "Agent run did not complete"
+      },
+      "estimates": 0,
+      "calls": 1,
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-end"
+      ],
+      "ends": []
+    }
+  ],
+  "refused": [
+    {
+      "reason": "USAGE_REQUIRED",
+      "errors": [
+        "USAGE_REQUIRED",
+        "USAGE_MISSING",
+        "OPERATION_FAILED",
+        "USAGE_REQUIRED",
+        "USAGE_REQUIRED"
+      ],
+      "models": [
+        "summary"
+      ],
+      "log": [],
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-end"
+      ],
+      "ends": [
+        "failed"
+      ]
+    },
+    {
+      "reason": "usage-unavailable",
+      "errors": [
+        "USAGE_MISSING",
+        "OPERATION_FAILED"
+      ],
+      "models": [
+        "summary"
+      ],
+      "log": [],
+      "history": [
+        "user",
+        "user",
+        "compaction-start",
+        "compaction-end"
+      ],
+      "ends": [
+        "failed"
+      ]
+    }
+  ],
+  "approval": {
+    "log": [
+      "approve"
+    ],
+    "content": [
+      {
+        "type": "text",
+        "text": "[TOOL_TIMEOUT] the tool exceeded its configured time limit"
+      }
+    ],
+    "failed": true
+  },
+  "nested": {
+    "reason": "completed",
+    "errors": [],
+    "models": [
+      "test",
+      "test"
+    ],
+    "budget": 14,
+    "replies": [
+      "ack"
+    ]
+  },
+  "retries": {
+    "reason": "error",
+    "errors": [
+      "USAGE_MISSING",
+      "SERVER",
+      "USAGE_MISSING",
+      "SERVER",
+      "USAGE_MISSING",
+      "SERVER",
+      "USAGE_MISSING",
+      "SERVER",
+      "USAGE_MISSING",
+      "SERVER",
+      "USAGE_MISSING",
+      "SERVER",
+      "USAGE_MISSING",
+      "SERVER",
+      "USAGE_MISSING",
+      "SERVER",
+      "USAGE_MISSING",
+      "SERVER",
+      "SERVER"
+    ],
+    "models": [
+      "test",
+      "test",
+      "test",
+      "test",
+      "test",
+      "test",
+      "test",
+      "test",
+      "test",
+      "test"
+    ],
+    "budget": 7,
+    "steps": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "malformed": {
+    "aborted": {
+      "reason": "AGENT_RUN_FAILED",
+      "errors": [
+        "OPERATION_FAILED",
+        "OPERATION_FAILED"
+      ],
+      "models": [
+        "test"
+      ]
+    },
+    "wide": {
+      "reason": "completed",
+      "errors": [],
+      "models": [
+        "test"
+      ],
+      "budget": 7
+    }
+  },
+  "staged": {
+    "reason": "completed",
+    "errors": [],
+    "models": [
+      "test",
+      "test"
+    ],
+    "budget": 14,
+    "replies": [
+      "ack"
+    ],
+    "after": [
+      "pause",
+      "run_code"
+    ]
+  },
+  "overflow": {
+    "authoritative": false,
+    "errors": [
+      "USAGE_COUNTER_OVERFLOW",
+      "USAGE_COUNTER_OVERFLOW"
+    ]
+  },
+  "invalid": {
+    "status": "error",
+    "coverage": "missing",
+    "usage": {
+      "logicalCalls": 1,
+      "attempts": 1,
+      "complete": 0,
+      "partial": 0,
+      "estimated": 0,
+      "missing": 1,
+      "notApplicable": 0,
+      "possiblyBilledAttemptsWithoutUsage": 1
+    },
+    "errors": [
+      "USAGE_MISSING",
+      "USAGE_INVALID",
+      "USAGE_INVALID",
+      "INVALID_MODEL_STREAM"
+    ]
+  },
+  "cooldown": {
+    "counts": [
+      1,
+      2,
+      2
+    ],
+    "length": 2
+  }
+}

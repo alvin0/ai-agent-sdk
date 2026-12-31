@@ -25,6 +25,7 @@ mod standalone;
 pub use foreground::{CompactionEvent, CompactionStep};
 pub use resident::{Compacted, Summarizing};
 pub use standalone::{CompactionDecision, JournalLoan, select_compactable_prefix};
+mod manual_usage;
 mod selection;
 mod usage;
 use super::{JsonSession, Stamp, team_sessions::SummaryOwner};
@@ -57,6 +58,8 @@ pub(in crate::run_engine) struct ActiveCompaction {
     summary: Round,
     generation: u32,
     pending_usage: Option<ModelRecord>,
+    closed_stream: Option<String>,
+    manual_bill: Option<(crate::run_engine::agent::Usage, bool)>,
     request_bytes: usize,
     request_limit: Option<u64>,
 }
@@ -207,6 +210,8 @@ impl JsonSession {
             summary: Round::new(request.summary_limits),
             generation: self.log.caller_generation()?,
             pending_usage: None,
+            closed_stream: None,
+            manual_bill: None,
             request_bytes,
             request_limit: request.max_summary_request_bytes,
         }));
@@ -244,19 +249,13 @@ impl JsonSession {
         }
         self.close_summary_lease(provider_sequence)?;
         let active = self.compaction.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        if let Some(failure) = active.summary.summary_batch((chunks, sizes)).map_err(WireFault::Run)? {
-            if !eof {
-                return encode(&Publication::CloseSummary {
-                    failure: failure.into(),
-                });
-            }
-            let attempt = self
-                .compaction
-                .take()
-                .ok_or(WireFault::Run(Fault::CompletionOrder))?
-                .attempt;
-            self.count_failed_summary(model_report);
-            return self.summary_failed(attempt, stamp, failure);
+        // The stream parser retains the rejection until the usage decision is settled.
+        if let Some(failure) = active.summary.summary_batch((chunks, sizes)).map_err(WireFault::Run)?
+            && !eof
+        {
+            return encode(&Publication::CloseSummary {
+                failure: failure.into(),
+            });
         }
         if !eof {
             return encode(&Publication::Pull);

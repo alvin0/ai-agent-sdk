@@ -4,7 +4,7 @@ impl AgentRun {
         &mut self,
         step: &mut Step,
         (text, clear): (Option<Projection>, bool),
-        (indexes, message, mode): (&[u32], Option<&std::sync::Arc<crate::model::Message>>, FinishMode),
+        (indexes, message, mode): (&[u64], Option<&std::sync::Arc<crate::model::Message>>, FinishMode),
     ) -> Result<(), Fault> {
         match text {
             Some(Projection::Block(index)) => {

@@ -12,6 +12,8 @@ pub struct ToolBudget {
     pub exempt: bool,
     /// Allow the same batch to submit a deep-mode self-check. False by default.
     pub completion_exempt: bool,
+    /// Wait for a person under the tool's own timeout. False by default.
+    pub awaits_person: bool,
 }
 
 impl ToolBudget {
@@ -21,6 +23,7 @@ impl ToolBudget {
             max_output_tokens: None,
             exempt: true,
             completion_exempt: false,
+            awaits_person: false,
         }
     }
 }

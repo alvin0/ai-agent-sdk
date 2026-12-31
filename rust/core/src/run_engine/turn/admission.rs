@@ -132,12 +132,16 @@ impl AdmissionState {
     }
 }
 
+fn position_number(index: u64) -> f64 {
+    serde_json::Number::from(index).as_f64().unwrap_or_default()
+}
+
 fn position(chunk: &StreamChunk) -> (ChunkKind, f64) {
     match chunk {
         StreamChunk::Known(
             Chunk::TextDelta { index, .. } | Chunk::ReasoningDelta { index, .. } | Chunk::ToolCallDelta { index, .. },
-        ) => (ChunkKind::BlockDelta, f64::from(*index)),
-        StreamChunk::Known(Chunk::BlockEnd { index, .. }) => (ChunkKind::BlockEnd, f64::from(*index)),
+        ) => (ChunkKind::BlockDelta, position_number(*index)),
+        StreamChunk::Known(Chunk::BlockEnd { index, .. }) => (ChunkKind::BlockEnd, position_number(*index)),
         StreamChunk::Known(Chunk::Finish { .. }) => (ChunkKind::Finish, 0.0),
         StreamChunk::Known(
             Chunk::BlockStart { .. } | Chunk::ImageDelta { .. } | Chunk::Usage { .. } | Chunk::UsageProgress { .. },

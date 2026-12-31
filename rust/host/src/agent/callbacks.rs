@@ -175,6 +175,12 @@ pub(super) struct Review {
 }
 
 impl Requests {
+    pub(super) fn retire(&mut self, slot: SlotId) {
+        self.calls.remove(&slot);
+        self.brokers.remove(&slot);
+        self.suspended.retain(|(owner, _), _| *owner != slot);
+    }
+
     pub(super) fn take_frame(&mut self) -> HookFrame {
         *self.hook.take().unwrap_or_default()
     }

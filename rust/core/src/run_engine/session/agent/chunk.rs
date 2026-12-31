@@ -35,17 +35,17 @@ impl Finish {
 #[non_exhaustive]
 pub enum Chunk {
     /// Start a text block at this index.
-    TextStart(u32),
+    TextStart(u64),
     /// Append incremental text.
-    Delta { index: u32, text: String },
+    Delta { index: u64, text: String },
     /// Close a text block with its complete text.
-    TextEnd { index: u32, text: String },
+    TextEnd { index: u64, text: String },
     /// Begin reasoning at this index. No text or classification is implied.
-    ReasoningStart(u32),
+    ReasoningStart(u64),
     /// Incremental reasoning text.
     ReasoningDelta {
         /// Response block index.
-        index: u32,
+        index: u64,
         /// Additional text for this block.
         text: String,
         /// Defaults to unknown for unclassified reasoning.
@@ -54,20 +54,20 @@ pub enum Chunk {
     /// Close a reasoning block with the authoritative text and its private provider state.
     ReasoningEnd {
         /// Response block index.
-        index: u32,
+        index: u64,
         /// Complete block, with no provider state by default.
         block: ReasoningBlock,
     },
     /// A complete image block returned by the model.
     Image {
         /// Zero-based position within the response.
-        index: u32,
+        index: u64,
         /// Data or reference supplied by the model.
         image: super::Image,
     },
     /// One complete tool invocation.
     ToolCall {
-        index: u32,
+        index: u64,
         id: String,
         name: String,
         arguments: Value,
@@ -75,7 +75,7 @@ pub enum Chunk {
     /// Original argument text retained for validation and replay.
     RawToolCall {
         /// Position in this response.
-        index: u32,
+        index: u64,
         /// The provider's invocation ID.
         id: String,
         /// The tool name emitted by the model.
@@ -100,19 +100,22 @@ pub enum Chunk {
 
 impl Chunk {
     /// Publish one image block at the given position.
-    pub const fn image(index: u32, image: super::Image) -> Self {
-        Self::Image { index, image }
+    pub fn image(index: u32, image: super::Image) -> Self {
+        Self::Image {
+            index: index.into(),
+            image,
+        }
     }
 
     /// Begin a text block.
     pub fn text_start(index: u32) -> Self {
-        Self::TextStart(index)
+        Self::TextStart(index.into())
     }
 
     /// Append to a text block.
     pub fn delta(index: u32, text: impl Into<String>) -> Self {
         Self::Delta {
-            index,
+            index: index.into(),
             text: text.into(),
         }
     }
@@ -120,7 +123,7 @@ impl Chunk {
     /// Close a text block.
     pub fn text_end(index: u32, text: impl Into<String>) -> Self {
         Self::TextEnd {
-            index,
+            index: index.into(),
             text: text.into(),
         }
     }
@@ -128,7 +131,7 @@ impl Chunk {
     /// Supply a complete tool call.
     pub fn tool_call(index: u32, id: impl Into<String>, name: impl Into<String>, arguments: Value) -> Self {
         Self::ToolCall {
-            index,
+            index: index.into(),
             id: id.into(),
             name: name.into(),
             arguments,
@@ -138,7 +141,7 @@ impl Chunk {
     /// Supply original JSON text. Invalid arguments reach normal tool validation.
     pub fn raw_call(index: u32, id: impl Into<String>, name: impl Into<String>, arguments: impl Into<String>) -> Self {
         Self::RawToolCall {
-            index,
+            index: index.into(),
             id: id.into(),
             name: name.into(),
             arguments: arguments.into(),

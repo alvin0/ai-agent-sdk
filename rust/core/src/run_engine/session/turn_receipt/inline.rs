@@ -35,7 +35,7 @@ pub(super) fn text_chunk(index: u32, text: String) -> Result<(StreamChunk, usize
     let fixed = r#"{"type":"text-delta","index":0,"text":""}"#.len() - 3;
     let size = fixed + index.to_string().len() + engine::session_stream::string_bytes(&text)?;
     let value = KnownStreamChunk::TextDelta {
-        index,
+        index: index.into(),
         text,
         extra: Default::default(),
     };

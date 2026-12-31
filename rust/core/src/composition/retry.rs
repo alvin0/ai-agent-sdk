@@ -116,7 +116,7 @@ fn prefix(cap: u32) -> Option<ReasoningPrefix> {
     (cap > 0).then(|| ReasoningPrefix::new(f64::from(cap)))
 }
 
-fn end_index(chunk: &Chunk) -> Option<u32> {
+fn end_index(chunk: &Chunk) -> Option<u64> {
     match chunk {
         Chunk::ReasoningEnd { index, .. }
         | Chunk::TextEnd { index, .. }

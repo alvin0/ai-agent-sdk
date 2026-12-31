@@ -88,6 +88,8 @@ pub struct Report {
     pub estimated: Option<Usage>,
     /// Token subtotal used for budgeting, including estimates. Absent if unknown.
     pub budget_tokens: Option<u64>,
+    /// Ordered error codes in this report, including accounting diagnostics. Empty by default.
+    pub error_codes: Vec<String>,
     /// Physical provider attempts, in model-call and dispatch order.
     pub attempts: Vec<super::AttemptUsage>,
     /// Whether the engine has complete usage information.
@@ -159,6 +161,7 @@ impl Report {
             model_calls: report.model_calls.len(),
             estimated: usage_report.estimated(),
             budget_tokens: usage_report.budget_tokens(),
+            error_codes: report.error_codes(),
             attempts: report.model_calls.iter().flat_map(|call| call.bills()).collect(),
             authoritative: usage_report.authoritative(),
             steps,
@@ -243,7 +246,7 @@ pub enum Event {
     /// Partial reasoning.
     ReasoningDelta {
         /// Index of the block in this response.
-        index: u32,
+        index: u64,
         /// Incremental text.
         text: String,
         /// Defaults to unknown for unclassified reasoning.
@@ -297,9 +300,9 @@ pub enum Event {
     /// A model step began.
     StepStart { step: u32, forced_final: bool },
     /// Incremental text at a content block index.
-    TextDelta { index: u32, text: String },
+    TextDelta { index: u64, text: String },
     /// Text of a finished block.
-    TextEnd { index: u32, text: String },
+    TextEnd { index: u64, text: String },
     /// Usage of the current call.
     Usage(Usage),
     /// A committed assistant message.

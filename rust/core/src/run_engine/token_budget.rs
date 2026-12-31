@@ -166,8 +166,9 @@ impl TokenBudget {
     }
 }
 
-fn unavailable(report: &ModelRecord) -> Option<&str> {
-    (matches!(report.coverage, Coverage::Missing | Coverage::Partial)
+pub(super) fn unavailable(report: &ModelRecord) -> Option<&str> {
+    (report.estimated.is_none()
+        && matches!(report.coverage, Coverage::Missing | Coverage::Partial)
         && report.possibly_billed_attempts_without_usage > 0)
         .then_some(report.model_call_id.as_str())
 }

@@ -8,6 +8,7 @@ use serde_json::Value;
 pub(super) struct UsageEvidence {
     pub(super) reported: UsageCounters,
     pub(super) authoritative: bool,
+    pub(super) overflow: bool,
     /// No call of a model stands behind it.
     pub(super) idle: bool,
 }
@@ -38,6 +39,7 @@ impl Usage {
         self.calls.push(counters);
         UsageEvidence {
             reported: projected(counters),
+            overflow: false,
             authoritative,
             idle: false,
         }
@@ -54,16 +56,19 @@ impl Usage {
                 }),
                 authoritative: true,
                 idle: true,
+                overflow: false,
             };
         }
         match sum_usage_counters(self.calls.iter().copied()) {
             Ok(sum) => UsageEvidence {
                 reported: projected(sum.counters),
+                overflow: sum.overflow,
                 authoritative: self.authoritative.unwrap_or(false) && !sum.overflow,
                 idle: false,
             },
             Err(error) => UsageEvidence {
                 reported: projected(error.counters),
+                overflow: error.overflow,
                 authoritative: false,
                 idle: false,
             },

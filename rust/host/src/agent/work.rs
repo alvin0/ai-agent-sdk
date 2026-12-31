@@ -21,6 +21,7 @@ pub(super) struct Work {
     pub(super) effects: VecDeque<Effect>,
     replies: Vec<Completion>,
     waiting: Option<Pending>,
+    timer: Option<(EffectId, SlotId, Instant)>,
     model: Option<ModelStream>,
     checkpoint: Option<Box<(EffectId, crate::ModelRequest)>>,
     timing: Option<CallTiming>,
@@ -78,15 +79,36 @@ impl Work {
         loop {
             signals.check()?;
             if self.waiting.is_some() {
-                let receipt = self.complete(host).await?;
+                let receipt = self.await_receipt(host).await?;
+                self.timer = None;
                 self.replies.push(receipt);
                 self.waiting = None;
-            } else if let Some(effect) = self.effects.pop_front() {
-                self.performed = true;
-                self.dispatch(effect, host, cancel.clone())?;
-            } else {
-                return self.receipts(host);
+                continue;
             }
+            let Some(effect) = self.effects.pop_front() else {
+                return self.receipts(host);
+            };
+            self.performed = true;
+            self.timer = self.tools.watch(&effect);
+            if let Some((id, slot, deadline)) = self.timer
+                && deadline <= Instant::now()
+            {
+                self.replies.push(self.tools.expired(id, slot, true));
+                self.timer = None;
+                continue;
+            }
+            self.dispatch(effect, host, cancel.clone())?;
+        }
+    }
+
+    async fn await_receipt(&mut self, host: &Resources) -> Result<Completion, Error> {
+        let Some((id, slot, deadline)) = self.timer else {
+            return self.complete(host).await;
+        };
+        tokio::select! {
+            biased;
+            _=tokio::time::sleep_until(deadline)=>Ok(self.tools.expired(id, slot, false)),
+            receipt=self.complete(host)=>receipt,
         }
     }
 

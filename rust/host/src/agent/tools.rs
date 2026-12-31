@@ -1,5 +1,7 @@
 //! Poll only the bodies the scheduler has launched. Dropping the group drops every body.
 mod bodies;
+mod timing;
+use super::program::Alarm;
 use super::{Resources, work::Pending};
 use crate::core::run_engine::execution::{PolicyId, ToolDeadline};
 use crate::{
@@ -8,7 +10,6 @@ use crate::{
 };
 use bodies::Running;
 use std::{collections::BTreeMap, future::poll_fn, task::Poll};
-use tokio::time::Sleep;
 
 #[derive(Default)]
 pub(super) struct Group {
@@ -16,16 +17,22 @@ pub(super) struct Group {
     pub(super) programs: Option<Box<super::program::Launches>>,
     pub(super) parent: Option<String>,
     pub(super) requests: super::callbacks::Requests,
+    timers: BTreeMap<SlotId, timing::Timer>,
     prepared: BTreeMap<SlotId, PreparedTool>,
     running: BTreeMap<SlotId, Body>,
 }
 
 struct Body {
     work: Option<Running>,
-    timer: Option<std::pin::Pin<Box<Sleep>>>,
+    pipeline: Option<Alarm>,
+    timer: Option<Alarm>,
     ready: Option<ToolSettlement>,
     started: Option<tokio::time::Instant>,
     elapsed: Option<std::time::Duration>,
+}
+
+fn sleep(delay: std::time::Duration) -> Alarm {
+    Box::pin(tokio::time::sleep(delay))
 }
 
 impl Body {
@@ -33,7 +40,9 @@ impl Body {
         let Some(work) = self.work.as_mut() else {
             return;
         };
-        let result = if self.timer.as_mut().is_some_and(|t| t.as_mut().poll(cx).is_ready()) {
+        let result = if self.pipeline.as_mut().is_some_and(|t| t.as_mut().poll(cx).is_ready()) {
+            ToolSettlement::pipeline_timeout(slot)
+        } else if self.timer.as_mut().is_some_and(|t| t.as_mut().poll(cx).is_ready()) {
             ToolSettlement::settled(slot, None)
         } else if let Poll::Ready(value) = work.poll(slot, cx) {
             value
@@ -219,8 +228,18 @@ impl Group {
             .prepared
             .remove(&slot)
             .ok_or_else(|| Error::host("unknown tool slot"))?;
-        if let Some(port) = self.programs.as_mut() {
-            port.launch(slot)?;
+        let pipeline = self.timers.get_mut(&slot).map(|timer| timer.start());
+        let clock = if let Some(port) = self.programs.as_mut() {
+            let limit = pipeline
+                .map(|at| at.saturating_duration_since(tokio::time::Instant::now()))
+                .or_else(|| deadline.filter(|d| d.pauses_for_person()).map(|d| d.duration()));
+            port.launch(slot, limit)?
+        } else {
+            None
+        };
+        let mut alarm = clock.as_ref().map(super::program::Outer::alarm);
+        if let Some(timer) = self.timers.get_mut(&slot) {
+            timer.program = clock;
         }
         let (work, deadline) = bodies::launch(
             work,
@@ -228,11 +247,13 @@ impl Group {
             around,
             (host, self.requests.calls.get(&slot).map(|(review, _)| review)),
         )?;
-        let timer = deadline.map(|delay| Box::pin(tokio::time::sleep(delay)));
+        let pipeline = pipeline.map(|at| alarm.take().unwrap_or_else(|| Box::pin(tokio::time::sleep_until(at))));
+        let timer = alarm.or_else(|| deadline.map(sleep));
         self.running.insert(
             slot,
             Body {
                 work: Some(work),
+                pipeline,
                 timer,
                 ready: None,
                 started: timed.then(tokio::time::Instant::now),

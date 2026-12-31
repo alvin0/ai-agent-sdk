@@ -19,12 +19,16 @@ use serde_json::Value;
 use std::{collections::BTreeMap, pin::Pin};
 use tokio::sync::{mpsc, oneshot};
 
+pub(super) type Alarm = Pin<Box<dyn Future<Output = ()> + Send>>;
+pub(super) struct Outer(deadline::Clock);
+
+type Grant = (Start, Option<deadline::Clock>);
 type Start = Result<ProgramStart, CodeModeError>;
 type Reply = Result<NestedToolResult, CodeModeError>;
 
 pub(super) struct Launches {
     sender: mpsc::Sender<Command>,
-    slots: BTreeMap<SlotId, oneshot::Sender<Start>>,
+    slots: BTreeMap<SlotId, oneshot::Sender<Grant>>,
     active: Option<Start>,
 }
 
@@ -65,12 +69,16 @@ impl Launches {
             self.active = Some(start);
         }
     }
-    pub(super) fn launch(&mut self, slot: SlotId) -> Result<(), Error> {
-        if let Some(waiter) = self.slots.remove(&slot) {
-            let start = self.active.take().ok_or_else(|| Error::host("missing program grant"))?;
-            waiter.send(start).map_err(|_| Error::host("missing program body"))?;
-        }
-        Ok(())
+    pub(super) fn launch(&mut self, slot: SlotId, limit: Option<std::time::Duration>) -> Result<Option<Outer>, Error> {
+        let Some(waiter) = self.slots.remove(&slot) else {
+            return Ok(None);
+        };
+        let start = self.active.take().ok_or_else(|| Error::host("missing program grant"))?;
+        let clock = limit.map(|duration| deadline::open(duration).0);
+        waiter
+            .send((start, clock.clone()))
+            .map_err(|_| Error::host("missing program body"))?;
+        Ok(clock.map(Outer))
     }
     fn prepare(&mut self, program: &AgentProgram, slot: SlotId, review: &ToolReview) -> Result<PreparedTool, Error> {
         let input = program.prepare(review).map_err(failure)?;
@@ -79,22 +87,34 @@ impl Launches {
         let program = program.clone();
         let sender = self.sender.clone();
         Ok(PreparedTool::new(ToolMode::Exclusive, async move {
-            let start = rx.await.map_err(|_| Error::host("retired program"))?.map_err(failure)?;
-            execute(program, input, start, sender).await
+            let (start, timer) = rx.await.map_err(|_| Error::host("retired program"))?;
+            execute(program, input, (start.map_err(failure)?, timer), sender).await
         }))
+    }
+}
+
+impl Outer {
+    pub(super) fn alarm(&self) -> Alarm {
+        let clock = self.0.clone();
+        Box::pin(async move { deadline::elapsed(clock.subscribe()).await })
+    }
+
+    pub(super) fn due(&self) -> Option<tokio::time::Instant> {
+        self.0.borrow().alarm
     }
 }
 
 async fn execute(
     program: AgentProgram,
     input: Invocation,
-    start: ProgramStart,
+    (start, outer): (ProgramStart, Option<deadline::Clock>),
     sender: mpsc::Sender<Command>,
 ) -> Result<Value, Error> {
     let ms = program.policy.limits().wall_ms;
-    let (clock, _) = deadline::open(ms);
+    let (clock, _) = deadline::open(std::time::Duration::from_millis(ms.into()));
     let mut port = Transport {
         sender,
+        outer,
         clock,
         parent: input.id().to_owned(),
         ended: Cancel::new(),
@@ -116,6 +136,7 @@ struct Transport {
     sender: mpsc::Sender<Command>,
     parent: String,
     clock: deadline::Clock,
+    outer: Option<deadline::Clock>,
     pending: Option<oneshot::Receiver<Reply>>,
     ended: Cancel,
 }
@@ -142,6 +163,7 @@ impl ChildPort for Transport {
             let waiter = Waiter {
                 reply,
                 clock: self.clock.clone(),
+                outer: self.outer.clone(),
                 ended: self.ended.clone(),
             };
             let command = Command {
@@ -174,6 +196,7 @@ struct Waiter {
     ended: Cancel,
     reply: oneshot::Sender<Reply>,
     clock: deadline::Clock,
+    outer: Option<deadline::Clock>,
 }
 
 pub(super) struct Driver {
@@ -181,6 +204,15 @@ pub(super) struct Driver {
     pending: Option<(Waiter, ChildTicket)>,
     pub(super) run_id: Option<String>,
     work: Work,
+}
+
+impl Waiter {
+    fn update(&self, waiting: bool) {
+        deadline::update(&self.clock, waiting);
+        if let Some(clock) = &self.outer {
+            deadline::update(clock, waiting)
+        }
+    }
 }
 
 impl Driver {
@@ -245,13 +277,13 @@ impl Driver {
                 effect,
                 waiting,
             } => {
-                deadline::update(&waiter.clock, waiting);
+                waiter.update(waiting);
                 self.pending = Some((waiter, ticket));
                 self.work.effects.push_back(*effect);
             }
             ProgramStep::Return(result) => {
                 self.work = Work::default();
-                deadline::update(&waiter.clock, false);
+                waiter.update(false);
                 let _sent = waiter.reply.send(result);
             }
         }

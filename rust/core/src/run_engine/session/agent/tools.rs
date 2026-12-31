@@ -1,7 +1,7 @@
 //! Two-phase tool port. Preparing a call validates arguments without starting its body.
 use super::{Cancel, Error, ToolSchema};
 use crate::run_engine::protocol::{ToolFailure, ToolSettlementOutcome};
-use crate::run_engine::tool_result::rendering::{body_outcome, settlement};
+use crate::run_engine::tool_result::rendering::body_outcome;
 use crate::run_engine::{
     Completion, EffectId, SlotId, ToolCall, ToolMode, ToolOutcome, ToolPreparation, ToolSettlement,
 };
@@ -216,7 +216,13 @@ impl FunctionTool {
         self
     }
 
-    /// Configure a limit for the body of this tool.
+    /// Wait for a person under this tool's own timeout, including approval. Disabled by default.
+    pub fn awaits_person(mut self, enabled: bool) -> Self {
+        self.budget.awaits_person = enabled;
+        self
+    }
+
+    /// Configure a limit for the body, or for the whole call when waiting for a person.
     pub fn timeout(mut self, duration: Duration) -> Self {
         self.schema.timeout = Some(duration);
         self
@@ -372,14 +378,6 @@ impl Completion {
             id,
             result: Box::new(body_outcome(result)),
         }
-    }
-}
-
-impl ToolSettlement {
-    /// A scheduled call returned or its timer fired.
-    pub fn settled(slot: SlotId, result: Option<Result<Value, Error>>) -> Self {
-        let outcome = result.map_or(ToolSettlementOutcome::TimedOut, settlement);
-        Self { slot, outcome }
     }
 }
 

@@ -1,5 +1,5 @@
 //! One foreground summary, with a deadline covering the complete provider stream.
-use super::{Resources, Session, cancellation::Signals, work::Work};
+use super::{Resources, Session, cancellation::Signals, estimation::Estimation, work::Work};
 use crate::{Compacted, Error};
 use std::time::Duration;
 
@@ -60,7 +60,14 @@ pub(super) async fn drive(
     let previous = std::mem::replace(&mut signals.local, request.cancel.clone());
     let result = async {
         signals.check()?;
-        pending.track_attempts(&mut request, host.clock.clone());
+        let mut estimate = Estimation::default();
+        let mut timing = if host.owner.is_some() {
+            estimate.capture(host, &request);
+            Some(host.timing(&mut request)?)
+        } else {
+            pending.track_attempts(&mut request, host.clock.clone());
+            None
+        };
         let mut stream = host.summary_model()?.stream(request);
         loop {
             let item = tokio::select! {
@@ -69,7 +76,21 @@ pub(super) async fn drive(
                 item=stream.next()=>item,
             };
             let Some(chunk) = item else { break };
-            pending.push(chunk?)?;
+            let chunk = chunk?;
+            if let Some(timing) = &mut timing {
+                timing.observe(&chunk, host.clock.now().elapsed_ms);
+            }
+            pending.push(chunk)?;
+        }
+        if let Some(timing) = timing
+            && let Some(job) = pending.check_usage(timing, host.clock.now())?
+        {
+            estimate.due = Some(job);
+            tokio::select! {
+                biased;
+                error=signals.interrupted()=>return Err(error),
+                receipts=estimate.perform(host)=>pending.accept_estimate(receipts?)?,
+            }
         }
         Ok(())
     }
@@ -93,6 +114,7 @@ use crate::{
 pub(super) enum Summary {
     Read(Box<Read>),
     Hook(Box<Waiting>),
+    Estimate(EffectId, Box<Estimation>, Option<Box<Receipts>>),
 }
 
 pub(super) struct Waiting {
@@ -106,13 +128,23 @@ impl Summary {
     pub(super) fn stop(self, state: Maintenance, reason: &str) -> (Option<CallTiming>, bool) {
         match self {
             Self::Read(read) => read.stop(state, reason),
-            Self::Hook(_) => (None, false),
+            Self::Hook(_) | Self::Estimate(..) => (None, false),
         }
     }
 
     pub(super) async fn perform(&mut self, host: &Resources, signals: &Signals) -> Result<(), Error> {
         let wait = match self {
             Self::Read(read) => return read.perform(host, signals).await,
+            Self::Estimate(_, work, reply) => {
+                return tokio::select! {
+                    biased;
+                    error=signals.interrupted()=>Err(error),
+                    result=work.perform(host)=>{
+                        *reply=Some(Box::new(result?));
+                        Ok(())
+                    },
+                };
+            }
             Self::Hook(wait) => wait,
         };
         if let Some(batch) = wait.batch.take() {
@@ -133,6 +165,7 @@ impl Summary {
 
 pub(super) struct Read {
     reader: SummaryRead,
+    billing: Estimation,
     request: Option<ModelRequest>,
     timing: Option<CallTiming>,
     provider: Provider,
@@ -156,6 +189,7 @@ impl Read {
     fn new(request: ModelRequest, reader: SummaryRead) -> Self {
         Self {
             reader,
+            billing: Estimation::default(),
             request: Some(request),
             timing: None,
             provider: Provider::default(),
@@ -172,6 +206,7 @@ impl Read {
         if let Some(mut request) = self.request.take() {
             self.provider.deadline.start(request.limits.model_timeout)?;
             self.provider.deadline.local = request.cancel.clone();
+            self.billing.capture(host, &request);
             self.timing = Some(host.timing(&mut request)?);
             self.provider.stream = Some(host.summary_model()?.stream(request));
         }
@@ -216,10 +251,15 @@ impl Work {
     ) -> Result<(Vec<Event>, Option<Receipts>), Error> {
         let template = self.template.as_ref().unwrap_or(&host.requests);
         let (events, action) = state.prepare(id, template, (host.identity::<16>()?, host.clock.now()))?;
-        self.stage(events, action)
+        self.stage(events, action, Estimation::default())
     }
 
-    fn stage(&mut self, events: Vec<Event>, action: SummaryAction) -> Result<(Vec<Event>, Option<Receipts>), Error> {
+    fn stage(
+        &mut self,
+        events: Vec<Event>,
+        action: SummaryAction,
+        mut billing: Estimation,
+    ) -> Result<(Vec<Event>, Option<Receipts>), Error> {
         match action {
             SummaryAction::Ready(receipts) => Ok((events, Some(receipts))),
             SummaryAction::Hook(operation) => {
@@ -230,6 +270,11 @@ impl Work {
                     pending: None,
                     answer: None,
                 })));
+                Ok((events, None))
+            }
+            SummaryAction::Estimate(id, due) => {
+                billing.due = Some(due);
+                self.summary = Some(Summary::Estimate(id, Box::new(billing), None));
                 Ok((events, None))
             }
             SummaryAction::Read(operation) => {
@@ -246,10 +291,15 @@ impl Work {
         now: Moment,
     ) -> Result<(Vec<Event>, Option<Receipts>), Error> {
         let summary = self.summary.take().ok_or_else(|| Error::host("missing summary"))?;
+        let mut billing = Estimation::default();
         let (events, action) = match summary {
             Summary::Read(summary) => {
                 let timing = summary.timing.ok_or_else(|| Error::host("missing summary timing"))?;
+                billing = summary.billing;
                 state.finish_with_hooks(summary.reader, timing, now)?
+            }
+            Summary::Estimate(id, _, reply) => {
+                state.resume_estimate(id, *reply.ok_or_else(|| Error::host("missing summary estimate"))?)?
             }
             Summary::Hook(wait) => {
                 let receipt = wait
@@ -258,6 +308,6 @@ impl Work {
                 state.resume_hook(wait.ticket, receipt, now)?
             }
         };
-        self.stage(events, action)
+        self.stage(events, action, billing)
     }
 }

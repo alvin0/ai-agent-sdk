@@ -99,7 +99,7 @@ impl<'a> HostOperation for Delivery<'a> {
             .and_then(|k| serde_json::from_str::<String>(k.get()).ok());
         let overflow = truthy(notice.get("overflow"));
         let stream = matches!(stage, Stage::Stream | Stage::Estimated);
-        if stream && kind.as_deref() == Some("estimateUsage") {
+        if (stream || matches!(stage, Stage::Failed)) && kind.as_deref() == Some("estimateUsage") {
             dispatch.estimator = Some("Missing summary usage estimator capability");
             return HostAction::Effect(call("estimate", (self.packet, dispatch)));
         }

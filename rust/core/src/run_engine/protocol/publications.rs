@@ -165,19 +165,19 @@ pub enum Event {
         attempt_id: Option<String>,
     },
     TextDelta {
-        index: u32,
+        index: u64,
         text: String,
         phase: TextPhase,
     },
     TextEnd {
-        index: u32,
+        index: u64,
         text: crate::run_engine::text::Text,
         phase: TextPhase,
         #[serde(skip_serializing_if = "Option::is_none")]
         incomplete: Option<bool>,
     },
     ReasoningDelta {
-        index: u32,
+        index: u64,
         text: String,
         #[serde(rename = "reasoningKind")]
         kind: ReasoningKind,

@@ -9,6 +9,16 @@ pub(super) fn validate(chunk: &StreamChunk, max_nodes: Option<u64>) -> Result<()
         StreamChunk::Known(chunk) => chunk,
         StreamChunk::Extension { kind, fields } => return Err(extension(kind, fields)),
     };
+    if let Chunk::BlockStart { index, .. }
+    | Chunk::BlockEnd { index, .. }
+    | Chunk::TextDelta { index, .. }
+    | Chunk::ReasoningDelta { index, .. }
+    | Chunk::ImageDelta { index, .. }
+    | Chunk::ToolCallDelta { index, .. } = chunk
+        && *index > SAFE_INTEGER
+    {
+        return Err("chunk index must be a non-negative safe integer".into());
+    }
     match chunk {
         Chunk::BlockStart { block_type, .. } => require(!block_type.is_empty(), "blockType must be non-empty"),
         Chunk::TextDelta { extra, .. } => {

@@ -20,10 +20,18 @@ pub(crate) struct Charges {
 
 impl Charges {
     fn unpack(&mut self, total: UsageCounterTotal) -> UsageCounters {
-        if total.overflow {
+        self.aggregation(total.overflow);
+        total.counters
+    }
+
+    pub(crate) fn aggregation(&mut self, overflow: bool) {
+        if overflow {
             self.warnings.push("usage aggregation");
         }
-        total.counters
+    }
+
+    pub(crate) fn finish(self) -> (Option<f64>, Vec<&'static str>) {
+        (self.total, self.warnings)
     }
 
     pub(crate) fn record(

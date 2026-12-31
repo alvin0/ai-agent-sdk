@@ -71,7 +71,7 @@ pub(super) struct StreamDelivery {
 
 struct Template {
     trace: SpanRef,
-    index: u32,
+    index: u64,
     phase: super::TextPhase,
     fixed: usize,
 }

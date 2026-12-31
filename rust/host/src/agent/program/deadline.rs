@@ -8,18 +8,18 @@ use tokio::{
 
 pub(super) struct State {
     start: Instant,
-    alarm: Option<Instant>,
+    pub(super) alarm: Option<Instant>,
     timer: ProgramTimer,
 }
 
 pub(super) type Clock = watch::Sender<State>;
 
-pub(super) fn open(ms: u32) -> (Clock, watch::Receiver<State>) {
+pub(super) fn open(limit: Duration) -> (Clock, watch::Receiver<State>) {
     let start = Instant::now();
     watch::channel(State {
         start,
-        alarm: Some(start + Duration::from_millis(ms.into())),
-        timer: ProgramTimer::new(ms.into(), 0.0),
+        alarm: Some(start + limit),
+        timer: ProgramTimer::new(limit.as_secs_f64() * 1000.0, 0.0),
     })
 }
 

@@ -278,12 +278,13 @@ impl Catalog {
                     definition,
                     budget_exempt: registration.is_some_and(|entry| entry.budget_exempt),
                     config: super::child::Config {
+                        awaits_person: registration.is_some_and(|entry| entry.awaits_person),
                         timeout: if registration.is_some_and(|entry| entry.local) {
                             None
                         } else {
                             crate::run_engine::tool_deadline::ToolDeadline::earlier(
                                 registration.and_then(|entry| entry.timeout),
-                                pipeline,
+                                registration.map_or(pipeline, |entry| entry.pipeline(pipeline)),
                             )
                         },
                         ..defaults.clone()

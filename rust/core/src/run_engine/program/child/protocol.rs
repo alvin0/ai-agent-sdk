@@ -17,6 +17,7 @@ pub(in crate::run_engine::program) struct Config {
     pub(in crate::run_engine::program) broker: bool,
     pub(in crate::run_engine::program) checkpoint: bool,
     pub(in crate::run_engine::program) legacy_errors: bool,
+    pub(in crate::run_engine::program) awaits_person: bool,
     pub(in crate::run_engine::program) timeout: Option<ToolDeadline>,
     /// The run can ask a person.
     pub(in crate::run_engine::program) asks: Option<super::Asks>,
@@ -62,6 +63,8 @@ pub(in crate::run_engine::program) enum Effect<'a> {
         call: &'a ToolCall,
     },
     Execute {
+        #[serde(skip)]
+        waits: bool,
         args: HostValueId,
         #[serde(skip_serializing_if = "Option::is_none")]
         timeout: Option<ToolDeadline>,

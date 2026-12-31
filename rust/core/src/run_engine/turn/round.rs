@@ -36,7 +36,7 @@ pub(in crate::run_engine) struct Round {
     pub(super) admission: AdmissionState,
     pub(super) reads: Option<super::model_read::ReadGate>,
     marker: crate::run_engine::deep::marker::StreamMarker,
-    pub(super) last_text: Option<u32>,
+    pub(super) last_text: Option<u64>,
     stage: ModelStage,
 }
 
@@ -210,7 +210,7 @@ impl Round {
         Ok(())
     }
 
-    fn text_delta(&mut self, (index, text, phase): (u32, String, Option<&Value>), output: Option<&mut Step>) {
+    fn text_delta(&mut self, (index, text, phase): (u64, String, Option<&Value>), output: Option<&mut Step>) {
         let commentary;
         let phase = if self.stage == ModelStage::Process {
             commentary = Value::String("commentary".into());
@@ -238,7 +238,7 @@ impl Round {
     }
 
     /// The held end of a complete reply, with the index of its text.
-    pub(super) fn take_tail(&mut self, complete: bool) -> Option<(u32, String)> {
+    pub(super) fn take_tail(&mut self, complete: bool) -> Option<(u64, String)> {
         let text = self.marker.finish();
         self.last_text
             .filter(|_| complete && !text.is_empty())

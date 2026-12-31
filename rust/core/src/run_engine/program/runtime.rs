@@ -90,6 +90,7 @@ impl Runtime {
             broker: config.broker,
             checkpoint: config.checkpoint,
             legacy_errors: config.legacy_errors,
+            awaits_person: false,
             timeout: None,
             asks: config.asks,
         };

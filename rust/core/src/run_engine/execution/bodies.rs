@@ -7,6 +7,7 @@ use crate::run_engine::{
     protocol::{ToolFailure, ToolSettlementOutcome},
     thrown::Thrown,
     tool_deadline::ToolDeadline,
+    tool_result::rendering::settlement,
 };
 use serde_json::Value;
 
@@ -87,4 +88,20 @@ fn execution_fault(error: Error) -> Thrown {
         ),
     };
     Thrown::execution(failure, fatal)
+}
+
+impl ToolSettlement {
+    /// Expiry of the timer enclosing authorization, the body and result review.
+    pub fn pipeline_timeout(slot: SlotId) -> Self {
+        Self {
+            slot,
+            outcome: ToolSettlementOutcome::PipelineTimedOut,
+        }
+    }
+
+    /// A scheduled call returned or its timer fired.
+    pub fn settled(slot: SlotId, result: Option<Result<Value, Error>>) -> Self {
+        let outcome = result.map_or(ToolSettlementOutcome::TimedOut, settlement);
+        Self { slot, outcome }
+    }
 }

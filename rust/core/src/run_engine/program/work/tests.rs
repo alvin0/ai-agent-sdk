@@ -26,6 +26,7 @@ fn running_child() -> TestResult<Work> {
             broker: false,
             checkpoint: false,
             legacy_errors: false,
+            awaits_person: false,
             timeout: None,
         },
         output_schema: None,

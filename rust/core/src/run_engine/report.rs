@@ -40,6 +40,8 @@ pub(super) use crate::accounting::budget::AttemptDispatch as DispatchState;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ModelRecord {
+    #[serde(skip)]
+    pub(super) usage_required: bool,
     pub(super) run_id: String,
     pub(super) trace_id: String,
     pub(super) model_call_id: String,
@@ -131,6 +133,8 @@ pub(super) struct UsageReport<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) budget_tokens: Option<f64>,
     coverage: CoverageCounts,
+    #[serde(skip)]
+    warnings: Vec<&'static str>,
     pub(super) authoritative: bool,
 }
 
@@ -146,12 +150,14 @@ impl<'a> UsageReport<'a> {
             );
             authoritative &= call.authoritative;
         }
+        let (estimated, budget_tokens, warnings) = budget(calls, usage.overflow);
         Self {
             reported: Cow::Borrowed(&usage.reported),
-            estimated: estimated_totals(calls.iter().filter_map(|call| call.estimated.as_ref())),
-            budget_tokens: budget(calls),
+            estimated,
+            budget_tokens,
             coverage,
-            authoritative,
+            authoritative: authoritative && warnings.is_empty(),
+            warnings,
         }
     }
 }
@@ -304,6 +310,17 @@ pub(super) struct RunReport<'a> {
     pub(super) delivery: Delivery,
 }
 
+impl RunReport<'_> {
+    pub(super) fn error_codes(&self) -> Vec<String> {
+        self.errors
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|row| row.get("code")?.as_str().map(str::to_owned))
+            .collect()
+    }
+}
+
 fn model_error(call: &ModelRecord) -> Option<&str> {
     call.extra.get("error")?.get("code")?.as_str()
 }
@@ -331,6 +348,7 @@ pub(super) fn usage_diagnostics(
             errors.push(coded(failure.code.as_deref()));
         }
         if !call.authoritative
+            && !call.usage_required
             && call.estimated.is_none()
             && !matches!(call.coverage, Coverage::NotApplicable)
             && model_error(call) != Some(missing)
@@ -352,6 +370,12 @@ pub(super) fn usage_diagnostics(
     }
     errors.extend(late.iter().map(|failure| coded(failure.code.as_deref())));
     errors.extend(ended.iter().map(|code| coded(*code)));
+    errors.extend(
+        usage
+            .warnings
+            .iter()
+            .map(|name| crate::accounting::usage::overflow(name)),
+    );
     let has_provider_errors = calls.iter().any(|call| {
         call.extra.contains_key("error") || call.attempts.iter().any(|attempt| attempt.extra.contains_key("error"))
     });

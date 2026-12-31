@@ -59,25 +59,25 @@ pub enum StreamChunk {
 #[serde(tag = "type", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub enum KnownStreamChunk {
     BlockStart {
-        index: u32,
+        index: u64,
         block_type: String,
         #[serde(flatten)]
         extra: ExtraFields,
     },
     TextDelta {
-        index: u32,
+        index: u64,
         text: String,
         #[serde(flatten)]
         extra: ExtraFields,
     },
     ReasoningDelta {
-        index: u32,
+        index: u64,
         text: String,
         #[serde(flatten)]
         extra: ExtraFields,
     },
     ImageDelta {
-        index: u32,
+        index: u64,
         item_id: String,
         data: String,
         media_type: String,
@@ -85,14 +85,14 @@ pub enum KnownStreamChunk {
         extra: ExtraFields,
     },
     ToolCallDelta {
-        index: u32,
+        index: u64,
         id: String,
         arguments_delta: String,
         #[serde(flatten)]
         extra: ExtraFields,
     },
     BlockEnd {
-        index: u32,
+        index: u64,
         block: ContentBlock,
         #[serde(flatten)]
         extra: ExtraFields,

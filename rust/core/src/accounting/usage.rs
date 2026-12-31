@@ -156,7 +156,7 @@ pub fn aggregation_warning(saturated: bool) -> Option<(String, &'static str)> {
     saturated.then(|| warning("usage aggregation"))
 }
 
-fn overflow(title: &str) -> Value {
+pub(crate) fn overflow(title: &str) -> Value {
     let (message, code) = warning(title);
     json!({"type":"AgentAccountingError","message":message,"code":code})
 }

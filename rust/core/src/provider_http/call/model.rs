@@ -276,7 +276,7 @@ pub fn model_stream(
 fn convert(item: StreamChunk) -> Option<Result<Chunk, Error>> {
     let StreamChunk::Known(chunk) = item else { return None };
     Some(match chunk {
-        KnownStreamChunk::BlockStart { index, block_type, .. } if block_type == "text" => Ok(Chunk::text_start(index)),
+        KnownStreamChunk::BlockStart { index, block_type, .. } if block_type == "text" => Ok(Chunk::TextStart(index)),
         KnownStreamChunk::BlockStart { index, block_type, .. } if block_type == "reasoning" => {
             Ok(Chunk::ReasoningStart(index))
         }
@@ -285,7 +285,7 @@ fn convert(item: StreamChunk) -> Option<Result<Chunk, Error>> {
             text,
             kind: ReasoningKind::from_chunk(extra.get("kind")),
         }),
-        KnownStreamChunk::TextDelta { index, text, .. } => Ok(Chunk::delta(index, text)),
+        KnownStreamChunk::TextDelta { index, text, .. } => Ok(Chunk::Delta { index, text }),
         KnownStreamChunk::BlockEnd { index, block, .. } => return end(index, block),
         KnownStreamChunk::UsageProgress { usage, .. } => Ok(Chunk::UsageProgress(usage.as_ref().into())),
         KnownStreamChunk::Usage { usage, .. } => Ok(Chunk::Usage(usage.as_ref().into())),
@@ -304,10 +304,13 @@ fn malformed() -> Error {
     Error::model("MALFORMED_RESPONSE", "Invalid model stream")
 }
 
-fn end(index: u32, block: ContentBlock) -> Option<Result<Chunk, Error>> {
+fn end(index: u64, block: ContentBlock) -> Option<Result<Chunk, Error>> {
     let field = |name: &str| block.fields.get(name).and_then(Value::as_str).ok_or_else(malformed);
     match block.kind.as_str() {
-        "text" => Some(field("text").map(|text| Chunk::text_end(index, text))),
+        "text" => Some(field("text").map(|text| Chunk::TextEnd {
+            index,
+            text: text.to_owned(),
+        })),
         "tool-call" => Some(raw_call(index, block)),
         "reasoning" => Some(
             ReasoningBlock::from_block(block)
@@ -318,12 +321,17 @@ fn end(index: u32, block: ContentBlock) -> Option<Result<Chunk, Error>> {
     }
 }
 
-fn raw_call(index: u32, mut block: ContentBlock) -> Result<Chunk, Error> {
+fn raw_call(index: u64, mut block: ContentBlock) -> Result<Chunk, Error> {
     let mut take = |key: &str| match block.fields.remove(key) {
         Some(Value::String(value)) => Ok(value),
         _ => Err(malformed()),
     };
-    Ok(Chunk::raw_call(index, take("id")?, take("name")?, take("arguments")?))
+    Ok(Chunk::RawToolCall {
+        index,
+        id: take("id")?,
+        name: take("name")?,
+        arguments: take("arguments")?,
+    })
 }
 
 fn finish(reason: FinishReason) -> Result<Finish, Error> {
@@ -375,26 +383,4 @@ impl From<super::CallFailure> for Error {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Error, FinishReason, finish, json};
-
-    #[test]
-    fn exceptional_endings_keep_their_meaning() {
-        for (kind, expected) in [
-            ("content-filter", "CONTENT_FILTER"),
-            ("refusal", "REFUSAL"),
-            ("pause_turn", "PAUSE_TURN"),
-            ("error", "MODEL_ERROR"),
-            ("custom", "UNKNOWN_FINISH"),
-        ] {
-            assert!(matches!(finish(FinishReason::new(kind)), Err(Error::Model {code, ..}) if code == expected));
-        }
-        let mut reason = FinishReason::new("error");
-        let failure = json!({"code":"SERVER","message":"offline","retryable":false,"status":500});
-        reason.fields.insert("failure".into(), failure);
-        assert!(
-            matches!(finish(reason), Err(Error::Model {code, message, status:Some(500), retryable:false, ..})
-            if code == "SERVER" && message == "offline")
-        );
-    }
-}
+mod tests;

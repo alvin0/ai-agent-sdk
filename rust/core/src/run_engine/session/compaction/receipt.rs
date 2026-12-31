@@ -1,7 +1,5 @@
 //! Apply a summary stream receipt or return its terminal report.
-use super::{
-    Fault, JsonSession, MaintenanceReceipt, ModelRecord, Publication, Stamp, WireFault, decode, manual, operation,
-};
+use super::{Fault, JsonSession, MaintenanceReceipt, ModelRecord, Stamp, WireFault, decode, manual, operation};
 use crate::run_engine::observation::{LeaseReceipt, wave::Replies};
 use serde::Deserialize;
 
@@ -162,7 +160,6 @@ impl JsonSession {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
         let Receipt {
-            id,
             stamp,
             batch,
             failure,
@@ -179,14 +176,14 @@ impl JsonSession {
         }
         match (batch, failure) {
             (None, Some(message)) => {
+                active.closed_stream = Some(message);
+                let pending = active.pending_usage.take();
                 self.close_summary_lease(provider_sequence)?;
-                let active = self.compaction.take().ok_or(WireFault::Run(Fault::CompletionOrder))?;
-                let notice = active.attempt.failed(&message);
-                self.compaction_failed(id, stamp.at.clone(), message)?;
-                self.record_maintenance_receipt(MaintenanceReceipt::Failed);
-                self.count_failed_summary(active.pending_usage.or(model_report));
-                self.report_failed_summary();
-                self.publish_maintenance(&Publication::Cancelled, notice, &stamp)
+                if let Some(report) = pending {
+                    self.count_failed_summary(Some(report));
+                    return self.finish_closed_stream(&stamp);
+                }
+                self.admit_summary_usage(model_report, &stamp)
             }
             (Some(batch), None) => self.accept_summary_batch(&stamp, (batch.get(), model_report, provider_sequence)),
             _ => Err(WireFault::Run(Fault::CompletionKind)),

@@ -196,7 +196,7 @@ impl Tally {
                 row.counters.total_tokens = own;
             }
             if row.coverage == Coverage::Missing || row.diagnostic.is_some() {
-                row.coverage = Coverage::Partial;
+                row.coverage = super::coverage(row.dispatch == DispatchState::NotSent, false, row.counters);
             }
         }
     }

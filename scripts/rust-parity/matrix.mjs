@@ -132,6 +132,8 @@ export function render(rows, glue) {
     'Partial rows may cite tests for the implemented subset. A binding row explains its JavaScript dependency.',
     'upgrade- compares with 0.1.19. added- records a newer option on this branch’s native package.',
     'Rust paths start at `ai_agent_sdk`. Test paths name the crate, integration target and test.',
+    'Manual compaction of a plain agent session has no usage ledger and skips estimation and usage checks.',
+    'A session opened by a runtime accounts for the summary and checks required usage before replacing history.',
     'Names counts exports and qualified members mapped to Rust or given an explicit JavaScript reason.',
   ]
   for (const area of new Set(rows.map(row => row.area))) {

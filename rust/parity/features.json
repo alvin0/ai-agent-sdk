@@ -57,8 +57,9 @@
   {"id": "events", "title": "Stream and cancel a run", "area": "Agents and sessions", "state": "partial",
    "open": "Stream handles support cancellation. Bounded event queues, trace projections and all event variants need parity.",
    "rust": ["Run", "Run::next", "Run::finish", "Event", "Cancel"],
-   "tests": ["consumer/agent::stream_is_pulled_and_can_be_abandoned", "consumer/scenarios::cancel_during_text", "consumer/direct::direct_entry_points_preserve_the_supplied_journal_and_event_order"],
-   "fixtures": ["upgrade-standalone-direct"],
+   "tests": ["consumer/wide_index::wide_indexes_survive_assembly_and_publication",
+     "consumer/agent::stream_is_pulled_and_can_be_abandoned", "consumer/scenarios::cancel_during_text", "consumer/direct::direct_entry_points_preserve_the_supplied_journal_and_event_order"],
+   "fixtures": ["upgrade-limit-decisions", "upgrade-standalone-direct"],
    "exports": {
       "core/agent": "AgentEvent AgentRunEvent AgentRunHandle RuntimeAgentRunEvent RuntimeAgentRunHandle",
       "core": "PublicRuntimeAgentRunEvent RuntimeAgentRunEvent RuntimeAgentRunEventContext RuntimeAgentRunHandle"
@@ -200,11 +201,13 @@
      "CompactionResult": "Compacted"
    },
    "rust": ["Session::compact", "Compacted", "Compaction", "AgentBuilder::compaction", "SessionBuilder::compaction"],
-   "tests": ["consumer/snapshot::compacted_conversation_restores_the_checkpoint_and_retained_turns",
+   "tests": ["consumer/limit_decisions::manual_summary_in_a_runtime_uses_the_ledger",
+     "consumer/limit_decisions::manual_summary_in_a_plain_session_omits_the_ledger",
+     "consumer/snapshot::compacted_conversation_restores_the_checkpoint_and_retained_turns",
      "consumer/compaction::manual_summary_uses_its_registered_route_and_generation_limits",
      "consumer/compaction::summary_admission_counts_instructions_and_replay_together",
      "consumer/compaction::runtime_override_uses_the_shorter_configured_summary_timeout"],
-   "fixtures": ["upgrade-summary-options", "upgrade-compaction"],
+   "fixtures": ["upgrade-limit-decisions", "upgrade-summary-options", "upgrade-compaction"],
    "exports": {"core/agent core/memory core": "CompactionResult"},
    "fields": {
       "core/agent:AgentCompactionConfig core/agent:AgentCompactionOptions core/memory:AgentCompactionConfig core/memory:AgentCompactionOptions core:AgentCompactionConfig core:AgentCompactionOptions": "maxSummaryInputChars maxSummaryRequestBytes maxSummaryRequestChars maxSummaryResponseBytes maxSummaryStreamEvents maxSummaryTokens maxToolResultChars retainRatio retainTokens summarizationEffort summarizationModel summarizationProvider summaryTimeoutMs teardownTimeoutMs"
@@ -252,12 +255,15 @@
      "resolveCompactionConfig": "resolve_compaction_config"
    },
    "rust": ["resolve_compaction_config", "Compaction", "CompactionTrigger", "CompactionBackoff", "AgentBuilder::compaction", "SessionBuilder::compaction"],
-   "tests": ["consumer/compaction_config::resolve_defaults_overrides_and_errors_without_a_session",
+   "tests": ["consumer/limit_decisions::summary_event_cap_does_not_bypass_usage_policy",
+     "consumer/limit_decisions::refused_summary_must_not_replace_the_original_messages",
+     "consumer/limit_decisions::a_summary_stream_error_still_counts",
+     "consumer/compaction_config::resolve_defaults_overrides_and_errors_without_a_session",
      "consumer/maintenance::pressure_overflow_backoff_and_billing_match_the_reference",
      "consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol",
      "consumer/maintenance::interrupted_summary_retains_billed_progress_and_releases_its_provider",
      "consumer/maintenance::a_shortened_prefix_does_not_hide_messages_of_the_current_turn"],
-   "fixtures": ["upgrade-maintenance", "upgrade-compaction", "upgrade-compaction-config"],
+   "fixtures": ["upgrade-limit-decisions", "upgrade-maintenance", "upgrade-compaction", "upgrade-compaction-config"],
    "exports": {
       "core/agent": "AgentCompactionConfig AgentCompactionOptions CompactionBackoffReason resolveCompactionConfig",
       "core/memory": "AgentCompactionConfig AgentCompactionOptions resolveCompactionConfig",
@@ -737,8 +743,9 @@
   {"id": "limits", "title": "Bound execution and choose exhaustion behavior", "area": "Budgets and accounting", "state": "partial",
    "open": "Request bytes, automatic budgets, finalization tool selection and independent teardown timeouts still lack public controls.",
    "rust": ["Budget", "BudgetTrigger", "Limits", "ToolBudgetPolicy", "AgentBuilder::limits", "SessionBuilder::limits"],
-   "tests": ["consumer/scenarios::forced_final_step", "consumer/scenarios::call_budget", "consumer/run_limits::the_same_ledger_and_step_limits_stop_at_the_same_request"],
-   "fixtures": ["upgrade-run-limits"],
+   "tests": ["consumer/limit_decisions::approved_estimates_keep_partial_attempts_within_budget",
+     "consumer/scenarios::forced_final_step", "consumer/scenarios::call_budget", "consumer/run_limits::the_same_ledger_and_step_limits_stop_at_the_same_request"],
+   "fixtures": ["upgrade-limit-decisions", "upgrade-run-limits"],
    "exports": {"core/agent": "AgentRuntimeLimits ExhaustedBudget RuntimeAgentLimits TurnBounds", "core": "RuntimeAgentLimits"},
    "fields": {
       "core/agent:AgentDefinitionInput core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "maxToolCalls",
@@ -802,8 +809,9 @@
      "UsageCoverage": "Coverage"
    },
    "rust": ["Usage", "AttemptUsage", "AttemptDispatch", "AttemptStatus", "ModelRequest::record_provider_attempt", "Coverage", "Report"],
-   "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/http_attempts::broken_retried_and_timed_out_bills", "consumer/attempt_budget::count_only_dispatched_attempts_before_starting_a_tool", "consumer/attempt_budget::direct_runs_and_team_bills_use_the_same_attempt_evidence", "consumer/attempt_stream::keep_previous_provider_bills_before_dispatching_a_tool"],
-   "fixtures": ["upgrade-http-usage", "upgrade-http-attempts", "upgrade-attempt-budget"],
+   "tests": ["consumer/invalid_counter::no_usable_counter_means_missing_coverage",
+     "consumer/http_usage::http_usage_matches_typescript", "consumer/http_attempts::broken_retried_and_timed_out_bills", "consumer/attempt_budget::count_only_dispatched_attempts_before_starting_a_tool", "consumer/attempt_budget::direct_runs_and_team_bills_use_the_same_attempt_evidence", "consumer/attempt_stream::keep_previous_provider_bills_before_dispatching_a_tool"],
+   "fixtures": ["upgrade-limit-decisions", "upgrade-http-usage", "upgrade-http-attempts", "upgrade-attempt-budget"],
    "exports": {
       "core/observability": "AttemptUsageReport UsageCounters UsageCoverage",
       "core/provider": "UsageCounters",
@@ -827,12 +835,13 @@
       "core/agent:UsagePolicy core/observability:UsagePolicy": "estimateTimeoutMs estimator onMissing"
     }},
   {"id": "reports", "title": "Inspect a run report and cumulative usage", "area": "Budgets and accounting", "state": "partial",
-   "open": "Operation counts and delivery records lack complete public coverage.",
+   "open": "Report.error_codes includes accounting diagnostics. Full errors, operation counts and delivery records remain open.",
    "rust": ["LedgerLimits", "SessionBuilder::ledger_limits", "Report", "Report::usage_report", "Response::outcome", "team::RunUsageReport",
      "UsageEstimationReport", "Session::last_report", "runtime::Runtime::usage", "runtime::RuntimeUsage"],
-   "tests": ["consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill",
+   "tests": ["consumer/limit_counters::paid_calls_report_both_overflows",
+     "consumer/usage_projection::observers_and_restored_history_keep_the_selected_providers_bill",
      "consumer/usage_projection::answer_exposes_the_original_public_outcome"],
-   "fixtures": ["upgrade-usage-outcome"],
+   "fixtures": ["upgrade-limit-decisions", "upgrade-usage-outcome"],
    "exports": {
       "core/agent": "AGENT_ACCOUNTING_ERROR_CODES ModelCallPolicyDecision RunAccountingPort RunLedgerLimits RunOperationCounts RunReport RunTerminalRecord RunUsageReport TrackedOperationKind",
       "core/observability": "ModelCallReport RunReport RunTerminalRecord RunUsageReport",
@@ -859,9 +868,12 @@
     }},
   {"id": "tools", "title": "Define, validate and execute tools", "area": "Tools and callbacks", "state": "partial",
    "open": "Schema variants and direct catalog dispatch helpers remain incomplete.",
-   "rust": ["Tool", "ToolSchema", "ToolContext", "FunctionTool", "ToolResult", "execution::execution_mode_of"],
-   "tests": ["consumer/agent::parity", "consumer/tool_execution::only_an_explicit_safe_classification_allows_concurrency"],
-   "fixtures": ["upgrade-tool-execution"],
+   "for": {"ToolDefinition.awaitsPerson": "FunctionTool::awaits_person"},
+   "rust": ["FunctionTool::awaits_person", "Tool", "ToolSchema", "ToolContext", "FunctionTool", "ToolResult", "execution::execution_mode_of"],
+   "tests": ["consumer/limit_deadlines::a_late_approval_must_not_start_the_body",
+     "consumer/limit_deadlines::a_nested_person_wait_is_excluded_from_the_turn_tool_deadline",
+     "consumer/agent::parity", "consumer/tool_execution::only_an_explicit_safe_classification_allows_concurrency"],
+   "fixtures": ["upgrade-limit-decisions", "upgrade-tool-execution"],
    "exports": {
       "core/agent": "DispatchToolCallOptions PreparedToolCall RunToolCallsOptions ToolCallContext ToolCallPosition ToolCallRequest ToolCallsOutcome ToolDefinition ToolRunContext defineTool defineToolFromSchema dispatchToolCall finalizeToolCall runToolCalls",
       "core/provider": "ModelToolSchema",

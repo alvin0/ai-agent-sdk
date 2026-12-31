@@ -106,7 +106,10 @@ impl Publish for ProgramStep {
         let effect = step.effect.ok_or(WireFault::Run(Fault::CompletionKind))?;
         let waiting = matches!(
             effect,
-            Effect::Answer { waits: true, .. } | Effect::Authorize { waits: true, .. } | Effect::Ask { .. }
+            Effect::Execute { waits: true, .. }
+                | Effect::Answer { waits: true, .. }
+                | Effect::Authorize { waits: true, .. }
+                | Effect::Ask { .. }
         );
         Ok(Self::Perform {
             ticket,
@@ -148,7 +151,9 @@ fn operation(effect: Effect<'_>, parent: &Parent, id: EffectId) -> Result<run_en
             args,
             call: call.clone(),
         },
-        Effect::Execute { args, timeout, around } => execute(parent, id, (args, timeout, around)),
+        Effect::Execute {
+            args, timeout, around, ..
+        } => execute(parent, id, (args, timeout, around)),
         Effect::Review {
             args,
             hook,

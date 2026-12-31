@@ -254,6 +254,7 @@ impl Child {
     fn dispatch(&mut self, args: HostValueId) -> std::result::Result<Step<'_>, Fault> {
         self.phase = Phase::Executing(Some(args));
         Ok(self.effect(Effect::Execute {
+            waits: self.config.awaits_person,
             args,
             timeout: self.config.timeout,
             around: &self.around,

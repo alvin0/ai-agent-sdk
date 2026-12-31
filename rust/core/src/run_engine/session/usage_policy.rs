@@ -56,7 +56,7 @@ impl JsonSession {
         if self.config.usage_policy.is_some() && input.model_timing.is_some() {
             input.bill(active)?;
         }
-        let Some((config, report)) = self.config.usage_policy.as_ref().zip(input.model_report.as_ref()) else {
+        let Some((config, report)) = self.config.usage_policy.as_ref().zip(input.model_report.as_mut()) else {
             return Ok(Continue(input));
         };
         if !matches!(
@@ -69,6 +69,7 @@ impl JsonSession {
         match config.action(report) {
             Action::Preserve => Ok(Continue(input)),
             Action::Require => {
+                report.usage_required = true;
                 active.require_usage(Requirement::failed(None))?;
                 Ok(Continue(input))
             }
@@ -117,7 +118,10 @@ impl JsonSession {
             .ok_or(WireFault::Run(Fault::CompletionKind))?;
         match usage_policy::apply(report, estimate) {
             Ok(estimated) => report.estimated = Some(estimated),
-            Err(fault) => active.require_usage(Requirement::failed(Some(fault)))?,
+            Err(fault) => {
+                report.usage_required = true;
+                active.require_usage(Requirement::failed(Some(fault)))?;
+            }
         }
         let mut stamp = stamp;
         if let (Some(current), Some(deferred)) = (&mut stamp.work, response.stamp.work.take()) {

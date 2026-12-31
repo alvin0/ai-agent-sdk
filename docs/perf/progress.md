@@ -2,6 +2,20 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Ten differences in limits and cost corrected (2026-12-31)
+
+- **Range:** the commit after `9555268e`. Core ABI stays 1042, the matrix stays at 40 done and 78 partial.
+- **How they were found:** the decisions of 0.1.19 were read beside the present code. No suite had shown them. All ten existed on this branch only and were never published. Each one was recorded on 0.1.19 first.
+- **Corrected for TypeScript applications:**
+  - An automatic summary that breaks a limit or fails is charged like any other call. A run whose policy needs usage stops before the paid main request, as in 0.1.19.
+  - The policy `estimate` with `maxTotalTokens` goes on when the estimate was accepted.
+  - A summary that is refused for its usage no longer replaces the history, and `compaction-end` says failed.
+  - `compact()` of a plain session applies no usage policy. `compact()` of a runtime session refuses a summary without usage under a token limit.
+  - The own `timeoutMs` of a tool that waits for a person covers the approval too. A tool of this kind inside a program is no longer cut by `maxToolDurationMs`.
+  - Reports name an overflow of the token sums, an attempt with only invalid counters counts as missing, and a chunk index may be any safe integer.
+- **Shared rule:** `session/compaction/usage.rs` settles every summary (automatic, manual, broken stream) and the deadline of a call has one owner in `tool_deadline.rs`. The Rust SDK uses both.
+- **Checks of the lane:** 483 tests of the Rust consumer with an empty `PATH`, 554 native test files (five failures of timed tests on the debug build, all pass on the optimized one with the same limits), 506 comparisons on 0.1.19.
+
 ## Tool failures: rendering, fatal errors and overflow in Rust (2026-12-31)
 
 - **Range:** the commit after `59239530`. Core ABI stays 1042.

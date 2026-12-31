@@ -5,7 +5,7 @@ use super::{hooks::Hook, resident::Candidate, review::Review};
 use crate::run_engine::{
     EffectId, ModelFailure,
     agent::{CallTiming, Chunk, Error, Event, ModelRequest, Moment, Receipts, RequestTemplate, Session},
-    session::{ModelTiming, model_call::model_call},
+    session::{ModelTiming, model_call::record},
 };
 use crate::run_engine::{agent::HookBatch, lifecycle_hooks::compact::Action};
 
@@ -52,6 +52,8 @@ pub enum SummaryAction {
     Hook(Box<(HookBatch, SummaryHook)>),
     /// A completed, skipped or refused operation.
     Ready(Receipts),
+    /// Estimate missing summary usage before admitting the checkpoint.
+    Estimate(EffectId, Box<crate::run_engine::agent::EstimateUsage>),
     /// One admitted summary stream.
     Read(Box<(ModelRequest, SummaryRead)>),
 }
@@ -173,7 +175,7 @@ impl<'a> Maintenance<'a> {
     ) -> Result<(Vec<Event>, Receipts), Error> {
         let (events, action) = self.finish_with_hooks(read, timing, now)?;
         let SummaryAction::Ready(receipts) = action else {
-            return Err(Error::host("pending PostCompact requires finish_with_hooks"));
+            return Err(Error::host("pending compaction callbacks require finish_with_hooks"));
         };
         Ok((events, receipts))
     }
@@ -189,7 +191,30 @@ impl<'a> Maintenance<'a> {
         self.restore(read);
         let stamp: Stamp = now.clone().into();
         let report = self.state.summary_record(timing.end(stamp.clone()), false)?;
-        let refusal = self.state.charge_summary(Some(report));
+        let bill = match self.state.begin_summary_bill(Some(report))? {
+            super::usage::Admission::Estimate(milliseconds) => {
+                let due = self.state.summary_estimate(milliseconds)?.owned();
+                return Ok((Vec::new(), SummaryAction::Estimate(id, due)));
+            }
+            super::usage::Admission::Settled(bill) => bill,
+        };
+        self.after_usage(id, now, bill.refusal)
+    }
+
+    /// Settle the pending estimator and apply the same admission rule as for an ordinary receipt.
+    pub fn resume_estimate(&mut self, id: EffectId, receipts: Receipts) -> Result<(Vec<Event>, SummaryAction), Error> {
+        let (reply, now) = receipts.into_estimation()?;
+        let bill = self.state.resume_summary_bill(reply)?;
+        self.after_usage(id, now, bill.refusal)
+    }
+
+    fn after_usage(
+        &mut self,
+        id: EffectId,
+        now: Moment,
+        refusal: Option<ModelFailure>,
+    ) -> Result<(Vec<Event>, SummaryAction), Error> {
+        let stamp = now.clone().into();
         let before = self.history_len();
         let Finished { failed, events, post } = self.state.end_resident_summary(&stamp, refusal)?;
         // A checkpoint replaces the prefix by one row. Keep this turn's surviving messages.
@@ -244,21 +269,25 @@ impl JsonSession {
         if let Some(timing) = model {
             let report = self.summary_record(timing.end(now.clone().into()), true)?;
             self.count_failed_summary(Some(report));
+        } else if let Some(report) = self.compaction.as_mut().and_then(|c| c.pending_usage.take()) {
+            self.count_failed_summary(Some(report));
         }
         Ok((self.maintenance_delivery(&notice, &now.at)?.typed, None))
     }
 
-    fn summary_record(&mut self, timing: ModelTiming, interrupted: bool) -> Result<ModelRecord, WireFault> {
+    pub(super) fn summary_record(&mut self, timing: ModelTiming, interrupted: bool) -> Result<ModelRecord, WireFault> {
         let work = self.compaction.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        let active = self.active.as_ref().ok_or(WireFault::Run(Fault::Finished))?;
         let end = work
             .summary
             .summary_end(timing.transport.as_ref(), interrupted)
             .map_err(WireFault::Run)?;
-        let mut report = model_call(active, timing, &end);
-        report.provider = Some(work.provider.clone());
-        report.model = Some(work.model.clone());
-        Ok(report)
+        let ids = self
+            .active
+            .as_deref()
+            .map_or((work.attempt.id.as_str(), work.attempt.id.as_str()), |active| {
+                (active.run_id.as_str(), active.report_trace_id.as_str())
+            });
+        Ok(record(ids, (&work.provider, &work.model), timing, &end))
     }
 
     fn end_resident_summary(&mut self, stamp: &Stamp, refusal: Option<ModelFailure>) -> Result<Finished, WireFault> {

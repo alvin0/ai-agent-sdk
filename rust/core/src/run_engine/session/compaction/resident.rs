@@ -326,21 +326,25 @@ impl Summarizing<'_> {
             summary,
             provider,
             model,
+            manual_bill,
             ..
         } = *active;
         let result = summary
             .finish_summary()
             .map_err(|error| Error::model(error.code, error.message))
             .and_then(|(summary, usage)| {
-                let mut ledger = crate::run_engine::usage::Usage::default();
-                let bill = match self
-                    .attempts
-                    .transport(&attempt.id, &now.clone().into())
-                    .and_then(|log| log.tally().settle(Vec::new(), usage.as_ref(), false))
-                {
-                    Some(settled) => settled.charge(&mut ledger),
-                    None => ledger.add(usage.as_ref()),
-                };
+                let (reported, authoritative) = manual_bill.unwrap_or_else(|| {
+                    let mut ledger = crate::run_engine::usage::Usage::default();
+                    let bill = match self
+                        .attempts
+                        .transport(&attempt.id, &now.clone().into())
+                        .and_then(|log| log.tally().settle(Vec::new(), usage.as_ref(), false))
+                    {
+                        Some(settled) => settled.charge(&mut ledger),
+                        None => ledger.add(usage.as_ref()),
+                    };
+                    (Usage::from(&bill.reported), bill.authoritative)
+                });
                 let answer = Summary {
                     summary,
                     provider,
@@ -353,7 +357,7 @@ impl Summarizing<'_> {
                 if let Some(progress) = self.progress.as_deref_mut() {
                     progress.committed(&attempt, &checkpoint);
                 }
-                Ok(checkpoint.report(Usage::from(&bill.reported), bill.authoritative))
+                Ok(checkpoint.report(reported, authoritative))
             });
         if let Err(error) = &result {
             self.session.compaction_failed(attempt.id, now.at, error.to_string())?;

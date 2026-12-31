@@ -13,7 +13,7 @@ enum Kind {
 #[serde(deny_unknown_fields)]
 struct Delta {
     r#type: Kind,
-    index: u32,
+    index: u64,
     text: String,
 }
 
@@ -22,7 +22,7 @@ struct Delta {
 struct Block<'a> {
     #[serde(rename = "type")]
     _kind: &'a str,
-    index: u32,
+    index: u64,
     block: ContentBlock,
 }
 
