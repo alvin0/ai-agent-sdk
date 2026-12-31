@@ -1,46 +1,30 @@
-use super::{Board, OUTPUT, Result, Tool, allows, parse};
-use serde::Deserialize;
-use serde_json::{Value, json};
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Page {
-    channel: String,
-    thread_id: Option<String>,
-    #[serde(default)]
-    offset: usize,
-    limit: Option<usize>,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Read {
-    post_id: String,
-    #[serde(default)]
-    offset: usize,
-    limit: Option<usize>,
-}
-fn bytes(value: &Value) -> Result<usize> {
+use super::{
+    Board, BoardAnswer, BoardChannels, BoardQuery, ChannelAccess, ListPosts, OUTPUT, PostList, PostPage, PostPreview,
+    ReadPost, Result, allows,
+};
+fn bytes(value: &impl serde::Serialize) -> Result<usize> {
     serde_json::to_vec(value)
         .map(|b| b.len())
         .map_err(|_| "invalid board result")
 }
 impl Board {
-    pub(super) fn read(&self, who: &str, tool: Tool, raw: &str) -> Result<Value> {
-        let value = match tool {
-            Tool::BoardChannels => {
-                if parse::<Value>(raw)? != json!({}) {
-                    return Err("list_channels takes no arguments");
-                }
+    pub(super) fn read(&self, who: &str, query: BoardQuery) -> Result<BoardAnswer> {
+        let value = match query {
+            BoardQuery::Channels => {
                 let channels: Vec<_> = self
                     .channels
                     .iter()
                     .filter(|c| allows(&c.read, who))
-                    .map(|c| json!({"channel":c.name,"post":allows(&c.post,who),"reply":allows(&c.reply,who)}))
+                    .map(|c| ChannelAccess {
+                        channel: c.name.clone(),
+                        post: allows(&c.post, who),
+                        reply: allows(&c.reply, who),
+                    })
                     .collect();
-                json!({"channels":channels})
+                BoardAnswer::Channels(BoardChannels { channels })
             }
-            Tool::BoardRead => self.page(who, parse(raw)?)?,
-            Tool::BoardList => self.list(who, parse(raw)?)?,
+            BoardQuery::Read(page) => BoardAnswer::Read(self.page(who, page)?),
+            BoardQuery::List(page) => BoardAnswer::List(self.list(who, page)?),
             _ => return Err("invalid board operation"),
         };
         if bytes(&value)? > OUTPUT {
@@ -48,8 +32,8 @@ impl Board {
         }
         Ok(value)
     }
-    fn page(&self, who: &str, request: Read) -> Result<Value> {
-        let Read { post_id, offset, limit } = request;
+    fn page(&self, who: &str, request: ReadPost) -> Result<PostPage> {
+        let ReadPost { post_id, offset, limit } = request;
         let (e, w) = self
             .data
             .post(&post_id)
@@ -59,8 +43,16 @@ impl Board {
         if !(1..=20000).contains(&limit) || offset > w.text.chars().count() {
             return Err("invalid read range");
         }
-        let mut value = json!({"post_id":post_id,"thread_id":w.thread_id.as_ref().unwrap_or(&post_id),
-            "channel":w.channel,"author":e.author,"at":e.at,"mentions":w.mentions,"text":"","next_offset":null});
+        let mut value = PostPage {
+            thread_id: w.thread_id.as_ref().unwrap_or(&post_id).clone(),
+            post_id,
+            channel: w.channel.clone(),
+            author: e.author.clone(),
+            at: e.at.clone(),
+            mentions: w.mentions.clone(),
+            text: String::new(),
+            next_offset: None,
+        };
         let mut left = OUTPUT.saturating_sub(bytes(&value)? + 20);
         let mut text = String::new();
         let mut next = None;
@@ -77,13 +69,12 @@ impl Board {
             left -= cost;
             text.push(c);
         }
-        let fields = value.as_object_mut().ok_or("invalid board page")?;
-        fields.insert("text".into(), Value::String(text));
-        fields.insert("next_offset".into(), json!(next));
+        value.text = text;
+        value.next_offset = next;
         Ok(value)
     }
-    fn list(&self, who: &str, request: Page) -> Result<Value> {
-        let Page {
+    fn list(&self, who: &str, request: ListPosts) -> Result<PostList> {
+        let ListPosts {
             channel,
             thread_id,
             offset,
@@ -111,8 +102,12 @@ impl Board {
         });
         for (i, e, w) in matches.skip(offset) {
             let id = format!("p{}", i + 1);
-            let row = json!({"post_id":id,"thread_id":thread_id.as_ref().unwrap_or(&id),"author":e.author,
-                "preview":w.text.chars().take(160).collect::<String>()});
+            let row = PostPreview {
+                thread_id: thread_id.as_ref().unwrap_or(&id).clone(),
+                post_id: id,
+                author: e.author.clone(),
+                preview: w.text.chars().take(160).collect(),
+            };
             let cost = bytes(&row)? + 1;
             if rows.len() == limit || cost > left {
                 next = Some(offset + rows.len());
@@ -121,6 +116,9 @@ impl Board {
             rows.push(row);
             left -= cost;
         }
-        Ok(json!({"posts":rows,"next_offset":next}))
+        Ok(PostList {
+            posts: rows,
+            next_offset: next,
+        })
     }
 }

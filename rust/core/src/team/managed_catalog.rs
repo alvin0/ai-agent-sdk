@@ -93,6 +93,8 @@ pub(crate) enum Access {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Offer {
     tools: Offered,
+    /// A task hook wave is owned by the coordinator rather than an application tool handle.
+    pub(crate) task_queue: bool,
     makes_workers: bool,
 }
 
@@ -261,10 +263,7 @@ impl Catalog {
             *schema = Schema::from_metadata(compatibility::shared_message(pair_limit))?;
         }
         if let Value::Array(schemas) = super::board_tools::schemas(lead) {
-            for (kind, row) in [Tool::TaskCreate, Tool::TaskList, Tool::TaskUpdate]
-                .into_iter()
-                .zip(schemas)
-            {
+            for (kind, row) in super::board_tools::TASK_TOOLS.into_iter().zip(schemas) {
                 entries.push((kind, Schema::from_metadata(row)?));
             }
         }
@@ -293,6 +292,7 @@ impl Catalog {
         };
         Offer {
             tools,
+            task_queue: false,
             makes_workers: self.makes_workers,
         }
     }

@@ -1,6 +1,8 @@
 //! A resident coordinator. Member effects, generations and wakes follow the
 //! same batch protocol as the wire adapter. The host owns every pending future.
 mod batch;
+mod board;
+pub use board::*;
 mod join;
 mod links;
 mod observation;
@@ -54,6 +56,8 @@ pub struct Settings {
     pub options: TeamOptions,
     /// Optional application storage. Absent for local teams.
     pub memory_store: Option<TeamStoreOptions>,
+    /// Optional message board binding. Requires a channel configuration.
+    pub board_store: Option<TeamStoreOptions>,
     /// True when the host reuses the lead as the worker definition.
     pub generated: bool,
 }
@@ -63,6 +67,8 @@ pub struct Settings {
 pub struct Task {
     /// Local worker address.
     pub name: String,
+    /// Use this conversation identity for the worker. The team allocates a fresh one by default.
+    pub conversation_id: Option<String>,
     /// Initial instructions delivered by the lead.
     pub task: String,
     /// Optional declared role. No role by default.
@@ -187,8 +193,23 @@ impl Team {
         Member(id, generation.unwrap_or_default())
     }
 
+    /// Current conversation identity, or None if the member has left the roster.
+    pub fn conversation_id(&self, member: Member) -> Option<&str> {
+        self.check(member).ok()?;
+        self.state.0.managed.as_ref()?.conversation(member.0)
+    }
+
     /// Reserve a worker, deliver its initial task and release eligible work.
     pub fn spawn(&mut self, task: Task, now: Moment) -> Result<(Member, Batch), Error> {
+        if task
+            .conversation_id
+            .as_deref()
+            .is_some_and(|id| !super::super::agent::options::creation::valid_id(id))
+        {
+            return Err(Error::config(
+                crate::agent_definition::session_options::INVALID_CONVERSATION,
+            ));
+        }
         let request = SpawnRequest::resident(task);
         let opening = self.state.0.open_worker(request, now.into(), [false, false])?;
         let row = opening.into_reservation()?;

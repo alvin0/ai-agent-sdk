@@ -34,6 +34,7 @@ pub(super) struct Receipt {
     kind: ReceiptKind,
     config: Option<Box<SessionConfig>>,
     agent_id: Option<String>,
+    conversation_id: Option<String>,
     message: Option<String>,
     inheritance: Option<WorkerGuards>,
 }
@@ -71,6 +72,7 @@ impl SessionSource {
 pub(super) struct Configured {
     pub(super) session: SessionSource,
     pub(super) agent_id: String,
+    pub(super) conversation_id: Option<String>,
     pub(super) inheritance: Option<WorkerGuards>,
 }
 
@@ -80,12 +82,14 @@ impl Receipt {
             (ReceiptKind::Configured, Some(session), Some(agent_id), None, inheritance) => {
                 Ok(Outcome::Ready(Configured {
                     session: SessionSource::Supplied(session),
+                    conversation_id: self.conversation_id,
                     agent_id,
                     inheritance,
                 }))
             }
             (ReceiptKind::Template, None, Some(agent_id), None, Some(guards)) => Ok(Outcome::Ready(Configured {
                 session: SessionSource::Template,
+                conversation_id: None,
                 agent_id,
                 inheritance: Some(guards),
             })),

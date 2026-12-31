@@ -311,3 +311,8 @@ async fn memory_fork_excludes_private_history_and_restores_the_worker_author() -
     }
     Ok(())
 }
+
+#[path = "team_shared_store/channels.rs"]
+mod channels;
+#[path = "team_shared_store/restart.rs"]
+mod restart;

@@ -105,8 +105,8 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/session/team_sessions/resident/options",
     "decision": "Capture caller options and callbacks. Use the coordinator enums for delegation, access, surface and write policy.",
     "modules": ["core/session/managed/configuration.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/team_sessions",
-    "decision": "Keep the first position and last implementation for duplicate worker tool names while applying worker option layers.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "run_engine/session/team_sessions",
+    "decision": "Report the constructed session identity to provision. Keep the first position and last implementation for duplicate worker tool names while applying worker option layers.",
     "modules": ["core/session/managed/setup/session.rs"]},
   {"audited": true, "kind": "compatibility", "core": "composition/registry/catalog", "decision": "Preserve getter order and clone JavaScript metadata. Share default generation state, catalog budgets, duplicate checks and provider identity diagnostics.",
     "modules": [
@@ -280,7 +280,7 @@
   {"audited": false, "kind": "business", "core": "team", "decision": "Select members, board operations, ownership, progress and result policy.",
     "modules": [
       "core/agent/team_control_plane/configuration.rs",
-      "core/agent/team_control_plane/receiver.rs", "core/agent/team_control_plane.rs",
+      "core/agent/team_control_plane.rs",
       "core/agent/team_results/compact.rs", "core/host_helpers/roles.rs", "core/session/flow/join.rs"
     ]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/ordered",
@@ -813,9 +813,25 @@
       "core/session/flow/skills.rs", "core/session_skills.rs", "core/skill_filesystem.rs", "core/skill_filesystem_provider/plugin.rs",
       "core/skill_filesystem_provider.rs"
     ]},
-  {"audited": true, "kind": "business", "core": "team",
-    "decision": "The standalone task tools still check ID lists and select which members to wake.",
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/board_tools",
+    "decision": "Retain live session handles, invoke task methods with their receivers and deliver notice effects.",
+    "evidence": {
+      "items": ["team/board_tools.rs#valid_count", "team/board_tools.rs#valid_id", "team/board_tools.rs#operation",
+        "team/board_tools.rs#wake_after_injection", "team/managed_catalog/tool.rs#concurrent",
+        "team/managed_catalog/tool.rs#budget_exempt", "team/board.rs#prepare",
+        "run_engine/session/team_sessions/coordinator/collaboration/mutations.rs#request_change"],
+      "fixtures": ["upgrade-team-board-api", "upgrade-team-board", "upgrade-team"],
+      "removed": "The managed catalog and board own tool order, control flags, id checks and wake eligibility."
+    },
     "modules": ["core/agent/team_helpers/board.rs"]},
+  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/host_ports",
+    "decision": "Keep Map and WeakMap handles, tokens, original receiver identity and argument arity.",
+    "evidence": {
+      "items": ["team/host_ports.rs#Attachment", "team/host_ports.rs#after", "team/host_ports.rs#name"],
+      "fixtures": ["upgrade-team", "upgrade-team-channels"],
+      "removed": "Attachment selects retained sessions and resolves the default name after successful calls."
+    },
+    "modules": ["core/agent/team_control_plane/receiver.rs"]},
   {"audited": true, "kind": "runtime", "core": "team",
     "decision": "Schedule the board change callbacks, serialize writes and keep snapshots frozen.",
     "modules": ["core/agent/team_helpers/board_state.rs", "core/core_surface/board.rs"]},

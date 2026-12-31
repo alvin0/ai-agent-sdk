@@ -1,14 +1,19 @@
 //! Team message board. Sessions supply the caller identity, never the arguments.
 //! The event journal is authoritative. Replaying it never emits mail.
+mod api;
 mod backend;
 mod read;
+mod results;
+use super::journal::{Receipt, Step};
+pub use api::*;
+pub use results::*;
 #[cfg(test)]
 mod tests;
 
 use super::{managed_catalog::Tool, memory::Binding, validate_member_name};
 use backend::{BoardBackend, Change, Local, Store};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -21,18 +26,6 @@ const OUTPUT: usize = 12 * 1024;
 pub(crate) struct Config {
     channels: Vec<Channel>,
     binding: Option<Binding>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Channel {
-    name: String,
-    #[serde(default, deserialize_with = "acl")]
-    read: Option<Vec<String>>,
-    #[serde(default, deserialize_with = "acl")]
-    post: Option<Vec<String>>,
-    #[serde(default, deserialize_with = "acl")]
-    reply: Option<Vec<String>>,
 }
 
 // Absence means all readers. Explicit null must never widen access.
@@ -86,24 +79,6 @@ pub(crate) struct Board {
 }
 
 #[derive(Deserialize, Serialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-struct Write {
-    channel: String,
-    request_id: String,
-    thread_id: Option<String>,
-    text: String,
-    #[serde(default)]
-    mentions: Vec<String>,
-}
-#[derive(Deserialize, Serialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-struct Subscription {
-    channel: String,
-    request_id: String,
-    thread_id: Option<String>,
-    subscribed: bool,
-}
-#[derive(Deserialize, Serialize, PartialEq)]
 enum Action {
     Post(Write),
     Append(Write),
@@ -133,7 +108,7 @@ struct Data {
     // Post ids are one-based positions in this index, independent of subscriptions.
     posts: Vec<usize>,
     watches: BTreeMap<(String, Option<String>), BTreeMap<String, bool>>,
-    requests: BTreeMap<(String, String), (usize, Value)>,
+    requests: BTreeMap<(String, String), (usize, BoardAnswer)>,
     bytes: usize,
 }
 pub(crate) struct Notice {
@@ -143,11 +118,11 @@ pub(crate) struct Notice {
     pub(crate) at: String,
 }
 pub(crate) struct Reply {
-    pub(crate) value: Value,
+    pub(crate) value: Step,
     pub(crate) notice: Option<Notice>,
 }
 impl Reply {
-    fn plain(value: Value) -> Self {
+    fn plain(value: Step) -> Self {
         Self { value, notice: None }
     }
 }
@@ -156,17 +131,17 @@ impl Board {
     pub(crate) fn durable(&self) -> bool {
         self.backend.durable()
     }
-    pub(crate) fn load(&mut self) -> Result<Value> {
+    pub(crate) fn load(&mut self) -> Result<Step> {
         self.backend.load()
     }
-    pub(crate) fn receipt(&mut self, id: u32, result: Value) -> Result<Reply> {
-        match self.backend.receipt(id, result)? {
+    pub(crate) fn receipt(&mut self, id: u32, result: impl Into<Receipt>) -> Result<Reply> {
+        match self.backend.receipt(id, result.into())? {
             Change::Loaded(data) => {
                 self.data = data;
-                Ok(Reply::plain(Value::Null))
+                Ok(Reply::plain(Step::Ready(Value::Null)))
             }
             Change::Publish(entry, size) => Ok(self.publish(entry, size)),
-            Change::Unchanged => Ok(Reply::plain(Value::Null)),
+            Change::Unchanged => Ok(Reply::plain(Step::Ready(Value::Null))),
         }
     }
     fn channel(&self, who: &str, name: &str) -> Result<&Channel> {
@@ -175,16 +150,16 @@ impl Board {
             .find(|c| c.name == name && allows(&c.read, who))
             .ok_or("channel unavailable")
     }
-    pub(crate) fn tool(&mut self, who: &str, (tool, raw): (Tool, &str), at: &str) -> Result<Reply> {
+    pub(crate) fn tool(&mut self, who: &str, query: BoardQuery, at: &str) -> Result<Reply> {
         self.backend.ready()?;
         if !path(who) {
             return Err("invalid board author");
         }
-        let action = match tool {
-            Tool::BoardPost => Action::Post(parse(raw)?),
-            Tool::BoardAppend => Action::Append(parse(raw)?),
-            Tool::BoardSubscribe => Action::Subscribe(parse(raw)?),
-            _ => return self.read(who, tool, raw).map(Reply::plain),
+        let action = match query {
+            BoardQuery::Post(w) => Action::Post(w),
+            BoardQuery::Append(w) => Action::Append(w),
+            BoardQuery::Subscribe(s) => Action::Subscribe(s),
+            other => return self.read(who, other).map(Step::Board).map(Reply::plain),
         };
         let (channel, thread, key) = action.input();
         let c = self.channel(who, channel)?;
@@ -193,7 +168,7 @@ impl Board {
         }
         if let Some((index, receipt)) = self.data.requests.get(&(who.to_owned(), key.to_owned())) {
             return if self.data.entries.get(*index).is_some_and(|e| e.action == action) {
-                Ok(Reply::plain(receipt.clone()))
+                Ok(Reply::plain(Step::Board(receipt.clone())))
             } else {
                 Err("request_id reused for a different operation")
             };
@@ -236,7 +211,7 @@ impl Board {
         };
         Reply {
             notice,
-            value: self.data.apply(entry, size),
+            value: Step::Board(self.data.apply(entry, size)),
         }
     }
 }
@@ -298,7 +273,7 @@ impl Data {
         }
         Ok(size)
     }
-    fn apply(&mut self, entry: Entry, size: usize) -> Value {
+    fn apply(&mut self, entry: Entry, size: usize) -> BoardAnswer {
         let index = self.entries.len();
         let (channel, thread, key) = entry.action.input();
         let result = match &entry.action {
@@ -307,7 +282,11 @@ impl Data {
                     .entry((channel.into(), s.thread_id.clone()))
                     .or_default()
                     .insert(entry.author.clone(), s.subscribed);
-                json!({"channel":channel,"thread_id":thread,"subscribed":s.subscribed})
+                BoardAnswer::Subscribed(SubscriptionState {
+                    channel: channel.into(),
+                    thread_id: s.thread_id.clone(),
+                    subscribed: s.subscribed,
+                })
             }
             Action::Post(_) | Action::Append(_) => {
                 self.posts.push(index);
@@ -320,7 +299,12 @@ impl Data {
                         .entry(entry.author.clone())
                         .or_insert(true);
                 }
-                json!({"post_id":id,"thread_id":root,"channel":channel,"author":entry.author})
+                BoardAnswer::Posted(Posted {
+                    thread_id: root.into(),
+                    post_id: id,
+                    channel: channel.into(),
+                    author: entry.author.clone(),
+                })
             }
         };
         self.bytes += size;

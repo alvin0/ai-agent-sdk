@@ -136,11 +136,25 @@ impl AgentRun {
         self.start_preparation(slot, call, tool)
     }
 
+    // TaskCreated and TaskCompleted run during the board transaction. They do not
+    // require preparing an application tool. Other policies still see the call.
+    fn board_control(&self, call: &ToolCall, tool: Registration) -> bool {
+        self.team_controls.task_queue
+            && matches!(
+                tool.control,
+                Some(Control::TaskCreate | Control::TaskUpdate | Control::TaskList)
+            )
+            && !self.hosts_control(&call.tool_name)
+            && self.config.tool_policy.is_empty()
+            && !self.config.approval_broker
+    }
+
     fn start_preparation(&mut self, slot: SlotId, call: ToolCall, tool: Registration) -> Result<Transition, Fault> {
-        let direct = !self.config.hooks.checkpoint
-            && !self.has_tool_policies()
-            && !self.config.custom_tool_errors
-            && self.config.max_tool_calls.is_none();
+        let direct = self.board_control(&call, tool)
+            || !self.config.hooks.checkpoint
+                && !self.has_tool_policies()
+                && !self.config.custom_tool_errors
+                && self.config.max_tool_calls.is_none();
         let (timeout, pipeline) = self.call_deadlines(slot, tool)?;
         let scheduled = self.scheduled()?;
         if direct && !asks_mode(&tool, scheduled.beside) && timeout.is_none() {
@@ -207,7 +221,9 @@ impl AgentRun {
             })
     }
 
-    /// Whether a tool of the host or a slow control of the team is still running.
+    /// Whether the lead can collect new reports before the next model request.
+    /// Worker construction may be asynchronous for scheduling purposes. A spawn still owns its
+    /// first settlement until the next request, so a fast worker cannot preempt an explicit wait.
     pub(in crate::run_engine) fn awaits_slow_tool(&self) -> bool {
         let Phase::ScheduledTools(scheduled) = &self.phase else {
             return false;
@@ -222,10 +238,7 @@ impl AgentRun {
                 .calls
                 .get(slot)
                 .and_then(|call| self.tool_catalog.get(&call.tool_name));
-            tool.is_some_and(|tool| {
-                tool.control
-                    .map_or(!tool.local, |control| self.team_controls.waits(control))
-            })
+            tool.is_some_and(|tool| tool.control.map_or(!tool.local, Control::waits))
         })
     }
 

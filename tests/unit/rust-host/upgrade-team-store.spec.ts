@@ -2,53 +2,22 @@
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { expect, it } from "vitest"
-import {
-  defineMemoryStore, type MemoryBinding, type MemoryLoadResult,
-} from "../../../packages/core/src/memory"
-import { gate, openScript } from "./team-script-fixture"
+import { type MemoryBinding } from "../../../packages/core/src/memory"
+import { type Fault, teamJournal } from "./team-journal-fixture"
+import { openScript } from "./team-script-fixture"
 
-type Fault = "load" | "save" | "hang-load" | "hang-save" | "stale"
 function journal(fault?: Fault) {
-  const rows = new Map<string, MemoryLoadResult>()
-  const calls: unknown[] = []
-  const entered = gate()
-  let aborted = false
-  function stall(signal: AbortSignal): Promise<never> {
-    signal.addEventListener("abort", () => { aborted = true })
-    entered.open()
-    return new Promise(() => {})
-  }
-  const store = defineMemoryStore({
-    id: "shared",
-    async load(key, { signal }) {
-      calls.push(["load", key])
-      if (fault === "load") throw new Error("offline")
-      if (fault === "hang-load") return stall(signal)
-      return rows.get(key)
-    },
-    async commit({ key, expectedRevision, snapshot }, { signal }) {
-      calls.push(["commit", key, expectedRevision])
-      if (fault === "save") throw new Error("offline")
-      if (fault === "hang-save") return stall(signal)
-      if ((rows.get(key)?.revision ?? null) !== expectedRevision) throw new Error("conflict")
-      if (fault === "stale" && expectedRevision !== null) return { revision: expectedRevision }
-      const revision = String(calls.length)
-      rows.set(key, { revision, snapshot })
-      return { revision }
-    },
-  })
+  const { binding, entered, calls, aborted } = teamJournal(fault)
   function open(id = "red", requirement: MemoryBinding["requirement"] = "required") {
-    const binding: MemoryBinding = { bindingId: "facts", scope: { kind: "team", namespace: "tenant" },
-      store, requirement }
     const { team, requests } = openScript({ alpha: [["memory_note", { kind: "fact", text: "worker note" }]] }, {
-      team: { id }, memory: { binding, maxItems: 2 },
+      team: { id }, memory: { binding: binding(requirement), maxItems: 2 },
       roles: [{ name: "blind", description: "Review independently.", memory: "off" }],
     })
     const write = (text: string) => team.consolidateMemory(() => ({ kind: "fact", text }))
     async function close() { await team.dispose(); await team.team.dispose() }
     return { team, write, close, requests }
   }
-  return { calls, open, entered, aborted: () => aborted }
+  return { calls, open, entered, aborted }
 }
 
 async function outcome(operation: Promise<unknown>) {

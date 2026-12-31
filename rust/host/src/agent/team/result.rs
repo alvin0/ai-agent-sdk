@@ -14,6 +14,7 @@ pub(super) struct State {
 /// A live handle. Waiting for a result does not keep the team alive.
 #[derive(Clone)]
 pub struct Worker {
+    pub(super) conversation_id: Option<String>,
     pub(super) name: String,
     pub(super) member: Member,
     pub(super) team: std::sync::Weak<super::Mutex<super::Driver>>,
@@ -34,6 +35,11 @@ impl Worker {
         let now = owner.now();
         let batch = owner.core.wake(self.member, reason, now)?;
         owner.drive(batch).await
+    }
+
+    /// The session identity at admission, retained after settlement. None for a detached reservation.
+    pub fn conversation_id(&self) -> Option<&str> {
+        self.conversation_id.as_deref()
     }
 
     /// The address used for messages and dependencies.

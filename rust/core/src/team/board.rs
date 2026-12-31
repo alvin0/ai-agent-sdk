@@ -3,30 +3,16 @@ use crate::{
     io::bridge::{PolicyResult, policy_fault},
     js_json_utf16,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Task {
-    id: String,
-    revision: u64,
-    title: String,
-    status: Status,
-    blocked_by: Vec<String>,
-    notes: String,
-    result: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    owner: Option<String>,
-}
+mod tasks;
+pub use tasks::*;
 
-#[derive(Clone, Copy, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum Status {
-    Pending,
-    Claimed,
-    Completed,
+pub(crate) struct Prepared {
+    pub(crate) after: Value,
+    pub(crate) result: CollaborationTaskView,
 }
 
 #[derive(Deserialize)]
@@ -52,7 +38,9 @@ impl Board {
     pub fn apply(&mut self, operation: &str, input: &Value) -> PolicyResult {
         match operation {
             "configure" => self.configure(input),
-            "prepare" => self.prepare(input),
+            "prepare" => self
+                .prepare(input)
+                .map(|p| json!({"after":p.after,"task":p.result.task,"result":p.result})),
             "commit" => {
                 let Some(tasks) = self.prepared.take() else {
                     return Err(policy_fault("Error", "No prepared task board change"));
@@ -91,7 +79,7 @@ impl Board {
         Ok(Value::Null)
     }
 
-    fn prepare(&mut self, request: &Value) -> PolicyResult {
+    pub(crate) fn prepare(&mut self, request: &Value) -> Result<Prepared, Value> {
         self.prepared = None;
         let limits = self
             .limits
@@ -99,7 +87,7 @@ impl Board {
             .ok_or_else(|| policy_fault("Error", "Task board is not configured"))?;
         let input = field(request, "input");
         let create = field(request, "create") == &Value::Bool(true);
-        if create && self.tasks.len() as u64 >= limits.max_tasks {
+        if create && u64::try_from(self.tasks.len()).unwrap_or(u64::MAX) >= limits.max_tasks {
             return Err(limit("task board capacity reached"));
         }
         let index = if create { None } else { Some(self.lookup(input)?) };
@@ -140,9 +128,12 @@ impl Board {
         if size(&after) > limits.max_board_bytes {
             return Err(limit("task board byte limit exceeded"));
         }
-        let result = view(&task, &tasks, false);
+        let result = CollaborationTaskView {
+            ready: ready(&task, &tasks),
+            task,
+        };
         self.prepared = Some(tasks);
-        Ok(json!({ "after": after, "task": task, "result": result }))
+        Ok(Prepared { after, result })
     }
 
     fn lookup(&self, input: &Value) -> Result<usize, Value> {
@@ -154,17 +145,17 @@ impl Board {
     }
 
     fn list(&self, input: &Value) -> Value {
-        let ids = field(input, "ids").as_array();
+        let ids = field(input, "ids")
+            .as_array()
+            .map(|ids| ids.iter().filter_map(Value::as_str).map(str::to_owned).collect());
         let status = field(input, "status").as_str();
         let compact = field(input, "compact") == &Value::Bool(true) && ids.is_none();
+        let filter = TaskFilter { ids, status: None };
         Value::Array(
-            self.tasks
-                .iter()
-                .filter(|task| {
-                    ids.is_none_or(|ids| ids.iter().any(|id| id == &task.id))
-                        && status.is_none_or(|status| json!(task.status) == status)
-                })
-                .map(|task| view(task, &self.tasks, compact))
+            self.tasks(&filter)
+                .into_iter()
+                .filter(|v| status.is_none_or(|status| json!(v.task.status) == status))
+                .map(|v| view(v, compact))
                 .collect(),
         )
     }
@@ -329,14 +320,11 @@ fn ready(task: &Task, tasks: &[Task]) -> bool {
     })
 }
 
-fn view(task: &Task, tasks: &[Task], compact: bool) -> Value {
+fn view(task: CollaborationTaskView, compact: bool) -> Value {
     let mut value = json!(task);
-    if let Some(fields) = value.as_object_mut() {
-        if compact {
-            fields.shift_remove("notes");
-            fields.shift_remove("result");
-        }
-        fields.insert("ready".into(), json!(ready(task, tasks)));
+    if compact && let Some(fields) = value.as_object_mut() {
+        fields.shift_remove("notes");
+        fields.shift_remove("result");
     }
     value
 }

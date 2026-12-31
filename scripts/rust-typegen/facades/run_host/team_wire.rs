@@ -66,6 +66,7 @@ const CASES: &[(&str, &[(&str, Fields)])] = &[
                 &[
                     ("config", "ReturnType<typeof captureWorkerSession>['configuration']"),
                     ("agentId", "string"),
+                    ("conversationId?", "string"),
                     ("inheritance?", "WorkerGuards"),
                 ],
             ),

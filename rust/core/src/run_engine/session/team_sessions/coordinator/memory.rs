@@ -3,7 +3,7 @@ use super::super::mailbox::{Delivery, Input};
 use super::super::{JsonTeamSessions, controls};
 use super::{Coordinator, ManagedFault, MemberId, Stamp, TeamRun};
 use crate::team::{
-    forum::Reply,
+    forum::{BoardQuery, Reply},
     journal::{Receipt, Step},
 };
 use crate::{
@@ -86,6 +86,12 @@ impl Coordinator {
 pub(in crate::run_engine::session::team_sessions) enum Command {
     Open,
     #[serde(skip)]
+    Channel {
+        actor: String,
+        query: BoardQuery,
+        at: String,
+    },
+    #[serde(skip)]
     Note {
         note: crate::team::memory::Note,
         at: String,
@@ -98,6 +104,7 @@ pub(in crate::run_engine::session::team_sessions) enum Command {
     },
     #[serde(skip)]
     Journal {
+        board: bool,
         id: u32,
         result: Receipt,
     },
@@ -110,27 +117,34 @@ pub(in crate::run_engine::session::team_sessions) enum Command {
     Snapshot,
 }
 
+type Issue = (&'static str, &'static str);
+fn board(message: &'static str) -> Issue {
+    ("TEAM_BOARD_FAILED", message)
+}
+fn memory(message: &'static str) -> Issue {
+    ("TEAM_MEMORY_FAILED", message)
+}
 impl Coordinator {
-    fn board_open(&mut self) -> Result<Step, &'static str> {
+    fn board_open(&mut self) -> Result<Step, Issue> {
         self.forum
             .as_mut()
-            .map_or(Ok(Value::Null), |b| b.load())
-            .map(Step::Ready)
+            .map_or(Ok(Step::Ready(Value::Null)), |b| b.load().map_err(board))
     }
-    fn open_stores(&mut self) -> Result<Step, &'static str> {
-        if let Some(memory) = self.memory.as_mut()
-            && let step @ Step::Call { .. } = memory.load()?
+    fn open_stores(&mut self) -> Result<Step, Issue> {
+        if let Some(store) = self.memory.as_mut()
+            && let step @ Step::Call { .. } = store.load().map_err(memory)?
         {
             return Ok(step);
         }
         self.board_open()
     }
-    fn apply_memory(&mut self, id: u32, result: Receipt) -> Result<Step, &'static str> {
+    fn apply_memory(&mut self, id: u32, result: Receipt) -> Result<Step, Issue> {
         let value = self
             .memory
             .as_mut()
-            .ok_or("team memory unavailable")?
-            .settle(id, result)?;
+            .ok_or_else(|| memory("team memory unavailable"))?
+            .settle(id, result)
+            .map_err(memory)?;
         if value.is_null() {
             self.board_open()
         } else {
@@ -150,9 +164,9 @@ impl TeamRun {
     pub(in crate::run_engine::session::team_sessions) fn forum_tool(
         &mut self,
         member: MemberId,
-        (tool, args): (Tool, &str),
+        query: BoardQuery,
         (at, host): (&str, bool),
-    ) -> Result<Value, &'static str> {
+    ) -> Result<Step, &'static str> {
         let owner = self.managed.as_mut().filter(|o| !o.closing).ok_or("team unavailable")?;
         if member != MemberId::LEAD {
             let worker = super::worker_id(member).map_err(|_| "unknown board member")?;
@@ -170,11 +184,11 @@ impl TeamRun {
         if !host && board.durable() {
             return Err("board requires a store receipt");
         }
-        let reply = board.tool(&author, (tool, args), at)?;
+        let reply = board.tool(&author, query, at)?;
         Ok(self.board_delivery(reply))
     }
     // A notice is a best-effort preview. Mailbox rejection cannot undo an accepted CAS.
-    fn board_delivery(&mut self, reply: Reply) -> Value {
+    fn board_delivery(&mut self, reply: Reply) -> Step {
         if let Some(notice) = reply.notice
             && let Some(owner) = self.managed.as_ref()
             && let Some(sender) = owner.target(&notice.author)
@@ -199,55 +213,55 @@ impl TeamRun {
         }
         reply.value
     }
-    pub(in crate::run_engine::session::team_sessions) fn transact(
-        &mut self,
-        command: Command,
-    ) -> Result<Step, &'static str> {
-        let owner = self.managed.as_mut().ok_or("team unavailable")?;
+    fn receipt(&mut self, id: u32, data: Receipt, is_board: bool) -> Result<Step, Issue> {
+        let owner = self.managed.as_mut().ok_or_else(|| memory("team unavailable"))?;
+        if !is_board {
+            return owner.apply_memory(id, data);
+        }
+        let reply = owner
+            .forum
+            .as_mut()
+            .ok_or_else(|| board("board unavailable"))?
+            .receipt(id, data)
+            .map_err(board)?;
+        Ok(self.board_delivery(reply))
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn transact(&mut self, command: Command) -> Result<Step, Issue> {
+        let owner = self.managed.as_mut().ok_or_else(|| memory("team unavailable"))?;
         match command {
             Command::Open => owner.open_stores(),
-            Command::Note { note, at } => owner.consolidate(note, &at),
-            Command::Tool {
-                member,
-                tool,
-                arguments,
-                at,
-            } if tool.is_board() => self
-                .forum_tool(member, (tool, arguments.as_deref().unwrap_or("{}")), (&at, true))
-                .map(Step::Ready),
-            Command::Tool {
-                member,
-                tool,
-                arguments,
-                at,
-            } => owner.memory_tool(member, (tool, arguments.as_deref().unwrap_or("{}")), &at),
-            Command::Receipt {
-                id,
-                result,
-                board: true,
-            } => {
-                let reply = owner.forum.as_mut().ok_or("board unavailable")?.receipt(id, result)?;
-                Ok(Step::Ready(self.board_delivery(reply)))
+            Command::Note { note, at } => owner.consolidate(note, &at).map_err(memory),
+            Command::Channel { actor, query, at } => {
+                let member = owner.address(&actor).ok_or_else(|| board("unknown board member"))?;
+                self.forum_tool(member, query, (&at, true)).map_err(board)
             }
-            Command::Journal { id, result } => owner.apply_memory(id, result),
-            Command::Receipt {
-                id,
-                result,
-                board: false,
-            } => owner.apply_memory(id, result.into()),
+            Command::Tool {
+                member,
+                tool,
+                arguments,
+                at,
+            } if tool.is_board() => {
+                let query = BoardQuery::tool(tool, arguments.as_deref().unwrap_or("{}")).map_err(board)?;
+                self.forum_tool(member, query, (&at, true)).map_err(board)
+            }
+            Command::Tool {
+                member,
+                tool,
+                arguments,
+                at,
+            } => owner
+                .memory_tool(member, (tool, arguments.as_deref().unwrap_or("{}")), &at)
+                .map_err(memory),
+            Command::Receipt { id, result, board } => self.receipt(id, result.into(), board),
+            Command::Journal { id, result, board } => self.receipt(id, result, board),
             Command::Snapshot => Ok(Step::Ready(
-                owner.memory.as_ref().ok_or("team memory unavailable")?.snapshot(),
+                owner
+                    .memory
+                    .as_ref()
+                    .ok_or_else(|| memory("team memory unavailable"))?
+                    .snapshot(),
             )),
-        }
-    }
-}
-
-impl Command {
-    pub(in crate::run_engine::session::team_sessions) fn code(&self) -> &'static str {
-        if matches!(self, Self::Receipt { board: true, .. }) || matches!(self,Self::Tool{tool,..} if tool.is_board()) {
-            "TEAM_BOARD_FAILED"
-        } else {
-            "TEAM_MEMORY_FAILED"
         }
     }
 }
@@ -256,16 +270,14 @@ impl JsonTeamSessions {
     /// The host serializes store calls on one promise. No lock spans a callback.
     pub fn team_memory(&mut self, packet: &str) -> Result<String, ManagedFault> {
         let command: Command = decode(packet)?;
-        let code = command.code();
         let reply = self.0.transact(command);
         let output = match reply {
             Ok(call @ Step::Call { .. }) => return Ok(encode(&call)?),
-            Ok(Step::Ready(value)) if value.get("request").is_some() => value,
-            Ok(Step::Ready(value)) => {
-                let rendered = controls::rendered(value)?;
+            Ok(step) => {
+                let rendered = controls::rendered(step.render())?;
                 json!({"result":{"value":rendered.value,"content":rendered.content,"admitted":true}})
             }
-            Err(message) => {
+            Err((code, message)) => {
                 json!({"result":{"admitted":false,"error":{"name":"CodedError","code":code,"message":message}}})
             }
         };

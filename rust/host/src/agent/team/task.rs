@@ -50,7 +50,7 @@ pub(super) struct Invocation {
     pub(super) signals: Arc<Signals>,
     pub(super) expires: Option<Instant>,
     pub(super) pause: Option<Pause>,
-    pub(super) store: Option<super::store::Job>,
+    pub(super) store: Option<super::board::Job>,
     pub(super) delivery: Option<super::progress::RunDelivery>,
 }
 

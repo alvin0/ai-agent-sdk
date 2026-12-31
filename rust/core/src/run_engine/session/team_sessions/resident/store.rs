@@ -6,8 +6,8 @@ use crate::run_engine::{
     Completion, EffectId,
     agent::{Receipts, StoreOperation, StoredMemory},
 };
+use crate::team::forum::{BoardAnswer, BoardQuery};
 use crate::team::journal::{Receipt, Request, Step};
-use serde_json::Value;
 
 /// An admitted model operation held until the coordinator receives its last store receipt.
 pub struct StoreTool {
@@ -33,7 +33,7 @@ impl StoreContinuation {
     /// Deliver the same admitted value or refusal as the wire tool.
     pub fn finish(self, result: TeamStoreResult, at: Moment) -> Result<Receipts, Error> {
         let result = match result.0 {
-            Ok(value) => controls::rendered(value)?,
+            Ok(value) => controls::rendered(value.render())?,
             Err(Error::Tool { code, message }) => {
                 let mut failure = controls::failure(&code, message);
                 failure.admitted = false;
@@ -54,9 +54,16 @@ impl StoreContinuation {
 }
 
 /// Final answer after the store policy has accepted or rejected a change.
-pub struct TeamStoreResult(pub(super) Result<Value, Error>);
+pub struct TeamStoreResult(pub(super) Result<Step, Error>);
 
 impl TeamStoreResult {
+    /// Take the published channel result after any required store receipt.
+    pub fn answer(self) -> Result<BoardAnswer, Error> {
+        match self.0? {
+            Step::Board(answer) => Ok(answer),
+            _ => Err(Error::host("missing board answer")),
+        }
+    }
     /// For commands without a return value, propagate only the coordinator error.
     pub fn finish(self) -> Result<(), Error> {
         self.0.map(drop)
@@ -67,6 +74,14 @@ impl TeamStoreResult {
 pub struct TeamStoreCommand(pub(super) Command);
 
 impl TeamStoreCommand {
+    /// Act for a named local member of the team.
+    pub fn channel(actor: impl Into<String>, query: BoardQuery, now: Moment) -> Self {
+        Self(Command::Channel {
+            actor: actor.into(),
+            query,
+            at: now.at,
+        })
+    }
     /// Load enabled stores in coordinator order. Already opened stores do no work.
     pub fn open() -> Self {
         Self(Command::Open)
@@ -80,12 +95,21 @@ impl TeamStoreCommand {
 
 /// Receipt address for exactly one read or conditional write.
 pub struct StoreTicket {
+    board: bool,
     id: u32,
 }
 
 impl StoreTicket {
+    /// True for the message board, false for shared notes.
+    pub fn board(&self) -> bool {
+        self.board
+    }
     fn settle(self, result: Receipt) -> TeamStoreCommand {
-        TeamStoreCommand(Command::Journal { id: self.id, result })
+        TeamStoreCommand(Command::Journal {
+            board: self.board,
+            id: self.id,
+            result,
+        })
     }
 
     /// Return a missing record or a complete, revisioned snapshot for validation.
@@ -118,13 +142,13 @@ pub enum TeamStoreStep {
 impl Team {
     /// Start or resume a shared operation on the same journal used by the team tools.
     pub fn store_step(&mut self, command: TeamStoreCommand) -> Result<TeamStoreStep, Error> {
-        let code = command.0.code();
         let result = match self.state.0.transact(command.0) {
             Ok(Step::Call {
                 request: Request { id, operation },
-            }) => return Ok(TeamStoreStep::Call(StoreTicket { id }, operation)),
-            Ok(Step::Ready(value)) => Ok(value),
-            Err(message) => Err(Error::Tool {
+                board,
+            }) => return Ok(TeamStoreStep::Call(StoreTicket { id, board }, operation)),
+            Ok(step) => Ok(step),
+            Err((code, message)) => Err(Error::Tool {
                 code: code.to_owned(),
                 message: message.to_owned(),
             }),

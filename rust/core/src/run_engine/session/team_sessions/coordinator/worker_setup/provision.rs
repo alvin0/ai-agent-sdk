@@ -55,6 +55,7 @@ impl JsonTeamSessions {
             session,
             agent_id,
             inheritance,
+            ..
         } = configured;
         if agent_id.is_empty() || agent_id.len() > 256 {
             return Err(refused("invalid worker agent identity"));
@@ -70,8 +71,15 @@ impl JsonTeamSessions {
         JsonSession::from_config(config).map_err(refused)
     }
 
-    fn provision(&mut self, member: MemberId, configured: Configured, at: &Stamp) -> Result<Ready, Failure> {
+    fn provision(&mut self, member: MemberId, mut configured: Configured, at: &Stamp) -> Result<Ready, Failure> {
         let agent_id = configured.agent_id.clone();
+        let conversation = configured.conversation_id.take();
+        if conversation
+            .as_deref()
+            .is_some_and(|id| !crate::run_engine::agent::options::creation::valid_id(id))
+        {
+            return Err(refused(crate::agent_definition::session_options::INVALID_CONVERSATION));
+        }
         let inherits = configured.inheritance.is_some();
         let mut candidate = self.draft(member, configured, at)?;
         let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
@@ -109,7 +117,7 @@ impl JsonTeamSessions {
         owner.install_worker_identity(&mut candidate, worker, &agent_id)?;
         candidate.observe_team();
         **current = candidate;
-        owner.join_team((member, worker), &agent_id, at)?;
+        owner.join_team((member, worker), (&agent_id, conversation), at)?;
         let mail = owner.stage_held(start_mail::Step::Task, member)?;
         let worker = owner.members.worker(worker).ok_or(RosterFault::UnknownWorker)?;
         Ok(Ready {

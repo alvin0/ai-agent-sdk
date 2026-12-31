@@ -1,0 +1,276 @@
+{
+  "reference": "TypeScript 0.1.19",
+  "a": {
+    "id": "a",
+    "revision": 1,
+    "title": "Research",
+    "status": "pending",
+    "blockedBy": [],
+    "notes": "important",
+    "result": "",
+    "ready": true
+  },
+  "b": {
+    "id": "b",
+    "revision": 1,
+    "title": "Edit",
+    "status": "pending",
+    "blockedBy": [
+      "a"
+    ],
+    "notes": "",
+    "result": "",
+    "ready": false
+  },
+  "before": {
+    "tasks": [
+      {
+        "id": "a",
+        "revision": 1,
+        "title": "Research",
+        "status": "pending",
+        "blockedBy": [],
+        "notes": "important",
+        "result": ""
+      },
+      {
+        "id": "b",
+        "revision": 1,
+        "title": "Edit",
+        "status": "pending",
+        "blockedBy": [
+          "a"
+        ],
+        "notes": "",
+        "result": ""
+      }
+    ]
+  },
+  "full": {
+    "code": "TEAM_TASK_LIMIT",
+    "message": "task board capacity reached"
+  },
+  "claim": {
+    "id": "a",
+    "revision": 2,
+    "title": "Research",
+    "status": "claimed",
+    "blockedBy": [],
+    "notes": "important",
+    "result": "",
+    "owner": "lead",
+    "ready": true
+  },
+  "foreign": {
+    "code": "TEAM_TASK_UNAUTHORIZED",
+    "message": "task 'a' requires its owner or lead"
+  },
+  "stale": {
+    "code": "TEAM_TASK_STALE_REVISION",
+    "message": "stale task 'a'; current revision is 2"
+  },
+  "complete": {
+    "id": "a",
+    "revision": 3,
+    "title": "Research",
+    "status": "completed",
+    "blockedBy": [],
+    "notes": "important",
+    "result": "ok",
+    "owner": "lead",
+    "ready": true
+  },
+  "ready": [
+    {
+      "id": "a",
+      "revision": 3,
+      "title": "Research",
+      "status": "completed",
+      "blockedBy": [],
+      "notes": "important",
+      "result": "ok",
+      "owner": "lead",
+      "ready": true
+    },
+    {
+      "id": "b",
+      "revision": 1,
+      "title": "Edit",
+      "status": "pending",
+      "blockedBy": [
+        "a"
+      ],
+      "notes": "",
+      "result": "",
+      "ready": true
+    }
+  ],
+  "edits": [
+    {
+      "id": "a",
+      "revision": 4,
+      "title": "Research",
+      "status": "pending",
+      "blockedBy": [],
+      "notes": "important",
+      "result": "",
+      "ready": true
+    },
+    {
+      "id": "a",
+      "revision": 5,
+      "title": "Research",
+      "status": "pending",
+      "blockedBy": [],
+      "notes": "new",
+      "result": "",
+      "ready": true
+    },
+    {
+      "id": "a",
+      "revision": 6,
+      "title": "Research",
+      "status": "claimed",
+      "blockedBy": [],
+      "notes": "new",
+      "result": "",
+      "owner": "lead",
+      "ready": true
+    },
+    {
+      "id": "a",
+      "revision": 7,
+      "title": "Research",
+      "status": "pending",
+      "blockedBy": [],
+      "notes": "new",
+      "result": "",
+      "ready": true
+    }
+  ],
+  "hooks": [
+    [
+      "TaskCreated",
+      "a",
+      "Research",
+      "important"
+    ],
+    [
+      "TaskCreated",
+      "b",
+      "Edit",
+      ""
+    ],
+    [
+      "TaskCompleted",
+      "a",
+      "Research",
+      null
+    ]
+  ],
+  "after": {
+    "tasks": [
+      {
+        "id": "a",
+        "revision": 7,
+        "title": "Research",
+        "status": "pending",
+        "blockedBy": [],
+        "notes": "new",
+        "result": ""
+      },
+      {
+        "id": "b",
+        "revision": 1,
+        "title": "Edit",
+        "status": "pending",
+        "blockedBy": [
+          "a"
+        ],
+        "notes": "",
+        "result": ""
+      }
+    ]
+  },
+  "model": {
+    "result": 0,
+    "hooks": [
+      [
+        "TaskCreated",
+        "a",
+        "Research",
+        "read",
+        null,
+        1,
+        1,
+        true
+      ],
+      [
+        "TaskCompleted",
+        "a",
+        "Research",
+        null,
+        "lead",
+        1,
+        3,
+        true
+      ]
+    ],
+    "requests": 4,
+    "snapshot": {
+      "tasks": [
+        {
+          "id": "a",
+          "revision": 3,
+          "title": "Research",
+          "status": "completed",
+          "blockedBy": [],
+          "notes": "read",
+          "result": "done",
+          "owner": "lead"
+        }
+      ]
+    }
+  },
+  "stopped": {
+    "result": {
+      "code": "LIFECYCLE_HOOK_STOP",
+      "message": "stop now"
+    },
+    "hooks": [
+      [
+        "TaskCreated",
+        "a",
+        "Research",
+        "read",
+        null,
+        1,
+        1,
+        true
+      ]
+    ],
+    "requests": 1,
+    "snapshot": {
+      "tasks": []
+    }
+  },
+  "veto": {
+    "blocked": {
+      "code": "LIFECYCLE_TASK_BLOCKED",
+      "message": "review first"
+    },
+    "remaining": [
+      {
+        "id": "a",
+        "revision": 2,
+        "title": "Check",
+        "status": "claimed",
+        "blockedBy": [],
+        "notes": "",
+        "result": "",
+        "owner": "lead",
+        "ready": true
+      }
+    ]
+  }
+}

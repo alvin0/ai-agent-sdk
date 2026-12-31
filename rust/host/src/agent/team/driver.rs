@@ -32,6 +32,7 @@ pub(super) struct Driver {
     active: BTreeMap<Member, Activity>,
     results: BTreeMap<Member, watch::Sender<State>>,
     pub(super) closed: bool,
+    pub(super) board: Arc<super::board::Queue>,
     pub(super) stores: Option<Arc<super::store::Queue>>,
     pub(super) owner: Weak<Mutex<Driver>>,
     pub(super) listeners: super::progress::Listeners,
@@ -65,6 +66,7 @@ impl Driver {
                 active: BTreeMap::new(),
                 results: BTreeMap::new(),
                 closed: false,
+                board: Arc::default(),
                 stores,
                 address,
                 caller: None,
@@ -88,7 +90,7 @@ impl Driver {
         }
     }
 
-    fn port(&self, member: Member) -> &Port {
+    pub(super) fn port(&self, member: Member) -> &Port {
         if member == Member::lead() {
             &self.lead
         } else {
@@ -122,8 +124,10 @@ impl Driver {
     }
 
     pub(super) fn handle(&mut self, member: Member, name: String) -> Worker {
+        let conversation_id = self.core.conversation_id(member).map(str::to_owned);
         let sender = self.channel(member);
         Worker {
+            conversation_id,
             member,
             name,
             rx: sender.subscribe(),
@@ -355,6 +359,7 @@ impl Driver {
         if let Some(queue) = &self.stores {
             queue.stop();
         }
+        self.board.close();
         self.listeners.begin_close();
         self.close_links().await;
         for member in self.active.keys().copied().collect::<Vec<_>>() {

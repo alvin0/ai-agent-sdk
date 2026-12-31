@@ -1,12 +1,24 @@
 //! A Tokio host for the resident team. The coordinator owns the roster,
 //! inboxes, permissions, model controls, reporting and worker lifetimes.
+mod board;
+mod channels;
+pub use board::CollaborationBoard;
+pub use resident::{
+    CollaborationBoardSnapshot, CollaborationTask, CollaborationTaskStatus, CollaborationTaskView,
+    CreateCollaborationTask, TaskFilter, UpdateCollaborationTask,
+};
 mod driver;
 mod links;
 mod observation;
 mod store;
+pub use channels::MessageBoard;
 pub use links::{
     LinkAgentOptions, LinkedAgent, LinkedAgentResult, LinkedAgentResultKind, LinkedAgentSendInput,
     LinkedAgentTransport, SendMessageOptions,
+};
+pub use resident::{
+    BoardChannels, BoardPost, BoardSubscription, ChannelAccess, ListPosts, ManagedBoardChannel,
+    ManagedMessageBoardOptions, PostList, PostPage, PostPreview, Posted, ReadPost, SubscriptionState,
 };
 pub use resident::{LinkedAgentMember, LinkedAgentOutcome};
 mod progress;
@@ -83,6 +95,7 @@ pub struct TeamBuilder {
     limits: Limits,
     options: TeamOptions,
     memory: Option<store::Binding>,
+    board: Option<store::Binding>,
     listeners: progress::Listeners,
 }
 
@@ -118,11 +131,11 @@ impl TeamBuilder {
         let generated = self.worker.is_none();
         let worker = self.worker.map(Port::new).transpose()?.unwrap_or_else(|| lead.clone());
         let address = self.name.clone();
-        let (memory_store, stores) = self
-            .memory
-            .map(|(binding, store)| (binding, store::Queue::open(store)))
-            .unzip();
+        let (memory_store, memory) = self.memory.unzip();
+        let (board_store, board) = self.board.unzip();
+        let stores = store::Queue::open(memory, board);
         let settings = resident::Settings {
+            board_store,
             memory_store,
             id: self.id.map_or_else(|| lead.host.identity::<16>(), Ok)?,
             seed: lead.host.identity::<16>()?,
@@ -187,6 +200,7 @@ impl Team {
             limits: Limits::default(),
             options: TeamOptions::default(),
             memory: None,
+            board: None,
             listeners: progress::Listeners::default(),
         }
     }

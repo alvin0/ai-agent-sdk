@@ -4,7 +4,7 @@ use crate::run_engine::agent::{MemorySnapshot, StoreOperation};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct RestoredItem {
     pub(crate) id: String,
@@ -24,10 +24,23 @@ pub(crate) struct Request {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub(crate) enum Step {
-    Call { request: Request },
+    Call {
+        request: Request,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        board: bool,
+    },
+    Board(super::forum::BoardAnswer),
     Ready(Value),
 }
 
+impl Step {
+    pub(crate) fn render(self) -> Value {
+        match self {
+            Self::Ready(v) => v,
+            other => serde_json::json!(other),
+        }
+    }
+}
 pub(crate) enum Receipt {
     Loaded(String, MemorySnapshot),
     Missing,

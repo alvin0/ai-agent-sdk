@@ -18,7 +18,11 @@ impl TeamRun {
         let lead_config = lead.configuration(now.at.clone())?;
         let worker_config = worker.configuration(now.at.clone())?;
         let config = Config::resident((lead_config, worker_config), lead.id.clone(), settings, now)?;
-        Ok(self.install(config)?.instructions)
+        let instructions = self.install(config)?.instructions;
+        if let Some(shared) = self.managed.as_mut().and_then(|o| o.collaboration.as_mut()) {
+            shared.resident = true;
+        }
+        Ok(instructions)
     }
 }
 impl Config {
@@ -34,7 +38,7 @@ impl Config {
         let eager_catalog = options.eager_catalog();
         let roles = role_definitions(options.roles)?;
         Ok(Self {
-            message_board: None,
+            message_board: crate::team::forum::Config::resident(options.message_board, settings.board_store),
             memory: crate::team::memory::Config::resident(options.memory, settings.memory_store),
             identity_seed: settings.seed,
             lead_conversation_id: Some(settings.id.clone()),

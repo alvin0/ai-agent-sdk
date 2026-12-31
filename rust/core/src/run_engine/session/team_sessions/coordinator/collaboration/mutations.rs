@@ -1,9 +1,11 @@
 //! A task change is private until the registered hook wave permits the commit.
 use super::{Item, ManagedFault, MemberId, Stamp, TeamRun, Value, json, unavailable};
+use crate::run_engine::agent::{HookData, HookInput, HookTask};
 use crate::run_engine::lifecycle_hooks::{
     Event,
     dispatch::{Registry, Reply, Wave},
 };
+use crate::team::board::{CollaborationTaskView, Prepared};
 use std::sync::Arc;
 
 pub(super) struct Pending {
@@ -15,14 +17,49 @@ pub(super) struct Pending {
 struct Change {
     member: MemberId,
     action: String,
-    prepared: Value,
+    prepared: Prepared,
     stamp: Stamp,
 }
 
-type ResultPacket = Result<Result<Value, Value>, ManagedFault>;
+type ResultPacket = Result<Result<Decision, Value>, ManagedFault>;
+
+pub(in crate::run_engine::session::team_sessions) enum Decision {
+    Applied(CollaborationTaskView),
+    Consult {
+        wave: Wave,
+        member: MemberId,
+        input: Box<HookInput>,
+    },
+    Discarded,
+}
+fn task_payload(input: HookInput) -> Value {
+    let mut payload = json!(input.data());
+    if let Some(fields) = payload.as_object_mut() {
+        fields.shift_remove("hookEventName");
+        if let Some(id) = input.run_id {
+            fields.insert("runId".into(), json!(id));
+            fields.insert("turn".into(), json!(input.turn));
+            fields.insert("step".into(), json!(input.step));
+        }
+    }
+    payload
+}
+
+impl Decision {
+    pub(super) fn wire(self) -> Value {
+        match self {
+            Self::Applied(view) => json!(view),
+            Self::Discarded => Value::Null,
+            Self::Consult { wave, member, input } => {
+                let payload = task_payload(*input);
+                json!({"wave":wave,"payload":payload,"member":member})
+            }
+        }
+    }
+}
 
 impl TeamRun {
-    pub(super) fn request_change(
+    pub(in crate::run_engine::session::team_sessions) fn request_change(
         &mut self,
         member: MemberId,
         (create, input): (bool, &Value),
@@ -30,7 +67,7 @@ impl TeamRun {
     ) -> ResultPacket {
         let event = if create {
             Event::TaskCreated
-        } else if input["action"] == "complete" {
+        } else if input.get("action").and_then(Value::as_str) == Some("complete") {
             Event::TaskCompleted
         } else {
             return self.change_task(member, (create, input), stamp);
@@ -51,27 +88,30 @@ impl TeamRun {
             Ok(change) => change,
             Err(error) => return Ok(Err(error)),
         };
-        let task = change.prepared.get("task").ok_or_else(unavailable)?;
-        let mut payload = json!({"taskId":task["id"],"subject":task["title"]});
+        let task = &change.prepared.result.task;
+        let fields = HookTask {
+            task_id: task.id.clone(),
+            subject: task.title.clone(),
+            assignee: task.owner.clone(),
+        };
+        let mut input = HookInput::new(if create {
+            HookData::TaskCreated {
+                task: fields,
+                description: Some(task.notes.clone()),
+            }
+        } else {
+            HookData::TaskCompleted { task: fields }
+        });
         if let Some(active) = self.sessions.get(&member).and_then(|s| s.active.as_ref()) {
-            let fields = payload.as_object_mut().ok_or_else(unavailable)?;
-            fields.insert("runId".into(), json!(active.run_id));
-            fields.insert("turn".into(), json!(active.run.config.turn));
-            fields.insert("step".into(), json!(active.run.steps));
+            input.run_id = Some(active.run_id.to_string());
+            input.turn = Some(active.run.config.turn);
+            input.step = Some(active.run.steps);
         }
-        if let Some(owner) = task.get("owner") {
-            payload
-                .as_object_mut()
-                .ok_or_else(unavailable)?
-                .insert("assignee".into(), owner.clone());
-        }
-        if create {
-            payload
-                .as_object_mut()
-                .ok_or_else(unavailable)?
-                .insert("description".into(), task.get("notes").cloned().unwrap_or_default());
-        }
-        let reply = json!({"wave":wave,"payload":payload,"member":member});
+        let reply = Decision::Consult {
+            wave: wave.clone(),
+            member,
+            input: Box::new(input),
+        };
         self.managed
             .as_mut()
             .and_then(|owner| owner.collaboration.as_mut())
@@ -80,7 +120,10 @@ impl TeamRun {
         Ok(Ok(reply))
     }
 
-    pub(super) fn settle_change(&mut self, reply: Option<Reply>) -> ResultPacket {
+    pub(in crate::run_engine::session::team_sessions) fn settle_change(
+        &mut self,
+        reply: Option<Reply>,
+    ) -> ResultPacket {
         let shared = self
             .managed
             .as_mut()
@@ -89,7 +132,7 @@ impl TeamRun {
         let Pending { registry, wave, change } = shared.pending.take().ok_or_else(unavailable)?;
         let Some(reply) = reply else {
             shared.board.discard();
-            return Ok(Ok(Value::Null));
+            return Ok(Ok(Decision::Discarded));
         };
         let (result, _) = registry.settle(wave, reply).map_err(|_| unavailable())?;
         if let Some(reason) = result.task_stop() {
@@ -132,14 +175,14 @@ impl TeamRun {
             return Ok(Err(json!({"message":"A task change is in progress"})));
         }
         let board = &mut shared.board;
-        let prepared = match board.apply("prepare", &request) {
+        let prepared = match board.prepare(&request) {
             Ok(prepared) => prepared,
             Err(error) => return Ok(Err(error)),
         };
         let action = if create {
             "create"
         } else {
-            input["action"].as_str().unwrap_or_default()
+            input.get("action").and_then(Value::as_str).unwrap_or_default()
         }
         .to_owned();
         Ok(Ok(Change {
@@ -164,21 +207,21 @@ impl TeamRun {
         let board = &mut owner.collaboration.as_mut().ok_or_else(unavailable)?.board;
         let before = board.apply("snapshot", &Value::Null).map_err(|_| unavailable())?;
         board.apply("commit", &Value::Null).map_err(|_| unavailable())?;
-        let task = prepared.get("task").ok_or_else(unavailable)?;
+        let task = &prepared.result.task;
         owner.timeline.emit_member(member, stamp, |_| {
             Some(Item::BoardOperation {
                 member: actor,
-                task_id: task["id"].as_str()?.to_owned(),
-                revision: task["revision"].as_u64()?,
+                task_id: task.id.clone(),
+                revision: task.revision,
                 operation: action,
-                status: task["status"].as_str()?.to_owned(),
+                status: json!(task.status).as_str()?.to_owned(),
             })
         });
         if member != MemberId::LEAD {
             owner.note_work();
         }
-        let notices = owner.offer_work("changed", &json!({"before":before,"after":prepared.get("after")}));
+        let notices = owner.offer_work("changed", &json!({"before":before,"after":prepared.after}));
         self.publish_offers(notices, stamp)?;
-        Ok(Ok(prepared.get("result").ok_or_else(unavailable)?.clone()))
+        Ok(Ok(Decision::Applied(prepared.result)))
     }
 }

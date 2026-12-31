@@ -15,7 +15,7 @@ impl TeamRun {
         for (member, text) in notices {
             let owner = self.managed.as_mut().ok_or_else(unavailable)?;
             // The join of the lead continues its run. Every other member gets a run for its notice.
-            if member != MemberId::LEAD {
+            if crate::team::board_tools::wake_after_injection(member == MemberId::LEAD) {
                 owner.note_work();
             }
             let message = owner.team_message(&text)?;

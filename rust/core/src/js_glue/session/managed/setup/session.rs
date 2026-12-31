@@ -48,6 +48,7 @@ impl<J: Js> Setup<J> {
         } else {
             js.undefined()
         };
+        let conversation = js.get_static(&agent, "conversationId")?;
         self.prepared = Some(Prepared {
             agent,
             catalog: catalog.clone(),
@@ -56,6 +57,7 @@ impl<J: Js> Setup<J> {
             ("kind", js.get_static(choice, "configured")?),
             ("config", js.get_static(&catalog, "configuration")?),
             ("agentId", js.get_static(&definition, "id")?),
+            ("conversationId", conversation),
         ])?;
         if !js.is_undefined(&inheritance) {
             js.extend(&outcome, &[("inheritance", inheritance.clone())])?;

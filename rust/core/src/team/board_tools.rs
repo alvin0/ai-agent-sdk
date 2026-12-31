@@ -1,6 +1,38 @@
 use crate::io::bridge::policy::{Effect, Fault};
 use serde_json::{Value, json};
 
+use super::managed_catalog::Tool;
+
+pub(crate) const TASK_TOOLS: [Tool; 3] = [Tool::TaskCreate, Tool::TaskList, Tool::TaskUpdate];
+pub(crate) const NOTICE_SOURCE: (&str, &str) = ("app", "managed-team");
+pub(crate) const COMPACT_LIST: bool = true;
+const MAX_IDS: u32 = 128;
+
+pub(crate) fn operation(tool: Tool) -> &'static str {
+    match tool {
+        Tool::TaskCreate => "create",
+        Tool::TaskUpdate => "update",
+        _ => "list",
+    }
+}
+pub(crate) fn wake_after_injection(is_lead: bool) -> bool {
+    !is_lead
+}
+pub(crate) fn valid_count(length: f64) -> bool {
+    length <= f64::from(MAX_IDS)
+}
+pub(crate) fn valid_id(units: Option<f64>) -> bool {
+    units.is_some_and(|count| count > 0.)
+}
+
+pub(crate) fn valid_ids(ids: &Value) -> bool {
+    let Some(ids) = ids.as_array() else { return false };
+    u32::try_from(ids.len()).is_ok_and(|n| valid_count(f64::from(n)))
+        && ids
+            .iter()
+            .all(|id| valid_id(id.as_str().and_then(|id| u32::try_from(id.len()).ok()).map(f64::from)))
+}
+
 const FIELDS: &[&str] = &["id", "title", "blockedBy", "notes"];
 const UPDATE_FIELDS: &[&str] = &["expectedRevision", "action", "result"];
 
@@ -73,7 +105,7 @@ pub(crate) fn schemas(lead: bool) -> Value {
           "List compact task status, revisions, owners and readiness. Filter by status or ids. ",
           "Use ids to fetch full task notes and results."
         ), "parameters": {"type": "object", "properties": {
-          "ids": {"type": "array", "items": {"type": "string"}, "maxItems": 128},
+          "ids": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_IDS},
           "status": {"type": "string", "enum": ["pending", "claimed", "completed"]}},
           "additionalProperties": false}},
       {"name": "task_update", "budgetExempt": true, "description": concat!(

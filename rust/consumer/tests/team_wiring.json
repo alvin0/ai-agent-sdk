@@ -1,0 +1,594 @@
+[
+  {
+    "mode": "ok",
+    "id": "project",
+    "lead": "lead-chat",
+    "spawn": "ok",
+    "result": {
+      "value": {
+        "worker": "alpha",
+        "agentId": "member-alpha",
+        "conversationId": "chat-alpha",
+        "text": "checked",
+        "succeeded": true
+      }
+    },
+    "members": [
+      [
+        "lead",
+        "lead",
+        "lead-chat"
+      ],
+      [
+        "alpha",
+        "member-alpha",
+        "chat-alpha"
+      ],
+      [
+        "beta",
+        "member-beta",
+        "chat-beta"
+      ]
+    ],
+    "workers": [
+      [
+        "alpha",
+        "completed",
+        null,
+        "checked"
+      ],
+      [
+        "beta",
+        "completed",
+        null,
+        "done"
+      ]
+    ],
+    "calls": [
+      [
+        "Private alpha",
+        [
+          "scoped"
+        ],
+        false
+      ],
+      [
+        "Private beta",
+        [
+          "base"
+        ],
+        false
+      ]
+    ],
+    "log": [
+      [
+        "definition",
+        "alpha",
+        "check",
+        "fresh",
+        "audit",
+        null,
+        [
+          "one"
+        ],
+        []
+      ],
+      [
+        "session",
+        "alpha"
+      ],
+      [
+        "SubagentStart",
+        "member-alpha",
+        "worker",
+        "check",
+        null,
+        null
+      ],
+      [
+        "SubagentStop",
+        "member-alpha",
+        "worker",
+        null,
+        "checked",
+        false
+      ],
+      [
+        "definition",
+        "beta",
+        "publish",
+        "fresh",
+        null,
+        null,
+        [],
+        [
+          "alpha"
+        ]
+      ],
+      [
+        "session",
+        "beta"
+      ],
+      [
+        "SubagentStart",
+        "member-beta",
+        "worker",
+        "publish",
+        null,
+        null
+      ],
+      [
+        "SubagentStop",
+        "member-beta",
+        "worker",
+        null,
+        "done",
+        false
+      ]
+    ]
+  },
+  {
+    "mode": "definition",
+    "id": "project",
+    "lead": "lead-chat",
+    "spawn": [
+      null,
+      "definition failed"
+    ],
+    "result": null,
+    "members": [
+      [
+        "lead",
+        "lead",
+        "lead-chat"
+      ]
+    ],
+    "workers": [],
+    "calls": [],
+    "log": [
+      [
+        "definition",
+        "alpha",
+        "check",
+        "fresh",
+        "audit",
+        null,
+        [
+          "one"
+        ],
+        []
+      ]
+    ]
+  },
+  {
+    "mode": "session",
+    "id": "project",
+    "lead": "lead-chat",
+    "spawn": [
+      null,
+      "options failed"
+    ],
+    "result": null,
+    "members": [
+      [
+        "lead",
+        "lead",
+        "lead-chat"
+      ]
+    ],
+    "workers": [],
+    "calls": [],
+    "log": [
+      [
+        "definition",
+        "alpha",
+        "check",
+        "fresh",
+        "audit",
+        null,
+        [
+          "one"
+        ],
+        []
+      ],
+      [
+        "session",
+        "alpha"
+      ]
+    ]
+  },
+  {
+    "mode": "failure",
+    "id": "project",
+    "lead": "lead-chat",
+    "spawn": "ok",
+    "result": {
+      "value": null
+    },
+    "members": [
+      [
+        "lead",
+        "lead",
+        "lead-chat"
+      ],
+      [
+        "alpha",
+        "member-alpha",
+        "chat-alpha"
+      ]
+    ],
+    "workers": [
+      [
+        "alpha",
+        "failed",
+        "declined",
+        null
+      ]
+    ],
+    "calls": [
+      [
+        "Private alpha",
+        [
+          "scoped"
+        ],
+        false
+      ]
+    ],
+    "log": [
+      [
+        "definition",
+        "alpha",
+        "check",
+        "fresh",
+        "audit",
+        null,
+        [
+          "one"
+        ],
+        []
+      ],
+      [
+        "session",
+        "alpha"
+      ],
+      [
+        "SubagentStart",
+        "member-alpha",
+        "worker",
+        "check",
+        null,
+        null
+      ],
+      [
+        "SubagentStop",
+        "member-alpha",
+        "worker",
+        null,
+        "",
+        false
+      ]
+    ]
+  },
+  {
+    "mode": "start-block",
+    "id": "project",
+    "lead": "lead-chat",
+    "spawn": "ok",
+    "result": {
+      "value": null
+    },
+    "members": [
+      [
+        "lead",
+        "lead",
+        "lead-chat"
+      ],
+      [
+        "alpha",
+        "member-alpha",
+        "chat-alpha"
+      ]
+    ],
+    "workers": [
+      [
+        "alpha",
+        "failed",
+        "do not delegate",
+        null
+      ]
+    ],
+    "calls": [],
+    "log": [
+      [
+        "definition",
+        "alpha",
+        "check",
+        "fresh",
+        "audit",
+        null,
+        [
+          "one"
+        ],
+        []
+      ],
+      [
+        "session",
+        "alpha"
+      ],
+      [
+        "SubagentStart",
+        "member-alpha",
+        "worker",
+        "check",
+        null,
+        null
+      ],
+      [
+        "SubagentStop",
+        "member-alpha",
+        "worker",
+        null,
+        "",
+        false
+      ]
+    ]
+  },
+  {
+    "mode": "stop-block",
+    "id": "project",
+    "lead": "lead-chat",
+    "spawn": "ok",
+    "result": {
+      "value": {
+        "worker": "alpha",
+        "agentId": "member-alpha",
+        "conversationId": "chat-alpha",
+        "text": "revised",
+        "succeeded": true
+      }
+    },
+    "members": [
+      [
+        "lead",
+        "lead",
+        "lead-chat"
+      ],
+      [
+        "alpha",
+        "member-alpha",
+        "chat-alpha"
+      ]
+    ],
+    "workers": [
+      [
+        "alpha",
+        "completed",
+        null,
+        "revised"
+      ]
+    ],
+    "calls": [
+      [
+        "Private alpha",
+        [
+          "scoped"
+        ],
+        false
+      ],
+      [
+        "Private alpha",
+        [
+          "scoped"
+        ],
+        true
+      ]
+    ],
+    "log": [
+      [
+        "definition",
+        "alpha",
+        "check",
+        "fresh",
+        "audit",
+        null,
+        [
+          "one"
+        ],
+        []
+      ],
+      [
+        "session",
+        "alpha"
+      ],
+      [
+        "SubagentStart",
+        "member-alpha",
+        "worker",
+        "check",
+        null,
+        null
+      ],
+      [
+        "SubagentStop",
+        "member-alpha",
+        "worker",
+        null,
+        "checked",
+        false
+      ],
+      [
+        "SubagentStop",
+        "member-alpha",
+        "worker",
+        null,
+        "revised",
+        true
+      ]
+    ]
+  },
+  {
+    "mode": "cancel",
+    "id": "project",
+    "lead": "lead-chat",
+    "spawn": [
+      null,
+      "cancelled by caller"
+    ],
+    "result": null,
+    "members": [
+      [
+        "lead",
+        "lead",
+        "lead-chat"
+      ]
+    ],
+    "workers": [],
+    "calls": [],
+    "log": []
+  },
+  {
+    "mode": "timeout",
+    "id": "project",
+    "lead": "lead-chat",
+    "spawn": [
+      23,
+      "The operation was aborted due to timeout"
+    ],
+    "result": null,
+    "members": [
+      [
+        "lead",
+        "lead",
+        "lead-chat"
+      ]
+    ],
+    "workers": [],
+    "calls": [],
+    "log": [
+      [
+        "definition",
+        "alpha",
+        "check",
+        "fresh",
+        "audit",
+        null,
+        [
+          "one"
+        ],
+        []
+      ]
+    ]
+  },
+  {
+    "mode": "delegated",
+    "held": false,
+    "members": [
+      [
+        "lead",
+        "lead",
+        "lead-chat"
+      ],
+      [
+        "alpha",
+        "member-alpha",
+        "chat-alpha"
+      ]
+    ],
+    "results": [
+      "{\"target\":\"alpha\",\"status\":\"running\"}",
+      "{\"results\":[{\"target\":\"alpha\",\"status\":\"completed\",\"result\":\"checked\"}],\"timed_out\":false}"
+    ],
+    "log": [
+      [
+        "definition",
+        "alpha",
+        "check",
+        "fresh",
+        "audit",
+        null,
+        [
+          "one"
+        ],
+        []
+      ],
+      [
+        "session",
+        "alpha"
+      ],
+      [
+        "SubagentStart",
+        "member-alpha",
+        "worker",
+        "check",
+        null,
+        null
+      ],
+      [
+        "SubagentStop",
+        "member-alpha",
+        "worker",
+        null,
+        "checked",
+        false
+      ]
+    ],
+    "notices": [],
+    "text": "lead answer"
+  },
+  {
+    "mode": "delegated",
+    "held": true,
+    "members": [
+      [
+        "lead",
+        "lead",
+        "lead-chat"
+      ],
+      [
+        "alpha",
+        "member-alpha",
+        "chat-alpha"
+      ]
+    ],
+    "results": [
+      "{\"target\":\"alpha\",\"status\":\"running\"}",
+      "{\"results\":[{\"target\":\"alpha\",\"status\":\"completed\",\"result\":\"checked\"}],\"timed_out\":false}"
+    ],
+    "log": [
+      [
+        "definition",
+        "alpha",
+        "check",
+        "fresh",
+        "audit",
+        null,
+        [
+          "one"
+        ],
+        []
+      ],
+      [
+        "session",
+        "alpha"
+      ],
+      [
+        "SubagentStart",
+        "member-alpha",
+        "worker",
+        "check",
+        null,
+        null
+      ],
+      [
+        "SubagentStop",
+        "member-alpha",
+        "worker",
+        null,
+        "checked",
+        false
+      ]
+    ],
+    "notices": [],
+    "text": "lead answer"
+  }
+]

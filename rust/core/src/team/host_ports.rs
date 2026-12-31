@@ -1,5 +1,30 @@
 //! Live team capabilities never leave their JS realm. Each callback boundary
 //! reports a snapshot of its handles and outcome, never individual field reads.
+#[cfg(feature = "js-glue")]
+pub(crate) enum Attachment {
+    Initialize,
+    Retain,
+    Detach,
+    Dispose,
+    Ignore,
+}
+#[cfg(feature = "js-glue")]
+impl Attachment {
+    pub(crate) fn after<E>(method: &str, pending: impl FnOnce() -> Result<bool, E>) -> Result<Self, E> {
+        Ok(match method {
+            "init" => Self::Initialize,
+            "attach" if pending()? => Self::Retain,
+            "detach" => Self::Detach,
+            "dispose" => Self::Dispose,
+            _ => Self::Ignore,
+        })
+    }
+
+    pub(crate) fn name<T, E>(supplied: Option<T>, definition: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+        supplied.map_or_else(definition, Ok)
+    }
+}
+
 mod delivery;
 mod facade;
 mod leases;

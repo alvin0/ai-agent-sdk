@@ -112,11 +112,12 @@ impl Coordinator {
 
     /// A line of the team itself. The member reads it as it is.
     pub(super) fn team_message(&mut self, text: &str) -> Result<Message, ManagedFault> {
+        let (kind, producer) = crate::team::board_tools::NOTICE_SOURCE;
         Ok(Message {
             role: "user".into(),
             content: vec![content(text.into())],
             extra: ExtraFields::from_iter([
-                ("source".into(), json!({"kind":"app","producer":"managed-team"})),
+                ("source".into(), json!({"kind":kind,"producer":producer})),
                 ("id".into(), json!(self.identity.allocate()?)),
             ]),
         })

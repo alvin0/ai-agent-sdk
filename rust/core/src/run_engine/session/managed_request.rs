@@ -29,6 +29,9 @@ pub(super) struct Limits {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct SpawnRequest {
+    // Only a host may assign an identity. The model request schema does not expose this field.
+    #[serde(skip)]
+    pub(super) conversation_id: Option<String>,
     fork: Option<Fork>,
     pub(super) name: Option<String>,
     task: String,
@@ -78,6 +81,7 @@ pub enum Fork {
 impl SpawnRequest {
     pub(super) fn resident(task: super::team_sessions::resident::Task) -> Self {
         Self {
+            conversation_id: task.conversation_id,
             fork: task.fork,
             name: Some(task.name),
             task: task.task,

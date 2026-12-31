@@ -23,7 +23,8 @@ impl TeamBuilder {
 }
 
 pub(super) struct Queue {
-    memory: Arc<dyn MemoryStore>,
+    memory: Option<Arc<dyn MemoryStore>>,
+    board: Option<Arc<dyn MemoryStore>>,
     closed: Cancel,
     pending: Mutex<Option<StoreTicket>>,
 }
@@ -47,19 +48,25 @@ impl Reply {
 }
 
 impl Queue {
-    pub(super) fn open(store: Arc<dyn MemoryStore>) -> Arc<Self> {
-        Arc::new(Self {
-            memory: store,
+    pub(super) fn open(memory: Option<Arc<dyn MemoryStore>>, board: Option<Arc<dyn MemoryStore>>) -> Option<Arc<Self>> {
+        if memory.is_none() && board.is_none() {
+            return None;
+        }
+        Some(Arc::new(Self {
+            memory,
+            board,
             closed: Cancel::new(),
             pending: Mutex::new(None),
-        })
+        }))
     }
     pub(super) fn stop(&self) {
         self.closed.cancel("team closed");
     }
 
-    async fn perform(&self, operation: StoreOperation) -> Reply {
-        let store = &self.memory;
+    async fn perform(&self, board: bool, operation: StoreOperation) -> Reply {
+        let Some(store) = (if board { &self.board } else { &self.memory }) else {
+            return Reply::Failed;
+        };
         let call = async {
             match operation {
                 StoreOperation::Load { key, max_items } => store.load(key, max_items).await.map(Reply::Loaded),
@@ -72,7 +79,7 @@ impl Queue {
             reply=call=>reply.unwrap_or(Reply::Failed),
         }
     }
-    async fn submit(&self, owner: &Owner, op: TeamStoreCommand) -> Result<TeamStoreResult, Error> {
+    pub(super) async fn submit(&self, owner: &Owner, op: TeamStoreCommand) -> Result<TeamStoreResult, Error> {
         let mut pending = self.pending.lock().await;
         let mut step = {
             let handle = owner.upgrade().ok_or(Error::Team(TeamError::Dropped))?;
@@ -90,8 +97,9 @@ impl Queue {
                 TeamStoreStep::Done(answer) => return Ok(answer),
                 TeamStoreStep::Call(ticket, operation) => (ticket, operation),
             };
+            let board = ticket.board();
             *pending = Some(ticket);
-            let reply = self.perform(operation).await;
+            let reply = self.perform(board, operation).await;
             let handle = owner.upgrade().ok_or(Error::Team(TeamError::Dropped))?;
             let mut team = handle.lock().await;
             let ticket = pending.take().ok_or_else(|| Error::host("missing team store ticket"))?;
@@ -124,14 +132,18 @@ impl Job {
 
 impl Team {
     pub(super) async fn open_stores(&self, cancel: Option<&Cancel>) -> Result<(), Error> {
-        let Some(queue) = &self.stores else { return Ok(()) };
+        let Some(queue) = &self.stores else {
+            return Ok(());
+        };
         let ready = async {
             queue
                 .submit(&Arc::downgrade(&self.inner), TeamStoreCommand::open())
                 .await?
                 .finish()
         };
-        let Some(signal) = cancel else { return ready.await };
+        let Some(signal) = cancel else {
+            return ready.await;
+        };
         tokio::select! {
             biased;
             reason=signal.cancelled()=>Err(Error::Cancelled{reason:reason.to_owned()}),

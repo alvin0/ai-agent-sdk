@@ -101,8 +101,10 @@ pub(super) fn perform(
         | Tool::BoardSubscribe
         | Tool::BoardChannels
         | Tool::BoardList
-        | Tool::BoardRead => match team.forum_tool(member, (tool, arguments), (&stamp.at, false)) {
-            Ok(value) => rendered(value),
+        | Tool::BoardRead => match crate::team::forum::BoardQuery::tool(tool, arguments)
+            .and_then(|q| team.forum_tool(member, q, (&stamp.at, false)))
+        {
+            Ok(value) => rendered(value.render()),
             Err(message) => Ok(invalid(message)),
         },
         Tool::MemoryRead | Tool::MemoryNote => shared::memory(team, member, (tool, arguments), &stamp.at),
@@ -137,7 +139,9 @@ pub(super) fn perform(
         }
         Tool::Result => retained_result(team, member, (arguments, public)),
         Tool::DependencyResult => dependency_result::read(team, member, arguments),
-        Tool::SpawnBatch => return batch_tool::perform(team, (member, session), (id, arguments), stamp),
+        Tool::SpawnBatch => {
+            return batch_tool::perform(team, (member, session), (id, arguments), stamp);
+        }
         Tool::Progress => match read_arguments(arguments) {
             Ok(input) => team
                 .managed

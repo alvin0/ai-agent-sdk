@@ -1,0 +1,383 @@
+{
+  "reference": "native TypeScript (shared message board since 223ad99f)",
+  "errors": [
+    {
+      "fault": "load",
+      "requirement": "required",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]"
+        ]
+      ],
+      "results": [
+        {
+          "code": "TEAM_BOARD_FAILED",
+          "message": "required board store failed"
+        },
+        {
+          "code": "TEAM_BOARD_FAILED",
+          "message": "board store unavailable"
+        }
+      ],
+      "mail": []
+    },
+    {
+      "fault": "load",
+      "requirement": "best-effort",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]"
+        ]
+      ],
+      "results": [
+        {
+          "post_id": "p1",
+          "thread_id": "p1",
+          "channel": "dev",
+          "author": "/root"
+        },
+        {
+          "post_id": "p2",
+          "thread_id": "p2",
+          "channel": "dev",
+          "author": "/root"
+        }
+      ],
+      "mail": []
+    },
+    {
+      "fault": "save",
+      "requirement": "required",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]"
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+          null
+        ]
+      ],
+      "results": [
+        {
+          "code": "TEAM_BOARD_FAILED",
+          "message": "required board store failed"
+        },
+        {
+          "code": "TEAM_BOARD_FAILED",
+          "message": "board store unavailable"
+        }
+      ],
+      "mail": []
+    },
+    {
+      "fault": "save",
+      "requirement": "best-effort",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]"
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+          null
+        ]
+      ],
+      "results": [
+        {
+          "post_id": "p1",
+          "thread_id": "p1",
+          "channel": "dev",
+          "author": "/root"
+        },
+        {
+          "post_id": "p2",
+          "thread_id": "p2",
+          "channel": "dev",
+          "author": "/root"
+        }
+      ],
+      "mail": []
+    },
+    {
+      "fault": "stale",
+      "requirement": "required",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]"
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+          null
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+          "2"
+        ]
+      ],
+      "results": [
+        {
+          "post_id": "p1",
+          "thread_id": "p1",
+          "channel": "dev",
+          "author": "/root"
+        },
+        {
+          "code": "TEAM_BOARD_FAILED",
+          "message": "required board store failed"
+        }
+      ],
+      "mail": []
+    },
+    {
+      "fault": "stale",
+      "requirement": "best-effort",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]"
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+          null
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+          "2"
+        ]
+      ],
+      "results": [
+        {
+          "post_id": "p1",
+          "thread_id": "p1",
+          "channel": "dev",
+          "author": "/root"
+        },
+        {
+          "post_id": "p2",
+          "thread_id": "p2",
+          "channel": "dev",
+          "author": "/root"
+        }
+      ],
+      "mail": []
+    }
+  ],
+  "board": {
+    "calls": [
+      [
+        "load",
+        "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]"
+      ],
+      [
+        "load",
+        "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]"
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+        null
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+        "3"
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+        "4"
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+        "5"
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+        "6"
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+        null
+      ],
+      [
+        "load",
+        "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"blue\"]"
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"blue\"]",
+        null
+      ],
+      [
+        "load",
+        "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]"
+      ]
+    ],
+    "channels": {
+      "channels": [
+        {
+          "channel": "dev",
+          "post": false,
+          "reply": true
+        }
+      ]
+    },
+    "hidden": {
+      "post_id": "p1",
+      "thread_id": "p1",
+      "channel": "private",
+      "author": "/root"
+    },
+    "denied": [
+      {
+        "code": "TEAM_BOARD_FAILED",
+        "message": "post unavailable"
+      },
+      {
+        "code": "TEAM_BOARD_FAILED",
+        "message": "board write not permitted"
+      }
+    ],
+    "watch": {
+      "channel": "dev",
+      "thread_id": null,
+      "subscribed": true
+    },
+    "root": {
+      "post_id": "p2",
+      "thread_id": "p2",
+      "channel": "dev",
+      "author": "/root"
+    },
+    "replay": {
+      "post_id": "p2",
+      "thread_id": "p2",
+      "channel": "dev",
+      "author": "/root"
+    },
+    "collision": {
+      "code": "TEAM_BOARD_FAILED",
+      "message": "request_id reused for a different operation"
+    },
+    "silent": {
+      "post_id": "p3",
+      "thread_id": "p3",
+      "channel": "dev",
+      "author": "/root"
+    },
+    "reply": {
+      "post_id": "p4",
+      "thread_id": "p2",
+      "channel": "dev",
+      "author": "/root/bob"
+    },
+    "page": {
+      "posts": [
+        {
+          "post_id": "p2",
+          "thread_id": "p2",
+          "author": "/root",
+          "preview": "first 📝 post"
+        }
+      ],
+      "next_offset": 1
+    },
+    "conflict": {
+      "code": "TEAM_BOARD_FAILED",
+      "message": "required board store failed"
+    },
+    "isolated": {
+      "post_id": "p1",
+      "thread_id": "p1",
+      "channel": "dev",
+      "author": "/root"
+    },
+    "wake": 0,
+    "mail": [
+      [
+        "lead",
+        "bob",
+        "quiet"
+      ],
+      [
+        "bob",
+        "lead",
+        "quiet"
+      ]
+    ],
+    "text": {
+      "post_id": "p2",
+      "thread_id": "p2",
+      "channel": "dev",
+      "author": "/root",
+      "mentions": [],
+      "text": "📝 ",
+      "next_offset": 8
+    },
+    "replies": {
+      "posts": [
+        {
+          "post_id": "p4",
+          "thread_id": "p2",
+          "author": "/root/bob",
+          "preview": "reply"
+        }
+      ],
+      "next_offset": null
+    },
+    "old": {
+      "post_id": "p2",
+      "thread_id": "p2",
+      "channel": "dev",
+      "author": "/root"
+    }
+  },
+  "close": [
+    {
+      "fault": "hang-load",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]"
+        ]
+      ],
+      "result": {
+        "code": "TEAM_BOARD_FAILED",
+        "message": "board load cancelled"
+      },
+      "aborted": true
+    },
+    {
+      "fault": "hang-save",
+      "calls": [
+        [
+          "load",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]"
+        ],
+        [
+          "commit",
+          "[\"ai-agent-sdk-team-board\",1,\"tenant\",\"red\"]",
+          null
+        ]
+      ],
+      "result": {
+        "code": "TEAM_BOARD_FAILED",
+        "message": "required board store failed"
+      },
+      "aborted": true
+    }
+  ]
+}

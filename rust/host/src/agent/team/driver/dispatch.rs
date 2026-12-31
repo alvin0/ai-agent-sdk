@@ -30,11 +30,7 @@ impl Driver {
             );
             return Ok(());
         }
-        let store = pause
-            .as_mut()
-            .and_then(|wait| wait.store.take())
-            .map(|tool| super::super::store::Job::bind(self, tool))
-            .transpose()?;
+        let store = super::super::board::Job::bind(self, member, pause.as_mut())?;
         let port = self.port(member);
         let host = port.host.clone();
         let template = if tools.is_empty() && !packet.effects.iter().any(needs_template) {
@@ -75,7 +71,7 @@ impl Driver {
         (pause, delivery, store): (
             Option<resident::Pause>,
             Option<super::super::progress::RunDelivery>,
-            Option<super::super::store::Job>,
+            Option<super::super::board::Job>,
         ),
     ) {
         let invocation = Invocation {

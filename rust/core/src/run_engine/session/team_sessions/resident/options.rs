@@ -21,6 +21,8 @@ pub type WriteScopePolicy = crate::run_engine::session::managed_members::ScopePo
 /// Policy for a lead and its worker template.
 #[derive(Clone, Debug, Default)]
 pub struct TeamOptions {
+    /// Message channels and permissions. Disabled by default.
+    pub message_board: Option<ManagedMessageBoardOptions>,
     /// Maximum number of addresses, including the lead. Defaults to no additional limit.
     pub max_members: Option<u32>,
     /// Whether to expose team tools as needed. Enabled on lean teams by default.
@@ -227,6 +229,15 @@ impl CollaborationOptions {
 }
 
 pub use crate::run_engine::session::managed_request::Fork as SpawnFork;
+pub use crate::team::board::{
+    CollaborationBoardSnapshot, CollaborationTaskView, CreateCollaborationTask, Status as CollaborationTaskStatus,
+    Task as CollaborationTask, TaskFilter, UpdateCollaborationTask,
+};
+pub use crate::team::forum::{
+    BoardAnswer, BoardChannels, BoardQuery, Channel as ManagedBoardChannel, ChannelAccess, ListPosts,
+    ManagedMessageBoardOptions, PostList, PostPage, PostPreview, Posted, ReadPost, Subscription as BoardSubscription,
+    SubscriptionState, Write as BoardPost,
+};
 pub use crate::team::memory::{
     Kind as ManagedMemoryKind, Note as ManagedMemoryNote, Record as ManagedMemoryEntry, TeamMemoryOptions,
     TeamStoreOptions,

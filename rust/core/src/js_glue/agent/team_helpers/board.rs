@@ -7,6 +7,7 @@ use super::super::super::{
     promise::adopt,
 };
 use super::{hook, object, policy, policy_with};
+use crate::team::{board_tools as rules, managed_catalog::Tool};
 
 pub(super) fn notices<J: Js>(js: J, action: &str, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let at = |index: &str| js.get(args, index);
@@ -82,7 +83,10 @@ fn inject<J: Js>(js: J, hooks: &J::Value, this: &J::Value, raw: &J::Value) -> Js
         return Ok(js.boolean(false));
     }
     let delivered = (|| {
-        let source = js.record(&[("kind", js.string("app")), ("producer", js.string("managed-team"))])?;
+        let source = js.record(&[
+            ("kind", js.string(rules::NOTICE_SOURCE.0)),
+            ("producer", js.string(rules::NOTICE_SOURCE.1)),
+        ])?;
         let block = js.record(&[("type", js.string("text")), ("text", text)])?;
         let input = js.record(&[("source", source), ("content", js.array(&[block])?)])?;
         let message = hook(js, hooks, "createUserMessage", &[input])?;
@@ -98,7 +102,7 @@ fn inject<J: Js>(js: J, hooks: &J::Value, this: &J::Value, raw: &J::Value) -> Js
 }
 
 fn wake<J: Js>(js: J, this: &J::Value, raw: J::Value) -> JsResult<J> {
-    if !js.equal(&raw, &js.get(this, "lead")?) {
+    if rules::wake_after_injection(js.equal(&raw, &js.get(this, "lead")?)) {
         js.call(&js.get(this, "team")?, "wake", &[raw])?;
         js.call(this, "onWake", &[])?;
     }
@@ -111,32 +115,34 @@ pub(super) fn tools<J: Js>(js: J, hooks: &J::Value, [board, sender, lead]: [J::V
     let schemas = policy(js, hooks, "teamBoardTools", is_lead)?;
     let state = js.record(&[("hooks", hooks.clone()), ("board", board), ("sender", sender)])?;
     let mut tools = Vec::new();
-    for (index, op) in [("0", "create"), ("1", "list"), ("2", "update")] {
+    for (index, tool) in rules::TASK_TOOLS.into_iter().enumerate() {
+        let op = rules::operation(tool);
         let definition = js.object()?;
-        js.spread(&definition, js.get(&schemas, index)?)?;
-        js.set(&definition, "budgetExempt", &js.boolean(true))?;
+        js.spread(&definition, js.get(&schemas, &index.to_string())?)?;
+        js.set(&definition, "budgetExempt", &js.boolean(tool.budget_exempt()))?;
         let parse = bind_callback(js, &state, move |[state, raw, _]| {
             parse(js, &js.get(&state, "hooks")?, op, raw)
         })?;
         js.set(&definition, "parse", &parse)?;
-        js.set(&definition, "execute", &execute(js, &state, op)?)?;
+        js.set(&definition, "execute", &execute(js, &state, tool)?)?;
         js.set(
             &definition,
             "isConcurrencySafe",
-            &js.function(move |_| Ok(js.boolean(true)))?,
+            &js.function(move |_| Ok(js.boolean(tool.concurrent())))?,
         )?;
         tools.push(hook(js, hooks, "defineTool", &[definition])?);
     }
     js.array(&tools)
 }
 
-fn execute<J: Js>(js: J, state: &J::Value, op: &'static str) -> JsResult<J> {
-    if op == "list" {
+fn execute<J: Js>(js: J, state: &J::Value, tool: Tool) -> JsResult<J> {
+    let op = rules::operation(tool);
+    if tool == Tool::TaskList {
         return bind_callback(js, state, move |[state, args, _]| {
             let filter = js.object()?;
             js.spread(&filter, args)?;
-            js.set(&filter, "compact", &js.boolean(true))?;
-            js.call(&js.get(&state, "board")?, "list", &[filter])
+            js.set(&filter, "compact", &js.boolean(rules::COMPACT_LIST))?;
+            js.call(&js.get(&state, "board")?, op, &[filter])
         });
     }
     callback_with(js, state, move |js, state, args| {
@@ -175,7 +181,7 @@ fn parse<J: Js>(js: J, hooks: &J::Value, op: &str, raw: J::Value) -> JsResult<J>
     Ok(value)
 }
 
-/// `ids === undefined || (Array.isArray(ids) && ids.length <= 128 && ids.every(nonEmptyString))`.
+/// Keep the observable getter and Array.every calls of the public filter.
 fn valid_ids<J: Js>(js: J, value: &J::Value) -> JsResult<J> {
     if js.is_undefined(&js.get(value, "ids")?) {
         return Ok(js.boolean(true));
@@ -185,13 +191,13 @@ fn valid_ids<J: Js>(js: J, value: &J::Value) -> JsResult<J> {
     }
     if !js
         .numeric(&js.get(&js.get(value, "ids")?, "length")?)
-        .is_some_and(|length| length <= 128.0)
+        .is_some_and(rules::valid_count)
     {
         return Ok(js.boolean(false));
     }
     let check = js.function(move |[id, _, _]| {
         let text = js.type_of(&id) == super::Type::String;
-        Ok(js.boolean(text && js.string_units(&id).is_some_and(|units| units > 0.0)))
+        Ok(js.boolean(rules::valid_id(if text { js.string_units(&id) } else { None })))
     })?;
     js.call(&js.get(value, "ids")?, "every", &[check])
 }

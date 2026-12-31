@@ -99,6 +99,7 @@ fn park_lead() -> Dispatch {
         }),
         pause: Some(Pause {
             store: None,
+            task: None,
             effect: None,
             delay_ms: None,
         }),

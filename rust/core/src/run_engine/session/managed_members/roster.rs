@@ -21,10 +21,18 @@ impl Places {
 
 impl ManagedMembers {
     /// The worker is set up and joins the team.
-    pub(in crate::run_engine::session) fn join(&mut self, id: WorkerId, agent_id: String) -> Result<(), Fault> {
+    pub(in crate::run_engine::session) fn join(
+        &mut self,
+        id: WorkerId,
+        agent_id: String,
+        conversation: Option<String>,
+    ) -> Result<(), Fault> {
         let place = self.places.take(id);
         let worker = self.worker_mut(id)?;
         worker.registration.agent_id = agent_id;
+        if let Some(id) = conversation {
+            worker.registration.conversation_id = id;
+        }
         worker.place = Some(place);
         Ok(())
     }

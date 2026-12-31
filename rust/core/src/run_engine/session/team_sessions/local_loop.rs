@@ -20,10 +20,12 @@ use crate::run_engine::{
 #[serde(rename_all = "camelCase")]
 pub(super) struct Waiting {
     route: &'static str,
+    #[serde(skip)]
+    pub(super) task: Option<Box<super::resident::TaskControl>>,
     pub(super) effect: EffectId,
     pub(super) delay_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) memory: Option<super::coordinator::memory::Command>,
+    pub(super) memory: Option<Box<super::coordinator::memory::Command>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) cancellation: Option<super::coordinator::closing::Cancel>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -45,6 +47,7 @@ impl Waiting {
     pub(super) fn listen(effect: EffectId, delay_ms: Option<f64>) -> Self {
         Self {
             route: "listen",
+            task: None,
             effect,
             delay_ms,
             memory: None,
@@ -129,28 +132,40 @@ impl TeamRun {
         Ok(state)
     }
 
-    fn memory_wait(
+    fn application_wait(
         &self,
         (member, id): (MemberId, EffectId),
-        (tool, args): (crate::team::managed_catalog::Tool, &str),
+        (tool, args): (crate::team::managed_catalog::Tool, &mut String),
         timestamp: &Stamp,
     ) -> Option<Waiting> {
+        use crate::team::managed_catalog::Tool;
         let owner = self.managed.as_ref()?;
+        let mut wait = Waiting::setup(id);
+        if matches!(tool, Tool::TaskCreate | Tool::TaskUpdate)
+            && owner.collaboration.as_ref().is_some_and(|shared| shared.resident)
+        {
+            wait.task = Some(Box::new(super::resident::TaskControl::new(
+                id,
+                tool,
+                std::mem::take(args),
+                timestamp.clone(),
+            )));
+            return Some(wait);
+        }
         let durable = if tool.is_board() {
             owner.forum.as_ref()?.durable()
         } else {
-            owner.memory.as_ref()?.durable()
+            tool == Tool::MemoryNote && owner.memory.as_ref()?.durable()
         };
         durable.then(|| {
-            let mut waiting = Waiting::setup(id);
-            waiting.route = "persist";
-            waiting.memory = Some(super::coordinator::memory::Command::Tool {
+            wait.route = "persist";
+            wait.memory = Some(Box::new(super::coordinator::memory::Command::Tool {
                 member,
                 tool,
-                arguments: Some(args.to_owned()),
+                arguments: Some(std::mem::take(args)),
                 at: timestamp.at.clone(),
-            });
-            waiting
+            }));
+            wait
         })
     }
 
@@ -203,13 +218,11 @@ impl TeamRun {
             };
             delivery = delivery.then(sent);
             opening = false;
-            let Some(Effect::ExecuteTool { call, .. }) = step.effects.pop() else {
+            let Some(Effect::ExecuteTool { mut call, .. }) = step.effects.pop() else {
                 return Err(WireFault::Run(Fault::CompletionKind).into());
             };
-            if (tool == crate::team::managed_catalog::Tool::MemoryNote || tool.is_board())
-                && let Some(waiting) = self.memory_wait((member, id), (tool, &call.raw_arguments), timestamp)
-            {
-                return Ok(parked(step, (opening, delivery), waiting));
+            if let Some(wait) = self.application_wait((member, id), (tool, &mut call.raw_arguments), timestamp) {
+                return Ok(parked(step, (opening, delivery), wait));
             }
             let result = match self.run_control((member, session), (id, tool, &call.raw_arguments), timestamp)? {
                 WaitOutcome::Completed(result) => result,

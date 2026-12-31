@@ -60,7 +60,7 @@ impl Tool {
         )
     }
 
-    pub(super) const fn waits(self) -> bool {
+    pub(crate) const fn waits(self) -> bool {
         matches!(self, Self::Wait | Self::SpawnBatch)
     }
 

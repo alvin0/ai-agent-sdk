@@ -43,7 +43,7 @@ Set by the maintainer, last changed on 2026-12-31, 09:21. They replace the order
 Done: a Rust application builds, passes its tests and runs from the packaged crates in an image that has only Rust and a C linker, and this runs in CI, as does the check of normal and build dependencies on seven targets (P0, point 6 below). No row is `missing` any more (P1). CI has to stay green, a red job goes before everything else. The order from here on:
 
 1. Regressions against 0.1.19 come first, at any time.
-2. The two capabilities of the first list that are not finished: the task board (`board`) and the shared memory of a team (`team-memory`).
+2. The two capabilities of the first list that were not finished: the task board (`board`) and the shared memory of a team (`team-memory`). **Done** on 2026-12-31.
 3. The business modules of `js_glue`, in the order teams, skills, providers and authentication, run engine, history, memory, code mode, MCP.
 4. The other `partial` rows, together with the modules of their area.
 5. The complete benchmark on a release build of the current code: Rust alone, native add-on, WebAssembly, TypeScript 0.1.19.
@@ -54,7 +54,7 @@ What counts:
 - A row that goes from `missing` to `partial` is not finished. Only `done` counts, with an implementation from end to end and a comparison of its behaviour with 0.1.19, including wrong and unusual input.
 - A module of `js_glue` does not count as migrated because its class changed. `glue.json` has to name the item of the core that decides now, the tests that cover it and what was removed from the glue. No decision may exist twice.
 
-An audit on 2026-12-31 went through all 44 modules that had left the class `business` until then. Three of them had no changed line in that commit (`hook_settings`, `hook_decision`, `tool_flow/admission`). They only convert JavaScript values, their rules were in the core already. `copilot_router` still repeats two small rules and is cleaned up with the providers. `glue.json` lists 82 modules of kind `business` now.
+An audit on 2026-12-31 went through all 44 modules that had left the class `business` until then. Three of them had no changed line in that commit (`hook_settings`, `hook_decision`, `tool_flow/admission`). They only convert JavaScript values, their rules were in the core already. `copilot_router` still repeats two small rules and is cleaned up with the providers. `glue.json` listed 82 modules of kind `business` then, 76 on 2026-12-31 at 12:00.
 
 One lane works since 2026-12-31. The letters S and T of the parts are kept as names.
 

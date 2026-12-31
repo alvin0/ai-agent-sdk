@@ -1,7 +1,7 @@
 //! Portable coordination policies for local and managed teams.
 
 mod arguments;
-mod board;
+pub(crate) mod board;
 pub mod board_driver;
 pub(crate) mod board_tools;
 pub mod compact_results;

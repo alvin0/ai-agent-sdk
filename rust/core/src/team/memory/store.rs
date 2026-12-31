@@ -149,6 +149,7 @@ impl Journal {
         self.sequence = self.sequence.checked_add(1).ok_or("team memory ticket overflow")?;
         self.pending = Some(pending);
         Ok(Step::Call {
+            board: false,
             request: Request {
                 id: self.sequence,
                 operation,

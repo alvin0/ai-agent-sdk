@@ -3,7 +3,7 @@ pub(super) mod batch;
 pub(super) mod caller_mail;
 mod caller_tools;
 pub(super) mod closing;
-mod collaboration;
+pub(super) mod collaboration;
 mod configuration;
 pub(super) mod delivery;
 mod dependencies;
@@ -130,7 +130,7 @@ pub(super) struct Coordinator {
     members: ManagedMembers,
     notices: SettlementQueue,
     caller_mail: Option<caller_mail::Mail>,
-    collaboration: Option<collaboration::Shared>,
+    pub(super) collaboration: Option<collaboration::Shared>,
     lead_received: received::Received,
     lead_driven: std::collections::BTreeSet<MemberId>,
     /// The names and agents of closed workers whose last report the lead has not read yet.
@@ -307,7 +307,9 @@ impl Coordinator {
 
     /// A call can only use what the last request of the member offered.
     pub(super) fn offered_controls(&self, member: MemberId) -> managed_catalog::Offer {
-        self.catalog.offer(self.tool_access(member))
+        let mut offer = self.catalog.offer(self.tool_access(member));
+        offer.task_queue = self.collaboration.as_ref().is_some_and(|shared| shared.resident);
+        offer
     }
 
     pub(super) fn tool_access(&self, member: MemberId) -> managed_catalog::Access {

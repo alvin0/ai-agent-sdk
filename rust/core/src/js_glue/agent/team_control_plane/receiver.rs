@@ -1,6 +1,7 @@
 //! Preserve original session handles until a managed owner takes over the roster.
 //! Publish changes only after the public operation has returned successfully.
 use super::{Js, JsResult, Team};
+use crate::team::host_ports::Attachment;
 
 impl<J: Js> Team<J> {
     pub(super) fn forward(&self, method: &str, args: &J::Value) -> JsResult<J, Option<J::Value>> {
@@ -60,22 +61,20 @@ impl<J: Js> Team<J> {
         let pending = || js.get_static(&self.hooks, "pending");
         let attachments = || js.get_static(&self.hooks, "attachments");
         let key = std::slice::from_ref(owner);
-        match method {
-            "init" => {
+        match Attachment::after(method, || js.call(&pending()?, "has", key).map(|v| js.truthy(&v)))? {
+            Attachment::Initialize => {
                 let options = js.get(args, "2")?;
                 let options = if js.nullish(&options) { js.object()? } else { options };
                 js.call(&pending()?, "set", &[owner.clone(), options])?;
             }
-            "attach" if js.truthy(&js.call(&pending()?, "has", key)?) => {
+            Attachment::Retain => {
                 let sessions = self.handles()?;
                 let session = js.get(args, "2")?;
                 let options = js.get(args, "3")?;
                 let supplied = js.opt_get(&options, "name")?;
-                let name = if js.nullish(&supplied) {
-                    js.get_static(&js.get_static(&session, "definition")?, "id")?
-                } else {
-                    supplied
-                };
+                let name = Attachment::name((!js.nullish(&supplied)).then_some(supplied), || {
+                    js.get_static(&js.get_static(&session, "definition")?, "id")
+                })?;
                 let row = if js.is_undefined(&options) {
                     js.array(&[session])?
                 } else {
@@ -83,19 +82,19 @@ impl<J: Js> Team<J> {
                 };
                 js.call(&sessions, "set", &[name, row])?;
             }
-            "detach" => {
+            Attachment::Detach => {
                 let sessions = js.call(&attachments()?, "get", key)?;
                 if !js.is_undefined(&sessions) {
                     js.call(&sessions, "delete", &[js.get(args, "2")?])?;
                 }
             }
-            "dispose" => {
+            Attachment::Dispose => {
                 js.call(&pending()?, "delete", key)?;
                 let sessions = js.call_static(&attachments()?, "get", key)?;
                 js.opt_call(&sessions, "clear", &[])?;
                 js.call_static(&attachments()?, "delete", key)?;
             }
-            _ => {}
+            Attachment::Ignore => {}
         }
         Ok(())
     }

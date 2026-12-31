@@ -31,10 +31,15 @@ impl super::Coordinator {
     pub(super) fn join_team(
         &mut self,
         (member, worker): (MemberId, super::WorkerId),
-        agent_id: &str,
+        (agent_id, conversation): (&str, Option<String>),
         at: &super::Stamp,
     ) -> Result<(), ManagedFault> {
-        self.members.join(worker, agent_id.to_owned())?;
+        self.members.join(worker, agent_id.to_owned(), conversation)?;
+        let (_, _, id) = self
+            .members
+            .worker_identity(worker)
+            .ok_or(super::RosterFault::UnknownWorker)?;
+        self.timeline.converse(member, Some(id));
         self.timeline.set_agent(member, agent_id);
         if self.expects_task(member) {
             self.announce((member, worker))?;

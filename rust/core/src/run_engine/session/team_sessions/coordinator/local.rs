@@ -241,7 +241,8 @@ impl Coordinator {
         lead: &JsonSession,
     ) -> Result<NamedWorker, ManagedFault> {
         let role = self.resolve_role(request.role.as_deref())?;
-        let request = self.spawn_context(request, role.as_ref())?;
+        let mut request = self.spawn_context(request, role.as_ref())?;
+        let conversation = request.conversation_id.take();
         let forced = role.as_ref().and_then(super::super::roles::Role::context);
         let context = forced
             .or(request.context)
@@ -269,7 +270,10 @@ impl Coordinator {
             lead.lend_history(&mut session.log)?;
             session.history = session.log.messages().cloned().collect();
         }
-        let conversation_id = self.identity.allocate()?;
+        let conversation_id = match conversation {
+            Some(id) => id,
+            None => self.identity.allocate()?,
+        };
         let registration = Registration::from_resolved(request, conversation_id);
         if let Some(host) = &mut session.lifecycle {
             host.worker = Some(crate::run_engine::lifecycle_hooks::session::Worker {

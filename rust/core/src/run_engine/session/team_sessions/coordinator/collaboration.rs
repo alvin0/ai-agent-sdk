@@ -15,13 +15,15 @@ use crate::{
     team::{Board, Notices, board_tools, managed_catalog::Tool},
 };
 mod mutations;
+pub(in crate::run_engine::session::team_sessions) use mutations::Decision;
 mod notices;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{cell::RefCell, collections::BTreeMap};
 
-pub(super) struct Shared {
-    board: Board,
+pub(in crate::run_engine::session::team_sessions) struct Shared {
+    pub(in crate::run_engine::session::team_sessions) board: Board,
+    pub(in crate::run_engine::session::team_sessions) resident: bool,
     pending: Option<mutations::Pending>,
     pub(super) deadline: Option<u64>,
     notices: RefCell<Notices>,
@@ -81,6 +83,7 @@ impl Shared {
         Ok(Self {
             deadline,
             board,
+            resident: false,
             pending: None,
             notices: RefCell::default(),
             limit,
@@ -216,32 +219,24 @@ impl TeamRun {
         (tool, raw): (Tool, &str),
         stamp: &Stamp,
     ) -> Result<ToolOutcome, ManagedFault> {
-        let input = match read_arguments(raw) {
-            Ok(value) => value,
+        let input = match arguments(tool, raw) {
+            Ok(input) => input,
             Err(error) => {
                 return Ok(ToolOutcome {
                     error: Some(error),
-                    ..ToolOutcome::default()
+                    ..Default::default()
                 });
             }
         };
-        let action = match tool {
-            Tool::TaskCreate => "create",
-            Tool::TaskUpdate => "update",
-            Tool::TaskList => "list",
-            _ => return Err(unavailable().into()),
-        };
-        if let Err(error) = validate(action, &input) {
-            return Ok(invalid(&error));
-        }
         let result = if tool == Tool::TaskList {
             let owner = self.managed.as_mut().ok_or_else(unavailable)?;
             owner.collaboration.as_mut().ok_or_else(unavailable)?.board.apply(
                 "list",
-                &json!({"compact":true,"ids":input.get("ids"),"status":input.get("status")}),
+                &json!({"compact":board_tools::COMPACT_LIST,"ids":input.get("ids"),"status":input.get("status")}),
             )
         } else {
             self.change_task(member, (tool == Tool::TaskCreate, &input), stamp)?
+                .map(Decision::wire)
         };
         match result {
             Ok(value) => indented(value),
@@ -253,16 +248,26 @@ impl TeamRun {
     }
 }
 
+pub(in crate::run_engine::session::team_sessions) fn arguments(
+    tool: Tool,
+    raw: &str,
+) -> Result<Value, crate::run_engine::protocol::ToolFailure> {
+    let input = read_arguments(raw)?;
+    let action = board_tools::operation(tool);
+    if let Err(message) = validate(action, &input)
+        && let Some(error) = invalid(&message).error
+    {
+        return Err(error);
+    }
+    Ok(input)
+}
 fn validate(action: &str, input: &Value) -> Result<(), String> {
     board_tools::parse(&json!(action), &mut |query, _| {
         Ok(match query {
             "keys" => input
                 .as_object()
                 .map_or(Value::Null, |obj| json!(obj.keys().collect::<Vec<_>>())),
-            "validIds" => json!(input.get("ids").is_none_or(|ids| {
-                ids.as_array()
-                    .is_some_and(|ids| ids.len() <= 128 && ids.iter().all(Value::is_string))
-            })),
+            "validIds" => json!(input.get("ids").is_none_or(|ids| { board_tools::valid_ids(ids) })),
             _ => input[query].clone(),
         })
     })
@@ -303,7 +308,7 @@ impl JsonTeamSessions {
         let owner = self.0.managed.as_mut().ok_or_else(unavailable)?;
         let shared = owner.collaboration.as_mut().ok_or_else(unavailable)?;
         let result = match command {
-            Command::Settle { reply } => self.0.settle_change(reply)?,
+            Command::Settle { reply } => self.0.settle_change(reply)?.map(Decision::wire),
             Command::Snapshot {} => shared.board.apply("snapshot", &Value::Null),
             Command::List { input } => shared.board.apply("list", &input),
             Command::Parse { action, input } => validate(&action, &input)
@@ -321,7 +326,9 @@ impl JsonTeamSessions {
                         Vec::new(),
                     );
                 };
-                self.0.request_change(member, (create, &input), &stamp)?
+                self.0
+                    .request_change(member, (create, &input), &stamp)?
+                    .map(Decision::wire)
             }
         };
         let result = result.map_err(board_error);

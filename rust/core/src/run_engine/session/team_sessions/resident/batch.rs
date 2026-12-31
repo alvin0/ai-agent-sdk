@@ -16,6 +16,8 @@ use std::mem::take;
 
 /// A pause can be released by the corresponding timer or an earlier wake.
 pub struct Pause {
+    /// A model mutation joining the same write queue as public board callers.
+    pub task: Option<super::TaskControl>,
     /// A tool paused for an application store, otherwise absent.
     pub store: Option<super::StoreTool>,
     pub(super) effect: Option<EffectId>,
@@ -195,7 +197,8 @@ impl Team {
                 });
             }
             Pause {
-                store: wait.memory.map(|op| super::StoreTool::new(wait.effect, op)),
+                task: wait.task.map(|control| *control),
+                store: wait.memory.map(|op| super::StoreTool::new(wait.effect, *op)),
                 effect: Some(wait.effect),
                 delay_ms: wait.delay_ms,
             }

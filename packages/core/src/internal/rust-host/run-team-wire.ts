@@ -25,7 +25,7 @@ export type WorkerSetupResult =
   | { kind: 'stale' }
 export type WorkerSetupReceipt =
   | { kind: 'template'; agentId: string; inheritance: WorkerGuards }
-  | { kind: 'configured'; config: ReturnType<typeof captureWorkerSession>['configuration']; agentId: string; inheritance?: WorkerGuards }
+  | { kind: 'configured'; config: ReturnType<typeof captureWorkerSession>['configuration']; agentId: string; conversationId?: string; inheritance?: WorkerGuards }
   | { kind: 'failed'; message: string }
   | { kind: 'cancelled' }
 export type PeerDelivery =

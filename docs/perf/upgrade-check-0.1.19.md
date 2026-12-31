@@ -2,11 +2,11 @@
 
 Before a release, the whole SDK was compared with the published 0.1.19: is an application that upgrades still served in the same way? This document has the areas that were checked, the faults that were found and fixed, and every difference that is left. A difference that is listed here is **not accepted yet**. That is the decision of the project owner.
 
-The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that time. On 2026-12-31 it was repeated on a release build of commit `626ca4f4`: 88 comparison scripts, the complete tests of 0.1.19 on the native add-on and on WebAssembly, exports and types, Bun, Deno, Jest, Vitest, Next.js, esbuild and worker threads. It found no difference besides five faults in the lifecycle hooks, which are fixed since then, and the rows of this document. These areas have to run again on the build that is released.
+The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that time. On 2026-12-31 it was repeated on a release build of commit `626ca4f4`: 88 comparison scripts, the complete tests of 0.1.19 on the native add-on and on WebAssembly, exports and types, Bun, Deno, Jest, Vitest, Next.js, esbuild and worker threads. It found no difference besides five faults in the lifecycle hooks, which are fixed since then, and the rows of this document. It missed two faults of managed teams, because no script gave a worker its own conversation id or let a worker end before the lead waited for it. Both have tests now. These areas have to run again on the build that is released.
 
 ## Open faults
 
-None is known. The last five were found on 2026-12-31 in the lifecycle hooks and fixed on the same day, see [below](#faults-that-were-found-and-fixed). They are not part of the release build above.
+None is known. The last seven were found on 2026-12-31, five in the lifecycle hooks and two in managed teams, and fixed on the same day, see [below](#faults-that-were-found-and-fixed). The fixes are not part of the release build above.
 
 ## How it was checked
 
@@ -119,6 +119,8 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - `spawn_agents` made its checks in another order, and some refusals had other texts or codes.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.
+- The conversation id that an application sets for a worker, with `workerSessionOptions` or a factory, was replaced by a new one.
+- `wait_agents` on the lean tool surface could answer without a report when the worker ended very quickly. The report came with the next request instead.
 
 **Objects that the application keeps or changes**
 

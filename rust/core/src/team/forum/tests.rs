@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::json;
 
 fn open(config: Value) -> Result<Box<Board>> {
     parse::<Config>(&config.to_string())?.open("team1")
@@ -12,7 +13,7 @@ fn durable(requirement: &str) -> Result<Box<Board>> {
         "scope":{"kind":"team","namespace":"tenant"},"requirement":requirement}}))
 }
 fn run(b: &mut Board, who: &str, tool: Tool, body: Value) -> Result<Reply> {
-    b.tool(who, (tool, &body.to_string()), "2026-12-18T00:00:00Z")
+    b.tool(who, BoardQuery::tool(tool, &body.to_string())?, "2026-12-18T00:00:00Z")
 }
 fn message(key: &str) -> Value {
     json!({"request_id":key,"text":"result","channel":"dev"})
@@ -85,7 +86,7 @@ fn access_applies_to_read_reply_mention_and_retry() -> Result<()> {
     assert!(run(&mut b, "/root/b", Tool::BoardRead, json!({"post_id":"p1"})).is_err());
     assert!(run(&mut b, "/root/b", Tool::BoardList, json!({"channel":"dev"})).is_err());
     assert_eq!(
-        run(&mut b, "/root/b", Tool::BoardChannels, json!({}))?.value,
+        json!(run(&mut b, "/root/b", Tool::BoardChannels, json!({}))?.value),
         json!({"channels":[]})
     );
     assert!(open(json!({"channels":[{"name":"dev","post":null}]})).is_err());
@@ -100,11 +101,12 @@ fn escaped_pages_round_trip_and_enforce_caps() -> Result<()> {
     {
         let write = json!({"channel":"dev","request_id":i.to_string(),"text":text});
         let receipt = run(&mut b, "/root", Tool::BoardPost, write)?;
-        let id = receipt.value.get("post_id").ok_or("missing id")?;
+        let value = json!(receipt.value);
+        let id = value.get("post_id").ok_or("missing id")?;
         let mut result = String::new();
         let mut offset = 0;
         loop {
-            let page = run(&mut b, "/root", Tool::BoardRead, json!({"post_id":id,"offset":offset}))?.value;
+            let page = json!(run(&mut b, "/root", Tool::BoardRead, json!({"post_id":id,"offset":offset}))?.value);
             assert!(page.to_string().len() <= OUTPUT);
             let part = page.get("text").and_then(Value::as_str).ok_or("no page")?;
             assert!(part.chars().count() <= 20000);
@@ -134,10 +136,8 @@ fn publish_only_after_matching_cas_and_restore_silently() -> Result<()> {
     b.receipt(1, json!({"status":"not-found"}))?;
     let pending = run(&mut b, "/root", Tool::BoardPost, message("a"))?;
     assert!(pending.notice.is_none() && b.data.posts.is_empty());
-    let snapshot = pending
-        .value
-        .pointer("/request/input/snapshot")
-        .ok_or("missing snapshot")?;
+    let packet = json!(pending.value);
+    let snapshot = packet.pointer("/request/input/snapshot").ok_or("missing snapshot")?;
     assert!(b.receipt(3, json!({"status":"committed","revision":"stale"})).is_err());
     let accepted = b.receipt(2, json!({"status":"committed","revision":"r1"}))?;
     assert!(accepted.notice.is_some());
@@ -150,12 +150,11 @@ fn publish_only_after_matching_cas_and_restore_silently() -> Result<()> {
             .is_none()
     );
     let retry = run(&mut other, "/root", Tool::BoardPost, message("a"))?;
-    assert_eq!(retry.value, accepted.value);
+    assert_eq!(json!(retry.value), json!(accepted.value));
     assert!(retry.notice.is_none());
     let write = run(&mut other, "/root/b", Tool::BoardPost, message("a"))?;
     assert_eq!(
-        *write
-            .value
+        *json!(write.value)
             .pointer("/request/input/expectedRevision")
             .ok_or("revision")?,
         "r1"
@@ -177,7 +176,7 @@ fn invalid_load_never_grants_permission_to_overwrite() -> Result<()> {
         assert_eq!(outcome.is_err(), requirement == "required");
         assert_eq!(write.is_err(), requirement == "required");
         if let Ok(ok) = write {
-            assert!(ok.value.get("request").is_none())
+            assert!(json!(ok.value).get("request").is_none())
         }
     }
     Ok(())
