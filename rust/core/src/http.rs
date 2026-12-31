@@ -6,6 +6,7 @@ mod parser;
 #[cfg(feature = "companion-a2a")]
 pub(crate) use parser::utf8::Decoder;
 mod response;
+pub use response::is_event_stream;
 mod standalone;
 mod terminal;
 
@@ -18,7 +19,7 @@ pub(crate) use decoder::packet_data;
 pub use standalone::parse_sse;
 pub use terminal::TerminalFinish;
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SseEvent {
     pub event: Option<String>,
     pub data: String,

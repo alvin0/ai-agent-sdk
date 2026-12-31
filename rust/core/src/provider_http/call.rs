@@ -2,6 +2,7 @@
 //! byte limits, deadline and error mapping used by the SDK bindings.
 mod date;
 mod exchange;
+pub use super::logs::ProviderResponseLogRecord;
 pub use date::http_date_ms;
 #[cfg(feature = "js-glue")]
 pub(crate) use exchange::binding::{Completion, Dispatch, GenerationExchange, GenerationPlan};
@@ -133,6 +134,14 @@ impl ProviderCall {
         if let Some(request) = Rc::get_mut(&mut self.request) {
             request.max_request_bytes = request_bytes;
             request.max_error_body_bytes = error_bytes;
+        }
+        self
+    }
+
+    /// Request a response log effect for each decoded SSE attempt. Off by default.
+    pub fn response_logging(mut self, enabled: bool) -> Self {
+        if let Some(request) = Rc::get_mut(&mut self.request) {
+            request.log_response = enabled;
         }
         self
     }

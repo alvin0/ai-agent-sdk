@@ -12,6 +12,8 @@ mod custom;
 use custom::Protocol;
 pub use custom::{SseEvent, WireProtocol, WireRequest, WireTranslator};
 mod effects;
+mod logging;
+pub use crate::core::provider_http::call::ProviderResponseLogRecord;
 mod targets;
 use targets::{named_target, validate};
 mod sse;
@@ -56,12 +58,13 @@ use tokio::{
 pub use crate::core::http::SseLimits;
 /// Wire format, credential scheme and decoder selected for an HTTP model.
 pub use crate::core::provider_http::call::ModelProtocol;
-/// Limits for retrying a provider request before it commits output.
+/// Settings for retrying a provider request before it commits output.
 pub use crate::core::provider_http::call::Retry;
 pub use crate::core::provider_http::policy::retry_after;
 
 #[derive(Clone, Default)]
-struct Limits {
+struct Settings {
+    logger: Option<logging::Logger>,
     head: Option<Duration>,
     attempt_ms: Option<u64>,
     body: Option<(usize, usize)>,
@@ -77,7 +80,7 @@ struct Job {
     output: Output,
     end: End,
     retry: Retry,
-    limits: Limits,
+    settings: Settings,
 }
 
 struct Provider {
@@ -111,7 +114,7 @@ pub struct HttpModel {
     plan: Option<Arc<PreparedProvider>>,
     jobs: mpsc::UnboundedSender<Job>,
     retry: Retry,
-    limits: Limits,
+    settings: Settings,
 }
 
 impl HttpModel {
@@ -172,8 +175,11 @@ impl HttpModel {
         let mut model = Self::named_using(config, credential, || {
             Ok(crate::client::Transport::Pooled(pool.clone()))
         })?;
-        model.limits.stream.get_or_insert_with(Default::default).idle_timeout_ms =
-            u64::try_from(pool.timeout.as_millis()).unwrap_or(u64::MAX).max(1);
+        model
+            .settings
+            .stream
+            .get_or_insert_with(Default::default)
+            .idle_timeout_ms = u64::try_from(pool.timeout.as_millis()).unwrap_or(u64::MAX).max(1);
         Ok(model)
     }
 
@@ -267,31 +273,31 @@ impl HttpModel {
             jobs,
             observer: None,
             retry: Retry::default(),
-            limits: Limits::default(),
+            settings: Settings::default(),
         })
     }
 
     /// Bound connect, TLS, upload and time to response headers together on each send.
     pub fn with_head_timeout(mut self, timeout: Duration) -> Self {
-        self.limits.head = Some(timeout);
+        self.settings.head = Some(timeout);
         self
     }
 
     /// Bound each HTTP attempt through the end of its response, excluding credential and backoff.
     pub fn with_attempt_timeout(mut self, timeout: Duration) -> Self {
-        self.limits.attempt_ms = Some(u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX));
+        self.settings.attempt_ms = Some(u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX));
         self
     }
 
     /// Configure response bytes, idle timeout, chunks, events and event size.
     pub fn with_stream_limits(mut self, limits: SseLimits) -> Self {
-        self.limits.stream = Some(limits);
+        self.settings.stream = Some(limits);
         self
     }
 
     /// Limit bytes in the serialized request and the captured body of a failed response.
     pub fn with_body_limits(mut self, request_bytes: usize, error_bytes: usize) -> Self {
-        self.limits.body = Some((request_bytes, error_bytes));
+        self.settings.body = Some((request_bytes, error_bytes));
         self
     }
 
@@ -317,13 +323,13 @@ async fn serve(provider: Rc<Provider>, mut jobs: mpsc::UnboundedReceiver<Job>) {
                 output,
                 end,
                 retry,
-                limits,
+                settings,
             } = job;
             let cancel = request.cancel.clone();
             let result = tokio::select! {
                 _ = output.closed() => return,
                 answer = call::Exchange::until_cancelled(
-                    &cancel, provider.run(request, &output, (retry, limits))
+                    &cancel, provider.run(request, &output, (retry, settings))
                 ) => answer,
             };
             let _ = end.send(result);
@@ -332,29 +338,39 @@ async fn serve(provider: Rc<Provider>, mut jobs: mpsc::UnboundedReceiver<Job>) {
 }
 
 impl Provider {
-    async fn run(&self, request: ModelRequest, output: &Output, (retry, limits): (Retry, Limits)) -> Result<(), Error> {
-        let mut effects = effects::Effects::new(self.host.clone(), limits.head);
-        let stream = limits
+    async fn run(
+        &self,
+        request: ModelRequest,
+        output: &Output,
+        (retry, settings): (Retry, Settings),
+    ) -> Result<(), Error> {
+        let logging = settings.logger.is_some();
+        let mut effects = effects::Effects::new(self.host.clone(), settings.head, settings.logger.clone());
+        let stream = settings
             .stream
             .unwrap_or_else(|| self.protocol.stream_defaults(&request.model));
         let mut call = self
             .prepare(request, &mut effects)
             .await?
             .retry(retry)
-            .limits(stream, limits.attempt_ms);
-        if let Some((request, error)) = limits.body {
+            .response_logging(logging)
+            .limits(stream, settings.attempt_ms);
+        if let Some((request, error)) = settings.body {
             call = call.body_limits(request, error);
         }
-        let mut exchange = call.start(self.clock());
+        let mut driver = logging::Driver {
+            exchange: call.start(self.clock()),
+            logger: settings.logger,
+        };
         loop {
-            let packet = exchange.poll().map_err(invalid)?;
+            let packet = driver.exchange.poll().map_err(invalid)?;
             for action in packet.actions {
                 effects.issue(action, self, output).await?;
             }
             if let Some(result) = packet.result {
                 return result.map_err(|failure| effects.failure(failure));
             }
-            effects.resume(&mut exchange).await?;
+            effects.resume(&mut driver.exchange).await?;
         }
     }
 

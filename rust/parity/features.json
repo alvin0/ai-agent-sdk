@@ -2179,9 +2179,17 @@
     }},
   {"id": "http", "title": "Connect a model over HTTP", "area": "Providers and transport", "state": "partial",
    "open": "Missing connection defaults, custom headers, body overrides, dialects and transport extension points.",
-   "rust": ["runtime::http::HttpModel", "runtime::http::ModelProtocol"],
-   "tests": ["consumer/http::standalone_http_round_trip", "consumer/http_usage::http_usage_matches_typescript"],
-   "fixtures": ["upgrade-http-usage"],
+   "rust": ["runtime::http::HttpModel", "runtime::http::ModelProtocol",
+     "runtime::http::ProviderResponseLogRecord"],
+   "for": {
+     "HttpProviderOptions.responseLogger": "runtime::http::HttpModel::with_response_logger",
+     "RuntimeHttpProviderOptions.responseLogger": "runtime::http::HttpModel::with_response_logger"
+   },
+   "tests": ["consumer/http::standalone_http_round_trip", "consumer/http_usage::http_usage_matches_typescript",
+     "consumer/http_usage::response_logging_redacts_the_full_header_set",
+     "consumer/http_usage::overlapping_loggers_keep_attempt_ids_and_frames_separate",
+     "consumer/http_usage::dropping_a_reader_logs_the_frames_seen_so_far"],
+   "fixtures": ["upgrade-http-usage", "upgrade-response-headers"],
    "exports": {
       "provider-http": "DEFAULT_MAX_ERROR_BODY_BYTES DEFAULT_MAX_REQUEST_BYTES DEFAULT_MAX_RESPONSE_BYTES DEFAULT_MAX_RESPONSE_CHUNKS DEFAULT_REQUEST_TIMEOUT_MS FieldFallbackAdapter FieldFallbackOptions HTTP_PROVIDER_ERROR_CODES HeaderContext HttpConnection HttpModelAdapter HttpProviderOptions HttpTransportConnection HttpTransportRequestInput HttpTransportSession JSON_MEDIA_TYPES ParsedErrorBody ProviderRequest RequestContext ResolvedTransportLimits RuntimeHttpProviderOptions captureTransportConnection createHttpProvider createRuntimeHttpProvider endpointHeaders httpErrorCode isJsonMediaType mergeRequestBody parseErrorBody requestIdFrom resolveTransportLimits transportJson"
     },
@@ -2334,8 +2342,9 @@
   {"id": "openai", "title": "Configure OpenAI as a named provider", "area": "Providers and transport", "state": "partial",
    "open": "Add transforms, discovery and runtime plugin defaults. Support mixed Responses and Chat catalogs.",
    "rust": ["runtime::http::OpenAi", "runtime::http::OpenAiChat", "runtime::http::ProviderConfig", "runtime::http::CatalogModel", "runtime::http::HttpModel::catalog", "runtime::http::HttpModel::resolve_model"],
-   "tests": ["consumer/providers::named_providers_match_typescript", "consumer/providers::concurrent_refusals_do_not_replay", "consumer/providers::header_and_endpoint_refusals_match_typescript"],
-   "fixtures": ["upgrade-named-providers"],
+   "tests": ["consumer/providers::named_providers_match_typescript", "consumer/providers::concurrent_refusals_do_not_replay", "consumer/providers::header_and_endpoint_refusals_match_typescript",
+     "consumer/copilot_provider::transports_use_configured_headers_and_prefixes"],
+   "fixtures": ["upgrade-named-providers", "upgrade-provider-getters"],
    "exports": {
       "provider-openai": "ChatCompletionsDialect OPENAI_BASE_URL OpenAiAdapterOptions OpenAiApi OpenAiCatalogModel OpenAiChatCompletionsCompat OpenAiCredential OpenAiPluginOptions OpenAiProviderOptions ResponsesDialect openAiAdapter openAiChatCompletionsProtocol openAiPlugin openAiResponsesProtocol"
     },
@@ -2433,11 +2442,12 @@
    "rust": ["login::LoginFile", "login::CopilotFile", "runtime::http::Copilot", "runtime::http::CopilotModel", "runtime::http::CopilotRouter", "login::CopilotTokens", "login::CopilotToken", "login::CopilotLogin", "login::CopilotTimer", "login::LoginRecord", "login::LoginError"],
    "tests": ["consumer/login_settings::bad_settings_match_typescript",
      "consumer/copilot_provider::copilot_provider_matches_typescript",
+     "consumer/copilot_provider::transports_use_configured_headers_and_prefixes",
      "consumer/copilot_tokens::exchange_and_cache_match_typescript",
      "consumer/copilot_login::device_authorization_matches_typescript",
      "consumer/login_files::login_files_match_typescript", "consumer/login_files::rust_rotations_are_readable_by_typescript",
      "consumer/login_files::paths_are_selected_without_opening_a_store"],
-   "fixtures": ["upgrade-rotated-grant", "upgrade-login-settings", "upgrade-login-files", "upgrade-copilot-login", "upgrade-copilot-exchange", "upgrade-copilot-provider"],
+   "fixtures": ["upgrade-rotated-grant", "upgrade-login-settings", "upgrade-login-files", "upgrade-copilot-login", "upgrade-copilot-exchange", "upgrade-copilot-provider", "upgrade-provider-getters"],
    "exports": {
       "auth-node/copilot": "COPILOT_AUTH_PATH_ENV COPILOT_BASE_URL COPILOT_CATALOG_PATH COPILOT_DEFAULT_CATALOG_TIMEOUT_MS COPILOT_DEFAULT_DIALECT COPILOT_DEFAULT_MAX_CATALOG_BYTES COPILOT_DEFAULT_MAX_CATALOG_CHUNKS COPILOT_DEFAULT_MAX_CATALOG_MODELS COPILOT_DEFAULT_POLL_INTERVAL_SECONDS COPILOT_DEVICE_CODE_MAX_WAIT_MS COPILOT_DEVICE_LOGIN_WARNING COPILOT_DISPLAY_NAME COPILOT_DUAL_PROTOCOL_ID COPILOT_EDITOR_PLUGIN_VERSION COPILOT_EDITOR_VERSION COPILOT_ERROR_CODES COPILOT_LOGIN_COMMAND COPILOT_OAUTH_CLIENT_ID COPILOT_OAUTH_SCOPE COPILOT_PROVIDER_ID COPILOT_RESPONSES_MODEL_PREFIXES COPILOT_ROUTE_ID COPILOT_SLOW_DOWN_INCREMENT_SECONDS COPILOT_TOKEN_EXCHANGE_MARGIN_MS COPILOT_TOKEN_EXCHANGE_PATH ChatCompletionsProtocolLike CopilotAccountIdentity CopilotApiToken CopilotAuthFile CopilotAuthPathOptions CopilotAuthStore CopilotCatalogLimits CopilotCatalogOptions CopilotCatalogSnapshot CopilotCredentialFailure CopilotCredentialSnapshot CopilotCredentialStore CopilotDeviceCode CopilotDeviceLoginError CopilotDeviceLoginReason CopilotDialect CopilotDualProtocolOptions CopilotEditorHeaders CopilotEmbeddingModel CopilotEndpoint CopilotEndpointDecision CopilotEndpointRouter CopilotEndpointRouterOptions CopilotErrorCode CopilotExchangeOptions CopilotGenerationModel CopilotGitHubToken CopilotLegacyProviderOptions CopilotLoginProgress CopilotLoginResult CopilotNodeProviderOptions CopilotOAuthOptions CopilotOmitReason CopilotOmittedModel CopilotPluginOptions CopilotProviderOptions CopilotSubProtocol CopilotTimer CopilotTokenCache CopilotTokenCacheEntry CopilotTokenCacheOptions CopilotTokenExchangeError CopilotTokenExchangeFailureKind CopilotTokenExpiry DEFAULT_COPILOT_AUTH_PATH DEFAULT_COPILOT_OAUTH_ISSUER DEFAULT_COPILOT_TIMER DEFAULT_GITHUB_API_BASE_URL GetCopilotTokenOptions ResponsesProtocolLike copilotAccountAuthPath copilotAdapter copilotCatalogCacheOptions copilotDualProtocol copilotNodeProviderPlugin copilotPlugin createCopilotEndpointRouter createCopilotTokenCache credentialFailure discoverCopilotModels exchangeCopilotToken fileCopilotAuthStore fileCopilotCredentialStore getCopilotToken memoryCopilotAuthStore memoryCopilotCredentialStore partitionCopilotCatalog requestCopilotDeviceCode requireGitHubToken resolveCopilotAuthPath resolveCopilotCatalogLimits runCopilotDeviceLogin shouldExchange toChatCompletionsDialect toResponsesDialect",
       "auth-node": "bin/ai-agent-sdk-copilot-login",

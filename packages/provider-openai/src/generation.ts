@@ -54,8 +54,7 @@ function cacheKey(options: Captured) {
   })
 }
 
-function routes(options: Captured) {
-  const { models, api } = options
+function routes(api: Captured['api'], models: Captured['models']) {
   if (models === undefined && api === undefined) return { defaultApi: base().api } as Routes
   if (models != null && !Array.isArray(models)) throw new TypeError('models?.some is not a function')
   return policy<Routes>('generationRoutes', [api, models?.length], {
@@ -109,7 +108,8 @@ function settings(options: Captured, models: readonly OpenAiCatalogModel[] | und
 
 function adapter(options: Captured, composed: boolean) {
   function build(key: string | null): ModelAdapter {
-    const route = routes(options)
+    const { api: defaultApi, models: catalog } = options
+    const route = routes(defaultApi, catalog)
     function open(api: OpenAiApi, models?: readonly OpenAiCatalogModel[]) {
       const { dialect, protocol } = wire(options, api, key)
       const config = { displayName: options.displayName ?? base().displayName, dialect,
@@ -119,8 +119,8 @@ function adapter(options: Captured, composed: boolean) {
       }
       return createHttpProvider(config as unknown as Parameters<typeof createHttpProvider>[0])
     }
-    if (!route.apis) return open(route.defaultApi, options.models)
-    const select = (i: number) => options.models![i]!
+    if (!route.apis) return open(route.defaultApi, catalog)
+    const select = (i: number) => catalog![i]!
     const primary = open('responses', route.responses.map(select))
     const secondary = open('chat-completions', route.chat.map(select))
     return new OpenAiDualApiAdapter(primary, secondary, new Map(route.apis), route.defaultApi)

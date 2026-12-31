@@ -116,6 +116,10 @@ impl GenerationPlan {
         Ok(Self(plan::generation(text)?.into()))
     }
 
+    pub(crate) fn logs_response(&self) -> bool {
+        self.0.log_response
+    }
+
     /// Retain neither request logging material nor tool or output schemas.
     pub(crate) fn reusable(&self) -> bool {
         !self.0.log_request

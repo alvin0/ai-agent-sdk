@@ -34,6 +34,7 @@ pub(super) struct Effects {
     handles: BTreeMap<Ticket, AbortHandle>,
     body: Option<TokioBody>,
     credential: Vec<(String, String)>,
+    logger: Option<super::logging::Logger>,
     head: Option<Duration>,
 }
 
@@ -44,7 +45,7 @@ impl Effects {
     }
 
     /// Own the resources for a single exchange.
-    pub(super) fn new(host: Rc<TokioHost>, head: Option<Duration>) -> Self {
+    pub(super) fn new(host: Rc<TokioHost>, head: Option<Duration>, logger: Option<super::logging::Logger>) -> Self {
         Self {
             host,
             tasks: JoinSet::new(),
@@ -52,6 +53,7 @@ impl Effects {
             body: None,
             credential: Vec::new(),
             head,
+            logger,
         }
     }
 
@@ -66,6 +68,19 @@ impl Effects {
                     Material::Headers(headers) => headers,
                 };
                 self.complete(ticket, Receipt::Ready);
+            }
+            Action::ResponseLog(ticket, record) => {
+                let logger = self
+                    .logger
+                    .clone()
+                    .ok_or_else(|| Error::host("Missing response logger"))?;
+                let pending = super::logging::begin(logger, *record);
+                self.start(ticket, async move {
+                    if let Some(completion) = pending {
+                        completion.await;
+                    }
+                    Reply::new(ticket, Receipt::Ready)
+                });
             }
             Action::Send(ticket, mut request) => {
                 request.headers.extend(self.credential.iter().cloned());

@@ -8,7 +8,11 @@ pub(super) fn bind<J: Js>(js: J, input: J::Value) -> JsResult<J> {
     let facts = js.text(&input).unwrap_or_default();
     let plan = GenerationPlan::capture(&facts).map_err(|error| js.error("Error", &error.to_string()))?;
     let reusable = js.boolean(plan.reusable());
-    let selected = js.parse(js.string(&serde_json::json!(open::host::SELECTED).to_string()))?;
+    let selected = if plan.logs_response() {
+        js.function(move |[response, _, _]| open::host::capture(js, response, true))?
+    } else {
+        js.parse(js.string(&serde_json::json!(crate::provider_http::TRANSPORT_HEADERS).to_string()))?
+    };
     let start = js.function(move |_| attempt(js, plan.start(open::operation::sync(js, Default::default()))))?;
     js.record_static(&[("reusable", reusable), ("selected", selected), ("start", start)])
 }

@@ -12,6 +12,7 @@ pub(in crate::js_glue) struct Operation<J: Js> {
     copilot: Option<super::copilot::Dispatch<J>>,
     pub(in crate::js_glue) sample: Rc<std::cell::Cell<Option<f64>>>,
     pub(in crate::js_glue) packets: bool,
+    logs_response: bool,
     timer: J::Value,
     capture: J::Value,
     pub(in crate::js_glue) channel: Option<Rc<crate::js_glue::promise::Channel<J>>>,
@@ -29,10 +30,12 @@ pub(super) fn bind<J: Js>(
     let capture = js.get_static(api, "captureHttpHeaders")?;
     let start = || {
         let sample = Rc::default();
+        let logs_response = plan.operation.as_ref().is_ok_and(|op| op.logs_response());
         let packets = plan.operation.as_ref().is_ok_and(|op| op.packets());
         let (task, copilot) = plan.start((sync(js, Rc::clone(&sample)), body), caller.clone())?;
         let port = Operation {
             packets,
+            logs_response,
             sample,
             copilot,
             state: Rc::clone(&state),
@@ -177,9 +180,13 @@ impl<J: Js> Operation<J> {
             return host_effects::rejected_response(js, &response, redirect, signal);
         }
         let status = js.get_static(&response, "status")?;
-        let source = js.get_static(&response, "headers")?;
-        let names = js.parse(js.string(&serde_json::json!(super::host::SELECTED).to_string()))?;
-        let headers = js.invoke(&self.capture, &js.undefined(), &[source, names])?;
+        let headers = if self.logs_response {
+            super::host::capture(js, response.clone(), true)?
+        } else {
+            let source = js.get_static(&response, "headers")?;
+            let names = js.parse(js.string(&serde_json::json!(provider_http::TRANSPORT_HEADERS).to_string()))?;
+            js.invoke(&self.capture, &js.undefined(), &[source, names])?
+        };
         let stream = js.get_static(&response, "body")?;
         let body = if js.equal(&stream, &js.null()) {
             None

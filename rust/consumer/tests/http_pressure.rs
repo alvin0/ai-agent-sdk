@@ -358,3 +358,30 @@ async fn retired_rows_do_not_lose_decoded_usage() -> Test {
 async fn committed_usage_is_billed_once_when_demand_expires() -> Test {
     timeout(BOUND, bill_after_pause(true)).await?
 }
+
+#[tokio::test]
+async fn an_interrupted_stream_reports_the_partial_response_once() -> Test {
+    let Probe { model, peer, alive } = probe().await?;
+    let (send, mut reports) = tokio::sync::mpsc::unbounded_channel();
+    let model = model.with_response_logger(move |record| {
+        let send = send.clone();
+        async move {
+            let _ = send.send(record.frames.len());
+            std::future::pending::<()>().await;
+        }
+    });
+    let cancel = Cancel::new();
+    let mut stream = model.stream(request(cancel.clone())?);
+    let server = tokio::spawn(stalled(peer, None));
+    let first = timeout(BOUND, stream.next()).await?.ok_or("first chunk")??;
+    assert!(matches!(first, Chunk::TextStart(0)));
+    drop(model);
+    cancel.cancel("stop");
+    timeout(BOUND, server).await???;
+    verify_failure(&mut stream, End::Cancel).await?;
+    drop(stream);
+    stopped(alive).await?;
+    assert!(reports.try_recv()? > 0);
+    assert_eq!(timeout(BOUND, reports.recv()).await?, None);
+    Ok(())
+}

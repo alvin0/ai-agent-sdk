@@ -6,52 +6,6 @@ import { generation } from './generation.ts'
 import type { OpenAiAdapterOptions, OpenAiProviderOptions, OpenAiPluginOptions } from './adapter-types.ts'
 export { OPENAI_BASE_URL } from './constants.ts'
 export type { OpenAiAdapterOptions, OpenAiProviderOptions, OpenAiPluginOptions, OpenAiCatalogModel, OpenAiChatCompletionsCompat, OpenAiCredential } from './adapter-types.ts'
-function captureOptions(source: object) {
-  if (source === null || typeof source !== 'object') return source
-  const options = source as Record<string, unknown>
-  const fields: Record<string, unknown> = {}
-  if ('apiKey' in options) fields.apiKey = options.apiKey
-  if ('baseUrl' in options) fields.baseUrl = options.baseUrl
-  if ('displayName' in options) fields.displayName = options.displayName
-  if ('headers' in options) fields.headers = options.headers
-  if ('allowInsecureHttp' in options) fields.allowInsecureHttp = options.allowInsecureHttp
-  if ('path' in options) fields.path = options.path
-  if ('query' in options) fields.query = options.query
-  if ('body' in options) fields.body = options.body
-  if ('transformRequest' in options) fields.transformRequest = options.transformRequest
-  if ('organization' in options) fields.organization = options.organization
-  if ('project' in options) fields.project = options.project
-  if ('api' in options) fields.api = options.api
-  if ('compat' in options) fields.compat = options.compat
-  if ('models' in options) fields.models = options.models
-  if ('store' in options) fields.store = options.store
-  if ('promptCacheKey' in options) fields.promptCacheKey = options.promptCacheKey
-  if ('promptCaching' in options) fields.promptCaching = options.promptCaching
-  if ('defaultMaxTokens' in options) fields.defaultMaxTokens = options.defaultMaxTokens
-  if ('defaultContextWindow' in options) fields.defaultContextWindow = options.defaultContextWindow
-  if ('streamIdleTimeoutMs' in options) fields.streamIdleTimeoutMs = options.streamIdleTimeoutMs
-  if ('requestTimeoutMs' in options) fields.requestTimeoutMs = options.requestTimeoutMs
-  if ('maxRequestBytes' in options) fields.maxRequestBytes = options.maxRequestBytes
-  if ('maxResponseBytes' in options) fields.maxResponseBytes = options.maxResponseBytes
-  if ('maxResponseChunks' in options) fields.maxResponseChunks = options.maxResponseChunks
-  if ('maxSseEvents' in options) fields.maxSseEvents = options.maxSseEvents
-  if ('maxSseEventChars' in options) fields.maxSseEventChars = options.maxSseEventChars
-  if ('maxErrorBodyBytes' in options) fields.maxErrorBodyBytes = options.maxErrorBodyBytes
-  if ('requestLoggerTimeoutMs' in options) fields.requestLoggerTimeoutMs = options.requestLoggerTimeoutMs
-  if ('retryPolicy' in options) fields.retryPolicy = options.retryPolicy
-  if ('requestLogger' in options) fields.requestLogger = options.requestLogger
-  if ('responseLogger' in options) fields.responseLogger = options.responseLogger
-  if ('fetch' in options) fields.fetch = options.fetch
-  if ('id' in options) fields.id = options.id
-  if ('routes' in options) fields.routes = options.routes
-  if ('defaultModel' in options) fields.defaultModel = options.defaultModel
-  for (const key of ['compat', 'retryPolicy', 'routes', 'defaultModel', 'models']) {
-    const value = fields[key]
-    if (Array.isArray(value)) fields[key] = value.map((row: unknown) => row && typeof row === 'object' ? { ...row } : row)
-    else if (value && typeof value === 'object') fields[key] = { ...value }
-  }
-  return fields
-}
 /**
  * Create an OpenAI adapter.
  *
@@ -65,7 +19,7 @@ function captureOptions(source: object) {
  * @returns the adapter, ready to register.
  */
 export function openAiAdapter(options: OpenAiAdapterOptions): ModelAdapter {
-  return generation('openAiAdapter', [captureOptions(options)], hooks)
+  return generation('openAiAdapter', [options], hooks)
 }
 /** Preferred transactional plugin for installing the OpenAI provider. */
 export function openAiPlugin(options: OpenAiProviderOptions): ComposableModelProviderPlugin & {
@@ -75,6 +29,6 @@ export function openAiPlugin(options: OpenAiPluginOptions): ModelProviderPlugin
 export function openAiPlugin(options: OpenAiProviderOptions | OpenAiPluginOptions): ModelProviderPlugin | ComposableModelProviderPlugin & {
   readonly family: 'openai';
 } {
-  return generation('openAiPlugin', [captureOptions(options)], hooks)
+  return generation('openAiPlugin', [options], hooks)
 }
 const hooks = {  }

@@ -207,10 +207,6 @@ enum PolicyPacket {
 }
 
 enum Body {
-    Snapshot {
-        entry: &'static str,
-        operation: &'static str,
-    },
     CoreGlue {
         family: &'static str,
         operation: &'static str,
@@ -316,9 +312,6 @@ impl Body {
             Body::Lookup { table, fresh_empty } => {
                 let fallback = if fresh_empty { " ?? Object.freeze([])" } else { "" };
                 format!("return {table}[{args}]{fallback}")
-            }
-            Body::Snapshot { entry, operation } => {
-                format!("return {entry}({}, [captureOptions({args})], hooks)", quote(operation))
             }
             Body::DirectOperation { entry, operation } => format!("return {entry}({}, {args})", quote(operation)),
             Body::AsyncGlue {

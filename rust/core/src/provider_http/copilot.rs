@@ -67,6 +67,10 @@ impl Session {
 }
 
 impl Operation {
+    pub(crate) fn logs_response(&self) -> bool {
+        self.request.log_response
+    }
+
     pub(crate) fn packets(&self) -> bool {
         use crate::protocol_ids::{ANTHROPIC_MESSAGES, GEMINI_INTERACTIONS, OPENAI_CHAT_COMPLETIONS, OPENAI_RESPONSES};
         self.request.codec.as_ref().is_some_and(|codec| {

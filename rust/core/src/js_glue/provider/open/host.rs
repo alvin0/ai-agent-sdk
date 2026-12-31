@@ -1,13 +1,5 @@
-pub(in crate::js_glue::provider) const SELECTED: [&str; 7] = [
-    "content-type",
-    "content-length",
-    "retry-after",
-    "request-id",
-    "x-request-id",
-    "x-requestid",
-    "cf-ray",
-];
 use super::{Js, JsResult, Open, Rc, Type, promise};
+use crate::provider_http::TRANSPORT_HEADERS;
 
 impl<J: Js> Open<J> {
     pub(super) fn host(self: &Rc<Self>, callbacks: J::Value, retain: bool) -> JsResult<J> {
@@ -106,39 +98,30 @@ impl<J: Js> Open<J> {
 
     pub(super) fn response_headers(&self, response: J::Value) -> JsResult<J> {
         let js = self.js;
-        let headers = js.get_static(&response, "headers")?;
-        let content_type = js.call_static(&headers, "get", &[js.string("content-type")])?;
-        let sse = if js.nullish(&content_type) {
-            false
-        } else {
-            let fields = js.call_static(&content_type, "split", &[js.string(";"), js.number(1.0)])?;
-            let media = js.get_static(&fields, "0")?;
-            if js.nullish(&media) {
-                false
-            } else {
-                let trimmed = js.call_static(&media, "trim", &[])?;
-                js.equal(
-                    &js.call_static(&trimmed, "toLowerCase", &[])?,
-                    &js.string("text/event-stream"),
-                )
-            }
-        };
-        if js.truthy(&js.get_static(&self.pipeline, "logResponse")?)
-            && js.truthy(&js.get_static(&response, "ok")?)
-            && js.type_of(&js.get_static(&response, "body")?) != Type::Null
-            && sse
-        {
-            let entries = js.call_static(&headers, "entries", &[])?;
-            return js.call(&js.global_value("Array")?, "from", &[entries]);
-        }
-        let names = SELECTED.map(|name| js.string(name));
-        let mut selected = Vec::new();
-        for name in names {
-            let value = js.call_static(&headers, "get", std::slice::from_ref(&name))?;
-            if js.type_of(&value) != Type::Null {
-                selected.push(js.array(&[name, value])?);
-            }
-        }
-        js.array(&selected)
+        capture(js, response, js.truthy(&js.get_static(&self.pipeline, "logResponse")?))
     }
+}
+
+pub(in crate::js_glue::provider) fn capture<J: Js>(js: J, response: J::Value, logging: bool) -> JsResult<J> {
+    let headers = js.get_static(&response, "headers")?;
+    let media = js.call_static(&headers, "get", &[js.string("content-type")])?;
+    if logging
+        && crate::provider_http::log_response_headers(
+            js.truthy(&js.get_static(&response, "ok")?),
+            js.type_of(&js.get_static(&response, "body")?) != Type::Null,
+            js.text(&media).as_deref(),
+        )
+    {
+        let entries = js.call_static(&headers, "entries", &[])?;
+        return js.call(&js.global_value("Array")?, "from", &[entries]);
+    }
+    let names = TRANSPORT_HEADERS.map(|name| js.string(name));
+    let mut selected = Vec::new();
+    for name in names {
+        let value = js.call_static(&headers, "get", std::slice::from_ref(&name))?;
+        if js.type_of(&value) != Type::Null {
+            selected.push(js.array(&[name, value])?);
+        }
+    }
+    js.array(&selected)
 }

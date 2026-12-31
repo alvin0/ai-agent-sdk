@@ -145,7 +145,9 @@ function responseBody(teardown: AbortController, readAhead: boolean) {
   return { open, read, release, prefetch, active: () => reader !== undefined }
 }
 
-function http(bridge: Bridge, config: Config, teardown: AbortController, names: readonly string[]) {
+type Capture = readonly string[] | ((response: Response) => [string, string][])
+
+function http(bridge: Bridge, config: Config, teardown: AbortController, names: Capture) {
   const connection = config.connection
   const { start, end } = attempts(config)
   // With a caller signal the consumer can abort between two rows of the same frame.
@@ -160,7 +162,7 @@ function http(bridge: Bridge, config: Config, teardown: AbortController, names: 
     })
     bridge('exchangeHead', [response, work.url, signal], { RedirectError })
     const status = response.status
-    const headers = captureHttpHeaders(response.headers, names)
+    const headers = typeof names === 'function' ? names(response) : captureHttpHeaders(response.headers, names)
     const stream = response.body
     if (stream !== null) body.open(stream)
     return { kind: 'head', status, headers, body: stream !== null }
@@ -351,7 +353,7 @@ function cancel(controllers: Map<number, AbortController>, id: number, reason?: 
   controller?.abort(reason)
 }
 
-type Plan = { reusable: boolean; start(): Advance; selected: readonly string[] }
+type Plan = { reusable: boolean; start(): Advance; selected: Capture }
 const plans = new WeakMap<object, { packet: string; bridge: Bridge; plan: Plan }>()
 
 // Capture the options on every request, including callbacks which can change

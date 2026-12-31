@@ -99,54 +99,6 @@ const hooks = {
   route: COPILOT_ROUTE_ID,
   displayName: COPILOT_DISPLAY_NAME,
 }
-function captureOptions(source: object) {
-  if (source === null || typeof source !== 'object') return source
-  const options = source as Record<string, unknown>
-  const fields: Record<string, unknown> = {}
-  if ('authStore' in options) fields.authStore = options.authStore
-  if ('baseUrl' in options) fields.baseUrl = options.baseUrl
-  if ('allowInsecureHttp' in options) fields.allowInsecureHttp = options.allowInsecureHttp
-  if ('editorHeaders' in options) fields.editorHeaders = options.editorHeaders
-  if ('endpointOverrides' in options) fields.endpointOverrides = options.endpointOverrides
-  if ('responsesModelPrefixes' in options) fields.responsesModelPrefixes = options.responsesModelPrefixes
-  if ('onEndpointDecision' in options) fields.onEndpointDecision = options.onEndpointDecision
-  if ('tokenCache' in options) fields.tokenCache = options.tokenCache
-  if ('exchangeMarginMs' in options) fields.exchangeMarginMs = options.exchangeMarginMs
-  if ('githubApiBaseUrl' in options) fields.githubApiBaseUrl = options.githubApiBaseUrl
-  if ('maxCatalogBytes' in options) fields.maxCatalogBytes = options.maxCatalogBytes
-  if ('maxCatalogModels' in options) fields.maxCatalogModels = options.maxCatalogModels
-  if ('maxCatalogChunks' in options) fields.maxCatalogChunks = options.maxCatalogChunks
-  if ('catalogTimeoutMs' in options) fields.catalogTimeoutMs = options.catalogTimeoutMs
-  if ('catalogTtlMs' in options) fields.catalogTtlMs = options.catalogTtlMs
-  if ('catalogStaleTtlMs' in options) fields.catalogStaleTtlMs = options.catalogStaleTtlMs
-  if ('catalogFailureBackoffMs' in options) fields.catalogFailureBackoffMs = options.catalogFailureBackoffMs
-  if ('dialect' in options) fields.dialect = options.dialect
-  if ('defaultMaxTokens' in options) fields.defaultMaxTokens = options.defaultMaxTokens
-  if ('defaultContextWindow' in options) fields.defaultContextWindow = options.defaultContextWindow
-  if ('streamIdleTimeoutMs' in options) fields.streamIdleTimeoutMs = options.streamIdleTimeoutMs
-  if ('requestTimeoutMs' in options) fields.requestTimeoutMs = options.requestTimeoutMs
-  if ('maxRequestBytes' in options) fields.maxRequestBytes = options.maxRequestBytes
-  if ('maxResponseBytes' in options) fields.maxResponseBytes = options.maxResponseBytes
-  if ('maxResponseChunks' in options) fields.maxResponseChunks = options.maxResponseChunks
-  if ('maxSseEvents' in options) fields.maxSseEvents = options.maxSseEvents
-  if ('maxSseEventChars' in options) fields.maxSseEventChars = options.maxSseEventChars
-  if ('maxErrorBodyBytes' in options) fields.maxErrorBodyBytes = options.maxErrorBodyBytes
-  if ('requestLoggerTimeoutMs' in options) fields.requestLoggerTimeoutMs = options.requestLoggerTimeoutMs
-  if ('retryPolicy' in options) fields.retryPolicy = options.retryPolicy
-  if ('requestLogger' in options) fields.requestLogger = options.requestLogger
-  if ('responseLogger' in options) fields.responseLogger = options.responseLogger
-  if ('fetch' in options) fields.fetch = options.fetch
-  if ('id' in options) fields.id = options.id
-  if ('routes' in options) fields.routes = options.routes
-  if ('defaultModel' in options) fields.defaultModel = options.defaultModel
-  for (const key of ['editorHeaders', 'endpointOverrides', 'responsesModelPrefixes', 'dialect', 'retryPolicy', 'routes', 'defaultModel', 'models']) {
-    const value = fields[key]
-    if (Array.isArray(value)) fields[key] = value.map((row: unknown) => row && typeof row === 'object' ? { ...row } : row)
-    else if (value && typeof value === 'object') fields[key] = { ...value }
-  }
-  if ('models' in options) Object.defineProperty(fields, 'models', { enumerable: true, get: () => options.models })
-  return fields
-}
 function copilotGlue<T>(method: string, args: unknown[], hooks: object): T {
   return requireCopilotRuntime().glue(method, args, hooks) as T
 }
@@ -166,7 +118,7 @@ function copilotGlue<T>(method: string, args: unknown[], hooks: object): T {
 export function copilotAdapter(options: CopilotProviderOptions): HttpModelAdapter
 export function copilotAdapter(options: CopilotLegacyProviderOptions): HttpModelAdapter
 export function copilotAdapter(options: CopilotProviderOptions | CopilotLegacyProviderOptions): HttpModelAdapter {
-  return copilotGlue('copilotAdapter', [captureOptions(options)], hooks)
+  return copilotGlue('copilotAdapter', [options], hooks)
 }
 /**
  * The transactional plugin for installing the Copilot provider.
@@ -189,5 +141,5 @@ export function copilotAdapter(options: CopilotProviderOptions | CopilotLegacyPr
 export function copilotPlugin(options: CopilotPluginOptions): ComposableModelProviderPlugin & {
   readonly family: 'copilot';
 } {
-  return copilotGlue('copilotPlugin', [captureOptions(options)], hooks)
+  return copilotGlue('copilotPlugin', [options], hooks)
 }

@@ -1,0 +1,62 @@
+[
+  [
+    "responses",
+    [
+      {
+        "authorization": "[REDACTED]",
+        "content-type": "text/event-stream; charset=utf-8",
+        "openai-organization": "example",
+        "set-cookie": "[REDACTED]",
+        "x-api-key": "[REDACTED]",
+        "x-ratelimit-remaining-tokens": "[REDACTED]",
+        "x-regions": "us, eu",
+        "x-request-id": "req"
+      }
+    ]
+  ],
+  [
+    "chat",
+    [
+      {
+        "authorization": "[REDACTED]",
+        "content-type": "text/event-stream; charset=utf-8",
+        "openai-organization": "example",
+        "set-cookie": "[REDACTED]",
+        "x-api-key": "[REDACTED]",
+        "x-ratelimit-remaining-tokens": "[REDACTED]",
+        "x-regions": "us, eu",
+        "x-request-id": "req"
+      }
+    ]
+  ],
+  [
+    "anthropic",
+    [
+      {
+        "authorization": "[REDACTED]",
+        "content-type": "text/event-stream; charset=utf-8",
+        "openai-organization": "example",
+        "set-cookie": "[REDACTED]",
+        "x-api-key": "[REDACTED]",
+        "x-ratelimit-remaining-tokens": "[REDACTED]",
+        "x-regions": "us, eu",
+        "x-request-id": "req"
+      }
+    ]
+  ],
+  [
+    "gemini",
+    [
+      {
+        "authorization": "[REDACTED]",
+        "content-type": "text/event-stream; charset=utf-8",
+        "openai-organization": "example",
+        "set-cookie": "[REDACTED]",
+        "x-api-key": "[REDACTED]",
+        "x-ratelimit-remaining-tokens": "[REDACTED]",
+        "x-regions": "us, eu",
+        "x-request-id": "req"
+      }
+    ]
+  ]
+]

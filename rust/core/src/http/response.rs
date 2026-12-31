@@ -1,11 +1,16 @@
 use super::{SseError, SseLimits};
 
+/// Whether a response has SSE framing, ignoring media parameters and ASCII case.
+pub fn is_event_stream(content_type: &str) -> bool {
+    content_type
+        .split(';')
+        .next()
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case("text/event-stream"))
+}
+
 pub(super) fn validate(headers: &[(String, String)], has_body: bool, limits: &SseLimits) -> Result<(), SseError> {
     let name = &limits.display_name;
-    let is_sse = header(headers, "content-type")
-        .and_then(|value| value.split(';').next().map(str::trim).map(str::to_owned))
-        .is_some_and(|value| value.eq_ignore_ascii_case("text/event-stream"));
-    if !is_sse {
+    if !header(headers, "content-type").as_deref().is_some_and(is_event_stream) {
         return Err(SseError::new(
             "HTTP_STREAM_MEDIA_TYPE_INVALID",
             format!("{name} response is not text/event-stream"),

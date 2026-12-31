@@ -18,6 +18,8 @@ pub struct Ticket(u32);
 /// Host work. A timer and a body read can be pending at the same time.
 #[derive(Debug)]
 pub enum Action {
+    /// Deliver the redacted response record and acknowledge it with Receipt::Ready.
+    ResponseLog(Ticket, Box<super::ProviderResponseLogRecord>),
     /// Resolve a credential and keep it in the host until the exchange ends.
     Credential(Ticket, Credential),
     /// Insert any resolved credential, then perform this exact request.
@@ -39,7 +41,7 @@ pub enum Action {
 /// Completion of one pending action. A failed operation carries no credential or response content.
 #[derive(Debug)]
 pub enum Receipt {
-    /// The credential is available in the host.
+    /// The host has resolved the credential or finished processing a log record.
     Ready,
     /// Response metadata. The body flag indicates an available stream.
     Head(HttpResponse<bool>),
@@ -114,7 +116,7 @@ impl std::error::Error for InvalidReceipt {}
 
 #[derive(PartialEq)]
 enum Pending {
-    Credential,
+    Acknowledge,
     Send,
     Read,
     Wait,
@@ -125,7 +127,7 @@ enum Pending {
 impl Action {
     fn pending(&self) -> Option<Pending> {
         match self {
-            Self::Credential(..) => Some(Pending::Credential),
+            Self::Credential(..) | Self::ResponseLog(..) => Some(Pending::Acknowledge),
             Self::Send(..) => Some(Pending::Send),
             Self::Read(..) => Some(Pending::Read),
             Self::Wait(..) => Some(Pending::Wait),
@@ -190,7 +192,7 @@ impl Exchange {
             }
             (Pending::Read, Receipt::Bytes(bytes)) => self.task.complete_bytes(ticket.0, bytes),
             (Pending::Wait, Receipt::Elapsed)
-            | (Pending::Credential, Receipt::Ready)
+            | (Pending::Acknowledge, Receipt::Ready)
             | (Pending::Chunks, Receipt::Consumed) => self.task.complete_json(ticket.0, Value::Null),
             (Pending::Parse, Receipt::Date(at)) => self.task.complete_json(ticket.0, json!(at)),
             _ => return Err(InvalidReceipt),
@@ -202,6 +204,20 @@ impl Exchange {
     /// Cancel outstanding work. Poll again for pending cleanup and the terminal result.
     pub fn abort(&mut self) {
         self.task.abort(json!({"code":"ABORTED"}));
+    }
+
+    /// Abort an unfinished stream and collect the immediately available cleanup
+    /// record, if logging was enabled. A submitted log is never delivered twice.
+    /// Use only when abandoning the exchange. No further work should be issued.
+    pub fn interrupted_log(&mut self) -> Option<super::ProviderResponseLogRecord> {
+        if self.done {
+            return None;
+        }
+        self.abort();
+        self.poll().ok()?.actions.into_iter().find_map(|action| match action {
+            Action::ResponseLog(_, record) => Some(*record),
+            _ => None,
+        })
     }
 
     fn issue(&mut self, op: Op) -> Result<Action, InvalidReceipt> {
@@ -227,6 +243,9 @@ impl Exchange {
             Effect::Read { body } | Effect::ReadRun { body, .. } => Action::Read(ticket, Ticket(body)),
             Effect::DropBody => Action::Close(ticket),
             Effect::Sleep { ms } => Action::Wait(ticket, ms),
+            Effect::Call { callback, value } if callback == "responseLog" => {
+                Action::ResponseLog(ticket, serde_json::from_value(value).map_err(|_| InvalidReceipt)?)
+            }
             Effect::Call { callback, .. } if callback == "credential" => {
                 Action::Credential(ticket, self.credential.take().ok_or(InvalidReceipt)?)
             }

@@ -67,30 +67,8 @@ fn adapter(module: &mut Module) {
     );
 
     let options = |ty, result| Signature::new(vec![Parameter::required("options", ty)], result);
-    super::providers::store_adapters::capture_options(
-        module,
-        &[
-            "apiKey",
-            "baseUrl",
-            "displayName",
-            "headers",
-            "allowInsecureHttp",
-            "path",
-            "query",
-            "body",
-            "transformRequest",
-            "organization",
-            "project",
-            "api",
-            "compat",
-            "models",
-            "store",
-            "promptCacheKey",
-            "promptCaching",
-        ],
-        &["compat"],
-    );
-    let dispatch = |operation| Body::Snapshot {
+    let dispatch = |operation| Body::Glue {
+        hooks: "hooks",
         entry: "generation",
         operation,
     };

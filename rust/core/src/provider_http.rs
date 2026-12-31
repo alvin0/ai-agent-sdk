@@ -15,6 +15,7 @@ pub mod embedding;
 pub(crate) mod failure;
 mod idle;
 mod logs;
+pub use logs::{TRANSPORT_HEADERS, log_response_headers};
 mod plan;
 pub mod policy;
 pub mod protocol;

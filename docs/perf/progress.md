@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Response log, late options and header selection as in 0.1.19 (2027-01-01)
+
+- **Range:** the commit after `04f710bd`. Core ABI 1043 → 1044, the matrix stays at 40 done and 78 partial.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - `responseLogger` gets all headers of the response again, not seven. Values that can be secret are replaced by `[REDACTED]`, the recording on 0.1.19 is equal for four protocols.
+  - The OpenAI and Copilot adapters read their options in the order and at the time of 0.1.19. An option that is set after the plugin was made counts, and a getter is not read in advance.
+- **Removed:** the generated copies of all options in both adapters and their generator (90 lines of TypeScript, 80 of Rust).
+- **Rust:** `HttpModel::with_response_logger` with `ProviderResponseLogRecord`. Off by default, a panic of the logger does not replace the answer, an interrupted answer is reported once with its partial frames. `provider_http/logs.rs` decides for both languages which headers are read and hidden.
+- **Checks of the lane:** 503 tests of the Rust consumer with an empty `PATH`, 1,656 native and 500 WASM tests, 131 comparisons on 0.1.19.
+
 ## A new sign-in is saved although the caller left (2027-01-01)
 
 - **Range:** the commit after `5cca95fb`. Core ABI stays 1043, the matrix stays at 40 done and 78 partial.

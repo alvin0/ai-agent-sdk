@@ -207,35 +207,6 @@ pub(super) fn copilot_adapter(module: &mut Module) {
             Hook::Alias("displayName", "COPILOT_DISPLAY_NAME"),
         ],
     );
-    capture_options(
-        module,
-        &[
-            "authStore",
-            "baseUrl",
-            "allowInsecureHttp",
-            "editorHeaders",
-            "endpointOverrides",
-            "responsesModelPrefixes",
-            "onEndpointDecision",
-            "tokenCache",
-            "exchangeMarginMs",
-            "githubApiBaseUrl",
-            "maxCatalogBytes",
-            "maxCatalogModels",
-            "maxCatalogChunks",
-            "catalogTimeoutMs",
-            "catalogTtlMs",
-            "catalogStaleTtlMs",
-            "catalogFailureBackoffMs",
-            "dialect",
-        ],
-        &[
-            "editorHeaders",
-            "endpointOverrides",
-            "responsesModelPrefixes",
-            "dialect",
-        ],
-    );
     super::family_shape::runtime_dispatch(module, "copilotGlue", "requireCopilotRuntime");
     adapter(
         module,
@@ -278,9 +249,6 @@ fn options_signature(options: Ty, result: Ty) -> Signature {
 }
 
 fn glue(entry: &'static str, operation: &'static str) -> Body {
-    if entry == "copilotGlue" {
-        return Body::Snapshot { entry, operation };
-    }
     Body::Glue {
         entry,
         operation,
@@ -304,53 +272,4 @@ fn adapter(
         body: glue(entry, name),
     }
     .emit(module);
-}
-
-// Snapshot the declared option surface. Presence matters for plugin overload
-// selection. Do not walk capabilities, whose methods need their own receiver.
-pub(in crate::facades) fn capture_options(module: &mut Module, family: &[&str], records: &[&str]) {
-    let common = [
-        "defaultMaxTokens",
-        "defaultContextWindow",
-        "streamIdleTimeoutMs",
-        "requestTimeoutMs",
-        "maxRequestBytes",
-        "maxResponseBytes",
-        "maxResponseChunks",
-        "maxSseEvents",
-        "maxSseEventChars",
-        "maxErrorBodyBytes",
-        "requestLoggerTimeoutMs",
-        "retryPolicy",
-        "requestLogger",
-        "responseLogger",
-        "fetch",
-        "id",
-        "routes",
-        "defaultModel",
-    ];
-    module.line("function captureOptions(source: object) {");
-    module.line("  if (source === null || typeof source !== 'object') return source");
-    module.line("  const options = source as Record<string, unknown>");
-    module.line("  const fields: Record<string, unknown> = {}");
-    for field in family.iter().chain(&common) {
-        module.line(&format!("  if ('{field}' in options) fields.{field} = options.{field}"));
-    }
-    let nested = records
-        .iter()
-        .chain(&["retryPolicy", "routes", "defaultModel", "models"])
-        .map(|name| format!("'{name}'"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    module.line(&format!("  for (const key of [{nested}]) {{"));
-    module.line("    const value = fields[key]");
-    module.line("    if (Array.isArray(value)) fields[key] = value.map((row: unknown) => row && typeof row === 'object' ? { ...row } : row)");
-    module.line("    else if (value && typeof value === 'object') fields[key] = { ...value }");
-    module.line("  }");
-    if !family.contains(&"models") {
-        // The Copilot adapter checks presence and reads the catalog separately.
-        module.line("  if ('models' in options) Object.defineProperty(fields, 'models', { enumerable: true, get: () => options.models })");
-    }
-    module.line("  return fields");
-    module.line("}");
 }

@@ -1,0 +1,114 @@
+{
+  "open": {
+    "text": "Aé🦋",
+    "events": [
+      [
+        "installed",
+        "responses",
+        null,
+        null,
+        "Bearer renewed",
+        "new"
+      ]
+    ]
+  },
+  "pilot": {
+    "text": "Aé🦋",
+    "events": [
+      [
+        "installed",
+        "exchange"
+      ],
+      [
+        "installed",
+        "responses",
+        "fixture/0.1",
+        "test/2",
+        "Bearer fixture",
+        null
+      ]
+    ]
+  },
+  "routes": {
+    "text": "Aé🦋",
+    "events": [
+      [
+        "installed",
+        "responses",
+        null,
+        null,
+        "Bearer renewed",
+        "new"
+      ]
+    ]
+  },
+  "prefixes": {
+    "text": "Aé🦋",
+    "events": [
+      [
+        "installed",
+        "exchange"
+      ],
+      [
+        "installed",
+        "responses",
+        "fixture/0.1",
+        "test/2",
+        "Bearer fixture",
+        null
+      ]
+    ]
+  },
+  "model": [
+    [
+      "adapter",
+      "responses",
+      null,
+      null,
+      "Bearer fixture",
+      null
+    ]
+  ],
+  "editor": [
+    [
+      "adapter",
+      "exchange"
+    ],
+    [
+      "adapter",
+      "responses",
+      "fixture/0.1",
+      "test/2",
+      "Bearer fixture",
+      null
+    ]
+  ],
+  "mixed": {
+    "before": [
+      "catalog",
+      "first",
+      "second",
+      "credential",
+      "first",
+      "first",
+      "credential",
+      "second",
+      "second"
+    ],
+    "ids": [
+      "a",
+      "b"
+    ],
+    "after": [
+      "catalog",
+      "first",
+      "second",
+      "credential",
+      "first",
+      "first",
+      "credential",
+      "second",
+      "second"
+    ]
+  }
+}

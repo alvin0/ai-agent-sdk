@@ -29,7 +29,7 @@ impl Model for HttpModel {
             output,
             end,
             retry: self.retry.clone(),
-            limits: self.limits.clone(),
+            settings: self.settings.clone(),
         };
         let mut pending = Some((self.jobs.clone(), job));
         let mut consumed: Option<oneshot::Sender<()>> = None;

@@ -165,3 +165,81 @@ async fn copilot_provider_matches_typescript() -> Test {
     }
     Ok(())
 }
+
+const ID: &str = "gpt-6-luna";
+
+async fn observe_options(
+    listener: TcpListener,
+    model: impl ai_agent_sdk::Model + 'static,
+    data: &str,
+    expected: &Value,
+) -> Test {
+    let runtime = Runtime::builder().model_provider("fixture", model).build()?;
+    let agent = Agent::builder("a")
+        .model("fixture", ID)
+        .instructions("Answer.")
+        .memory(false)
+        .build()?;
+    let mut session = runtime.session(&agent).open()?;
+    let peer = async {
+        let (mut socket, _) = listener.accept().await?;
+        let request = provider_peer::request(&mut socket).await?;
+        provider_peer::reply(socket, 200, data).await?;
+        Ok::<_, std::io::Error>(request)
+    };
+    let (request, result) = tokio::join!(peer, session.run("hello"));
+    let request = request?;
+    assert_eq!(result?.text, "Aé🦋");
+    let mut actual = vec![json!("installed"), json!(request.path.trim_start_matches('/'))];
+    for name in ["editor-version", "editor-plugin-version", "authorization", "x-tenant"] {
+        actual.push(json!(request.headers.get(name)));
+    }
+    assert_eq!(&Value::Array(actual), expected);
+    Ok(())
+}
+
+async fn installed_options() -> Test {
+    use ai_agent_sdk::runtime::http::{HttpModel, OpenAi, ProviderConfig};
+    let fixture: Fixture = serde_json::from_str(include_str!("copilot_provider.json"))?;
+    let expected: Value = serde_json::from_str(include_str!("provider_getters.json"))?;
+    let open = expected.pointer("/open/events/0").ok_or("no OpenAI request")?;
+    let server = TcpListener::bind("127.0.0.1:0").await?;
+    let mut config = ProviderConfig::new(OpenAi::default());
+    config.base_url = Some(format!("http://{}", server.local_addr()?));
+    config.headers.insert("x-tenant".into(), "new".into());
+    config.models.push(CatalogModel::new(ID));
+    let model = HttpModel::named(config, || async { Ok("renewed".into()) })?;
+    observe_options(server, model, &fixture.data.responses, open).await?;
+
+    let home = login_home::Home::create()?;
+    let file = LoginFile::at(home.0.join("offline.json"));
+    file.commit(&fixture.login, None).await?;
+    let issuer = TcpListener::bind("127.0.0.1:0").await?;
+    let login = CopilotTokens::new(file)
+        .api_root(&format!("http://{}", issuer.local_addr()?))?
+        .editor("fixture/0.1".into(), "test/2".into());
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let config = Copilot {
+        responses_model_prefixes: Some(vec!["gpt-6".into()]),
+        base_url: Some(format!("http://{}", listener.local_addr()?)),
+        models: vec![CatalogModel::new(ID)],
+        ..Default::default()
+    };
+    let model = CopilotModel::new(config, Arc::new(login))?;
+    let trace = oauth_peer::Trace::default();
+    let token = json!({"token":"fixture","expires_at":2_200_000_000u64});
+    let pilot = expected.pointer("/pilot/events/1").ok_or("no Copilot request")?;
+    let (observed, exchange) = tokio::join!(
+        observe_options(listener, model, &fixture.data.responses, pilot),
+        trace.serve(issuer, vec![(200, token)]),
+    );
+    exchange?;
+    observed?;
+    assert_eq!(trace.take().len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn transports_use_configured_headers_and_prefixes() -> Test {
+    tokio::time::timeout(Duration::from_secs(10), installed_options()).await?
+}

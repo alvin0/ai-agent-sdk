@@ -6,6 +6,23 @@ use serde_json::{Map, Value, json};
 use super::policy::sensitive_header_name;
 use super::session::{Endpoint, Session, WireBody};
 
+/// HTTP fields required by transport and error handling when no wire log is requested.
+pub const TRANSPORT_HEADERS: [&str; 7] = [
+    "content-type",
+    "content-length",
+    "retry-after",
+    "request-id",
+    "x-request-id",
+    "x-requestid",
+    "cf-ray",
+];
+
+/// Capture all response fields only for an observable SSE response. The
+/// transport otherwise needs just the selected fields, even on HTTP errors.
+pub fn log_response_headers(ok: bool, body: bool, content_type: Option<&str>) -> bool {
+    ok && body && content_type.is_some_and(crate::http::is_event_stream)
+}
+
 pub(super) fn request_id(host: &impl Host) -> String {
     let mut bytes = [0u8; 16];
     if host.random_bytes(&mut bytes).is_err() {
@@ -49,6 +66,37 @@ pub(super) fn request(session: &Session<'_, impl Host>, endpoint: &Endpoint, bod
     })
 }
 
+/// A redacted HTTP response and the SSE frames seen by the decoder.
+/// Frame data may contain the full model answer. Logging is off by default.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderResponseLogRecord {
+    /// Identifier shared with the underlying physical request.
+    pub id: String,
+    /// Time the response log was produced, in milliseconds since the Unix epoch.
+    pub timestamp_ms: f64,
+    /// Provider route used for this attempt.
+    pub provider: String,
+    /// Model id used for this attempt.
+    pub model: String,
+    /// HTTP response status.
+    pub status: u16,
+    /// Complete response header set, with sensitive values replaced.
+    pub headers: std::collections::BTreeMap<String, String>,
+    /// Provider-assigned id if one was returned.
+    pub provider_request_id: Option<String>,
+    /// Every event decoded so far, in arrival order.
+    pub frames: Vec<SseEvent>,
+}
+
+impl ProviderResponseLogRecord {
+    /// Version of the provider response log format.
+    pub const SCHEMA_VERSION: u8 = 1;
+
+    /// Record type used by the TypeScript binding.
+    pub const TYPE: &str = "provider-response";
+}
+
 pub(super) struct ResponseLog {
     headers: Map<String, Value>,
     pub(super) frames: Vec<SseEvent>,
@@ -57,15 +105,15 @@ pub(super) struct ResponseLog {
 impl ResponseLog {
     pub(super) fn new(headers: &[(String, String)]) -> Self {
         Self {
-            headers: redact(headers, &[]),
+            headers: response_headers(headers),
             frames: Vec::new(),
         }
     }
 
     pub(super) fn record(self, session: &Session<'_, impl Host>) -> Value {
         let mut record = json!({
-            "schemaVersion": 1,
-            "type": "provider-response",
+            "schemaVersion": ProviderResponseLogRecord::SCHEMA_VERSION,
+            "type": ProviderResponseLogRecord::TYPE,
             "id": session.log_id,
             "timestampMs": session.host.now_ms(),
             "provider": session.request.provider,
@@ -94,4 +142,19 @@ fn redact(headers: &[(String, String)], sensitive: &[String]) -> Map<String, Val
             (name.clone(), json!(value))
         })
         .collect()
+}
+
+// Fetch combines repeated fields. The native client supplies one pair per line.
+fn response_headers(headers: &[(String, String)]) -> Map<String, Value> {
+    let mut combined = std::collections::BTreeMap::<String, String>::new();
+    for (name, value) in headers {
+        combined
+            .entry(name.to_ascii_lowercase())
+            .and_modify(|first| {
+                first.push_str(", ");
+                first.push_str(value);
+            })
+            .or_insert_with(|| value.clone());
+    }
+    redact(&combined.into_iter().collect::<Vec<_>>(), &[])
 }
