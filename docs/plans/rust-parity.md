@@ -40,14 +40,14 @@ Each finished part changes its rows in the same commit.
 
 Set by the maintainer, last changed on 2026-12-31, 09:21. They replace the order of the slices below, the contents of the slices stay.
 
-Done: a Rust application builds from the packaged crates without the repository, and this runs in CI (P0). No row is `missing` any more (P1). CI has to stay green, a red job goes before everything else. The order from here on:
+Done: a Rust application builds, passes its tests and runs from the packaged crates in an image that has only Rust and a C linker, and this runs in CI, as does the check of normal and build dependencies on seven targets (P0, point 6 below). No row is `missing` any more (P1). CI has to stay green, a red job goes before everything else. The order from here on:
 
 1. Regressions against 0.1.19 come first, at any time.
 2. The two capabilities of the first list that are not finished: the task board (`board`) and the shared memory of a team (`team-memory`).
 3. The business modules of `js_glue`, in the order teams, skills, providers and authentication, run engine, history, memory, code mode, MCP.
 4. The other `partial` rows, together with the modules of their area.
 5. The complete benchmark on a release build of the current code: Rust alone, native add-on, WebAssembly, TypeScript 0.1.19.
-6. A stronger proof that the Rust SDK stands alone: a runner that has only Rust, and a check of normal and build dependencies.
+6. A stronger proof that the Rust SDK stands alone: a runner that has only Rust, and a check of normal and build dependencies. **Done** in `a479c303`.
 
 What counts:
 
