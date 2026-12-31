@@ -32,17 +32,17 @@ impl<J: Js> Flow<J> {
         } else {
             js.get_static(d, "tools")?
         };
-        let runtime = self.h(
-            "programRuntime",
-            &[js.get_static(d, "owner")?, js.get_static(d, "runtimeTools")?],
-        )?;
-        let tools = self.program_tools(d, &source, &runtime)?;
+        let supplied = js.get_static(d, "runtimeTools")?;
+        let runtime = self.h("programRuntime", &[js.get_static(d, "owner")?, supplied.clone()])?;
+        let fixed = self.program_tools(d, &source, &supplied)?;
+        let tools = self.program_controls(d, fixed, (&supplied, &runtime))?;
         let definition = js.get_static(d, "definition")?;
         let catalog = self.program_catalog(&[
             ("registry", js.get_static(d, "programSource")?),
             ("defined", js.get_static(&definition, "tools")?),
             ("tools", tools.clone()),
             ("runtime", runtime),
+            ("supplied", supplied),
             ("count", js.get_static(d, "staticSchemaCount")?),
         ])?;
         js.set_static(d, "catalog", &catalog)?;

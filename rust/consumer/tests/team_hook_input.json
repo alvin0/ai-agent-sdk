@@ -173,6 +173,18 @@
     {"ok":false,"code":"PROGRAM_CLOSED","message":"the program was cancelled"},
     "model stream was aborted"
   ],
+  "providerNames": [
+    [
+      ["t","spawn_agent","spawn_agents","close_agent","send_input","wait_agents","get_agent_result","compute"],
+      ["t","spawn_agent","spawn_agents","close_agent","send_input","wait_agents","get_agent_result","compute"]
+    ],
+    [
+      ["t","spawn_agent","spawn_agents","close_agent","send_input","wait_agents","get_agent_result","compute","submit_result"],
+      ["t","spawn_agent","spawn_agents","close_agent","send_input","wait_agents","get_agent_result","compute","submit_result"],
+      ["t","spawn_agent","spawn_agents","close_agent","send_input","wait_agents","get_agent_result","compute","submit_result"],
+      ["t","spawn_agent","spawn_agents","close_agent","send_input","wait_agents","get_agent_result","compute","submit_result"]
+    ]
+  ],
   "names": [
     ["run_code","spawn_agent","spawn_agents","close_agent","send_input","wait_agents","get_agent_result"],
     ["run_code","spawn_agent","spawn_agents","close_agent","send_input","wait_agents","get_agent_result"]

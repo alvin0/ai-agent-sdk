@@ -7,7 +7,9 @@ impl<J: Js> Flow<J> {
     pub(super) fn program_catalog(&self, fields: &[(&'static str, J::Value)]) -> JsResult<J> {
         let js = self.js;
         let state = js.record_static(fields)?;
-        let [runtime, count] = js.read_slots(&state, ["runtime", "count"])?;
+        // Only source tools were spliced into drive.schemas. Managed controls are
+        // present in the program dispatch table, but never in that array.
+        let [runtime, count] = js.read_slots(&state, ["supplied", "count"])?;
         let length = |value| js.numeric(value).unwrap_or(f64::NAN);
         let trailing = length(&count) + length(&js.get_static(&runtime, "length")?);
         js.record_static(&[
@@ -15,6 +17,45 @@ impl<J: Js> Flow<J> {
             ("source", self.bind(&state, Self::program_source)?),
             ("mode", self.bind(&state, Self::program_mode)?),
         ])
+    }
+    pub(super) fn program_controls(
+        &self,
+        drive: &J::Value,
+        fixed: J::Value,
+        (supplied, runtime): (&J::Value, &J::Value),
+    ) -> JsResult<J> {
+        let js = self.js;
+        if js.equal(supplied, runtime) {
+            return Ok(fixed);
+        }
+        let offset = js.get_static(supplied, "length")?;
+        let controls = js.call_static(runtime, "slice", from_ref(&offset))?;
+        let [context, model, count] = js.read_slots(drive, ["context", "modelTools", "staticSchemaCount"])?;
+        let tail = js.get_static(&context, "trailingSchemas")?;
+        let size = |v: &J::Value| {
+            js.numeric(v)
+                .and_then(|n| n.to_string().parse::<usize>().ok())
+                .unwrap_or_default()
+        };
+        let (after, skills, eager) = if js.numeric(&tail).is_some() {
+            (size(&tail), 0, false)
+        } else {
+            let [after, skills, eager] = js.read_slots(&tail, ["after", "skills", "eager"])?;
+            (size(&after), size(&skills), js.truthy(&eager))
+        };
+        // The shared layout addresses all schemas. The grant capture holds only
+        // callable definitions, without the native and deep-mode suffix.
+        let schemas = size(&js.get_static(&model, "length")?);
+        let suffix = schemas.saturating_sub(size(&count)).saturating_sub(size(&offset));
+        let layout = crate::run_engine::stage_request::LeadLayout {
+            after: after.saturating_sub(suffix),
+            skills,
+            eager,
+        };
+        let tools = layout.merge(js.elements(&fixed)?, js.elements(&controls)?, |tool| {
+            js.get_static(tool, "name").map(|name| js.text(&name))
+        })?;
+        js.array(&tools)
     }
     fn program_source(&self, state: &J::Value, args: &[J::Value]) -> JsResult<J> {
         let js = self.js;

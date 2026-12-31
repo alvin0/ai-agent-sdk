@@ -3,7 +3,7 @@ import { dirname, join } from "node:path"
 import { expect, it } from "vitest"
 import { ModelAdapter, ModelRegistry, type GenerateOptions, type StreamChunk } from "@alvin0/ai-agent-sdk-core"
 import { createManagedAgentTeam, defineAgent, type ManagedAgentTeamOptions } from "@alvin0/ai-agent-sdk-core/agent"
-import { createCodeModeTool } from "@alvin0/ai-agent-sdk-code-mode"
+import { codeMode, createCodeModeTool } from "@alvin0/ai-agent-sdk-code-mode"
 import { Script as LeadModel, answer, batch, call, tool } from "./upgrade-fixture"
 import { gate, openScript, type Script } from "./team-script-fixture.ts"
 
@@ -153,6 +153,23 @@ it("keeps worker identity on ordinary calls and batches of unknown tools", async
 
 it("checks a team control called by a program", async () => {
   expect(await program()).toEqual(expected.program)
+})
+
+it("orders provider code after the lead controls and before the deep-mode controls", async () => {
+  const rows: string[][][] = []
+  for (const mode of ["basic", "deep"] as const) {
+    const names: string[][] = []
+    const provider = codeMode({ executor: { id: "fixture", async execute() { return { logs: [], result: "done" } } } })
+    const lead = defineAgent({ id: "lead", provider: "offline", model: "gpt-6-luna", mode,
+      instructions: "Lead.", tools: [tool()], compaction: false,
+      experimentalCodeMode: { provider, exposure: "both", toolName: "compute" } })
+    const team = programTeam("compute", { lead }, undefined, names)
+    try {
+      await team.run("go")
+      rows.push(names)
+    } finally { await team.dispose() }
+  }
+  expect(rows).toEqual(expected.providerNames)
 })
 
 it("cancels a program waiting for a busy worker on the lead grant", async () => {
