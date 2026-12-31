@@ -187,3 +187,47 @@ async fn legacy_grant_receives_a_portable_login_id() -> Result<()> {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn abandoning_the_rotation_after_the_response_does_not_spend_the_login() -> Result<()> {
+    timeout(Duration::from_secs(5), abandon_rotation()).await?
+}
+
+async fn abandon_rotation() -> Result<()> {
+    let case: Case = serde_json::from_str(include_str!("codex_refresh.json"))?;
+    let observed: Value = serde_json::from_str(include_str!("rotated_grant.json"))?;
+    let home = login_home::Home::create()?;
+    let (client, listener, file) = login(&home).await?;
+    let initial = file.commit(&case.initial, None).await?;
+    let trace = Trace::default();
+    let grant = json!({"id_token":"fake-id","access_token":"fake-access","refresh_token":"fake-next"});
+    // Once the peer answers, drop the waiting application future. No other
+    // client may read a spent refresh token or have to issue a second request.
+
+    tokio::select! {
+        biased;
+        reply = trace.serve(listener, vec![(200, grant)]) => reply?,
+        result = client.refresh() => {
+            result?;
+        }
+    }
+    let rotated = loop {
+        let saved = file.read().await?.ok_or("missing existing grant")?;
+        if saved.revision != initial {
+            break saved.value;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    let actual = serde_json::to_value(rotated)?;
+    assert_eq!(
+        actual.pointer("/tokens/refresh_token"),
+        observed.pointer("/refresh/saved")
+    );
+    let current = client.tokens().await?;
+    assert_eq!(
+        serde_json::to_value(current)?.get("refresh_token"),
+        observed.pointer("/refresh/saved")
+    );
+    assert_eq!(trace.take().len(), 1);
+    Ok(())
+}

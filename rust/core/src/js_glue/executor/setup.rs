@@ -36,6 +36,7 @@ pub(super) fn owned<J: Js>(js: J, task: BridgeTask) -> JsResult<J, Running<J>> {
     Ok(Running {
         js,
         channel: None,
+        delivery: task.delivery(),
         provider: None,
         outlet: None,
         redirect: js.undefined(),
@@ -97,6 +98,7 @@ pub(in crate::js_glue) fn prepare<J: Js>(
     let running = Rc::new(Running {
         provider: None,
         outlet: None,
+        delivery: owned.as_ref().map(BridgeTask::delivery).unwrap_or_default(),
         http: http_capability(js, &args)?,
         js,
         task,

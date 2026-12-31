@@ -83,6 +83,7 @@ impl<J: Js> Running<J> {
         // The controller is private to this operation. Cancellation removes
         // it before aborting. User code receives only its read-only signal.
         let reply = self.complete_effect(&op, completion);
+        self.delivery.submitted(op.id);
         let active = self.pending.borrow_mut().remove(&op.id).is_some();
         if active {
             self.wake()?;
@@ -272,17 +273,19 @@ impl<J: Js> Running<J> {
         let body = match body {
             body::Body::Host(host) => host,
             body::Body::Stream(body) => {
+                let single = max_empty.is_some() && !self.delivery.batch_reads();
                 let result = match max_empty {
-                    Some(max) => body::read_run(js, scope, &body, max).await,
-                    None => body::read(js, scope, &body).await,
+                    Some(max) if !single => body::read_run(js, scope, &body, max).await,
+                    _ => body::read(js, scope, &body).await,
                 };
-                self.ready.checkpoint(scope).await?;
-                let chunk = result?;
-                return Ok(if js.type_of(&chunk) == Type::Number {
-                    Reply::Value(chunk)
-                } else {
-                    Reply::Bytes(chunk)
+                self.delivery.received(op.id, || {
+                    result.as_ref().is_ok_and(|chunk| js.type_of(chunk) == Type::Null)
                 });
+                if single {
+                    scope.checkpoint().await?;
+                }
+                self.ready.checkpoint(scope).await?;
+                return Ok(self.read_reply(result?));
             }
         };
         let weak = Rc::downgrade(self);
@@ -306,12 +309,15 @@ impl<J: Js> Running<J> {
         let chunk = scope.wait_result(reading).await;
         js.unlisten(signal, &on_abort)?;
         drop(listener);
-        let chunk = chunk?;
-        Ok(if js.type_of(&chunk) == Type::Number {
+        Ok(self.read_reply(chunk?))
+    }
+
+    fn read_reply(&self, chunk: J::Value) -> Reply<J::Value> {
+        if self.js.type_of(&chunk) == Type::Number {
             Reply::Value(chunk)
         } else {
             Reply::Bytes(chunk)
-        })
+        }
     }
 
     async fn emit(&self, scope: &Scope<J>, op: &Operation<J>, signal: &J::Value) -> JsResult<J, ()> {

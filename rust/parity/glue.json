@@ -811,11 +811,20 @@
       "core/image_host/batch.rs", "core/image_host/messages.rs", "core/image_host/project.rs", "core/image_host/width.rs",
       "core/image_host.rs"
     ]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "io/bridge",
+    "decision": "Report completed reads, effects and cancellation. Run the bridge task and release handles.",
+    "evidence": {
+      "items": ["provider_http/auxiliary.rs#response_order", "io/bridge/delivery.rs#Delivery",
+        "io/bridge/delivery.rs#interrupt", "io/bridge/delivery.rs#polled"],
+      "fixtures": ["upgrade-rotated-grant", "upgrade-codex-refresh", "upgrade-copilot-login"],
+      "removed": "The executor no longer always interrupts before a final grant response or a pending store write."
+    },
+    "modules": ["core/executor.rs", "core/executor/dispatch.rs", "core/executor/effects.rs", "core/executor/setup.rs"]},
   {"audited": false, "kind": "runtime", "core": "io", "decision": "Dispatch host methods, callbacks and handle lookups. The host owns lifetimes.",
     "modules": [
-      "core/binding/cache.rs", "core/binding/copy.rs", "core/callback.rs", "core/engine_handles.rs", "core/executor/dispatch.rs",
-      "core/executor/effects.rs", "core/executor/errors.rs", "core/executor/fetch.rs", "core/executor/owned.rs", "core/executor/setup.rs",
-      "core/executor/stream.rs", "core/executor.rs", "core/executor_codec.rs", "core/handles.rs", "core/host_batch.rs", "core/host_effects/body.rs",
+      "core/binding/cache.rs", "core/binding/copy.rs", "core/callback.rs", "core/engine_handles.rs",
+      "core/executor/errors.rs", "core/executor/fetch.rs", "core/executor/owned.rs",
+      "core/executor/stream.rs", "core/executor_codec.rs", "core/handles.rs", "core/host_batch.rs", "core/host_effects/body.rs",
       "core/host_effects/timers.rs", "core/host_effects.rs", "core/host_helpers/agent_task.rs", "core/host_helpers/mcp_bridge.rs",
       "core/host_helpers/node_bridge.rs", "core/host_helpers/shield.rs", "core/host_helpers/work_clock.rs", "core/instance_glue/lifecycle.rs",
       "core/instance_glue/staging.rs", "core/instance_glue.rs", "core/iterable.rs", "core/weak_registry.rs", "core/weak_slots.rs"

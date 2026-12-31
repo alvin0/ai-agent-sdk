@@ -6,6 +6,25 @@ use std::{
     task::Poll,
 };
 
+pub(super) fn response_order(input: &Value) -> crate::io::bridge::ResponseOrder {
+    use crate::io::bridge::ResponseOrder;
+    if input.pointer("/copilot/device").and_then(Value::as_str) == Some("token") {
+        return ResponseOrder::FinalRead;
+    }
+    match input.get("operation").and_then(Value::as_str) {
+        Some("codexExchange") if input.get("mode").and_then(Value::as_str) == Some("text") => ResponseOrder::FinalRead,
+        Some("providerCallback")
+            if matches!(
+                input.get("name").and_then(Value::as_str),
+                Some("storeCommit" | "storeWrite")
+            ) =>
+        {
+            ResponseOrder::Commit
+        }
+        _ => ResponseOrder::Interruptible,
+    }
+}
+
 pub(super) async fn run(host: BridgeHost, signal: AbortSignal, input: Value) -> Result<Value, Value> {
     if let Some(plan) = input.get("copilot") {
         return crate::provider_copilot::run(&host, &signal, plan).await;

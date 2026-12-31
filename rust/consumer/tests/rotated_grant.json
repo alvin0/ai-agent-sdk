@@ -1,0 +1,66 @@
+{
+  "before": {
+    "outcome": "cancel",
+    "saved": "fake-old",
+    "writes": false
+  },
+  "device": {
+    "events": [
+      "end",
+      "write"
+    ],
+    "outcome": "ok",
+    "saved": "fake-next"
+  },
+  "browser": {
+    "events": [
+      "end",
+      "write"
+    ],
+    "outcome": "ok",
+    "saved": "fake-next"
+  },
+  "refresh": {
+    "events": [
+      "end",
+      "write"
+    ],
+    "outcome": "cancel",
+    "saved": "fake-next"
+  },
+  "versioned": {
+    "events": [
+      "end",
+      "commit",
+      "compare"
+    ],
+    "outcome": "cancel",
+    "saved": "fake-next"
+  },
+  "copilot": {
+    "events": [
+      "end",
+      "write",
+      "fake-access"
+    ],
+    "outcome": "ok"
+  },
+  "trailing": {
+    "events": [
+      "end",
+      "write",
+      "fake-access"
+    ],
+    "outcome": "ok"
+  },
+  "pending": {
+    "events": [
+      "end"
+    ],
+    "outcome": {
+      "name": "CopilotDeviceLoginError",
+      "code": "ABORTED",
+      "message": "the device login was cancelled"
+    }
+  }
+}

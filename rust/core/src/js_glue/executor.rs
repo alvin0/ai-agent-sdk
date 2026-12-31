@@ -27,6 +27,7 @@ enum Pending<V> {
 
 pub(super) struct Running<J: Js> {
     js: J,
+    delivery: crate::io::bridge::Delivery,
     task: J::Value,
     channel: Option<Rc<super::promise::Channel<J>>>,
     owned: Rc<RefCell<Option<crate::provider_http::stream::Stream>>>,
@@ -137,13 +138,17 @@ impl<J: Js> Running<J> {
         let mut signalled = false;
         loop {
             self.ready.reset();
-            let aborted = self.aborted(signal)?;
+            let cancelled = self.aborted(signal)?;
+            let aborted = self.delivery.interrupt(cancelled);
             if aborted && !signalled {
                 signalled = true;
                 self.signal_cancellation(scope, signal).await?;
             }
             if let Some(done) = self.poll_step()? {
                 return self.finish_step(scope, done).await;
+            }
+            if self.delivery.polled(cancelled) {
+                continue;
             }
             if aborted && !self.settle_after_abort()? {
                 return Err(js.throw(js.get(signal, "reason")?));

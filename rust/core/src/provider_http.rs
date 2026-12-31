@@ -127,9 +127,10 @@ pub fn task(input: &str, sync: SyncEffects) -> serde_json::Result<BridgeTask> {
 pub fn task_with_body(input: &str, sync: SyncEffects, body: Option<PreparedBody>) -> serde_json::Result<BridgeTask> {
     let input: Value = crate::js_json_utf16::from_host(input)?;
     if let Some(operation) = input.get("auxiliary").cloned() {
-        return Ok(BridgeTask::new(sync, |host, signal| {
-            auxiliary::run(host, signal, operation)
-        }));
+        let order = auxiliary::response_order(&operation);
+        return Ok(
+            BridgeTask::new(sync, |host, signal| auxiliary::run(host, signal, operation)).with_response_order(order),
+        );
     }
     if input.get("setup") == Some(&Value::Bool(true)) {
         return Ok(BridgeTask::new(sync, |host, signal| async move {

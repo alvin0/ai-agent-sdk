@@ -284,3 +284,31 @@ fn synchronous_dispatch_copies_random_bytes_and_rejects_a_wrong_length() {
     );
     assert_eq!(bytes, [1, 2]);
 }
+
+#[test]
+fn deliver_a_finished_grant_before_cancellation_but_interrupt_a_further_wait() {
+    use super::{Delivery, ResponseOrder};
+    let issued = Delivery::new(ResponseOrder::FinalRead);
+    assert!(!issued.batch_reads());
+    issued.received(1, || false);
+    assert!(issued.interrupt(true));
+    issued.received(2, || true);
+    assert!(!issued.interrupt(true));
+    issued.submitted(1);
+    assert!(!issued.polled(true));
+    assert!(!issued.interrupt(true));
+    issued.submitted(2);
+    assert!(issued.polled(true));
+    assert!(issued.interrupt(true));
+    assert!(!issued.interrupt(false));
+
+    let write = Delivery::new(ResponseOrder::Commit);
+    assert!(!write.interrupt(true));
+
+    let normal = Delivery::default();
+    assert!(normal.batch_reads());
+    normal.received(2, || true);
+    assert!(normal.interrupt(true));
+    normal.submitted(2);
+    assert!(!normal.polled(true));
+}

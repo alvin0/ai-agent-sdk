@@ -140,6 +140,6 @@ impl<J: Js> Running<J> {
             return Ok(true);
         }
         let signal = self.js.get(&self.options, "signal")?;
-        Ok(!self.aborted(&signal)? || self.settle_after_abort()?)
+        Ok(!self.delivery.interrupt(self.aborted(&signal)?) || self.settle_after_abort()?)
     }
 }

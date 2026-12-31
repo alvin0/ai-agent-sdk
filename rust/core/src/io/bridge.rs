@@ -1,6 +1,8 @@
 //! Local task and effect protocol for bindings driven by a JavaScript event loop.
 
 mod completion;
+mod delivery;
+pub use delivery::{Delivery, ResponseOrder};
 mod host;
 pub mod policy;
 mod queue;
@@ -54,6 +56,7 @@ pub struct BridgeTask {
     queue: Queue,
     abort: AbortController,
     join_utf16_surrogates: bool,
+    response_order: ResponseOrder,
 }
 
 impl BridgeTask {
@@ -71,7 +74,19 @@ impl BridgeTask {
             abort,
             // JavaScript text can hold half of a character. Without this the text would fail or change.
             join_utf16_surrogates: true,
+            response_order: ResponseOrder::default(),
         }
+    }
+
+    /// Select the ordering for a response. By default cancellation takes precedence.
+    pub fn with_response_order(mut self, order: ResponseOrder) -> Self {
+        self.response_order = order;
+        self
+    }
+
+    /// Initialize the delivery state of this task's driver.
+    pub fn delivery(&self) -> Delivery {
+        Delivery::new(self.response_order)
     }
 
     /// Preserve individual JavaScript UTF-16 code units in a JSON callback.

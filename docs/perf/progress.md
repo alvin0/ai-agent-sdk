@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## A new sign-in is saved although the caller left (2027-01-01)
+
+- **Range:** the commit after `5cca95fb`. Core ABI stays 1043, the matrix stays at 40 done and 78 partial.
+- **Corrected for TypeScript applications** (on this branch only, never published): when the caller aborted right after the last byte of a sign-in answer, the branch dropped the new grant. The provider had already replaced the old one, so the user had to sign in again. 0.1.19 saves it. The branch does so again for the browser, the device code and the refresh of Codex, and for the device code of Copilot.
+- **Unchanged:** an abort before the end of the answer saves nothing, and an abort while an authorization is pending ends the wait.
+- **One owner:** `io/bridge/delivery.rs` holds the order between a cancellation and a finished answer. The operation chooses it, the binding only asks.
+- **Rust:** a started refresh finishes its check and its write when the caller drops the future. It has a test now.
+- **Open:** for a store with revisions, 0.1.19 starts the write with the aborted signal, so its own memory store refuses it. This is the same here.
+- **Checks of the lane:** 498 tests of the Rust consumer with an empty `PATH`, 1,353 native tests, 16 comparisons on 0.1.19 (`upgrade-rotated-grant`).
+
 ## Stored sessions, history and memory of 0.1.19 open again (2027-01-01)
 
 - **Range:** the commit after `303ad70e`. Core ABI stays 1043, the matrix stays at 40 done and 78 partial.
