@@ -142,6 +142,9 @@ impl Team {
             definition.instructions.push_str(prompt.instructions);
         }
         let session = self.state.session(member.0)?;
+        definition
+            .programs
+            .retain(|program| session.tool_catalog.contains_key(program.name()));
         let projection = Projection::resolve::<Error>(
             member != Member::lead(),
             || Ok(definition.mode == AgentMode::Basic),

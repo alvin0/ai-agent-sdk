@@ -14,7 +14,7 @@ export function applyTeam(engine: TeamEngine, commands: Command[], refuse: Refus
   return JSON.parse(engine.apply(encodeCommands(commands, refuse))) as Update
 }
 export function configureManaged(engine: TeamEngine, configuration: unknown) {
-  return JSON.parse(engine.configureManaged(JSON.stringify(configuration))) as { setup: boolean; instructions: string; allowed?: string[]; toolScope?: ToolScope }
+  return JSON.parse(engine.configureManaged(JSON.stringify(configuration))) as { setup: boolean; instructions: string; allowed?: string[]; toolScope?: ToolScope } | { fault: { name: string; message: string } }
 }
 export function admitSession(engine: TeamEngine, input: unknown) {
   return JSON.parse(engine.admitWorker(JSON.stringify(input))) as Admission

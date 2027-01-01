@@ -72,7 +72,7 @@ mod progress_state;
 mod surface;
 mod surface_model;
 pub use surface::TeamSurface;
-pub(crate) use surface_model::inheritable_tool_name;
 pub(crate) use surface_model::{
     Dependency, check_batch_payload, dependency_page_text, dependency_summary, owned_batch_payload,
 };
+pub(crate) use surface_model::{missing_worker_guards, worker_access_name};

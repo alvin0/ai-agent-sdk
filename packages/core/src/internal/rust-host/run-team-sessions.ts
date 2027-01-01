@@ -98,7 +98,7 @@ function workerCommands(engine: TeamEngine, publishExternal: (encoded: string) =
 
 type SessionMethods = {
   interruptWait(member?: number): void
-  configure(configuration: unknown): SessionTransport & ReturnType<typeof configureManaged>
+  configure(configuration: unknown): SessionTransport & ReturnType<typeof configure>
   spawnLocal(request: ManagedAgentSpawnRequest, stamp: ReturnType<typeof runStamp>, signal?: AbortSignal,
     intercept?: () => boolean, running?: boolean): LocalAdmission & MemberEffectTransport
   admitWorker(input: unknown): Admission & SessionTransport
@@ -186,8 +186,11 @@ function local({ access, engine, members }: Drives, notify: Parameters<typeof te
 }
 
 function configure(engine: TeamEngine, configuration: unknown) {
-  try { return configureManaged(engine, configuration) }
+  let setup: ReturnType<typeof configureManaged>
+  try { setup = configureManaged(engine, configuration) }
   catch (error) { throw new TypeError((error as Error).message) }
+  if ("fault" in setup) throw teamError(setup.fault)
+  return setup
 }
 
 function sessionMethods(bound: Drives, publish: (packet: Update) => void,

@@ -8,7 +8,7 @@ pub(super) mod batch;
 pub(crate) use batch::{check_batch_payload, owned_payload as owned_batch_payload};
 mod batch_limits;
 mod capabilities;
-pub(crate) use capabilities::inheritable_tool_name;
+pub(crate) use capabilities::{missing_worker_guards, worker_access_name, worker_code_access};
 mod coverage;
 mod lazy;
 pub(super) mod legacy;

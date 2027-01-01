@@ -26,7 +26,8 @@ impl TeamRun {
             ));
         }
         let lead_config = lead.configuration(now.at.clone())?;
-        let worker_config = worker.configuration(now.at.clone())?;
+        let mut worker_config = worker.configuration(now.at.clone())?;
+        worker_config.worker_finalization(worker.limits.finalize_steps);
         let config = Config::resident((lead_config, worker_config), lead.id.clone(), settings, now)?;
         let instructions = self.install(config)?.instructions;
         if let Some(shared) = self.managed.as_mut().and_then(|o| o.collaboration.as_mut()) {

@@ -207,11 +207,12 @@ impl<J: Js> Setup<J> {
             ),
             Some("template") => (self.get("lead")?, self.get("projection")?),
             other => {
-                let base = self.get(if other == Some("worker") {
+                let key = if other == Some("worker") {
                     "workerTemplate"
                 } else {
                     "lead"
-                })?;
+                };
+                let base = self.worker_base(key)?;
                 (
                     self.live
                         .host("cloneAgent", &[base, js.get_static(cmd, "definition")?])?,

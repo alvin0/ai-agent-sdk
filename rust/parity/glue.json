@@ -1,4 +1,12 @@
 [
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "team/host_ports/worker",
+    "decision": "Capture the code tool name, exclusions and presence of host options. Retain hook identity and clone the chosen worker definition using the fields in the plan.",
+    "evidence": {
+      "items": ["team/host_ports/worker.rs#Sources", "team/surface_model/capabilities.rs#worker_code_access"],
+      "fixtures": ["upgrade-managed-worker-config", "upgrade-team-template"],
+      "removed": "Removed unconditional reuse of the lead definition with its code provider. Sources decides whether that provider is available to a worker."
+    },
+    "modules": ["core/session/managed/setup/capture.rs", "core/session/managed/setup.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/composed",
     "decision": "Adapt member identities, option spreads, team constructors and live sessions. Composition checks leads, infers omitted roles and rolls back attachments in reverse.",
     "modules": ["core/host_helpers/team.rs"]},
@@ -142,9 +150,9 @@
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/factory",
     "decision": "Capture options and JS equality, preserve receiver identity and construct a session from the issued plan.",
     "evidence": {
-      "items": ["team/factory.rs#worker_tools",
+      "items": ["team/factory.rs#worker_tools", "team/host_ports/worker.rs#Sources",
         "run_engine/session/team_sessions/coordinator/worker_setup.rs#apply_setup"],
-      "fixtures": ["upgrade-team-wiring", "upgrade-team-lean-results", "upgrade-team-template"],
+      "fixtures": ["upgrade-team-wiring", "upgrade-team-lean-results", "upgrade-team-template", "upgrade-managed-worker-config"],
       "removed": "Replaced first-position last-implementation selection in unique_tools with worker_tools. The setup plan now supplies the definition, option layers, grants and session receipt."
     },
     "modules": ["core/session/managed/setup/session.rs"]},
@@ -669,7 +677,7 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "team", "decision": "Map JavaScript values and identity for the core operation. Admit and retain managed workers, configure roles and close them.",
     "modules": [
-      "core/agent/managed_controls/model.rs", "core/agent/managed_controls.rs", "core/session/managed/setup/capture.rs", "core/session/managed.rs"
+      "core/agent/managed_controls/model.rs", "core/agent/managed_controls.rs", "core/session/managed.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "team", "decision": "Map JavaScript values and identity for the core operation. Select members, board operations, ownership, progress and result policy.",
     "modules": [
@@ -1024,7 +1032,7 @@
     "modules": [
       "core/composition/team/close.rs", "core/composition/team/controls.rs", "core/composition/team.rs",
       "core/session/managed/caller.rs",
-      "core/session/managed/public.rs", "core/session/managed/setup/hooks.rs", "core/session/managed/setup.rs"
+      "core/session/managed/public.rs", "core/session/managed/setup/hooks.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Deliver pending messages, settle waits and schedule wakeups.",
     "modules": [

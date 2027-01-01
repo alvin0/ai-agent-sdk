@@ -61,7 +61,7 @@ impl JsonTeamSessions {
         }
         let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         if let Some(guards) = &inheritance {
-            guards.check(&owner.template).map_err(refused)?;
+            guards.check(&owner.template, &owner.lead_only_tools).map_err(refused)?;
         }
         let mut config = session.resolve(&owner.template, at.at.clone(), inheritance.is_some());
         let role = owner.member_role(member);

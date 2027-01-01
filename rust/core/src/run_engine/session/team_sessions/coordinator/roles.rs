@@ -136,8 +136,7 @@ impl Coordinator {
     ) -> Option<Scope> {
         let role = role.filter(|role| role.restricted());
         let excludes_inherited = |name: &str, awaits_person: bool| {
-            inherited
-                && (awaits_person || self.lead_only_tools.contains(name) || !crate::team::inheritable_tool_name(name))
+            inherited && (awaits_person || !crate::team::worker_access_name(name, self.lead_only_tools.contains(name)))
         };
         if role.is_none()
             && (!inherited

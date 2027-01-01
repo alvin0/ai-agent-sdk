@@ -1,6 +1,18 @@
 use super::SessionConfig;
 
+/// Outside basic mode a worker can submit a final report after its last ordinary step.
+/// A managed lead does not inherit this extension.
+pub(super) fn default_finalize_steps(lead: bool) -> u8 {
+    if lead { 0 } else { 2 }
+}
+
 impl SessionConfig {
+    pub(super) fn worker_finalization(&mut self, requested: Option<u8>) {
+        if self.mode != crate::run_engine::deep::Mode::Basic {
+            self.finalize_steps = requested.unwrap_or_else(|| default_finalize_steps(false));
+        }
+    }
+
     pub(super) fn copy_for_worker(&self, initialized_at: String) -> Self {
         Self {
             mode: self.mode,

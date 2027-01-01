@@ -34,7 +34,10 @@ const CALLS: &[Call] = &[
         "configureManaged",
         &[("configuration", "unknown")],
         Value,
-        Read("{ setup: boolean; instructions: string; allowed?: string[]; toolScope?: ToolScope }"),
+        Read(concat!(
+            "{ setup: boolean; instructions: string; allowed?: string[]; toolScope?: ToolScope }",
+            " | { fault: { name: string; message: string } }"
+        )),
     ),
     Call(
         "Team",

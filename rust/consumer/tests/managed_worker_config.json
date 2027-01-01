@@ -1,0 +1,208 @@
+{
+  "copied": {
+    "succeeded": false,
+    "text": "REPORT",
+    "tools": [
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ]
+    ]
+  },
+  "explicit": {
+    "succeeded": false,
+    "text": "REPORT",
+    "tools": [
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ]
+    ]
+  },
+  "disabled": {
+    "succeeded": false,
+    "text": "REPORT",
+    "tools": [
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ]
+    ]
+  },
+  "limited": {
+    "succeeded": false,
+    "text": "REPORT",
+    "tools": [
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ]
+    ]
+  },
+  "submitted": {
+    "succeeded": false,
+    "text": "REPORT",
+    "tools": [
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ],
+      [
+        "t",
+        "send_input",
+        "submit_result"
+      ]
+    ]
+  },
+  "stripped": {
+    "succeeded": true,
+    "text": "REPORT",
+    "tools": [
+      [
+        "send_input"
+      ]
+    ]
+  },
+  "allowed": {
+    "succeeded": true,
+    "text": "REPORT",
+    "tools": [
+      [
+        "send_input",
+        "run_code"
+      ]
+    ]
+  },
+  "defaultCode": {
+    "succeeded": true,
+    "text": "REPORT",
+    "tools": [
+      [
+        "read_file",
+        "send_input"
+      ]
+    ]
+  },
+  "code": {
+    "succeeded": true,
+    "text": "REPORT",
+    "tools": [
+      [
+        "read_file",
+        "send_input"
+      ]
+    ]
+  },
+  "custom": {
+    "succeeded": true,
+    "text": "REPORT",
+    "tools": [
+      [
+        "read_file",
+        "send_input"
+      ]
+    ]
+  },
+  "leadOnly": "created",
+  "inherited": "Error: managed worker tool inheritance requires the lead's same approvals; configure those workerSessionOptions explicitly, set inheritLeadTools: false, or supply worker tools/template/factory with its own policy"
+}

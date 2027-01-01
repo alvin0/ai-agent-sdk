@@ -16,8 +16,36 @@ const EXCLUDED: &[&str] = &[
     "request_user_input_async",
     "ask_user",
 ];
-pub(crate) fn inheritable_tool_name(name: &str) -> bool {
-    !EXCLUDED.contains(&name)
+pub(crate) fn worker_access_name(name: &str, lead_only: bool) -> bool {
+    !lead_only && !EXCLUDED.contains(&name)
+}
+
+pub(crate) fn worker_code_access(inherit: bool, present: bool, excluded: bool) -> bool {
+    inherit && present && !excluded
+}
+
+pub(crate) fn missing_worker_guards(interceptors: bool, approvals: bool, hooks: bool) -> Option<String> {
+    let missing = [
+        (interceptors, "interceptors"),
+        (approvals, "approvals"),
+        (hooks, "tool lifecycle hooks"),
+    ];
+    if !missing.iter().any(|(absent, _)| *absent) {
+        return None;
+    }
+    let label = missing
+        .into_iter()
+        .filter_map(|(absent, name)| absent.then_some(name))
+        .collect::<Vec<_>>()
+        .join(" and ");
+    Some(format!(
+        concat!(
+            "managed worker tool inheritance requires the lead's same {}; ",
+            "configure those workerSessionOptions explicitly, set inheritLeadTools: false, ",
+            "or supply worker tools/template/factory with its own policy"
+        ),
+        label
+    ))
 }
 
 fn spawn(name: &Value) -> bool {
@@ -57,12 +85,11 @@ pub(super) fn call(op: &str, input: &Value, host: &mut Effect<'_>) -> Reply {
             }
             Ok(json!(true))
         }
-        "cap.code" => {
-            if yes(input, "inherit") && yes(input, "present") {
-                return Ok(json!(!array(field(input, "excluded")).contains(field(input, "name"))));
-            }
-            Ok(json!(false))
-        }
+        "cap.code" => Ok(json!(worker_code_access(
+            yes(input, "inherit"),
+            yes(input, "present"),
+            array(field(input, "excluded")).contains(field(input, "name")),
+        ))),
         "cap.worker" | "cap.assert" => worker(op, input, host),
         _ => Err(error("Unknown worker capability operation")),
     }
@@ -75,35 +102,24 @@ fn inherited(input: &Value, host: &mut Effect<'_>) -> Reply {
     let tools = host("inherit", NIL)?;
     let mut names = Vec::new();
     for (index, name) in array(&tools).iter().enumerate() {
-        if inheritable_tool_name(name.as_str().unwrap_or_default())
-            && !array(field(input, "excluded")).contains(name)
-            && !flag(host, "awaitsPerson", json!(index))?
+        if worker_access_name(
+            name.as_str().unwrap_or_default(),
+            array(field(input, "excluded")).contains(name),
+        ) && !flag(host, "awaitsPerson", json!(index))?
         {
             names.push(name.clone());
             host("select", json!(index))?;
         }
     }
-    if !names.is_empty() || (!yes(input, "noCode") && flag(host, "code", NIL)?) {
-        let mut missing = Vec::new();
-        for (fact, label) in [
-            ("interceptors", "interceptors"),
-            ("approvals", "approvals"),
-            ("hooks", "tool lifecycle hooks"),
-        ] {
-            if flag(host, fact, NIL)? {
-                missing.push(label);
-            }
-        }
-        if !missing.is_empty() {
-            return Err(error(format!(
-                concat!(
-                    "managed worker tool inheritance requires the lead's same {}; ",
-                    "configure those workerSessionOptions explicitly, set inheritLeadTools: false, ",
-                    "or supply worker tools/template/factory with its own policy"
-                ),
-                missing.join(" and ")
-            )));
-        }
+    let inherited = !names.is_empty() || (!yes(input, "noCode") && flag(host, "code", NIL)?);
+    if inherited
+        && let Some(message) = missing_worker_guards(
+            flag(host, "interceptors", NIL)?,
+            flag(host, "approvals", NIL)?,
+            flag(host, "hooks", NIL)?,
+        )
+    {
+        return Err(error(message));
     }
     Ok(json!(names))
 }

@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Workers get their own steps and tools (2027-01-01)
+
+- **Range:** the commit after `5487112f`. Core ABI 1047 → 1048, the matrix stays at 40 done and 78 partial. 27 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published), in managed teams:
+  - A worker of a deep lead may use two more steps to submit its report, also when `leadSessionOptions` is absent.
+  - `leadOnlyTools` with the name of the code tool takes only this tool from the workers. Before, they had no tool of the application.
+  - A team can be created when the tools that need an approval belong to the lead only. A guarded tool that workers would inherit is still refused, with the error of 0.1.19.
+- **Rust:** the same rules for Rust applications. Which tool a worker may inherit and which guard is missing have one owner (`team/surface_model/capabilities.rs`).
+- **Checks of the lane:** 519 tests of the Rust consumer with an empty `PATH`, 2,051 native and 2,029 WASM tests, 110 comparisons on 0.1.19.
+- **CI of `494126e4`:** 31 jobs passed, one failed. A test of the Codex login read the file while it was being replaced. 0.1.19 refuses such a read with the same error, so the product stays and the test will be corrected.
+
 ## Batches of workers that cannot start (2027-01-01)
 
 - **Range:** the commit after `494126e4`. Core ABI stays 1047, the matrix stays at 40 done and 78 partial. 30 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

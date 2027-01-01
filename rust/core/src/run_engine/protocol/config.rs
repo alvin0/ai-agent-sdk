@@ -194,11 +194,14 @@ impl ToolRegistration {
         })
     }
 
-    pub(in crate::run_engine) fn inheritable(&self) -> bool {
+    pub(in crate::run_engine) fn inheritable(&self, lead_only: &std::collections::BTreeSet<String>) -> bool {
         match self {
-            Self::Name(name) => crate::team::inheritable_tool_name(name),
+            Self::Name(name) => crate::team::worker_access_name(name, lead_only.contains(name)),
             Self::Managed(_) => false,
-            Self::Callback(callback) => !callback.awaits_person && crate::team::inheritable_tool_name(&callback.name),
+            Self::Callback(callback) => {
+                !callback.awaits_person
+                    && crate::team::worker_access_name(&callback.name, lead_only.contains(&callback.name))
+            }
         }
     }
 

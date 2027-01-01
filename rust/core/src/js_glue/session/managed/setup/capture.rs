@@ -17,7 +17,7 @@ pub(in crate::js_glue::session) fn capture<J: Js>(
     [options, host, receiver, helpers]: [J::Value; 4],
 ) -> JsResult<J> {
     let i = inputs(js, &options, &host, &helpers)?;
-    let plan = source(js, &i)?;
+    let plan = source(js, &i, &options)?;
     let guards = js.get_static(&plan, "guards")?;
     let compute = if js.truthy(&guards) {
         js.variadic(&plan, |js, binding, _| js.get_static(&binding, "guards"))?
@@ -46,7 +46,7 @@ pub(in crate::js_glue::session) fn capture<J: Js>(
     ])?;
     js.call_static(&helpers, "copyLayers", &[plan, fields])
 }
-fn source<J: Js>(js: J, i: &Inputs<J::Value>) -> JsResult<J> {
+fn source<J: Js>(js: J, i: &Inputs<J::Value>, options: &J::Value) -> JsResult<J> {
     let present = |v| js.boolean(!js.is_undefined(v));
     let overlay = if js.is_undefined(&i.options_factory) {
         overlay_facts(
@@ -64,6 +64,7 @@ fn source<J: Js>(js: J, i: &Inputs<J::Value>) -> JsResult<J> {
     } else {
         js.undefined()
     };
+    let code = js.get_static(&i.lead, "experimentalCodeMode")?;
     let facts = js.record_static(&[
         ("staticOverlay", overlay),
         ("optionsFactory", present(&i.options_factory)),
@@ -77,7 +78,9 @@ fn source<J: Js>(js: J, i: &Inputs<J::Value>) -> JsResult<J> {
             "frozen",
             js.call_static(&js.global_value("Object")?, "isFrozen", from_ref(&i.lead))?,
         ),
-        ("code", present(&js.get_static(&i.lead, "experimentalCodeMode")?)),
+        ("code", present(&code)),
+        ("codeName", js.opt_get_static(&code, "toolName")?),
+        ("leadOnlyTools", js.get_static(options, "leadOnlyTools")?),
         (
             "skills",
             js.opt_get_static(&js.get_static(&i.lead, "skills")?, "length")?,

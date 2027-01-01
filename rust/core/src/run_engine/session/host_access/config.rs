@@ -76,7 +76,9 @@ impl RunLimits {
         if profile.mode != "basic" {
             result.insert(
                 "finalizeSteps".into(),
-                self.finalize.unwrap_or(if lead { 0 } else { 2 }).into(),
+                self.finalize
+                    .unwrap_or_else(|| super::super::worker_config::default_finalize_steps(lead))
+                    .into(),
             );
         }
         for (key, value) in [

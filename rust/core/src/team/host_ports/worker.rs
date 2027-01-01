@@ -38,10 +38,24 @@ struct Sources {
     same: bool,
     frozen: bool,
     code: bool,
+    code_name: Option<String>,
+    #[serde(default)]
+    lead_only_tools: std::collections::BTreeSet<String>,
     skills: Option<usize>,
 }
 
 impl Sources {
+    fn omit(&self, source: &str) -> &'static [&'static str] {
+        let name = self.code_name.as_deref().unwrap_or(crate::code_mode::DEFAULT_TOOL_NAME);
+        let access =
+            crate::team::surface_model::worker_code_access(true, self.code, self.lead_only_tools.contains(name));
+        if source == "lead" && self.code && !access {
+            &["experimentalCodeMode"]
+        } else {
+            &[]
+        }
+    }
+
     fn select(&self) -> &'static str {
         match Source::select(self.factory, self.template) {
             Source::Factory => return "factory",
@@ -229,7 +243,7 @@ pub(super) fn dispatch(operation: &str, input: &Value) -> Result<Value, Fault> {
                 ("template", Some(facts)) => Some(decode::<Overlay>(facts)?.admit()),
                 _ => None,
             };
-            json!({"source":source,"projection":projection,"hooks":hook_layers(facts.common),
+            json!({"source":source,"omit":facts.omit(source),"projection":projection,"hooks":hook_layers(facts.common),
                 "guards":(!facts.lead_options).then(empty_guards),
                 "overlay":if facts.options_factory { Decision::call("factory",[]) } else {
                     Decision::Finish { value: () }}

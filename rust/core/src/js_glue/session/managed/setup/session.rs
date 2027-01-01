@@ -82,6 +82,23 @@ impl<J: Js> Setup<J> {
         }
         js.set_static(config, "tools", &js.array(&unique)?)
     }
+    pub(super) fn worker_base(&self, key: &'static str) -> JsResult<J> {
+        let base = self.get(key)?;
+        let omit = self.live.team.js.elements(&self.get("omit")?)?;
+        if omit.is_empty() {
+            return Ok(base);
+        }
+        self.copy_without(&base, omit)
+    }
+    fn copy_without(&self, source: &J::Value, omit: Vec<J::Value>) -> JsResult<J> {
+        let js = self.live.team.js;
+        let base = self.live.host("copyLayers", std::slice::from_ref(source))?;
+        for key in omit {
+            js.call_static(&js.global_value("Reflect")?, "deleteProperty", &[base.clone(), key])?;
+        }
+        Ok(base)
+    }
+
     fn construct_worker(&self, definition: &J::Value, options: J::Value, choice: &J::Value) -> JsResult<J> {
         let js = self.live.team.js;
         let constructor = js.get_static(&self.live.team.host, "AgentSession")?;
@@ -89,13 +106,10 @@ impl<J: Js> Setup<J> {
             return js.construct(&constructor, &[definition.clone(), options]);
         }
         let base = if js.truthy(&js.get_static(choice, "copy")?) {
-            self.live.host("copyLayers", std::slice::from_ref(definition))?
+            self.copy_without(definition, js.elements(&js.get_static(choice, "omit")?)?)?
         } else {
             definition.clone()
         };
-        for key in js.elements(&js.get_static(choice, "omit")?)? {
-            js.call_static(&js.global_value("Reflect")?, "deleteProperty", &[base.clone(), key])?;
-        }
         let patch = self.live.host(
             "copyLayers",
             &[

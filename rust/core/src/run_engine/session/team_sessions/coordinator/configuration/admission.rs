@@ -22,7 +22,17 @@ impl TeamRun {
         input: &str,
     ) -> Result<String, ManagedFault> {
         self.check_owner()?;
-        Ok(encode(&self.install(decode(input)?)?)?)
+        match self.install(decode(input)?) {
+            Ok(setup) => Ok(encode(&setup)?),
+            Err(ManagedFault::Roster {
+                code: super::guards::UNSHARED,
+                message,
+            }) => {
+                let fault = crate::io::bridge::policy::Fault::new("Error", message);
+                super::super::host_send::Refusal::Type(fault).answer()
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub(in crate::run_engine::session::team_sessions) fn check_owner(&self) -> Result<(), ManagedFault> {

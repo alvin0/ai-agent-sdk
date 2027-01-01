@@ -138,7 +138,7 @@ impl Config {
             return Err(WireFault::Run(Fault::InvalidConfig).into());
         }
         if self.worker_uses_lead_tools {
-            self.missing_worker_guards.check(&self.lead)?;
+            self.missing_worker_guards.check(&self.lead, &self.lead_only_tools)?;
         }
         crate::team::validate_member_name(&self.lead_name, "lead name").map_err(|fault| ManagedFault::Roster {
             code: "TEAM_INVALID_LEAD",
@@ -149,10 +149,14 @@ impl Config {
 
     pub(super) fn prepare_tool_admission(&mut self, catalog: &Catalog) -> SessionConfig {
         let stamp = self.lead.initialized_at.clone().unwrap_or_default();
-        let mut template = self
-            .worker_template
-            .take()
-            .map_or_else(|| self.lead.copy_for_worker(stamp), |template| *template);
+        let mut template = self.worker_template.take().map_or_else(
+            || {
+                let mut worker = self.lead.copy_for_worker(stamp);
+                worker.worker_finalization(None);
+                worker
+            },
+            |template| *template,
+        );
         if self.worker_uses_lead_tools {
             template.tools.clone_from(&self.lead.tools);
             template.managed_skill_tools.clone_from(&self.lead.managed_skill_tools);
