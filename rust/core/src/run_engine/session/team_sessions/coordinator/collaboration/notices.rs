@@ -14,10 +14,6 @@ impl TeamRun {
     ) -> Result<(), ManagedFault> {
         for (member, text) in notices {
             let owner = self.managed.as_mut().ok_or_else(unavailable)?;
-            // The join of the lead continues its run. Every other member gets a run for its notice.
-            if crate::team::board_tools::wake_after_injection(member == MemberId::LEAD) {
-                owner.note_work();
-            }
             let message = owner.team_message(&text)?;
             // A member that cannot take the notice still finds the state of the task on the board.
             let _ = self.accept_notice(member, message, stamp);
@@ -49,19 +45,31 @@ impl TeamRun {
             let current = owner.members.generation(worker).ok_or(RosterFault::UnknownWorker)?;
             if !completed(status) {
                 owner.wakes.late.insert(member);
+                None
+            } else if owner.members.check_followup(worker).is_ok() {
+                Some(current)
+            } else {
+                // Delivery succeeded even when the wake would exceed capacity or overlap another writer.
+                let session = self.sessions.get_mut(&member).ok_or_else(unavailable)?;
+                session.inject_message(message)?;
+                return Ok(());
             }
-            completed(status).then_some(current)
         };
-        let Some(session) = self.sessions.get_mut(&member) else {
-            let shared = owner.collaboration.as_mut().ok_or_else(unavailable)?;
-            shared.own_notices.push(message);
-            return Ok(());
-        };
-        let Some(current) = resting else {
-            session.inject_message(message)?;
-            return Ok(());
-        };
-        owner.rest_input(session, (member, current), (message, stamp))
+        match (self.sessions.get_mut(&member), resting) {
+            (Some(session), Some(current)) => owner.rest_input(session, (member, current), (message, stamp))?,
+            (Some(session), None) => {
+                session.inject_message(message)?;
+            }
+            (None, _) => {
+                let shared = owner.collaboration.as_mut().ok_or_else(unavailable)?;
+                shared.own_notices.push(message);
+            }
+        }
+        // The lead continues its current run. Only an admitted worker wake owes a settlement.
+        if crate::team::board_tools::wake_after_injection(member == MemberId::LEAD) {
+            owner.note_work();
+        }
+        Ok(())
     }
 
     pub(in crate::run_engine::session::team_sessions::coordinator) fn reoffer(

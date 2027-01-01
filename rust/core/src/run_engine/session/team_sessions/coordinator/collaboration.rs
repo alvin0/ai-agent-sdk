@@ -122,9 +122,12 @@ impl Coordinator {
                     .open_ids()
                     .filter_map(|id| {
                         let (name, _, _) = self.members.worker_identity(id)?;
-                        // A notice of this change starts a run of its member.
-                        let told = member_id(id).is_ok_and(|id| notices.iter().any(|(member, _)| *member == id));
-                        let idle = !told && self.members.available_for_input(id);
+                        let target = member_id(id).ok()?;
+                        let told = notices.iter().any(|(member, _)| *member == target);
+                        let idle = !told
+                            && self.members.status(id) == Some(super::Status::Completed)
+                            && !self.members.is_closing(id)
+                            && !self.model_inputs.queued(target);
                         Some(json!({"name":name,"local":true,"status":if idle {"idle"} else {"busy"}}))
                     })
                     .collect::<Vec<_>>();

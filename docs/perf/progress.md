@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Tasks on the board go to idle workers only (2027-01-01)
+
+- **Range:** the commit after `ffca8ec2`. Core ABI stays 1048, the matrix stays at 40 done and 78 partial. 26 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published), in managed teams with `collaboration`:
+  - A ready task is offered to workers that have completed their work. Before, a failed worker was started again for it.
+  - When a worker cannot start for a notice (no free place, or another worker writes to the same paths), the notice stays in its history and the worker reads it in its next run.
+- **Rust:** the same rule for Rust applications, both cases are tests of the Rust consumer.
+- **Checks of the lane:** 521 tests of the Rust consumer with an empty `PATH`, 1,640 native tests, 85 comparisons on 0.1.19. WebAssembly runs in CI.
+- **CI of `5487112f`:** 33 of 33 jobs passed.
+
 ## The Codex login test no longer reads during the replacement (2027-01-01)
 
 - **Range:** the commit after `a0c7027b`, one test file, no product change.

@@ -1993,14 +1993,16 @@
      "team::CollaborationBoardSnapshot", "team::CollaborationTaskView", "team::UpdateCollaborationTask",
      "team::CreateCollaborationTask", "team::ManagedBoardChannel", "team::ManagedMessageBoardOptions",
      "team::BoardPost", "team::BoardSubscription", "team::ReadPost", "team::ListPosts", "team::MessageBoard"],
-   "tests": ["consumer/team_board::shared_claims_dependencies_and_revisions_match_the_team_board",
+   "tests": ["consumer/team_board_wake::only_successful_idle_workers_are_offered_the_next_task",
+     "consumer/team_board_wake::a_refused_wake_keeps_the_notice_for_the_next_manual_request",
+     "consumer/team_board::shared_claims_dependencies_and_revisions_match_the_team_board",
      "consumer/team_board_api::independently_read_and_revise_tasks_as_lead_and_worker",
      "consumer/team_shared_store::channels::posts_subscriptions_and_acl_survive_restart_without_replaying_mail",
      "consumer/team_shared_store::channels::mandatory_writes_never_publish_a_rejected_post",
      "consumer/team_shared_store::channels::close_releases_blocked_board_operations",
      "consumer/team_shared_store::restart::member_store_survives_process_restart"],
    "added": ["messageBoard"],
-   "fixtures": ["upgrade-team-board", "upgrade-team-board-api", "added-team-channels"],
+   "fixtures": ["upgrade-team-board-wake", "upgrade-team-board", "upgrade-team-board-api", "added-team-channels"],
    "exports": {
       "core/agent": "CollaborationBoardSnapshot CollaborationTask CollaborationTaskView CreateCollaborationTask ManagedBoardChannel ManagedMessageBoardOptions ManagedTeamCollaborationOptions UpdateCollaborationTask"
     },

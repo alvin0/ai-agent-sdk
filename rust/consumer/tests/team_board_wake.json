@@ -1,0 +1,30 @@
+{
+  "failed": {
+    "workers": [
+      [
+        "alpha",
+        "failed"
+      ],
+      [
+        "beta",
+        "completed"
+      ]
+    ],
+    "after": [
+      "beta 2: Shared task 'one' is ready and unclaimed. Read task_list and claim with its current revision if you can help.",
+      "beta 3: Shared task 'two' is ready and unclaimed. Read task_list and claim with its current revision if you can help."
+    ]
+  },
+  "occupied": {
+    "atRest": [],
+    "manual": [
+      "alpha 2: Shared task 'task' is ready and unclaimed. Read task_list and claim with its current revision if you can help. | from lead: | resume"
+    ]
+  },
+  "scope": {
+    "atRest": [],
+    "manual": [
+      "alpha 2: Shared task 'task' is ready and unclaimed. Read task_list and claim with its current revision if you can help. | from lead: | resume"
+    ]
+  }
+}
