@@ -32,13 +32,19 @@ impl super::super::agent::Session {
     /// Pass completed background tasks to the next projection, including between turns.
     /// No task is implicitly awaited by the engine.
     pub fn submit_background(&mut self, answers: Vec<super::super::agent::HookReply>) {
+        self.state.submit_background(answers);
+    }
+}
+
+impl JsonSession {
+    pub(in crate::run_engine::session) fn submit_background(&mut self, answers: Vec<super::super::agent::HookReply>) {
         if answers.is_empty() {
             return;
         }
         let batch = super::super::agent::HookReply::background(answers);
-        if let Some(active) = &mut self.state.active {
+        if let Some(active) = &mut self.active {
             active.run.hold_background(batch);
-        } else if let Some(host) = &mut self.state.lifecycle {
+        } else if let Some(host) = &mut self.lifecycle {
             host.inbox.hold(batch, (None, None));
         }
     }

@@ -267,7 +267,7 @@ impl<'s> Run<'s> {
             return self.after_summary(events, receipts);
         }
         if let Some(summary) = &mut self.work.summary {
-            summary.perform(host, &self.signals).await?;
+            summary.perform(host, &self.signals, None).await?;
             let (events, receipts) = self.work.finish_summary(self.state.maintenance(), host.clock.now())?;
             return self.after_summary(events, receipts);
         }

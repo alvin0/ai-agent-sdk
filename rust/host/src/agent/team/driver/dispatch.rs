@@ -1,5 +1,23 @@
 use super::*;
 impl Driver {
+    pub(in crate::agent::team) fn inbox(&mut self, member: Member) -> Option<crate::agent::lifecycle::Inbox> {
+        if !self.port(member).host.handlers.has_background_hooks() {
+            return None;
+        }
+        Some(self.inboxes.entry(member.session()).or_default().clone())
+    }
+
+    pub(super) fn deliver(core: &mut resident::Team, member: Member, work: &Work) -> Result<(), Error> {
+        let Some(queue) = &work.tools.requests.inbox else {
+            return Ok(());
+        };
+        let replies = queue.drain()?;
+        if !replies.is_empty() {
+            core.submit_background(member, replies)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn dispatch(&mut self, reply: Dispatch, waves: &mut VecDeque<Batch>) -> Result<(), Error> {
         let Dispatch {
             member,
@@ -143,6 +161,7 @@ impl Driver {
 
     pub(super) fn prepare_member(&mut self, member: Member) -> Result<Work, Error> {
         let mut work = Work::default();
+        work.tools.requests.inbox = self.inbox(member);
         let port = self.port(member).clone();
         work.tools.overrides = self
             .core

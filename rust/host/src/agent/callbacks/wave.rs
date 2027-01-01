@@ -18,7 +18,7 @@ pub(in crate::agent) struct AfterBatch {
 impl Requests {
     pub(super) fn fire(&self, host: &Resources, mut batch: HookBatch) -> Result<Task<Completion>, Error> {
         batch.identify(host.requests.conversation_id(), self.run_id.as_deref());
-        host.handlers.fire(batch)
+        host.handlers.fire(batch, self.inbox.as_ref())
     }
 
     pub(super) fn fire_tool(&self, host: &Resources, slot: SlotId, wave: ToolHooks) -> Result<Task<Completion>, Error> {
@@ -50,7 +50,11 @@ impl Requests {
 }
 
 impl AfterBatch {
-    pub(in crate::agent) async fn finish(&mut self, handlers: &Handlers) -> Result<Completion, Error> {
+    pub(in crate::agent) async fn finish(
+        &mut self,
+        handlers: &Handlers,
+        inbox: Option<&super::super::lifecycle::Inbox>,
+    ) -> Result<Completion, Error> {
         if let Some(task) = &mut self.pending {
             return Ok(task.await);
         }
@@ -63,7 +67,7 @@ impl AfterBatch {
                 hook: None,
             });
         };
-        let task = self.pending.insert(handlers.fire(*batch)?);
+        let task = self.pending.insert(handlers.fire(*batch, inbox)?);
         Ok(task.await)
     }
 }

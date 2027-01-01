@@ -159,6 +159,7 @@ fn call<I, O>(handler: &Option<Handler<I, O>>, input: I) -> Result<Task<O>, Erro
 
 #[derive(Default)]
 pub(super) struct Requests {
+    pub(super) inbox: Option<super::lifecycle::Inbox>,
     pub(super) durations: BTreeMap<SlotId, std::time::Duration>,
     pub(super) hook: Option<Box<HookFrame>>,
     questions: BTreeMap<SlotId, questions::Prompt>,

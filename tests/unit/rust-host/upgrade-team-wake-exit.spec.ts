@@ -17,8 +17,13 @@ function identify(ms) {
   return true
 }
 globalThis.setTimeout = (fn, ms, ...args) => {
+  // Register the unreferenced marker first. A preemption between registrations must not delay it.
+  identify(ms)
   const handle = schedule(fn, ms, ...args)
-  if (!identify(ms) || elapsed) handle.unref()
+  // A wait may fire just before its deadline. Its remaining few milliseconds must stay referenced.
+  // Isolate only the model idle, settlement, MCP transport and close-case observer timers.
+  if (ms === 600000 || ms === 30000 || (mode === "mcp" && ms === 60000)
+    || (mode === "close" && ms === 10000)) handle.unref()
   return handle
 }
 AbortSignal.timeout = ms => {

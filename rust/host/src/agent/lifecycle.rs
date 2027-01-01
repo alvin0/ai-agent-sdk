@@ -17,7 +17,7 @@ type Callback = Box<dyn Fn(HookInput) -> Task<Result<HookOutput, Error>> + Send 
 #[derive(Default)]
 pub(super) struct Lifecycle {
     entries: Vec<Registration>,
-    pending: Option<Arc<Mutex<Vec<Background>>>>,
+    pending: Option<Inbox>,
 }
 
 impl super::Session {
@@ -44,7 +44,7 @@ struct Retire<'a>(&'a Lifecycle);
 impl Drop for Retire<'_> {
     fn drop(&mut self) {
         if let Some(queue) = &self.0.pending {
-            let pending = std::mem::take(&mut *queue.lock().unwrap_or_else(|err| err.into_inner()));
+            let pending = std::mem::take(&mut *queue.0.lock().unwrap_or_else(|err| err.into_inner()));
             drop(pending);
         }
     }
@@ -57,7 +57,7 @@ impl Handlers {
     ) -> Result<(), Error> {
         let _retire = Retire(&self.lifecycle);
         if let Some((batch, receipt)) = pending {
-            receipt.complete(self.fire(batch)?.await)?;
+            receipt.complete(self.fire(batch, None)?.await)?;
         }
 
         Ok(())
@@ -169,22 +169,37 @@ impl Handlers {
     }
 
     pub(super) fn deliver_hooks(&self, session: &mut super::agent::Session) -> Result<(), Error> {
-        let Some(queue) = &self.lifecycle.pending else {
-            return Ok(());
-        };
+        if let Some(inbox) = &self.lifecycle.pending {
+            session.submit_background(inbox.drain()?);
+        }
+        Ok(())
+    }
+
+    pub(super) fn has_background_hooks(&self) -> bool {
+        self.lifecycle.pending.is_some()
+    }
+}
+
+// A team shares the registrations on its template. The tasks and replies belong to a single session.
+#[derive(Clone, Default)]
+pub(super) struct Inbox(Arc<Mutex<Vec<Background>>>);
+
+impl Inbox {
+    pub(super) fn drain(&self) -> Result<Vec<HookReply>, Error> {
         let mut replies = Vec::new();
-        let mut pending = queue.lock().map_err(|_| Error::host("background hook queue"))?;
+        let mut pending = self.0.lock().map_err(|_| Error::host("background hook queue"))?;
         for wave in pending.iter_mut() {
             wave.drain(&mut replies)?;
         }
         pending.retain(|wave| !wave.running.is_empty());
         drop(pending);
         replies.sort_by_key(|(when, _)| *when);
-        session.submit_background(replies.into_iter().map(|(_, reply)| reply).collect());
-        Ok(())
+        Ok(replies.into_iter().map(|(_, reply)| reply).collect())
     }
+}
 
-    pub(super) fn fire(&self, mut batch: HookBatch) -> Result<Task<Completion>, Error> {
+impl Handlers {
+    pub(super) fn fire(&self, mut batch: HookBatch, inbox: Option<&Inbox>) -> Result<Task<Completion>, Error> {
         let mut tasks = Vec::with_capacity(batch.calls.len());
         for call in batch.select(|slot, name| self.lifecycle.matches(slot, name))? {
             let callback = &self.lifecycle.get(call.slot)?.callback;
@@ -194,14 +209,14 @@ impl Handlers {
             let pending: Task<HookReply> = Box::pin(async move { call.ticket.resolve(scope.finish(task.await)) });
             tasks.push((call.background, Some(pending)));
         }
-        let queue = self.lifecycle.pending.clone();
+        let queue = inbox.or(self.lifecycle.pending.as_ref()).cloned();
         Ok(Box::pin(async move {
             let mut wave = Background::default();
             let receipts = wave.collect(tasks).await;
             if let Some(queue) = queue
                 && (!wave.ready.is_empty() || !wave.running.is_empty())
             {
-                queue.lock().unwrap_or_else(|err| err.into_inner()).push(wave);
+                queue.0.lock().unwrap_or_else(|err| err.into_inner()).push(wave);
             }
             batch.complete(receipts)
         }))

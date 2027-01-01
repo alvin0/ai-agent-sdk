@@ -1,0 +1,50 @@
+[
+  {
+    "managed": false,
+    "background": false,
+    "posts": [
+      "read",
+      "report"
+    ],
+    "context": [
+      0,
+      1
+    ]
+  },
+  {
+    "managed": true,
+    "background": false,
+    "posts": [
+      "read",
+      "report"
+    ],
+    "context": [
+      0,
+      1
+    ]
+  },
+  {
+    "managed": false,
+    "background": true,
+    "posts": [
+      "read",
+      "report"
+    ],
+    "context": [
+      0,
+      1
+    ]
+  },
+  {
+    "managed": true,
+    "background": true,
+    "posts": [
+      "read",
+      "report"
+    ],
+    "context": [
+      0,
+      1
+    ]
+  }
+]

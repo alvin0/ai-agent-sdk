@@ -1763,6 +1763,9 @@
      "consumer/team_transfer::transfer_skips_session_end_and_team_observer_replaces_the_session_observer",
      "consumer/team_transfer::legacy_custom_team_surface_can_replace_the_prompt_and_a_builtin_control",
      "consumer/managed_role_grants::a_role_allowlist_does_not_transfer_program_grants",
+     "consumer/managed_role_grants::child_hooks_carry_context_to_the_next_model_step",
+     "consumer/managed_role_grants::a_pending_program_keeps_its_own_workers_background_context",
+     "consumer/managed_role_grants::removing_one_worker_cancels_only_its_background_hooks",
      "consumer/team_worker_observation::terminal_callbacks_survive_close_dispose_and_interrupt",
      "consumer/team_board::deadlines::queued_send_input_spends_its_deadline_while_waiting_for_the_worker",
      "consumer/team_board::deadlines::time_waiting_for_a_busy_member_counts_toward_the_running_wake",
@@ -1775,7 +1778,7 @@
      "consumer/team_operations::cancellation_and_operation_deadline_clear_queued_work_before_idle",
      "consumer/team_operations::local_members_can_address_a_link_and_release_the_idle_transport",
      "consumer/team_operations::terminal_listener_sees_the_settlement_but_idle_waits_for_delivery"],
-   "fixtures": ["upgrade-managed-role-grants", "upgrade-team-observer-shutdown", "upgrade-team-deadline-origin", "upgrade-team-deadline-busy", "upgrade-managed-admission-state", "upgrade-team-batch-admission", "upgrade-managed-worker-config", "upgrade-managed-control", "upgrade-managed-rust", "upgrade-team-wiring", "upgrade-team-lean-results",
+   "fixtures": ["upgrade-child-hook-context", "upgrade-managed-role-grants", "upgrade-team-observer-shutdown", "upgrade-team-deadline-origin", "upgrade-team-deadline-busy", "upgrade-managed-admission-state", "upgrade-team-batch-admission", "upgrade-managed-worker-config", "upgrade-managed-control", "upgrade-managed-rust", "upgrade-team-wiring", "upgrade-team-lean-results",
      "upgrade-team-roles", "upgrade-team-defined", "upgrade-team-defined-mail", "upgrade-team-transfer", "upgrade-team-wakes",
      "upgrade-team-operations"],
    "exports": {

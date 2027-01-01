@@ -43,7 +43,7 @@ impl Session {
 
 async fn fire(host: &Resources, signals: &Signals, batch: HookBatch) -> Result<Completion, Error> {
     signals.check()?;
-    let task = host.handlers.fire(batch)?;
+    let task = host.handlers.fire(batch, None)?;
     tokio::select! {
         biased;
         error=signals.interrupted()=>Err(error),
@@ -132,7 +132,12 @@ impl Summary {
         }
     }
 
-    pub(super) async fn perform(&mut self, host: &Resources, signals: &Signals) -> Result<(), Error> {
+    pub(super) async fn perform(
+        &mut self,
+        host: &Resources,
+        signals: &Signals,
+        inbox: Option<&super::lifecycle::Inbox>,
+    ) -> Result<(), Error> {
         let wait = match self {
             Self::Read(read) => return read.perform(host, signals).await,
             Self::Estimate(_, work, reply) => {
@@ -148,7 +153,7 @@ impl Summary {
             Self::Hook(wait) => wait,
         };
         if let Some(batch) = wait.batch.take() {
-            wait.pending = Some(host.handlers.fire(batch)?);
+            wait.pending = Some(host.handlers.fire(batch, inbox)?);
         }
         let task = wait
             .pending

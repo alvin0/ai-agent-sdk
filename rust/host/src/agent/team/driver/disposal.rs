@@ -160,6 +160,7 @@ impl Driver {
             }
         }
         let endings = self.take_endings()?;
+        self.inboxes.clear();
         self.workers.drain().await;
         self.listeners.drain().await;
         self.core.finish_dispose(self.now())?;

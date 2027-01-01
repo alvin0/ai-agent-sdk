@@ -205,6 +205,7 @@ enum Action {
 }
 
 pub(super) struct Driver {
+    inbox: Option<super::lifecycle::Inbox>,
     overrides: Option<std::sync::Arc<super::Tools>>,
     receiver: mpsc::Receiver<Command>,
     pending: Option<(Waiter, ChildTicket)>,
@@ -218,6 +219,12 @@ impl Waiter {
         if let Some(clock) = &self.outer {
             deadline::update(clock, waiting)
         }
+    }
+}
+
+impl Input {
+    pub(super) fn is_receipt(&self) -> bool {
+        matches!(self.0, Action::Finish(_))
     }
 }
 
@@ -236,6 +243,7 @@ impl Driver {
         Some(Box::new(Self {
             receiver,
             overrides: work.tools.overrides.clone(),
+            inbox: work.tools.requests.inbox.clone(),
             pending: None,
             run_id: None,
             work: Work::default(),
@@ -284,6 +292,7 @@ impl Driver {
                 self.work.tools.overrides.clone_from(&self.overrides);
                 self.work.tools.parent = Some(command.parent);
                 self.work.tools.requests.run_id.clone_from(&self.run_id);
+                self.work.tools.requests.inbox.clone_from(&self.inbox);
                 let packet = state.call_child(command.call, &host.clock.now().at)?;
                 return Ok((command.waiter, packet));
             }
@@ -328,7 +337,7 @@ pub(super) async fn drive(
     let driver = driver.as_mut().ok_or_else(|| Error::host("no program port"))?;
     loop {
         let input = driver.next(host, signals).await?;
-        if matches!(input.0, Action::Finish(_)) {
+        if input.is_receipt() {
             host.handlers.deliver_hooks(state)?;
         }
         let events = driver.advance(input, &mut state.program_session(), host)?;

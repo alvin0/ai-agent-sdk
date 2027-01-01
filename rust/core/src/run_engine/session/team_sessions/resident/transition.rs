@@ -33,6 +33,18 @@ impl Incoming for IncomingCommand {
 use crate::run_engine::agent::programs::ProgramSession;
 
 impl Team {
+    /// Hold finished background hook replies for this member's next projection, even between turns.
+    /// Stale handles are rejected. An empty batch adds nothing.
+    pub fn submit_background(
+        &mut self,
+        member: Member,
+        answers: Vec<crate::run_engine::agent::HookReply>,
+    ) -> Result<(), Error> {
+        self.check(member)?;
+        self.state.session_mut(member.0)?.submit_background(answers);
+        Ok(())
+    }
+
     /// Borrow the current worker's child continuation. Stale handles are rejected.
     pub fn program_session(&mut self, member: Member) -> Result<ProgramSession<'_>, Error> {
         self.check(member)?;

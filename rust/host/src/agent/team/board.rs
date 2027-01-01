@@ -38,7 +38,7 @@ impl Queue {
         change: (BoardEdit, Moment),
     ) -> Result<CollaborationTaskView, Error> {
         let mut pending = self.pending.lock().await;
-        let (mut decision, host) = {
+        let (mut decision, host, inbox) = {
             let handle = driver(owner)?;
             let mut team = handle.lock().await;
             team.check()?;
@@ -47,7 +47,7 @@ impl Queue {
                 team.core.discard_task()?;
             }
             let decision = team.core.edit_task(member, change.0, change.1)?;
-            (decision, team.port(member).host.clone())
+            (decision, team.port(member).host.clone(), team.inbox(member))
         };
         loop {
             match decision {
@@ -58,7 +58,7 @@ impl Queue {
                 }
                 TaskDecision::Consult(batch) => {
                     *pending = true;
-                    let call = host.handlers.fire(*batch)?;
+                    let call = host.handlers.fire(*batch, inbox.as_ref())?;
                     let reply = tokio::select! {
                         biased;
                         _=self.closed.cancelled()=>return Err(Error::Team(TeamError::Closed)),

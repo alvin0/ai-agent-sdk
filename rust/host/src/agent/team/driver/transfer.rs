@@ -20,6 +20,7 @@ impl Team {
         let running = driver.active.contains_key(&member);
         let now = driver.now();
         driver.core.transfer(member, running, now)?;
+        driver.inboxes.remove(&member.session());
         driver.publish();
         Ok(())
     }
@@ -71,6 +72,7 @@ impl Driver {
                 .remove_worker(member, self.active.contains_key(&member), self.now())?;
             let end = result.map(|(batch, reply)| End(self.port(member).host.clone(), batch, reply));
             self.workers.retire(member.session());
+            self.inboxes.remove(&member.session());
             self.results.retain(|id, _| !id.same_session(member));
             self.publish();
             return Ok(end);
@@ -86,6 +88,7 @@ impl Driver {
                 resident::WorkerStep::Settle { retain: false } => {
                     end = self.ending(member)?;
                     let batch = self.core.close(member, self.now())?;
+                    self.inboxes.remove(&member.session());
                     self.drive(batch).await?;
                 }
                 _ => return Err(Error::host("unexpected worker lifecycle effect")),

@@ -2,6 +2,13 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Background hooks of a Rust team, and a probe that ended too early (2027-01-01)
+
+- **Range:** the commit after `917a6d86`. Core ABI stays 1055, the matrix stays at 40 done and 78 partial. 8 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for Rust applications:** context that a background hook (`Hook::background`) returns for a worker of a team reaches the next model request of this worker. Before, a team never delivered it. Each worker has its own queue, another worker of the same template does not read it, and removing a worker cancels only its hooks. TypeScript applications were not affected, a new comparison with 0.1.19 covers the same case.
+- **Red CI job of `1aa3bee4`:** one test of 1,339, case "wait" of `upgrade-team-wake-exit.spec.ts`. The cause was the test, not the SDK: it released a timer that the SDK keeps for the last milliseconds of a wait. Shown by letting the wait end 8 ms early: 3 of 3 failures with the old probe, none with the new one. Then 1,100 of 1,100 fresh processes passed on a loaded CPU, half of them on 0.1.19. The assertions are unchanged, nothing is repeated.
+- **Checks of the lane:** 550 tests of the Rust consumer with an empty `PATH`. Native: 2,138 of 2,139 in the debug build, the other one (a time guard for old images, 11.2 s with a limit of 10 s) passed with the optimized build. WASM was run for the two specs of this part only.
+
 ## Progress and task board of a team (2027-01-01)
 
 - **Range:** the commit after `1aa3bee4`. Core ABI stays 1055, the matrix stays at 40 done and 78 partial. 8 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

@@ -130,10 +130,11 @@ impl Work {
                         .finish(
                             &host.handlers,
                             (host.requests.conversation_id(), self.tools.requests.run_id.as_deref()),
+                            self.tools.requests.inbox.as_ref(),
                         )
                         .await?
                 }
-                Pending::AfterBatch(batch) => batch.finish(&host.handlers).await?,
+                Pending::AfterBatch(batch) => batch.finish(&host.handlers, self.tools.requests.inbox.as_ref()).await?,
                 Pending::Permission(work) => self.tools.permission(host, work).await,
                 Pending::Intercept(review) => self.tools.review(host, review).await,
                 Pending::Execute(id, (tool, meta)) => {

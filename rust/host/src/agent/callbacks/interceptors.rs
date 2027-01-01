@@ -177,6 +177,7 @@ impl AfterTool {
         &mut self,
         handlers: &Handlers,
         identity: (Option<&str>, Option<&str>),
+        inbox: Option<&super::super::lifecycle::Inbox>,
     ) -> Result<Completion, Error> {
         loop {
             if let Some(task) = &mut self.notice {
@@ -195,7 +196,7 @@ impl AfterTool {
             match self.review.advance(&self.call, decision)? {
                 NextReview::Lifecycle(mut wave) => {
                     wave.identify(identity.0, identity.1);
-                    self.notice = Some(handlers.fire(*wave)?);
+                    self.notice = Some(handlers.fire(*wave, inbox)?);
                 }
                 NextReview::Complete(receipt) => return Ok(*receipt),
                 NextReview::Call(slot, input) => {

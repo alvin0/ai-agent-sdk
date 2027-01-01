@@ -47,6 +47,16 @@ pub(super) enum Receipt {
     Observed,
 }
 
+impl Receipt {
+    pub(super) fn projects_hooks(&self) -> bool {
+        match self {
+            Self::Performed(_) => true,
+            Self::Child(input) => input.is_receipt(),
+            _ => false,
+        }
+    }
+}
+
 pub(super) struct Invocation {
     pub(super) work: Work,
     pub(super) signals: Arc<Signals>,
@@ -116,7 +126,7 @@ impl Invocation {
                     return timer(wait).await;
                 }
                 if let Some(summary)=&mut self.work.summary {
-                    summary.perform(host,&self.signals).await?;
+                    summary.perform(host,&self.signals,self.work.tools.requests.inbox.as_ref()).await?;
                     return Ok(Receipt::Summarized);
                 }
                 self.perform_member(host).await

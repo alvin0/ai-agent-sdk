@@ -35,6 +35,7 @@ pub(super) struct Driver {
     pub(super) workers: super::factory::Workers,
     sender: task::Mail,
     active: BTreeMap<Member, Activity>,
+    inboxes: BTreeMap<Member, super::super::lifecycle::Inbox>,
     quiet: Option<watch::Sender<()>>,
     results: BTreeMap<Member, watch::Sender<State>>,
     pub(super) closed: bool,
@@ -72,6 +73,7 @@ impl Driver {
                 workers: super::factory::Workers::new(callbacks),
                 sender,
                 active: BTreeMap::new(),
+                inboxes: BTreeMap::new(),
                 quiet: None,
                 results: BTreeMap::new(),
                 closed: false,
@@ -186,6 +188,7 @@ impl Driver {
         }
         let definition = self.port(member).definition.clone();
         let (stream, expires) = self.begin_observer(member, observer)?;
+        Self::deliver(&mut self.core, member, &work)?;
         let batch = self.core.start_member(member, input, (prompt, &definition))?;
         if member == Member::lead() {
             self.caller = signals.parent.clone();
@@ -224,6 +227,9 @@ impl Driver {
             permit.complete(replies);
         }
         run.work = work;
+        if result.as_ref().is_ok_and(Receipt::projects_hooks) {
+            Self::deliver(&mut self.core, member, &run.work)?;
+        }
         let batch = match result {
             Ok(Receipt::Child(input)) => return self.continue_program(member, *input),
             Ok(Receipt::Summarized) => {
@@ -302,6 +308,7 @@ impl Driver {
             }
             for removed in batch.removed {
                 self.workers.retire(removed);
+                self.inboxes.remove(&removed.session());
                 self.active.retain(|id, _| !id.same_session(removed));
                 self.results.retain(|id, _| !id.same_session(removed));
             }
