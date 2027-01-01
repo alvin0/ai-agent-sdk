@@ -8,7 +8,7 @@ One short block per chunk or integration, about 15 lines: the `scripts/perf/slic
 - **Corrected for TypeScript applications** (on this branch only, never published): results of MCP tools, data, answers, artifacts and metadata over A2A, and unknown fields in the stream events of Responses, Chat Completions, Anthropic and Gemini may be nested as deep as in 0.1.19. Compared up to 200 levels, on native and WASM.
 - **Still different:** a native search or image block or a citation with 128 levels or more ends the stream with `MALFORMED_RESPONSE`. It is sent back to the provider later, so it must not be shortened in silence.
 - **Rust:** MCP over HTTP and stdio and the A2A server read fewer than 128 levels. A deeper message gives an error that names the limit. Before, MCP skipped such a reply and waited for another one.
-- **New open faults:** the notes of the reading of 0.1.19 were gone through again, and every point that had never been run was run. 124 more differences were confirmed and are in the table now. The most harmful ones: a second request after an abort, and a Codex login or refresh that fails because of a field that nobody reads.
+- **New open faults:** the notes of the reading of 0.1.19 were gone through again, and every point that had never been run was run. 19 more differences were confirmed and are in the table now. The most harmful ones: a second request after an abort, and a Codex login or refresh that fails because of a field that nobody reads.
 - **Checks of the lane:** 561 tests of the Rust consumer with an empty `PATH`, 3,226 native and 2,008 WASM tests. Two tests with a time limit were too slow on the debug build and passed on the optimized one (image retention 1.9 s, empty chunks 1.4 s).
 
 ## Errors of a provider (2027-01-01)
