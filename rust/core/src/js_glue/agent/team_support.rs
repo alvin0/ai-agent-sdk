@@ -16,7 +16,6 @@ pub(super) fn dispatch<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResul
         "teamToolAccess" => access(js, &first),
         "localMemberIdle" => idle(js, &first, second),
         "teamTimeouts" => timeouts(js, &hooks, &first, second),
-        "routingGuidance" => routing(js, &first, &second),
         "recordAnsweredWake" => response::answered(js, &first),
         "recordWakeResponse" => response::record_wake(js, &first, &second),
         "answeredWake" => {
@@ -95,7 +94,16 @@ pub(super) fn access<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
     let access = crate::team::member_support::access(disabled, || -> JsResult<J, bool> {
         Ok(js.equal(&js.get(options, "tools")?, &js.string("reporting")))
     })?;
-    Ok(access.map_or_else(|| js.boolean(false), |name| js.string(name)))
+    Ok(access_value(js, access))
+}
+
+pub(super) fn access_value<J: Js>(js: J, access: crate::team::managed_prompt::Tools) -> J::Value {
+    use crate::team::managed_prompt::Tools;
+    match access {
+        Tools::Disabled => js.boolean(false),
+        Tools::Full => js.string("full"),
+        Tools::Reporting => js.string("reporting"),
+    }
 }
 
 pub(super) fn idle<J: Js>(js: J, member: &J::Value, requested: J::Value) -> JsResult<J> {
@@ -106,13 +114,6 @@ pub(super) fn idle<J: Js>(js: J, member: &J::Value, requested: J::Value) -> JsRe
         || Wake::get(js, member)?.confirm_idle(requested),
     )?;
     Ok(js.boolean(idle))
-}
-
-fn routing<J: Js>(js: J, coordinating: &J::Value, member: &J::Value) -> JsResult<J> {
-    let coordinating = js.truthy(coordinating);
-    let disabled = !coordinating && js.equal(&js.opt_get(member, "access")?, &js.boolean(false));
-    let guidance = crate::team::member_support::routing_guidance(coordinating, disabled);
-    Ok(guidance.map_or_else(|| js.undefined(), |text| js.string(text)))
 }
 
 fn timeouts<J: Js>(js: J, hooks: &J::Value, options: &J::Value, default: J::Value) -> JsResult<J> {

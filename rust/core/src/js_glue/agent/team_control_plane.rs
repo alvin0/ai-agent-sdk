@@ -1,4 +1,9 @@
 mod configuration;
+use crate::team::{
+    Roster,
+    membership::{self, Clear, Departure},
+    teardown,
+};
 mod delivery;
 mod observation;
 mod receiver;
@@ -204,11 +209,9 @@ impl<J: Js> Team<J> {
         };
         self.part("roster", "attach", &[session.clone(), options.clone()])?;
         let name = js.get(&options, "name")?;
-        let name = if js.nullish(&name) {
-            js.get(&js.get(&session, "definition")?, "id")?
-        } else {
-            name
-        };
+        let name = Roster::member_name((!js.nullish(&name)).then_some(name), || {
+            js.get(&js.get(&session, "definition")?, "id")
+        })?;
         self.part("results", "forget", &[name])
     }
 
@@ -216,21 +219,26 @@ impl<J: Js> Team<J> {
         let js = self.js;
         self.active()?;
         let member = self.member_by_name(&name)?;
-        self.part("roster", "detach", std::slice::from_ref(&name))?;
-        if !js.is_undefined(&member) {
-            self.part("results", "archive", &[member])?;
+        for step in membership::detach((!js.is_undefined(&member)).then_some(member)) {
+            match step {
+                Departure::Remove => self.part("roster", "detach", std::slice::from_ref(&name))?,
+                Departure::Archive(previous) => self.part("results", "archive", &[previous])?,
+                Departure::Closed => {
+                    return self.part(
+                        "observation",
+                        "record",
+                        &[js.record(&[("kind", js.string("member-closed")), ("member", name)])?],
+                    );
+                }
+            };
         }
-        self.part(
-            "observation",
-            "record",
-            &[js.record(&[("kind", js.string("member-closed")), ("member", name)])?],
-        )
+        Ok(js.undefined())
     }
 
     fn tools(&self, sender: J::Value, access: J::Value, idle: J::Value) -> JsResult<J> {
         let js = self.js;
         let access = if js.is_undefined(&access) {
-            js.string("full")
+            super::team_support::access_value(js, membership::DEFAULT_ACCESS)
         } else {
             access
         };
@@ -257,27 +265,37 @@ impl<J: Js> Team<J> {
     }
 
     fn cancel(&self, name: J::Value, reason: J::Value) -> JsResult<J> {
-        let reason = self.default_reason(reason, "A2A member work cancelled")?;
+        let reason = self.default_reason(reason, teardown::CANCEL)?;
         self.part("work", "cancel", &[self.address(name)?, reason])
     }
 
     fn dispose(&self, reason: J::Value) -> JsResult<J> {
-        self.part("work", "dispose", &[self.default_reason(reason, "A2A team disposed")?])
+        self.part("work", "dispose", &[self.default_reason(reason, teardown::DISPOSE)?])
+    }
+
+    fn release_handles(&self) -> JsResult<J, ()> {
+        for field in ["results", "listeners", "wakeGuards", "waitGuards", "observation"] {
+            self.part(field, "clear", &[])?;
+        }
+        Ok(())
     }
 
     fn clear(&self) -> JsResult<J> {
         let js = self.js;
-        self.part("roster", "clear", &[])?;
-        self.emit(js.record(&[("type", js.string("team-disposed")), ("teamId", self.get("id")?)])?)?;
-        for field in [
-            "mailbox",
-            "coordination",
-            "results",
-            "listeners",
-            "wakeGuards",
-            "waitGuards",
-            "observation",
-        ] {
+        for step in membership::clear() {
+            let field = match step {
+                Clear::Roster => "roster",
+                Clear::Disposed => {
+                    self.emit(js.record(&[("type", js.string("team-disposed")), ("teamId", self.get("id")?)])?)?;
+                    continue;
+                }
+                Clear::Mailbox => "mailbox",
+                Clear::Coordination => "coordination",
+                Clear::Release => {
+                    self.release_handles()?;
+                    continue;
+                }
+            };
             self.part(field, "clear", &[])?;
         }
         self.set("onEvent", js.undefined())?;

@@ -3,8 +3,6 @@
 import type { AgentRunEvent } from '../mode/run-agent.ts'
 import type { AgentTeamEvent } from './types.ts'
 import type { LocalMemberRuntime } from './team-runtime-types.ts'
-import { createRustHost, runRustTask } from '../../internal/rust-host/index.ts'
-import { requireTeamRuntime } from './team-runtime.ts'
 import { errorMessage } from './common.ts'
 import { agentGlue } from '../mode/glue.ts'
 import { recordAnsweredWake, recordWakeResponse, answeredWake } from './team-support.ts'
@@ -14,9 +12,6 @@ interface WakeHost {
 }
 
 const hooks = () => ({
-  createRustHost,
-  runRustTask,
-  requireTeamRuntime,
   errorMessage,
   recordAnsweredWake,
   recordWakeResponse,

@@ -517,10 +517,31 @@
     "modules": [
       "core/team_notices.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "team", "decision": "Select members, board operations, ownership and join continuation.",
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "team/membership",
+    "decision": "Bind live team methods and callbacks. Apply roster, result and disposal steps to JS handles.",
+    "evidence": {
+      "items": ["team/roster.rs#member_name", "team/membership.rs#instructions", "team/membership.rs#detach",
+        "team/membership.rs#clear", "team/member_support.rs#access", "team/membership.rs#DEFAULT_ACCESS",
+        "run_engine/session/team_sessions/defined/controls.rs#tools_for",
+        "run_engine/session/team_sessions/defined/operations.rs#advance_disposal"],
+      "fixtures": ["upgrade-team-member-ports", "upgrade-team-defined", "upgrade-team-defined-mail",
+        "upgrade-team-operations"],
+      "removed": "The duplicate routing prompt, member name fallback, access default, detach and disposal order and default cancellation texts left the binding."
+    },
     "modules": ["core/agent/team_control_plane.rs"]},
-  {"audited": true, "auditedAt": "2027-01-01", "kind": "business", "core": "run_engine/session/team_sessions/coordinator/lead_join",
-    "decision": "Core next_lead_join decides which result survives an interrupted wake. The join still handles caller cancellation and retries after an overlapping lease.",
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "team/membership",
+    "decision": "Read JS identity, settings and text. Project the core membership prompt, depth policy and tool selection.",
+    "modules": ["core/agent/team_helpers/capabilities.rs"]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "team/coordination/join",
+    "decision": "Drive lead effects. Pin and release the current promise, await JS callbacks, pass AbortSignals and preserve caller errors. The coordinator handles overlap and the resumed join.",
+    "evidence": {
+      "items": ["team/coordination/join.rs#Answer", "team/coordination/join.rs#Cause",
+        "run_engine/session/team_sessions/coordinator/lead_join.rs#next_lead_join",
+        "run_engine/session/team_sessions/coordinator/lead_join/cancel.rs#cancelled_by",
+        "run_engine/session/team_sessions/resident/control.rs#observe"],
+      "fixtures": ["upgrade-team-join-cancel", "upgrade-team-deadline-busy", "upgrade-managed-control", "upgrade-managed-tools"],
+      "removed": "The binding no longer selects the retained reply after a wake, decides whether a quiet join owns cancellation or marks the previous answer final when a wake is suppressed."
+    },
     "modules": ["core/session/flow/join.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/compact_results",
     "decision": "Preserve the live structured value and JS serialization while rendering the core projection.",
@@ -836,7 +857,7 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "team", "decision": "Map JavaScript values and identity for the core operation. Select members, board operations, ownership, progress and result policy.",
     "modules": [
-      "core/agent/team_capabilities/worker.rs", "core/agent/team_capabilities.rs", "core/agent/team_helpers/capabilities.rs",
+      "core/agent/team_capabilities/worker.rs", "core/agent/team_capabilities.rs",
       "core/agent/team_input/job.rs", "core/agent/team_input.rs", "core/agent/team_internals.rs", "core/agent/team_model_surface/tools.rs",
       "core/agent/team_model_surface.rs", "core/agent/team_observation/options.rs", "core/agent/team_tools/templates.rs",
       "core/delegate.rs"
@@ -1220,20 +1241,26 @@
     "modules": ["core/agent/team_helpers/board_state.rs", "core/core_surface/board.rs"]},
   {"audited": true, "kind": "runtime", "core": "team",
     "decision": "Read live getters and run observers. member_support resolves status, access and idle. team::wake orders effects and terminal delivery. Compared by upgrade-team-operations and consumer/team_operations.",
-    "modules": ["core/agent/team_support.rs", "core/agent/team_wake/effects.rs"]},
+    "modules": ["core/agent/team_support.rs"]},
+  {"audited":true,"auditedAt":"2027-01-01","kind":"runtime","core":"team/wake",
+    "decision":"Use the core wake driver directly. Bind JS run and idle promises, observers, signals and the original exception. Synchronous facts need no promise.",
+    "modules":["core/agent/team_wake.rs","core/agent/team_wake/effects.rs"]},
+  {"audited":true,"auditedAt":"2027-01-01","kind":"runtime","core":"team/composed_runtime",
+    "decision":"Capture descriptors, live transports, receiver identity and AbortSignals. Forward the accepted receipt without a delay.",
+    "modules":["core/composition/team/controls.rs"]},
   {"audited": true, "kind": "compatibility", "core": "team",
     "decision": "Number outcome objects by WeakMap identity and present receipt counts as JavaScript accessors.",
     "modules": ["core/agent/team_helpers/claims.rs"]},
   {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Admit and retain managed workers, configure roles and close them.",
     "modules": [
-      "core/composition/team/close.rs", "core/composition/team/controls.rs", "core/composition/team.rs",
+      "core/composition/team/close.rs", "core/composition/team.rs",
       "core/session/managed/caller.rs",
       "core/session/managed/public.rs", "core/session/managed/setup/hooks.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Deliver pending messages, settle waits and schedule wakeups.",
     "modules": [
       "core/agent/team_delivery/message.rs", "core/agent/team_delivery.rs", "core/agent/team_mailbox.rs", "core/agent/team_wait/race.rs",
-      "core/agent/team_wait.rs", "core/agent/team_wake.rs", "core/agent/team_wake_state.rs"
+      "core/agent/team_wait.rs", "core/agent/team_wake_state.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "team", "decision": "Run callbacks and manage handles for this core responsibility. Select members, board operations, ownership, progress and result policy.",
     "modules": [

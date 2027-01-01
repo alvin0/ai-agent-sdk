@@ -5,9 +5,43 @@ use serde_json::Value;
 use std::sync::{Arc, Weak};
 use tokio::{sync::watch, time::Instant};
 
+impl super::AgentTeam {
+    /// Return the exact team prompt. Unattached addresses get full routing guidance with no extra instructions.
+    pub fn instructions_for(&self, name: &str) -> Result<String, Error> {
+        self.0.shared.state().core.instructions_for(name)
+    }
+
+    /// Make tools for a named sender, even before attachment. Pass None for full access.
+    /// The tools hold a weak team reference and resolve the sender on each invocation.
+    pub fn tools_for(
+        &self,
+        name: &str,
+        access: impl Into<Option<resident::WorkerTeamTools>>,
+    ) -> Result<Vec<Arc<dyn Tool>>, Error> {
+        let shared = &self.0.shared;
+        let controls = shared.state().core.tools_for(name, access.into())?;
+        let sender = Sender::Name(Arc::from(name));
+        let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
+        for control in controls {
+            tools.push(Arc::new(LocalTool {
+                team: Arc::downgrade(shared),
+                sender: sender.clone(),
+                control,
+            }));
+        }
+        Ok(tools)
+    }
+}
+
+#[derive(Clone)]
+pub(super) enum Sender {
+    Slot(u32),
+    Name(Arc<str>),
+}
+
 pub(super) struct LocalTool {
     pub(super) team: Weak<Shared>,
-    pub(super) sender: u32,
+    pub(super) sender: Sender,
     pub(super) control: resident::Control,
 }
 
@@ -21,7 +55,7 @@ impl Tool for LocalTool {
             .team
             .upgrade()
             .ok_or(Error::Team(super::super::TeamError::Dropped))?;
-        let slot = self.sender;
+        let slot = self.sender.clone();
         let control = self.control.clone();
         let mode = if control.concurrent() {
             ToolMode::Parallel
@@ -35,9 +69,16 @@ impl Tool for LocalTool {
 }
 
 impl Shared {
-    async fn perform(self: Arc<Self>, slot: u32, control: resident::Control, args: Value) -> Result<Value, Error> {
+    async fn perform(self: Arc<Self>, slot: Sender, control: resident::Control, args: Value) -> Result<Value, Error> {
         let changed = self.changed.subscribe();
-        let action = control.call(&mut self.state().core, slot, (args, self.now()))?;
+        let action = {
+            let mut state = self.state();
+            let sender = match slot {
+                Sender::Slot(id) => id,
+                Sender::Name(name) => state.core.sender(&name)?,
+            };
+            control.call(&mut state.core, sender, (args, self.now()))?
+        };
         self.publish();
         self.changed.send_replace(());
         match action {

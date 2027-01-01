@@ -258,7 +258,7 @@ impl Team {
         let mut input = self.abort_work(member, (now, super::WORKER_TIMEOUT_TEXT.into()), work)?;
         input.code = Some(super::WORKER_TIMEOUT_CODE.into());
         if member == Member::lead() && self.join.wake.is_some() {
-            self.join.expired = true;
+            self.join.previous.record(true, None);
         }
         self.step(
             member,
@@ -281,7 +281,10 @@ impl Team {
         {
             end.packet = Err(Error::Cancelled { reason });
             let mut batch = Batch::default();
-            batch.finish_lead(end, self.cancel_delegation(&now.into(), true)?);
+            batch.finish_lead(
+                end,
+                self.cancel_delegation(&now.into(), crate::team::coordination::join::Cause::Abort)?,
+            );
             return Ok(batch);
         }
         let input = self.abort_work(member, (now, reason.clone()), work)?;

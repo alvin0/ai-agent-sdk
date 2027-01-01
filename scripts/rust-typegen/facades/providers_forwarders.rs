@@ -498,18 +498,6 @@ pub(super) fn team_support(module: &mut Module) {
             .operation("teamSupport")
             .layout(&[Slot::Action, Slot::Params], Some("hooks")),
             Surface::new(
-                "routingGuidance",
-                &[
-                    ("coordinating", "boolean"),
-                    ("member", "LocalMemberRuntime | undefined"),
-                ],
-                "string | undefined",
-                "routingGuidance",
-            )
-            .bridge("", "agentGlue")
-            .operation("teamSupport")
-            .layout(&[Slot::Action, Slot::Params], Some("hooks")),
-            Surface::new(
                 "recordAnsweredWake",
                 &[("member", "LocalMemberRuntime")],
                 "void",

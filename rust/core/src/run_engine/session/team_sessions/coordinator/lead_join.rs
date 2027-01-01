@@ -14,7 +14,7 @@ mod host;
 mod invocations;
 mod open;
 mod resident;
-use cancel::Cause;
+use crate::team::coordination::join::Cause;
 pub(super) use invocations::Invocations;
 use invocations::{Invocation, InvocationId};
 use open::Advance;
@@ -39,14 +39,30 @@ enum EndKind {
 }
 
 impl End {
-    fn settlement(&self) -> Result<Option<(bool, &super::Stamp)>, WireFault> {
-        match (&self.kind, self.cancel, self.stamp.as_ref()) {
-            (EndKind::Settled { timeout, failed, .. }, None, Some(stamp)) => Ok(Some((*timeout || *failed, stamp))),
-            (EndKind::Done, Some(cancel), Some(stamp)) => Ok(Some((cancel, stamp))),
-            (EndKind::Timeout, None, Some(stamp)) => Ok(Some((true, stamp))),
-            (EndKind::Closed, None, _) => Ok(None),
-            _ => Err(WireFault::Run(Fault::CompletionKind)),
-        }
+    fn settlement(&self) -> Result<Option<(Option<Cause>, &super::Stamp)>, WireFault> {
+        let (cause, stamp) = match (&self.kind, self.cancel, self.stamp.as_ref()) {
+            (
+                EndKind::Settled {
+                    timeout,
+                    failed,
+                    aborted,
+                },
+                None,
+                Some(stamp),
+            ) => {
+                let cause = if *timeout {
+                    Some(Cause::Timeout)
+                } else {
+                    Cause::conclude(true, *failed, *aborted)
+                };
+                (cause, stamp)
+            }
+            (EndKind::Done, Some(cancel), Some(stamp)) => (cancel.then_some(Cause::Failure), stamp),
+            (EndKind::Timeout, None, Some(stamp)) => (Some(Cause::Timeout), stamp),
+            (EndKind::Closed, None, _) => return Ok(None),
+            _ => return Err(WireFault::Run(Fault::CompletionKind)),
+        };
+        Ok(Some((cause, stamp)))
     }
 }
 
@@ -67,11 +83,6 @@ impl JsonTeamSessions {
         let end = decode::<End>(input)?;
         let invocation = end.invocation;
         let result = end.settlement()?;
-        let cause = match end.kind {
-            EndKind::Timeout | EndKind::Settled { timeout: true, .. } => Cause::Timeout,
-            EndKind::Settled { aborted: true, .. } => Cause::Abort,
-            _ => Cause::Failure,
-        };
         let managed = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         if managed.lead_join.displaced.remove(&invocation) {
             return managed.publish_join_end((Vec::new(), None), false);
@@ -85,11 +96,11 @@ impl JsonTeamSessions {
             .filter(|active| active.id == invocation)
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
         match result {
-            Some((false, stamp)) if active.cancelling.is_empty() => {
+            Some((None, stamp)) if active.cancelling.is_empty() => {
                 let wake_lead = managed.commit_lead(stamp, has_input)?;
                 managed.publish_join_end((Vec::new(), None), wake_lead)
             }
-            Some((true, stamp)) if active.cancelling.is_empty() => self.0.begin_join_cancel(stamp, cause),
+            Some((Some(cause), stamp)) if active.cancelling.is_empty() => self.0.begin_join_cancel(stamp, cause),
             None if !active.cancelling.is_empty() => self.finish_join_cancel(end.stamp.as_ref()),
             Some(_) | None => Err(WireFault::Run(Fault::CompletionOrder).into()),
         }
@@ -357,7 +368,7 @@ mod receipt_tests {
         let end: End =
             decode(r#"{"kind":"done","invocation":7,"cancel":true,"stamp":{"at":"now","monotonicMs":1.25}}"#)?;
         let (cancel, stamp) = end.settlement()?.ok_or("missing lead settlement")?;
-        assert!(cancel);
+        assert!(matches!(cancel, Some(super::Cause::Failure)));
         assert!((stamp.monotonic_ms - 1.25).abs() < f64::EPSILON);
         let invalid: End = decode(r#"{"kind":"closed","invocation":7,"cancel":false}"#)?;
         assert!(invalid.settlement().is_err());

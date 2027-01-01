@@ -757,9 +757,8 @@ pub(super) fn managed_capabilities(module: &mut Module) {
 pub(super) fn team_instructions(module: &mut Module) {
     link(module, false, &[Type("TeamRoster")], "./team-roster.ts");
     link(module, false, &[Value("memberName")], "./common.ts");
-    link(module, false, &[Value("routingGuidance")], "./team-support.ts");
     glue(module);
-    hook_factory(module, &["memberName", "routingGuidance"]);
+    hook_factory(module, &["memberName"]);
     let params = &[("id", "string"), ("roster", "TeamRoster"), ("name", "string")];
     team("teamInstructions", params, "string", "caps.instructions").emit(module);
 }

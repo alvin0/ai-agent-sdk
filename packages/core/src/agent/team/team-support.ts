@@ -55,9 +55,6 @@ export function localMemberIdle(member: LocalMemberRuntime, requested: number): 
 export function teamTimeouts(options: AgentTeamOptions, defaultMinWait: number): TeamTimeouts {
   return agentGlue('teamSupport', ['teamTimeouts', options, defaultMinWait], hooks) as TeamTimeouts
 }
-export function routingGuidance(coordinating: boolean, member: LocalMemberRuntime | undefined): string | undefined {
-  return agentGlue('teamSupport', ['routingGuidance', coordinating, member], hooks) as string | undefined
-}
 export function recordAnsweredWake(member: LocalMemberRuntime): void {
   agentGlue('teamSupport', ['recordAnsweredWake', member], hooks)
 }

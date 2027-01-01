@@ -23,6 +23,12 @@ pub struct DefinedAgentTeamMember {
 }
 
 impl DefinedAgentTeamMember {
+    /// Add team-specific guidance to the membership prompt. None by default.
+    pub fn instructions(mut self, text: impl Into<String>) -> Self {
+        self.profile.instructions = Some(text.into());
+        self
+    }
+
     /// Use this session builder to open a fresh team member. Keeps the agent's instructions and tools.
     pub fn new(session: SessionBuilder) -> Self {
         let agent_id = session.agent.definition.id.clone();
@@ -58,6 +64,18 @@ impl DefinedAgentTeamMember {
     /// Provide a description visible to other members. Absent by default.
     pub fn description(mut self, description: impl Into<String>) -> Self {
         self.profile.description = Some(description.into());
+        self
+    }
+
+    /// Set the peer type used to match lifecycle hooks. Defaults to "worker" on peers, absent on the lead.
+    pub fn agent_type(mut self, kind: impl Into<String>) -> Self {
+        self.profile.agent_type = Some(kind.into());
+        self
+    }
+
+    /// Pass the assigned task to SubagentStart. Absent by default. Does not inject a prompt.
+    pub fn lifecycle_task(mut self, task: impl Into<String>) -> Self {
+        self.profile.lifecycle_task = Some(task.into());
         self
     }
 

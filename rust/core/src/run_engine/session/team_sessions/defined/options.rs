@@ -90,6 +90,7 @@ impl Connected {
             listening: false,
             events: Vec::new(),
             closed: false,
+            disposal: Default::default(),
             members: Default::default(),
             mailbox: limits.mailbox(),
             timeline,

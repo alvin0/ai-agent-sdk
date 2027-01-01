@@ -198,7 +198,7 @@ impl Admission {
         while let Some(intent) = self.preparation.next().map_err(Fault::Lifecycle)? {
             let event = intent.event();
             if let Some(wave) = registry.wave(event, intent.subject()) {
-                let payload = Payload::Lifecycle { intent: intent.clone() };
+                let payload = prepare_payload(intent.clone(), self.prompt.as_ref());
                 return Ok(Some(self.issue(effect, Command::Prepare, Request { wave, payload })));
             }
             self.preparation
@@ -317,6 +317,15 @@ impl Admission {
         }
         Ok(false)
     }
+}
+
+fn prepare_payload(mut intent: Intent, prompt: Option<&Message>) -> Payload {
+    if let Intent::SubagentStart { worker } = &mut intent
+        && let Some(message) = prompt
+    {
+        worker.task = Some(prompt_text(message));
+    }
+    Payload::Lifecycle { intent }
 }
 
 fn prompt_text(message: &Message) -> String {

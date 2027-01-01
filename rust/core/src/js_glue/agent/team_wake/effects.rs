@@ -1,117 +1,139 @@
-use super::{Js, JsResult, Wake, abortable, bind_callback, promise};
+//! Bind only real waits. Readiness, the receipt watermark and event publication are synchronous.
+use super::{Js, JsResult, Wake, abortable, bind_callback};
+use crate::{js_glue::promise::Scope, team::wake::Port};
 
-impl<J: Js> Wake<J> {
-    pub(super) fn effect(self, effect: &str, value: J::Value) -> JsResult<J> {
-        let js = self.js;
-        match effect {
-            "pending" => Ok(js.boolean(self.wake()?.pending()?)),
-            "requested" => self.wake()?.requested(),
-            "waitForStart" => self.wait_start(),
-            "waitForIdle" => js.call(&self.member("session")?, "whenIdle", &[self.get("signal")?]),
-            "held" => Ok(js.boolean(!js.is_undefined(&self.member("pendingStart")?))),
-            "answered" => self.helper("answeredWake", &[self.get("member")?]),
-            "recordAnswered" => {
-                self.helper("recordAnsweredWake", &[self.get("member")?])?;
-                self.consume(value)
-            }
-            "emitStart" => self.emit("member-run-start", &[]),
-            "runPending" => self.run_pending(),
-            "running" => js.get(&self.member("session")?, "isRunning"),
-            "recordResponse" => {
-                let failure = self.helper("recordWakeResponse", &[self.get("member")?, self.get("response")?])?;
-                self.set("failure", &failure)?;
-                self.consume(value)?;
-                Ok(js.boolean(!js.is_undefined(&failure)))
-            }
-            "emitEnd" => self.emit("member-run-end", &[("response", self.get("response")?)]),
-            "emitError" => self.emit(
-                "member-run-error",
-                &[("error", self.get("failure")?), ("response", self.get("response")?)],
-            ),
-            "publishTerminal" => {
-                let terminal = self.get("terminal")?;
-                if js.is_undefined(&terminal) {
-                    Ok(terminal)
-                } else {
-                    self.observe(terminal)
-                }
-            }
-            "recordError" => self.record_error(&value),
-            "cancelOne" => self.cancel_one(&value),
-            "cancelRemaining" => self.cancel_remaining(value),
-            _ => Err(js.error("Error", "Unknown team wake effect")),
+pub(super) struct Delivery<J: Js> {
+    pub(super) scope: Scope<J>,
+    pub(super) wake: Wake<J>,
+}
+
+impl<J: Js> Port for Delivery<J> {
+    type Error = J::Error;
+    type Mark = J::Value;
+
+    fn cancelled(&self) -> JsResult<J, bool> {
+        let js = self.wake.js;
+        Ok(js.truthy(&js.get(&self.wake.get("signal")?, "aborted")?))
+    }
+
+    async fn pending(&self) -> JsResult<J, bool> {
+        self.wake.wake()?.pending()
+    }
+
+    async fn wait_start(&self) -> JsResult<J, bool> {
+        let js = self.wake.js;
+        let held = self.wake.member("pendingStart")?;
+        if js.is_undefined(&held) {
+            return Ok(false);
         }
+        self.scope
+            .wait_result(abortable(js, held, &self.wake.get("signal")?))
+            .await?;
+        Ok(true)
     }
 
-    fn consume(&self, through: J::Value) -> JsResult<J> {
-        self.wake()?.consume(through)?;
-        Ok(self.js.undefined())
+    async fn wait_idle(&self) -> JsResult<J, ()> {
+        let idle = self
+            .wake
+            .js
+            .call(&self.wake.member("session")?, "whenIdle", &[self.wake.get("signal")?]);
+        self.scope.wait_result(idle).await.map(drop)
     }
 
-    fn wait_start(self) -> JsResult<J> {
-        let js = self.js;
-        promise(js, |scope| async move {
-            let held = self.member("pendingStart")?;
-            if js.is_undefined(&held) {
-                return Ok(js.boolean(false));
-            }
-            scope.wait_result(abortable(js, held, &self.get("signal")?)).await?;
-            Ok(js.boolean(true))
-        })
+    async fn held(&self) -> JsResult<J, bool> {
+        Ok(!self.wake.js.is_undefined(&self.wake.member("pendingStart")?))
     }
 
-    fn run_pending(self) -> JsResult<J> {
-        let js = self.js;
-        promise(js, |scope| async move {
-            self.set("terminal", &js.undefined())?;
-            let on_event = bind_callback(js, &self.data, move |[data, event, _]| Self { js, data }.event(event))?;
-            let options = js.record(&[("signal", self.get("signal")?), ("onEvent", on_event)])?;
-            let response = scope
-                .wait_result(js.call(&self.member("session")?, "runPending", &[options]))
-                .await?;
-            self.set("response", &response)?;
-            Ok(js.undefined())
-        })
+    async fn requested(&self) -> JsResult<J> {
+        self.wake.wake()?.requested()
     }
 
-    fn event(&self, event: J::Value) -> JsResult<J> {
-        let js = self.js;
-        if js.equal(
-            &js.get(&event, "type")?,
-            &js.string(crate::team::member_support::TERMINAL),
-        ) {
-            self.set("terminal", &event)?;
-            return Ok(js.undefined());
+    async fn answered(&self) -> JsResult<J, bool> {
+        let answered = self.wake.helper("answeredWake", &[self.wake.get("member")?])?;
+        Ok(self.wake.js.truthy(&answered))
+    }
+
+    async fn covered(&self, through: J::Value) -> JsResult<J, ()> {
+        self.wake.helper("recordAnsweredWake", &[self.wake.get("member")?])?;
+        self.wake.wake()?.consume(through)
+    }
+
+    async fn start(&self) -> JsResult<J, ()> {
+        self.wake.emit("member-run-start", &[]).map(drop)
+    }
+
+    async fn run(&self) -> JsResult<J, ()> {
+        let w = &self.wake;
+        let js = w.js;
+        w.set("terminal", &js.undefined())?;
+        let on_event = bind_callback(js, &w.data, move |[data, event, _]| Wake { js, data }.event(event))?;
+        let options = js.record(&[("signal", w.get("signal")?), ("onEvent", on_event)])?;
+        let response = self
+            .scope
+            .wait_result(js.call(&w.member("session")?, "runPending", &[options]))
+            .await?;
+        w.set("response", &response)
+    }
+
+    async fn running(&self) -> JsResult<J, bool> {
+        let js = self.wake.js;
+        Ok(js.truthy(&js.get(&self.wake.member("session")?, "isRunning")?))
+    }
+
+    async fn record(&self, through: J::Value) -> JsResult<J, bool> {
+        let w = &self.wake;
+        let failure = w.helper("recordWakeResponse", &[w.get("member")?, w.get("response")?])?;
+        w.set("failure", &failure)?;
+        w.wake()?.consume(through)?;
+        Ok(!w.js.is_undefined(&failure))
+    }
+
+    async fn emit(&self, failed: bool) -> JsResult<J, ()> {
+        let w = &self.wake;
+        let response = ("response", w.get("response")?);
+        if failed {
+            w.emit("member-run-error", &[("error", w.get("failure")?), response])?;
+        } else {
+            w.emit("member-run-end", &[response])?;
         }
-        self.observe(event)
+        Ok(())
     }
 
-    fn record_error(&self, value: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let member = self.get("member")?;
-        let message = self.helper("errorMessage", &[self.get("thrown")?])?;
+    async fn terminal(&self) -> JsResult<J, ()> {
+        let terminal = self.wake.get("terminal")?;
+        if !self.wake.js.is_undefined(&terminal) {
+            self.scope.wait_result(self.wake.observe(terminal)).await?;
+        }
+        Ok(())
+    }
+
+    async fn failed(&self, through: J::Value, error: J::Error) -> JsResult<J, ()> {
+        let w = &self.wake;
+        let js = w.js;
+        let member = w.get("member")?;
+        let message = w.helper("errorMessage", &[js.caught(error)?])?;
         js.set(&member, "error", &message)?;
-        let outcome = js.record(&[("kind", js.string("failed")), ("message", js.get(&member, "error")?)])?;
+        let outcome = js.record(&[("kind", js.string("failed")), ("message", message.clone())])?;
         js.set(&member, "outcome", &outcome)?;
-        self.consume(js.get(value, "through")?)?;
-        self.emit("member-run-error", &[("error", js.get(&member, "error")?)])
+        w.wake()?.consume(through)?;
+        w.emit("member-run-error", &[("error", message)]).map(drop)
     }
 
-    fn cancel_one(&self, value: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        if js.truthy(&js.get(value, "clearError")?) {
-            js.set(&self.get("member")?, "error", &js.undefined())?;
+    async fn cancel(&self, through: J::Value, clear: bool) -> JsResult<J, ()> {
+        let w = &self.wake;
+        if clear {
+            w.js.set(&w.get("member")?, "error", &w.js.undefined())?;
         }
-        self.consume(js.get(value, "through")?)?;
-        self.emit("member-run-cancelled", &[])
+        w.wake()?.consume(through)?;
+        w.emit("member-run-cancelled", &[]).map(drop)
     }
 
-    fn cancel_remaining(&self, value: J::Value) -> JsResult<J> {
-        let js = self.js;
-        js.set(&self.get("member")?, "error", &js.undefined())?;
-        if self.wake()?.cancel_remaining(js.equal(&value, &js.boolean(true)))? {
-            self.emit("member-run-cancelled", &[])?;
+    async fn remaining(&self, reported: bool) -> JsResult<J, ()> {
+        let w = &self.wake;
+        w.js.set(&w.get("member")?, "error", &w.js.undefined())?;
+        if w.wake()?.cancel_remaining(reported)? {
+            w.emit("member-run-cancelled", &[])?;
         }
-        Ok(js.undefined())
+        Ok(())
     }
 }

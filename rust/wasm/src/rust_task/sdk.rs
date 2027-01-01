@@ -49,12 +49,6 @@ pub fn agent_round_task(input: &str) -> Result<RustTask, JsError> {
         .map_err(binding_error)
 }
 
-#[cfg(feature = "sdk-runtime")]
-#[wasm_bindgen(js_name = "teamWakeTask")]
-pub fn team_wake_task() -> RustTask {
-    RustTask(ai_agent_sdk_core::team::wake::task(sync_effects(None)))
-}
-
 #[wasm_bindgen(js_name = "teamDeadlineTask")]
 pub fn team_deadline_task(input: &str) -> Result<RustTask, JsError> {
     ai_agent_sdk_core::team::deadline::task(input, sync_effects(None))

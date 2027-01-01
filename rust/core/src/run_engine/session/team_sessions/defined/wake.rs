@@ -42,9 +42,6 @@ impl Local {
 
     pub(super) fn begin(&mut self, wake: bool) -> Option<super::Activity> {
         let (observer, stop, deadline) = if wake {
-            if !self.wakes.pending() {
-                return None;
-            }
             let task = &self.wake.as_ref()?.task;
             self.through = Some(self.wakes.requested());
             (TeamObserver::Agent, task.stop.clone(), task.deadline)
@@ -102,10 +99,16 @@ impl Connected {
 
     /// A cancelled queue clears the roster diagnostic but retains the last settlement for wait and page tools.
     pub fn interrupted(&mut self, slot: u32) {
+        self.interrupt_queue(slot, true);
+    }
+
+    pub(super) fn interrupt_queue(&mut self, slot: u32, clear: bool) {
         let Some(member) = self.members.get_mut(&slot) else {
             return;
         };
-        member.error = None;
+        if clear {
+            member.error = None;
+        }
         if member.wakes.cancel_remaining(false) {
             let name = member.name.clone();
             self.publish(Some(AgentTeamEvent::MemberRunCancelled(name)));

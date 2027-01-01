@@ -10,7 +10,7 @@ pub(super) fn run<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<J> 
     let data = js.record(&[("member", member), ("signal", signal), ("host", host), ("hooks", hooks)])?;
     let wake = Wake { js, data };
     promise(js, |scope| async move {
-        scope.wait_result(wake.task()).await?;
+        crate::team::wake::drive(&effects::Delivery { scope, wake }).await?;
         Ok(js.undefined())
     })
 }
@@ -58,46 +58,15 @@ impl<J: Js> Wake<J> {
         self.host("observeAgentEvent", &[self.member("name")?, event])
     }
 
-    fn task(&self) -> JsResult<J> {
+    fn event(&self, event: J::Value) -> JsResult<J> {
         let js = self.js;
-        let callbacks = js.new_instance("Map", &[])?;
-        for effect in [
-            "pending",
-            "waitForStart",
-            "waitForIdle",
-            "held",
-            "requested",
-            "answered",
-            "recordAnswered",
-            "emitStart",
-            "runPending",
-            "running",
-            "recordResponse",
-            "emitEnd",
-            "emitError",
-            "publishTerminal",
-            "recordError",
-            "cancelOne",
-            "cancelRemaining",
-        ] {
-            let callback = bind_callback(js, &self.data, move |[data, value, _]| {
-                Self { js, data }.effect(effect, value)
-            })?;
-            js.call(&callbacks, "set", &[js.string(effect), callback])?;
+        if js.equal(
+            &js.get(&event, "type")?,
+            &js.string(crate::team::member_support::TERMINAL),
+        ) {
+            self.set("terminal", &event)?;
+            return Ok(js.undefined());
         }
-        let capture = bind_callback(js, &self.data, move |[data, _, error]| {
-            Self { js, data }.set("thrown", &error)?;
-            Ok(js.boolean(false))
-        })?;
-        let options = js.record(&[
-            ("signal", self.get("signal")?),
-            ("settleAfterAbort", js.boolean(true)),
-            ("opaqueErrors", js.boolean(true)),
-            ("captureCallbackError", capture),
-        ])?;
-        let runtime = self.helper("requireTeamRuntime", &[])?;
-        let task = js.call(&runtime, "teamWakeTask", &[])?;
-        let host = self.helper("createRustHost", &[js.record(&[("callbacks", callbacks)])?])?;
-        self.helper("runRustTask", &[task, host, options])
+        self.observe(event)
     }
 }

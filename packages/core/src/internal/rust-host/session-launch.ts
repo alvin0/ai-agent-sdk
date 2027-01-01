@@ -175,7 +175,8 @@ export function streamOwnedRuntimeSession(owner: AgentSession, input: AgentInput
   const silent = !!invocation.silentRuntimeRun
   const drive = admit(owner, input, invocation, "stream", configuration, additionalInstructions)
   if ("denial" in drive) throw drive.denial
-  return stream(drive, false, silent)
+  // A lead shares the event queue cadence of a previously accepted wake.
+  return stream(drive, false, silent && capturedInputs(owner.options).team === undefined)
 }
 
 export function experimentalSessionStream(owner: AgentSession, input: AgentInput | undefined,

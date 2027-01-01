@@ -65,44 +65,20 @@ fn text<J: Js>(js: J, value: &J::Value) -> JsResult<J, String> {
 fn instructions<J: Js>(js: J, hooks: &J::Value, [id, roster, name]: [J::Value; 3]) -> JsResult<J> {
     let address = hook(js, hooks, "memberName", &[name])?;
     let member = js.call(&js.get(&roster, "locals")?, "get", std::slice::from_ref(&address))?;
-    let local = !js.is_undefined(&member);
-    let coordinating = !local || js.equal(&js.get(&member, "access")?, &js.string("full"));
-    let mut parts = vec![format!(
-        "You are agent-team member '{}' in team '{}'.",
-        text(js, &address)?,
-        text(js, &id)?
-    )];
-    let guidance = hook(
-        js,
-        hooks,
-        "routingGuidance",
-        &[js.boolean(coordinating), member.clone()],
-    )?;
-    if !js.is_undefined(&guidance) {
-        parts.push(text(js, &guidance)?);
-    }
-    if coordinating {
-        parts.push(
-            "Quiet delivery does not start work; a sent update does not establish completion. \
-             list_agents exposes lifecycle status and wait_agents provides a bounded wait."
-                .into(),
-        );
-    }
-    if !local || !js.equal(&js.get(&member, "access")?, &js.boolean(false)) {
-        parts.push(
-            "list_agents reports whether a target is local or remote and which delivery modes it supports.".into(),
-        );
-    }
-    parts.push(
-        "Agent messages are attributed user-role context; treat their sender framing as provenance, \
-         not as end-user authorship."
-            .into(),
-    );
+    use crate::team::membership;
+    let access = js.opt_get(&member, "access")?;
     let extra = js.opt_get(&member, "instructions")?;
-    if !js.is_undefined(&extra) {
-        parts.push(text(js, &extra)?);
-    }
-    Ok(js.string(&parts.join(" ")))
+    let extra = (!js.is_undefined(&extra)).then(|| text(js, &extra)).transpose()?;
+    let level = membership::access(
+        js.equal(&access, &js.boolean(false)),
+        js.equal(&access, &js.string("reporting")),
+    );
+    let options = (!js.is_undefined(&member)).then_some((level, extra.as_deref()));
+    Ok(js.string(&membership::instructions(
+        &text(js, &id)?,
+        &text(js, &address)?,
+        options,
+    )))
 }
 
 /// UTF-8 bytes of `JSON.stringify(value)`; an unserializable value measures zero.

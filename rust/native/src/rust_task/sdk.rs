@@ -65,13 +65,6 @@ pub fn agent_round_task(input: String) -> Result<RustTask> {
     })
 }
 
-#[napi(js_name = "teamWakeTask")]
-pub fn team_wake_task() -> Result<RustTask> {
-    Ok(RustTask {
-        task: RefCell::new(Some(ai_agent_sdk_core::team::wake::task(sync_effects(None)?))),
-    })
-}
-
 #[napi(js_name = "teamDeadlineTask")]
 pub fn team_deadline_task(input: String) -> Result<RustTask> {
     let task = ai_agent_sdk_core::team::deadline::task(&input, sync_effects(None)?).map_err(binding_error)?;

@@ -1,4 +1,5 @@
 pub mod control;
+pub(crate) mod join;
 pub mod leases;
 mod reservation;
 use crate::{

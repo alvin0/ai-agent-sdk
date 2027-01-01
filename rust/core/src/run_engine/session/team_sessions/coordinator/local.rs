@@ -271,11 +271,12 @@ impl Coordinator {
         };
         let registration = Registration::from_resolved(request, conversation_id);
         if let Some(host) = &mut session.lifecycle {
-            host.worker = Some(crate::run_engine::lifecycle_hooks::session::Worker {
-                agent_id: registration.identity().1.to_owned(),
-                agent_type: registration.role().unwrap_or("worker").to_owned(),
-                task: Some(registration.task().to_owned()),
-            });
+            host.worker = crate::run_engine::lifecycle_hooks::session::Worker::attached(
+                true,
+                registration.identity().1,
+                registration.role(),
+                Some(registration.task()),
+            );
         }
         let initial = self.prepare_task(&mut session, &registration);
         Ok((registration, session, initial, tool_scope))

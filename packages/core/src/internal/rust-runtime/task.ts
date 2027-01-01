@@ -43,7 +43,6 @@ export interface RustTaskBindings {
   };
   sseCollect(requestJson: string, limitsJson: string, sync?: RustSyncDispatch, body?: Uint8Array | null): RustTask;
   teamRemoteTask(maxBytes: number): RustTask;
-  teamWakeTask(): RustTask;
   teamDeadlineTask(input: string): RustTask;
   teamManagedJoinTask(): RustTask;
   teamWorkerTask(operation: string): RustTask;

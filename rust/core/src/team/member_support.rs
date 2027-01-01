@@ -107,11 +107,16 @@ pub(crate) fn idle<E>(
 pub(crate) fn access<E>(
     disabled: bool,
     reporting: impl FnOnce() -> Result<bool, E>,
-) -> Result<Option<&'static str>, E> {
+) -> Result<super::managed_prompt::Tools, E> {
+    use super::managed_prompt::Tools;
     if disabled {
-        return Ok(None);
+        return Ok(Tools::Disabled);
     }
-    Ok(Some(if reporting()? { "reporting" } else { "full" }))
+    Ok(if reporting()? {
+        Tools::Reporting
+    } else {
+        super::membership::DEFAULT_ACCESS
+    })
 }
 
 /// The final event belongs after settlement, when the roster already exposes the answer.

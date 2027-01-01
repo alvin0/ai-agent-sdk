@@ -2,6 +2,7 @@
 //! consumers observe the corresponding await boundaries.
 use super::{Flow, Js, JsResult};
 use crate::js_glue::promise::{Scope, promise};
+use crate::team::coordination::join::{Answer, Cause};
 use std::slice::from_ref;
 
 #[derive(Clone)]
@@ -148,17 +149,19 @@ impl<J: Js> Join<J> {
             Ok(v) => Ok(v),
             Err(e) => Err(js.caught(e)?),
         };
-        let reason = if quiet { None } else { result.as_ref().err().cloned() };
-        let aborted = reason.is_some() && js.truthy(&js.opt_get_static(&caller, "aborted")?);
-        job.wait_result(Ok(self.finish(ticket, reason, (false, aborted))?))
-            .await?;
+        let reason = result.as_ref().err().cloned();
+        let aborted = !quiet && reason.is_some() && js.truthy(&js.opt_get_static(&caller, "aborted")?);
+        let cause = Cause::conclude(!quiet, reason.is_some(), aborted);
+        job.wait_result(Ok(self.finish(ticket, cause.zip(reason))?)).await?;
         result.map_err(|v| js.throw(v))
     }
-    fn finish(&self, ticket: J::Value, failure: Option<J::Value>, (timeout, aborted): (bool, bool)) -> JsResult<J> {
+    fn finish(&self, ticket: J::Value, end: Option<(Cause, J::Value)>) -> JsResult<J> {
         let js = self.js;
         let join = self.clone();
         promise(js, move |job| async move {
             let id = js.get_static(&ticket, "invocation")?;
+            let (cause, failure) = end.unzip();
+            let aborted = cause == Some(Cause::Abort);
             let stopped = if aborted {
                 let reason = failure.clone().unwrap_or_else(|| js.undefined());
                 js.call_static(&join.sinks, "cancelLead", &[reason])?
@@ -171,7 +174,7 @@ impl<J: Js> Join<J> {
                     join.engine.clone(),
                     join.sinks.clone(),
                     id.clone(),
-                    js.boolean(timeout),
+                    js.boolean(cause == Some(Cause::Timeout)),
                     js.boolean(failure.is_some()),
                     js.boolean(aborted),
                 ],
@@ -190,11 +193,12 @@ impl<J: Js> Join<J> {
     }
 }
 impl<J: Js> Join<J> {
-    async fn drive(self, job: Scope<J>, ticket: J::Value, (mut latest, signal): (J::Value, J::Value)) -> JsResult<J> {
+    async fn drive(self, job: Scope<J>, ticket: J::Value, (latest, signal): (J::Value, J::Value)) -> JsResult<J> {
         let js = self.js;
         let mut deadline = js.undefined();
         let mut wake = js.undefined();
-        let mut stopped = false;
+        let mut answers = Answer::default();
+        answers.record(false, Some(latest));
         loop {
             self.check(&signal)?;
             let update = self.host(
@@ -205,7 +209,7 @@ impl<J: Js> Join<J> {
                     js.get_static(&ticket, "invocation")?,
                     wake,
                     js.get_static(&self.lead, "isRunning")?,
-                    js.boolean(stopped),
+                    js.boolean(answers.stopped()),
                 ],
             )?;
             let step = js.get_static(&update, "step")?;
@@ -214,7 +218,7 @@ impl<J: Js> Join<J> {
                 Some("finish") if js.truthy(&js.get_static(&step, "follow")?) => {
                     return job.wait_result(Ok(self.follow(signal)?)).await;
                 }
-                Some("finish") => return Ok(latest),
+                Some("finish") => return Ok(answers.take().unwrap_or_else(|| js.undefined())),
                 Some("throw") => return Err(self.failed(&step)?),
                 Some("callUser") => (),
                 _ => {
@@ -231,11 +235,10 @@ impl<J: Js> Join<J> {
                 job.wait_result(Ok(pending)).await
             }
             .await;
-            stopped = false;
             match value {
-                Ok(v) if js.is_undefined(&v) && self.wakes(&action)? => stopped = true,
-                Ok(v) if js.is_undefined(&v) => (),
-                Ok(v) if js.truthy(&js.get_static(&step, "save")?) => latest = v,
+                Ok(v) if js.truthy(&js.get_static(&step, "save")?) => {
+                    answers.record(self.wakes(&action)?, (!js.is_undefined(&v)).then_some(v));
+                }
                 Ok(_) => (),
                 Err(e) => {
                     let reason = js.caught(e)?;
@@ -332,7 +335,7 @@ impl<J: Js> Join<J> {
         let reply = js.get(step, if expired { "deadline" } else { "rejected" })?;
         let key = js.get_static(&reply, "key")?;
         if js.equal(&key, &js.string("expire")) {
-            return self.finish(ticket.clone(), Some(reason), (true, false));
+            return self.finish(ticket.clone(), Some((Cause::Timeout, reason)));
         }
         if js.equal(&key, &js.string("advance")) {
             if self.wakes(&js.get_static(step, "action")?)? {

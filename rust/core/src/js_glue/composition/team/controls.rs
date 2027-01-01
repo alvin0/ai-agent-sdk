@@ -73,7 +73,7 @@ impl<J: Js> Team<J> {
             ),
             ("message", self.own(&source, "message", true)?),
         ])?;
-        let wake = js.equal(&delivery, &js.string("wakeup"));
+        let wake = crate::team::composed_runtime::Observation::wakes(js.text(&delivery).as_deref());
         self.put_defined(&request, "delivery", delivery)?;
         self.put_defined(&request, "signal", signal.clone())?;
         let data = js.array(&[self.get("team")?, freeze(js, request)?])?;
@@ -87,21 +87,11 @@ impl<J: Js> Team<J> {
         let operation = js.object()?;
         self.put_defined(&operation, "signal", signal)?;
         let sent = self.execute(operation, send)?;
-        if !wake {
-            return Ok(sent);
+        if wake {
+            // A caller may observe a rejection after closing. Forward the actual delivery receipt.
+            js.call_static(&sent, "catch", &[self.noop()?])?;
         }
-        // Let the accepted peer enter runPending before a subsequent lead run.
-        let receipt = crate::js_glue::promise::promise(js, |job| async move {
-            let receipt = job.wait_result(Ok(sent)).await?;
-            let turns = crate::js_glue::promise::turns::Turns::new();
-            for _ in 0..36 {
-                turns.checkpoint(&job).await?;
-            }
-            Ok(receipt)
-        })?;
-        // The caller can look at the result later, for example after it closed the runtime.
-        js.call_static(&receipt, "catch", &[self.noop()?])?;
-        Ok(receipt)
+        Ok(sent)
     }
 
     pub(super) fn link(&self, raw: J::Value) -> JsResult<J> {
@@ -145,7 +135,10 @@ impl<J: Js> Team<J> {
         )?;
         let options = js.record_static(&[("name", name)])?;
         if !js.is_undefined(&description) {
-            let description = self.hook("boundedText", &[description, js.number(8_192.0)])?;
+            let description = self.hook(
+                "boundedText",
+                &[description, js.number(f64::from(crate::team::defaults::METADATA_BYTES))],
+            )?;
             js.define(&options, "description", &description)?;
         }
         let transport = js.record_static(&[

@@ -114,11 +114,11 @@ fn notify(callbacks: &[Listener], event: &AgentTeamEvent) {
 impl Shared {
     pub(in crate::agent::team) fn publish(&self) {
         let mut state = self.state();
-        if state.hooks.delivering || state.hooks.listeners.is_empty() {
+        if state.hooks.delivering {
             return;
         }
         state.hooks.delivering = true;
-        loop {
+        while !state.hooks.listeners.is_empty() {
             let events = state.core.take_events();
             if events.is_empty() {
                 break;
@@ -131,5 +131,10 @@ impl Shared {
             state = self.state();
         }
         state.hooks.delivering = false;
+        if state.core.advance_disposal() {
+            let listeners = std::mem::take(&mut state.hooks.listeners);
+            drop(state);
+            drop(listeners);
+        }
     }
 }

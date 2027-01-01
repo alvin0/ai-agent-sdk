@@ -4,16 +4,7 @@ use super::super::{Status, meeting, worker_id};
 use super::{Fault, ManagedFault, MemberId, WireFault};
 use crate::run_engine::session::Stamp;
 
-/// Why a join stops its workers.
-#[derive(Clone, Copy, Eq, PartialEq)]
-pub(super) enum Cause {
-    /// The members had their time. The lead goes on without them.
-    Timeout,
-    /// The run of the lead failed.
-    Failure,
-    /// The caller stopped the run.
-    Abort,
-}
+use super::Cause;
 
 impl TeamRun {
     /// A worker without a run closes now. The others close after their runs have stopped.

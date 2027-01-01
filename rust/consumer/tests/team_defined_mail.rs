@@ -130,3 +130,9 @@ async fn quiet_context_wake_and_wait_run_on_persistent_sessions() -> Test {
 
 #[path = "team_defined_mail/activation.rs"]
 mod activation;
+
+#[path = "team_defined_mail/receipt.rs"]
+mod receipt;
+
+#[path = "team_defined_mail/ports.rs"]
+mod ports;

@@ -107,7 +107,6 @@ record! {
             OptArg<symbols::Sync, RustSyncDispatch>, OptArg<symbols::Body,
             RustTaskBindingsSseCollectBodyUnion>,), RustTask> => "sseCollect";
         method team_remote_task: JsFn<(Arg<symbols::MaxBytes, f64>,), RustTask> => "teamRemoteTask";
-        method team_wake_task: JsFn<(), RustTask> => "teamWakeTask";
         method team_deadline_task: JsFn<(Arg<symbols::Input, String>,), RustTask> => "teamDeadlineTask";
         method team_managed_join_task: JsFn<(), RustTask> => "teamManagedJoinTask";
         method team_worker_task: JsFn<(Arg<symbols::Operation, String>,), RustTask> => "teamWorkerTask";

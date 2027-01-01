@@ -54,13 +54,20 @@ impl Team {
     /// Wait for admitted work, member observers and any remaining lead synthesis.
     /// Concurrent callers join the same work. Dropping a wait leaves the team running.
     pub async fn when_quiet(&self) -> Result<(), Error> {
+        self.when_quiet_with_cancel(Cancel::new()).await
+    }
+
+    /// Wait for a quiet team until cancelled. This signal belongs only to the caller.
+    /// The lead, workers and other waits continue even if this signal was already cancelled.
+    pub async fn when_quiet_with_cancel(&self, cancel: Cancel) -> Result<(), Error> {
+        use resident::Quiet;
         loop {
-            let mut driver = self.inner.lock().await;
+            let mut driver = Quiet::observe(&cancel, self.inner.lock()).await?;
             if !driver.closed
                 && let Some(mut pending) = driver.listeners.observer_pending()
             {
                 drop(driver);
-                let _ = pending.changed().await;
+                let _ = Quiet::observe(&cancel, pending.changed()).await?;
                 continue;
             }
             let busy = driver.work(None);
@@ -74,12 +81,12 @@ impl Team {
             match next? {
                 resident::Quiet::Closing => {
                     drop(driver);
-                    return self.close().await;
+                    return Quiet::observe(&cancel, self.close()).await?;
                 }
                 resident::Quiet::Wait => {
                     let mut changed = driver.join_notification();
                     drop(driver);
-                    let _ = changed.changed().await;
+                    let _ = Quiet::observe(&cancel, changed.changed()).await?;
                 }
                 resident::Quiet::Wake => {
                     let batch = driver.start(Member::lead(), None, Some(Cancel::new()))?;

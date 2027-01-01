@@ -1,0 +1,23 @@
+{
+  "close": {
+    "order": [
+      "received",
+      "done"
+    ],
+    "sources": []
+  },
+  "run": {
+    "order": [
+      "received",
+      "resolve",
+      "request",
+      "resolve",
+      "request",
+      "done"
+    ],
+    "sources": [
+      "agent-message",
+      "app"
+    ]
+  }
+}

@@ -50,6 +50,21 @@ pub(in crate::run_engine) struct Worker {
     pub(in crate::run_engine) task: Option<String>,
 }
 
+impl Worker {
+    pub(in crate::run_engine) fn attached(
+        peer: bool,
+        id: &str,
+        kind: Option<&str>,
+        task: Option<&str>,
+    ) -> Option<Self> {
+        peer.then(|| Self {
+            agent_id: id.to_owned(),
+            agent_type: kind.unwrap_or("worker").to_owned(),
+            task: task.map(str::to_owned),
+        })
+    }
+}
+
 #[derive(Default)]
 pub(in crate::run_engine) struct Session {
     source: Source,

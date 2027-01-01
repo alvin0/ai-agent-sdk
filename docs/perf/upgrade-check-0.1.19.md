@@ -13,7 +13,6 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | Two warnings about a budget in one step, and the `Notification` hook asks to stop at the first | both warnings arrive before the stop | only the first one arrives |
 | An `afterToolBatch` interceptor calls `inject()` and then adds a message itself | the own message comes first, in the history and in the next request | the injected message comes first |
 | An image with an unknown `detail` in a large history | the history is summarized first | the summary is skipped |
-| A message with `wakeup` to a team worker, and the team is closed at once | the model of the worker is not looked up | it is looked up |
 | The lock file of the Codex credentials opens later than the limit of 30 seconds | the error comes after the late file was closed and removed | the error comes before that. The file is removed in both |
 | Copilot login: an unused field of a reply has half of a surrogate pair or 200 levels | the login works | `COPILOT_DEVICE_LOGIN_FAILED` or `COPILOT_TOKEN_MALFORMED` |
 | Codex login: the same in a reply | the login works | `CODEX_AUTH_MALFORMED` |
@@ -182,6 +181,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - Data nested deeper than 128 levels: results of MCP tools, data and answers over A2A, and unused fields in the stream events of the four protocols arrive again. They failed with "recursion limit exceeded" or as a malformed event.
 - An abort at the end of a wait: an embedding call could send a second request and then report `RATE_LIMIT`, and a failover could ask the backup account. Now no further request goes out, and the error is the one of 0.1.19.
 - Two errors of managed teams: a worker factory that hangs until `spawnTimeoutMs` gives `TOOL_TIMEOUT` again, and an invalid worker name is refused before an invalid context.
+- A message with `wakeup` in a team of the runtime: the receipt came only after the worker had looked up its model. Now it comes first, and closing the team at once prevents the lookup.
 - A script that ended without `dispose()` stayed alive until the time limit of a team message, a linked agent, `closeWorker`, a progress interval or a tool was over. These timers no longer hold the process, the ones that 0.1.19 keeps are unchanged.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.

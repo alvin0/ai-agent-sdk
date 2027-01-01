@@ -7,8 +7,6 @@ pub(super) fn emit(module: &mut Module) {
     ts_link!(module, type_only [[AgentRunEvent]] from "../mode/run-agent.ts");
     ts_link!(module, type_only [[AgentTeamEvent]] from "./types.ts");
     ts_link!(module, type_only [[LocalMemberRuntime]] from "./team-runtime-types.ts");
-    ts_link!(module, mixed [[createRustHost], [runRustTask]] from "../../internal/rust-host/index.ts");
-    ts_link!(module, mixed [[requireTeamRuntime]] from "./team-runtime.ts");
     ts_link!(module, mixed [[errorMessage]] from "./common.ts");
     ts_link!(module, mixed [[agentGlue]] from "../mode/glue.ts");
     ts_link!(module, mixed [[recordAnsweredWake], [recordWakeResponse], [answeredWake]] from "./team-support.ts");
@@ -71,9 +69,6 @@ pub(super) fn emit(module: &mut Module) {
         false,
         TableForm::Arrow,
         vec![
-            Capability::Binding("createRustHost"),
-            Capability::Binding("runRustTask"),
-            Capability::Binding("requireTeamRuntime"),
             Capability::Binding("errorMessage"),
             Capability::Binding("recordAnsweredWake"),
             Capability::Binding("recordWakeResponse"),

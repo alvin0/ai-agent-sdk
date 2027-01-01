@@ -1,102 +1,207 @@
-//! Local wake sequencing. Sessions and original run events are owned by the host.
-
-use crate::io::{
-    AbortSignal, Host, Value,
-    bridge::{BridgeTask, SyncEffects, callback_error},
-};
+//! One local inbox. Only admission, the member run and terminal delivery require a host wait.
+use crate::io::{AbortSignal, Host, Value, bridge::callback_error};
 use serde_json::json;
 
+/// Recheck admission at the idle boundary. A direct turn may have covered the pending messages.
+pub(crate) enum Admission {
+    Held,
+    Covered,
+    Start,
+}
+
+impl Admission {
+    pub(crate) fn resolve(held: bool, covered: bool) -> Self {
+        if held {
+            Self::Held
+        } else if covered {
+            Self::Covered
+        } else {
+            Self::Start
+        }
+    }
+}
+
+/// A successful response that arrived after cancellation does not clear a previous error.
+/// A cancelled failure has no new diagnostic and clears the stale one.
+pub(crate) struct Cancellation {
+    pub(crate) clear_error: bool,
+}
+
+impl Cancellation {
+    pub(crate) fn resolve(stopped: bool, failed: bool) -> Option<Self> {
+        stopped.then_some(Self { clear_error: failed })
+    }
+}
+
+pub(crate) trait Port {
+    type Error;
+    type Mark: Clone;
+
+    fn cancelled(&self) -> Result<bool, Self::Error>;
+    async fn pending(&self) -> Result<bool, Self::Error>;
+    async fn wait_start(&self) -> Result<bool, Self::Error>;
+    async fn wait_idle(&self) -> Result<(), Self::Error>;
+    async fn held(&self) -> Result<bool, Self::Error>;
+    async fn requested(&self) -> Result<Self::Mark, Self::Error>;
+    async fn answered(&self) -> Result<bool, Self::Error>;
+    async fn covered(&self, through: Self::Mark) -> Result<(), Self::Error>;
+    async fn start(&self) -> Result<(), Self::Error>;
+    async fn run(&self) -> Result<(), Self::Error>;
+    async fn running(&self) -> Result<bool, Self::Error>;
+    async fn record(&self, through: Self::Mark) -> Result<bool, Self::Error>;
+    async fn emit(&self, failed: bool) -> Result<(), Self::Error>;
+    async fn terminal(&self) -> Result<(), Self::Error>;
+    async fn failed(&self, through: Self::Mark, error: Self::Error) -> Result<(), Self::Error>;
+    async fn cancel(&self, through: Self::Mark, clear: bool) -> Result<(), Self::Error>;
+    async fn remaining(&self, reported: bool) -> Result<(), Self::Error>;
+}
+
+pub(crate) async fn drive<P: Port>(port: &P) -> Result<(), P::Error> {
+    let mut reported = false;
+    while port.pending().await? {
+        if port.cancelled()? {
+            return port.remaining(reported).await;
+        }
+        match advance(port).await {
+            Ok(cancelled) => reported |= cancelled,
+            Err(_) if port.cancelled()? => return port.remaining(reported).await,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+async fn advance<P: Port>(port: &P) -> Result<bool, P::Error> {
+    while port.wait_start().await? {}
+    port.wait_idle().await?;
+    let held = port.held().await?;
+    let through = port.requested().await?;
+    match Admission::resolve(held, !held && port.answered().await?) {
+        Admission::Held => return Ok(false),
+        Admission::Covered => {
+            port.covered(through).await?;
+            return Ok(false);
+        }
+        Admission::Start => {}
+    }
+    port.start().await?;
+    wake_once(port, through).await
+}
+
+async fn wake_once<P: Port>(port: &P, through: P::Mark) -> Result<bool, P::Error> {
+    let result = port.run().await;
+    if let Some(cancel) = Cancellation::resolve(port.cancelled()?, result.is_err()) {
+        port.cancel(through, cancel.clear_error).await?;
+        return Ok(true);
+    }
+    let result = match result {
+        Ok(()) => publish(port, through.clone()).await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = result {
+        if let Some(cancel) = Cancellation::resolve(port.cancelled()?, true) {
+            port.cancel(through, cancel.clear_error).await?;
+            return Ok(true);
+        }
+        if !port.running().await? {
+            port.failed(through, error).await?;
+        }
+    }
+    Ok(false)
+}
+
+async fn publish<P: Port>(port: &P, through: P::Mark) -> Result<(), P::Error> {
+    let failed = port.record(through).await?;
+    port.emit(failed).await?;
+    port.terminal().await
+}
+
+/// Drive a callback host. The caller signal cancels the current generation, including pending starts.
 pub async fn run(host: &impl Host, caller: &AbortSignal) -> Result<Value, Value> {
-    let effects = AbortSignal::default();
-    let wake = Wake {
+    let port = Callbacks {
         host,
         caller,
-        effects: &effects,
+        effects: AbortSignal::default(),
     };
-    let mut cancellation_reported = false;
-    if let Err(error) = wake.drive(&mut cancellation_reported).await {
-        if !caller.is_aborted() {
-            return Err(error);
-        }
-        wake.call("cancelRemaining", json!(cancellation_reported)).await?;
-    }
+    drive(&port).await?;
     Ok(Value::Null)
 }
 
-struct Wake<'a, H> {
+struct Callbacks<'a, H> {
     host: &'a H,
     caller: &'a AbortSignal,
-    effects: &'a AbortSignal,
+    effects: AbortSignal,
 }
 
-impl<H: Host> Wake<'_, H> {
-    async fn call(&self, name: &str, value: Value) -> Result<Value, Value> {
-        self.host.call(name, value, self.effects).await.map_err(callback_error)
+impl<H: Host> Callbacks<'_, H> {
+    async fn call(&self, key: &str, arg: Value) -> Result<Value, Value> {
+        self.host.call(key, arg, &self.effects).await.map_err(callback_error)
     }
 
-    async fn fact(&self, name: &str) -> Result<bool, Value> {
-        Ok(self.call(name, Value::Null).await?.as_bool().unwrap_or(false))
+    async fn fact(&self, key: &str) -> Result<bool, Value> {
+        Ok(self.call(key, Value::Null).await?.as_bool().unwrap_or(false))
     }
+}
 
-    async fn drive(&self, cancellation_reported: &mut bool) -> Result<(), Value> {
-        while self.fact("pending").await? {
-            if let Some(reason) = self.caller.reason() {
-                return Err(reason);
-            }
-            while self.fact("waitForStart").await? {}
-            self.call("waitForIdle", Value::Null).await?;
-            if self.fact("held").await? {
-                continue;
-            }
-            let through = self.call("requested", Value::Null).await?;
-            if self.fact("answered").await? {
-                self.call("recordAnswered", through).await?;
-                continue;
-            }
-            self.call("emitStart", Value::Null).await?;
-            *cancellation_reported |= self.wake_once(through).await?;
-        }
-        Ok(())
+impl<H: Host> Port for Callbacks<'_, H> {
+    type Error = Value;
+    type Mark = Value;
+
+    fn cancelled(&self) -> Result<bool, Value> {
+        Ok(self.caller.is_aborted())
     }
-
-    async fn wake_once(&self, through: Value) -> Result<bool, Value> {
-        let run = self.call("runPending", Value::Null).await;
-        if self.caller.is_aborted() {
-            self.cancel_one(through, run.is_err()).await?;
-            return Ok(true);
-        }
-        let outcome = match run {
-            Ok(_) => self.settle(through.clone()).await,
-            Err(error) => Err(error),
-        };
-        if let Err(error) = outcome {
-            if self.caller.is_aborted() {
-                self.cancel_one(through, true).await?;
-                return Ok(true);
-            }
-            if !self.fact("running").await? {
-                self.call("recordError", json!({ "through": through, "error": error }))
-                    .await?;
-            }
-        }
-        Ok(false)
+    async fn pending(&self) -> Result<bool, Value> {
+        self.fact("pending").await
     }
-
-    async fn cancel_one(&self, through: Value, clear_error: bool) -> Result<(), Value> {
-        self.call("cancelOne", json!({ "through": through, "clearError": clear_error }))
-            .await
-            .map(|_| ())
+    async fn wait_start(&self) -> Result<bool, Value> {
+        self.fact("waitForStart").await
     }
-
-    async fn settle(&self, through: Value) -> Result<(), Value> {
-        let failed = self.call("recordResponse", through).await?.as_bool().unwrap_or(false);
+    async fn wait_idle(&self) -> Result<(), Value> {
+        self.call("waitForIdle", Value::Null).await.map(drop)
+    }
+    async fn held(&self) -> Result<bool, Value> {
+        self.fact("held").await
+    }
+    async fn requested(&self) -> Result<Value, Value> {
+        self.call("requested", Value::Null).await
+    }
+    async fn answered(&self) -> Result<bool, Value> {
+        self.fact("answered").await
+    }
+    async fn covered(&self, through: Value) -> Result<(), Value> {
+        self.call("recordAnswered", through).await.map(drop)
+    }
+    async fn start(&self) -> Result<(), Value> {
+        self.call("emitStart", Value::Null).await.map(drop)
+    }
+    async fn run(&self) -> Result<(), Value> {
+        self.call("runPending", Value::Null).await.map(drop)
+    }
+    async fn running(&self) -> Result<bool, Value> {
+        self.fact("running").await
+    }
+    async fn record(&self, through: Value) -> Result<bool, Value> {
+        Ok(self.call("recordResponse", through).await?.as_bool().unwrap_or(false))
+    }
+    async fn emit(&self, failed: bool) -> Result<(), Value> {
         self.call(if failed { "emitError" } else { "emitEnd" }, Value::Null)
-            .await?;
-        self.call("publishTerminal", Value::Null).await?;
-        Ok(())
+            .await
+            .map(drop)
     }
-}
-
-pub fn task(sync: SyncEffects) -> BridgeTask {
-    BridgeTask::new(sync, |host, caller| async move { run(&host, &caller).await })
+    async fn terminal(&self) -> Result<(), Value> {
+        self.call("publishTerminal", Value::Null).await.map(drop)
+    }
+    async fn failed(&self, through: Value, error: Value) -> Result<(), Value> {
+        self.call("recordError", json!({"through":through,"error":error}))
+            .await
+            .map(drop)
+    }
+    async fn cancel(&self, through: Value, clear: bool) -> Result<(), Value> {
+        self.call("cancelOne", json!({"through":through,"clearError":clear}))
+            .await
+            .map(drop)
+    }
+    async fn remaining(&self, reported: bool) -> Result<(), Value> {
+        self.call("cancelRemaining", json!(reported)).await.map(drop)
+    }
 }

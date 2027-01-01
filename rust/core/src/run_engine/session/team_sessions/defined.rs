@@ -28,7 +28,7 @@ use crate::{
         agent::{Error, Moment, Response, Session},
         session::Stamp,
     },
-    team::{self, DefinedMember, JoinedMember, Roster, defaults, managed_catalog, member_support},
+    team::{self, DefinedMember, JoinedMember, Roster, defaults, managed_catalog},
 };
 use std::collections::{BTreeMap, VecDeque};
 
@@ -48,6 +48,7 @@ pub struct Connected {
     timeline: Timeline,
     mailbox: Mailbox,
     closed: bool,
+    disposal: std::collections::VecDeque<team::membership::Clear>,
     graph: Arc<Mutex<crate::interop::WaitGraph>>,
     last_message: u64,
     listening: bool,
@@ -60,6 +61,7 @@ struct Local {
     role: TeamRole,
     description: Option<String>,
     conversation: String,
+    options: controls::Guidance,
     input: VecDeque<crate::model::Message>,
     running: bool,
     signals: admission::Signals,
@@ -101,6 +103,12 @@ pub struct Profile {
     pub description: Option<String>,
     /// Additional instructions for this member, absent by default.
     pub collaboration: Option<String>,
+    /// Instructions included in the team prompt, absent by default.
+    pub instructions: Option<String>,
+    /// Peer type used for lifecycle matching. Defaults to worker.
+    pub agent_type: Option<String>,
+    /// Optional first assignment sent to the peer's start hook.
+    pub lifecycle_task: Option<String>,
     /// Team controls are enabled by default.
     pub tools: Option<bool>,
     /// Reporting access permits quiet delivery only. Full access is the default.
@@ -174,6 +182,7 @@ impl Connected {
                     role,
                     agent,
                     conversation,
+                    options: profile.guidance(),
                     description: profile.description,
                     running: false,
                     signals: Default::default(),

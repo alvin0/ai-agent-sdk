@@ -2,9 +2,8 @@
 
 import type { TeamRoster } from './team-roster.ts'
 import { memberName } from './common.ts'
-import { routingGuidance } from './team-support.ts'
 import { agentGlue } from '../mode/glue.ts'
-const hooks = () => ({ memberName, routingGuidance })
+const hooks = () => ({ memberName })
 export function teamInstructions(id: string, roster: TeamRoster, name: string): string {
   return agentGlue('teamHelpers', ['caps.instructions', id, roster, name], hooks()) as string
 }

@@ -287,3 +287,6 @@ mod settlement;
 
 #[path = "managed_control/group.rs"]
 mod group;
+
+#[path = "managed_control/join.rs"]
+mod join;

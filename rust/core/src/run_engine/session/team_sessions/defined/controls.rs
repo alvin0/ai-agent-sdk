@@ -1,14 +1,18 @@
 //! Local team tools issue typed effects, reusing the same mailbox, request parsers and public results.
 use super::{
     super::{ManagedFault, controls::compatibility},
-    Connected, Delivery, Error, Join, Local, Moment, Profile, Record, mailbox, managed_catalog, member_support, team,
+    Connected, Delivery, Error, Join, Local, Moment, Profile, Record, mailbox, managed_catalog, team,
 };
 use crate::{
     run_engine::{
         agent::{Definition, RequestTemplate, Session, ToolBudget, ToolSchema},
         session::managed_members::MemberView,
     },
-    team::managed_catalog::{Tool, WaitLimits},
+    team::{
+        managed_catalog::{Tool, WaitLimits},
+        managed_prompt::Tools,
+        membership,
+    },
 };
 use serde_json::Value;
 
@@ -56,16 +60,69 @@ impl Local {
     }
 }
 
+pub(super) struct Guidance {
+    access: Tools,
+    extra: Option<String>,
+}
+
+impl Guidance {
+    fn view(&self) -> (Tools, Option<&str>) {
+        (self.access, self.extra.as_deref())
+    }
+}
+
+impl Connected {
+    /// Access and guidance of the current local member. Unknown addresses get the default team prompt.
+    pub fn instructions_for(&self, name: &str) -> Result<String, Error> {
+        membership::address(name).map_err(|error| Error::config(error.message))?;
+        let member = self.roster.lookup(name, true).and_then(|slot| self.members.get(&slot));
+        Ok(membership::instructions(
+            &self.id,
+            name,
+            member.map(|m| m.options.view()),
+        ))
+    }
+
+    /// Controls may be requested before attachment. Resolve the sender when a control is used.
+    pub fn tools_for(&self, name: &str, access: Option<Tools>) -> Result<Vec<Control>, Error> {
+        self.active()?;
+        membership::address(name).map_err(|error| Error::config(error.message))?;
+        Control::catalog(access.unwrap_or(membership::DEFAULT_ACCESS), self.wait_limits())
+    }
+
+    /// Resolve a tool sender against the active team. No implicit sender by default.
+    pub fn sender(&self, name: &str) -> Result<u32, Error> {
+        self.active()?;
+        self.local_named(name)
+    }
+}
+
 impl Profile {
+    pub(super) fn guidance(&self) -> Guidance {
+        let access = membership::access(self.tools == Some(false), self.reporting);
+        Guidance {
+            access,
+            extra: self.instructions.clone(),
+        }
+    }
+
     /// Apply the member's explicit conversation id before the shared default, preserving the session id otherwise.
     pub fn bind(
         &self,
         session: &mut Session,
         template: &mut RequestTemplate,
-        shared: Option<&str>,
+        (shared, role): (Option<&str>, super::TeamRole),
     ) -> Result<String, Error> {
         if let Some(id) = self.conversation_id.as_deref().or(shared) {
             session.team_identity(template, id);
+        }
+        if let Some(host) = session.state.lifecycle.as_mut() {
+            host.worker = crate::run_engine::lifecycle_hooks::session::Worker::attached(
+                role == super::TeamRole::Peer,
+                &template.definition.id,
+                self.agent_type.as_deref(),
+                self.lifecycle_task.as_deref(),
+            );
         }
         session
             .conversation_id()
@@ -80,37 +137,25 @@ impl Profile {
         (team, name): (&str, &str),
         (minimum, timeout): (u32, Option<u32>),
     ) -> Result<Vec<Control>, Error> {
-        let access = member_support::access(self.tools == Some(false), || Ok::<_, Error>(self.reporting))?;
-        let disabled = access.is_none();
-        let full = access == Some("full");
-        let instructions = member_support::instructions(team, name, full, disabled);
+        let guidance = self.guidance();
         definition.instructions.push_str("\n\n");
-        definition.instructions.push_str(&instructions);
+        definition
+            .instructions
+            .push_str(&membership::instructions(team, name, Some(guidance.view())));
         if let Some(extra) = &self.collaboration {
             definition.instructions.push('\n');
             definition.instructions.push_str(extra);
         }
-        if disabled {
-            return Ok(Vec::new());
-        }
-        let limits = WaitLimits { minimum, timeout };
+        let controls = Control::catalog(guidance.access, (minimum, timeout))?;
         let mut tools = definition.tools.to_vec();
-        let mut controls = Vec::new();
-        for (tool, data) in managed_catalog::compatibility::worker(limits, full) {
-            let data = managed_catalog::Schema::from_metadata(data).map_err(|e| Error::config(e.to_string()))?;
-            let schema = ToolSchema {
-                name: data.name,
-                description: data.description,
-                parameters: data.parameters,
-                timeout: None,
-            };
+        for control in &controls {
+            let schema = &control.schema;
             let budget = ToolBudget {
-                exempt: tool.budget_exempt(),
+                exempt: control.tool.budget_exempt(),
                 ..ToolBudget::default()
             };
             definition.tool_budgets.insert(schema.name.clone(), budget);
             tools.push(schema.clone());
-            controls.push(Control { tool, schema });
         }
         definition.tools = tools.into();
         Ok(controls)
@@ -118,6 +163,25 @@ impl Profile {
 }
 
 impl Control {
+    fn catalog(access: Tools, (minimum, timeout): (u32, Option<u32>)) -> Result<Vec<Self>, Error> {
+        if matches!(access, Tools::Disabled) {
+            return Ok(Vec::new());
+        }
+        let limits = WaitLimits { minimum, timeout };
+        let mut controls = Vec::new();
+        for (tool, data) in managed_catalog::compatibility::worker(limits, matches!(access, Tools::Full)) {
+            let data = managed_catalog::Schema::from_metadata(data).map_err(|e| Error::config(e.to_string()))?;
+            let schema = ToolSchema {
+                name: data.name,
+                description: data.description,
+                parameters: data.parameters,
+                timeout: None,
+            };
+            controls.push(Control { tool, schema });
+        }
+        Ok(controls)
+    }
+
     /// Shared descriptor, including the default schema and description.
     pub fn schema(&self) -> ToolSchema {
         self.schema.clone()

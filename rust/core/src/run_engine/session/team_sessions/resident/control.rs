@@ -21,6 +21,19 @@ use crate::team::coordination::{
     WaitReservation,
     leases::{self, Route, Work},
 };
+impl Quiet {
+    /// Wait for a team notification or the caller's cancellation. No work belongs to this wait.
+    /// When both are ready, report cancellation before checking for new work.
+    pub async fn observe<F: Future>(cancel: &crate::run_engine::agent::Cancel, notice: F) -> Result<F::Output, Error> {
+        match crate::team::teardown::settle(cancel.cancelled(), notice).await {
+            Ok(reason) => Err(Error::Cancelled {
+                reason: reason.to_owned(),
+            }),
+            Err(next) => Ok(next),
+        }
+    }
+}
+
 impl Team {
     /// The lead controls visible on the next request. An ended team offers no controls.
     pub fn control_catalog(&self, closed: bool) -> Vec<crate::run_engine::agent::ToolSchema> {

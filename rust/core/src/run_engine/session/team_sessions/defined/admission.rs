@@ -80,8 +80,13 @@ impl Connected {
     pub fn admission(&mut self, slot: u32, wake: bool) -> Result<Admission, Error> {
         self.active()?;
         let member = self.member(slot)?;
-        if wake && member.held() {
-            return Ok(Admission::Pending);
+        if wake {
+            use crate::team::wake;
+            match wake::Admission::resolve(member.held(), !member.requested()) {
+                wake::Admission::Held => return Ok(Admission::Pending),
+                wake::Admission::Covered => return Ok(Admission::Covered),
+                wake::Admission::Start => {}
+            }
         }
         let Some(action) = member.begin(wake) else {
             return Ok(Admission::Covered);

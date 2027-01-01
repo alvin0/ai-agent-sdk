@@ -74,7 +74,7 @@ impl Driver {
             (
                 state.core.disposal_deadline(),
                 state.ports.values().cloned().collect::<Vec<_>>(),
-                state.links.stop(None, "team closed"),
+                state.links.stop(None, resident::Connected::disposal_reason()),
             )
         };
         let wait = async {
@@ -107,7 +107,7 @@ impl Drop for Driver {
 impl Shared {
     fn stop(&self) {
         if self.state().core.close() {
-            self.stop.cancel(super::super::TeamError::Closed.to_string());
+            self.stop.cancel(resident::Connected::disposal_reason());
             self.changed.send_replace(());
         }
     }
@@ -139,13 +139,17 @@ impl Shared {
                 let name = control.schema().name;
                 let tool = LocalTool {
                     team: Arc::downgrade(self),
-                    sender: entry.slot,
+                    sender: super::dispatch::Sender::Slot(entry.slot),
                     control,
                 };
                 Arc::make_mut(&mut agent.tools).insert(name, Arc::new(tool));
             }
             let mut port = builder.open()?;
-            let conversation = profile.bind(&mut port.state, &mut port.resources.requests, id.as_deref())?;
+            let conversation = profile.bind(
+                &mut port.state,
+                &mut port.resources.requests,
+                (id.as_deref(), entry.role),
+            )?;
             Ok(((entry.name, port), profile, identity, conversation))
         })?;
         let mut names = Vec::new();

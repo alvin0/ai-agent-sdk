@@ -109,12 +109,15 @@ impl JsonTeamSessions {
         Ok(step)
     }
 
+    pub(in crate::run_engine::session::team_sessions) fn owns_group(&self) -> bool {
+        self.0.managed.as_ref().is_some_and(|owner| owner.lead_join.runs())
+    }
+
     pub(in crate::run_engine::session::team_sessions) fn cancel_lead(
         &mut self,
         stamp: &Stamp,
-        aborted: bool,
+        cause: Cause,
     ) -> Result<Vec<MemberId>, ManagedFault> {
-        let cause = if aborted { Cause::Abort } else { Cause::Failure };
         self.0.reserve_join_cancel(stamp, cause)
     }
 

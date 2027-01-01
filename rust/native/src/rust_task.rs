@@ -6,7 +6,7 @@ mod tool;
 
 pub use sdk::{
     TeamBoardState, agent_round_task, agent_turn_task, composition_policy, composition_task, node_policy, node_task,
-    team_deadline_task, team_managed_join_task, team_wake_task, team_worker_task,
+    team_deadline_task, team_managed_join_task, team_worker_task,
 };
 pub use sse_decoder::provider_sse_chunk;
 pub use tool::tool_timer;

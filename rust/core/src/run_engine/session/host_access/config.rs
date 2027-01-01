@@ -128,7 +128,7 @@ pub(in crate::run_engine::session) struct Resolved<'a> {
     retained: bool,
     observed: bool,
     has_native_tools: bool,
-    worker: Option<Value>,
+    worker: Option<crate::run_engine::lifecycle_hooks::session::Worker>,
     instruction_id: Option<&'a str>,
     notification: Option<&'a String>,
     busy: Value,
@@ -187,13 +187,13 @@ impl Profile {
         }
     }
 
-    fn worker(&self) -> Option<Value> {
-        (self.role.as_deref() == Some("peer")).then(|| {
-            json!({
-                "agentId": self.agent,
-                "agentType": self.agent_type.as_deref().unwrap_or("worker"),
-            })
-        })
+    fn worker(&self) -> Option<crate::run_engine::lifecycle_hooks::session::Worker> {
+        crate::run_engine::lifecycle_hooks::session::Worker::attached(
+            self.role.as_deref() == Some("peer"),
+            &self.agent,
+            self.agent_type.as_deref(),
+            None,
+        )
     }
 
     fn compaction(&self) -> CompactionSource {

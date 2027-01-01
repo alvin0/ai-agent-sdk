@@ -96,9 +96,38 @@ impl Connected {
         }
     }
 
+    /// Default cancellation cause for a disposal, shared by local and linked work.
+    pub fn disposal_reason() -> &'static str {
+        crate::team::teardown::DISPOSE
+    }
+
     /// Announce the completion of disposal after all pending work or the deadline.
     pub fn disposed(&mut self) {
-        self.publish(Some(AgentTeamEvent::TeamDisposed(self.id.clone())));
+        self.disposal = team::membership::clear().collect();
+        self.advance_disposal();
+    }
+
+    /// Resume after draining the notification queue. Returns true when listeners should be released.
+    /// Calls with no outstanding disposal have no effect.
+    pub fn advance_disposal(&mut self) -> bool {
+        use team::membership::Clear;
+        let mut release = false;
+        while let Some(step) = self.disposal.pop_front() {
+            match step {
+                Clear::Roster => self.peers = Default::default(),
+                Clear::Disposed => {
+                    self.publish(Some(AgentTeamEvent::TeamDisposed(self.id.clone())));
+                    break;
+                }
+                Clear::Mailbox => self.mailbox = Default::default(),
+                Clear::Coordination => self.graph = Default::default(),
+                Clear::Release => {
+                    self.listen(false);
+                    release = true;
+                }
+            }
+        }
+        release
     }
 
     /// Active addresses in registration order. Detached members are absent.
@@ -195,10 +224,18 @@ impl Connected {
         if !Roster::can_detach(member.running, || Ok::<_, Error>(member.wake.is_some()))? {
             return Err(Error::tool(format!("{}{name}'", Roster::BUSY)));
         }
-        self.roster.remove(name, true, Some(slot));
-        self.members.remove(&slot);
-        self.timeline.member_closed(MemberId(slot), &now.into());
-        self.timeline.detach(MemberId(slot));
+        use crate::team::membership::{self, Departure};
+        let stamp = now.into();
+        for step in membership::detach(Some(MemberId(slot))) {
+            match step {
+                Departure::Remove => {
+                    self.roster.remove(name, true, Some(slot));
+                    self.members.remove(&slot);
+                }
+                Departure::Archive(member) => self.timeline.detach(member),
+                Departure::Closed => self.timeline.member_closed(MemberId(slot), &stamp),
+            }
+        }
         Ok(slot)
     }
 
@@ -221,9 +258,13 @@ impl Connected {
         member.running = false;
         let wake = member.through.take();
         let name = member.name.clone();
-        if wake.is_some() && (member.stopped() || matches!(answer, Err(Error::Cancelled { .. }))) {
-            self.interrupted(slot);
-            return Ok(());
+        if wake.is_some() {
+            use crate::team::wake::Cancellation;
+            let stopped = member.stopped() || matches!(answer, Err(Error::Cancelled { .. }));
+            if let Some(cancel) = Cancellation::resolve(stopped, answer.is_err()) {
+                self.interrupt_queue(slot, cancel.clear_error);
+                return Ok(());
+            }
         }
         let unanswered = !member.input.is_empty() || session.is_none_or(|s| s.state.has_unanswered_input());
         if member.consume(wake, unanswered) {
