@@ -284,3 +284,30 @@ fn live_spawn_issues_the_tool_deadline_before_factory_admission() -> Result<(), 
     assert_eq!(team.workers()?, "[]");
     Ok(())
 }
+
+#[test]
+fn live_control_deadlines_include_both_batch_stages_and_wait_grace() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::team::managed_catalog::Tool;
+    let mut team = JsonTeamSessions::default();
+    let config = json!({
+        "identitySeed":"0123456789abcdef0123456789abcdef","liveSettlement":true,"workerFactoryEffects":true,
+        "teamId":"team","leadName":"lead","leadAgentId":"lead-agent",
+        "spawnTimeoutMs":60,"workerTimeoutMs":2000,"delivery":{"waitTimeoutMs":5000},
+        "lead":{"provider":"offline","model":"gpt-6-luna","maxParallel":1,"tools":[]}
+    });
+    team.configure_managed(&config.to_string())?;
+    let coordinator = team.0.managed.as_ref().ok_or("missing coordinator")?;
+    let mut offer = coordinator.offered_controls(super::MemberId::LEAD);
+    assert_eq!(offer.body_timeout(Tool::SpawnBatch), Some(5060.0));
+    assert_eq!(offer.body_timeout(Tool::Close), Some(2000.0));
+    assert_eq!(offer.body_timeout(Tool::Wait), Some(6000.0));
+    assert_eq!(offer.body_timeout(Tool::Send), None);
+    let maximum = crate::leaf::constants::MAX_TIMER_MS;
+    offer.wait_timeout_ms = Some(maximum);
+    assert_eq!(offer.body_timeout(Tool::SpawnBatch), Some(f64::from(maximum)));
+    assert_eq!(offer.body_timeout(Tool::Wait), Some(f64::from(maximum)));
+    offer.wait_timeout_ms = None;
+    assert_eq!(offer.body_timeout(Tool::SpawnBatch), None);
+    assert_eq!(offer.body_timeout(Tool::Wait), None);
+    Ok(())
+}

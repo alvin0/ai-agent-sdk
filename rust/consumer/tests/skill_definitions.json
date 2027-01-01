@@ -1,0 +1,111 @@
+{
+  "invalidManifest": "skill 'alpha' resource '../hidden' must be a normalized relative path",
+  "mismatch": {
+    "reason": "provider-mismatch",
+    "message": "skill 'review' declares provider 'handbook', expected 'foreign'"
+  },
+  "listed": [
+    {
+      "id": "alpha",
+      "name": "alpha",
+      "description": "First.",
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": true
+      },
+      "source": "runtime",
+      "provider": "inline"
+    },
+    {
+      "id": "review",
+      "name": "review",
+      "description": "Final review.",
+      "whenToUse": "After editing.",
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": false
+      },
+      "source": "app",
+      "provider": "handbook",
+      "resourceBase": {
+        "kind": "opaque",
+        "value": "review:1"
+      }
+    }
+  ],
+  "active": [
+    {
+      "id": "alpha",
+      "name": "alpha",
+      "description": "First.",
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": true
+      },
+      "source": "runtime",
+      "provider": "inline"
+    },
+    {
+      "id": "review",
+      "name": "review",
+      "description": "Final review.",
+      "whenToUse": "After editing.",
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": false
+      },
+      "source": "app",
+      "provider": "handbook",
+      "resourceBase": {
+        "kind": "opaque",
+        "value": "review:1"
+      }
+    }
+  ],
+  "review": {
+    "kind": "skill",
+    "id": "review",
+    "name": "review",
+    "description": "Final review.",
+    "whenToUse": "After editing.",
+    "instructions": "Check.",
+    "resources": {
+      "B.md": "one",
+      "a.md": "two 🍎"
+    },
+    "resourceManifest": [
+      {
+        "path": "a.md",
+        "sizeChars": 6
+      },
+      {
+        "path": "appendix.md",
+        "sizeBytes": 123
+      },
+      {
+        "path": "B.md",
+        "sizeChars": 3
+      }
+    ],
+    "invocation": {
+      "modelInvocable": true,
+      "userInvocable": false
+    },
+    "source": "app",
+    "provider": "handbook",
+    "resourceBase": {
+      "kind": "opaque",
+      "value": "review:1"
+    },
+    "path": "v1/review",
+    "metadata": {
+      "version": 2
+    }
+  },
+  "bytes": 486,
+  "exact": 1,
+  "tooLarge": "skill catalog exceeds 485 serialized bytes",
+  "repeated": "skill 'alpha' has duplicate resource 'one'",
+  "zeroBytes": "skill catalog maxCatalogBytes must be a positive safe integer",
+  "zeroCount": "skill catalog maxSkills must be a positive safe integer"
+}

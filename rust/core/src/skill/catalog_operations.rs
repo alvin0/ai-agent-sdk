@@ -5,6 +5,7 @@ use crate::{
         bridge::{PolicyEffect, PolicyResult, callback_error, policy_fault},
     },
     skill_activation::{ActivationTransition, skill_activation_transition},
+    skills::{CatalogDecision, SkillCatalogAdmission},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -170,8 +171,11 @@ fn limit(host: &mut PolicyEffect<'_>, name: &str, default: f64) -> Result<f64, V
     if value.is_null() {
         return Ok(default);
     }
+    catalog_limit(name, value.as_f64())
+}
+
+pub(super) fn catalog_limit(name: &str, value: Option<f64>) -> Result<f64, Value> {
     value
-        .as_f64()
         .filter(|number| is_safe_integer(*number) && *number > 0.0)
         .ok_or_else(|| {
             policy_fault(
@@ -184,28 +188,20 @@ fn limit(host: &mut PolicyEffect<'_>, name: &str, default: f64) -> Result<f64, V
 fn install_direct(limits: (f64, f64), _: &Value, host: &mut PolicyEffect<'_>) -> Result<(), Value> {
     let (max_count, max_bytes) = limits;
     let rows = host("sourceRows", Value::Null)?;
-    let mut count = 0.0;
-    let mut bytes = 0.0;
+    let mut admission = SkillCatalogAdmission::new(max_count, max_bytes, true);
     for (index, enabled) in rows.as_array().into_iter().flatten().enumerate() {
         if *enabled != true {
             continue;
         }
         let slot = json!(index);
-        bytes += host("bytes", slot.clone())?.as_f64().unwrap_or_default();
-        if bytes > max_bytes {
-            return Err(policy_fault(
-                "RangeError",
-                format!("skill catalog exceeds {max_bytes} serialized bytes"),
-            ));
-        }
-        if count >= max_count {
-            return Err(policy_fault(
-                "RangeError",
-                format!("skill catalog exceeds {max_count} entries"),
-            ));
+        let bytes = host("bytes", slot.clone())?.as_f64().unwrap_or_default();
+        let position = u32::try_from(index).map_err(|_| policy_fault("RangeError", "Too many skills"))?;
+        // Source slots are unique. The host checks live object identities when installing a direct definition.
+        let status = admission.commit(position, bytes, false);
+        if status != CatalogDecision::Accept {
+            return Err(policy_fault("RangeError", admission.limit_message(status)));
         }
         host("install", slot)?;
-        count += 1.0;
     }
     host("publish", Value::Null).map(|_| ())
 }

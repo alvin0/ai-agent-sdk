@@ -109,6 +109,8 @@ pub(crate) struct Offer {
     pub(crate) task_queue: bool,
     /// A host-backed spawn runs inside the tool body deadline, including factory setup.
     pub(crate) spawn_timeout_ms: Option<u32>,
+    pub(crate) worker_timeout_ms: Option<u32>,
+    pub(crate) wait_timeout_ms: Option<u32>,
     makes_workers: bool,
 }
 
@@ -122,6 +124,22 @@ enum Offered {
 }
 
 impl Offer {
+    /// Live controls time the entire operation. A joined batch can spend both limits.
+    pub(crate) fn body_timeout(self, tool: Tool) -> Option<f64> {
+        match tool {
+            Tool::Spawn => self.spawn_timeout_ms.map(f64::from),
+            Tool::SpawnBatch => Some(super::surface_model::batch::timeout_ms(
+                f64::from(self.spawn_timeout_ms?),
+                f64::from(self.wait_timeout_ms?),
+            )),
+            Tool::Close => self.worker_timeout_ms.map(f64::from),
+            Tool::Wait => {
+                Some((f64::from(self.wait_timeout_ms?) + 1_000.0).min(f64::from(crate::leaf::constants::MAX_TIMER_MS)))
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn has(self, tool: Tool) -> bool {
         match self.tools {
             Offered::All => true,
@@ -308,6 +326,8 @@ impl Catalog {
             tools,
             task_queue: false,
             spawn_timeout_ms: None,
+            worker_timeout_ms: None,
+            wait_timeout_ms: None,
             makes_workers: self.makes_workers,
         }
     }

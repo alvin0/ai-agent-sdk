@@ -258,13 +258,11 @@ impl AgentRun {
     ) -> Result<(Option<ToolDeadline>, Option<ToolDeadline>), Fault> {
         let staged = self.config.hooks.checkpoint || self.has_tool_policies();
         let duration = tool.pipeline(self.config.max_tool_duration);
-        let body = match tool.control {
-            Some(Control::Spawn) => self
-                .team_controls
-                .spawn_timeout_ms
-                .and_then(|ms| BodyDeadline::new(f64::from(ms))),
-            _ => tool.timeout,
-        };
+        let body = tool
+            .control
+            .and_then(|control| self.team_controls.body_timeout(control))
+            .and_then(BodyDeadline::new)
+            .or(tool.timeout);
         let program = duration.is_some() && self.programs.as_ref().is_some_and(|p| p.registered(name));
         Ok(self
             .scheduled()?

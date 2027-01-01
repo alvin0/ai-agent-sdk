@@ -84,13 +84,8 @@ pub(super) fn summary<J: Js>(js: J, value: &J::Value, runtime: bool) -> JsResult
     let invocation = js.get_static(value, "invocation")?;
     let invocation = if runtime {
         if js.nullish(&invocation) {
-            freeze(
-                js,
-                js.record(&[
-                    ("modelInvocable", js.boolean(true)),
-                    ("userInvocable", js.boolean(true)),
-                ])?,
-            )?
+            let defaults = crate::skill::DEFAULT_INVOCATION.map(|(name, flag)| (name, js.boolean(flag)));
+            freeze(js, js.record(&defaults)?)?
         } else {
             invocation
         }

@@ -77,6 +77,14 @@ impl SkillCatalogAdmission {
         CatalogDecision::Accept
     }
 
+    pub(crate) fn limit_message(&self, decision: CatalogDecision) -> String {
+        if decision == CatalogDecision::CountLimit {
+            format!("skill catalog exceeds {} entries", self.max_skills)
+        } else {
+            format!("skill catalog exceeds {} serialized bytes", self.max_bytes)
+        }
+    }
+
     fn capacity(&self) -> CatalogDecision {
         if self.count >= self.max_skills {
             CatalogDecision::CountLimit

@@ -90,21 +90,21 @@ impl<J: Js> Definition<J> {
     fn candidate_fact(&self, effect: &str, value: &J::Value, payload: &Value) -> JsResult<J> {
         let js = self.js;
         match effect {
-            "candidateIdentity" => self.candidate_read("id-invalid", || Ok(self.identity(js.get_static(value, "id")?))),
+            "candidateIdentity" => self.candidate_read(payload, || Ok(self.identity(js.get_static(value, "id")?))),
             "candidateText" => {
                 let key = payload.get(0).and_then(Value::as_str).unwrap_or_default();
-                let reason = payload.get(1).and_then(Value::as_str).unwrap_or_default();
+                let reason = payload.get(1).unwrap_or(&Value::Null);
                 self.candidate_read(reason, || {
                     let fact = self.text_fact(js.get(value, key)?)?;
                     let id = js.global_call("String", &[js.get_static(value, "id")?])?;
                     js.array(&[fact, id])
                 })
             }
-            "candidateInvocation" => self.candidate_read("invocation-invalid", || {
-                let model = js.opt_get_static(&js.get_static(value, "invocation")?, "modelInvocable")?;
-                let valid = js.type_of(&model) == Type::Boolean
-                    && js.type_of(&js.get_static(&js.get_static(value, "invocation")?, "userInvocable")?)
-                        == Type::Boolean;
+            "candidateInvocation" => self.candidate_read(payload, || {
+                let [(model, _), (user, _)] = crate::skill::DEFAULT_INVOCATION;
+                let flag = js.opt_get_static(&js.get_static(value, "invocation")?, model)?;
+                let valid = js.type_of(&flag) == Type::Boolean
+                    && js.type_of(&js.get_static(&js.get_static(value, "invocation")?, user)?) == Type::Boolean;
                 Ok(js.boolean(valid))
             }),
             _ => Err(unexpected(js, effect)),
@@ -146,7 +146,7 @@ impl<J: Js> Definition<J> {
         ])
     }
 
-    fn candidate_read(&self, reason: &str, read: impl FnOnce() -> JsResult<J>) -> JsResult<J> {
+    fn candidate_read(&self, reason: &Value, read: impl FnOnce() -> JsResult<J>) -> JsResult<J> {
         let js = self.js;
         match read() {
             Ok(value) => Ok(value),
@@ -160,7 +160,7 @@ impl<J: Js> Definition<J> {
                 } else {
                     js.string("invalid skill candidate")
                 };
-                Err(self.reject(js.string(reason), message)?)
+                Err(self.reject(self.decode(reason.clone())?, message)?)
             }
         }
     }

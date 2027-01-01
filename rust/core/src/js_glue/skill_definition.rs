@@ -68,7 +68,7 @@ impl<J: Js> Definition<J> {
         let resources = js.call_static(&js.global_value("Object")?, "fromEntries", &[js.array(&resources)?])?;
         let manifest = self.manifest(input, &resources)?;
         let record = js.record(&[
-            ("kind", js.string("skill")),
+            ("kind", js.string(skill::INLINE_KIND)),
             ("id", js.get_static(input, "id")?),
             (
                 "name",
@@ -99,7 +99,7 @@ impl<J: Js> Definition<J> {
 
     fn source(&self, source: &J::Value) -> JsResult<J> {
         let js = self.js;
-        if js.equal(&js.get_static(source, "kind")?, &js.string("skill")) {
+        if js.equal(&js.get_static(source, "kind")?, &js.string(skill::INLINE_KIND)) {
             self.check("definition", source, &Value::Null)?;
             for entry in self.entries(js.get_static(source, "resources")?)? {
                 self.check_resource(&entry, js.get_static(source, "id")?)?;
@@ -119,7 +119,8 @@ impl<J: Js> Definition<J> {
             ("description", js.get_static(skill, "description")?),
         ])?;
         self.copy_optional(&record, skill, "whenToUse")?;
-        for key in ["invocation", "source", "provider"] {
+        js.define(&record, "invocation", &js.get_static(skill, "invocation")?)?;
+        for (key, _) in skill::DEFAULT_ORIGINS {
             js.define(&record, key, &js.get_static(skill, key)?)?;
         }
         self.copy_optional(&record, skill, "resourceBase")?;

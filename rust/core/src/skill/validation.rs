@@ -1,3 +1,4 @@
+use super::definition_constants::{MAX_SKILL_ID_CHARS, MAX_SKILL_RESOURCE_PATH_CHARS};
 use serde_json::Value;
 
 use crate::io::bridge::{PolicyResult, policy_fault};
@@ -7,7 +8,7 @@ pub(super) fn dispatch(operation: &str, input: &Value) -> PolicyResult {
     match operation {
         "identity" => {
             let id = string(input, "id");
-            if id.len() > 128 || !id.split('-').all(identity_part) {
+            if u64::try_from(id.len()).unwrap_or(u64::MAX) > MAX_SKILL_ID_CHARS || !id.split('-').all(identity_part) {
                 return Err(policy_fault("TypeError", format!("{label} id must be kebab-case")));
             }
         }
@@ -25,7 +26,9 @@ pub(super) fn dispatch(operation: &str, input: &Value) -> PolicyResult {
         "path" => {
             let path = string(input, "path");
             let length = number(input, "length").unwrap_or(f64::INFINITY);
-            if length > 512.0 || !relative_path(path) {
+            if length > f64::from(u32::try_from(MAX_SKILL_RESOURCE_PATH_CHARS).unwrap_or(u32::MAX))
+                || !relative_path(path)
+            {
                 return Err(policy_fault(
                     "TypeError",
                     format!("{label} resource '{path}' must be a normalized relative path"),

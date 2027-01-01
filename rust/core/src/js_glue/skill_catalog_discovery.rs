@@ -341,17 +341,8 @@ impl<J: Js> Collector<J> {
                 add(js, &self.hooks, &js.get_static(&self.config, "entries")?, (id, entry))?;
                 return Ok(());
             }
-            let (limit, suffix) = if status == CatalogDecision::CountLimit {
-                ("maxSkills", " entries")
-            } else {
-                ("maxCatalogBytes", " serialized bytes")
-            };
-            let message = js.call_static(
-                &js.string("skill catalog exceeds "),
-                "concat",
-                &[js.get_static(&self.config, limit)?, js.string(suffix)],
-            )?;
-            Err(js.throw(js.new_instance("RangeError", &[message])?))
+            let message = self.admission.borrow().limit_message(status);
+            Err(js.throw(js.new_instance("RangeError", &[js.string(&message)])?))
         };
         match candidate {
             None => failure(),

@@ -16,11 +16,8 @@ impl<J: Js> Definition<J> {
             current: js.undefined(),
             close: false,
         };
-        let paths = resources
-            .iter()
-            .map(|row| js.get_static(row, "0"))
-            .collect::<JsResult<J, Vec<_>>>()?;
-        let paths = self.encode(js.array(&paths)?)?;
+        let embedded = self.embedded(&resources)?;
+        let paths = Value::Array(embedded.iter().map(|row| Value::String(row.path.clone())).collect());
         let rows = self.policy("manifest", &paths, |effect, payload| match effect {
             "nextDeclared" => state.next(self, input, payload == true),
             "skillId" => self.encode(js.get_static(input, "id")?),
@@ -36,20 +33,40 @@ impl<J: Js> Definition<J> {
                 return Err(error);
             }
         };
+        let published = if embedded.is_empty() {
+            Vec::new()
+        } else {
+            js.elements(&self.decode(serde_json::json!(embedded))?)?
+        };
         let mut result = Vec::new();
         for row in rows.as_array().into_iter().flatten() {
-            let (embedded, entry) = self.manifest_row(row, &state.declared, &resources)?;
-            let entry = if embedded {
-                self.freeze(js.record(&[
-                    ("path", js.get_static(entry, "0")?),
-                    ("sizeChars", js.get_static(&js.get_static(entry, "1")?, "length")?),
-                ])?)?
+            let (embedded, entry) = self.manifest_row(row, &state.declared, &published)?;
+            result.push(if embedded {
+                self.freeze(entry.clone())?
             } else {
                 entry.clone()
-            };
-            result.push(entry);
+            });
         }
         js.array(&result)
+    }
+
+    fn embedded(&self, entries: &[J::Value]) -> JsResult<J, Vec<crate::skill::sdk::ResourceSummary>> {
+        let js = self.js;
+        if entries.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut fields = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let path = js.get_static(entry, "0")?;
+            let length = js.get_static(&js.get_static(entry, "1")?, "length")?;
+            fields.push(js.array(&[path, length])?);
+        }
+        let facts: Vec<(String, u64)> = serde_json::from_value(self.encode(js.array(&fields)?)?)
+            .map_err(|error| js.error("TypeError", &error.to_string()))?;
+        Ok(facts
+            .into_iter()
+            .map(|(path, len)| crate::skill::sdk::ResourceSummary::embedded(path, len))
+            .collect())
     }
 
     pub(super) fn validate_declared(&self, source: &J::Value) -> JsResult<J, ()> {
@@ -119,7 +136,10 @@ impl<J: Js> Definition<J> {
         for (index, row) in rows.as_array().into_iter().flatten().enumerate() {
             let (embedded, entry) = self.manifest_row(row, declared, resources)?;
             let path = js.get_static(entry, if embedded { "0" } else { "path" })?;
-            values.push(js.record(&[("index", js.number(index as f64)), ("path", path)])?);
+            values.push(js.record(&[
+                ("index", js.number(f64::from(u32::try_from(index).unwrap_or(u32::MAX)))),
+                ("path", path),
+            ])?);
         }
         let compare = js.function(move |[left, right, _]| {
             let left = js.get_static(&left, "path")?;

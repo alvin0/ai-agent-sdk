@@ -158,10 +158,7 @@ fn ordered(input: &Value) -> Vec<usize> {
         .collect();
     let reverse = field(input, "reverse") == true;
     rows.sort_by(|(_, left), (_, right)| {
-        let order = left
-            .to_lowercase()
-            .cmp(&right.to_lowercase())
-            .then_with(|| right.cmp(left));
+        let order = crate::core::skill::compare_labels(left, right);
         if reverse { order.reverse() } else { order }
     });
     rows.into_iter().map(|(index, _)| index).collect()

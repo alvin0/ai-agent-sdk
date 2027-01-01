@@ -15,6 +15,10 @@ pub(super) fn call(op: &str, input: &Value, host: &mut Effect<'_>) -> Reply {
     }
 }
 
+pub(in crate::team) fn timeout_ms(spawn: f64, wait: f64) -> f64 {
+    (spawn + wait).min(f64::from(crate::leaf::constants::MAX_TIMER_MS))
+}
+
 fn metadata(input: &Value, host: &mut Effect<'_>) -> Reply {
     Ok(batch_metadata(
         number(input, "maxWorkers") + number(input, "maxQueued"),
@@ -48,7 +52,7 @@ pub(in crate::team) fn batch_metadata(max_items: f64, roles: Value, timeouts: Op
     let mut metadata =
         json!({"name":"spawn_agents","description":description,"parameters":tools::schema(fields,&["tasks"])});
     if let Some((spawn, wait)) = timeouts {
-        set(&mut metadata, "timeoutMs", json!((spawn + wait).min(2_147_483_647.0)));
+        set(&mut metadata, "timeoutMs", json!(timeout_ms(spawn, wait)));
     }
     metadata
 }

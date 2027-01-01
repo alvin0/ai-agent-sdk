@@ -1,5 +1,6 @@
 //! Skill definition and resource manifest policy.
 
+mod candidate;
 mod catalog;
 pub mod catalog_operations;
 mod definition;
@@ -18,7 +19,10 @@ mod validation;
 
 use serde_json::Value;
 
+pub use candidate::{SkillCandidateRejectionReason, SkillCandidateValidationError};
+pub(crate) use definition::INLINE_KIND;
 pub use definition::{DEFAULT_INVOCATION, DEFAULT_ORIGINS};
+pub use manifest::compare_labels;
 
 use crate::io::bridge::{PolicyEffect, PolicyResult, policy_fault};
 

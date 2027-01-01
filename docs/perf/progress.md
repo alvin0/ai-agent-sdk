@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The definition of a skill has one owner (2027-01-02)
+
+- **Range:** the commit after `31483a9d`. Core ABI stays 1059. Business modules in `js_glue`: 64 → 61. The matrix stays at 43 done and 75 partial, no row is complete with this part. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **`skill_definition`, `facts` and `manifest` left the business modules.** Default values, limits, the reasons for a rejected candidate, the message about a full catalog and the order of declared and embedded resources come from the core. A skill of a Rust application goes through the same code as `defineSkill`.
+- **Three differences of the Rust API are corrected:** the instructions of a skill count for the size of the catalog, skills keep the order in which they were given, and resources are ordered as in TypeScript.
+- **New in the Rust API:** the location for relative resources, declared resources with sizes, metadata, origin and invocation of a skill, and the public checks of ids and paths.
+- **Time limits of managed teams:** `spawn_agents`, `close_agent` and `wait_agents` have the same limit as in 0.1.19 again.
+- **Checks of the lane:** 583 tests of the Rust consumer, 246 comparisons on 0.1.19, native 2,979 of 2,981. The two others are tests with a time limit that were too slow on the debug build, all 22 of their file passed on the optimized one. WASM runs on GitHub.
+
 ## The race in the deadline of `spawn_agent` is corrected (2027-01-02)
 
 - **Range:** the commit after `95882aad`. Core ABI stays 1059, the matrix stays at 43 done and 75 partial, business modules at 64. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left, this one was never in the table.

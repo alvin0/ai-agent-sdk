@@ -311,6 +311,8 @@ impl Coordinator {
         // factory. Resident setups are driven by the coordinator's own deadline.
         if self.live_settlement {
             offer.spawn_timeout_ms = self.spawn_timeout_ms;
+            offer.worker_timeout_ms = self.worker_timeout_ms;
+            offer.wait_timeout_ms = self.delivery.wait_timeout_ms;
         }
         offer.task_queue = self.collaboration.as_ref().is_some_and(|shared| shared.resident);
         offer
