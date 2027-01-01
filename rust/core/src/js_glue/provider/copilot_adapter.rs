@@ -140,7 +140,7 @@ fn capture<J: Js>(js: J, options: &J::Value, hooks: &J::Value) -> JsResult<J, Ca
         js.get_static(hooks, "COPILOT_ROUTE_ID")
     })?;
     let supplied = js.get_static(options, "tokenCache")?;
-    let (cache, local) = if js.is_undefined(&supplied) {
+    let (cache, local) = if js.nullish(&supplied) {
         let config = js.record_static(&[("providerId", id), ("editorHeaders", editor.clone())])?;
         js.spread(&config, js.call_static(hooks, "captureExchange", from_ref(options))?)?;
         let cache_hooks = js.get_object_static(hooks, "copilotTokenCacheHooks")?;

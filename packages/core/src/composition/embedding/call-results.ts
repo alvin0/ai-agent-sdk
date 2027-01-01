@@ -63,7 +63,8 @@ export class Results {
         // A failed read supplies no candidate.
       }
     }
-    return this.port.receive(flow.read(JSON.stringify(spaces), words(packed, rows)))
+    const packet = JSON.stringify({ spaces, cancelled: call.signal.aborted })
+    return this.port.receive(flow.read(packet, words(packed, rows)))
   }
 
   sent(ticket: Send, result: EmbeddingBatchResult) {

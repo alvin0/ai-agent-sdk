@@ -174,7 +174,11 @@ impl Call {
         self.poll(false)
     }
 
-    pub(super) fn partition(&mut self, rows: Vec<Option<CacheFacts>>) -> Result<Effect, EmbeddingError> {
+    pub(super) fn partition(
+        &mut self,
+        rows: Vec<Option<CacheFacts>>,
+        cancelled: bool,
+    ) -> Result<Effect, EmbeddingError> {
         if rows.len() != self.inputs.len() {
             return Err(EmbeddingError::protocol());
         }
@@ -188,6 +192,6 @@ impl Call {
             }
         }
         self.phase = Phase::Running;
-        self.poll(false)
+        self.poll(cancelled)
     }
 }

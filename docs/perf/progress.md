@@ -2,6 +2,18 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Small faults of providers, embeddings and the sandbox (2027-01-01)
+
+- **Range:** the commit after `c154d7a7`. Core ABI 1055 → 1056, the matrix stays at 40 done and 78 partial. 3 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - `embedMany` whose signal is aborted while the cache answers for all inputs fails with `EMBEDDING_ABORTED`.
+  - `sandboxSpawnOptions` and `terminateConfined` take the default for `null`. `confinedEnv` reads every iterable `allow`, for example a `Set`.
+  - Copilot refuses `endpointOverrides` with `undefined` when the adapter is created, and uses its own cache for `tokenCache: null`. The cause of a failed token exchange is the error of the application itself.
+  - The text of Antigravity tool arguments is the text that JavaScript writes: `{"1":true,"2":true,"n":1}`.
+- **Rust:** a Rust application gets the same cancellation, defaults and argument text.
+- **Checks of the lane:** 554 tests of the Rust consumer with an empty `PATH`, 2,638 native and 1,323 WASM tests.
+- **CI of `c154d7a7`:** 33 of 33 jobs passed, which also covers `1aa3bee4` and `917a6d86`. The time guard for old images that failed in the debug build is not slower: 1,812 and 1,827 ms (median of five alternating pairs, optimized, `48e91c6c` and `c154d7a7`).
+
 ## Background hooks of a Rust team, and a probe that ended too early (2027-01-01)
 
 - **Range:** the commit after `917a6d86`. Core ABI stays 1055, the matrix stays at 40 done and 78 partial. 8 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

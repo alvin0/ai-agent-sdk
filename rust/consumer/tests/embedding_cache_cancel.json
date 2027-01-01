@@ -1,0 +1,56 @@
+[
+  {
+    "at": 1,
+    "miss": false,
+    "reads": 2,
+    "writes": 0,
+    "result": [
+      "EmbeddingError: embedding call aborted before every batch was dispatched",
+      "EMBEDDING_ABORTED"
+    ]
+  },
+  {
+    "at": 1,
+    "miss": true,
+    "reads": 2,
+    "writes": 0,
+    "result": [
+      "EmbeddingError: embedding call aborted before every batch was dispatched",
+      "EMBEDDING_ABORTED"
+    ]
+  },
+  {
+    "at": 2,
+    "miss": false,
+    "reads": 2,
+    "writes": 0,
+    "result": [
+      "EmbeddingError: embedding call aborted before every batch was dispatched",
+      "EMBEDDING_ABORTED"
+    ]
+  },
+  {
+    "at": 2,
+    "miss": true,
+    "reads": 2,
+    "writes": 0,
+    "result": [
+      "EmbeddingError: embedding call aborted before every batch was dispatched",
+      "EMBEDDING_ABORTED"
+    ]
+  },
+  {
+    "at": 3,
+    "miss": false,
+    "reads": 2,
+    "writes": 0,
+    "result": "ok"
+  },
+  {
+    "at": 3,
+    "miss": true,
+    "reads": 2,
+    "writes": 1,
+    "result": "ok"
+  }
+]

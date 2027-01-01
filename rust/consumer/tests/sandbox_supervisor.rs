@@ -300,3 +300,13 @@ printf '%s' "$1"
         Ok(())
     }
 }
+
+#[test]
+fn iterable_allow_list_preserves_only_the_selected_names() -> Test {
+    let expected: Value = serde_json::from_str(include_str!("sandbox_nullish.json"))?;
+    let source = [("PATH", "/bin"), ("TAG", "one"), ("HIDDEN", "two")];
+    let names = std::collections::BTreeSet::from(["TAG"]);
+    let env = ConfinedEnvironment::new(source).allow(names);
+    assert_eq!(expected.get("env"), Some(&json!(env.filtered())));
+    Ok(())
+}

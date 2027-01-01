@@ -133,7 +133,10 @@ impl Driver<'_> {
             }));
             self.storage.hits.push(entry);
         }
-        Ok(Receipt::Read(facts))
+        Ok(Receipt::Read {
+            rows: facts,
+            cancelled: self.cancel.reason().is_some(),
+        })
     }
 
     fn send(&mut self, batch: Batch) -> Result<(), EmbeddingError> {

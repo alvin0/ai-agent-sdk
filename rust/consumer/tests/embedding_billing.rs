@@ -15,8 +15,22 @@ type Test = Result<(), Box<dyn std::error::Error>>;
 struct Recorder(Arc<Mutex<State>>);
 #[derive(Default)]
 struct State {
+    abort_read: Option<(u32, ai_agent_sdk::embedding::Cancel)>,
     cache: BTreeMap<String, CacheEntry>,
     trace: Vec<Value>,
+}
+
+impl State {
+    fn record_read(&mut self, key: &str) {
+        self.trace.push(json!({"get":key}));
+        let Some((remaining, signal)) = &mut self.abort_read else {
+            return;
+        };
+        *remaining = remaining.saturating_sub(1);
+        if *remaining == 0 {
+            signal.cancel("stop");
+        }
+    }
 }
 
 impl Recorder {
@@ -41,7 +55,7 @@ impl EmbeddingCache for Recorder {
     fn get<'a>(&'a self, key: &'a str) -> CacheFuture<'a, Option<CacheEntry>> {
         Box::pin(async move {
             let mut state = self.state();
-            state.trace.push(json!({"get":key}));
+            state.record_read(key);
             state.cache.get(key).map(|entry| CacheEntry {
                 space: entry.space.clone(),
                 values: entry.values.clone(),
@@ -378,3 +392,6 @@ async fn overlapping_calls_do_not_change_the_handle_space_requirement() -> Test 
     assert_eq!(source.calls.load(Ordering::SeqCst), 1);
     Ok(())
 }
+
+#[path = "embedding_billing/cache_cancel.rs"]
+mod cache_cancel;

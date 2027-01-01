@@ -11,13 +11,8 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | Area | 0.1.19 | This branch |
 |---|---|---|
 | An event of a provider nested deeper than 128 levels | is read | is "malformed" and the request fails |
-| `embedMany` whose signal is aborted while the cache answers for all inputs | `EMBEDDING_ABORTED` | the result |
 | MCP results nested deeper than 128 levels | arrive | the call fails with "recursion limit exceeded" |
 | Provider errors: a refused redirect; a message above 2,048 bytes; many emoji inside a text about the context window | the attempt has the request id; its code is `UNKNOWN`; `INVALID_REQUEST` | no request id; `INVALID_REQUEST`; `CONTEXT_WINDOW_EXCEEDED` |
-| `sandboxSpawnOptions` with `null` for `detached` or `stdin` | the default | `null` stays |
-| Copilot: `endpointOverrides` with `undefined`, `tokenCache: null` | refused, default cache | accepted, the request fails |
-| Copilot: cause of a failed token exchange | keeps name and `code` | loses both |
-| Antigravity: text of tool arguments | `{"1":true,"2":true,"n":1}` | `{"n":1.0,"2":true,"1":true}`, the same value |
 
 Seen in the source and not run: a lock file of a credential store on a very slow disk, the text of the error when an embedding is aborted at the end of a retry wait. The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on purpose: it counts the CPU time of the worker, 0.1.19 counted the time of the wall clock. On a busy machine a program gets more time than before, on a quiet one the same, and `wallMs` still limits the whole program. Node versions without `process.threadCpuUsage` count the wall time as before. The project owner decides whether this stays. The other suspicions from the reading were run and behave as in 0.1.19.
 
@@ -166,6 +161,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - `workerTimeoutMs` for a task of `send_input` and `operationTimeoutMs` for a message that wakes a member started only when the member was free, so waiting in the queue was not counted. Both start when the task or the message is accepted.
 - A managed team with only `skills` in `workerSessionOptions` accepted lead tools without the required worker guards and refused the first spawn instead. A role with `tools` gave a program of the worker options access to the other tools of the role.
 - `progress_updates` with wrong targets or a wrong interval left the old schedule running, and the model read `5000.0` for a whole number. `task_list` with `status: null` listed all tasks instead of an error. An unknown author on the board and a task blocked by a hook had another text or class of error.
+- Five small ones: `embedMany` returned a result although its signal was aborted while the cache answered for all inputs. `sandboxSpawnOptions` kept `null` for `detached` and `stdin` instead of the default, and `confinedEnv` did not read an `allow` list that is not an array. Copilot accepted `endpointOverrides` with `undefined` and failed with `tokenCache: null`. The cause of a failed Copilot token exchange lost its name and `code`. The text of Antigravity tool arguments had another order of keys and another form of numbers.
 - A script that ended without `dispose()` stayed alive until the time limit of a team message, a linked agent, `closeWorker`, a progress interval or a tool was over. These timers no longer hold the process, the ones that 0.1.19 keeps are unchanged.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.

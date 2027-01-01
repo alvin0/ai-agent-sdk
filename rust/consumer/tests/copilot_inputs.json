@@ -1,0 +1,55 @@
+{
+  "overrides": [
+    {
+      "code": "COPILOT_ENDPOINT_OVERRIDE_INVALID",
+      "message": "Copilot endpoint override for model 'm' must be one of 'responses', 'chat-completions'"
+    },
+    {
+      "code": "COPILOT_ENDPOINT_OVERRIDE_INVALID",
+      "message": "Copilot endpoint override for model 'm' must be one of 'responses', 'chat-completions'"
+    },
+    {
+      "code": "COPILOT_ENDPOINT_OVERRIDE_INVALID",
+      "message": "Copilot endpoint override for model 'm' must be one of 'responses', 'chat-completions'"
+    },
+    "accepted",
+    "accepted"
+  ],
+  "cache": {
+    "first": [
+      "block-start",
+      "text-delta",
+      "text-delta",
+      "text-delta",
+      "block-end",
+      "usage",
+      "finish"
+    ],
+    "second": [
+      "block-start",
+      "text-delta",
+      "text-delta",
+      "text-delta",
+      "block-end",
+      "usage",
+      "finish"
+    ],
+    "count": 1
+  },
+  "errors": [
+    {
+      "code": "COPILOT_TOKEN_EXCHANGE_FAILED",
+      "message": "Copilot token exchange could not reach api.github.com; the request failed before a response",
+      "cause": "connect ECONNREFUSED",
+      "causeType": "FetchError",
+      "causeCode": "ECONNREFUSED"
+    },
+    {
+      "code": "COPILOT_TOKEN_EXCHANGE_FAILED",
+      "message": "Copilot token exchange could not reach api.github.com; the request failed before a response",
+      "cause": "connect ECONNREFUSED",
+      "causeType": "FetchError",
+      "causeCode": "ECONNREFUSED"
+    }
+  ]
+}

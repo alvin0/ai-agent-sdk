@@ -150,3 +150,65 @@ fn cloud_code_image_limits_are_model_specific() {
     assert_eq!(image.max_event_chars, 12 * text.max_event_chars);
     assert_eq!(image.idle_timeout_ms, text.idle_timeout_ms);
 }
+
+#[derive(Deserialize)]
+struct Arguments {
+    data: String,
+    texts: Vec<String>,
+}
+
+async fn arguments() -> Test {
+    let case: Arguments = serde_json::from_str(include_str!("antigravity_arguments.json"))?;
+    let fixture: Fixture = serde_json::from_str(include_str!("antigravity_provider.json"))?;
+    let home = login_home::Home::create()?;
+    let file = LoginFile::at(home.0.join("offline.json"));
+    file.commit(&fixture.login, None).await?;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let root = format!("http://{}", listener.local_addr()?);
+    let settings = AntigravityOptions {
+        base_url: Some(root.clone()),
+        token_url: Some(format!("{root}/token")),
+        allow_insecure_http: true,
+        ..AntigravityOptions::default()
+    };
+    let login = AntigravityLogin::new(file, settings);
+    let config = Antigravity {
+        models: vec![CatalogModel::new(MODEL)],
+        ..Antigravity::default()
+    };
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let log = events.clone();
+    let model = HttpModel::antigravity(config, Arc::new(login))?.on_protocol_chunk(move |chunk| {
+        let event = json!(chunk);
+        if let Some(text) = event
+            .get("argumentsDelta")
+            .or_else(|| event.pointer("/block/arguments"))
+            .and_then(Value::as_str)
+        {
+            log.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(text.to_owned());
+        }
+    });
+    let peer = async {
+        let (mut socket, _) = listener.accept().await?;
+        provider_peer::request(&mut socket).await?;
+        provider_peer::reply(socket, 200, &case.data).await?;
+        Ok::<_, Box<dyn std::error::Error>>(())
+    };
+    let stream = async {
+        let mut events = model.stream(ModelRequest::new("antigravity", MODEL));
+        while let Some(chunk) = events.next().await {
+            chunk?;
+        }
+        Ok::<_, Box<dyn std::error::Error>>(())
+    };
+    tokio::try_join!(peer, stream)?;
+    assert_eq!(*events.lock().map_err(|_| "capture failed")?, case.texts);
+    Ok(())
+}
+
+#[tokio::test]
+async fn argument_text_matches_typescript() -> Test {
+    tokio::time::timeout(Duration::from_secs(10), arguments()).await?
+}

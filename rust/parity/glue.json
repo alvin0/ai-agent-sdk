@@ -643,10 +643,18 @@
       "removed": "The binding no longer truncates retry limits or conflates a missing limit and no filter. The engine also distinguishes null and missing space ids."
     },
     "modules": ["core/embedding_packet/input.rs"]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "embedding/engine",
+    "decision": "Pass cache entries, vector facts and the cancellation sampled after reads to the embedding engine.",
+    "evidence": {
+      "items": ["embedding/engine/planning.rs#partition", "embedding/engine.rs#poll"],
+      "fixtures": ["upgrade-embedding-cache-cancel", "upgrade-embedding-billing"],
+      "removed": "The engine no longer assumes that the signal stayed live while the host read its cache."
+    },
+    "modules": ["core/embedding_packet.rs"]},
   {"audited": false, "kind": "compatibility", "core": "embedding", "decision": "Map JavaScript values and identity for the core operation. Select embedding models, batches, vector formats and usage handling.",
     "modules": [
       "core/embedding_packet/ledger.rs",
-      "core/embedding_packet.rs", "core/embedding_validation.rs", "core/provider/embedding.rs", "core/provider/embedding_catalog.rs"
+      "core/embedding_validation.rs", "core/provider/embedding.rs", "core/provider/embedding_catalog.rs"
     ]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "history/storage",
     "decision": "Adapt JavaScript numbers and thrown errors and bind the JSON parse and address lookup effects.",
@@ -1089,9 +1097,17 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/call_config",
     "decision": "Bind session methods, signals and waiters. Copy supplied model and limit fields for the core to resolve.",
     "modules": ["core/composition/session.rs"]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "business", "core": "sandbox/node/process",
+    "decision": "The core applies process defaults and selects environment entries. The dependency probe timeout and unavailable text still live in the binding.",
+    "evidence": {
+      "items": ["sandbox/node/process.rs#option", "sandbox/node.rs#environment"],
+      "fixtures": ["upgrade-sandbox-nullish"],
+      "removed": "The binding snapshots an iterable allow list in iteration order before asking the existing core filter."
+    },
+    "modules": ["core/sandbox/node_facades.rs"]},
   {"audited": false, "kind": "runtime", "core": "sandbox", "decision": "Run callbacks and manage handles for this core responsibility. Choose local runners, enforce access constraints and supervise execution.",
     "modules": [
-      "core/sandbox/alias_effects.rs", "core/sandbox/confined_open.rs", "core/sandbox/local.rs", "core/sandbox/node_facades.rs",
+      "core/sandbox/alias_effects.rs", "core/sandbox/confined_open.rs", "core/sandbox/local.rs",
       "core/sandbox/node_process.rs", "core/sandbox/node_supervise.rs", "core/sandbox/runner.rs", "core/sandbox/seatbelt_effects.rs",
       "core/sandbox/surface.rs", "core/sandbox.rs"
     ]},

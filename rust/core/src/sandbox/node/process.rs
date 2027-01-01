@@ -134,10 +134,14 @@ pub(in crate::sandbox) fn supervision(limits: &Value, facts: &Value) -> Value {
     limits.get("intervalMs").cloned().unwrap_or_else(|| json!(250))
 }
 
+fn option(options: &Value, key: &str, default: Value) -> Value {
+    options.get(key).filter(|v| !v.is_null()).cloned().unwrap_or(default)
+}
+
 fn terminate(options: &Value, platform: &Value) -> Value {
     json!({
         "sweep": field(options, "sweep").as_bool().unwrap_or(platform != "linux"),
-        "grace": options.get("graceMs").cloned().unwrap_or_else(|| json!(2000)),
+        "grace": option(options,"graceMs",json!(2000)),
     })
 }
 
@@ -162,11 +166,7 @@ fn report(args: &[Value]) -> Value {
 }
 
 fn stdio(options: &Value, fd: &Value) -> Value {
-    let mut entries = vec![
-        options.get("stdin").cloned().unwrap_or_else(|| json!("ignore")),
-        json!("pipe"),
-        json!("pipe"),
-    ];
+    let mut entries = vec![option(options, "stdin", json!("ignore")), json!("pipe"), json!("pipe")];
     if let Some(fd) = fd
         .as_u64()
         .and_then(|value| usize::try_from(value).ok())
@@ -177,7 +177,7 @@ fn stdio(options: &Value, fd: &Value) -> Value {
             *entry = json!("pipe");
         }
     }
-    json!({ "stdio": entries, "detached": options.get("detached").cloned().unwrap_or_else(|| json!(true)) })
+    json!({ "stdio": entries, "detached": option(options,"detached",json!(true)) })
 }
 
 pub(in crate::sandbox) fn child_started(text: &str) -> bool {
@@ -201,4 +201,16 @@ pub(super) fn call(operation: &str, args: &[Value]) -> Result<Value, String> {
         _ => return Err(format!("Unknown sandbox-node operation '{operation}'")),
     };
     Ok(value)
+}
+
+#[cfg(test)]
+mod defaults {
+    use super::{stdio, terminate};
+    use serde_json::{Value, json};
+    #[test]
+    fn null_and_absent_options_use_the_same_defaults() {
+        let supplied = json!({"detached":null,"stdin":null,"graceMs":null});
+        assert_eq!(stdio(&supplied, &json!(4)), stdio(&json!({}), &json!(4)));
+        assert_eq!(terminate(&supplied, &Value::Null), terminate(&json!({}), &Value::Null));
+    }
 }

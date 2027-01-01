@@ -243,3 +243,29 @@ async fn installed_options() -> Test {
 async fn transports_use_configured_headers_and_prefixes() -> Test {
     tokio::time::timeout(Duration::from_secs(10), installed_options()).await?
 }
+
+#[test]
+fn typed_overrides_accept_only_supported_copilot_endpoints() -> Test {
+    let fixture: Value = serde_json::from_str(include_str!("copilot_inputs.json"))?;
+    let expected = fixture
+        .get("overrides")
+        .and_then(Value::as_array)
+        .ok_or("missing overrides")?;
+    // JS also has an undefined entry. It has no value in a Rust map.
+    let inputs = [Value::Null, json!(false), json!("chat-completions"), json!("responses")];
+    assert_eq!(expected.len(), inputs.len() + 1);
+    for (value, row) in inputs.into_iter().zip(expected.iter().skip(1)) {
+        let Ok(endpoint) = serde_json::from_value::<CopilotEndpoint>(value.clone()) else {
+            assert_eq!(
+                row.get("code").and_then(Value::as_str),
+                Some("COPILOT_ENDPOINT_OVERRIDE_INVALID")
+            );
+            continue;
+        };
+        let mut config = Copilot::default();
+        config.overrides.insert("m".into(), endpoint);
+        assert_eq!(row.as_str(), Some("accepted"));
+        assert_eq!(serde_json::to_value(config.router().decide("m").endpoint)?, value);
+    }
+    Ok(())
+}

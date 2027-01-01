@@ -1,0 +1,66 @@
+{
+  "spawn": [
+    {
+      "detached": true,
+      "stdio": [
+        "ignore",
+        "pipe",
+        "pipe",
+        "ignore",
+        "pipe"
+      ],
+      "frozen": true
+    },
+    {
+      "detached": true,
+      "stdio": [
+        "ignore",
+        "pipe",
+        "pipe",
+        "ignore",
+        "pipe"
+      ],
+      "frozen": true
+    },
+    {
+      "detached": false,
+      "stdio": [
+        "pipe",
+        "pipe",
+        "pipe",
+        "ignore",
+        "pipe"
+      ],
+      "frozen": true
+    },
+    {
+      "detached": true,
+      "stdio": [
+        "ignore",
+        "pipe",
+        "pipe",
+        "ignore",
+        "pipe"
+      ],
+      "frozen": true
+    }
+  ],
+  "env": {
+    "PATH": "/bin",
+    "TAG": "one"
+  },
+  "normal": {
+    "elapsed": 2000,
+    "signals": [
+      "SIGTERM",
+      "SIGKILL"
+    ]
+  },
+  "immediate": {
+    "elapsed": 0,
+    "signals": [
+      "SIGTERM",
+      "SIGKILL"
+    ]
+  }
+}

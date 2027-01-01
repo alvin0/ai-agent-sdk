@@ -215,7 +215,10 @@ impl Translator {
             None => uuid(host).map_err(|error| Fault::new("Error", error.to_string()))?,
         };
         let name = required(call.get("name"), "function name")?;
-        let args = object(call.get("args").filter(|value| !value.is_null()).unwrap_or(&json!({})))?.to_string();
+        let empty = json!({});
+        let value = object(call.get("args").filter(|value| !value.is_null()).unwrap_or(&empty))?;
+        let mut args = String::new();
+        crate::js_json::write_value(value, &mut args, crate::js_json::js_number);
         let index = self.next_index();
         self.saw_tool = true;
         chunks.push(json!({ "type": "block-start", "index": index, "blockType": "tool-call" }));

@@ -6,7 +6,9 @@ use super::{
 };
 use crate::{
     js_glue::{
-        Js, JsResult, Type, host_effects,
+        Js, JsResult, Type,
+        callback::CallbackScope,
+        host_effects,
         promise::{Scope, promise, race_abort_discard},
     },
     provider_copilot::{exchange, tokens},
@@ -121,8 +123,10 @@ impl<J: Js> Exchange<J> {
             return Err(js.throw(cause));
         }
         let fault = js_value(js, &exchange::transport(host, Value::Null))?;
-        js.set_static(&fault, "cause", &cause)?;
-        Err(js.throw(js.call_static(&self.hooks, "rehydrate", &[fault])?))
+        // The host error is a live object, never an encoded fault even when it has a type field.
+        let mut callbacks = CallbackScope::new(js);
+        let resolve = callbacks.function(move |_| Ok(cause.clone()))?;
+        Err(js.throw(js.call_static(&self.hooks, "rehydrate", &[fault, resolve])?))
     }
 
     fn limit(&self, key: &'static str, default: f64) -> JsResult<J, f64> {

@@ -134,7 +134,12 @@ pub enum Receipt {
     /// Per-item estimates for the entire call.
     Lengths(Vec<f64>),
     /// Ordered cache reads. Faults are represented by missing entries.
-    Read(Vec<Option<CacheFacts>>),
+    Read {
+        /// One row for every key, with an absent row for a miss or failure.
+        rows: Vec<Option<CacheFacts>>,
+        /// Cancellation after the last read, even when all rows are hits.
+        cancelled: bool,
+    },
     /// Estimates measured for a planning credit.
     Measured(Vec<f64>),
     /// A provider response in its original order.
@@ -274,7 +279,7 @@ impl Call {
             }
             Receipt::Poll { cancelled } => self.poll(cancelled),
             Receipt::Lengths(rows) if self.phase == Phase::Lengths => self.checked(rows),
-            Receipt::Read(rows) if self.phase == Phase::Reads => self.partition(rows),
+            Receipt::Read { rows, cancelled } if self.phase == Phase::Reads => self.partition(rows, cancelled),
             Receipt::Measured(rows) if self.phase == Phase::Measuring => self.measured(rows),
             Receipt::Sent(id, vectors) => self.accept(id, vectors),
             Receipt::Failed {

@@ -50,7 +50,7 @@ impl Flow {
 
     /// Supply cache metadata in input order.
     pub fn read(&mut self, spaces: &str, words: &[f64]) -> String {
-        self.resume(read(spaces, words).map(Receipt::Read))
+        self.resume(read(spaces, words))
     }
 
     /// Supply vector metadata for a completed send.
@@ -141,17 +141,24 @@ impl Flow {
     }
 }
 
-fn read(spaces: &str, words: &[f64]) -> Result<Vec<Option<CacheFacts>>, EmbeddingError> {
-    let spaces: Vec<Option<String>> = js_json_utf16::from_host(spaces).map_err(|_| invalid())?;
+#[derive(serde::Deserialize)]
+struct Reads {
+    spaces: Vec<Option<String>>,
+    cancelled: bool,
+}
+
+fn read(input: &str, words: &[f64]) -> Result<Receipt, EmbeddingError> {
+    let Reads { spaces, cancelled } = js_json_utf16::from_host(input).map_err(|_| invalid())?;
     let rows = facts(words)?;
     if rows.len() != spaces.len() {
         return Err(invalid());
     }
-    Ok(spaces
+    let rows = spaces
         .into_iter()
         .zip(rows)
         .map(|(s, vector)| s.map(|space| CacheFacts { space, vector }))
-        .collect())
+        .collect();
+    Ok(Receipt::Read { rows, cancelled })
 }
 
 fn facts(words: &[f64]) -> Result<Vec<VectorFacts>, EmbeddingError> {

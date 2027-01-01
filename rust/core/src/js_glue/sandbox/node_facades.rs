@@ -53,6 +53,19 @@ pub(super) fn policy<J: Js>(js: J, method: &str, args: Vec<J::Value>) -> JsResul
     sync_policy::decode(js, result)
 }
 
+fn allow_names<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
+    let allow = js.get(options, "allow")?;
+    if js.nullish(&allow) {
+        return Ok(allow);
+    }
+    let mut names = Vec::new();
+    crate::js_glue::iterable::for_each(js, &allow, |name| {
+        names.push(name);
+        Ok(())
+    })?;
+    js.array(&names)
+}
+
 fn environment<J: Js>(js: J, additions: J::Value, options: J::Value, hooks: &J::Value) -> JsResult<J> {
     let env = js.get(&options, "env")?;
     let env = if js.nullish(&env) {
@@ -60,6 +73,7 @@ fn environment<J: Js>(js: J, additions: J::Value, options: J::Value, hooks: &J::
     } else {
         env
     };
+    let allow = allow_names(js, &options)?;
     let object = js.global_value("Object")?;
     let entries = js.call(&object, "entries", &[env])?;
     let names = js
@@ -70,11 +84,7 @@ fn environment<J: Js>(js: J, additions: J::Value, options: J::Value, hooks: &J::
     let keep = policy(
         js,
         "node.filterEnv",
-        vec![
-            js.array(&names)?,
-            js.get(&options, "allow")?,
-            js.get(&options, "inherit")?,
-        ],
+        vec![js.array(&names)?, allow, js.get(&options, "inherit")?],
     )?;
     let result = js.object()?;
     for index in js.elements(&keep)? {

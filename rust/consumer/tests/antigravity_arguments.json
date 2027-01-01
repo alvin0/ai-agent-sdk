@@ -1,0 +1,7 @@
+{
+  "data": "data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"f\",\"args\":{\"n\":1.0,\"2\":true,\"1\":true,\"nested\":{\"y\":1.0e-6,\"3\":4.0,\"a\":-0}}}}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":3,\"candidatesTokenCount\":2,\"totalTokenCount\":5}}}\n\n",
+  "texts": [
+    "{\"1\":true,\"2\":true,\"n\":1,\"nested\":{\"3\":4,\"y\":0.000001,\"a\":0}}",
+    "{\"1\":true,\"2\":true,\"n\":1,\"nested\":{\"3\":4,\"y\":0.000001,\"a\":0}}"
+  ]
+}

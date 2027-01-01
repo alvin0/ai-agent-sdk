@@ -22,6 +22,12 @@ fn router<J: Js>(js: J, options: &J::Value, hooks: &J::Value) -> JsResult<J> {
         overrides = js.object()?;
     }
     let entries = js.call_static(&object, "entries", &[overrides])?;
+    // Preserve keys for the core validator. JSON would drop undefined entries or invoke toJSON.
+    for entry in js.elements(&entries)? {
+        if js.type_of(&js.get_static(&entry, "1")?) != Type::String {
+            js.set_static(&entry, "1", &js.null())?;
+        }
+    }
     let overrides = js.call_static(&object, "fromEntries", &[entries])?;
     let mut prefixes = js.get_static(options, "prefixes")?;
     if js.nullish(&prefixes) {
