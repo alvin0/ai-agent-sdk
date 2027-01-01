@@ -112,7 +112,7 @@ impl Connected {
             .collect()
     }
 
-    fn local_named(&self, name: &str) -> Result<u32, Error> {
+    pub(super) fn local_named(&self, name: &str) -> Result<u32, Error> {
         self.roster
             .require(name, true)
             .map_err(|prefix| Error::tool(format!("{prefix}{name}'")))
@@ -155,13 +155,7 @@ impl Connected {
         if let Some(id) = self.peers.link_named(name) {
             return Ok(!self.peers.busy(id));
         }
-        let member = self.local(self.lookup(name)?)?;
-        team::member_support::idle(
-            member.wake.is_some(),
-            || Ok(member.running),
-            || Ok(false),
-            || Ok(!member.requested()),
-        )
+        Ok(self.local(self.lookup(name)?)?.idle())
     }
 
     /// Set a caller-owned result without changing the worker's conversation or triggering a wake.
@@ -210,12 +204,10 @@ impl Connected {
 
     /// Admit one direct turn or scheduled wake. A wake already covered by another run does nothing.
     pub fn start(&mut self, slot: u32, wake: bool) -> Result<Option<Activity>, Error> {
-        self.active()?;
-        let activity = self.member(slot)?.begin(wake);
-        if let Some(action) = &activity {
-            self.publish(action.observer.start(&action.member));
-        }
-        Ok(activity)
+        Ok(match self.admission(slot, wake)? {
+            super::Admission::Start(action) => Some(action),
+            super::Admission::Pending | super::Admission::Covered => None,
+        })
     }
 
     /// Settle the admitted run before notifying observers. Retain only a genuinely unanswered wake.

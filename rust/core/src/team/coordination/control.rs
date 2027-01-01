@@ -1,7 +1,7 @@
 //! Select the owner of a team control before invoking a host callback.
 
 /// The local session responsible for the control and its lifecycle hooks.
-pub enum Owner<T> {
+pub(crate) enum Owner<T> {
     /// The lead always acts on its own controls.
     Lead,
     /// A worker must still own its admission.
@@ -31,12 +31,12 @@ impl<T> Owner<T> {
 }
 
 /// A team cannot start a summary write after close or without a memory store.
-pub fn memory<T>(store: Option<T>, closing: bool) -> Result<T, &'static str> {
+pub(crate) fn memory<T>(store: Option<T>, closing: bool) -> Result<T, &'static str> {
     store.filter(|_| !closing).ok_or("team memory unavailable")
 }
 
 /// The lead loses its control tools at the terminal transition.
-pub enum Catalog {
+pub(crate) enum Catalog {
     /// No controls may run.
     Empty,
     /// Read the active member's grants.
@@ -64,21 +64,4 @@ impl GroupStep {
     pub fn sequence() -> [Self; 2] {
         [Self::Cancel, Self::End]
     }
-
-    /// Select how the host joins this step's effects.
-    pub fn join(self, empty: bool) -> Option<Join> {
-        match self {
-            Self::Cancel => Some(Join::FailFast),
-            Self::End if empty => None,
-            Self::End => Some(Join::AllSettled),
-        }
-    }
-}
-
-/// Failure handling for parallel group effects.
-pub enum Join {
-    /// Propagate the first failure.
-    FailFast,
-    /// Wait for all effects and isolate failures.
-    AllSettled,
 }

@@ -38,7 +38,7 @@ impl Owner {
                 let mut driver = owner.lock().await;
                 driver.check()?;
                 driver.core.unlink(id)?;
-                driver.links.transports.remove(&id);
+                driver.links.forget(id);
             }
             Self::Connected(owner) => {
                 let owner = live(owner)?;

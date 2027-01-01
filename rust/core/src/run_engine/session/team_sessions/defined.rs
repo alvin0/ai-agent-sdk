@@ -1,5 +1,7 @@
 //! Connected sessions. The team owns addresses, delivery order and results.
 //! Hosts hold one live session and at most one runner per address.
+mod admission;
+pub use admission::{Admission, StartHold};
 mod controls;
 mod links;
 mod operations;
@@ -60,6 +62,7 @@ struct Local {
     conversation: String,
     input: VecDeque<crate::model::Message>,
     running: bool,
+    signals: admission::Signals,
     wake: Option<wake::Lease>,
     through: Option<f64>,
     error: Option<String>,
@@ -173,6 +176,7 @@ impl Connected {
                     conversation,
                     description: profile.description,
                     running: false,
+                    signals: Default::default(),
                     wakes: TeamWakeState::default(),
                     wake: None,
                     through: None,

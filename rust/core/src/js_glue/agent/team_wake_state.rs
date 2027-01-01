@@ -86,6 +86,13 @@ impl<J: Js> Wake<J> {
         self.read("pending", &[], TeamWakeState::pending)
     }
 
+    pub(super) fn after_delivery(&self) -> JsResult<J, Option<J::Value>> {
+        match &self.source {
+            Source::Owned(state) => Ok(state.wake.borrow().after_delivery().map(|n| self.js.number(n))),
+            Source::Compatibility(_) => self.pending()?.then(|| self.requested()).transpose(),
+        }
+    }
+
     pub(super) fn requested(&self) -> JsResult<J> {
         match &self.source {
             Source::Owned(state) => Ok(self.js.number(state.wake.borrow().requested())),

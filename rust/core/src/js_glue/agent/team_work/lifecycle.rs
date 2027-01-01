@@ -8,13 +8,18 @@ impl<J: Js> Work<J> {
             self.cancel_remote(&member, &reason)?;
             js.get(&member, "tail")?
         } else {
-            Wake::get(js, &member)?.cancel_remaining(true)?;
-            let controller = js.get(&member, "wakeController")?;
-            let task = js.get(&member, "wakeTask")?;
-            js.opt_call(&controller, "abort", &[reason])?;
-            if js.is_undefined(&task) {
+            let task = teardown::cancel_wake(
+                || Wake::get(js, &member)?.cancel_remaining(true).map(drop),
+                || {
+                    let controller = js.get(&member, "wakeController")?;
+                    let task = js.get(&member, "wakeTask")?;
+                    Ok((controller, (!js.is_undefined(&task)).then_some(task)))
+                },
+                |controller| js.opt_call(&controller, "abort", &[reason]).map(drop),
+            )?;
+            let Some(task) = task else {
                 return Ok(js.undefined());
-            }
+            };
             task
         };
         let timeout = self.option("disposeTimeoutMs")?;

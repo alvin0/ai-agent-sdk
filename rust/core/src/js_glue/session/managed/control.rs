@@ -1,8 +1,8 @@
 use super::{Js, JsResult, Live, from_ref};
 use crate::js_glue::promise::adopt;
 use crate::team::coordination::{
-    control::{self, Catalog, GroupStep, Join, Owner},
-    leases::{Group, Work},
+    control::{self, Catalog, GroupStep, Owner},
+    leases::Work,
 };
 
 impl<J: Js> Live<J> {
@@ -177,15 +177,14 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let members = js.elements(&ids)?;
         for step in GroupStep::sequence() {
-            let pending = match step {
-                GroupStep::Cancel => self.interrupt_group(&members, &reason)?,
-                GroupStep::End => self.end_group(&members)?,
+            // JS cancellation promises propagate the first failure. End handlers are observers.
+            let (join, pending) = match step {
+                GroupStep::Cancel => ("all", self.interrupt_group(&members, &reason)?),
+                GroupStep::End => ("allSettled", self.end_group(&members)?),
             };
-            let join = match step.join(pending.is_empty()) {
-                None => continue,
-                Some(Join::FailFast) => "all",
-                Some(Join::AllSettled) => "allSettled",
-            };
+            if matches!(step, GroupStep::End) && pending.is_empty() {
+                continue;
+            }
             job.wait_result(Ok(self.all(join, js.array(&pending)?)?)).await?;
         }
         self.empty()
@@ -223,20 +222,25 @@ impl<J: Js> Live<J> {
     }
     async fn do_wait_group(self, job: super::Scope<J>, ids: J::Value, signal: J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let mut group = Group::default();
+        let mut tasks = Vec::new();
         for id in js.elements(&ids)? {
             let pending = self.pending(&id)?;
-            let present = !js.is_undefined(&pending);
-            let work = Work {
-                running: present && js.truthy(&self.method("memberEntries", "has", from_ref(&id))?),
-                preparing: present && js.truthy(&self.method("holds", "has", from_ref(&id))?),
-                ..Work::default()
-            };
-            if group.observe(present.then_some(pending), work).is_err() {
+            if js.is_undefined(&pending) {
                 return self.failure("worker");
             }
+            let work = Work {
+                running: js.truthy(&self.method("memberEntries", "has", from_ref(&id))?),
+                preparing: js.truthy(&self.method("holds", "has", from_ref(&id))?),
+                ..Work::default()
+            };
+            if work.busy() {
+                tasks.push(pending);
+            }
         }
-        let tasks = group.wait(js.truthy(&self.field("deliveries", "size")?), || self.next_change())?;
+        // With no promise to await, subscribe to the owner's change notification.
+        if tasks.is_empty() && !js.truthy(&self.field("deliveries", "size")?) {
+            tasks.push(self.next_change()?);
+        }
         let wait = self.wait(self.all("allSettled", js.array(&tasks)?)?, signal.clone())?;
         job.wait_result(Ok(wait)).await?;
         if js.truthy(&self.field("deliveries", "size")?) {

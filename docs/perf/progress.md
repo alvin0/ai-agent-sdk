@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Teams: wakes, holds and the end of a group have one owner (2027-01-01)
+
+- **Range:** the commit after `585ebf3f`. Core ABI stays 1057. The matrix stays at 41 done and 77 partial. 15 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Four business modules left `js_glue`:** `managed/control`, `managed/wait`, `team_work` and `team_work/lifecycle`. The order in which a group is cancelled and ended, a worker that is still being prepared, the controls of an ended team, the wake after a delivery, the cancellation of a wake and the detachment of a worker are decided by the same code for Rust applications and for the binding. The plans that only the binding used are gone.
+- **New for Rust applications:** `mark_pending` holds the start of a member until the guard is dropped, `notify_steer` ends the present wait of a member as interrupted, and `detach` releases a worker or a linked peer by its name.
+- **The count is 67, one more than before.** The check of the matrix now refuses evidence that only the binding uses. It found five modules outside the teams that had been counted as migrated too early: `run_effects/engine/input`, `ledger_usage`, `tool_errors`, `provider/open/host` and `skill_filesystem_provider/plugin`. They are business modules again and are due with their areas.
+- **Checks of the lane:** 569 tests of the Rust consumer with an empty `PATH`, 357 comparisons on 0.1.19, 3,473 native and 2,411 WASM tests. Three tests with a time limit were too slow on the debug build and passed on the optimized one.
+
 ## Teams: bills of external runs, reserved waits (2027-01-01)
 
 - **Range:** the commit after `ff1e0f94`. Core ABI stays 1057. The matrix has 41 rows done and 77 partial. 15 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

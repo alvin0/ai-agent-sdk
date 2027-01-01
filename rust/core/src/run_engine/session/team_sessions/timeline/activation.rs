@@ -44,6 +44,9 @@ pub enum ActivationKind {
 }
 
 impl Timeline {
+    pub(in crate::run_engine::session::team_sessions) fn informed(&mut self) {
+        self.new_information = true;
+    }
     /// A reset gives the member another conversation.
     pub(in crate::run_engine::session::team_sessions) fn converse(&mut self, id: MemberId, conversation: Option<&str>) {
         if let Some(member) = self.members.get_mut(&id) {

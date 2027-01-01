@@ -13,16 +13,26 @@ impl End {
 }
 
 impl Team {
+    /// Detach an idle worker or linked peer by its current name. The lead stays with the team.
+    /// Transferred workers keep their last result and no longer receive SessionEnd from this team.
+    pub async fn detach(&self, name: &str) -> Result<(), Error> {
+        let mut driver = self.inner.lock().await;
+        driver.check()?;
+        match driver.core.release_address(name)? {
+            resident::ReleaseAddress::Unlink(id) => {
+                driver.core.unlink(id)?;
+                driver.links.forget(id);
+                Ok(())
+            }
+            resident::ReleaseAddress::Transfer(member) => driver.transfer(member),
+        }
+    }
+
     /// Detach an idle worker. Its external owner takes over SessionEnd. Its final result stays readable.
     pub async fn detach_worker(&self, worker: &Worker) -> Result<(), Error> {
         let mut driver = self.inner.lock().await;
         let member = driver.attached(worker)?;
-        let running = driver.active.contains_key(&member);
-        let now = driver.now();
-        driver.core.transfer(member, running, now)?;
-        driver.inboxes.remove(&member.session());
-        driver.publish();
-        Ok(())
+        driver.transfer(member)
     }
 
     /// Remove a settled worker and its roster entry. Fails if the worker is still running.
@@ -49,6 +59,14 @@ impl Worker {
 }
 
 impl Driver {
+    fn transfer(&mut self, member: Member) -> Result<(), Error> {
+        let running = self.work(Some(member)).busy();
+        self.core.transfer(member, running, self.now())?;
+        self.inboxes.remove(&member.session());
+        self.publish();
+        Ok(())
+    }
+
     fn ending(&mut self, member: Member) -> Result<Option<End>, Error> {
         Ok(self
             .core

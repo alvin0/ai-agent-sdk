@@ -1,4 +1,6 @@
 //! Independently configured agent sessions connected to one local mailbox.
+mod start;
+pub use start::PendingStart;
 mod commands;
 mod dispatch;
 mod observe;

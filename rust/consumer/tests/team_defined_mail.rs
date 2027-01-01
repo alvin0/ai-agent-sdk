@@ -127,3 +127,6 @@ async fn quiet_context_wake_and_wait_run_on_persistent_sessions() -> Test {
     assert_eq!(actual, expected);
     Ok(())
 }
+
+#[path = "team_defined_mail/activation.rs"]
+mod activation;

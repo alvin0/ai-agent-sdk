@@ -199,7 +199,7 @@ pub(super) struct Workers {
 
 impl Workers {
     pub(super) fn held(&self, member: Member) -> bool {
-        self.pending.contains_key(&member)
+        self.pending.contains_key(&member.session())
     }
     pub(super) fn preparing_any(&self) -> bool {
         !self.pending.is_empty()
@@ -238,15 +238,11 @@ impl Workers {
 
 impl Driver {
     pub(super) fn preparing(&mut self, member: Member) -> Result<bool, Error> {
-        if !self.workers.enabled() {
-            return Ok(false);
-        }
-        if self.workers.pending.contains_key(&member.session()) {
-            return Ok(true);
-        }
-        let now = self.now();
-        let Some(plan) = self.core.worker_setup(member, now)? else {
-            return Ok(false);
+        use super::resident::WorkerStart;
+        let plan = match self.core.admit_worker(member, self.workers.held(member), self.now())? {
+            WorkerStart::Ready => return Ok(false),
+            WorkerStart::Held => return Ok(true),
+            WorkerStart::Prepare(request) => *request,
         };
         let at = Instant::now() + plan.timeout;
         let owner = self.owner.clone();

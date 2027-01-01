@@ -284,3 +284,6 @@ async fn independent_member_outcomes_match_the_managed_roster() -> Test {
 
 #[path = "managed_control/settlement.rs"]
 mod settlement;
+
+#[path = "managed_control/group.rs"]
+mod group;

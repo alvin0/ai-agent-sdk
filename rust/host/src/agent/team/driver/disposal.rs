@@ -151,15 +151,26 @@ impl Driver {
         Ok(())
     }
 
-    async fn finish_disposal(&mut self) -> Result<Vec<super::transfer::End>, Error> {
-        self.close_links().await;
+    async fn interrupt_group(&mut self) -> Result<(), Error> {
         for member in self.active.keys().copied().collect::<Vec<_>>() {
             if self.active.contains_key(&member) {
                 let batch = self.interrupt(member, TeamError::Closed.to_string()).await?;
                 self.drive(batch).await?;
             }
         }
-        let endings = self.take_endings()?;
+        Ok(())
+    }
+
+    async fn finish_disposal(&mut self) -> Result<Vec<super::transfer::End>, Error> {
+        self.close_links().await;
+        let mut endings = Vec::new();
+        for phase in crate::core::team::coordination::control::GroupStep::sequence() {
+            use crate::core::team::coordination::control::GroupStep;
+            match phase {
+                GroupStep::Cancel => self.interrupt_group().await?,
+                GroupStep::End => endings = self.take_endings()?,
+            }
+        }
         self.inboxes.clear();
         self.workers.drain().await;
         self.listeners.drain().await;

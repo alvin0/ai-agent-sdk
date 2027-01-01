@@ -141,7 +141,7 @@ impl Timeline {
         (workers, route): (Vec<String>, NoticeRoute),
         stamp: Option<&Stamp>,
     ) {
-        self.new_information = true;
+        self.informed();
         if let Some(stamp) = stamp {
             self.emit_member(MemberId::LEAD, stamp, |member| {
                 Some(Item::NoticeDelivered {

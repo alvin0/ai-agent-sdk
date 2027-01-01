@@ -7,6 +7,8 @@ use crate::run_engine::{
 
 /// Next action for a join with no caller prompt.
 pub enum Quiet {
+    /// Join disposal and return the same result, even after close.
+    Closing,
     /// Await a change in the outstanding member work.
     Wait,
     /// Consume the committed lead inbox without appending another prompt.
@@ -17,9 +19,25 @@ pub enum Quiet {
 
 use crate::team::coordination::{
     WaitReservation,
-    leases::{Join, Route, Work},
+    leases::{self, Route, Work},
 };
 impl Team {
+    /// The lead controls visible on the next request. An ended team offers no controls.
+    pub fn control_catalog(&self, closed: bool) -> Vec<crate::run_engine::agent::ToolSchema> {
+        use crate::team::coordination::control::Catalog;
+        match Catalog::for_lead(closed) {
+            Catalog::Empty => Vec::new(),
+            Catalog::Active => self
+                .state
+                .0
+                .managed
+                .iter()
+                .flat_map(|owner| owner.model_tools(super::MemberId::LEAD))
+                .map(crate::run_engine::agent::ToolSchema::from)
+                .collect(),
+        }
+    }
+
     /// Reserve all targets together. A cycle never acquires a partial reservation.
     pub fn begin_wait(&self, sender: &str, targets: &[String]) -> Result<WaitReservation, Error> {
         self.state
@@ -131,12 +149,15 @@ impl Team {
 
     /// Join from a host snapshot. Never start synthesis while a turn, setup or delivery is in flight.
     pub fn join_work(&mut self, work: Work, now: Moment) -> Result<Quiet, Error> {
-        let join = Join {
-            work,
-            ..Join::default()
-        };
-        if matches!(join.next(), crate::team::coordination::leases::Quiet::Drain) {
-            return Ok(Quiet::Wait);
+        self.join_group(work, false, now)
+    }
+
+    /// Await disposal before considering active work. A lead turn may only start after the group drains.
+    pub fn join_group(&mut self, work: Work, closing: bool, now: Moment) -> Result<Quiet, Error> {
+        match work.quiet(closing) {
+            leases::Quiet::Closing => return Ok(Quiet::Closing),
+            leases::Quiet::Drain => return Ok(Quiet::Wait),
+            leases::Quiet::Synthesize => {}
         }
         match self.state.quiet_step(&now.into())? {
             Step::WaitForMembers { .. } | Step::WaitForLead => Ok(Quiet::Wait),

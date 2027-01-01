@@ -10,6 +10,10 @@ use super::{
 use crate::team::coordination::WaitReservation;
 use serde_json::Value;
 
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Duration;
 
 enum Target {
@@ -24,6 +28,7 @@ pub struct Join {
     budget: Option<f64>,
     targets: Vec<(String, Target)>,
     _reservation: WaitReservation,
+    interrupted: Arc<AtomicBool>,
 }
 
 impl Join {
@@ -59,6 +64,7 @@ impl Join {
         .ok_or_else(|| Error::tool(team::coordination::CYCLE))?;
         let wait = Self {
             _reservation: reservation,
+            interrupted: team.member(sender)?.waiting(),
             sender,
             started: now.elapsed_ms,
             budget,
@@ -79,13 +85,13 @@ impl Join {
     /// Yield only when a supplied target or the timer changes the join outcome.
     pub fn poll(&self, team: &mut Connected, now: Moment) -> Result<Option<Value>, Error> {
         team.active()?;
+        if self.interrupted.load(Ordering::Acquire) {
+            return self.finish(team, now, WaitEnd::Interrupted).map(Some);
+        }
         let mut waiting = false;
         for (_, target) in &self.targets {
             waiting |= match target {
-                Target::Local(slot) => {
-                    let m = team.local(*slot)?;
-                    m.running || m.wake.is_some()
-                }
+                Target::Local(slot) => !team.local(*slot)?.idle(),
                 Target::Remote(id, _) => team.peers.busy(*id),
             };
         }
@@ -93,15 +99,15 @@ impl Join {
         if waiting && self.budget.is_none_or(|budget| elapsed < budget) {
             return Ok(None);
         }
-        self.finish(team, now, waiting).map(Some)
+        self.finish(team, now, WaitEnd::timed(waiting)).map(Some)
     }
 
-    fn finish(&self, team: &mut Connected, now: Moment, timed: bool) -> Result<Value, Error> {
+    fn finish(&self, team: &mut Connected, now: Moment, end: WaitEnd) -> Result<Value, Error> {
         let mut metadata = Compatibility {
             names: self.targets.iter().map(|(name, _)| name.clone()).collect(),
             peers: Vec::new(),
             opened_at: self.started,
-            timeout_ms: self.budget.filter(|_| timed),
+            timeout_ms: self.budget,
         };
         let mut results = Vec::new();
         let mut agents = Vec::new();
@@ -132,14 +138,9 @@ impl Join {
             }
         }
 
-        wait_tools::complete(
-            Some((metadata, agents, results)),
-            Vec::new(),
-            WaitEnd::timed(timed),
-            now.elapsed_ms,
-        )?
-        .value
-        .ok_or_else(|| Error::host("missing team wait result"))
+        wait_tools::complete(Some((metadata, agents, results)), Vec::new(), end, now.elapsed_ms)?
+            .value
+            .ok_or_else(|| Error::host("missing team wait result"))
     }
 }
 

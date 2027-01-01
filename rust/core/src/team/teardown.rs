@@ -201,7 +201,8 @@ impl TeamClose {
 
     /// No pending operation can hold up disposal in this case.
     pub fn immediate(self, transport: bool, running: bool) -> bool {
-        !transport && !running && !self.end_members
+        let Ok(wait) = needs_timer(transport, || Ok::<_, std::convert::Infallible>(running));
+        !self.end_members && !wait
     }
 
     /// Issue cancellation in order without waiting between steps.
@@ -277,17 +278,25 @@ impl Cleanup {
     }
 }
 
+/// A linked send can outlive cancellation even when no local wake is running.
+pub(crate) fn needs_timer<E>(linked: bool, running: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
+    Ok(linked || running()?)
+}
+
+/// A cancellation covers queued work and the current wake. Capture its completion before
+/// issuing the stop, since a cancellation callback can synchronously start fresh work.
+pub(crate) fn cancel_wake<C, T, E>(
+    consume: impl FnOnce() -> Result<(), E>,
+    capture: impl FnOnce() -> Result<(C, Option<T>), E>,
+    stop: impl FnOnce(C) -> Result<(), E>,
+) -> Result<Option<T>, E> {
+    consume()?;
+    let (control, done) = capture()?;
+    stop(control)?;
+    Ok(done)
+}
+
 pub(crate) const DISPOSED: (&str, &str) = ("A2A team '", "' is disposed");
-
-#[cfg(feature = "js-glue")]
-pub(crate) fn needs_timer<E>(remote: bool, has_wakes: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
-    Ok(remote || has_wakes()?)
-}
-
-#[cfg(feature = "js-glue")]
-pub(crate) fn remote_idle<E>(same: bool, empty: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
-    Ok(same && empty()?)
-}
 
 #[cfg(feature = "js-glue")]
 impl TeamClose {

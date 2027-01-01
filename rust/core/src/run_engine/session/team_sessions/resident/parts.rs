@@ -19,7 +19,28 @@ impl Member {
         }
     }
 }
+/// Where to release a named address. The application owns a transferred local session.
+pub enum ReleaseAddress {
+    /// Release a link without cancelling its transport.
+    Unlink(super::LinkId),
+    /// Return the idle worker to its caller.
+    Transfer(Member),
+}
+
 impl Team {
+    /// Resolve an attached worker or link for detachment. The managed lead is owned by this team.
+    pub fn release_address(&self, name: &str) -> Result<ReleaseAddress, Error> {
+        use crate::team::coordination::leases::Route;
+        let link = self.state.0.managed.as_ref().and_then(|owner| owner.link_named(name));
+        let member = self.member(name);
+        let selected = match Route::resolve(member == Some(Member::lead()), link.is_some()) {
+            Route::Hosted => link.map(ReleaseAddress::Unlink),
+            Route::Worker => member.map(ReleaseAddress::Transfer),
+            Route::Lead => None,
+        };
+        selected.ok_or_else(|| Error::config(crate::team::teardown::missing(name)))
+    }
+
     /// Detach the session without closing it. Completed worker results still belong to the roster.
     pub fn transfer(&mut self, member: Member, running: bool, now: Moment) -> Result<(), Error> {
         self.check(member)?;

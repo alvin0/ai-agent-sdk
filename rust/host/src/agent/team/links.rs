@@ -41,6 +41,10 @@ pub(super) struct Links {
 }
 
 impl Links {
+    pub(super) fn forget(&mut self, id: LinkId) {
+        self.transports.remove(&id);
+    }
+
     pub(super) fn pending(&self) -> bool {
         !self.pending.is_empty()
     }

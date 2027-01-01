@@ -48,7 +48,11 @@ impl Local {
             Some(self.conversation.as_str()),
             self.description.as_deref(),
         );
-        MemberView::attached(identity, self.role, (self.running || self.requested(), false, failed))
+        MemberView::attached(
+            identity,
+            self.role,
+            (self.running || self.requested(), self.held(), failed),
+        )
     }
 }
 

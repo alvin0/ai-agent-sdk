@@ -13,7 +13,7 @@ mod defined;
 pub use crate::core::team::features::MANAGED_TEAM_FEATURES;
 pub use defined::{
     AgentTeam, AgentTeamBuilder, AgentTeamDefinition, AgentTeamRun, AgentTeamSession, AgentTeamSubscription,
-    DefinedAgentTeam, DefinedAgentTeamMember,
+    DefinedAgentTeam, DefinedAgentTeamMember, PendingStart,
 };
 pub use resident::{AgentMemberOutcome, AgentMemberOutcomeKind, AgentTeamAddress, AgentTeamOptions};
 mod control;

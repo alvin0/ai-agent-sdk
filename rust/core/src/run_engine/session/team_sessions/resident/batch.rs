@@ -80,18 +80,24 @@ struct Row {
     tools: Vec<ToolSchema>,
 }
 
+impl From<&crate::team::managed_catalog::Schema> for ToolSchema {
+    fn from(schema: &crate::team::managed_catalog::Schema) -> Self {
+        Self {
+            name: schema.name.clone(),
+            description: schema.description.clone(),
+            parameters: schema.parameters.clone(),
+            timeout: None,
+        }
+    }
+}
+
 impl Replies for Output {
     fn member(&mut self, id: MemberId, wave: publication::Publication<'_>, shape: Shape<'_>) -> Result<(), WireFault> {
         let tools = shape
             .schemas
             .into_iter()
             .flat_map(|owner| owner.model_tools(id))
-            .map(|schema| ToolSchema {
-                name: schema.name.clone(),
-                description: schema.description.clone(),
-                parameters: schema.parameters.clone(),
-                timeout: None,
-            })
+            .map(ToolSchema::from)
             .collect();
         self.rows.push(Row {
             id,

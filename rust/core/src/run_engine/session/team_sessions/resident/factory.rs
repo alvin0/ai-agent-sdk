@@ -144,7 +144,29 @@ impl Member {
     }
 }
 
+/// Ownership of the next ready turn. No setup is needed by default.
+pub enum WorkerStart {
+    /// Use the installed session.
+    Ready,
+    /// The current setup still owns the session. A later wake must not replace it.
+    Held,
+    /// Run the factory once and return its receipt.
+    Prepare(Box<WorkerSetup>),
+}
+
 impl Team {
+    /// Reserve setup only when no earlier admission is still preparing this session.
+    /// Pass false when there is no outstanding factory for the member.
+    pub fn admit_worker(&mut self, member: Member, held: bool, now: Moment) -> Result<WorkerStart, Error> {
+        if crate::team::coordination::leases::preserve_setup(false, || Ok::<_, Error>(held))? {
+            return Ok(WorkerStart::Held);
+        }
+        Ok(match self.worker_setup(member, now)? {
+            Some(request) => WorkerStart::Prepare(Box::new(request)),
+            None => WorkerStart::Ready,
+        })
+    }
+
     pub(super) fn custom_definition(&self, member: Member) -> bool {
         self.configured.get(&member.0).is_some_and(|entry| entry.custom)
     }
@@ -165,7 +187,7 @@ impl Team {
     }
 
     /// Return pending setup work for a new worker, never for subsequent messages to that member.
-    pub fn worker_setup(&mut self, member: Member, now: Moment) -> Result<Option<WorkerSetup>, Error> {
+    fn worker_setup(&mut self, member: Member, now: Moment) -> Result<Option<WorkerSetup>, Error> {
         if member == Member::lead() || !self.factories.enabled() || self.configured.contains_key(&member.0) {
             return Ok(None);
         }

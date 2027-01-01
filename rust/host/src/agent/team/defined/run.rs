@@ -173,20 +173,6 @@ impl Shared {
         }
     }
 
-    async fn admission<'a>(&self, slot: u32, port: &'a Port) -> Result<tokio::sync::MutexGuard<'a, Session>, Error> {
-        let task = self.state().core.scheduled(slot)?;
-        tokio::select! {
-            biased;
-            _=self.stop.cancelled()=>{},
-            _=task.stop.cancelled()=>{},
-            ()=self.timer(task.deadline)=>{},
-            guard=port.lock()=>return Ok(guard),
-        }
-        self.state().core.interrupted(slot);
-        self.publish();
-        Err(Error::Team(super::super::TeamError::Detached))
-    }
-
     pub(super) async fn timer(&self, deadline: Option<std::time::Duration>) {
         match deadline {
             Some(limit) => tokio::time::sleep_until(self.epoch + limit).await,
@@ -205,19 +191,22 @@ impl Shared {
             .get(&slot)
             .cloned()
             .ok_or(Error::Team(super::super::TeamError::Closed))?;
-        let mut session = if input.is_none() {
+        let (mut session, action) = if input.is_none() {
             self.admission(slot, &port).await?
         } else {
-            match port.try_lock() {
+            let guard = match port.try_lock() {
                 Ok(session) => session,
                 Err(_) => {
                     self.state().core.busy(slot, false)?;
                     port.lock().await
                 }
-            }
-        };
-        let Some(action) = self.state().core.start(slot, input.is_none())? else {
-            return Err(Error::Team(super::super::TeamError::Detached));
+            };
+            let action = self
+                .state()
+                .core
+                .start(slot, false)?
+                .ok_or(Error::Team(super::super::TeamError::Detached))?;
+            (guard, action)
         };
         self.publish();
         let mut guard = Active {

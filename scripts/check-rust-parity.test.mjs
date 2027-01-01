@@ -197,3 +197,34 @@ test('the owner audit can reopen only newly discovered gaps and only against the
   assert.throws(() => checkProgress([{ ...missing, for: {} }], legacy), /regression/)
   assert.throws(() => checkProgress([missing], [feature]), /regression/)
 })
+
+// The evidence index must distinguish a host use from a binding-only helper or a test.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { sharedItem } from './rust-parity/core-items.mjs'
+
+test('binding evidence needs a production use independent of the binding', t => {
+  const tree = mkdtempSync('.parity-evidence-')
+  t.after(() => rmSync(tree, { recursive: true, force: true }))
+  const root = join(tree, 'core/src')
+  const host = join(tree, 'host/src')
+  for (const dir of [root, host, join(root, 'js_glue')]) mkdirSync(dir, { recursive: true })
+  writeFileSync(join(root, 'lib.rs'), 'mod rule; #[cfg(feature="js-glue")] mod js_glue; #[cfg(test)] mod tests;')
+  writeFileSync(join(root, 'js_glue/mod.rs'), 'fn invoke() { lone(); ready(); local(); }')
+  writeFileSync(join(root, 'tests.rs'), 'fn test_it() { lone(); }')
+  const rule = join(root, 'rule.rs')
+  writeFileSync(rule, `
+    pub fn lone() {}
+    pub fn ready() {}
+    pub fn local() {}
+    pub fn execute() { local(); }
+    #[cfg(test)] mod checks { fn try_it() { lone(); } }
+    #[cfg(feature="js-glue")] fn callback() { lone(); }
+    #[test] fn proof() { lone(); }
+    // lone()
+  `)
+  writeFileSync(join(host, 'lib.rs'), 'fn execute() { ready(); let _ = "lone()"; }')
+  assert.equal(sharedItem(root, rule, 'ready'), true)
+  assert.equal(sharedItem(root, rule, 'local'), true)
+  assert.equal(sharedItem(root, rule, 'lone'), false)
+})

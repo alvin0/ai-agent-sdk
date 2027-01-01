@@ -93,7 +93,7 @@ impl Connected {
         let Some(member) = self.members.get_mut(&slot) else {
             return false;
         };
-        if member.wakes.pending() {
+        if member.wakes.after_delivery().is_some() {
             return true;
         }
         member.wake = None;
@@ -117,9 +117,24 @@ impl Connected {
         let slot = self.lookup(name)?;
         let ms = self.dispose_ms;
         let member = self.member(slot)?;
-        member.wakes.cancel_remaining(true);
-        let Some(lease) = &member.wake else { return Ok(None) };
-        lease.task.stop.cancel(reason);
-        Ok(Some((CleanupDeadline::member(name, ms), lease.done.clone())))
+        let lease = member.wake.as_ref();
+        crate::team::teardown::cancel_wake(
+            || {
+                member.wakes.cancel_remaining(true);
+                Ok(())
+            },
+            || {
+                Ok((
+                    lease,
+                    lease.map(|l| (CleanupDeadline::member(name, ms), l.done.clone())),
+                ))
+            },
+            |current| {
+                if let Some(live) = current {
+                    live.task.stop.cancel(reason);
+                }
+                Ok(())
+            },
+        )
     }
 }

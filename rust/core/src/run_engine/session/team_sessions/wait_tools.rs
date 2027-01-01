@@ -117,7 +117,8 @@ pub(super) fn complete(
         render_compatibility(
             json!({
                 "agents": agents, "results": results,
-                "settled": (!timed_out).then_some(names), "timedOut": timed_out, "waitedMs": js_number(waited),
+                "settled": matches!(end, WaitEnd::Settled).then_some(names),
+                "timedOut": timed_out, "waitedMs": js_number(waited),
             }),
             end,
         )

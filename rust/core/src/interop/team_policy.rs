@@ -27,6 +27,11 @@ impl TeamWakeState {
         self.consumed < self.requested
     }
 
+    /// After observers settle, schedule again only for work beyond the delivered watermark.
+    pub(crate) fn after_delivery(&self) -> Option<f64> {
+        self.pending().then_some(self.requested)
+    }
+
     /// Complete the observed watermark without consuming requests that landed later.
     pub fn consume(&mut self, through: f64) {
         self.consumed = through;

@@ -3,6 +3,12 @@ use super::{AgentMemberOutcome, AgentTeamMemberStatus, Cancel, Error, Member, Te
 
 use crate::agent::team::WaitReservation;
 impl Team {
+    /// Read the lead's currently disclosed team controls, in model order. Empty once disposal starts.
+    pub async fn control_catalog(&self) -> Vec<crate::ToolSchema> {
+        let driver = self.inner.lock().await;
+        driver.core.control_catalog(driver.closed)
+    }
+
     /// Reserve the caller's wait on all targets until the returned guard is dropped.
     /// Repeated reservations are independent. A cycle fails with `TEAM_WAIT_CYCLE`.
     /// This does not suspend the caller or start work on any member.
@@ -50,18 +56,26 @@ impl Team {
     pub async fn when_quiet(&self) -> Result<(), Error> {
         loop {
             let mut driver = self.inner.lock().await;
-            driver.check()?;
-            if let Some(mut pending) = driver.listeners.observer_pending() {
+            if !driver.closed
+                && let Some(mut pending) = driver.listeners.observer_pending()
+            {
                 drop(driver);
                 let _ = pending.changed().await;
                 continue;
             }
             let busy = driver.work(None);
             let now = driver.now();
-            let next = driver.core.join_work(busy, now);
-            driver.publish();
-            driver.progress()?;
+            let closing = driver.closed;
+            let next = driver.core.join_group(busy, closing, now);
+            if !closing {
+                driver.publish();
+                driver.progress()?;
+            }
             match next? {
+                resident::Quiet::Closing => {
+                    drop(driver);
+                    return self.close().await;
+                }
                 resident::Quiet::Wait => {
                     let mut changed = driver.join_notification();
                     drop(driver);

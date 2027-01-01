@@ -138,9 +138,7 @@ impl<J: Js> Work<J> {
         loop {
             let tail = js.get(member, "tail")?;
             scope.wait_result(abortable(js, tail.clone(), signal)).await?;
-            if teardown::remote_idle(js.equal(&tail, &js.get(member, "tail")?), || {
-                js.get(member, "pending").map(|value| js.equal(&value, &js.number(0.0)))
-            })? {
+            if js.equal(&tail, &js.get(member, "tail")?) && js.equal(&js.get(member, "pending")?, &js.number(0.0)) {
                 return Ok(js.undefined());
             }
         }
@@ -182,8 +180,7 @@ impl<J: Js> Work<J> {
             }
         }
         let wake = Wake::get(js, &member)?;
-        if wake.pending()? {
-            let seq = wake.requested()?;
+        if let Some(seq) = wake.after_delivery()? {
             js.call(&work, "scheduleWake", &[member, seq])?;
         }
         Ok(js.undefined())
