@@ -1,3 +1,5 @@
+import { waitForSettlement } from "../../async/index.ts"
+import { toolContract } from "./tool-host-contract.ts"
 import { deepFreeze } from "../../primitives/index.ts"
 import { deferred } from "./executor.ts"
 import type { Publication } from "./run-host-executor.ts"
@@ -36,6 +38,11 @@ export function streamDelivery(
   return {
     notify: (batch?: AgentRunEvent[], packet?: Publication & { notification?: string }) =>
       notify(state, packet?.notification ?? state.notification ?? "notify", batch, packet),
+    notifyProgram(notification?: "hold") {
+      notify(state, notification ?? state.notification ?? "notify")
+      // Child callbacks run inside the parent effect, outside the session's listen loop.
+      if (notification) state.afterListen?.()
+    },
     expose: (runId: string, traceId: string, result: Promise<AgentResponse>) =>
       expose(state, { runId, traceId, result }, sources),
     sourceSnapshots: (references: readonly ToolSourceRunReference[]) => sources?.resolve(references),
@@ -259,8 +266,10 @@ function hold(state: Delivery, call: AgentRunEvent, turns?: number) {
 
 function iterate(state: Delivery, result: Promise<AgentResponse>, handoff: Handoff) {
   async function drain(cancel: boolean) {
-    if (cancel) queue(state, "stop")
-    await result.catch(() => undefined)
+    if (cancel) {
+      queue(state, "stop")
+      await waitForSettlement(result, toolContract().teardownMs)
+    } else await result.catch(() => undefined)
     if (state.failure !== undefined) queue(state, "done", cancel)
   }
   function wait(resolve: () => void) {

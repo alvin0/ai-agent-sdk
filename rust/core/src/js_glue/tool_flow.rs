@@ -132,6 +132,7 @@ fn operations<J: Js>(js: J) -> JsResult<J> {
                 js.parse(js.string(&text))
             })?,
         ),
+        ("afterAround", js.entry("tool-meta", prepare::after_around)?),
         ("deadline", js.entry("tool-deadline", deadline::drive)?),
         ("capability", js.entry("tool-capability", batch::capability)?),
         ("link", js.entry("tool-link", batch::link)?),

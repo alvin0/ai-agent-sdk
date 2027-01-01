@@ -72,7 +72,9 @@ impl ScheduledTools {
         }
         let result = match result {
             ToolSettlementOutcome::Result { result } => *result,
-            ToolSettlementOutcome::TimedOut => deadline.ok_or(Fault::CompletionKind)?.result(),
+            ToolSettlementOutcome::TimedOut { meta, unshared } => {
+                deadline.ok_or(Fault::CompletionKind)?.expired(meta, unshared)
+            }
             ToolSettlementOutcome::Fault(thrown) => {
                 self.post_args.remove(&slot);
                 let result = thrown.outcome();
@@ -107,7 +109,13 @@ impl AgentRun {
         mut results: Vec<ToolSettlement>,
     ) -> Result<Option<Action>, Fault> {
         for settled in &mut results {
-            let outcome = std::mem::replace(&mut settled.outcome, ToolSettlementOutcome::TimedOut);
+            let outcome = std::mem::replace(
+                &mut settled.outcome,
+                ToolSettlementOutcome::TimedOut {
+                    meta: None,
+                    unshared: None,
+                },
+            );
             settled.outcome = outcome.accept(false)?;
         }
         if !self.finish_program_tools(&mut results)? || !self.answer_controls(step, &mut results)? {

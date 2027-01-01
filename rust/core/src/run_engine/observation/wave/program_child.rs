@@ -38,7 +38,7 @@ impl Wave {
                 let span = self.tools.remove(id)?;
                 Some((span, ending.status, tool_data(ending.failure.as_ref()), false))
             }
-            ProgramTrace::Open(..) | ProgramTrace::Asked(_) => None,
+            ProgramTrace::Open(..) | ProgramTrace::Asked(_) | ProgramTrace::Hook(_) => None,
         });
         let ends: Vec<_> = ends.collect();
         let mut actions = Vec::new();

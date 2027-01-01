@@ -38,7 +38,7 @@ pub(super) enum Pending {
     Post(Box<super::callbacks::AfterTool>),
     Callback(std::pin::Pin<Box<dyn Future<Output = Completion> + Send>>),
     Read(EffectId, f64, Option<Instant>),
-    Execute(EffectId, PreparedTool),
+    Execute(EffectId, (PreparedTool, Option<crate::ToolMetadata>)),
     Started(EffectId),
     Settle(EffectId, Vec<SlotId>),
 }
@@ -136,7 +136,13 @@ impl Work {
                 Pending::AfterBatch(batch) => batch.finish(&host.handlers).await?,
                 Pending::Permission(work) => self.tools.permission(host, work).await,
                 Pending::Intercept(review) => self.tools.review(host, review).await,
-                Pending::Execute(id, tool) => Completion::executed(*id, tool.body.as_mut().await),
+                Pending::Execute(id, (tool, meta)) => {
+                    let mut reply = Completion::executed(*id, tool.body.as_mut().await);
+                    if let Some(meta) = meta {
+                        meta.completed(&mut reply);
+                    }
+                    reply
+                }
                 Pending::Started(id) => self.tools.started(*id).await,
                 Pending::Settle(id, slots) => self.tools.settle(*id, slots).await?,
             },

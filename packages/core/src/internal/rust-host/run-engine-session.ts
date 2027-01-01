@@ -129,7 +129,7 @@ interface PreparedDrive {
   grant: { run: { publish: boolean } }
   invocation: AgentInvocationOptions
   configuration: { logger?: RunCapabilities["logger"] } | undefined
-  stream: { notify: RunCapabilities["notifyProgramStream"]; sealing: AbortSignal | undefined
+  stream: { notifyProgram: RunCapabilities["notifyProgramStream"]; sealing: AbortSignal | undefined
     settled: RunCapabilities["listen"] } | undefined
   forced: string | undefined
 }
@@ -171,7 +171,7 @@ export function runSlots(drive: PreparedDrive,
     managedControl: undefined, programHost: undefined, captureRequestCatalog: undefined,
     discoverSkills: undefined, prepareToolSources: undefined, maintain: undefined,
     hooks: invocationHooks(options, drive.state.history), policies: options.interceptors, ...ownerSlots(owner, rules),
-    publishEvents: drive.grant.run.publish, notifyProgramStream: stream?.notify,
+    publishEvents: drive.grant.run.publish, notifyProgramStream: stream?.notifyProgram,
     validateOutput: drive.invocation.validateOutput, userInput, observation, logger: drive.configuration?.logger,
     sealing: stream?.sealing, listen: stream?.settled, contextSections: owner.contextSections,
     // The caller owns the definition. The context has its own read of the id.

@@ -43,7 +43,11 @@ pub(super) fn render<J: Js>(js: J, [state, value, expired]: [J::Value; 3]) -> Js
         let host = js.get_static(&state, "host")?;
         descriptor_facts(js, &host, &value)
     };
-    match Render::decide(js.truthy(&expired), inspect)? {
+    let observed = || {
+        let tool = js.get_static(&state, "tool")?;
+        Ok(js.has(&tool, "render")? || js.has(&tool, "meta")?)
+    };
+    match Render::returned(js.truthy(&expired), observed, inspect)? {
         Render::Content => Ok(js.undefined()),
         Render::Cancelled => {
             let detail = js.record_static(&[
@@ -53,10 +57,10 @@ pub(super) fn render<J: Js>(js: J, [state, value, expired]: [J::Value; 3]) -> Js
             js.record_static(&[("error", detail)])
         }
         Render::Metadata(facts) => {
-            let [host, tool, args] = js.read_slots(&state, ["host", "tool", "args"])?;
+            let [host, tool] = js.read_slots(&state, ["host", "tool"])?;
             let name = js.call_static(&host, "name", std::slice::from_ref(&tool))?;
             let result = js.record_static(&[("facts", js.number(f64::from(facts))), ("uncapturedTool", name)])?;
-            prepare::failure_metadata(js, &host, (&tool, args), &result)?;
+            prepare::from_body(js, &host, &state, &result)?;
             Ok(result)
         }
     }

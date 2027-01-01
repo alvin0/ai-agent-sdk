@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Approval notices, metadata of failed tools and leaving a stream as in 0.1.19 (2027-01-01)
+
+- **Range:** the commit after `ba3909c2`. Core ABI 1045 → 1046, the matrix stays at 40 done and 78 partial. It closes the first row of the [open faults](upgrade-check-0.1.19.md#open-faults), 36 are left.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - The `approval-pending` notification starts before the permission interceptors, also for a call inside a program, and before the reader sees the permission message. Messages of a program reach the reader at once and no longer wait for the program.
+  - A tool that fails or runs into its time limit keeps the `meta` of its definition. An interceptor around it has the last word. `render` runs once for a value that comes after the limit.
+  - `return()` on the event iterator waits at most for the teardown time of 30 seconds.
+- **Rust:** `ToolMetadata` and one rule for the metadata of a failure (`run_engine/execution/provenance.rs`), used by Rust applications and both bindings. The copy of this decision in TypeScript is gone, and two modules of `js_glue` only call the rule.
+- **Two older tests** expected that `render` is not called after the time limit. 0.1.19 calls it once, they say so now.
+- **Checks of the lane:** 509 tests of the Rust consumer with an empty `PATH`, 4,750 native and 4,731 WASM tests, 31 comparisons on 0.1.19. Three native tests missed their time limit on the debug build and pass on an optimized one with the same limits.
+
 ## Retries of embeddings, released routes and fewer option reads as in 0.1.19 (2027-01-01)
 
 - **Range:** the commit after `eb514a34`. Core ABI 1044 → 1045, the matrix stays at 40 done and 78 partial.

@@ -101,7 +101,13 @@ impl ToolSettlement {
 
     /// A scheduled call returned or its timer fired.
     pub fn settled(slot: SlotId, result: Option<Result<Value, Error>>) -> Self {
-        let outcome = result.map_or(ToolSettlementOutcome::TimedOut, settlement);
+        let outcome = result.map_or(
+            ToolSettlementOutcome::TimedOut {
+                meta: None,
+                unshared: None,
+            },
+            settlement,
+        );
         Self { slot, outcome }
     }
 }

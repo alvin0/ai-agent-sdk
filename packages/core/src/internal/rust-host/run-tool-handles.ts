@@ -20,7 +20,7 @@ import { runPipelineTimer } from "./run-pipeline-timer.ts"
 export const programHandles = () => ({ retained: new Map(), closes: new Map(), deadlines: new Map() })
 type Task<T> = T | Promise<T>
 type Scope = ReturnType<typeof runAbortScope> & { controller: AbortController }
-export type Prepared = { tool: ToolDefinition; call: ToolCallRequest; args: unknown }
+export type Prepared = { tool: ToolDefinition; call: ToolCallRequest; args: unknown; wrapped?: true }
 export type Decoded = Prepared | { error: NonNullable<ToolReply["error"]> }
 export type Argument = { slot: number; context: ToolCallContext; tool: Prepared; checkpoint?: unknown
   metadata?: ToolReply["meta"]; reviewResult?: ToolExecutionResult; clock?: ToolClock }
@@ -101,7 +101,7 @@ export function toolHandles(
           (child, expired, wait) => {
           toolFlow("link", programs, slot, wait)
           return host.execute(tool, [turn, step, child, expired, run.logContext, undefined])
-        })
+        }, { prepared: tool, host })
         return result instanceof Promise ? handles.track(result.catch(fault), group) : result
       } catch (error) { return fault(error) }
     },
@@ -118,7 +118,7 @@ export function executeBody(this: typeof executionHost, prepared: Decoded, frame
   const [turn, step, signal, expired, run, caller] = frame
   const { call, tool, args } = prepared
   const child = typeof AbortSignal.any === "function" && caller !== "caller" ? this.isolate(signal) : signal
-  const state = { ...this.state(false), host: this, tool, args, signal, expired }
+  const state = { ...this.state(false), host: this, tool, args, signal, expired, wrapped: prepared.wrapped }
   const fail = (cause: unknown) => toolFlow<ToolReply>("bodyFailed", cause, state)
   const render = (value: unknown) => renderToolBody(state, value)
   let value: unknown
@@ -225,7 +225,8 @@ function launch(run: OpenRun, effect: Start, entry: Argument, context?: Context)
   function body(signal: AbortSignal) {
     if (!effect.around) return leases.invoke(effect, entry.tool, signal, group)
     const bodies: Tracking = new Set()
-    const next = () => measure(run, slot, entry.tool, () => leases.invoke(effect, entry.tool, signal, bodies))
+    const wrapped = { ...entry.tool, wrapped: true as const }
+    const next = () => measure(run, slot, wrapped, () => leases.invoke(effect, wrapped, signal, bodies))
     return leases.track(runAround(effect.around, entry.context, run.direct?.policies ?? [],
       run.errors, run.fault, next, effect.deadline, leases.executionHost), group)
   }

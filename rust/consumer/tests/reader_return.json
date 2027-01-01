@@ -1,0 +1,12 @@
+{
+  "before": {
+    "stopped": false,
+    "settled": false
+  },
+  "at": {
+    "stopped": true,
+    "settled": false
+  },
+  "stopped": true,
+  "settled": true
+}

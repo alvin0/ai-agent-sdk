@@ -26,16 +26,26 @@ impl Running {
 
 /// The host arms the tool timer only when a backend polls local work.
 /// Remote execution and recovery do not start or time a local tool.
-pub(super) fn local(mut work: PreparedTool, deadline: Option<ToolDeadline>) -> LocalTool {
+pub(super) fn local(
+    mut work: PreparedTool,
+    deadline: Option<ToolDeadline>,
+    metadata: Option<crate::ToolMetadata>,
+) -> LocalTool {
     Box::pin(async move {
-        let Some(time) = deadline else {
-            return PreparedTool::local_outcome(work.body.await);
+        let value = if let Some(time) = deadline {
+            tokio::select! {
+                biased;
+                ()=tokio::time::sleep(time.duration())=>return time.elapsed_result(),
+                value=work.body.as_mut()=>value,
+            }
+        } else {
+            work.body.await
         };
-        tokio::select! {
-            biased;
-            ()=tokio::time::sleep(time.duration())=>time.elapsed_result(),
-            value=work.body.as_mut()=>PreparedTool::local_outcome(value),
+        let mut result = PreparedTool::local_outcome(value)?;
+        if let Some(meta) = metadata {
+            meta.rendered(&mut result);
         }
+        Ok(result)
     })
 }
 
@@ -43,18 +53,32 @@ pub(super) fn launch(
     work: PreparedTool,
     deadline: Option<ToolDeadline>,
     layers: Option<Vec<crate::core::run_engine::execution::PolicyId>>,
-    host: (&super::Resources, Option<&crate::ToolReview>),
+    host: (
+        &super::Resources,
+        Option<&crate::ToolReview>,
+        &mut Option<crate::ToolMetadata>,
+    ),
 ) -> Result<(Running, Option<std::time::Duration>), Error> {
     let Some(layers) = layers else {
         return Ok((Running::Local(work), deadline.map(|d| d.duration())));
     };
-    let (host, review) = host;
+    let (host, review, metadata) = host;
+    let meta = metadata.take();
     let call = review.ok_or_else(|| Error::host("missing execution context"))?;
     let wrapped = crate::core::run_engine::execution::execution_chain(
         layers,
         call,
         |index, input, next| host.handlers.execution(index, input, next),
-        local(work, deadline),
+        local(work, deadline, meta.clone()),
     )?;
+    let wrapped: LocalTool = if let Some(meta) = meta {
+        Box::pin(async move {
+            let mut result = wrapped.await?;
+            meta.reviewed(&mut result);
+            Ok(result)
+        })
+    } else {
+        wrapped
+    };
     Ok((Running::Wrapped(wrapped), None))
 }

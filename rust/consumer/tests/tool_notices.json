@@ -1,0 +1,309 @@
+{
+  "invalid": {
+    "end": "AgentRunError: tool result could not be detached as lossless structured data",
+    "trace": [
+      "1",
+      "undefined"
+    ],
+    "requests": 1
+  },
+  "together": [
+    {
+      "value": 11,
+      "args": {
+        "n": 1
+      }
+    },
+    {
+      "value": 12,
+      "args": {
+        "n": 2
+      }
+    }
+  ],
+  "worker": [
+    ""
+  ],
+  "grant": {
+    "log": [
+      "request",
+      "approval-pending",
+      "interceptor"
+    ],
+    "positions": [
+      "step,turn"
+    ],
+    "error": null
+  },
+  "deny": {
+    "log": [
+      "request",
+      "approval-pending",
+      "interceptor"
+    ],
+    "positions": [
+      "step,turn"
+    ],
+    "error": "TOOL_DENIED"
+  },
+  "rewrite": {
+    "log": [
+      "request",
+      "interceptor",
+      "broker"
+    ],
+    "positions": [],
+    "error": null
+  },
+  "update": {
+    "log": [
+      "request",
+      "approval-pending",
+      "interceptor"
+    ],
+    "positions": [
+      "step,turn"
+    ],
+    "error": null
+  },
+  "noHook": {
+    "log": [
+      "approval-pending",
+      "interceptor"
+    ],
+    "positions": [
+      "step,turn"
+    ],
+    "error": null
+  },
+  "noBroker": {
+    "log": [
+      "request",
+      "interceptor"
+    ],
+    "positions": [],
+    "error": null
+  },
+  "broker": {
+    "log": [
+      "request",
+      "approval-pending",
+      "interceptor",
+      "broker"
+    ],
+    "positions": [
+      "step,turn"
+    ],
+    "error": null
+  },
+  "timeout": {
+    "values": [
+      0,
+      null
+    ],
+    "after": [
+      {
+        "code": "TOOL_TIMEOUT",
+        "meta": {
+          "server": "x"
+        }
+      }
+    ],
+    "event": {
+      "code": "TOOL_TIMEOUT",
+      "meta": {
+        "server": "x"
+      }
+    },
+    "history": [
+      {
+        "code": "TOOL_TIMEOUT",
+        "meta": {
+          "server": "x"
+        }
+      }
+    ]
+  },
+  "skip": {
+    "values": [
+      null
+    ],
+    "after": [
+      {
+        "code": "TOOL_FAILED",
+        "meta": {
+          "server": "x"
+        }
+      }
+    ],
+    "event": {
+      "code": "TOOL_FAILED",
+      "meta": {
+        "server": "x"
+      }
+    },
+    "history": [
+      {
+        "code": "TOOL_FAILED",
+        "meta": {
+          "server": "x"
+        }
+      }
+    ]
+  },
+  "plain": {
+    "values": [
+      0,
+      null
+    ],
+    "after": [
+      {
+        "code": "TOOL_TIMEOUT",
+        "meta": {
+          "server": "x"
+        }
+      }
+    ],
+    "event": {
+      "code": "TOOL_TIMEOUT",
+      "meta": {
+        "server": "x"
+      }
+    },
+    "history": [
+      {
+        "code": "TOOL_TIMEOUT",
+        "meta": {
+          "server": "x"
+        }
+      }
+    ]
+  },
+  "replace": {
+    "values": [
+      7,
+      null
+    ],
+    "after": [
+      {
+        "code": "TOOL_FAILED",
+        "meta": {
+          "server": "x"
+        }
+      }
+    ],
+    "event": {
+      "code": "TOOL_FAILED",
+      "meta": {
+        "server": "x"
+      }
+    },
+    "history": [
+      {
+        "code": "TOOL_FAILED",
+        "meta": {
+          "server": "x"
+        }
+      }
+    ]
+  },
+  "preset": {
+    "values": [],
+    "after": [
+      {
+        "code": "TOOL_FAILED",
+        "meta": {
+          "server": "caller"
+        }
+      }
+    ],
+    "event": {
+      "code": "TOOL_FAILED",
+      "meta": {
+        "server": "caller"
+      }
+    },
+    "history": [
+      {
+        "code": "TOOL_FAILED",
+        "meta": {
+          "server": "caller"
+        }
+      }
+    ]
+  },
+  "own": {
+    "trace": [
+      [
+        "returned",
+        {
+          "code": "TOOL_FAILED",
+          "meta": null
+        }
+      ]
+    ],
+    "event": {
+      "code": "TOOL_FAILED",
+      "meta": {
+        "origin": "interceptor"
+      }
+    }
+  },
+  "repair": {
+    "trace": [
+      [
+        "returned",
+        {
+          "code": "TOOL_FAILED",
+          "meta": null
+        }
+      ]
+    ],
+    "event": {
+      "code": null,
+      "meta": null
+    }
+  },
+  "throws": {
+    "trace": [
+      [
+        "returned",
+        {
+          "code": "TOOL_FAILED",
+          "meta": null
+        }
+      ],
+      [
+        "meta",
+        null,
+        {}
+      ]
+    ],
+    "event": {
+      "code": "TOOL_FAILED",
+      "meta": null
+    }
+  },
+  "propagate": {
+    "trace": [
+      [
+        "returned",
+        {
+          "code": "TOOL_FAILED",
+          "meta": null
+        }
+      ],
+      [
+        "meta",
+        null,
+        {}
+      ]
+    ],
+    "event": {
+      "code": "TOOL_FAILED",
+      "meta": {
+        "origin": "caller"
+      }
+    }
+  }
+}

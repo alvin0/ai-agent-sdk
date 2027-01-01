@@ -124,7 +124,17 @@ impl Active {
         if ready {
             // Both the observer and the program port produce complete JSON
             // packets. Embed that value directly, without quoting it again.
-            Ok(format!(r#"{{"kind":"streamed","output":{output}}}"#))
+            let notification = if matches!(
+                changes.last(),
+                Some(ProgramTrace::Asked(crate::run_engine::Event::ApprovalRequest { .. }))
+            ) {
+                // The policy may resume immediately, but an outstanding request
+                // must still reach a reader that will answer it.
+                r#""notification":"hold","#
+            } else {
+                ""
+            };
+            Ok(format!(r#"{{"kind":"streamed",{notification}"output":{output}}}"#))
         } else {
             Ok(output)
         }
@@ -132,22 +142,28 @@ impl Active {
 }
 
 pub(super) struct ChildChanges {
+    hooks: Vec<crate::run_engine::Event>,
     approval: program::Approval,
     ended: Option<(String, program::Ending)>,
 }
 
 impl ChildChanges {
     pub(super) fn events(&self) -> Vec<ProgramTrace<'_>> {
-        [
-            self.approval.answered.as_ref().map(ProgramTrace::Answered),
-            self.ended
-                .as_ref()
-                .map(|(child, ending)| ProgramTrace::Close((child, ending))),
-            self.approval.asked.as_ref().map(ProgramTrace::Asked),
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
+        self.hooks
+            .iter()
+            .map(ProgramTrace::Hook)
+            .chain(
+                [
+                    self.approval.answered.as_ref().map(ProgramTrace::Answered),
+                    self.ended
+                        .as_ref()
+                        .map(|(child, ending)| ProgramTrace::Close((child, ending))),
+                    self.approval.asked.as_ref().map(ProgramTrace::Asked),
+                ]
+                .into_iter()
+                .flatten(),
+            )
+            .collect()
     }
 }
 
@@ -168,6 +184,16 @@ impl Active {
         if let Some((_, ending)) = &ended {
             self.run.count_child(ending);
         }
-        Ok(ChildChanges { approval, ended })
+        // A program can wait indefinitely on the next action. Publish each
+        // child wave with that action, before any subsequent approval request.
+        let mut step = crate::run_engine::Step::default();
+        if self.stream.is_some() {
+            self.run.deliver_child_hooks(&mut step).map_err(WireFault::Run)?;
+        }
+        Ok(ChildChanges {
+            hooks: step.events,
+            approval,
+            ended,
+        })
     }
 }

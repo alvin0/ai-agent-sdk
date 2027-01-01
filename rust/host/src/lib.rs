@@ -125,6 +125,7 @@ pub use core::run_engine::estimate::{
     TruncatedText, estimate_context_tokens, estimate_message_tokens, estimate_text_block_tokens, estimate_text_tokens,
     truncate_middle_to_tokens,
 };
+pub use core::run_engine::execution::ToolMetadata;
 pub use core::run_engine::retention::{
     ImagePersistence, ImageRetention, ImageRetentionInfo, ImageRetentionMetrics, ImageRetentionSnapshot,
 };

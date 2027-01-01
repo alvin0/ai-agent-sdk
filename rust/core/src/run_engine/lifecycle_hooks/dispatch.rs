@@ -171,7 +171,12 @@ impl Wave {
     }
 
     pub(in crate::run_engine) fn permission_hook(&self) -> bool {
-        matches!(self.event, Event::PermissionRequest | Event::PermissionDenied)
+        // Within ToolPolicy, Notification is the broker's approval-pending wave.
+        // Start it before handing the preceding permission message to a reader.
+        matches!(
+            self.event,
+            Event::PermissionRequest | Event::PermissionDenied | Event::Notification
+        )
     }
 }
 

@@ -180,7 +180,8 @@ fn emit_protocol(m: &mut Module) {
     m.line("type ErrorText = { code: string; message: string }");
     m.line("export type ToolFault = { kind: 'fault'; error: number; diagnostic: FailureDiagnostic; failure: ErrorText; disposition?: ToolErrorDisposition }");
     m.line("export type ToolReceipt = { kind: 'result'; result: ToolReply } | ToolFault");
-    m.line("export type BodyReceipt = ToolReceipt | { kind: 'timedOut' }");
+    m.line("export type ToolTimeout = { kind: 'timedOut' } & Pick<ToolReply, 'meta' | 'unshared'>");
+    m.line("export type BodyReceipt = ToolReceipt | ToolTimeout");
     m.line("export type StartedReceipt = BodyReceipt | { kind: 'pipelineTimedOut' }");
     m.line("export type ToolSettlement = { slot: number; outcome: StartedReceipt }");
 }

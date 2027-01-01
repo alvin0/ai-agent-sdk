@@ -272,7 +272,11 @@ pub struct ToolSettlement {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum ToolSettlementOutcome {
-    TimedOut,
+    TimedOut {
+        #[serde(default, deserialize_with = "present")]
+        meta: Option<Value>,
+        unshared: Option<Box<super::thrown::Thrown>>,
+    },
     PipelineTimedOut,
     Result {
         result: Box<ToolOutcome>,
@@ -291,6 +295,9 @@ impl ToolSettlementOutcome {
     /// Nothing can replace this result any more.
     pub(super) fn unreviewed(self) -> Self {
         match self {
+            Self::TimedOut {
+                unshared: Some(thrown), ..
+            } => Self::Fault(*thrown),
             Self::Result { mut result } => match result.unshared.take() {
                 Some(thrown) => Self::Fault(*thrown),
                 None => Self::Result { result },

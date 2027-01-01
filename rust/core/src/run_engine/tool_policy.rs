@@ -305,7 +305,7 @@ impl Gate {
             Next::Permission { policy, args, reason } => Effect::Permission { policy, args, reason },
             Next::Confirm => Effect::ConfirmPermission,
             Next::Reason => Effect::Explain,
-            Next::Broker { args, reason } => self.inspect_broker(args, reason),
+            Next::Broker { args, reason } => Effect::Broker { args, reason },
             Next::NotifyDenied { args, reason, by } => self.inspect_denied(args, reason, by),
             Next::Allowed { args } => self.finish(Effect::Dispatch { args }),
             Next::Declined { reason } => self.finish(Effect::Declined { reason }),

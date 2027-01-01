@@ -25,6 +25,7 @@ export function openWorkerObservation(
     signal: scope.signal,
     events,
     notify: delivery.notify,
+    notifyProgram: delivery.notifyProgram,
     settled: delivery.settled,
     async deliver(runId: string, traceId: string, result: Promise<AgentResponse>) {
       await consumeWithObserver(delivery.expose(runId, traceId, result), receive, timeoutMs)

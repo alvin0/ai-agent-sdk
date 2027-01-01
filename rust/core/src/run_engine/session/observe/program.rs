@@ -53,7 +53,7 @@ impl Run {
             let actions = match *change {
                 ProgramTrace::Open(child, _) => wave.open_program_child(observer, child, stamp),
                 ProgramTrace::Asked(event) => wave.open_program_wait(observer, event, stamp),
-                ProgramTrace::Close(_) | ProgramTrace::Answered(_) => continue,
+                ProgramTrace::Hook(_) | ProgramTrace::Close(_) | ProgramTrace::Answered(_) => continue,
             };
             observations.append(&mut actions.map_err(observation_fault)?);
         }

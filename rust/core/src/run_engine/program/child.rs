@@ -196,7 +196,7 @@ impl Child {
             .config
             .lifecycle
             .as_ref()
-            .and_then(|registry| registry.child_hooks(&self.call.tool_name));
+            .and_then(|registry| registry.policy_hooks(&self.call.tool_name, self.config.broker));
         if self.config.callbacks.is_empty() && !self.config.broker && hooks.is_none() {
             return self.allowed(args);
         }
@@ -269,7 +269,11 @@ impl Child {
         let outcome = if args.is_some() { outcome } else { outcome.unreviewed() };
         let mut result = match outcome {
             ToolSettlementOutcome::Result { result } => *result,
-            ToolSettlementOutcome::TimedOut => self.config.timeout.ok_or(Fault::CompletionKind)?.result(),
+            ToolSettlementOutcome::TimedOut { meta, unshared } => self
+                .config
+                .timeout
+                .ok_or(Fault::CompletionKind)?
+                .expired(meta, unshared),
             ToolSettlementOutcome::PipelineTimedOut => ToolDeadline::pipeline_outcome(true),
             ToolSettlementOutcome::Fault(thrown) => return self.threw(thrown),
             ToolSettlementOutcome::Returned { .. } | ToolSettlementOutcome::Stopped(_) => {

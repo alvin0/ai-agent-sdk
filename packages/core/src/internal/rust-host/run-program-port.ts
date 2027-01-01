@@ -16,7 +16,7 @@ type Generation = { tool: number; generation: number }
 export interface ProgramPublication {
   stamp(): { at: string; monotonicMs: number }
   observation?: Pick<ReturnType<typeof runObservationEffects>, "dispatch" | "forgetSpan"> | undefined
-  notifyStream?: (() => void) | undefined
+  notifyStream?: ((notification?: "hold") => void) | undefined
 }
 
 export type { ProgramBinding } from "./run-ports.ts"

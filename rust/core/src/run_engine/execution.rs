@@ -3,10 +3,13 @@
 mod bodies;
 pub(crate) mod drive;
 mod ports;
+mod provenance;
 mod result;
 /// Scheduler data passed to a host when execution wrappers or deadlines are present.
 pub use super::{authorization::PolicyId, tool_deadline::ToolDeadline};
 pub use bodies::execution_chain;
+pub(crate) use provenance::Author;
+pub use provenance::{ToolMetadata, needs_failure_meta};
 
 use super::{
     ToolMode, ToolResult,

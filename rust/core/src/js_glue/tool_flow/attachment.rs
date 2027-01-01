@@ -140,6 +140,10 @@ fn deadline<J: Js>(js: J, [s, tool, limit]: [J::Value; 3]) -> JsResult<J> {
     let signal = children(js, &s)?;
     let name = js.get_static(&js.get_static(&tool, "tool")?, "name")?;
     let teardown = js.get_static(&js.get_static(&s, "input")?, "teardownMs")?;
+    let author = js.record_static(&[
+        ("prepared", tool.clone()),
+        ("host", js.get_static(&s, "executionHost")?),
+    ])?;
     let data = js.record_static(&[("state", s.clone()), ("tool", tool)])?;
     let invoke = bind_shared(js, "child-expiring", &data, |js, [data, signal, expired]| {
         let [s, tool] = js.read_slots(&data, ["state", "tool"])?;
@@ -152,7 +156,7 @@ fn deadline<J: Js>(js: J, [s, tool, limit]: [J::Value; 3]) -> JsResult<J> {
             [turn, step, signal, expired, position, js.string("caller")],
         )
     })?;
-    js.call_static(&s, "runToolDeadline", &[signal, limit, name, teardown, invoke])
+    js.call_static(&s, "runToolDeadline", &[signal, limit, name, teardown, invoke, author])
 }
 
 fn error<J: Js>(js: J, [s, id, _]: [J::Value; 3]) -> JsResult<J> {
@@ -222,6 +226,7 @@ fn run_child<J: Js>(js: J, s: J::Value, args: &[J::Value]) -> JsResult<J> {
         return authority::execute(js, [s, tool, deadline]);
     }
     let tool = authority::admitted(js, &s, id.clone())?;
+    js.set_static(&tool, "wrapped", &js.boolean(true))?;
     let call = js.array(&[s.clone(), tool, deadline.clone()])?;
     let body = bind_shared(js, "child-around-body", &call, |js, [call, _, _]| {
         authority::execute(js, js.read_slots(&call, ["0", "1", "2"])?)

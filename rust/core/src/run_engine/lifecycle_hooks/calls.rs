@@ -43,18 +43,42 @@ pub struct ToolHooks {
     wave: Wave,
     reason: Option<String>,
     by: Option<Source>,
+    notice: Option<super::admission::Payload>,
 }
 
 impl ToolHooks {
     pub(in crate::run_engine) fn new(id: EffectId, action: Effect) -> Result<Self, Error> {
-        let Effect::Hook { wave, reason, by, .. } = action else {
+        let Effect::Hook {
+            wave,
+            reason,
+            by,
+            notice,
+            ..
+        } = action
+        else {
             return Err(Error::host("expected a tool lifecycle request"));
         };
-        Ok(Self { id, wave, reason, by })
+        let notice = notice.map(|n| super::admission::Payload::Notification {
+            notification_type: n.notification_type,
+            message: n.message,
+        });
+        Ok(Self {
+            id,
+            wave,
+            reason,
+            by,
+            notice,
+        })
     }
 
     /// Bind the current call before scheduling this wave. The original raw arguments survive later rewrites.
     pub fn batch(self, call: &ToolReview, original: &str) -> Result<HookBatch, Error> {
+        if let Some(notice) = self.notice {
+            let mut input = HookInput::from_request(notice)?;
+            input.turn = Some(call.context.turn);
+            input.step = Some(call.context.step);
+            return HookBatch::tool(self.id, self.wave, input, Resume::Policy);
+        }
         let tool = HookTool::from(call);
         let data = match self.wave.event {
             Event::PreToolUse => HookData::PreToolUse {

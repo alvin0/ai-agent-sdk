@@ -10,6 +10,16 @@ pub enum Render {
 }
 
 impl Render {
+    /// A body that cooperated with its own timeout may have returned a value.
+    /// Preserve the renderer and metadata effects even when the timer owns the final result.
+    pub fn returned<E>(
+        expired: bool,
+        observed: impl FnOnce() -> Result<bool, E>,
+        inspect: impl FnOnce() -> Result<u32, E>,
+    ) -> Result<Self, E> {
+        Self::decide(expired && !observed()?, inspect)
+    }
+
     /// A cancelled call never touches the returned graph.
     pub fn decide<E>(expired: bool, inspect: impl FnOnce() -> Result<u32, E>) -> Result<Self, E> {
         if expired {

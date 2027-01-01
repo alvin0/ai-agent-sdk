@@ -16,7 +16,7 @@ interface Port {
 
 type Observation = NonNullable<ProgramPublication["observation"]>
 type Packet =
-  | { kind: "streamed"; output: Packet }
+  | { kind: "streamed"; notification?: "hold"; output: Packet }
   | { kind: "observed"; forgetSpans: number[]; output: Packet }
   | { kind: "observe"; forgetSpans?: number[]; observations: Parameters<Observation["dispatch"]>[0] }
   | { kind: "step"; step: { child: number; ticket: number; effect: ChildEffect } }
@@ -26,7 +26,7 @@ type Packet =
 
 function publish(publication: ProgramPublication | undefined, packet: Packet) {
   while (packet.kind === "streamed" || packet.kind === "observed") {
-    if (packet.kind === "streamed") publication?.notifyStream?.()
+    if (packet.kind === "streamed") publication?.notifyStream?.(packet.notification)
     else for (const span of packet.forgetSpans) publication?.observation?.forgetSpan(span)
     packet = packet.output
   }

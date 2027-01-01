@@ -64,7 +64,7 @@
    "rust": ["Run", "Run::next", "Run::finish", "Event", "Cancel"],
    "tests": ["consumer/wide_index::wide_indexes_survive_assembly_and_publication",
      "consumer/agent::stream_is_pulled_and_can_be_abandoned", "consumer/scenarios::cancel_during_text", "consumer/direct::direct_entry_points_preserve_the_supplied_journal_and_event_order"],
-   "fixtures": ["upgrade-limit-decisions", "upgrade-standalone-direct"],
+   "fixtures": ["upgrade-limit-decisions", "upgrade-standalone-direct", "upgrade-reader-return"],
    "exports": {
       "core/agent": "AgentEvent AgentRunEvent AgentRunHandle RuntimeAgentRunEvent RuntimeAgentRunHandle",
       "core": "PublicRuntimeAgentRunEvent RuntimeAgentRunEvent RuntimeAgentRunEventContext RuntimeAgentRunHandle"
@@ -879,12 +879,13 @@
     }},
   {"id": "tools", "title": "Define, validate and execute tools", "area": "Tools and callbacks", "state": "partial",
    "open": "Schema variants and direct catalog dispatch helpers remain incomplete.",
-   "for": {"ToolDefinition.awaitsPerson": "FunctionTool::awaits_person"},
-   "rust": ["FunctionTool::awaits_person", "Tool", "ToolSchema", "ToolContext", "FunctionTool", "ToolResult", "execution::execution_mode_of"],
+   "for": {"ToolDefinition.awaitsPerson": "FunctionTool::awaits_person", "ToolDefinition.meta": "FunctionTool::meta"},
+   "rust": ["FunctionTool::awaits_person", "ToolMetadata", "Tool", "ToolSchema", "ToolContext", "FunctionTool", "ToolResult", "execution::execution_mode_of"],
    "tests": ["consumer/limit_deadlines::a_late_approval_must_not_start_the_body",
      "consumer/limit_deadlines::a_nested_person_wait_is_excluded_from_the_turn_tool_deadline",
+     "consumer/tool_notices::wrapped_failures_and_timeouts_preserve_tool_metadata",
      "consumer/agent::parity", "consumer/tool_execution::only_an_explicit_safe_classification_allows_concurrency"],
-   "fixtures": ["upgrade-limit-decisions", "upgrade-tool-execution"],
+   "fixtures": ["upgrade-limit-decisions", "upgrade-tool-execution", "upgrade-tool-notices"],
    "exports": {
       "core/agent": "DispatchToolCallOptions PreparedToolCall RunToolCallsOptions ToolCallContext ToolCallPosition ToolCallRequest ToolCallsOutcome ToolDefinition ToolRunContext defineTool defineToolFromSchema dispatchToolCall finalizeToolCall runToolCalls",
       "core/provider": "ModelToolSchema",
@@ -1211,8 +1212,9 @@
      "consumer/lifecycle_admission::matched_handlers_resolve_in_registration_order",
      "consumer/lifecycle_end::reset_opens_a_distinct_conversation_for_requests_and_hooks",
      "consumer/team_hook_input::worker_and_batch_expose_the_same_identity_even_after_unknown_tools",
-     "consumer/hook_transports::matched_background_answer_arrives_once_and_cannot_stop_a_run"],
-   "fixtures": ["upgrade-tool-admission", "upgrade-queued-turns", "upgrade-hook-activation", "upgrade-hook-team-input", "upgrade-hook-duration", "upgrade-compact-hooks", "upgrade-hook-skill", "upgrade-hook-errors", "upgrade-lifecycle-end", "upgrade-tool-hooks", "upgrade-hook-events", "upgrade-lifecycle-admission", "upgrade-hook-unix"],
+     "consumer/hook_transports::matched_background_answer_arrives_once_and_cannot_stop_a_run",
+     "consumer/tool_notices::lifecycle_permission_decides_whether_to_notify_before_interceptors"],
+   "fixtures": ["upgrade-tool-admission", "upgrade-queued-turns", "upgrade-hook-activation", "upgrade-hook-team-input", "upgrade-hook-duration", "upgrade-compact-hooks", "upgrade-hook-skill", "upgrade-hook-errors", "upgrade-lifecycle-end", "upgrade-tool-hooks", "upgrade-hook-events", "upgrade-lifecycle-admission", "upgrade-hook-unix", "upgrade-tool-notices"],
    "exports": {
       "core/agent": "CheckpointContext DEFAULT_HOOK_TIMEOUT_MS DEFAULT_STOP_HOOK_CONTINUATION_LIMIT HOOK_EVENT_NAMES HOOK_MATCH_FIELD HookBaseInput HookCommonOutput HookErrorInfo HookEventInputMap HookEventName HookEventOutputMap HookFailurePolicy HookHandler HookInput HookMessageEvent HookOutput HookRegistration LifecycleHooksConfig defineHooks",
       "core": "LifecycleHooksConfig"

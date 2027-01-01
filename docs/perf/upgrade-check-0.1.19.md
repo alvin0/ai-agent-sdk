@@ -23,7 +23,6 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | Number of the turn after a hook rewrote a stored prompt | 2, 3 | 1, 2 |
 | Programs: `load(undefined)`, an array with own keys as an argument, very deep arguments, `outputSchema` of an unsupported schema | refusal value, accepted, refused, present | exception, refused, accepted, absent |
 | A spill store whose record has no `retrieval` | the output counts as saved | it counts as cut off |
-| `approval-pending` notification, `meta` of failed tools, leaving the event iterator | before the permission interceptors, kept, at most 30 s | at another moment, lost, no limit |
 | `spawn_agents` whose first messages are all refused | a tool result | the run of the lead fails |
 | Deep lead without `leadSessionOptions`: a worker at its step limit | one more request to submit its report | no chance to submit |
 | Managed team with `leadOnlyTools: ['run_code']` and code mode | the worker has the tools of the application | it has none of them |
@@ -130,6 +129,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - A question that failed did not reach the `PostToolUseFailure` hooks, and a `Notification` hook could not stop it.
 - `UserPromptSubmit` hooks heard of a message that came beside the tools before the `beforeStep` callback saw it.
 - `durationMs` of `PostToolUse` contained the time of the `after` interceptors.
+- The `approval-pending` notification came behind the permission interceptors, a failed tool lost the `meta` of its definition, and `return()` on the event iterator could wait longer than 30 seconds.
 - `InstructionsLoaded` did not fire for a skill that the model loads during a run or that a resumed session brings along, so a hook could not stop the run there.
 - The hooks of a managed lead saw the raw arguments of `wait_agents`, `get_agent_result`, `send_input` and `spawn_agents` instead of the checked ones, and `PreToolUse`, `PostToolUseFailure` and approvals ran for a call with invalid arguments.
 - The tool hooks of a team worker had no `agentId` and `agentType`.

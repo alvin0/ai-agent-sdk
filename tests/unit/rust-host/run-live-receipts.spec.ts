@@ -3,7 +3,9 @@ import { resolveProgramContexts } from "../../../packages/core/src/internal/rust
 import { turnAccounting } from "../../../packages/core/src/internal/rust-host/run-turn-accounting.ts"
 import { resolveContextSection } from "../../../packages/core/src/internal/rust-host/run-context-section.ts"
 import { estimateUsage } from "../../../packages/core/src/internal/rust-host/run-usage-estimator.ts"
-import { ownedMemoryStore, performMemoryStore } from "../../../packages/core/src/internal/rust-host/run-memory-store-effect.ts"
+import {
+  ownedMemoryStore, performMemoryStore,
+} from "../../../packages/core/src/internal/rust-host/run-memory-store-effect.ts"
 import { effectCapabilities } from "../../../packages/core/src/internal/rust-host/run-effect-capabilities.ts"
 import { runObservationEffects } from "../../../packages/core/src/internal/rust-host/run-observation-effects.ts"
 import { runUserInputEffect } from "../../../packages/core/src/internal/rust-host/run-user-input-effect.ts"
@@ -95,7 +97,8 @@ it("looks up the checkpoint hook before projecting the tool call and reads the e
   const hooks = traced(log, { checkpoint() { log.push("called"); throw error } })
   const host = effectCapabilities({ direct: { hooks }, timers: new Map(), signal, loggerContext: () => ({}),
     forget() { log.push("forget") } } as never)
-  const reply = await host.perform({ kind: "checkpointTool", id: 2, slot: 3, args: 4, call: {} } as never, { snapshot: {} as never })
+  const reply = await host.perform({ kind: "checkpointTool", id: 2, slot: 3, args: 4, call: {} } as never,
+    { snapshot: {} as never })
   expect(reply).toEqual({ kind: "toolCheckpoint", id: 2, failure: "denied",
     diagnostic: { type: "Error", message: "denied" } })
   // The diagnostic of the span reads the message again.
@@ -106,7 +109,8 @@ it("captures requestId before dispatch and leaves the broker response opaque", a
   const log: string[] = []
   const response = traced(log, { value: "answer" })
   const broker = traced(log, { request: async () => response })
-  const receipt = await runUserInputEffect(broker as never, traced(log, { requestId: "id" }) as never, undefined, signal)
+  const receipt = await runUserInputEffect(broker as never, traced(log, { requestId: "id" }) as never,
+    undefined, signal)
   // One read for the promise of the broker, one for the promise that observes its rejection.
   expect(log).toEqual(["requestId", "request", "then", "then"])
   expect(receipt.kind === "answered" && receipt.response).toBe(response)
@@ -126,7 +130,9 @@ it("reads the span fields before validating even an invalid correlation", async 
 it("checks then invokes the live observation checkpoint before projecting the receipt", async () => {
   const log: string[] = []
   const port = traced(log, { checkpoint: () => traced(log, { eventId: "a" }) })
-  await runObservationEffects(port as never).dispatch([{ kind: "capture", checkpoint: true, event: { eventId: "a" } }] as never)
+  await runObservationEffects(port as never).dispatch([
+    { kind: "capture", checkpoint: true, event: { eventId: "a" } },
+  ] as never)
   expect(log).toEqual(["checkpoint", "checkpoint", "then", "eventId", "status", "durable", "boundary", "reason"])
 })
 

@@ -211,7 +211,10 @@ impl AgentRun {
         (args, mode): (HostValueId, Mode),
     ) -> Result<(), Fault> {
         let name = self.policy_name(slot)?;
-        let hooks = self.lifecycle.as_ref().and_then(|run| run.tool_hooks(&name));
+        let hooks = self
+            .lifecycle
+            .as_ref()
+            .and_then(|run| run.registry.policy_hooks(&name, self.config.approval_broker));
         let callbacks = if self.is_control(&name) {
             &[][..]
         } else {
@@ -267,10 +270,6 @@ impl AgentRun {
                 });
             }
             Transition::Wait(actions) => {
-                if self.lifecycle.is_some() && actions.iter().any(|item| matches!(item, Effect::Broker { .. })) {
-                    let name = self.policy_name(slot)?;
-                    self.queue_notice("approval-pending", || format!("Awaiting approval for {name}"));
-                }
                 step.effects.push(RunEffect::ToolPolicy {
                     id: self.next_id()?,
                     slot,

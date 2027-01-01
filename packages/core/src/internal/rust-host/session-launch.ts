@@ -129,8 +129,9 @@ function register(drive: SessionDrive, tracker: Tracker | undefined, runId: stri
 
 function streamSlots(events: RunEventsHandle | undefined, sealing: AbortSignal | undefined,
   { traceId, reportTraceId, parentSpanId, firstModel }: ReturnType<typeof streamIdentity>,
-  { notify, settled, sourceSnapshots }: Delivery) {
-  return { events, sealing, traceId, reportTraceId, parentSpanId, firstModel, notify, settled, sourceSnapshots }
+  { notify, notifyProgram, settled, sourceSnapshots }: Delivery) {
+  return { events, sealing, traceId, reportTraceId, parentSpanId, firstModel, notify, notifyProgram,
+    settled, sourceSnapshots }
 }
 
 function stream(drive: SessionDrive, observed: boolean, silent: boolean) {

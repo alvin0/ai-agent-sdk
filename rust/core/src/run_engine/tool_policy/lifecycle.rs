@@ -47,25 +47,17 @@ impl Gate {
         notify
     }
 
-    pub(super) fn inspect_broker(&mut self, args: HostValueId, reason: Option<String>) -> Effect {
-        let ask = Effect::Broker { args, reason };
-        self.hooks
-            .as_mut()
-            .and_then(|hooks| hooks.start(Intent::Approval(ask.clone()), args, (None, None)))
-            .unwrap_or(ask)
-    }
-
     pub(super) fn resume_hook(&mut self, receipt: Receipt) -> Result<Effect, Fault> {
         let hooks = self.hooks.as_mut().ok_or(Fault::HookOrder)?;
         let next = match receipt {
-            Receipt::Hook { reply } => hooks.settle(reply)?,
+            Receipt::Hook { reply } => hooks.settle(reply, self.owner.arguments())?,
             Receipt::HookParsed { args } => hooks.parsed(args)?,
             Receipt::Failure(thrown) => return Ok(self.finish(Effect::Failure(thrown))),
             _ => return Err(Fault::HookOrder),
         };
         let action = match next {
             Next::InvalidArguments => return Ok(self.finish(Effect::InvalidArguments)),
-            Next::Parse(effect) => return Ok(effect),
+            Next::Dispatch(effect) => return Ok(effect),
             Next::Begin { review, replacement } => {
                 if let Some(args) = replacement {
                     self.owner.replace_from_before(args)?;

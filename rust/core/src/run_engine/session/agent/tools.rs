@@ -1,9 +1,10 @@
 //! Two-phase tool port. Preparing a call validates arguments without starting its body.
 use super::{Cancel, Error, ToolSchema};
-use crate::run_engine::protocol::{ToolFailure, ToolSettlementOutcome};
-use crate::run_engine::tool_result::rendering::body_outcome;
+mod receipts;
 use crate::run_engine::{
-    Completion, EffectId, SlotId, ToolCall, ToolMode, ToolOutcome, ToolPreparation, ToolSettlement,
+    ToolCall, ToolMode, ToolOutcome,
+    execution::{Author, ToolMetadata},
+    protocol::ToolFailure,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -73,6 +74,11 @@ impl PreparedTool {
 /// Bodies are polled on the task driving the run. Use Tokio's spawn_blocking for blocking work.
 /// Work spawned by the tool can outlive cancellation and needs its own shutdown mechanism.
 pub trait Tool: Send + Sync {
+    /// Bind UI metadata to the authorized argument snapshot. No callback by default.
+    fn metadata(&self, _args: &Value) -> Option<ToolMetadata> {
+        None
+    }
+
     /// Declared JSON result schema, used when a nested program consumes this tool. No schema by default.
     fn output_schema(&self) -> Option<Arc<Value>> {
         None
@@ -138,6 +144,7 @@ impl Mode<'_> {
 
 /// A closure-backed tool. Execution is exclusive unless explicitly opted in.
 pub struct FunctionTool {
+    metadata: Option<Author>,
     output_schema: Option<Arc<Value>>,
     classify: Option<Classifier>,
     schema: ToolSchema,
@@ -161,6 +168,7 @@ where
 {
     let call = Arc::new(call);
     FunctionTool {
+        metadata: None,
         output_schema: None,
         schema: ToolSchema {
             name: name.into(),
@@ -183,6 +191,17 @@ where
 }
 
 impl FunctionTool {
+    /// Provide UI metadata, absent by default. Receives the successful return value
+    /// before execution wrappers resume, or None for a final failure without metadata.
+    /// The second argument is the validated input after any permission edits.
+    pub fn meta(
+        mut self,
+        callback: impl Fn(Option<&Value>, &Value) -> Option<serde_json::Map<String, Value>> + Send + Sync + 'static,
+    ) -> Self {
+        self.metadata = Some(Arc::new(callback));
+        self
+    }
+
     /// Advertise a JSON schema for structured child results. No output shape is assumed by default.
     pub fn output_schema(mut self, schema: Value) -> Self {
         self.output_schema = Some(Arc::new(schema));
@@ -230,6 +249,12 @@ impl FunctionTool {
 }
 
 impl Tool for FunctionTool {
+    fn metadata(&self, args: &Value) -> Option<ToolMetadata> {
+        self.metadata
+            .as_ref()
+            .map(|m| ToolMetadata::bind(args.clone(), m.clone()))
+    }
+
     fn output_schema(&self) -> Option<Arc<Value>> {
         self.output_schema.clone()
     }
@@ -356,42 +381,5 @@ pub(in crate::run_engine) fn local_outcome(result: Result<Value, Error>) -> Tool
             error: Some(failure(error)),
             ..ToolOutcome::default()
         },
-    }
-}
-
-impl Completion {
-    /// Receipt for a prepared or invalid call.
-    pub fn prepared(id: EffectId, slot: SlotId, result: Result<ToolMode, Error>) -> Self {
-        let preparation = match result {
-            Ok(mode) => ToolPreparation::Ready {
-                args: slot.into(),
-                mode,
-            },
-            Err(error) => ToolPreparation::Failed { error: failure(error) },
-        };
-        Self::ToolPrepared { id, preparation }
-    }
-
-    /// Receipt for a direct exclusive call.
-    pub fn executed(id: EffectId, result: Result<Value, Error>) -> Self {
-        Self::Tool {
-            id,
-            result: Box::new(body_outcome(result)),
-        }
-    }
-}
-
-impl ToolOutcome {
-    /// Whether the native tool body produced a successful result.
-    pub(crate) fn observed_success(&self) -> bool {
-        self.error.is_none() && !self.supplied.as_ref().is_some_and(|result| result.is_error())
-    }
-}
-
-impl ToolSettlement {
-    /// Identity and success of a native tool body without its return value.
-    pub(crate) fn observed(&self) -> (SlotId, bool) {
-        let ok = matches!(&self.outcome,ToolSettlementOutcome::Result {result} if result.observed_success());
-        (self.slot, ok)
     }
 }

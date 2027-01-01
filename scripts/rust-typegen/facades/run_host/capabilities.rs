@@ -56,7 +56,7 @@ const OPTIONAL: Fields = &[
             "tools?: readonly unknown[]) => Promise<unknown>"
         ),
     ),
-    ("notifyProgramStream", "() => void"),
+    ("notifyProgramStream", r#"(notification?: "hold") => void"#),
     ("toolTeardownMs", "number"),
     ("modelTeardownMs", "number"),
 ];

@@ -18,12 +18,13 @@ pub(super) struct Group {
     pub(super) parent: Option<String>,
     pub(super) requests: super::callbacks::Requests,
     timers: BTreeMap<SlotId, timing::Timer>,
-    prepared: BTreeMap<SlotId, PreparedTool>,
+    prepared: BTreeMap<SlotId, PreparedCall>,
     running: BTreeMap<SlotId, Body>,
 }
 
 struct Body {
     work: Option<Running>,
+    metadata: Option<(crate::ToolMetadata, Option<ToolDeadline>)>,
     pipeline: Option<Alarm>,
     timer: Option<Alarm>,
     ready: Option<ToolSettlement>,
@@ -40,7 +41,7 @@ impl Body {
         let Some(work) = self.work.as_mut() else {
             return;
         };
-        let result = if self.pipeline.as_mut().is_some_and(|t| t.as_mut().poll(cx).is_ready()) {
+        let mut result = if self.pipeline.as_mut().is_some_and(|t| t.as_mut().poll(cx).is_ready()) {
             ToolSettlement::pipeline_timeout(slot)
         } else if self.timer.as_mut().is_some_and(|t| t.as_mut().poll(cx).is_ready()) {
             ToolSettlement::settled(slot, None)
@@ -53,6 +54,9 @@ impl Body {
         self.elapsed = self.started.take().map(|time| time.elapsed());
         self.work = None;
         self.timer = None;
+        if let Some((meta, deadline)) = self.metadata.take() {
+            meta.settled(&mut result, deadline);
+        }
         self.ready = Some(result);
     }
 }
@@ -71,22 +75,24 @@ impl super::SessionBuilder {
     }
 }
 
+// The fast path consumes the input at preparation. Reviewed calls can
+// still change their arguments and bind metadata only on launch.
+type PreparedCall = (PreparedTool, Option<crate::ToolMetadata>);
+
 impl Resources {
     fn prepare(
         &self,
         (tools, call): (&super::Tools, ToolCall),
         at: (u32, u32),
         cancel: Cancel,
-    ) -> Result<PreparedTool, Error> {
+    ) -> Result<PreparedCall, Error> {
         let tool = tools
             .get(call.name())
             .ok_or_else(|| Error::host("missing tool handle"))?;
-        let Some(logger) = &self.handlers.logger else {
-            return call.prepare(tool.as_ref(), at, cancel);
-        };
         let mut review = call.review(at, cancel)?;
-        review.context.logger = Some(logger.clone());
-        tool.prepare(review.args, review.context)
+        review.context.logger.clone_from(&self.handlers.logger);
+        let metadata = tool.metadata(&review.args);
+        Ok((tool.prepare(review.args, review.context)?, metadata))
     }
 }
 
@@ -122,7 +128,7 @@ impl Group {
             return false;
         };
         *call = replacement;
-        self.prepared.insert(slot, work);
+        self.prepared.insert(slot, (work, None));
         true
     }
 
@@ -131,7 +137,7 @@ impl Group {
         host: &Resources,
         (slot, call, exclusive): (SlotId, ToolCall, bool),
         (at, cancel): ((u32, u32), Cancel),
-    ) -> Result<PreparedTool, Error> {
+    ) -> Result<PreparedCall, Error> {
         if !host.handlers.reviews_tools()
             && !host.handlers.tool_hooks()
             && self.programs.is_none()
@@ -149,7 +155,7 @@ impl Group {
             &|| exclusive,
         )?;
         self.requests.calls.insert(slot, (review, call.into_raw_arguments()));
-        Ok(work)
+        Ok((work, None))
     }
 
     pub(super) fn dispatch(
@@ -179,14 +185,14 @@ impl Group {
                 ..
             } => {
                 let fixed = mode.is_some() && host.handlers.matches_any(&mode_if_matched, call.name())?;
-                let mode = self
-                    .prepare(host, (slot, call, fixed), ((turn, step), cancel))
-                    .map(|mut tool| {
-                        tool.classify_policy(fixed);
-                        let mode = tool.mode;
-                        self.prepared.insert(slot, tool);
-                        mode
-                    });
+                let mode =
+                    self.prepare(host, (slot, call, fixed), ((turn, step), cancel))
+                        .map(|(mut tool, metadata)| {
+                            tool.classify_policy(fixed);
+                            let mode = tool.mode;
+                            self.prepared.insert(slot, (tool, metadata));
+                            mode
+                        });
                 replies.push(Completion::prepared(id, slot, mode));
                 Ok(None)
             }
@@ -227,7 +233,7 @@ impl Group {
         (deadline, around, timed): (Option<ToolDeadline>, Option<Vec<PolicyId>>, bool),
         host: &Resources,
     ) -> Result<(), Error> {
-        let work = self
+        let (work, prepared) = self
             .prepared
             .remove(&slot)
             .ok_or_else(|| Error::host("unknown tool slot"))?;
@@ -244,18 +250,20 @@ impl Group {
         if let Some(timer) = self.timers.get_mut(&slot) {
             timer.program = clock;
         }
-        let (work, deadline) = bodies::launch(
-            work,
-            deadline,
-            around,
-            (host, self.requests.calls.get(&slot).map(|(review, _)| review)),
-        )?;
+        let review = self.requests.calls.get(&slot).map(|(review, _)| review);
+        let mut metadata = prepared.or_else(|| {
+            let call = review?;
+            self.catalog(host).get(&call.tool_name)?.metadata(&call.args)
+        });
+        let limit = deadline;
+        let (work, deadline) = bodies::launch(work, deadline, around, (host, review, &mut metadata))?;
         let pipeline = pipeline.map(|at| alarm.take().unwrap_or_else(|| Box::pin(tokio::time::sleep_until(at))));
         let timer = alarm.or_else(|| deadline.map(sleep));
         self.running.insert(
             slot,
             Body {
                 work: Some(work),
+                metadata: metadata.map(|meta| (meta, limit)),
                 pipeline,
                 timer,
                 ready: None,

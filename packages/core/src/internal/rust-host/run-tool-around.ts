@@ -14,17 +14,11 @@ export function runAround(
   errors: readonly unknown[], fault: (cause: unknown) => ToolFault, body: () => BodyReceipt | Promise<BodyReceipt>,
   deadline?: ToolDeadline, host = executionHost,
 ): Promise<Answer | ToolFault> {
-  let failureMeta: ToolExecutionResult["meta"]
   function settled(outcome: BodyReceipt): ToolExecutionResult {
     if (outcome.kind === "fault") throw errors[outcome.error]
     if (outcome.kind === "result" && outcome.result.unshared !== undefined) throw errors[outcome.result.unshared.error]
     const timed = outcome.kind === "timedOut"
-    const result = continuation(toolFlow("bodyResult", JSON.stringify(timed ? deadline : outcome.result), timed))
-    if (result.isError && result.meta !== undefined) {
-      failureMeta = result.meta
-      Reflect.deleteProperty(result, "meta")
-    }
-    return result
+    return continuation(toolFlow("bodyResult", JSON.stringify(timed ? deadline : outcome.result), timed))
   }
   const first = chain(indexes, async () => {
     const pending = body()
@@ -43,10 +37,7 @@ export function runAround(
   })
   async function observe(): Promise<Answer | ToolFault> {
     try {
-      let result = await first()
-      if (failureMeta !== undefined && result.isError && result.meta === undefined) {
-        result = { ...result, meta: failureMeta }
-      }
+      const result = toolFlow<ToolExecutionResult>("afterAround", context, await first())
       verifyResult(host, result)
       return { kind: "returned", result }
     } catch (error) { return toolFlow("hookFault", { fault }, error) }

@@ -178,7 +178,8 @@ function policyOwner(policies: readonly ToolInterceptor[], cap: ToolCapabilities
       const payload = { turn: call.turn, step: call.step, ...(runId !== undefined && { runId }),
         ...(conversationId !== undefined && { conversationId }),
         ...toolFields(effect, call, raw, permission ? this.asked : undefined) }
-      this.retained.length = 0
+      // A permission wave may retain replacement arguments across its notification.
+      if (!effect.notice) this.retained.length = 0
       this.hookArgs = effect.args
       const pending = performLifecycleWave(registration.callbacks, {
         wave: effect.wave, payload, foreground: call.signal, background: registration.signal,

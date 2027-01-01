@@ -202,12 +202,43 @@ pub(super) fn failed<J: Js>(js: J, [error, api, _]: [J::Value; 3]) -> JsResult<J
     };
     let result = js.record_static(&[("error", detail), ("additionalContext", extra)])?;
     if !cancel {
-        failure_metadata(js, &host, (&get("tool")?, get("args")?), &result)?;
+        from_body(js, &host, &api, &result)?;
     }
     Ok(result)
 }
 
-pub(super) fn failure_metadata<J: Js>(
+pub(super) fn from_body<J: Js>(js: J, host: &J::Value, state: &J::Value, result: &J::Value) -> JsResult<J, ()> {
+    let wrapped = js.truthy(&js.get_static(state, "wrapped")?);
+    if !crate::run_engine::execution::needs_failure_meta(true, false, wrapped) {
+        return Ok(());
+    }
+    let [tool, args] = js.read_slots(state, ["tool", "args"])?;
+    failure_metadata(js, host, (&tool, args), result)
+}
+
+pub(super) fn after_around<J: Js>(js: J, [context, result, _]: [J::Value; 3]) -> JsResult<J> {
+    let failed = js.truthy(&js.get_static(&result, "isError")?);
+    let supplied = failed && !js.is_undefined(&js.get_static(&result, "meta")?);
+    if !crate::run_engine::execution::needs_failure_meta(failed, supplied, false) {
+        return Ok(result);
+    }
+    let [tool, args] = js.read_slots(&context, ["tool", "args"])?;
+    match js.opt_call_labeled(&tool, ("meta", "tool.meta"), &[js.undefined(), args]) {
+        Ok(meta) if !js.is_undefined(&meta) => {
+            let copy = js.object()?;
+            js.spread(&copy, result)?;
+            js.define(&copy, "meta", &meta)?;
+            Ok(copy)
+        }
+        Ok(_) => Ok(result),
+        Err(error) => {
+            js.caught(error)?;
+            Ok(result)
+        }
+    }
+}
+
+fn failure_metadata<J: Js>(
     js: J,
     host: &J::Value,
     (tool, args): (&J::Value, J::Value),

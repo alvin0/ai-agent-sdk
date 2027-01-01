@@ -40,7 +40,7 @@ it.each([
   try {
     const result = await session.run("Check.")
     expect(result.text).toBe("Checked.")
-    expect(render).not.toHaveBeenCalled()
+    expect(render.mock.calls).toEqual([["late", {}]])
     const event = session.history.entries().find(row => row.event.kind === "tool-result")?.event
     expect(event).toMatchObject({
       kind: "tool-result", result: { isError: true,
@@ -74,7 +74,8 @@ it.each([false, true])("retains distinct tool signals until turn completion (str
     }
   }())
   const session = defineAgent({
-    id: "reader", provider: "offline", model: "gpt-6-luna", mode: "basic", instructions: "Read.", tools: [tool], compaction: false,
+    id: "reader", provider: "offline", model: "gpt-6-luna", mode: "basic", instructions: "Read.",
+    tools: [tool], compaction: false,
   }).createSession({ registry })
   try {
     if (stream) {

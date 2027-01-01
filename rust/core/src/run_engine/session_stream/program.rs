@@ -9,6 +9,7 @@ pub(in crate::run_engine) enum ProgramTrace<'a> {
     Close((&'a str, &'a Ending)),
     /// The child waits until someone answers this request.
     Asked(&'a Event),
+    Hook(&'a Event),
     Answered(&'a Answered),
 }
 
@@ -52,7 +53,7 @@ impl StreamDelivery {
                 let (call, _) = request.observation_identity();
                 spans.program_trace(call).map(|trace| Frame::Core { event, trace })
             }
-            ProgramTrace::Asked(event) => Some(Frame::Untraced(event)),
+            ProgramTrace::Asked(event) | ProgramTrace::Hook(event) => Some(Frame::Untraced(event)),
             ProgramTrace::Answered(answered) => answered.event.as_ref().map(Frame::Untraced),
         };
         frame.map(publish).transpose()

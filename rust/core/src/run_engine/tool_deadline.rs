@@ -62,6 +62,17 @@ impl ToolDeadline {
         self.milliseconds.result()
     }
 
+    pub(super) fn expired(
+        self,
+        meta: Option<serde_json::Value>,
+        unshared: Option<Box<super::thrown::Thrown>>,
+    ) -> ToolOutcome {
+        let mut result = self.result();
+        result.meta = meta;
+        result.unshared = unshared;
+        result
+    }
+
     pub(super) fn pipeline_outcome(admitted: bool) -> ToolOutcome {
         ToolOutcome {
             admitted,

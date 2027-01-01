@@ -3,7 +3,7 @@ import { toolPolicy } from "../../agent/tool/rust-tool.ts"
 import type { PreToolDecision, PostToolDecision } from "../../agent/tool/pipeline-contract.ts"
 
 type Entries = Record<"hookFault" | "authored" | "leaseStore" | "leaseCapability" | "classify"
-  | "renderBody" | "authoredBody"
+  | "renderBody" | "authoredBody" | "afterAround"
   | "bodyFailed" | "execute" | "add" | "outcome" | "bodyResult" | "deadline" | "capability" | "link"
   | "prepareEffects" | "fault" | "singlePrepare"
   | "programOpen" | "programStart" | "programLoad" | "programRelease"
