@@ -39,6 +39,11 @@ impl Coordinator {
         }
     }
 
+    fn replace_progress(&mut self, stamp: &Stamp) {
+        let effect = self.progress_driver.state.stop(Stop::Replaced);
+        self.progress_driver.publish(stamp, effect);
+    }
+
     pub(in crate::run_engine::session::team_sessions) fn configure_progress(
         &mut self,
         input: &Value,
@@ -47,7 +52,10 @@ impl Coordinator {
         use crate::run_engine::session::team_sessions::controls;
         let request = match Request::parse(input) {
             Ok(request) => request,
-            Err(error) => return Ok(controls::invalid(error.message())),
+            Err(error) => {
+                self.replace_progress(stamp);
+                return Ok(controls::invalid(error.message()));
+            }
         };
         match request {
             Request::Stop => {
@@ -61,7 +69,10 @@ impl Coordinator {
             } => {
                 let targets = match self.progress_targets(worker_names) {
                     Ok(targets) => targets,
-                    Err(ManagedFault::Argument { message, .. }) => return Ok(controls::invalid(&message)),
+                    Err(ManagedFault::Argument { message, .. }) => {
+                        self.replace_progress(stamp);
+                        return Ok(controls::failure("TOOL_FAILED", message));
+                    }
                     Err(error) => return Err(error),
                 };
                 let facts = self.progress_facts(stamp, &targets);
@@ -85,7 +96,8 @@ impl Coordinator {
                     .view()
                     .ok_or(WireFault::Run(RunFault::CompletionOrder))?;
                 controls::indented(json!({
-                    "scheduled": view.reason.is_none(), "interval_ms": view.frame.interval_ms,
+                    "scheduled": view.reason.is_none(),
+                    "interval_ms": super::super::super::wait_tools::js_number(view.frame.interval_ms),
                     "targets": self.timeline.progress_targets(&view.frame.targets),
                 }))
             }
@@ -97,8 +109,7 @@ impl Coordinator {
     pub(super) fn parse_public_progress(&mut self, input: &Value, stamp: &Stamp) -> Result<String, ManagedFault> {
         let error = Request::parse(input).err();
         if error.is_some() {
-            let effect = self.progress_driver.state.stop(Stop::Replaced);
-            self.progress_driver.publish(stamp, effect);
+            self.replace_progress(stamp);
         }
         Ok(super::encode(&json!({
             "error": error.map(|error| json!({"name":"TypeError","message":error.message()})),

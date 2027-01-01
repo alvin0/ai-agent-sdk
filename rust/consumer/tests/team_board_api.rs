@@ -263,3 +263,19 @@ async fn dropped_writer_cannot_publish_or_block_the_next_mutation() -> Test {
     team.close().await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn collaboration_rejects_an_unknown_author_before_creating_a_task() -> Test {
+    let fixture: Value = serde_json::from_str(include_str!("team_board_errors.json"))?;
+    let team = team(&Log::default())?;
+    let result = team
+        .board()
+        .create("x", CreateCollaborationTask::new("one", "one"))
+        .await;
+    team.close().await?;
+    let Err(Error::Host { message }) = result else {
+        return Err("expected unknown actor refusal".into());
+    };
+    assert_eq!(fixture.get("fault"), Some(&Value::String(format!("Error: {message}"))));
+    Ok(())
+}

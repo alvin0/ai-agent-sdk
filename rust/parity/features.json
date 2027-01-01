@@ -2028,7 +2028,9 @@
      "team::CollaborationBoardSnapshot", "team::CollaborationTaskView", "team::UpdateCollaborationTask",
      "team::CreateCollaborationTask", "team::ManagedBoardChannel", "team::ManagedMessageBoardOptions",
      "team::BoardPost", "team::BoardSubscription", "team::ReadPost", "team::ListPosts", "team::MessageBoard"],
-   "tests": ["consumer/team_board_wake::only_successful_idle_workers_are_offered_the_next_task",
+   "tests": ["consumer/team_board::task_filters_require_a_known_status_when_present",
+     "consumer/team_board_api::collaboration_rejects_an_unknown_author_before_creating_a_task",
+     "consumer/team_board_wake::only_successful_idle_workers_are_offered_the_next_task",
      "consumer/team_board_wake::a_refused_wake_keeps_the_notice_for_the_next_manual_request",
      "consumer/team_board::shared_claims_dependencies_and_revisions_match_the_team_board",
      "consumer/team_board_api::independently_read_and_revise_tasks_as_lead_and_worker",
@@ -2037,7 +2039,7 @@
      "consumer/team_shared_store::channels::close_releases_blocked_board_operations",
      "consumer/team_shared_store::restart::member_store_survives_process_restart"],
    "added": ["messageBoard"],
-   "fixtures": ["upgrade-team-board-wake", "upgrade-team-board", "upgrade-team-board-api", "added-team-channels"],
+   "fixtures": ["upgrade-team-board-errors", "upgrade-team-board-wake", "upgrade-team-board", "upgrade-team-board-api", "added-team-channels"],
    "exports": {
       "core/agent": "CollaborationBoardSnapshot CollaborationTask CollaborationTaskView CreateCollaborationTask ManagedBoardChannel ManagedMessageBoardOptions ManagedTeamCollaborationOptions UpdateCollaborationTask"
     },
@@ -2117,6 +2119,7 @@
    "tests": ["consumer/team_operations::quiet_mail_host_wakes_and_subscriptions_preserve_order_and_ownership",
      "consumer/team_snapshot::settled_and_retained_bills_match_typescript",
      "consumer/team_snapshot::explicit_lead_wake_consumes_quiet_input_only_once",
+     "consumer/team_progress_replacement::progress_replacement_stops_old_delivery_and_projects_the_interval",
      "consumer/team_progress::progress_limits_delivery_and_stop_match_typescript",
      "consumer/team_progress::runtime_event_hides_failures_and_maps_cancellation_to_end",
      "consumer/team_progress::disposal_drains_new_worker_observations_within_the_deadline",
@@ -2126,7 +2129,7 @@
      "consumer/team_worker_observation::worker_observer_timeouts_match_the_recorded_schedule",
      "consumer/team_board::observed::interrupt_during_worker_observation_preserves_the_finished_answer",
      "consumer/team_progress::scheduler_rejects_invalid_progress_and_observer_limits"],
-   "fixtures": ["upgrade-team-operations", "upgrade-team-snapshot", "upgrade-team-observer-close", "upgrade-team-worker-observation", "upgrade-team-observer-followup"],
+   "fixtures": ["upgrade-team-progress-replacement", "upgrade-team-operations", "upgrade-team-snapshot", "upgrade-team-observer-close", "upgrade-team-worker-observation", "upgrade-team-observer-followup"],
    "exports": {
       "core/agent": "AgentTeamEvent RuntimeAgentTeamEvent TeamActivation TeamMemberSnapshot TeamProgressEvent TeamProgressHostStopReason TeamProgressMember TeamProgressOptions TeamProgressState TeamProgressStopReason TeamSnapshot TeamTimelineData TeamTimelineEvent",
       "core": "RuntimeAgentTeamEvent"

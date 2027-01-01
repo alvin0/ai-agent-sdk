@@ -8,6 +8,10 @@ pub(crate) const NOTICE_SOURCE: (&str, &str) = ("app", "managed-team");
 pub(crate) const COMPACT_LIST: bool = true;
 const MAX_IDS: u32 = 128;
 
+pub(crate) fn unknown_member(name: &str) -> String {
+    format!("unknown collaboration member '{name}'")
+}
+
 pub(crate) fn operation(tool: Tool) -> &'static str {
     match tool {
         Tool::TaskCreate => "create",

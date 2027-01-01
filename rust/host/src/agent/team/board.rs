@@ -143,10 +143,7 @@ impl CollaborationBoard<'_> {
     }
     async fn edit(&self, actor: &str, edit: BoardEdit) -> Result<CollaborationTaskView, Error> {
         let team = self.0.inner.lock().await;
-        let member = team
-            .core
-            .member(actor)
-            .ok_or_else(|| Error::host(format!("unknown team member '{actor}'")))?;
+        let member = team.core.collaboration_member(actor)?;
         let now = team.now();
         let queue = team.board.clone();
         drop(team);

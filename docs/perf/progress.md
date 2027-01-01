@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Progress and task board of a team (2027-01-01)
+
+- **Range:** the commit after `1aa3bee4`. Core ABI stays 1055, the matrix stays at 40 done and 78 partial. 8 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published), in managed teams:
+  - `progress_updates` with unknown or doubled targets, or with a wrong interval, stops the old schedule as in 0.1.19. The model reads `5000`, not `5000.0`.
+  - `task_list` with `status: null` is an error, not a list of all tasks.
+  - An unknown author on the board reads "unknown collaboration member". A task that a `TaskCreated` hook blocks fails with a plain `Error` with the code `LIFECYCLE_TASK_BLOCKED`.
+- **Rust:** the same rules for Rust applications, the texts have one owner (`team/board_tools.rs`).
+- **Checks of the lane:** 547 tests of the Rust consumer with an empty `PATH`, 644 WASM tests. Native: 1,856 of 1,858 in the debug build, the two others passed with the optimized build.
+
 ## Roles, programs and timers that held the process (2027-01-01)
 
 - **Range:** the commit after `c5c3c616`. Core ABI 1054 → 1055, the matrix stays at 40 done and 78 partial. 9 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

@@ -96,8 +96,13 @@
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/host_ports/facade",
     "decision": "Retain request-specific JavaScript maps and schemas, preserve application getter receivers and project team controls.",
     "modules": ["core/session/flow/catalog.rs"]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "run_engine/session/team_sessions/controls/checked",
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "business", "core": "run_engine/session/team_sessions/controls/checked",
     "decision": "Control parsing and admission use owned requests. Sender lookup failures and the memory availability check still need the team coordinator in S5.",
+    "evidence": {
+      "items": ["team/board_tools.rs#unknown_member", "run_engine/session/team_sessions/resident/board.rs#collaboration_member"],
+      "fixtures": ["upgrade-team-board-errors"],
+      "removed": "The unknown author diagnostic now comes from the same board rule for direct calls and both hosts. The memory check remains."
+    },
     "modules": ["core/session/managed/control.rs"]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "run_engine/execution",
     "decision": "Invoke metadata and rendering callbacks. Read the tool timer, report expiry and retain callback errors.",

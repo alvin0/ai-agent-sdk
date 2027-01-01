@@ -144,7 +144,7 @@ impl TeamRun {
         if let Some(reason) = result.task_block() {
             shared.board.discard();
             return Ok(Err(
-                json!({"name":"AgentSdkError","code":"LIFECYCLE_TASK_BLOCKED","message":reason}),
+                json!({"name":"CodedError","code":"LIFECYCLE_TASK_BLOCKED","message":reason}),
             ));
         }
         self.commit_change(change)

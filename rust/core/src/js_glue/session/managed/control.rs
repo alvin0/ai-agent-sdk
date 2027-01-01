@@ -257,7 +257,7 @@ impl<J: Js> Live<J> {
             let from = self.arg(a, 0);
             let id = self.sender(&from).or_else(|error| {
                 js.caught(error)?;
-                let text = format!("unknown collaboration member '{}'", js.text(&from).unwrap_or_default());
+                let text = crate::team::board_tools::unknown_member(&js.text(&from).unwrap_or_default());
                 Err(js.throw(js.new_instance("Error", &[js.string(&text)])?))
             })?;
             let req = js.record_static(&[("target", self.arg(a, 1)), ("message", self.arg(a, 2))])?;

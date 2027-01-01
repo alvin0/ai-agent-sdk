@@ -1,0 +1,133 @@
+[
+  {
+    "input": {
+      "interval_ms": 5000,
+      "targets": [
+        "nobody"
+      ]
+    },
+    "text": "lead 5",
+    "progress": [
+      [
+        "stopped",
+        "replaced"
+      ]
+    ],
+    "seen": [
+      "= {\n  \"scheduled\": true,\n  \"interval_ms\": 5000,\n  \"targets\": [\n    \"alpha\"\n  ]\n}",
+      "= [TOOL_FAILED] targets must name current managed workers"
+    ]
+  },
+  {
+    "input": {
+      "interval_ms": 5000,
+      "targets": [
+        "alpha",
+        "alpha"
+      ]
+    },
+    "text": "lead 5",
+    "progress": [
+      [
+        "stopped",
+        "replaced"
+      ],
+      [
+        "stopped",
+        "settled"
+      ]
+    ],
+    "seen": [
+      "= {\n  \"scheduled\": true,\n  \"interval_ms\": 5000,\n  \"targets\": [\n    \"alpha\"\n  ]\n}",
+      "= {\n  \"scheduled\": true,\n  \"interval_ms\": 5000,\n  \"targets\": [\n    \"alpha\"\n  ]\n}"
+    ]
+  },
+  {
+    "input": {
+      "interval_ms": 5000,
+      "targets": []
+    },
+    "text": "lead 5",
+    "progress": [
+      [
+        "stopped",
+        "replaced"
+      ]
+    ],
+    "seen": [
+      "= {\n  \"scheduled\": true,\n  \"interval_ms\": 5000,\n  \"targets\": [\n    \"alpha\"\n  ]\n}",
+      "= [INVALID_ARGUMENTS] invalid arguments: targets must be a nonempty array of worker names"
+    ]
+  },
+  {
+    "input": {
+      "interval_ms": 0
+    },
+    "text": "lead 5",
+    "progress": [
+      [
+        "stopped",
+        "replaced"
+      ]
+    ],
+    "seen": [
+      "= {\n  \"scheduled\": true,\n  \"interval_ms\": 5000,\n  \"targets\": [\n    \"alpha\"\n  ]\n}",
+      "= [INVALID_ARGUMENTS] invalid arguments: interval_ms must be a positive safe integer"
+    ]
+  },
+  {
+    "input": {
+      "interval_ms": "x"
+    },
+    "text": "lead 5",
+    "progress": [
+      [
+        "stopped",
+        "replaced"
+      ]
+    ],
+    "seen": [
+      "= {\n  \"scheduled\": true,\n  \"interval_ms\": 5000,\n  \"targets\": [\n    \"alpha\"\n  ]\n}",
+      "= [INVALID_ARGUMENTS] invalid arguments: interval_ms must be a positive safe integer"
+    ]
+  },
+  {
+    "input": {
+      "stop": true
+    },
+    "text": "lead 5",
+    "progress": [
+      [
+        "stopped",
+        "requested"
+      ]
+    ],
+    "seen": [
+      "= {\n  \"scheduled\": true,\n  \"interval_ms\": 5000,\n  \"targets\": [\n    \"alpha\"\n  ]\n}",
+      "= {\n  \"scheduled\": false\n}"
+    ]
+  },
+  {
+    "input": {
+      "interval_ms": 5000,
+      "targets": [
+        "alpha"
+      ]
+    },
+    "text": "lead 5",
+    "progress": [
+      [
+        "stopped",
+        "replaced"
+      ],
+      [
+        "stopped",
+        "settled"
+      ]
+    ],
+    "seen": [
+      "= {\n  \"scheduled\": true,\n  \"interval_ms\": 5000,\n  \"targets\": [\n    \"alpha\"\n  ]\n}",
+      "= {\n  \"scheduled\": true,\n  \"interval_ms\": 5000,\n  \"targets\": [\n    \"alpha\"\n  ]\n}"
+    ]
+  }
+]

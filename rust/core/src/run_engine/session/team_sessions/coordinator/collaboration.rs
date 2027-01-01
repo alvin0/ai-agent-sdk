@@ -162,7 +162,7 @@ impl TeamRun {
         let owner = self.managed.as_mut().ok_or_else(unavailable)?;
         let from = owner.member_name(sender)?.to_owned();
         if owner.address(target).is_none() {
-            let message = format!("unknown collaboration member '{target}'");
+            let message = board_tools::unknown_member(target);
             return Ok(Some(failure("TOOL_FAILED", message)));
         }
         let (allow, used, limit) = owner
@@ -271,7 +271,9 @@ fn validate(action: &str, input: &Value) -> Result<(), String> {
                 .as_object()
                 .map_or(Value::Null, |obj| json!(obj.keys().collect::<Vec<_>>())),
             "validIds" => json!(input.get("ids").is_none_or(|ids| { board_tools::valid_ids(ids) })),
-            _ => input[query].clone(),
+            // The JS policy host returns null for absence, but String(null) for explicit null.
+            "status" if input.get("status").is_some_and(Value::is_null) => json!("null"),
+            _ => input.get(query).cloned().unwrap_or_default(),
         })
     })
     .map(|_| ())
@@ -325,7 +327,7 @@ impl JsonTeamSessions {
             } => {
                 let Some(member) = owner.address(&actor) else {
                     return self.publish_wait_boundary(
-                        &json!({"Err":{"name":"Error","message":format!("unknown team member '{actor}'")}}),
+                        &json!({"Err":{"name":"Error","message":board_tools::unknown_member(&actor)}}),
                         Vec::new(),
                     );
                 };

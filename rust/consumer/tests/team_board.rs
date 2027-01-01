@@ -313,3 +313,8 @@ async fn a_queued_batch_member_is_absent_until_its_own_start() -> BatchTest {
     assert_eq!(Some(&view), fixture.get("queued"));
     Ok(())
 }
+
+#[tokio::test]
+async fn task_filters_require_a_known_status_when_present() -> BatchTest {
+    replay(serde_json::from_str(include_str!("team_board_errors.json"))?).await
+}
