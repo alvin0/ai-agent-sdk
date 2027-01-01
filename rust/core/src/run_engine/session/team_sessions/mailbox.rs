@@ -209,10 +209,23 @@ impl Mailbox {
             .map_err(|error| Fault::MailboxLimit(error, self.budget.limit(error)))
     }
 
+    pub(super) fn begin(&mut self, item: Prepared) -> Result<Staged, Fault> {
+        self.reserve(item.bytes)?;
+        Ok(item.hold())
+    }
+
+    pub(super) fn release(&mut self, item: &Staged) {
+        self.budget.release(item.bytes);
+    }
+
     pub(super) fn publish(&mut self, item: Staged) -> Result<&Record, Fault> {
         self.reserve(item.bytes)?;
+        self.release(&item);
+        self.accept(item)
+    }
+
+    pub(super) fn accept(&mut self, item: Staged) -> Result<&Record, Fault> {
         self.budget.accept(item.bytes);
-        self.budget.release(item.bytes);
         self.records.push_back(item.record);
         self.records
             .back()

@@ -7,6 +7,7 @@ import { runSpanId } from "./run-entropy.ts"
 import { modelRequestLimit } from "./run-model-input.ts"
 import { observationStart } from "./run-observation-effects.ts"
 import { sessionTrace } from "./run-request.ts"
+import { toolRegistrations } from "./run-registrations.ts"
 import type { Prepared } from "./session-prepare.ts"
 
 function sourceFacts(drive: Prepared, slots: RunCapabilities) {
@@ -65,10 +66,11 @@ export function startCommand(drive: Prepared, slots: RunCapabilities, effects: R
   const stamp = effects.stamp()
   const spanId = grant.run.publish ? runSpanId() : undefined
   const sessionSources = sourceFacts(drive, slots)
+  const projectedTools = grant.run.projectTeam ? toolRegistrations(drive.tools) : undefined
   const command = {
     runId, traceId: ids.traceId, reportTraceId: ids.reportTraceId, aborted, ...route,
     sourceFailed: drive.sourceFailed || undefined, callbackFacts, lifecycle, stamp, spanId, input,
-    memoryBinding: binding, programs, modelHost, sessionSources, ...options(drive),
+    memoryBinding: binding, programs, modelHost, sessionSources, projectedTools, ...options(drive),
   }
   const entries = Object.entries(command).filter(([, value]) => value !== undefined)
   return Object.fromEntries(entries) as unknown as SessionStart

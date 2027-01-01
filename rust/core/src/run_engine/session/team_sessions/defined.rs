@@ -3,6 +3,8 @@
 mod admission;
 pub use admission::{Admission, StartHold};
 mod controls;
+mod delivery;
+pub use delivery::Injection;
 mod links;
 mod operations;
 use super::resident::{AgentTeamEvent, TeamObserver};
@@ -62,6 +64,7 @@ struct Local {
     description: Option<String>,
     conversation: String,
     options: controls::Guidance,
+    last: Option<HostOutcome>,
     input: VecDeque<crate::model::Message>,
     running: bool,
     signals: admission::Signals,
@@ -109,6 +112,7 @@ pub struct Profile {
     pub agent_type: Option<String>,
     /// Optional first assignment sent to the peer's start hook.
     pub lifecycle_task: Option<String>,
+    external: bool,
     /// Team controls are enabled by default.
     pub tools: Option<bool>,
     /// Reporting access permits quiet delivery only. Full access is the default.
@@ -116,6 +120,16 @@ pub struct Profile {
 }
 
 impl Connected {
+    /// Activity of an attached session. A scheduled wake is not yet a run.
+    pub fn is_running(&self, slot: u32) -> Result<bool, Error> {
+        Ok(self.local(slot)?.running)
+    }
+    /// Retained answer of a custom session. No result is claimed.
+    pub fn last_answer(&self, slot: u32) -> Result<Option<HostOutcome>, Error> {
+        let local = self.local(slot)?;
+        Ok(local.last.as_ref().or(local.outcome.as_ref()).cloned())
+    }
+
     /// Create an empty local team with a fresh history.
     pub fn new(id: String, now: Moment) -> Result<Self, Error> {
         Self::configured(id, now, AgentTeamOptions::default())
@@ -183,6 +197,7 @@ impl Connected {
                     agent,
                     conversation,
                     options: profile.guidance(),
+                    last: None,
                     description: profile.description,
                     running: false,
                     signals: Default::default(),

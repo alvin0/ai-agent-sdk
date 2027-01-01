@@ -195,19 +195,28 @@ pub struct RequestTemplate {
 }
 
 impl RequestTemplate {
-    /// Prepare fixed instructions once.
-    pub fn new(definition: Arc<super::Definition>) -> Result<Self, Error> {
-        let system = JsonSession::compose_system(
+    pub(super) fn system_for(definition: &super::Definition) -> Result<Arc<str>, Error> {
+        Ok(JsonSession::compose_system(
             definition.instructions.clone(),
             (definition.mode.name(), definition.can_ask()),
             definition.commentary.name(),
             None,
-        )?;
+        )?
+        .into())
+    }
+
+    pub(super) fn replace_system(&mut self, system: Arc<str>) {
+        self.system = system;
+    }
+
+    /// Prepare fixed instructions once.
+    pub fn new(definition: Arc<super::Definition>) -> Result<Self, Error> {
+        let system = Self::system_for(&definition)?;
         Ok(Self {
             tools: definition.model_tools()?,
             format: definition.output_format.clone(),
             definition,
-            system: system.into(),
+            system,
             image_policy: Default::default(),
             document_policy: Default::default(),
             target: None,

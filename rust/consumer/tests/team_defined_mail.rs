@@ -136,3 +136,9 @@ mod receipt;
 
 #[path = "team_defined_mail/ports.rs"]
 mod ports;
+
+#[path = "team_defined_mail/port.rs"]
+mod port;
+
+#[path = "team_defined_mail/foreign.rs"]
+mod foreign;

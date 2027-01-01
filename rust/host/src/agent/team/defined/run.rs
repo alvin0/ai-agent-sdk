@@ -11,7 +11,7 @@ use tokio::{
 };
 
 pub(super) type Port = Arc<AsyncMutex<Session>>;
-type Entry = resident::DefinedMember<(SessionBuilder, resident::Profile)>;
+type Entry = resident::DefinedMember<(SessionBuilder, resident::Profile, Option<crate::SessionSnapshot>)>;
 
 pub(super) struct Driver {
     closed: tokio::sync::OnceCell<Result<(), Error>>,
@@ -20,6 +20,7 @@ pub(super) struct Driver {
 
 pub(in crate::agent::team) struct Shared {
     pub(super) id: String,
+    pub(super) control: Option<super::port::Controller>,
     pub(super) observer: Option<super::super::progress::RunListener>,
     pub(super) epoch: Instant,
     clock: System,
@@ -32,6 +33,8 @@ pub(in crate::agent::team) struct State {
     pub(in crate::agent::team) links: super::super::links::Links,
     pub(in crate::agent::team) core: resident::Connected,
     pub(super) ports: BTreeMap<u32, Port>,
+    pub(super) members: BTreeMap<u32, Arc<dyn super::TeamSessionPort>>,
+    pub(super) tasks: BTreeMap<u32, Cancel>,
     pub(super) hooks: super::observe::Hooks,
 }
 
@@ -47,6 +50,7 @@ impl Driver {
         Ok(Self {
             closed: Default::default(),
             shared: Arc::new(Shared {
+                control: builder.control,
                 id,
                 observer,
                 epoch,
@@ -56,6 +60,8 @@ impl Driver {
                     links: Default::default(),
                     hooks: super::observe::Hooks::new(builder.event),
                     ports: BTreeMap::new(),
+                    members: BTreeMap::new(),
+                    tasks: BTreeMap::new(),
                 }),
                 stop: Cancel::new(),
                 changed: watch::channel(()).0,
@@ -69,16 +75,17 @@ impl Driver {
 
     async fn drain(&self) -> Result<(), Error> {
         self.shared.stop();
-        let (deadline, ports, links) = {
+        let (deadline, ports, links, tasks) = {
             let state = self.shared.state();
             (
                 state.core.disposal_deadline(),
                 state.ports.values().cloned().collect::<Vec<_>>(),
                 state.links.stop(None, resident::Connected::disposal_reason()),
+                state.tasks.values().cloned().collect::<Vec<_>>(),
             )
         };
         let wait = async {
-            for done in links {
+            for done in links.into_iter().chain(tasks) {
                 done.cancelled().await;
             }
             for port in ports {
@@ -87,12 +94,15 @@ impl Driver {
         };
         let timeout = tokio::time::sleep(deadline.duration());
         let settled = deadline.wait(wait, timeout).await;
-        {
+        let members = {
             let mut state = self.shared.state();
             state.ports.clear();
+            state.tasks.clear();
             state.links = Default::default();
             state.core.disposed();
-        }
+            std::mem::take(&mut state.members)
+        };
+        drop(members);
         self.shared.publish();
         settled.map(drop)
     }
@@ -120,6 +130,12 @@ impl Shared {
         self.clock.now()
     }
 
+    pub(super) fn observe_invocation(&self, member: &str, signal: Cancel) {
+        if let Some(control) = &self.control {
+            control.observe(member, signal);
+        }
+    }
+
     pub(super) fn snapshot(&self) -> Result<TeamSnapshot, Error> {
         self.state().core.snapshot(self.now())
     }
@@ -127,11 +143,16 @@ impl Shared {
         self.state().core.messages()
     }
 
-    pub(super) fn open(self: &Arc<Self>, entries: Vec<Entry>, id: Option<String>) -> Result<Vec<(String, u32)>, Error> {
+    pub(super) fn open(
+        self: &Arc<Self>,
+        entries: Vec<Entry>,
+        id: Option<String>,
+        owner: std::sync::Weak<Driver>,
+    ) -> Result<Vec<(String, u32)>, Error> {
         let mut state = self.state();
         let limits = state.core.wait_limits();
         let ports = state.core.connect(entries, self.now(), |entry| {
-            let (mut builder, profile) = entry.session;
+            let (mut builder, profile, saved) = entry.session;
             let agent = &mut builder.agent;
             let definition = Arc::make_mut(&mut agent.definition);
             let identity = definition.id.clone();
@@ -144,16 +165,31 @@ impl Shared {
                 };
                 Arc::make_mut(&mut agent.tools).insert(name, Arc::new(tool));
             }
-            let mut port = builder.open()?;
+            let mut port = builder.open_with(saved)?;
             let conversation = profile.bind(
                 &mut port.state,
                 &mut port.resources.requests,
                 (id.as_deref(), entry.role),
             )?;
-            Ok(((entry.name, port), profile, identity, conversation))
+            Ok((
+                (entry.name, port, identity.clone(), conversation.clone()),
+                profile,
+                identity,
+                conversation,
+            ))
         })?;
         let mut names = Vec::new();
-        for (slot, (name, port)) in ports {
+        for (slot, (name, port, id, conversation)) in ports {
+            state.members.insert(
+                slot,
+                Arc::new(super::port::SdkSession {
+                    owner: owner.clone(),
+                    shared: Arc::downgrade(self),
+                    slot,
+                    definition: super::SessionDefinition::new(id),
+                    conversation,
+                }),
+            );
             state.ports.insert(slot, Arc::new(AsyncMutex::new(port)));
             names.push((name, slot));
         }
@@ -163,18 +199,9 @@ impl Shared {
     }
 
     pub(super) fn wake(self: &Arc<Self>, slot: u32) {
-        tokio::spawn(self.clone().serve(slot));
-    }
-
-    async fn serve(self: Arc<Self>, slot: u32) {
-        loop {
-            let _ = self.turn(slot, None).await;
-            let more = self.state().core.delivered(slot);
-            self.changed.send_replace(());
-            if !more {
-                break;
-            }
-        }
+        let done = Cancel::new();
+        self.state().tasks.insert(slot, done.clone());
+        tokio::spawn(self.clone().serve(slot, done));
     }
 
     pub(super) async fn timer(&self, deadline: Option<std::time::Duration>) {
@@ -195,9 +222,7 @@ impl Shared {
             .get(&slot)
             .cloned()
             .ok_or(Error::Team(super::super::TeamError::Closed))?;
-        let (mut session, action) = if input.is_none() {
-            self.admission(slot, &port).await?
-        } else {
+        let (mut session, action) = {
             let guard = match port.try_lock() {
                 Ok(session) => session,
                 Err(_) => {

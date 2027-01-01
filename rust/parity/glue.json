@@ -845,8 +845,16 @@
     "modules": [
       "core/agent/session_support/common.rs", "core/composition/session_events/projection.rs", "core/composition/session_results.rs",
       "core/session/construction.rs", "core/session/flow.rs",
-      "core/session/options/snapshot.rs", "core/session/setup.rs", "core/session.rs"
+      "core/session/options/snapshot.rs", "core/session/setup.rs"
     ]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "agent_definition/session_control",
+    "decision": "Bind prototype methods, hold live runtime and session values and call the selected catalog filter.",
+    "evidence": {
+      "items": ["team/roster.rs#member_name", "run_engine/session/agent/options/creation.rs#project_team_catalog"],
+      "fixtures": ["upgrade-team-custom-port", "upgrade-team-foreign-session"],
+      "removed": "Member identity fallback and catalog filter admission use the same roster and creation decisions as the SDK."
+    },
+    "modules": ["core/session.rs"]},
   {"audited": false, "kind": "compatibility", "core": "skill", "decision": "Map JavaScript values and identity for the core operation. Resolve discovery bounds, references, activation, revisions and skill tool limits.",
     "modules": [
       "core/skill_provider_snapshot.rs"

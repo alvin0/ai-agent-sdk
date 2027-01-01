@@ -189,19 +189,33 @@ impl<'a> Invocation<'a> {
     ) -> Result<Response, Error> {
         self.shared.state().core.deliver(self.slot, &mut session.state)?;
         let start = input.unwrap_or_else(|| Start::new(UserInput::Pending));
+        if let Some(control) = &self.shared.control {
+            control.prepare(session)?;
+            control.drain(&mut session.state, &session.resources);
+        }
         let events = start.output.is_some() || self.observer.is_some();
         let mut run = Run::new(session, start.input, events).with_cancel(self.activity.stop.clone());
         for edit in start.edits {
             run = edit(run)?;
         }
+        let mut listener = self.shared.control.as_ref().map(|_| {
+            let listener = super::port::InvocationSignal::new(run.cancellation_reason());
+            self.shared
+                .observe_invocation(&self.activity.member, listener.signal.clone());
+            listener
+        });
         let limit = self.activity.deadline;
         let shared = self.shared;
-        tokio::select! {
+        let result = tokio::select! {
             biased;
             reason=self.shared.stop.cancelled()=>Err(Error::Cancelled{reason:reason.to_owned()}),
             ()=shared.timer(limit)=>Err(Error::Cancelled{reason:"team operation timeout".into()}),
             reply=self.read(run,start.output,inbox)=>reply,
+        };
+        if let Some(observer) = listener.take() {
+            observer.complete(&result);
         }
+        result
     }
 
     async fn read(
@@ -218,7 +232,10 @@ impl<'a> Invocation<'a> {
             let event = tokio::select! {
                 biased;
                 _=inbox.changed()=>{
-                    run.deliver(|state|self.shared.state().core.deliver(self.slot,state))?;
+                    run.deliver(|state,host|{
+                        if let Some(control)=&self.shared.control{control.drain(state,host);}
+                        self.shared.state().core.deliver(self.slot,state)
+                    })?;
                     continue;
                 },
                 event=run.next()=>event,
@@ -242,6 +259,10 @@ impl<'a> Invocation<'a> {
         } else if let Some(batch) = batch {
             batch.perform().await;
         }
+    }
+
+    pub(super) fn defer(&mut self) -> Option<RunDelivery> {
+        self.terminal.take()
     }
 
     pub(super) async fn terminal(&mut self) {

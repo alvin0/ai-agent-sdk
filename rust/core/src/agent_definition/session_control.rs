@@ -81,7 +81,9 @@ fn snapshot(host: &mut Effect<'_>) -> Result<Value, Fault> {
 
 #[cfg_attr(target_arch = "wasm32", inline(never))]
 fn catalog(host: &mut Effect<'_>) -> Result<Value, Fault> {
-    if sync_flag(host, "hasCatalog")? && sync_flag(host, "hasFilter")? {
+    if crate::run_engine::agent::options::creation::project_team_catalog(sync_flag(host, "hasCatalog")?, || {
+        sync_flag(host, "hasFilter")
+    })? {
         return host("filterCatalog", Value::Null);
     }
     host("catalog", Value::Null)

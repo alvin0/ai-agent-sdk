@@ -337,8 +337,13 @@ impl JsonSession {
         &self,
         trace_id: String,
         (turn, emit_events, structured_output): (u32, bool, bool),
-        route: Option<Route>,
+        (route, projection): (Option<Route>, Option<Vec<ToolRegistration>>),
     ) -> Result<AgentRun, WireFault> {
+        let catalog = match projection {
+            Some(tools) => AgentRun::catalog(tools, (self.config.mode, self.config.user_input.is_some()))
+                .map_err(WireFault::Run)?,
+            None => Arc::clone(&self.tool_catalog),
+        };
         let Route { provider, model } = route.unwrap_or_else(|| Route {
             provider: self.config.provider.clone(),
             model: self.config.model.clone(),
@@ -373,7 +378,7 @@ impl JsonSession {
                 tool_policy: self.config.tool_policy.clone(),
                 history: Vec::new(),
             },
-            Arc::clone(&self.tool_catalog),
+            catalog,
         )
         .map(|mut run| {
             if let Some(reminders) = &self.config.tool_budget_remind_at {

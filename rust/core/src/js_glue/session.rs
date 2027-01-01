@@ -304,11 +304,9 @@ impl<J: Js> Session<J> {
         let owner = js.get_static(team, "team")?;
         let callback = js.get_static(&owner, "filterCatalog")?;
         let name = js.get_static(team, "name")?;
-        let name = if js.nullish(&name) {
-            js.get_static(&self.get("definition")?, "id")?
-        } else {
-            name
-        };
+        let name = crate::team::Roster::member_name((!js.nullish(&name)).then_some(name), || {
+            js.get_static(&self.get("definition")?, "id")
+        })?;
         js.invoke(&callback, &owner, &[name, catalog])
     }
 }

@@ -42,6 +42,7 @@ export interface SessionStart {
   reportTraceId: TraceId
   memoryBinding?: { config: MemoryStoreDescriptor; agentId: string; conversationId: string } | undefined
   sessionSources?: { skills: boolean; runtime: boolean; contexts: boolean } | undefined
+  projectedTools?: ReturnType<typeof import('./run-registrations.ts').toolRegistrations> | undefined
   prepareToolSources?: true | undefined
   ownedSignal?: true | undefined
   captureRequestCatalog?: true | undefined

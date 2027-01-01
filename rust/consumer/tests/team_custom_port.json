@@ -1,0 +1,86 @@
+{
+  "attached": [
+    [
+      "reader",
+      "reporting"
+    ],
+    [
+      "author",
+      "read-chat",
+      "reader",
+      "peer"
+    ]
+  ],
+  "filtered": [
+    [
+      "reader",
+      [
+        "first",
+        "second"
+      ],
+      0
+    ],
+    [
+      "reader",
+      [
+        "first",
+        "second"
+      ],
+      1
+    ]
+  ],
+  "observed": [
+    [
+      "reader",
+      false
+    ],
+    [
+      "reader",
+      false
+    ]
+  ],
+  "state": [
+    1,
+    false,
+    true,
+    false,
+    false,
+    true
+  ],
+  "requests": [
+    [
+      [
+        "first"
+      ],
+      true
+    ],
+    [
+      [
+        "first"
+      ],
+      true
+    ],
+    [
+      [
+        "first"
+      ],
+      true
+    ],
+    [
+      [
+        "second"
+      ],
+      true
+    ],
+    [
+      [
+        "second"
+      ],
+      true
+    ]
+  ],
+  "calls": [
+    "first",
+    "second"
+  ]
+}

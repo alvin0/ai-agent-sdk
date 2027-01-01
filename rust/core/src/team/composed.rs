@@ -140,6 +140,18 @@ struct Staged<'a, T> {
     sessions: Vec<JoinedMember<T>>,
 }
 
+impl<T> DefinedMember<T> {
+    /// Resolve the requested address before asking for tools. Defaults to the agent id.
+    pub fn address(&self) -> &str {
+        {
+            let Ok(name) = Roster::member_name(self.name.as_deref(), || {
+                Ok::<_, std::convert::Infallible>(self.agent_id.as_str())
+            });
+            name
+        }
+    }
+}
+
 impl<T> Attachment<DefinedMember<T>> for Staged<'_, T> {
     type Address = (String, u32);
     type Error = String;

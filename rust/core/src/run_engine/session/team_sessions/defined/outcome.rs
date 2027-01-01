@@ -36,7 +36,8 @@ impl WakeAnswer for &Response {
 }
 
 impl HostOutcome {
-    pub(super) fn from_response(answer: &Result<Response, Error>) -> Self {
+    /// Convert a full session response to its team answer, preserving partial text on failure.
+    pub fn from_response(answer: &Result<Response, Error>) -> Self {
         let response = match answer {
             Err(error) => return Self::remote(false, None, Some(error.to_string())),
             Ok(response) => response,

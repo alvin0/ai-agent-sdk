@@ -87,9 +87,9 @@ impl Shared {
                 let result = self.send(start, crate::Cancel::new()).await?;
                 serde_json::to_value(result).map_err(|error| Error::host(error.to_string()))
             }
-            resident::ControlResult::Wake(target, value) => {
-                self.wake(target);
-                Ok(value)
+            resident::ControlResult::Local(input) => {
+                let result = self.inject(input, crate::Cancel::new()).await?;
+                serde_json::to_value(result).map_err(|error| Error::host(error.to_string()))
             }
             resident::ControlResult::Wait(wait) => self.wait(wait, changed).await,
         }

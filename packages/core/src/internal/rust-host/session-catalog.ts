@@ -24,8 +24,23 @@ function registered(owner: AgentSession, extra: AgentSession["options"]["tools"]
   return catalog === "extended" ? tools.concat(extra as Tools) : tools
 }
 
+// A team may return a catalog view with no registry identity. Pin its handles in declaration order.
+export function projectedTools(owner: AgentSession) {
+  const catalog = owner.effectiveCatalog()
+  const tools = catalog?.names().map(name => {
+    const tool = catalog.get(name)
+    if (!tool) throw hostError(sessionDiagnostics().catalog)
+    return tool
+  }) ?? []
+  return withSpillReader(owner, tools)
+}
+
 export function registeredTools(owner: AgentSession) {
   const tools = registered(owner, owner.options.tools)
+  return withSpillReader(owner, tools)
+}
+
+function withSpillReader(owner: AgentSession, tools: Tools) {
   const { spillStore } = owner.options
   return spillStore ? flow<Tools>("spillReader", tools, spillStore) : tools
 }
@@ -67,8 +82,8 @@ function capturedMemory(owner: AgentSession) {
   return undefined
 }
 
-export function captureWorkerSession(owner: AgentSession, restored?: CapturedState) {
-  const tools = registeredTools(owner)
+export function captureWorkerSession(owner: AgentSession, restored?: CapturedState, defer?: boolean) {
+  const tools = defer ? [] : registeredTools(owner)
   const inputs = capturedInputs(owner.options)
   const { lifecycleHooks } = inputs
   const lifecycle = lifecycleHooks === undefined ? undefined : captureLifecycle(lifecycleHooks)

@@ -3,7 +3,7 @@ use super::super::{
     AgentMemberOutcome, AgentMessage, AgentTeamAddress, Delivery, SendAgentMessageResult, SendMessageOptions,
     TeamWakeReason,
 };
-use super::{AgentTeam, AgentTeamSession, DefinedAgentTeamMember, Error, resident};
+use super::{AgentTeam, Error, resident};
 use crate::Cancel;
 
 use crate::agent::team::WaitReservation;
@@ -28,16 +28,6 @@ impl AgentTeam {
     /// Limit on a framed message in bytes. Defaults to 65,536.
     pub fn message_byte_limit(&self) -> u32 {
         self.0.shared.state().core.message_byte_limit()
-    }
-
-    /// Open one member. Use [Self::define] to attach several sessions atomically.
-    pub async fn attach(&self, member: DefinedAgentTeamMember) -> Result<AgentTeamSession, Error> {
-        let group = self.define([member]).open().await?;
-        let (name, _) = group
-            .members
-            .first()
-            .ok_or(Error::Team(super::super::TeamError::Detached))?;
-        group.session(name)
     }
 
     /// An owned snapshot of the attached local and remote addresses.
@@ -96,12 +86,7 @@ impl AgentTeam {
         shared.changed.send_replace(());
         match action {
             resident::MessageDispatch::Linked(start) => shared.send(start, options.cancel).await,
-            resident::MessageDispatch::Accepted(receipt, slot) => {
-                if let Some(slot) = slot {
-                    shared.wake(slot);
-                }
-                Ok(receipt)
-            }
+            resident::MessageDispatch::Local(input) => shared.inject(input, options.cancel).await,
         }
     }
 
@@ -124,10 +109,18 @@ impl AgentTeam {
     pub async fn when_idle(&self, name: &str) -> Result<(), Error> {
         let shared = &self.0.shared;
         let mut changed = shared.changed.subscribe();
-        while !shared.state().core.idle(name)? {
-            let _ = changed.changed().await;
+        loop {
+            while !shared.state().core.idle(name)? {
+                let _ = changed.changed().await;
+            }
+            let Some(port) = shared.addressed(name) else {
+                return Ok(());
+            };
+            if !port.is_running()? {
+                return Ok(());
+            }
+            port.when_idle(shared.stop.clone()).await?;
         }
-        Ok(())
     }
 
     /// Cancel team-owned work on an address, bounded by the disposal timeout.
@@ -163,10 +156,16 @@ impl AgentTeam {
     /// Release an idle local address. Outstanding runs must finish or be cancelled first.
     pub async fn detach(&self, name: &str) -> Result<(), Error> {
         let shared = &self.0.shared;
+        let running = shared
+            .addressed(name)
+            .map(|p| p.is_running())
+            .transpose()?
+            .unwrap_or_default();
         let port = {
             let mut state = shared.state();
-            let slot = state.core.detach(name, shared.now())?;
-            state.ports.remove(&slot)
+            let slot = state.core.detach_port(name, shared.now(), running)?;
+            state.tasks.remove(&slot);
+            (state.ports.remove(&slot), state.members.remove(&slot))
         };
         drop(port);
         shared.publish();

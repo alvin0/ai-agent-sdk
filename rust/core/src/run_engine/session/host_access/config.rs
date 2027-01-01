@@ -146,6 +146,8 @@ pub(in crate::run_engine::session) struct Open<'a> {
     pub profile: Resolved<'a>,
     pub(super) attachment: Attached,
     pub team: Option<Value>,
+    #[serde(rename = "projectTeam", skip_serializing_if = "Option::is_none")]
+    pub project_team: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub managed: Option<Value>,
 }

@@ -16,6 +16,7 @@ pub(super) struct Start {
     #[serde(skip)]
     pub(super) direct_program: Option<Box<super::agent::programs::Direct>>,
     pub(super) caller_tools: Option<Vec<CallerTool>>,
+    pub(super) projected_tools: Option<Vec<super::ToolRegistration>>,
     pub(super) callback_facts: Option<super::lifecycle::Bindings>,
     pub(super) model_host: Option<ModelHost>,
     pub(super) pressure: Option<engine::maintenance_rounds::PressureKey>,

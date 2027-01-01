@@ -14,7 +14,7 @@ import { admitEntry } from "./run-program-capabilities.ts"
 import { invocationContext, sessionRequest } from "./run-request.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
 import { sessionProfile } from "./session-bindings.ts"
-import { ownedSessionBroker, selectTools } from "./session-catalog.ts"
+import { ownedSessionBroker, projectedTools, selectTools } from "./session-catalog.ts"
 import { startCommand } from "./session-command.ts"
 import { projectSurface } from "./session-projection.ts"
 import type { SessionDrive } from "./session-launch.ts"
@@ -38,7 +38,7 @@ function setup(drive: SessionDrive) {
   const { definition, options } = owner
   const inputs = capturedInputs(options)
   const { team } = inputs
-  const { tools } = state
+  const tools = drive.grant.run.projectTeam ? projectedTools(owner) : state.tools
   const profile = sessionProfile(owner)
   const selected = selectTools(tools, state.toolSlots)
   const surface = projectSurface(profile.surface, profile.interactive, selected, owner.definition.nativeTools)

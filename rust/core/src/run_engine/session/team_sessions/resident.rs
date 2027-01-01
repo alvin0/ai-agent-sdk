@@ -3,8 +3,8 @@
 mod factory;
 mod parts;
 pub use super::defined::{
-    Activity, Admission, AgentTeamAddress, AgentTeamOptions, Connected, Control, ControlResult, Join, MessageDispatch,
-    Profile, StartHold, WakeTask,
+    Activity, Admission, AgentTeamAddress, AgentTeamOptions, Connected, Control, ControlResult, Injection, Join,
+    MessageDispatch, Profile, StartHold, WakeTask,
 };
 pub use crate::run_engine::session::host_member_outcome::{AgentMemberOutcome, AgentMemberOutcomeKind};
 pub use crate::team::DefinedMember;

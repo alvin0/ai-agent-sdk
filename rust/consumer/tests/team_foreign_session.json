@@ -1,0 +1,13 @@
+{
+  "log": [
+    "inject agent-message",
+    "inject agent-message",
+    "run",
+    "idle",
+    "inject agent-message",
+    "run",
+    "aborted"
+  ],
+  "busy": "cannot detach running A2A member 'peer'",
+  "running": false
+}

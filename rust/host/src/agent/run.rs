@@ -90,11 +90,15 @@ impl<'s> Run<'s> {
         }
     }
 
+    pub(super) fn cancellation_reason(&self) -> Option<&str> {
+        self.signals.reason()
+    }
+
     pub(super) fn deliver(
         &mut self,
-        deliver: impl FnOnce(&mut agent::Session) -> Result<(), Error>,
+        deliver: impl FnOnce(&mut agent::Session, &Resources) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        deliver(self.state)
+        deliver(self.state, self.host)
     }
 
     /// Send a message between events. Returns the entry count including queued input.

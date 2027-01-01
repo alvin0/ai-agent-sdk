@@ -112,7 +112,7 @@ impl JsonSession {
         let mut run = self.new_run(
             std::mem::take(&mut input.trace_id),
             (turn, observed, input.structured_output),
-            input.route.take(),
+            (input.route.take(), input.projected_tools.take()),
         )?;
         self.prepare_run(
             &mut run,
@@ -132,7 +132,7 @@ impl JsonSession {
             .programs
             .take()
             .map(|programs| {
-                crate::run_engine::program::Runtime::new(programs.for_session(&self.tool_catalog), input.run_id.clone())
+                crate::run_engine::program::Runtime::new(programs.for_session(&run.tool_catalog), input.run_id.clone())
                     .map(Box::new)
             })
             .transpose()

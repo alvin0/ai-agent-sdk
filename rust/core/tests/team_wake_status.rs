@@ -34,7 +34,13 @@ fn requested_before_a_runner_is_polled_already_counts_as_running() -> Test {
     };
     let action =
         tool("followup_task")?.call(&mut team, *slot, (json!({"target":"reader","message":"queued"}), now()))?;
-    assert!(matches!(action, ControlResult::Wake(..)));
+    let ControlResult::Local(mut delivery) = action else {
+        return Err("expected local delivery".into());
+    };
+    let target = delivery.slot();
+    team.enqueue(target, delivery.message()?)?;
+    let (_, wake) = team.injected(*delivery, now())?;
+    assert_eq!(wake, Some(target));
     let ControlResult::Ready(agents) = tool("list_agents")?.call(&mut team, *slot, (json!({}), now()))? else {
         return Err("expected roster".into());
     };

@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The feature `team` is complete for Rust applications (2027-01-02)
+
+- **Range:** the commit after `43b1e17f`. Core ABI 1058 → 1059. Matrix: 41 → 42 done, 77 → 76 partial. Business modules in `js_glue` stay at 65, 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Own implementations of an application, in both directions:** `TeamSessionPort` attaches a session of the application to an SDK team, `TeamPort` attaches an SDK session to a team of the application. SDK sessions implement the same trait, so the team knows one kind of member.
+- **One reservation for a message:** the message is published only after the member has accepted it. A failed or abandoned delivery releases its place.
+- **A member can be restored** from a snapshot with `DefinedAgentTeamMember::restore`.
+- **Corrected for TypeScript applications** (on this branch only, never published): a custom team with `filterCatalog` could not inject a message, and a restored session ignored the filter.
+- **Checks of the lane:** 574 tests of the Rust consumer, 153 comparisons on 0.1.19, 439 WASM tests of the core. Native: 1,691 of 1,692, the last one is over its time limit on the debug build and passed on the optimized one. The complete suites run on GitHub.
+
 ## No business module of teams is left in js_glue (2027-01-02)
 
 - **Range:** the commit after `34d3f60c`. Core ABI 1057 → 1058. The matrix stays at 41 done and 77 partial. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left, none of them about teams.

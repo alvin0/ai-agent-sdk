@@ -56,13 +56,19 @@ pub(crate) fn needs_skills(sources: u64, allowed: Option<u64>) -> bool {
     allowed != Some(0) && (sources > 0 || allowed.is_some())
 }
 
+/// No projection without a base catalog. Do not inspect an optional filter on the empty path.
+pub(crate) fn project_team_catalog<E>(catalog: bool, filter: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
+    if catalog { filter() } else { Ok(false) }
+}
+
 /// Resolve the tools visible to a team member.
 pub(crate) fn team_access(enabled: bool, access: Option<&str>) -> Option<&'static str> {
-    enabled.then_some(if access == Some("reporting") {
-        "reporting"
-    } else {
-        "full"
-    })
+    use crate::team::{managed_prompt::Tools, membership};
+    match membership::access(!enabled, access == Some("reporting")) {
+        Tools::Reporting => Some("reporting"),
+        Tools::Full => Some("full"),
+        Tools::Disabled => None,
+    }
 }
 
 /// Instructions for creating a session after entry validation.

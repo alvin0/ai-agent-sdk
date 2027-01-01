@@ -58,6 +58,7 @@ export interface RunBinding {
   publish: boolean
   format: string
   refresh: boolean
+  projectTeam?: boolean
   managed: boolean
   memory: string
   discovery: boolean

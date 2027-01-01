@@ -8,11 +8,12 @@ type Listener = Arc<dyn Fn(&AgentTeamEvent) -> Result<(), Error> + Send + Sync>;
 /// Pending team with no sessions. By default events are not collected.
 pub struct AgentTeamBuilder {
     id: String,
-    config: Configuration,
+    pub(super) config: Configuration,
 }
 
 #[derive(Default)]
 pub(super) struct Configuration {
+    pub(super) control: Option<super::port::Controller>,
     pub(super) options: AgentTeamOptions,
     pub(super) event: Option<Listener>,
     pub(super) agent: Option<RunFn>,

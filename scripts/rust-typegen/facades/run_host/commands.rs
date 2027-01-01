@@ -54,6 +54,10 @@ const RECORDS: &[(&str, Fields)] = &[
                 "sessionSources?",
                 "{ skills: boolean; runtime: boolean; contexts: boolean } | undefined",
             ),
+            (
+                "projectedTools?",
+                "ReturnType<typeof import('./run-registrations.ts').toolRegistrations> | undefined",
+            ),
             ("prepareToolSources?", "true | undefined"),
             ("ownedSignal?", "true | undefined"),
             ("captureRequestCatalog?", "true | undefined"),

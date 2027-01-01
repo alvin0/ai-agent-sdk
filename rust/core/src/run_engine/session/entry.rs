@@ -100,6 +100,8 @@ struct RunBinding {
     publish: bool,
     identity: &'static str,
     refresh: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project_team: Option<bool>,
     format: &'static str,
     model: bool,
     memory: &'static str,
@@ -153,6 +155,7 @@ fn invocation(f: &Invocation, root: &Node, launch: Option<launch::Launch>) -> Ru
             "fresh"
         },
         refresh: f.overlay || f.external,
+        project_team: f.dynamic.then_some(true),
         format: if root.get("outputFormat").is_some_and(|v| !v.is_null()) {
             "invocation"
         } else {
@@ -201,7 +204,7 @@ fn admission(permitted: bool, f: &Invocation, root: &Node) -> Result<String, Fau
     let strict = |key| root.get(key).is_some_and(|v| v == "strict");
     let image = strict("imagePolicy");
     let document = strict("documentPolicy");
-    let open = f.open.as_ref().map(|o| o.resolve());
+    let open = f.open.as_ref().map(|o| o.for_catalog(f.dynamic));
     if let Some(open) = &open {
         run.discovery |= open.profile.skills;
     }
@@ -237,8 +240,7 @@ impl Invocation {
         let mode = self.mode.as_str();
         let basic = mode == "basic";
         let ask = self.broker && !basic && self.input;
-        !self.dynamic
-            && (basic || !self.broker || ask)
+        (basic || !self.broker || ask)
             && JsonSession::admits_mode([mode == "deep", mode == "deep-human-in-loop", basic], [ask, self.deep])
     }
 }
@@ -258,7 +260,7 @@ fn admit(input: &Input) -> Result<String, Fault> {
     }
     if let Purpose::Member(facts) = &input.purpose {
         // Team preflight has no invocation graph and creates no lease.
-        let supported = supports(input, root)? && facts.permits();
+        let supported = supports(input, root)? && !facts.dynamic && facts.permits();
         return Ok(supported.to_string());
     }
     if let Purpose::Invocation(facts) = &input.purpose {

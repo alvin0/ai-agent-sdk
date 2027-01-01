@@ -9,6 +9,9 @@ use crate::{
 };
 use std::{collections::HashMap, sync::Arc};
 
+mod team;
+pub use team::TeamCatalog;
+
 type Tools = HashMap<String, Arc<dyn Tool>>;
 
 /// A snapshot captured by the application. Replacing a source replaces all of its old bindings.
@@ -204,7 +207,12 @@ impl Session {
         let Some(update) = change.prepare(&template.definition, tools)? else {
             return Ok(false);
         };
-        let definition = update.definition;
+        self.install_catalog(update.definition, template)?;
+        *tools = Arc::new(update.handles);
+        Ok(true)
+    }
+
+    fn install_catalog(&mut self, definition: Definition, template: &mut RequestTemplate) -> Result<(), Error> {
         let registrations = definition
             .tools
             .iter()
@@ -217,7 +225,6 @@ impl Session {
         self.state.tool_catalog = catalog;
         template.definition = Arc::new(definition);
         template.tools = visible;
-        *tools = Arc::new(update.handles);
-        Ok(true)
+        Ok(())
     }
 }

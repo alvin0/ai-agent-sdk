@@ -13,7 +13,7 @@ import { bindEngine, type EngineBinding } from "./session-transport.ts"
 import { renderSession } from "./agent-session-system-instructions.ts"
 import { closed, states, flow } from "./run-engine-session.ts"
 import { requireRustRuntime } from "../rust-runtime/index.ts"
-import { admitInvocation } from "./run-engine.ts"
+import { admitInvocation, dynamicTeam } from "./run-engine.ts"
 import { opening } from "./session-admission.ts"
 
 type TeamGrant = { admit: boolean; role: string; tools: unknown }
@@ -23,7 +23,11 @@ type Attachment = {
   historySource: string
   memorySource: string
 }
-export type Open = Parameters<typeof installProfile>[1] & { team?: TeamGrant; attachment: Attachment }
+export type Open = Parameters<typeof installProfile>[1] & {
+  team?: TeamGrant
+  attachment: Attachment
+  projectTeam?: boolean
+}
 type Capture = ReturnType<typeof captureWorkerSession>
 type Admit = (configuration: unknown) => SessionTransport
 const teamGrants = new WeakMap<SessionState, TeamGrant>()
@@ -80,7 +84,7 @@ export function beginSession(owner: AgentSession, opened: Open, binding: EngineB
   const memory = initialMemory(exposed, attachment, resumed)
   const captured = captureWorkerSession(owner, {
     resumed: resumed === undefined ? undefined : true, history: saved, memory,
-  })
+  }, opened.projectTeam)
   const transport = typeof binding === "function" ? (binding as Admit)(captured.configuration)
     : bindEngine(binding, captured.configuration)
   const state = install(owner, opened, transport, captured)
@@ -141,7 +145,8 @@ export function restoreSession(definition: AgentDefinition, options: AgentResume
   const { AgentSessionEngine } = requireRustRuntime() as unknown as {
     AgentSessionEngine: EngineBinding["engine"]
   }
-  const open = sessionBinding<Open>({ open: opening(owner, false, false, true) })
+  const facts = { ...opening(owner, false, false, true), dynamic: dynamicTeam(owner.options) }
+  const open = sessionBinding<Open>({ open: facts })
   const state = beginSession(owner, open, { engine: AgentSessionEngine }, snapshot)
   if (pending !== undefined) state.pendingSkills = pending
   return owner

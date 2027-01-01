@@ -27,8 +27,8 @@ pub struct Control {
 pub enum ControlResult {
     /// Return the value to the model.
     Ready(Value),
-    /// Return the receipt immediately and start the recipient.
-    Wake(u32, Value),
+    /// Inject before returning a delivery receipt.
+    Local(Box<super::Injection>),
     /// Block only this call until the next change or timeout.
     Wait(Join),
     /// A reply from the linked transport completes this tool.
@@ -61,6 +61,7 @@ impl Local {
 }
 
 pub(super) struct Guidance {
+    pub(super) external: bool,
     access: Tools,
     extra: Option<String>,
 }
@@ -98,9 +99,26 @@ impl Connected {
 }
 
 impl Profile {
+    /// Configure a port's visibility before attaching it to a local roster.
+    pub fn set_access(&mut self, access: Tools) {
+        self.tools = Some(!matches!(access, Tools::Disabled));
+        self.reporting = matches!(access, Tools::Reporting);
+    }
+
+    /// Local tool visibility. Defaults to full.
+    pub fn access(&self) -> Tools {
+        membership::access(self.tools == Some(false), self.reporting)
+    }
+
+    /// Mark an application-defined control plane. Its tools and guidance replace the built-in team surface.
+    pub fn external(&mut self) {
+        self.external = true;
+    }
+
     pub(super) fn guidance(&self) -> Guidance {
-        let access = membership::access(self.tools == Some(false), self.reporting);
+        let access = self.access();
         Guidance {
+            external: self.external,
             access,
             extra: self.instructions.clone(),
         }
@@ -137,6 +155,9 @@ impl Profile {
         (team, name): (&str, &str),
         (minimum, timeout): (u32, Option<u32>),
     ) -> Result<Vec<Control>, Error> {
+        if self.external {
+            return Ok(Vec::new());
+        }
         let guidance = self.guidance();
         definition.instructions.push_str("\n\n");
         definition
@@ -217,13 +238,9 @@ impl Control {
                     let send = team.remote(sender, (id, name), (mailbox::Input::Text(text.into()), delivery, now))?;
                     return Ok(ControlResult::Linked(send));
                 }
-                let (receipt, schedule) =
-                    team.send(sender, (name, mailbox::Input::Text(text.into())), (delivery, now))?;
-                let receipt = wire(receipt)?;
-                return Ok(match schedule {
-                    Some(slot) => ControlResult::Wake(slot, receipt),
-                    None => ControlResult::Ready(receipt),
-                });
+                return team
+                    .send(sender, (name, mailbox::Input::Text(text.into())), (delivery, now))
+                    .map(ControlResult::Local);
             }
             Tool::Wait => return Join::start(team, sender, (&raw, now)),
             Tool::Result => team.page(raw)?,
@@ -256,7 +273,7 @@ impl Connected {
         sender: u32,
         (name, input): (&str, mailbox::Input),
         (delivery, now): (Delivery, Moment),
-    ) -> Result<(mailbox::OwnedReceipt, Option<u32>), Error> {
+    ) -> Result<Box<super::Injection>, Error> {
         let slot = self.lookup(name)?;
         team::check_recipient(slot == sender).map_err(|e| Error::tool(e.message))?;
         let counter = self
@@ -274,18 +291,8 @@ impl Connected {
             (input, delivery, self.max_message_bytes),
         )
         .map_err(ManagedFault::from)?;
-        let member = self
-            .members
-            .get_mut(&slot)
-            .ok_or_else(|| Error::host("team recipient detached"))?;
-        let accepted = self.mailbox.deliver(frame, |message| {
-            member.input.push_back(message);
-            Ok::<_, ManagedFault>(())
-        })?;
+        let injection = super::Injection::reserve(self, slot, delivery, frame)?;
         self.last_message = counter;
-        self.timeline.message_accepted(accepted.clone());
-        let schedule =
-            (delivery == Delivery::Wakeup && member.request(&now, self.limits.operation_timeout_ms)).then_some(slot);
-        Ok((accepted.owned_receipt(), schedule))
+        Ok(injection)
     }
 }

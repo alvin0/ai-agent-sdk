@@ -9,6 +9,8 @@ pub(super) mod config;
 mod pull;
 #[derive(Deserialize)]
 pub(super) struct Opening {
+    #[serde(default)]
+    dynamic: bool,
     profile: Profile,
     attachment: Attachment,
     team: Option<Team>,
@@ -19,7 +21,12 @@ impl Opening {
     }
 
     pub(super) fn resolve(&self) -> config::Open<'_> {
+        self.for_catalog(self.dynamic)
+    }
+
+    pub(super) fn for_catalog(&self, dynamic: bool) -> config::Open<'_> {
         config::Open {
+            project_team: dynamic.then_some(true),
             profile: self.profile.resolve_for(self.team.is_some()),
             attachment: self.attachment.resolve(),
             team: self.team.as_ref().map(Team::resolve),

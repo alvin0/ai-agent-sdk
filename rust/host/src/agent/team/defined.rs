@@ -2,6 +2,12 @@
 mod start;
 pub use start::PendingStart;
 mod commands;
+mod inject;
+mod port;
+pub use port::{
+    PortFuture, SessionDefinition, TeamAttachment, TeamInput, TeamInvocation, TeamMemberAttachmentOptions, TeamPort,
+    TeamSessionPort,
+};
 mod dispatch;
 mod observe;
 mod run;
@@ -20,6 +26,7 @@ pub use stream::AgentTeamRun;
 pub struct DefinedAgentTeamMember {
     member: resident::DefinedMember<SessionBuilder>,
     profile: resident::Profile,
+    saved: Option<crate::SessionSnapshot>,
 }
 
 impl DefinedAgentTeamMember {
@@ -40,7 +47,14 @@ impl DefinedAgentTeamMember {
                 session,
             },
             profile: resident::Profile::default(),
+            saved: None,
         }
+    }
+
+    /// Restore a conversation when attaching, including its task memory. By default a member starts fresh.
+    pub fn restore(mut self, snapshot: crate::SessionSnapshot) -> Self {
+        self.saved = Some(snapshot);
+        self
     }
 
     /// Override the address. By default the member uses its agent id.
@@ -171,11 +185,11 @@ impl AgentTeamDefinition {
                     name,
                     agent_id,
                     role,
-                    session: (session, entry.profile),
+                    session: (session, entry.profile, entry.saved),
                 }
             })
             .collect();
-        let members = shared.open(entries, self.id)?;
+        let members = shared.open(entries, self.id, Arc::downgrade(&self.team.0))?;
         Ok(DefinedAgentTeam {
             team: self.team,
             members,

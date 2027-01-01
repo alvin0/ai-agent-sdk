@@ -1,6 +1,6 @@
 //! Synchronize pending member starts with the session port and wake deadline.
-use super::{AgentTeam, Error, Shared, resident, run::Port};
-use tokio::sync::{MutexGuard, watch};
+use super::{AgentTeam, Error, Shared, resident};
+use tokio::sync::watch;
 
 /// A team wake is held until its latest pending start is released. Drop this guard to release it.
 /// Replacing a guard is safe. A guard does not keep the team alive or block cancellation.
@@ -40,33 +40,48 @@ impl AgentTeam {
     }
 }
 
-type Started<'a> = (MutexGuard<'a, crate::Session>, resident::Activity);
-
 impl Shared {
-    pub(super) async fn admission<'a>(&self, slot: u32, port: &'a Port) -> Result<Started<'a>, Error> {
+    pub(super) async fn admission(
+        &self,
+        slot: u32,
+        port: &dyn super::TeamSessionPort,
+    ) -> Result<Option<resident::Activity>, Error> {
         let task = self.state().core.scheduled(slot)?;
         tokio::select! {
             biased;
-            _ = self.stop.cancelled() => {},
-            _ = task.stop.cancelled() => {},
-            () = self.timer(task.deadline) => {},
-            start = self.take_port(slot, port) => return start,
+            _=self.stop.cancelled()=>{},
+            _=task.stop.cancelled()=>{},
+            ()=self.timer(task.deadline)=>{},
+            action=self.take_port(slot,port,task.stop.clone())=>return action,
         }
-        self.state().core.interrupted(slot);
-        self.publish();
         Err(Error::Team(super::super::TeamError::Detached))
     }
 
-    async fn take_port<'a>(&self, slot: u32, port: &'a Port) -> Result<Started<'a>, Error> {
+    async fn take_port(
+        &self,
+        slot: u32,
+        port: &dyn super::TeamSessionPort,
+        signal: crate::Cancel,
+    ) -> Result<Option<resident::Activity>, Error> {
         let mut changed = self.changed.subscribe();
         loop {
-            let guard = port.lock().await;
-            let next = self.state().core.admission(slot, true)?;
+            if self.state().core.held(slot)? {
+                let _ = changed.changed().await;
+                continue;
+            }
+            port.when_idle(signal.clone()).await?;
+            let through = self.state().core.outstanding(slot)?;
+            let unanswered = port.has_unanswered_input().await?;
+            let next = self.state().core.admit_port(slot, &through, unanswered)?;
             match next {
-                resident::Admission::Start(action) => return Ok((guard, action)),
-                resident::Admission::Covered => return Err(Error::Team(super::super::TeamError::Detached)),
+                resident::Admission::Answered => {
+                    let last = port.last_outcome()?;
+                    self.state().core.answered(slot, through, last)?;
+                    return Ok(None);
+                }
+                resident::Admission::Start(action) => return Ok(Some(action)),
+                resident::Admission::Covered => return Ok(None),
                 resident::Admission::Pending => {
-                    drop(guard);
                     let _ = changed.changed().await;
                 }
             }

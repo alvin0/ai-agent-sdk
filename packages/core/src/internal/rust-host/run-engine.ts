@@ -136,7 +136,7 @@ export interface Grant {
   run: import("./session-bindings.ts").RunBinding
 }
 
-function dynamicTeam(options: AgentSessionOptions) {
+export function dynamicTeam(options: AgentSessionOptions) {
   return options.team?.team.filterCatalog !== undefined
 }
 

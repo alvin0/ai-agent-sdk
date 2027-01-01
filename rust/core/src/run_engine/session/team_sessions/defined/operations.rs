@@ -1,6 +1,6 @@
 //! Addressed commands on a connected team. Only wakes are owned by the team.
 use super::super::{
-    resident::{AgentMessage, AgentTeamMember, Delivery as Method, LinkedAgentMember, SendAgentMessageResult},
+    resident::{AgentMessage, AgentTeamMember, Delivery as Method, LinkedAgentMember},
     timeline::WakeReason,
 };
 use super::{
@@ -13,6 +13,10 @@ use std::time::Duration;
 impl Activity {
     /// Whether this event must wait until after the outcome is published.
     pub fn after_settlement(&self, event: &crate::run_engine::agent::Event) -> bool {
+        Self::terminal(event)
+    }
+    /// Is this event delivered only after the answer has been recorded?
+    pub fn terminal(event: &crate::run_engine::agent::Event) -> bool {
         event.kind() == team::member_support::TERMINAL
     }
 }
@@ -54,8 +58,8 @@ impl AgentTeamAddress {
 
 /// A message receipt and any initial work it released.
 pub enum MessageDispatch {
-    /// Accepted local input. The optional slot needs a new wake task.
-    Accepted(SendAgentMessageResult, Option<u32>),
+    /// Hand the message to the addressed port before publishing it.
+    Local(Box<super::Injection>),
     /// Wait for the remote reply, under the operation deadline.
     Linked(super::super::resident::LinkedReservation),
 }
@@ -166,8 +170,8 @@ impl Connected {
                 .remote(sender, (id, target), (input, delivery, now))
                 .map(MessageDispatch::Linked);
         }
-        let (receipt, slot) = self.send(sender, (target, input), (delivery, now))?;
-        Ok(MessageDispatch::Accepted(receipt.into(), slot))
+        self.send(sender, (target, input), (delivery, now))
+            .map(MessageDispatch::Local)
     }
 
     /// Wake a local session. Already scheduled sessions consume the new request on their next turn.
@@ -218,10 +222,15 @@ impl Connected {
 
     /// Detach a local member only while its session and wake queue are idle.
     pub fn detach(&mut self, name: &str, now: Moment) -> Result<u32, Error> {
+        self.detach_port(name, now, false)
+    }
+
+    /// Check the host's live running bit as well as any pending team-owned work.
+    pub fn detach_port(&mut self, name: &str, now: Moment, running: bool) -> Result<u32, Error> {
         self.active()?;
         let slot = self.local_named(name)?;
         let member = self.local(slot)?;
-        if !Roster::can_detach(member.running, || Ok::<_, Error>(member.wake.is_some()))? {
+        if !Roster::can_detach(running || member.running, || Ok::<_, Error>(member.wake.is_some()))? {
             return Err(Error::tool(format!("{}{name}'", Roster::BUSY)));
         }
         use crate::team::membership::{self, Departure};
@@ -243,7 +252,7 @@ impl Connected {
     pub fn start(&mut self, slot: u32, wake: bool) -> Result<Option<Activity>, Error> {
         Ok(match self.admission(slot, wake)? {
             super::Admission::Start(action) => Some(action),
-            super::Admission::Pending | super::Admission::Covered => None,
+            super::Admission::Pending | super::Admission::Covered | super::Admission::Answered => None,
         })
     }
 
@@ -254,38 +263,79 @@ impl Connected {
         answer: &Result<Response, Error>,
         (session, now): (Option<&Session>, Moment),
     ) -> Result<(), Error> {
+        let unanswered = session.is_none_or(|s| s.state.has_unanswered_input());
+        self.conclude(slot, Reply::Direct(answer), (unanswered, now))
+    }
+
+    /// Accept a session port's answer. Retain a full SDK response only for terminal event delivery.
+    pub fn settle_port(
+        &mut self,
+        slot: u32,
+        answer: Result<HostOutcome, Error>,
+        end: (Option<Response>, Moment),
+    ) -> Result<(), Error> {
+        self.conclude(slot, Reply::Port(answer, end.0.map(Box::new)), (true, end.1))
+    }
+
+    fn conclude(&mut self, slot: u32, answer: Reply<'_>, (unanswered, now): (bool, Moment)) -> Result<(), Error> {
         let member = self.member(slot)?;
         member.running = false;
         let wake = member.through.take();
-        let name = member.name.clone();
         if wake.is_some() {
             use crate::team::wake::Cancellation;
-            let stopped = member.stopped() || matches!(answer, Err(Error::Cancelled { .. }));
-            if let Some(cancel) = Cancellation::resolve(stopped, answer.is_err()) {
+            let stopped = member.stopped() || matches!(answer.error(), Some(Error::Cancelled { .. }));
+            if let Some(cancel) = Cancellation::resolve(stopped, answer.error().is_some()) {
                 self.interrupt_queue(slot, cancel.clear_error);
                 return Ok(());
             }
         }
-        let unanswered = !member.input.is_empty() || session.is_none_or(|s| s.state.has_unanswered_input());
-        if member.consume(wake, unanswered) {
-            let outcome = HostOutcome::from_response(answer);
-            let failure = outcome.error().map(str::to_owned);
-            let status = if failure.is_some() {
-                Status::Failed
-            } else {
-                Status::Completed
-            };
-            member.error = failure.clone();
-            member.outcome = Some(outcome);
-            self.timeline
-                .run_ended(MemberId(slot), (status, false), Some(&Stamp::from(now)));
-            if wake.is_some() {
-                self.publish(match failure {
-                    Some(message) => Some(AgentTeamEvent::MemberRunError(name, message)),
-                    None => TeamObserver::Agent.end(&name, answer),
-                });
-            }
+        let record = member.consume(wake, !member.input.is_empty() || unanswered);
+        if !record && !member.options.external {
+            return Ok(());
+        }
+        let (outcome, response) = answer.into_parts();
+        if !record {
+            member.last = Some(outcome);
+            return Ok(());
+        }
+        let failure = outcome.error().map(str::to_owned);
+        let name = member.name.clone();
+        member.error = failure.clone();
+        member.outcome = Some(outcome);
+        let status = if failure.is_some() {
+            Status::Failed
+        } else {
+            Status::Completed
+        };
+        self.timeline
+            .run_ended(MemberId(slot), (status, false), Some(&Stamp::from(now)));
+        if wake.is_some() {
+            self.publish(Some(match failure {
+                Some(message) => AgentTeamEvent::MemberRunError(name, message),
+                None => AgentTeamEvent::MemberRunEnd(name, response),
+            }));
         }
         Ok(())
+    }
+}
+
+enum Reply<'a> {
+    Direct(&'a Result<Response, Error>),
+    Port(Result<HostOutcome, Error>, Option<Box<Response>>),
+}
+
+impl Reply<'_> {
+    fn error(&self) -> Option<&Error> {
+        match self {
+            Self::Direct(answer) => answer.as_ref().err(),
+            Self::Port(answer, _) => answer.as_ref().err(),
+        }
+    }
+    fn into_parts(self) -> (HostOutcome, Option<Box<Response>>) {
+        match self {
+            Self::Direct(answer) => (HostOutcome::from_response(answer), None),
+            Self::Port(Ok(outcome), response) => (outcome, response),
+            Self::Port(Err(error), _) => (HostOutcome::failed(error.to_string()), None),
+        }
     }
 }

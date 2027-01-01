@@ -3,6 +3,11 @@ use super::super::{Input, TraceDetails, commands::CutOff};
 use super::{AbortStep, Arc, CallTiming, Message, Moment, Packet, Stamp, Start};
 
 impl super::Session {
+    /// True when injected or committed input still needs an answer.
+    pub fn has_unanswered_input(&self) -> bool {
+        self.state.has_unanswered_input()
+    }
+
     /// Admit a user message under a fresh host identity. Append immediately unless a request is in flight.
     /// The returned entry count includes queued messages. The next request sees them in arrival order.
     pub fn inject(&mut self, input: super::UserMessage, id: &str) -> Result<u32, super::Error> {
