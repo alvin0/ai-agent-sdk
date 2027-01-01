@@ -77,9 +77,10 @@ function spill(host: EffectLease, { request, id }: Action<"spillToolOutput">, ta
   task.complete = value => {
     const saved = value as SpillRecord
     const noticeBytes = String(saved.bytes)
-    const { retrieval, locator, bytes } = saved
+    const retrieval = `${saved.retrieval}`
+    const { locator, bytes } = saved
     return { kind: "toolOutputSpilled", id, record: {
-      noticeBytes, retrieval: typeof retrieval === "string" ? retrieval : null,
+      noticeBytes, retrieval,
       locator: typeof locator === "string" ? locator : null, bytes: typeof bytes === "number" ? bytes : null,
     } }
   }

@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Turn numbers and spill stores without a hint (2027-01-01)
+
+- **Range:** the commit after `64b620ef`. Core ABI stays 1051, the matrix stays at 40 done and 78 partial. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - When a `UserPromptSubmit` hook rewrites a prompt that was stored before the run (`inject` and `runPending`), the next turns have the numbers of 0.1.19.
+  - A long output that a spill store has saved counts as saved also when its record has no `retrieval`.
+- **Decided:** `cpuMs` of the code mode keeps the CPU time of the worker. The difference is described in the [upgrade check](upgrade-check-0.1.19.md#open-faults) for the project owner.
+- **Checks of the lane:** 532 tests of the Rust consumer with an empty `PATH`, 2,200 native tests with all comparison files, 80 comparisons on 0.1.19. WebAssembly runs in CI.
+
 ## Arguments of tools inside programs (2027-01-01)
 
 - **Range:** the commit after `46c562f3`. Core ABI 1050 → 1051, the matrix stays at 40 done and 78 partial. 16 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

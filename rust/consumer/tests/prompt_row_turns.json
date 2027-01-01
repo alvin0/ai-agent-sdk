@@ -1,0 +1,74 @@
+{
+  "queued": [
+    [
+      "turn-start",
+      2
+    ],
+    [
+      "step-start",
+      2
+    ],
+    [
+      "turn-start",
+      3
+    ],
+    [
+      "step-start",
+      3
+    ]
+  ],
+  "external": [
+    [
+      "turn-start",
+      2
+    ],
+    [
+      "step-start",
+      2
+    ],
+    [
+      "turn-start",
+      3
+    ],
+    [
+      "step-start",
+      3
+    ]
+  ],
+  "normal": [
+    [
+      "turn-start",
+      1
+    ],
+    [
+      "step-start",
+      1
+    ],
+    [
+      "turn-start",
+      2
+    ],
+    [
+      "step-start",
+      2
+    ]
+  ],
+  "unchanged": [
+    [
+      "turn-start",
+      1
+    ],
+    [
+      "step-start",
+      1
+    ],
+    [
+      "turn-start",
+      2
+    ],
+    [
+      "step-start",
+      2
+    ]
+  ]
+}

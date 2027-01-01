@@ -1,0 +1,87 @@
+{
+  "missing": {
+    "results": [
+      {
+        "meta": {
+          "outputSpilled": {
+            "locator": "L1",
+            "bytes": 400,
+            "estimatedTokens": 100
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "abcdefghijabcdefghijabc\n\n[... 91 estimated tokens omitted from the middle ...]\n\nhijabcdefghij\n\n[Output exceeded this call's budget of 12 estimated tokens. The full 400 bytes are saved. undefined]"
+          }
+        ]
+      }
+    ],
+    "trace": []
+  },
+  "nullValue": {
+    "results": [
+      {
+        "meta": {
+          "outputSpilled": {
+            "locator": "L1",
+            "bytes": 400,
+            "estimatedTokens": 100
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "abcdefghijabcdefghijabc\n\n[... 91 estimated tokens omitted from the middle ...]\n\nhijabcdefghij\n\n[Output exceeded this call's budget of 12 estimated tokens. The full 400 bytes are saved. null]"
+          }
+        ]
+      }
+    ],
+    "trace": []
+  },
+  "present": {
+    "results": [
+      {
+        "meta": {
+          "outputSpilled": {
+            "locator": "L1",
+            "bytes": 400,
+            "estimatedTokens": 100
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "abcdefghijabcdefghijabc\n\n[... 91 estimated tokens omitted from the middle ...]\n\nhijabcdefghij\n\n[Output exceeded this call's budget of 12 estimated tokens. The full 400 bytes are saved. read it]"
+          }
+        ]
+      }
+    ],
+    "trace": [
+      "bytes",
+      "retrieval",
+      "text",
+      "locator",
+      "bytes"
+    ]
+  },
+  "failure": {
+    "results": [
+      {
+        "meta": {
+          "outputTruncated": {
+            "estimatedTokens": 100,
+            "budget": 12
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "abcdefghijabcdefghijabcdefghija\n\n[... 88 estimated tokens omitted from the middle ...]\n\ndefghijabcdefghij\n\n[Output was 100 estimated tokens, over this call's budget of 12. Omitted output does not mean the operation failed. Check an existing receipt or current state; repeat the operation only when the host confirms it is safe.]"
+          }
+        ]
+      }
+    ],
+    "trace": []
+  }
+}

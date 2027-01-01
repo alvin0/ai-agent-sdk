@@ -119,3 +119,57 @@ async fn a_stop_with_an_empty_reason_does_not_notify_the_caller() -> Test {
     assert_eq!(table.pointer("/empty/messages"), Some(&json!(messages)));
     Ok(())
 }
+
+async fn observe_prompt_turns(rewrite: bool, inject: bool) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
+    use ai_agent_sdk::UserInput;
+    let mut session = Agent::builder("a")
+        .instructions("work")
+        .model("p", "gpt-6-luna")
+        .build()?
+        .session()
+        .model_provider("p", provider(Requests::default()))
+        .lifecycle_hook(Hook::new(HookEvent::UserPromptSubmit), move |input| async move {
+            let output = HookOutput::default();
+            if rewrite {
+                return Ok(output.updated_prompt(format!("new {}", input.prompt.unwrap_or_default())));
+            }
+            Ok(output)
+        })
+        .open()?;
+    let first = if inject {
+        session.inject("a")?;
+        UserInput::Pending
+    } else {
+        UserInput::from("a")
+    };
+    let mut observed = Vec::new();
+    for input in [first, UserInput::from("b")] {
+        let mut run = session.stream(input);
+        while let Some(event) = run.next().await {
+            if let Event::TurnStart { turn } = event? {
+                observed.push(turn);
+            }
+        }
+        run.finish().await?;
+    }
+    Ok(observed)
+}
+
+#[tokio::test]
+async fn turn_numbers_include_stored_prompt_replacements() -> Test {
+    let fixture: Value = serde_json::from_str(include_str!("prompt_row_turns.json"))?;
+    for (name, rewrite, inject) in [
+        ("queued", true, true),
+        ("normal", true, false),
+        ("unchanged", false, true),
+    ] {
+        let events = fixture.get(name).and_then(Value::as_array).ok_or("missing trace")?;
+        let starts: Vec<_> = events
+            .iter()
+            .filter(|event| event.get(0) == Some(&json!("turn-start")))
+            .filter_map(|event| event.get(1))
+            .collect();
+        assert_eq!(json!(observe_prompt_turns(rewrite, inject).await?), json!(starts));
+    }
+    Ok(())
+}

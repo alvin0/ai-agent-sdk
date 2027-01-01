@@ -240,33 +240,18 @@ impl HistoryLog {
         self.index
             .record_terminal_input_range(start, &sources, true)
             .ok_or(Fault::IdExhausted)?;
-        let humans = rows.iter().filter(|row| self.new_human_input(row, rows)).count();
+        // Turn numbers count stored user entries including prompt rewrites.
+        // Only the projection hides a replaced message from the next request.
+        let humans = rows
+            .iter()
+            .filter(|row| matches!(&row.event, HistoryEvent::User { message } if human_input(message)))
+            .count();
         self.human_turns = self
             .human_turns
             .saturating_add(u32::try_from(humans).unwrap_or(u32::MAX));
         self.completed.append(rows);
         self.bytes = bytes;
         Ok(())
-    }
-
-    fn new_human_input(&self, row: &Row<HistoryEvent>, staged: &[Row<HistoryEvent>]) -> bool {
-        if !matches!(&row.event, HistoryEvent::User { message } if human_input(message)) {
-            return false;
-        }
-        let super::history_surface::Operation::Replace(target) = &row.surface_op else {
-            return true;
-        };
-        let Some(previous) = target.singleton_target().filter(|target| *target < row.seq) else {
-            return true;
-        };
-        let pending = || {
-            let offset = previous.value().checked_sub(staged.first()?.seq.value())?;
-            staged.get(usize::try_from(offset).ok()?).map(|item| &item.event)
-        };
-        !self
-            .event_at(previous)
-            .or_else(pending)
-            .is_some_and(|event| matches!(event, HistoryEvent::User { message } if human_input(message)))
     }
 
     pub(super) fn turn_with(&self, input: Option<&crate::model::Message>) -> u32 {
