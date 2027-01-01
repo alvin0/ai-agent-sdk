@@ -10,6 +10,21 @@ fn operation(name: &str, input: &Value) -> Result<Value, Error> {
     .map_err(policy::Fault::configuration)
 }
 
+#[cfg(feature = "wire-anthropic-messages")]
+pub(super) fn anthropic_body(
+    input: &crate::model::ProtocolRequest,
+    dialect: &Value,
+    options: Option<&ProviderOptions>,
+) -> Result<String, crate::model::WireError> {
+    use crate::wire::anthropic;
+    let Some(extra) = options.filter(|o| !o.body.is_empty()) else {
+        return anthropic::serialize_body(input, dialect);
+    };
+    anthropic::encoded(input, dialect, false, |request| {
+        (body(request, Some(extra)), extra.body.contains_key("messages"))
+    })
+}
+
 pub(super) fn body(body: Value, options: Option<&ProviderOptions>) -> Value {
     let Some(options) = options.filter(|options| !options.body.is_empty()) else {
         return body;

@@ -7,6 +7,11 @@ use tokio::{
 
 /// Read the small fixed-length POST that the SDK sends to this fixture.
 pub async fn request(socket: &mut TcpStream, path: &str) -> io::Result<serde_json::Value> {
+    serde_json::from_slice(&raw_request(socket, path).await?).map_err(io::Error::other)
+}
+
+/// Keep the bytes so the peer can also check input beyond the fixture parser's tree limit.
+pub async fn raw_request(socket: &mut TcpStream, path: &str) -> io::Result<Vec<u8>> {
     let mut reader = BufReader::new(socket);
     let mut line = String::new();
     reader.read_line(&mut line).await?;
@@ -26,7 +31,7 @@ pub async fn request(socket: &mut TcpStream, path: &str) -> io::Result<serde_jso
     let size = length.ok_or_else(|| io::Error::other("missing request size"))?;
     let mut body = vec![0; size];
     reader.read_exact(&mut body).await?;
-    serde_json::from_slice(&body).map_err(io::Error::other)
+    Ok(body)
 }
 
 /// Return one response and close the connection.

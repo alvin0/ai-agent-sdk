@@ -1,7 +1,7 @@
-use super::{DEFAULT_MAX_TOKENS, ENDPOINT_PATH, Translator, default_dialect, headers, serialize};
+use super::{DEFAULT_MAX_TOKENS, ENDPOINT_PATH, Translator, default_dialect, headers};
 use crate::http::SseEvent;
 use crate::model::WireError;
-use crate::wire::codec::{body_envelope, encode, parse_input};
+use crate::wire::codec::{encode, parse_input};
 use serde_json::{Value, json};
 
 const PROTOCOL_NAME: &str = "Anthropic Messages";
@@ -17,13 +17,15 @@ pub fn metadata_json() -> String {
 
 pub fn serialize_json(request: &str, dialect: &str) -> String {
     let result = (|| {
-        serialize(
+        super::request::encoded(
             &parse_input(request, PROTOCOL_NAME)?,
             &parse_input(dialect, PROTOCOL_NAME)?,
+            true,
+            |body| (body, false),
         )
     })();
     match result {
-        Ok(body) => body_envelope(&body),
+        Ok(body) => body,
         Err(error) => encode(Err(error)),
     }
 }

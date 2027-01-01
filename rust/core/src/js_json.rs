@@ -1,6 +1,8 @@
 //! JSON syntax errors and portable wire formatting.
 pub(crate) mod canonical;
 mod format;
+#[cfg(feature = "wire-anthropic-messages")]
+pub(crate) use format::write_with;
 pub(crate) mod graph;
 pub(crate) mod syntax;
 

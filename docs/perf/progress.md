@@ -2,6 +2,13 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Deep tool arguments go back to Anthropic complete (2027-01-01)
+
+- **Range:** the commit after `d8e80a65`. Core ABI stays 1049, the matrix stays at 40 done and 78 partial. 24 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left. The row about 128 levels keeps its other half: an event of a provider that is nested deeper still fails the request.
+- **Corrected for TypeScript applications** (on this branch only, never published): when a history is sent to Anthropic again, arguments of an old tool call nested deeper than 128 levels are sent as they are. Before, `{}` was sent without an error. Arguments that are not valid JSON still become `{}`, as in 0.1.19.
+- **Rust:** `anthropic::serialize_body` writes the request directly. `anthropic::serialize`, which builds a tree, returns an error for such arguments instead of losing them.
+- **Checks of the lane:** 525 tests of the Rust consumer with an empty `PATH`, 1,676 of 1,677 native tests in a debug build (a time limit of the image test, passed on an optimized build with the same limit), 137 WASM tests, 62 comparisons on 0.1.19.
+
 ## A2A sessions and MCP results as in 0.1.19 (2027-01-01)
 
 - **Range:** the commit after `31a0b1be`. Core ABI 1048 → 1049, `mcp` 904 → 905, the matrix stays at 40 done and 78 partial. 24 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

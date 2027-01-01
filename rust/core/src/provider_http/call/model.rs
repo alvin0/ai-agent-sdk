@@ -119,14 +119,14 @@ impl ModelProtocol {
             #[cfg(feature = "wire-anthropic-messages")]
             Self::AnthropicMessages => {
                 use crate::wire::anthropic;
-                let body = anthropic::serialize(input, dialect).map_err(invalid)?;
+                let body = extension::anthropic_body(input, dialect, options).map_err(invalid)?;
                 Ok(Encoding {
                     think_tags: None,
                     id: protocol_ids::ANTHROPIC_MESSAGES,
                     display_name: "Anthropic",
                     credential: Credential::Header("x-api-key".into()),
                     headers: vec![("anthropic-version".into(), anthropic::VERSION.into())],
-                    body: anthropic::stringify(&extension::body(body, options)),
+                    body,
                 })
             }
             #[cfg(feature = "wire-gemini-interactions")]

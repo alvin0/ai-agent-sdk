@@ -2322,10 +2322,11 @@
       "protocol-openai-chat-completions:WireErrorBody": "code description detail message param type"
     }},
   {"id": "anthropic-wire", "title": "Use Anthropic Messages", "area": "Providers and transport", "state": "partial",
-   "open": "Add standalone codec access and independent tool replay fixtures.",
+   "open": "Expose the standalone codec through the host SDK and match unknown fields in deeply nested provider events.",
    "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel", "runtime::http::AnthropicDialect"],
-   "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
-   "fixtures": ["upgrade-http-usage", "upgrade-wire-dialects"],
+   "tests": ["consumer/generation::replay::tool_arguments_survive_anthropic_replay",
+     "consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
+   "fixtures": ["upgrade-anthropic-replay", "upgrade-http-usage", "upgrade-wire-dialects"],
    "exports": {
       "protocol-anthropic-messages": "ANTHROPIC_MESSAGES_PROTOCOL_ID ANTHROPIC_VERSION AnthropicDialect AnthropicMessagesProtocolDefinition AnthropicReasoningFormat AnthropicReasoningState AnthropicSerializeOptions AnthropicTranslateOptions DEFAULT_MAX_TOKENS DEFAULT_THINKING_BUDGETS ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk ThinkingBudgets WireCacheControl WireCitation WireDelta WireDocumentSource WireErrorBody WireErrorResponse WireFunctionTool WireImageSource WireMessage WireOutputConfig WireRequest WireRequestBlock WireResponseBlock WireServerToolUseBlock WireStopReason WireStreamEvent WireSystemBlock WireThinking WireTool WireToolChoice WireToolResultContent WireUsage WireWebSearchTool WireWebSearchToolResultBlock anthropicMessagesProtocol serializeAnthropicRequest translateAnthropicStream"
     },

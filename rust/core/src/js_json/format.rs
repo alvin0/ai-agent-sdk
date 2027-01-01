@@ -8,6 +8,20 @@ pub(crate) fn js_number(number: &Number) -> String {
 }
 
 pub(crate) fn write_value(value: &Value, output: &mut String, format_number: fn(&Number) -> String) {
+    write_with(value, output, format_number, &mut |_| None)
+}
+
+/// Only a previously validated JSON value may bypass string escaping.
+pub(crate) fn write_with<'a>(
+    value: &Value,
+    output: &mut String,
+    format_number: fn(&Number) -> String,
+    raw: &mut impl FnMut(&Value) -> Option<&'a serde_json::value::RawValue>,
+) {
+    if let Some(token) = raw(value) {
+        output.push_str(token.get());
+        return;
+    }
     match value {
         Value::Object(fields) => {
             // ECMAScript enumerates array-index names before other string keys.
@@ -15,9 +29,9 @@ pub(crate) fn write_value(value: &Value, output: &mut String, format_number: fn(
             if fields.keys().any(|key| array_index(key).is_some()) {
                 let mut ordered = fields.iter().collect::<Vec<_>>();
                 ordered.sort_by_key(|(key, _)| array_index(key).unwrap_or(u32::MAX));
-                write_fields(ordered.into_iter(), output, format_number);
+                write_fields(ordered.into_iter(), output, format_number, raw);
             } else {
-                write_fields(fields.iter(), output, format_number);
+                write_fields(fields.iter(), output, format_number, raw);
             }
             output.push('}');
         }
@@ -27,7 +41,7 @@ pub(crate) fn write_value(value: &Value, output: &mut String, format_number: fn(
                 if index > 0 {
                     output.push(',');
                 }
-                write_value(value, output, format_number);
+                write_with(value, output, format_number, raw);
             }
             output.push(']');
         }
@@ -39,10 +53,11 @@ pub(crate) fn write_value(value: &Value, output: &mut String, format_number: fn(
     }
 }
 
-fn write_fields<'a>(
+fn write_fields<'a, 'raw>(
     fields: impl Iterator<Item = (&'a String, &'a Value)>,
     output: &mut String,
     format_number: fn(&Number) -> String,
+    raw: &mut impl FnMut(&Value) -> Option<&'raw serde_json::value::RawValue>,
 ) {
     for (index, (key, value)) in fields.enumerate() {
         if index > 0 {
@@ -50,7 +65,7 @@ fn write_fields<'a>(
         }
         write_string(key, output);
         output.push(':');
-        write_value(value, output, format_number);
+        write_with(value, output, format_number, raw);
     }
 }
 

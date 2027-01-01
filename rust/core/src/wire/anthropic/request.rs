@@ -4,7 +4,9 @@ use crate::wire::codec::{copy_fields, invalid, js_string, list, number, put, str
 use serde_json::{Map, Value, json};
 
 mod content;
+mod replay;
 pub use crate::wire::protocol_constants::{ANTHROPIC_MAX_TOKENS as DEFAULT_MAX_TOKENS, ANTHROPIC_VERSION as VERSION};
+use replay::Replay;
 
 pub const ENDPOINT_PATH: &str = "/v1/messages";
 
@@ -31,7 +33,36 @@ pub fn headers(dialect: &Value) -> Value {
     Value::Object(headers)
 }
 
+/// Build a request tree using the dialect defaults for omitted options.
+/// Returns an error if valid tool input exceeds the JSON tree depth limit.
+/// Use [serialize_body] to send those arguments without constructing a deep tree.
 pub fn serialize(request: &ProtocolRequest, dialect: &Value) -> Result<Value, WireError> {
+    let mut replay = Replay::default();
+    let body = build(request, dialect, &mut replay)?;
+    replay.plain(body)
+}
+
+/// Serialize the request directly to the HTTP body, preserving deeply nested tool input.
+/// Uses the same defaults as [serialize] for omitted model options.
+pub fn serialize_body(request: &ProtocolRequest, dialect: &Value) -> Result<String, WireError> {
+    encoded(request, dialect, false, |body| (body, false))
+}
+
+/// Encode exactly one request, preserving replay arguments as validated tokens
+/// beyond the tree parser's depth limit. The host can extend the outer fields.
+pub(crate) fn encoded(
+    request: &ProtocolRequest,
+    dialect: &Value,
+    envelope: bool,
+    extend: impl FnOnce(Value) -> (Value, bool),
+) -> Result<String, WireError> {
+    let mut replay = Replay::default();
+    let body = build(request, dialect, &mut replay)?;
+    let (body, overridden) = extend(body);
+    replay.encode(body, envelope, overridden)
+}
+
+fn build(request: &ProtocolRequest, dialect: &Value, replay: &mut Replay) -> Result<Value, WireError> {
     let call = &request.options;
     let cache = cache_control(dialect);
     let system = system(call, cache.as_ref());
@@ -42,7 +73,7 @@ pub fn serialize(request: &ProtocolRequest, dialect: &Value) -> Result<Value, Wi
         .filter(|value| !value.is_null())
         .cloned()
         .unwrap_or_else(|| json!(DEFAULT_MAX_TOKENS));
-    let messages = messages(call, cache.as_ref())?;
+    let messages = messages(call, cache.as_ref(), replay)?;
     let mut body = json!({ "model": call.model, "max_tokens": max_tokens, "messages": messages });
     let Some(fields) = body.as_object_mut() else {
         return Ok(body);
@@ -105,13 +136,15 @@ fn join_part(value: &Value) -> String {
     }
 }
 
-fn messages(call: &GenerateOptions, cache: Option<&Value>) -> Result<Vec<Value>, WireError> {
+fn messages(call: &GenerateOptions, cache: Option<&Value>, replay: &mut Replay) -> Result<Vec<Value>, WireError> {
     let mut plan = AnthropicRequest::default();
     let mut groups: Vec<(&str, Vec<Value>)> = Vec::new();
     for message in call.messages.iter().filter(|message| message.role != "system") {
         let mut blocks = Vec::new();
         for block in &message.content {
-            content::append(&mut blocks, &block.kind, &block.fields)?;
+            let before = blocks.len();
+            content::append(&mut blocks, &block.kind, &block.fields, replay)?;
+            replay.emitted += blocks.len() - before;
         }
         if blocks.is_empty() {
             continue;

@@ -24,6 +24,14 @@ pub(crate) use json::stringify_decision;
     feature = "wire-gemini-interactions"
 ))]
 pub(super) use json::body_envelope;
+#[cfg(feature = "wire-anthropic-messages")]
+pub(super) fn wire_number(envelope: bool) -> fn(&serde_json::Number) -> String {
+    if envelope {
+        crate::js_json::js_number
+    } else {
+        json::number_text
+    }
+}
 #[cfg(any(
     feature = "wire-responses",
     feature = "wire-anthropic-messages",

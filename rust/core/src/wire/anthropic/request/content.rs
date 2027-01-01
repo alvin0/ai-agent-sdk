@@ -1,14 +1,19 @@
 use crate::model::WireError;
-use crate::wire::codec::{copy_fields, invalid, js_trim, list, parse_value, put, string, tag};
+use crate::wire::codec::{copy_fields, invalid, js_trim, list, put, string, tag};
 use serde_json::{Map, Value, json};
 
-pub(super) fn append(output: &mut Vec<Value>, kind: &str, fields: &Map<String, Value>) -> Result<(), WireError> {
+pub(super) fn append(
+    output: &mut Vec<Value>,
+    kind: &str,
+    fields: &Map<String, Value>,
+    replay: &mut super::Replay,
+) -> Result<(), WireError> {
     let block = match kind {
         "text" => text(fields),
         "image" => Some(image(fields.get("source").unwrap_or(&Value::Null))?),
         "document" => Some(document(fields)),
         "reasoning" => fields.get("providerState").and_then(|state| reasoning(fields, state)),
-        "tool-call" => Some(tool_call(fields)),
+        "tool-call" => Some(tool_call(fields, replay)),
         "tool-result" => Some(tool_result(fields)?),
         "native-tool-call" => {
             if let Some(state) = fields.get("providerState") {
@@ -101,13 +106,13 @@ fn reasoning(fields: &Map<String, Value>, state: &Value) -> Option<Value> {
     }
 }
 
-fn tool_call(fields: &Map<String, Value>) -> Value {
+fn tool_call(fields: &Map<String, Value>, replay: &mut super::Replay) -> Value {
     let mut block = tag("tool_use");
     copy_fields(&mut block, fields, &[("id", "id"), ("name", "name")]);
     let arguments = fields
         .get("arguments")
         .and_then(Value::as_str)
-        .and_then(|arguments| parse_value(arguments).ok())
+        .map(|arguments| replay.argument(arguments))
         .unwrap_or_else(|| json!({}));
     block.insert("input".into(), arguments);
     Value::Object(block)

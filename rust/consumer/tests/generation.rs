@@ -210,3 +210,106 @@ async fn run_reserve_triggers_pressure_without_leaking_into_summaries() -> Test 
     );
     Ok(())
 }
+
+mod replay {
+    //! Deep replay arguments are forwarded only if the entire captured JSON value is valid.
+    use super::loopback;
+    use ai_agent_sdk::{
+        Message, Model, ModelRequest,
+        runtime::http::{HttpModel, ModelProtocol},
+    };
+    use serde::Deserialize;
+    use serde_json::json;
+    use std::{sync::Arc, time::Duration};
+    use tokio::{net::TcpListener, time::timeout};
+
+    type Test<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+    #[derive(Deserialize)]
+    struct Row {
+        raw: String,
+        inputs: Vec<String>,
+        user: bool,
+    }
+
+    fn message(text: &str) -> Test<Vec<Arc<Message>>> {
+        let user = json!({"role":"user","content":[{"type":"text","text":text}]});
+        let call = |id: &str, raw: &str| {
+            json!({"role":"assistant","content":[
+                {"type":"tool-call","id":id,"name":"f","arguments":raw}
+            ]})
+        };
+        let result = |id: &str| {
+            json!({"type":"tool-result","name":"f","callId":id,
+        "content":[{"type":"text","text":"ok"}],"isError":false})
+        };
+        let reply = json!({"role":"tool","content":[result("a"),result("b")]});
+        Ok([user, call("a", text), call("b", r#"{"same":"value"}"#), reply]
+            .into_iter()
+            .map(|row| serde_json::from_value(row).map(Arc::new))
+            .collect::<Result<_, _>>()?)
+    }
+
+    async fn replay(raw: &str, options: Option<ai_agent_sdk::ProviderOptions>) -> Test<String> {
+        let server = TcpListener::bind("127.0.0.1:0").await?;
+        let url = format!("http://{}/messages", server.local_addr()?);
+        let provider = HttpModel::for_protocol(ModelProtocol::AnthropicMessages, &url, || async {
+            Ok("fixture".into())
+        })?;
+        let mut request = ModelRequest::new("anthropic", "gpt-6-luna");
+        request.messages = message(raw)?.into();
+        request.provider_options = options.map(Arc::new);
+        let peer = tokio::spawn(async move {
+            let (mut socket, _) = server.accept().await?;
+            let bytes = loopback::raw_request(&mut socket, "/messages").await?;
+            loopback::reply(socket, "data: {\"type\":\"message_stop\"}\n\n").await?;
+            Ok::<_, std::io::Error>(bytes)
+        });
+        let mut stream = provider.stream(request);
+        let _end = stream.next().await;
+        Ok(String::from_utf8(peer.await??)?)
+    }
+
+    #[tokio::test]
+    async fn tool_arguments_survive_anthropic_replay() -> Test {
+        let rows: Vec<Row> = serde_json::from_str(include_str!("anthropic_replay.json"))?;
+        for row in rows {
+            let frame = timeout(Duration::from_secs(4), replay(&row.raw, None)).await??;
+            check_frame(&frame, row)?;
+        }
+        Ok(())
+    }
+
+    fn check_frame(frame: &str, row: Row) -> Test {
+        assert_eq!(
+            row.user,
+            frame.contains(&format!(r#""text":{}"#, serde_json::to_string(&row.raw)?))
+        );
+        assert_eq!(frame.matches(r#""type":"tool_use""#).count(), row.inputs.len());
+        for input in row.inputs {
+            assert!(
+                frame.contains(&format!(r#""input":{input}"#)),
+                "lost input for {} bytes",
+                row.raw.len()
+            );
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn replay_respects_explicit_body_overrides() -> Test {
+        let rows: Vec<Row> = serde_json::from_str(include_str!("anthropic_replay.json"))?;
+        let row = rows.iter().max_by_key(|row| row.raw.len()).ok_or("fixture")?;
+        let input = row.inputs.first().ok_or("tool")?;
+        let mut options = ai_agent_sdk::ProviderOptions::default();
+        options.body.insert("metadata".into(), json!({"input":null}));
+        let frame = timeout(Duration::from_secs(4), replay(&row.raw, Some(options.clone()))).await??;
+        assert!(frame.contains(r#""metadata":{"input":null}"#));
+        assert!(frame.contains(&format!(r#""input":{input}"#)));
+        options.body.insert("messages".into(), json!([]));
+        let frame = timeout(Duration::from_secs(4), replay(&row.raw, Some(options))).await??;
+        assert!(frame.contains(r#""messages":[]"#));
+        assert!(!frame.contains("tool_use"));
+        Ok(())
+    }
+}
