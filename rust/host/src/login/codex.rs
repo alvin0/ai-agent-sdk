@@ -1,6 +1,7 @@
 //! Browser and device login for a revisioned Codex file. The application
 //! opens the URL, receives the redirect, or presents a short user code.
 use super::{CodexFile, CodexTokens, LoginError, LoginFile};
+use super::{CredentialStore, storage::Store};
 mod refresh;
 mod sign_in;
 use crate::core::composition::login::enrollment::enroll;
@@ -37,13 +38,22 @@ impl BrowserLogin {
 /// to the blocking pool retains its place in the per-login queue until the
 /// revision check and write finish, even if its caller leaves.
 pub struct CodexLogin {
-    file: LoginFile<CodexFile>,
+    file: Store<CodexFile>,
     login: Login,
 }
 
 impl CodexLogin {
     /// Use OpenAI's issuer and the public Codex CLI client id by default.
     pub fn new(file: LoginFile<CodexFile>) -> Self {
+        Self::bind(Store::File(file))
+    }
+
+    /// Use an application-managed store with the same defaults and revision checks as a file.
+    pub fn with_store(store: impl CredentialStore<CodexFile>) -> Self {
+        Self::bind(Store::custom(store))
+    }
+
+    fn bind(file: Store<CodexFile>) -> Self {
         Self {
             file,
             login: Login::official(),

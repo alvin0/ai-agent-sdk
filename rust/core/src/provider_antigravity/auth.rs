@@ -62,13 +62,18 @@ pub(super) fn store(host: &mut PolicyHost<'_>, input: &Value) -> Result<Value, F
 
 pub(super) fn compare_revision(input: &Value) -> Result<Value, Fault> {
     let revision = input.get("revision").unwrap_or(&Value::Null);
-    if input.get("expectedRevision") != Some(revision) {
+    check_revision(input.get("expectedRevision"), Some(revision))?;
+    Ok(Value::Null)
+}
+
+pub(super) fn check_revision<T: PartialEq>(actual: T, expected: T) -> Result<(), Fault> {
+    if actual != expected {
         return Err(Fault::sdk(
             "ANTIGRAVITY_CREDENTIAL_REVISION_CONFLICT",
             "Antigravity credential revision changed before commit",
         ));
     }
-    Ok(Value::Null)
+    Ok(())
 }
 
 fn assert_client(file: &Value, options: &Value) -> Result<(), Fault> {

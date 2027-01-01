@@ -6,6 +6,7 @@ use crate::js_glue::{
     callback::callback_with,
     promise::{adopt, promise},
 };
+use crate::provider_antigravity::memory;
 use std::slice::from_ref;
 
 pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value, hooks: J::Value) -> JsResult<J> {
@@ -17,7 +18,7 @@ pub(super) fn dispatch<J: Js>(js: J, method: &str, args: &J::Value, hooks: J::Va
     ];
     match method {
         "antigravityValidate" => validate(js, &hooks, first),
-        "antigravityMemoryStore" => memory(js, hooks, first),
+        "antigravityMemoryStore" => memory_store(js, hooks, first),
         "antigravityResolver" => {
             let state = js.record(&[("hooks", hooks), ("store", first), ("options", second)])?;
             callback_with(js, &state, |js, state, args| {
@@ -85,16 +86,20 @@ fn validate<J: Js>(js: J, hooks: &J::Value, value: J::Value) -> JsResult<J> {
 }
 
 fn revision<J: Js>(js: J, state: &J::Value) -> JsResult<J> {
-    js.global_call("String", &[js.get(state, "revision")?])
+    js.get(state, "revision")
 }
 
-fn memory<J: Js>(js: J, hooks: J::Value, initial: J::Value) -> JsResult<J> {
+fn memory_store<J: Js>(js: J, hooks: J::Value, initial: J::Value) -> JsResult<J> {
     let value = if js.is_undefined(&initial) {
         initial
     } else {
         validate(js, &hooks, initial)?
     };
-    let state = js.record(&[("value", value), ("revision", js.number(0.0)), ("hooks", hooks.clone())])?;
+    let state = js.record(&[
+        ("value", value),
+        ("revision", js.string(memory::INITIAL)),
+        ("hooks", hooks.clone()),
+    ])?;
     let read = callback_with(js, &state, |js, state, args| {
         let operation = argument(js, args, 0);
         promise(js, |_| async move {
@@ -113,8 +118,8 @@ fn memory<J: Js>(js: J, hooks: J::Value, initial: J::Value) -> JsResult<J> {
         promise(js, |_| async move { commit(js, &state, &input, &operation) })
     })?;
     let definition = js.record(&[
-        ("id", js.string("antigravity-memory-credentials")),
-        ("label", js.string("<memory>")),
+        ("id", js.string(memory::ID)),
+        ("label", js.string(memory::LABEL)),
         ("read", read),
         ("commit", commit),
     ])?;
@@ -124,20 +129,24 @@ fn memory<J: Js>(js: J, hooks: J::Value, initial: J::Value) -> JsResult<J> {
 fn commit<J: Js>(js: J, state: &J::Value, input: &J::Value, operation: &J::Value) -> JsResult<J> {
     js.call(&js.get(operation, "signal")?, "throwIfAborted", &[])?;
     let hooks = js.get(state, "hooks")?;
-    let current = if js.is_undefined(&js.get(state, "value")?) {
-        js.null()
+    let previous = if js.is_undefined(&js.get(state, "value")?) {
+        None
     } else {
-        revision(js, state)?
+        js.text(&revision(js, state)?)
     };
-    let facts = js.record(&[
-        ("expectedRevision", js.get(input, "expectedRevision")?),
-        ("revision", current),
-    ])?;
-    policy(js, &hooks, "antigravity.revision", facts)?;
-    let value = validate(js, &hooks, js.get(input, "value")?)?;
+    let (value, next) = memory::replace(
+        previous.as_deref(),
+        |current| {
+            let facts = js.record(&[
+                ("expectedRevision", js.get(input, "expectedRevision")?),
+                ("revision", current.map_or_else(|| js.null(), |value| js.string(value))),
+            ])?;
+            policy(js, &hooks, "antigravity.revision", facts).map(|_| ())
+        },
+        || validate(js, &hooks, js.get(input, "value")?),
+    )?;
     js.set(state, "value", &value)?;
-    let next = js.numeric(&js.get(state, "revision")?).unwrap_or_default() + 1.0;
-    js.set(state, "revision", &js.number(next))?;
+    js.set(state, "revision", &js.string(&next))?;
     js.record(&[("revision", revision(js, state)?)])
 }
 
@@ -182,7 +191,7 @@ fn refresh<J: Js>(js: J, data: J::Value, args: &[J::Value]) -> JsResult<J> {
     let snapshot = argument(js, args, 0);
     let bounded = argument(js, args, 1);
     let login = js.global_call("String", &[js.get(&snapshot, "loginId")?])?;
-    let key = js.string(&format!("antigravity:{}", js.text(&login).unwrap_or_default()));
+    let key = js.string(&memory::refresh_key(&js.text(&login).unwrap_or_default()));
     let frame = js.record(&[
         ("data", data.clone()),
         ("snapshot", snapshot),

@@ -1,6 +1,7 @@
 //! Portable, typed access to the credential writer and revision logic used by the JS binding.
 mod documents;
 pub mod enrollment;
+pub mod transactions;
 use crate::{
     io::{AbortController, Host},
     node::auth,
@@ -88,11 +89,11 @@ impl LoginError {
 }
 
 /// Document and the revision required to replace this exact version.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct LoginRecord<T> {
     /// Provider login document. Do not log it.
     pub value: T,
-    /// Digest of the persisted bytes, used as a compare-and-swap token.
+    /// Compare-and-swap token. File stores use a digest of the persisted bytes.
     pub revision: String,
 }
 

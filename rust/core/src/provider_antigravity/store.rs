@@ -1,7 +1,7 @@
 //! File access for Rust applications and callback access for the JS binding.
 use super::oauth;
 use crate::{
-    composition::login::{AntigravityFile, FilePlan, LoginError},
+    composition::login::{AntigravityFile, LoginError, transactions::LoginPlan},
     io::{AbortSignal, Host},
 };
 use serde_json::{Value, json};
@@ -11,9 +11,9 @@ type Reply = Result<Value, Value>;
 
 pub(super) enum Storage<'a> {
     Binding,
-    File(&'a FilePlan),
+    File(&'a LoginPlan<AntigravityFile>),
     Browser {
-        plan: &'a FilePlan,
+        plan: &'a LoginPlan<AntigravityFile>,
         consumed: &'a AtomicBool,
         date: fn() -> Result<String, LoginError>,
     },
@@ -41,7 +41,7 @@ impl Storage<'_> {
             Self::File(plan) | Self::Browser { plan, .. } => plan,
         };
         Ok(plan
-            .read::<AntigravityFile>(host)
+            .read(host)
             .await
             .map_err(failure)?
             .map(|record| json!({"revision":record.revision,"value":record.value}))

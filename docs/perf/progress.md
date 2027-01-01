@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Rust applications can bring their own credential store (2027-01-02)
+
+- **Range:** the commit after `c000393a`. Core ABI stays 1060. Business modules in `js_glue`: 48 → 47. The matrix stays at 44 done and 74 partial. 3 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **`CredentialStore`:** an application supplies an id, a label, a read and a write that checks the revision. Codex, Copilot and Antigravity take such a store with `with_store`, and it goes through the same plan for sign-in and renewal as a file. `AntigravityMemoryStore` keeps a login in memory only.
+- **`antigravity_auth` left the business modules.** Revisions, the refusal of an old writer and the key under which renewals of one login wait for each other come from the core.
+- **A cancelled renewal** hands the cancelled signal to the store, as 0.1.19 does. The store decides whether it still writes.
+- **To correct in the next part:** when the caller leaves during a renewal, the write of an application store is polled once and then dropped. A store that ignores the signal and needs more than one step would lose the renewed login. Files are not concerned, their write always finishes.
+- **Checks of the lane:** 604 tests of the Rust consumer, 98 comparisons on 0.1.19 in 27 files. Native on the debug build: 2,187 of 2,189 in 443 files, the two others were 0.1 seconds over their limit of 30 seconds and pass on the optimized build. WASM runs on GitHub.
+- **Left in the rows:** authentication that depends on the request and telemetry of credentials, usage, images and remote models of Codex, the remote catalogs of Copilot and Antigravity.
+
 ## Logins and replies of services have one owner (2027-01-02)
 
 - **Range:** the commit after `6ff0d432`. Core ABI 1059 → 1060. Business modules in `js_glue`: 51 → 48. The matrix stays at 44 done and 74 partial. Rows of the [open faults](upgrade-check-0.1.19.md#open-faults): 14 → 3.

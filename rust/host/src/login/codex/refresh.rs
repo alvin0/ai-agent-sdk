@@ -24,8 +24,9 @@ impl CodexLogin {
     }
 
     async fn resolve(&self, mode: Renewal) -> Result<CodexTokens, LoginError> {
-        let record = self.file.read().await?;
-        let label = self.file.path().to_string_lossy();
+        let operation = self.file.operation();
+        let record = operation.read().await?;
+        let label = self.file.label();
         let admission = Refresh::prepare(record, &label, host()?.now_ms(), mode)?;
         let refresh = match admission {
             Resolve::Current(tokens) => return Ok(tokens),
@@ -33,7 +34,7 @@ impl CodexLogin {
         };
         let lock = queue(&format!("codex:{}", refresh.identity())).lock_owned().await;
         let login = self.login.clone();
-        self.file
+        operation
             .perform(move |file, host, runtime| {
                 let _guard = lock;
                 runtime.block_on(refresh.execute(

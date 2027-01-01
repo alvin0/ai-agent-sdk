@@ -398,7 +398,14 @@
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "permission",
     "decision": "Invoke live classifiers and parsers. rewrites_arguments and execution_mode_of determine dispatch.",
     "modules": ["core/run_effects/engine/tools.rs"]},
-  {"audited": false, "kind": "business", "core": "provider_antigravity", "decision": "Select Antigravity auth state, refresh and account rotation.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "provider_antigravity/memory",
+    "decision": "Bind JS application stores, signals, WeakSet identity, date formatting and isolated structured clones.",
+    "evidence": {
+      "items": ["provider_antigravity/memory.rs#AntigravityMemoryStore","provider_antigravity/memory.rs#refresh_key",
+        "provider_antigravity/memory.rs#replace","provider_antigravity/auth.rs#check_revision","service_reply.rs#Reply"],
+      "fixtures": ["upgrade-antigravity-login", "upgrade-login-files"],
+      "removed": "Deleted the local counter arithmetic, store naming and refresh queue key. Both hosts use the same revision, validation and login-scoped renewal decisions."
+    },
     "modules": [
       "core/provider/antigravity_auth.rs"
     ]},

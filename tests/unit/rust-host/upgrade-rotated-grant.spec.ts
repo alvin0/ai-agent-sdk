@@ -140,3 +140,22 @@ it("starts the durable write after the last byte even if the caller leaves", asy
   const expected: unknown = JSON.parse(readFileSync(join(dirname(parity), "rotated_grant.json"), "utf8"))
   expect(await sample()).toEqual(expected)
 })
+
+it("passes a cancelled refresh signal to a versioned writer that checks it", async () => {
+  const stop = new AbortController()
+  const store = memoryCodexCredentialStore(prior)
+  const writes: boolean[] = []
+  const wrapped: CodexCredentialStore = {
+    ...store,
+    commit(input, operation) {
+      writes.push(operation.signal.aborted)
+      return store.commit(input, operation)
+    },
+  }
+  await result(stop, refreshCodexTokens(wrapped, options(stop, [])))
+  await new Promise<void>(resolve => setImmediate(resolve))
+  const saved = await store.read({ signal: new AbortController().signal, logger })
+  expect({ writes, saved: saved?.value.tokens?.refresh_token }).toEqual(
+    JSON.parse(readFileSync(join(dirname(parity), "versioned_signal.json"), "utf8")),
+  )
+})

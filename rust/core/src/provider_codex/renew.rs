@@ -7,7 +7,7 @@ use super::{
 };
 use crate::composition::login::enrollment::Renewal;
 use crate::{
-    composition::login::{CodexFile, CodexTokens, FilePlan, LoginError, LoginField, LoginRecord},
+    composition::login::{CodexFile, CodexTokens, LoginError, LoginField, LoginRecord, transactions::LoginPlan},
     io::Host,
 };
 use serde_json::{Value, json};
@@ -92,7 +92,7 @@ pub struct Context<'a, H> {
     /// HTTP, storage and time.
     pub host: &'a H,
     /// The store the original grant came from.
-    pub file: &'a FilePlan,
+    pub file: &'a LoginPlan<CodexFile>,
 }
 
 fn missing() -> LoginError {

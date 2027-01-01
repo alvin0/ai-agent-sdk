@@ -7,11 +7,14 @@ mod codex;
 mod queue;
 pub use antigravity::*;
 mod copilot;
+mod storage;
 mod tokens;
+pub use crate::core::composition::login::transactions::CredentialStore;
 pub use crate::core::composition::login::{
     AntigravityFile, AntigravityTokens, CodexFile, CodexTokens, CopilotFile, GitHubGrant, LoginDocument, LoginError,
     LoginField, LoginProvider, LoginRecord,
 };
+pub use crate::core::provider_antigravity::memory::AntigravityMemoryStore;
 use crate::{TokioHost, core::composition::login::FilePlan};
 pub use codex::*;
 pub use copilot::*;
@@ -88,20 +91,29 @@ impl<T: LoginDocument> LoginFile<T> {
         &self,
         task: impl FnOnce(&FilePlan, &TokioHost, Handle) -> Result<R, LoginError> + Send + 'static,
     ) -> Result<R, LoginError> {
+        let plan = self.plan()?;
+        blocking(move |host, handle| task(&plan, host, handle)).await
+    }
+
+    fn plan(&self) -> Result<FilePlan, LoginError> {
         let path = self
             .path
             .to_str()
             .ok_or_else(|| LoginError::host("Credential path must be UTF-8"))?;
-        let plan = FilePlan::new(T::PROVIDER, path.to_owned(), cfg!(windows));
-        let runtime =
-            Handle::try_current().map_err(|_| LoginError::host("Login file access requires a Tokio runtime"))?;
-        tokio::task::spawn_blocking(move || {
-            let host = TokioHost::new().map_err(|_| LoginError::host("Could not initialize the credential host"))?;
-            task(&plan, &host, runtime)
-        })
-        .await
-        .map_err(|_| LoginError::host("Credential file operation stopped"))?
+        Ok(FilePlan::new(T::PROVIDER, path.to_owned(), cfg!(windows)))
     }
+}
+
+async fn blocking<R: Send + 'static>(
+    task: impl FnOnce(&TokioHost, Handle) -> Result<R, LoginError> + Send + 'static,
+) -> Result<R, LoginError> {
+    let runtime = Handle::try_current().map_err(|_| LoginError::host("Login file access requires a Tokio runtime"))?;
+    tokio::task::spawn_blocking(move || {
+        let host = TokioHost::new().map_err(|_| LoginError::host("Could not initialize the credential host"))?;
+        task(&host, runtime)
+    })
+    .await
+    .map_err(|_| LoginError::host("Credential file operation stopped"))?
 }
 
 pub(crate) fn timestamp(when: std::time::SystemTime) -> Result<String, LoginError> {

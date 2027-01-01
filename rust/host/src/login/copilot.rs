@@ -1,5 +1,6 @@
 //! Copilot device authorization with a private file and a GitHub grant.
 use super::{CopilotFile, LoginError, LoginFile};
+use super::{CredentialStore, storage::Store};
 pub use crate::core::provider_copilot::device::{CopilotCode, CopilotProgress, CopilotTimer};
 use crate::core::{
     composition::login::enrollment::{Enrollment, enroll},
@@ -26,13 +27,22 @@ impl CopilotTimer for Timer {
 /// Sign in with GitHub's device flow. The API access token is never
 /// persisted. A successful login saves the GitHub grant atomically.
 pub struct CopilotLogin {
-    file: LoginFile<CopilotFile>,
+    file: Store<CopilotFile>,
     device: Device,
 }
 
 impl CopilotLogin {
     /// Use GitHub with the Copilot CLI client and read:user scope by default.
     pub fn new(file: LoginFile<CopilotFile>) -> Self {
+        Self::bind(Store::File(file))
+    }
+
+    /// Use an application-managed store with the same defaults and revision checks as a file.
+    pub fn with_store(store: impl CredentialStore<CopilotFile>) -> Self {
+        Self::bind(Store::custom(store))
+    }
+
+    fn bind(file: Store<CopilotFile>) -> Self {
         Self {
             file,
             device: Device::default(),

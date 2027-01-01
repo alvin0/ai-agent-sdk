@@ -6,6 +6,7 @@ pub mod constants;
 mod http;
 pub use http::public_headers;
 pub mod login;
+pub mod memory;
 mod oauth;
 pub mod path;
 mod provider;

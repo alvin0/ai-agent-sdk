@@ -69,3 +69,44 @@ it('compares browser state, PKCE, discovery, credential persistence and concurre
   const data = await login()
   expect(data).toEqual(JSON.parse(readFileSync(fixture, 'utf8')))
 })
+
+it('loads extended replies and lets only one writer replace a Google login at the current revision', async () => {
+  const auth = await createAntigravityAuthorization({ ...options, redirectUri })
+  let unused: unknown = null
+  for (let depth = 0; depth < 200; depth++) unused = [unused]
+  let next = 0
+  const fetch = async () => Response.json({ ...replies[next++], unused })
+  const store = memoryAntigravityCredentialStore()
+  const params = new URLSearchParams({ code: 'fixture-code', state: auth.state })
+  const identity = await completeAntigravityLogin(store, auth, params, { ...options, fetch })
+  const current = await store.read(operation)
+  if (!current) throw new Error('missing login')
+  const second = memoryAntigravityCredentialStore(current.value)
+  const update = { value: current.value, expectedRevision: current.revision }
+  const write = () => store.commit(update, operation).then(result => result.revision, reason)
+  const writers = await Promise.all([write(), write()])
+  const report = {
+    identity, writers, initial: current.revision, saved: (await store.read(operation))?.revision,
+    supplied: (await second.read(operation))?.revision, requests: next,
+  }
+  expect(report).toEqual(JSON.parse(readFileSync(join(directory, 'credential_store.json'), 'utf8')))
+})
+
+it('releases a credential request when an application store never returns', async () => {
+  const abort = new AbortController()
+  let entered!: () => void
+  const reading = new Promise<void>(resolve => { entered = resolve })
+  const store = {
+    ...memoryAntigravityCredentialStore(),
+    read() {
+      entered()
+      return new Promise<never>(() => {})
+    },
+  }
+  const resolve = createAntigravityCredentialResolver(store, options)
+  const pending = resolve({ ...operation, signal: abort.signal })
+  await reading
+  const reason = new Error('no longer needed')
+  abort.abort(reason)
+  await expect(pending).rejects.toBe(reason)
+})

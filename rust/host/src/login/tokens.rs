@@ -1,5 +1,6 @@
 //! Acquire GitHub Copilot API tokens from an interoperable file.
 use super::{CopilotFile, GitHubGrant, LoginError, LoginFile};
+use super::{CredentialStore, storage::Store};
 use crate::core::provider_copilot::acquisition::{Acquisition, acquire};
 pub use crate::core::provider_copilot::tokens::CopilotToken;
 use crate::{
@@ -47,7 +48,7 @@ impl Key for Grant {
 /// Share this source across models. Only the GitHub grant is read from disk.
 /// The short-lived API token stays in memory and never selects a new origin.
 pub struct CopilotTokens {
-    file: Arc<LoginFile<CopilotFile>>,
+    file: Arc<Store<CopilotFile>>,
     exchange: Exchange,
     margin: Duration,
     slot: Arc<Shared<Grant>>,
@@ -69,6 +70,15 @@ impl CopilotTokens {
 
     /// Exchange at api.github.com with a five minute early refresh margin.
     pub fn new(file: LoginFile<CopilotFile>) -> Self {
+        Self::bind(Store::File(file))
+    }
+
+    /// Use an application-managed store with the same defaults and revision checks as a file.
+    pub fn with_store(store: impl CredentialStore<CopilotFile>) -> Self {
+        Self::bind(Store::custom(store))
+    }
+
+    fn bind(file: Store<CopilotFile>) -> Self {
         Self {
             file: Arc::new(file),
             exchange: Exchange::default(),
@@ -145,7 +155,7 @@ impl<'a> Acquisition for Request<'a> {
 
     fn validate(&self, record: Self::Record) -> Result<Grant, LoginError> {
         let grant = record.as_ref().map(|entry| &entry.value.github);
-        Exchange::check(grant, &self.service.file.path().to_string_lossy())?;
+        Exchange::check(grant, &self.service.file.label())?;
         let record = record.ok_or_else(|| LoginError::host("Missing GitHub grant"))?;
         Ok(Grant {
             github: record.value.github,
@@ -171,7 +181,8 @@ impl<'a> Acquisition for Request<'a> {
         let github = key.github.clone();
         cache
             .acquire(key, async move {
-                file.perform(move |_, host, runtime| runtime.block_on(exchange.run(host, &github)))
+                file.operation()
+                    .perform(move |_, host, runtime| runtime.block_on(exchange.run(host, &github)))
                     .await
             })
             .await

@@ -5,7 +5,7 @@ use super::{
     text,
 };
 use crate::{
-    composition::login::{AntigravityFile, FilePlan, LoginError},
+    composition::login::{AntigravityFile, LoginError, transactions::LoginPlan},
     io::{AbortController, Host},
 };
 use serde::{Deserialize, Serialize};
@@ -163,7 +163,7 @@ pub struct LoginContext<'a, H> {
     /// Host for file, clock and network access.
     pub host: &'a H,
     /// Application's login file.
-    pub file: &'a FilePlan,
+    pub file: &'a LoginPlan<AntigravityFile>,
     /// OAuth client and endpoint overrides.
     pub options: &'a AntigravityOptions,
 }
