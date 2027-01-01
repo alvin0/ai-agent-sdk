@@ -155,12 +155,7 @@ impl Driver {
         parent: Option<Cancel>,
     ) -> Result<Batch, Error> {
         self.check()?;
-        let mut work = Work::default();
-        let port = self.port(member).clone();
-        work.tools.overrides = self
-            .core
-            .implementations(member, port.overrides.as_deref().unwrap_or(&port.host.tools))?
-            .or(port.overrides);
+        let work = self.prepare_member(member)?;
         let host = &self.port(member).host;
         let mut permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
         let prompt = text.is_some();
@@ -183,16 +178,7 @@ impl Driver {
             signals.local = permit.signal();
             permit.start_run(&input);
         }
-        let expires = self
-            .core
-            .worker_timeout(member)
-            .map(|duration| Instant::now() + duration);
-        if self.listeners.event.is_some()
-            && let Some(name) = self.core.address(member)
-            && let Some(event) = observer.start(name)
-        {
-            self.listeners.emit(&event);
-        }
+        let (stream, expires) = self.begin_observer(member, observer)?;
         let batch = if prompt {
             self.core.start(member, input)?
         } else {
@@ -206,6 +192,8 @@ impl Driver {
             member,
             Activity {
                 observer,
+                stream,
+                draining: None,
                 signals: Arc::new(signals),
                 expires,
                 permit,
@@ -243,6 +231,7 @@ impl Driver {
                 self.core.resume(member, receipt)?
             }
             Ok(Receipt::Performed(receipts)) => self.core.resume(member, receipts)?,
+            Ok(Receipt::Observed) => self.finish_observer(member)?,
             Ok(Receipt::Timer(wait)) => self.core.tick(member, wait, now)?,
             Ok(Receipt::Expired) => {
                 let stopped = self.stopped(member).await?;
@@ -358,6 +347,9 @@ impl Driver {
     }
 
     async fn interrupt(&mut self, member: Member, reason: String) -> Result<Batch, Error> {
+        if self.active.get(&member).is_some_and(|run| run.draining.is_some()) {
+            return self.finish_observer(member);
+        }
         let state = self.stopped(member).await?;
         self.core.interrupt(member, (self.now(), reason), state)
     }

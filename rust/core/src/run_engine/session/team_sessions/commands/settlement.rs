@@ -3,6 +3,24 @@
 use super::{Command, JsonTeamSessions, ManagedFault, MemberId, Replies, WireFault};
 
 impl JsonTeamSessions {
+    /// Reserve a worker's settlement before opening its stream. Only an acknowledgment
+    /// for that generation publishes the result and releases waiting dependents.
+    pub(in crate::run_engine::session::team_sessions) fn observe_run(
+        &mut self,
+        member: MemberId,
+        delivered: Option<super::Stamp>,
+    ) -> Result<Vec<MemberId>, ManagedFault> {
+        if member == MemberId::LEAD {
+            return Ok(Vec::new());
+        }
+        let Some(stamp) = delivered else {
+            self.0.observations.entry(member).or_default();
+            return Ok(Vec::new());
+        };
+        let terminal = self.0.observations.remove(&member).flatten();
+        self.settle_command(member, terminal.map(|report| (report, stamp)))
+    }
+
     pub fn apply(&mut self, input: &str) -> Result<String, ManagedFault> {
         let protected = crate::js_json_utf16::encode(input);
         let packets: Vec<super::codec::Packet<'_>> = serde_json::from_str(&protected).map_err(WireFault::Input)?;

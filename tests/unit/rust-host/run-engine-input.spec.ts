@@ -31,7 +31,8 @@ it("commits a pending task after the round that could not see it", async () => {
     expect(outcome.text).toBe("Answer 2")
     expect(requests).toHaveLength(2)
     expect(requests[1]?.at(-1)?.content).toEqual([{ type: "text", text: "Queued input" }])
-    expect(session.history.messages().map(message => message.content[0]?.type === "text" && message.content[0].text)).toEqual([
+    const messages = session.history.messages()
+    expect(messages.map(message => message.content[0]?.type === "text" && message.content[0].text)).toEqual([
       "First input", "Answer 1", "Queued input", "Answer 2",
     ])
     expect(session.hasUnansweredInput()).toBe(false)
@@ -64,7 +65,7 @@ it("scopes an invocation model override to its own history and report", async ()
   }
 })
 
-it("detaches a delayed invocation observer without blocking the result", async () => {
+it("times out each invocation callback and still offers every later event", async () => {
   const registry = new ModelRegistry()
   registry.registerAdapter(["offline"], new class extends ModelAdapter {
     override async *stream(): AsyncGenerator<StreamChunk> {
@@ -85,7 +86,10 @@ it("detaches a delayed invocation observer without blocking the result", async (
       },
     })
     expect(response.text).toBe("Complete.")
-    expect(observed).toEqual(["agent-start"])
+    expect(observed).toEqual([
+      "agent-start", "span-start", "turn-start", "span-start", "step-start", "text-delta", "text-end",
+      "span-end", "step-end", "assistant-message", "assistant-text", "span-end", "turn-end", "agent-end",
+    ])
   } finally {
     await session.close()
   }

@@ -22,6 +22,7 @@ enum Action {
     RedirectReceipt,
     Detach,
     Transfer,
+    Observe,
     FailStart,
 }
 
@@ -60,6 +61,10 @@ pub(in crate::run_engine::session::team_sessions) enum Command {
     RedirectReceipt {
         member: MemberId,
         input: Redirected,
+    },
+    Observe {
+        member: MemberId,
+        delivered: Option<Stamp>,
     },
     FailStart {
         member: MemberId,
@@ -116,6 +121,10 @@ impl Command {
         } = packet;
         let input = input.get();
         Ok(match kind {
+            Action::Observe => Self::Observe {
+                member,
+                delivered: serde_json::from_str(input).map_err(WireFault::Input)?,
+            },
             Action::FailStart => Self::FailStart {
                 member,
                 input: serde_json::from_str(input).map_err(WireFault::Input)?,
@@ -161,6 +170,7 @@ impl Command {
             | Self::CloseReceipt { member, .. }
             | Self::RedirectReceipt { member, .. }
             | Self::Refused { member, .. }
+            | Self::Observe { member, .. }
             | Self::FailStart { member, .. }
             | Self::Detach { member, .. }
             | Self::Stale { member } => *member,
@@ -178,6 +188,7 @@ impl Command {
             | Self::CloseReceipt { .. }
             | Self::RedirectReceipt { .. }
             | Self::Refused { .. }
+            | Self::Observe { .. }
             | Self::FailStart { .. }
             | Self::Detach { .. }
             | Self::Stale { .. } => Ok(()),
@@ -216,7 +227,8 @@ impl Command {
             Self::Resume { input, .. } => session.resume_run_step(input),
             Self::Abort { input, .. } => session.end_aborted_run(input),
             Self::Refused { fault, .. } => Err(fault),
-            Self::FailStart { .. }
+            Self::Observe { .. }
+            | Self::FailStart { .. }
             | Self::Detach { .. }
             | Self::WaitTimer { .. }
             | Self::CloseReceipt { .. }

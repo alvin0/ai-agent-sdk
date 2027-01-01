@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Slow observers keep every event (2027-01-01)
+
+- **Range:** the commit after `3252f5c9`. Core ABI 1052 → 1053, the matrix stays at 40 done and 78 partial. 12 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - `onEvent` of a run is called for every event. Before, the first call that was slower than `observerTimeoutMs` ended all later calls: 1 of 14 events in a short run, 1 of 5,005 in a run with 500 steps.
+  - `onWorkerEvent` of a managed team had the same fault. `wait_agents` and `whenQuiet` wait again until the events of a worker are delivered or timed out.
+- **Why no test found it:** a test of our own expected exactly one event. It now expects the 14 events recorded from 0.1.19.
+- **Rust:** new `Run::on_event` with one time limit per call. `TeamBuilder::on_worker_event` no longer delays the first model request of a worker.
+- **Checks of the lane:** the recordings cover slow, once slow, never ending, throwing and rejecting observers, a full event buffer and `send_input` during the last event. 538 tests of the Rust consumer with an empty `PATH`, 2,598 native and 2,578 WASM tests.
+
 ## Closing a worker that does not stop (2027-01-01)
 
 - **Range:** the commit after `48e91c6c`. Core ABI 1051 → 1052, the matrix stays at 40 done and 78 partial. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left: two are closed, and two new ones were found.

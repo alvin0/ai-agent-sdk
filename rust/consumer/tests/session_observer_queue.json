@@ -1,0 +1,72 @@
+{
+  "step": 500,
+  "delivered": 5005,
+  "producedByFirstTimeout": 500,
+  "last": "agent-end",
+  "history": [
+    [
+      "agent-start",
+      1
+    ],
+    [
+      "span-start",
+      1000
+    ],
+    [
+      "turn-start",
+      1
+    ],
+    [
+      "step-start",
+      500
+    ],
+    [
+      "usage",
+      500
+    ],
+    [
+      "span-end",
+      1000
+    ],
+    [
+      "assistant-message",
+      500
+    ],
+    [
+      "tool-call",
+      499
+    ],
+    [
+      "tool-result",
+      499
+    ],
+    [
+      "step-end",
+      500
+    ],
+    [
+      "text-delta",
+      1
+    ],
+    [
+      "text-end",
+      1
+    ],
+    [
+      "assistant-text",
+      1
+    ],
+    [
+      "turn-end",
+      1
+    ],
+    [
+      "agent-end",
+      1
+    ]
+  ],
+  "end": {
+    "result": "complete",
+    "at": 50050
+  }
+}

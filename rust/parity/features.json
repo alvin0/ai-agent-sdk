@@ -61,10 +61,15 @@
     }},
   {"id": "events", "title": "Stream and cancel a run", "area": "Agents and sessions", "state": "partial",
    "open": "Stream handles support cancellation. Bounded event queues, trace projections and all event variants need parity.",
+   "for": {
+     "AgentInvocationOptions.onEvent": "Run::on_event",
+     "AgentInvocationOptions.signal": "Run::with_cancel"
+   },
    "rust": ["Run", "Run::next", "Run::finish", "Event", "Cancel"],
    "tests": ["consumer/wide_index::wide_indexes_survive_assembly_and_publication",
+     "consumer/session_observer_lag::a_slow_observer_only_spends_its_own_timeout",
      "consumer/agent::stream_is_pulled_and_can_be_abandoned", "consumer/scenarios::cancel_during_text", "consumer/direct::direct_entry_points_preserve_the_supplied_journal_and_event_order"],
-   "fixtures": ["upgrade-limit-decisions", "upgrade-standalone-direct", "upgrade-reader-return"],
+   "fixtures": ["upgrade-limit-decisions", "upgrade-standalone-direct", "upgrade-reader-return", "upgrade-session-observer-lag", "upgrade-session-observer-queue"],
    "exports": {
       "core/agent": "AgentEvent AgentRunEvent AgentRunHandle RuntimeAgentRunEvent RuntimeAgentRunHandle",
       "core": "PublicRuntimeAgentRunEvent RuntimeAgentRunEvent RuntimeAgentRunEventContext RuntimeAgentRunHandle"
@@ -2111,8 +2116,12 @@
      "consumer/team_progress::runtime_event_hides_failures_and_maps_cancellation_to_end",
      "consumer/team_progress::disposal_drains_new_worker_observations_within_the_deadline",
      "consumer/team_progress::worker_observer_cannot_block_completion",
+     "consumer/team_worker_observation::first_model_request_is_independent_of_worker_observer_latency",
+     "consumer/team_worker_observation::waiting_lead_receives_the_result_after_the_worker_observer",
+     "consumer/team_worker_observation::worker_observer_timeouts_match_the_recorded_schedule",
+     "consumer/team_board::observed::interrupt_during_worker_observation_preserves_the_finished_answer",
      "consumer/team_progress::scheduler_rejects_invalid_progress_and_observer_limits"],
-   "fixtures": ["upgrade-team-operations", "upgrade-team-snapshot", "upgrade-team-observer-close"],
+   "fixtures": ["upgrade-team-operations", "upgrade-team-snapshot", "upgrade-team-observer-close", "upgrade-team-worker-observation", "upgrade-team-observer-followup"],
    "exports": {
       "core/agent": "AgentTeamEvent RuntimeAgentTeamEvent TeamActivation TeamMemberSnapshot TeamProgressEvent TeamProgressHostStopReason TeamProgressMember TeamProgressOptions TeamProgressState TeamProgressStopReason TeamSnapshot TeamTimelineData TeamTimelineEvent",
       "core": "RuntimeAgentTeamEvent"

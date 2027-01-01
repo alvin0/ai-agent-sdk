@@ -92,6 +92,35 @@ impl Team {
         Ok(owner.process_progress(receipt, &now.into())?)
     }
 
+    /// Reserve the result of a delegated worker until its event sink has drained.
+    /// By default a run has no asynchronous sink and needs no receipt.
+    pub fn observe_worker(&mut self, member: super::Member) -> Result<(), Error> {
+        self.check(member)?;
+        self.state.observe_run(member.0, None)?;
+        Ok(())
+    }
+
+    /// Acknowledge the last event. Returns whether the worker handle is settled and
+    /// the work released by this receipt, including any responses owed to the lead.
+    pub fn worker_observed(&mut self, member: super::Member, now: Moment) -> Result<(bool, super::Batch), Error> {
+        self.check(member)?;
+        let stamp: crate::run_engine::session::Stamp = now.into();
+        let ready = self.state.observe_run(member.0, Some(stamp.clone()))?;
+        let mut batch = self.finish(super::batch::Output::default(), ready)?;
+        self.join_lead(&mut batch, &stamp, false)?;
+        Ok((self.settled(member), batch))
+    }
+
+    pub(super) fn settled(&self, member: super::Member) -> bool {
+        member == super::Member::lead()
+            || !self
+                .state
+                .0
+                .managed
+                .as_ref()
+                .is_some_and(|owner| owner.awaiting_wake(member.0))
+    }
+
     /// The current address for a resident member.
     pub fn address(&self, member: super::Member) -> Option<&str> {
         self.entries.get(&member.0).map(|row| row.name.as_str())
@@ -201,10 +230,6 @@ impl TeamObserver {
     /// Check that an explicit bound fits in a whole number of timer-safe milliseconds.
     pub fn timeout(value: Option<std::time::Duration>) -> Result<std::time::Duration, Error> {
         let timeout = value.unwrap_or_else(|| std::time::Duration::from_millis(u64::from(DEFAULT_OBSERVER_MS)));
-        let ms = u32::try_from(timeout.as_millis()).map_err(|_| Error::config(crate::leaf::TIMEOUT_ERROR))?;
-        if !timeout.subsec_nanos().is_multiple_of(1_000_000) || !crate::leaf::valid_timeout(f64::from(ms), false) {
-            return Err(Error::config(crate::leaf::TIMEOUT_ERROR));
-        }
-        Ok(timeout)
+        crate::run_engine::agent::Event::observer_timeout(Some(timeout))
     }
 }

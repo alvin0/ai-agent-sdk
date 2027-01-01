@@ -33,7 +33,11 @@ type State = {
   holds: Map<Id, () => void>
   capabilities: Map<Id, Slot>
   memberEntries: Map<Id, Entry>
-  team: { failStart(id: Id, generation: number, message: string): void; finishMail(replies: never[]): void }
+  team: {
+    failStart(id: Id, generation: number, message: string): void
+    observeRun(id: Id, generation: number, delivered: boolean): void
+    finishMail(replies: never[]): void
+  }
   reportWake: unknown
   reportWorker: ManagedAgentTeamOptions["onWorkerEvent"]
   hosted?: boolean
@@ -123,13 +127,22 @@ function observeWorker(entry: Entry, receive: WorkerObserver): WorkerObserver {
   }
 }
 
+async function deliver(state: State, id: Id, entry: Entry, run: () => Effect) {
+  state.team.observeRun(id, entry.generation, false)
+  try { return await run() }
+  finally {
+    if (state.memberEntries.get(id) === entry) state.team.observeRun(id, entry.generation, true)
+  }
+}
+
 function runner(state: State, effects: Callbacks, ensure: ReturnType<typeof reservations>["ensure"]) {
   type Request = { id: Id; port: Port; action: Execute; entry: Entry }
-  function drive({ action, port, entry }: Request, worker: Prepared, signal: Scope) {
+  function drive({ action, port, entry, id }: Request, worker: Prepared, signal: Scope) {
     const observer = action.wake ? state.reportWake : observeWorker(entry, state.reportWorker)
     const active = effects.callerPort(worker, port)
     const { driveMember } = state
-    return driveMember(worker, active, signal, observer)
+    if (!observer || action.wake) return driveMember(worker, active, signal, observer)
+    return deliver(state, id, entry, () => driveMember(worker, active, signal, observer))
   }
   async function send(request: Request, worker: Prepared, signal: Scope) {
     if (!await effects.startMail(request.id, signal)) return

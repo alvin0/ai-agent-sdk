@@ -1,0 +1,410 @@
+[
+  {
+    "mode": "slow",
+    "stream": false,
+    "notices": [
+      [
+        "agent-start",
+        0
+      ],
+      [
+        "span-start",
+        10
+      ],
+      [
+        "turn-start",
+        20
+      ],
+      [
+        "span-start",
+        30
+      ],
+      [
+        "step-start",
+        40
+      ],
+      [
+        "text-delta",
+        50
+      ],
+      [
+        "text-end",
+        60
+      ],
+      [
+        "span-end",
+        70
+      ],
+      [
+        "step-end",
+        80
+      ],
+      [
+        "assistant-message",
+        90
+      ],
+      [
+        "assistant-text",
+        100
+      ],
+      [
+        "span-end",
+        110
+      ],
+      [
+        "turn-end",
+        120
+      ],
+      [
+        "agent-end",
+        130
+      ]
+    ],
+    "events": [],
+    "end": {
+      "text": "Complete.",
+      "at": 140
+    }
+  },
+  {
+    "mode": "slow",
+    "stream": true,
+    "notices": [],
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "end": {
+      "text": "Complete.",
+      "at": 0
+    }
+  },
+  {
+    "mode": "once",
+    "stream": false,
+    "notices": [
+      [
+        "agent-start",
+        0
+      ],
+      [
+        "span-start",
+        10
+      ],
+      [
+        "turn-start",
+        10
+      ],
+      [
+        "span-start",
+        10
+      ],
+      [
+        "step-start",
+        10
+      ],
+      [
+        "text-delta",
+        10
+      ],
+      [
+        "text-end",
+        10
+      ],
+      [
+        "span-end",
+        10
+      ],
+      [
+        "step-end",
+        10
+      ],
+      [
+        "assistant-message",
+        10
+      ],
+      [
+        "assistant-text",
+        10
+      ],
+      [
+        "span-end",
+        10
+      ],
+      [
+        "turn-end",
+        10
+      ],
+      [
+        "agent-end",
+        10
+      ]
+    ],
+    "events": [],
+    "end": {
+      "text": "Complete.",
+      "at": 10
+    }
+  },
+  {
+    "mode": "once",
+    "stream": true,
+    "notices": [],
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "end": {
+      "text": "Complete.",
+      "at": 0
+    }
+  },
+  {
+    "mode": "never",
+    "stream": false,
+    "notices": [
+      [
+        "agent-start",
+        0
+      ],
+      [
+        "span-start",
+        10
+      ],
+      [
+        "turn-start",
+        20
+      ],
+      [
+        "span-start",
+        30
+      ],
+      [
+        "step-start",
+        40
+      ],
+      [
+        "text-delta",
+        50
+      ],
+      [
+        "text-end",
+        60
+      ],
+      [
+        "span-end",
+        70
+      ],
+      [
+        "step-end",
+        80
+      ],
+      [
+        "assistant-message",
+        90
+      ],
+      [
+        "assistant-text",
+        100
+      ],
+      [
+        "span-end",
+        110
+      ],
+      [
+        "turn-end",
+        120
+      ],
+      [
+        "agent-end",
+        130
+      ]
+    ],
+    "events": [],
+    "end": {
+      "text": "Complete.",
+      "at": 140
+    }
+  },
+  {
+    "mode": "never",
+    "stream": true,
+    "notices": [],
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "end": {
+      "text": "Complete.",
+      "at": 0
+    }
+  },
+  {
+    "mode": "errors",
+    "stream": false,
+    "notices": [
+      [
+        "agent-start",
+        0
+      ],
+      [
+        "span-start",
+        10
+      ],
+      [
+        "turn-start",
+        10
+      ],
+      [
+        "span-start",
+        10
+      ],
+      [
+        "step-start",
+        10
+      ],
+      [
+        "text-delta",
+        10
+      ],
+      [
+        "text-end",
+        10
+      ],
+      [
+        "span-end",
+        10
+      ],
+      [
+        "step-end",
+        10
+      ],
+      [
+        "assistant-message",
+        10
+      ],
+      [
+        "assistant-text",
+        10
+      ],
+      [
+        "span-end",
+        10
+      ],
+      [
+        "turn-end",
+        10
+      ],
+      [
+        "agent-end",
+        10
+      ]
+    ],
+    "events": [],
+    "end": {
+      "text": "Complete.",
+      "at": 10
+    }
+  },
+  {
+    "mode": "errors",
+    "stream": true,
+    "notices": [],
+    "events": [
+      "agent-start",
+      "span-start",
+      "turn-start",
+      "span-start",
+      "step-start",
+      "text-delta",
+      "text-end",
+      "span-end",
+      "step-end",
+      "assistant-message",
+      "assistant-text",
+      "span-end",
+      "turn-end",
+      "agent-end"
+    ],
+    "end": {
+      "text": "Complete.",
+      "at": 0
+    }
+  },
+  {
+    "mode": "never",
+    "stream": false,
+    "notices": [
+      [
+        "agent-start",
+        0
+      ],
+      [
+        "span-start",
+        10
+      ],
+      [
+        "turn-start",
+        20
+      ],
+      [
+        "span-start",
+        30
+      ],
+      [
+        "step-start",
+        40
+      ],
+      [
+        "text-delta",
+        50
+      ],
+      [
+        "text-end",
+        60
+      ]
+    ],
+    "events": [],
+    "end": {
+      "error": "AgentRunError: public run event buffer exceeded its resource limit",
+      "code": "LEDGER_LIMIT_EXCEEDED",
+      "at": 70
+    }
+  }
+]

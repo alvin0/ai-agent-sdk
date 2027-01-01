@@ -170,14 +170,17 @@ impl TeamRun {
             });
         }
         owner.model_inputs.check_replacement(target, current)?;
-        if !available {
+        // A worker can have a final answer awaiting observation. An interrupt
+        // still replaces queued inputs, but cannot revoke that answer.
+        let redirect = !available && !self.observations.get(&target).is_some_and(Option::is_some);
+        if redirect {
             owner.redirects.check(target, current).map_err(WireFault::Run)?;
         }
         let discarded = owner.model_inputs.cancel_queued(target);
         let generation = owner
             .model_inputs
             .accept((target, current, available), Task { content, submitted })?;
-        if !available
+        if redirect
             && let Some(cancel) = owner
                 .redirects
                 .request(target, current, generation)

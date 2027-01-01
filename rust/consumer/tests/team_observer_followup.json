@@ -1,0 +1,66 @@
+[
+  {
+    "interrupt": false,
+    "result": "lead 4",
+    "times": [
+      [
+        "event",
+        0
+      ],
+      [
+        "second",
+        500
+      ],
+      [
+        "event",
+        500
+      ],
+      [
+        "done",
+        1000
+      ]
+    ],
+    "lead": [
+      "lead 1: go",
+      "lead 2: = {\"target\":\"alpha\",\"status\":\"running\"}",
+      "lead 3: = {\"target\":\"alpha\",\"accepted\":true}",
+      "lead 4: = {\"results\":[{\"target\":\"alpha\",\"status\":\"completed\",\"result\":\"alpha 1\"},{\"target\":\"alpha\",\"status\":\"completed\",\"result\":\"alpha 2\"}],\"timed_out\":false}"
+    ],
+    "worker": [
+      "alpha 1: from lead: | first",
+      "alpha 2: from lead: | next"
+    ]
+  },
+  {
+    "interrupt": true,
+    "result": "lead 4",
+    "times": [
+      [
+        "event",
+        0
+      ],
+      [
+        "second",
+        500
+      ],
+      [
+        "event",
+        500
+      ],
+      [
+        "done",
+        1000
+      ]
+    ],
+    "lead": [
+      "lead 1: go",
+      "lead 2: = {\"target\":\"alpha\",\"status\":\"running\"}",
+      "lead 3: = {\"target\":\"alpha\",\"accepted\":true}",
+      "lead 4: = {\"results\":[{\"target\":\"alpha\",\"status\":\"completed\",\"result\":\"alpha 1\"},{\"target\":\"alpha\",\"status\":\"completed\",\"result\":\"alpha 2\"}],\"timed_out\":false}"
+    ],
+    "worker": [
+      "alpha 1: from lead: | first",
+      "alpha 2: from lead: | next"
+    ]
+  }
+]

@@ -7,6 +7,7 @@ use crate::{
 use crate::{core::observation::RunStatus, runtime::Permit};
 use std::collections::VecDeque;
 mod host;
+mod observer;
 mod sources;
 pub use host::ProgramHost;
 

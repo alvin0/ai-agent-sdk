@@ -18,17 +18,12 @@ impl Driver {
         let delivery = self.delivery(member, &mut packet);
         if let Some(end) = packet.end {
             self.observe_end(member, &end.result);
-            let delivered = self.listeners.finish(delivery);
-            self.complete(
-                member,
-                State {
-                    result: Some(end.result),
-                    report: Some(end.report),
-                    delivered,
-                },
-                settled,
-            );
-            return Ok(());
+            let state = State {
+                result: Some(end.result),
+                report: Some(end.report),
+                delivered: None,
+            };
+            return self.end_worker((member, settled), (state, delivery), waves);
         }
         let store = super::super::board::Job::bind(self, member, pause.as_mut())?;
         let port = self.port(member);
@@ -81,6 +76,7 @@ impl Driver {
             expires: run.expires,
             pause,
             delivery,
+            events: run.stream.as_ref().and_then(super::super::progress::Sink::port),
         };
         run.pending = Some(invocation.launch(member, host, sender.clone()));
     }
@@ -97,6 +93,74 @@ impl Driver {
         self.listeners
             .notify(observer)?
             .batch(self.core.address(member)?, std::mem::take(&mut packet.events))
+    }
+
+    pub(super) fn prepare_member(&mut self, member: Member) -> Result<Work, Error> {
+        let mut work = Work::default();
+        let port = self.port(member).clone();
+        work.tools.overrides = self
+            .core
+            .implementations(member, port.overrides.as_deref().unwrap_or(&port.host.tools))?
+            .or(port.overrides);
+        Ok(work)
+    }
+
+    pub(super) fn begin_observer(
+        &mut self,
+        member: Member,
+        observer: resident::TeamObserver,
+    ) -> Result<(Option<super::super::progress::Sink>, Option<Instant>), Error> {
+        let expires = self
+            .core
+            .worker_timeout(member)
+            .map(|duration| Instant::now() + duration);
+        if self.listeners.event.is_some()
+            && let Some(name) = self.core.address(member)
+            && let Some(event) = observer.start(name)
+        {
+            self.listeners.emit(&event);
+        }
+        let stream = if self.listeners.forwards_worker(observer) {
+            self.core.observe_worker(member)?;
+            Some(super::super::progress::Sink::start())
+        } else {
+            None
+        };
+        Ok((stream, expires))
+    }
+
+    fn end_worker(
+        &mut self,
+        (member, settled): (Member, bool),
+        (mut state, delivery): (State, Option<super::super::progress::RunDelivery>),
+        waves: &mut VecDeque<Batch>,
+    ) -> Result<(), Error> {
+        if let Some(run) = self.active.get_mut(&member)
+            && let Some(stream) = run.stream.take()
+        {
+            run.draining = Some(Box::new(state));
+            if self.closed {
+                self.listeners.drain_worker(stream, delivery);
+                waves.push_back(self.finish_observer(member)?);
+            } else {
+                run.pending = Some(task::Pending::drain(member, self.sender.clone(), stream, delivery));
+            }
+        } else {
+            state.delivered = self.listeners.finish(delivery);
+            self.complete(member, state, settled);
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish_observer(&mut self, member: Member) -> Result<Batch, Error> {
+        let state = self
+            .active
+            .get_mut(&member)
+            .and_then(|run| run.draining.take())
+            .ok_or_else(|| Error::host("missing worker delivery"))?;
+        let (settled, batch) = self.core.worker_observed(member, self.now())?;
+        self.complete(member, *state, settled);
+        Ok(batch)
     }
 
     fn observe_end(&self, member: Member, result: &Result<crate::Response, Error>) {

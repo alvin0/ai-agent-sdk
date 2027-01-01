@@ -1,4 +1,6 @@
 //! Replay the collaboration API calls from a managed lead using only the public SDK.
+#[path = "team_board/observed.rs"]
+mod observed;
 use ai_agent_sdk::{
     Agent, Chunk, Content, Finish, ModelRequest, Team,
     team::{CollaborationOptions, TeamOptions},

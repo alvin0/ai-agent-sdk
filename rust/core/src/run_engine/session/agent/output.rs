@@ -1,4 +1,5 @@
 //! Owned results keep no borrow of the live engine.
+mod observer;
 use super::{Error, Usage};
 use crate::{
     model::Message,

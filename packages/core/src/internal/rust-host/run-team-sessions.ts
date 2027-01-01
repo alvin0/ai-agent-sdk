@@ -99,7 +99,11 @@ function workerCommands(engine: TeamEngine, publishExternal: (encoded: string) =
     const input = { message, stamp: runStamp() }
     publishExternal(engine.apply(JSON.stringify([{ kind: "failStart", member, generation, input }])))
   }
-  return { detachWorker, transferWorker, endingWorkers, failStart }
+  function observeRun(member: number, generation: number, delivered: boolean) {
+    const input = delivered ? runStamp() : null
+    publishExternal(engine.apply(JSON.stringify([{ kind: "observe", member, generation, input }])))
+  }
+  return { detachWorker, transferWorker, endingWorkers, failStart, observeRun }
 }
 
 type SessionMethods = {

@@ -20,6 +20,7 @@ impl super::Coordinator {
 
 impl TeamRun {
     pub(in crate::run_engine::session::team_sessions) fn forget_cancelled(&mut self, member: MemberId) {
+        self.observations.remove(&member);
         self.retire_session(member);
         self.streams.remove(&member);
         self.waits.cancel(member);

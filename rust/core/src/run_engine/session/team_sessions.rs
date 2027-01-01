@@ -76,6 +76,8 @@ struct TeamRun {
     // A detached lead is often the only occupied slot in a map node.
     sessions: BTreeMap<MemberId, Box<JsonSession>>,
     streams: BTreeMap<MemberId, RunEvents>,
+    // A delegated run can finish before the host drains its ordered observer.
+    observations: BTreeMap<MemberId, Option<super::managed_members::WorkerTerminal>>,
     managed: Option<coordinator::Coordinator>,
     detached_lead: Option<(String, timeline::Timeline)>,
     /// Lifecycles of earlier leads that wait for their last hook.

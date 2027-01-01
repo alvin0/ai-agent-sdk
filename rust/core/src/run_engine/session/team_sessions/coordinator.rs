@@ -247,6 +247,7 @@ impl TeamRun {
     }
 
     fn release_address(&mut self, member: MemberId) -> Result<(), ManagedFault> {
+        self.observations.remove(&member);
         if let Some(managed) = self.managed.as_mut() {
             managed.lead_received.detach(worker_id(member)?);
             managed.lead_driven.remove(&member);

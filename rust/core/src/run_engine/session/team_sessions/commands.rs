@@ -104,6 +104,9 @@ impl JsonTeamSessions {
             output.failure(member, WireFault::Run(Fault::CompletionOrder))?;
             return Ok(Vec::new());
         }
+        if let Command::Observe { delivered, .. } = command {
+            return self.observe_run(member, delivered);
+        }
         if let Command::FailStart { input, .. } = command {
             return self.reject_start(member, input);
         }
@@ -271,6 +274,10 @@ impl JsonTeamSessions {
         let Some((outcome, stamp)) = terminal else {
             return Ok(Vec::new());
         };
+        if let Some(pending) = self.0.observations.get_mut(&member) {
+            *pending = Some(outcome);
+            return Ok(Vec::new());
+        }
         let aborted = matches!(outcome.reason, crate::run_engine::Reason::Aborted);
         let ready = self.0.settle(member, outcome, Some(&stamp))?;
         if let Some(managed) = &mut self.0.managed {

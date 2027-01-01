@@ -43,6 +43,7 @@ pub(super) enum Receipt {
     Summarized,
     Timer(Pause),
     Expired,
+    Observed,
 }
 
 pub(super) struct Invocation {
@@ -52,6 +53,7 @@ pub(super) struct Invocation {
     pub(super) pause: Option<Pause>,
     pub(super) store: Option<super::board::Job>,
     pub(super) delivery: Option<super::progress::RunDelivery>,
+    pub(super) events: Option<mpsc::Sender<super::progress::RunDelivery>>,
 }
 
 impl Invocation {
@@ -81,7 +83,11 @@ impl Invocation {
             ()=deadline(self.expires)=>Ok(Receipt::Expired),
             receipt=async{
                 if let Some(delivery) = self.delivery.take() {
-                    delivery.perform().await;
+                    if let Some(sender) = self.events.take() {
+                        let _ = sender.send(delivery).await;
+                    } else {
+                        delivery.perform().await;
+                    }
                 }
                 if let Some(job)=self.store.take(){ return job.perform(host).await.map(Receipt::Performed); }
                 if let Some(wait)=self.pause.take(){
@@ -129,6 +135,34 @@ async fn timer(wait: Pause) -> Result<Receipt, Error> {
 }
 
 impl Pending {
+    pub(super) fn drain(
+        member: Member,
+        sender: Mail,
+        stream: super::progress::Sink,
+        delivery: Option<super::progress::RunDelivery>,
+    ) -> Self {
+        let token = Arc::new(());
+        let notify = Notify(
+            sender,
+            Some(Notice {
+                member,
+                token: token.clone(),
+            }),
+        );
+        let task = tokio::spawn(async move {
+            let _notify = notify;
+            stream.finish(delivery).await;
+            Ready {
+                work: Work::default(),
+                result: Ok(Receipt::Observed),
+            }
+        });
+        Self {
+            token,
+            task: Some(task),
+        }
+    }
+
     pub(super) fn matches(&self, notice: &Notice) -> bool {
         Arc::ptr_eq(&self.token, &notice.token)
     }
@@ -156,6 +190,8 @@ impl Drop for Pending {
 
 pub(super) struct Activity {
     pub(super) observer: super::resident::TeamObserver,
+    pub(super) stream: Option<super::progress::Sink>,
+    pub(super) draining: Option<Box<State>>,
     pub(super) signals: Arc<Signals>,
     pub(super) expires: Option<Instant>,
     pub(super) permit: Option<Permit>,

@@ -6,14 +6,12 @@ export async function consumeWithObserver(
   run: AgentRunHandle, observer: NonNullable<AgentInvocationOptions["onEvent"]>,
   timeoutMs: number, drive?: { stream?: { settled: { handoff: HandoffReceipt } } },
 ): Promise<AgentResponse> {
-  let attached = true
   for await (const event of run) {
-    if (!attached) continue
     try {
       drive?.stream?.settled.handoff.sent(event.type)
       const work = observer(event)
       drive?.stream?.settled.handoff.returned()
-      if (work !== undefined) attached = await settlesWithin(Promise.resolve(work), timeoutMs)
+      if (work !== undefined) await settlesWithin(Promise.resolve(work), timeoutMs)
     } catch {
       // A rejected observer call does not change the run outcome.
     }

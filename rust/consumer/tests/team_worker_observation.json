@@ -1,0 +1,410 @@
+[
+  {
+    "mode": "fast",
+    "calls": {
+      "worker": 0,
+      "lead": 0,
+      "summary": 0,
+      "answered": 0,
+      "quiet": 0
+    },
+    "notices": [
+      [
+        "agent-start",
+        0
+      ],
+      [
+        "span-start",
+        0
+      ],
+      [
+        "turn-start",
+        0
+      ],
+      [
+        "span-start",
+        0
+      ],
+      [
+        "step-start",
+        0
+      ],
+      [
+        "text-delta",
+        0
+      ],
+      [
+        "text-end",
+        0
+      ],
+      [
+        "span-end",
+        0
+      ],
+      [
+        "step-end",
+        0
+      ],
+      [
+        "assistant-message",
+        0
+      ],
+      [
+        "assistant-text",
+        0
+      ],
+      [
+        "span-end",
+        0
+      ],
+      [
+        "turn-end",
+        0
+      ],
+      [
+        "agent-end",
+        0
+      ]
+    ]
+  },
+  {
+    "mode": "lag",
+    "calls": {
+      "worker": 0,
+      "lead": 0,
+      "summary": 7000,
+      "answered": 7000,
+      "quiet": 7000
+    },
+    "notices": [
+      [
+        "agent-start",
+        0
+      ],
+      [
+        "span-start",
+        500
+      ],
+      [
+        "turn-start",
+        1000
+      ],
+      [
+        "span-start",
+        1500
+      ],
+      [
+        "step-start",
+        2000
+      ],
+      [
+        "text-delta",
+        2500
+      ],
+      [
+        "text-end",
+        3000
+      ],
+      [
+        "span-end",
+        3500
+      ],
+      [
+        "step-end",
+        4000
+      ],
+      [
+        "assistant-message",
+        4500
+      ],
+      [
+        "assistant-text",
+        5000
+      ],
+      [
+        "span-end",
+        5500
+      ],
+      [
+        "turn-end",
+        6000
+      ],
+      [
+        "agent-end",
+        6500
+      ]
+    ]
+  },
+  {
+    "mode": "slow",
+    "calls": {
+      "worker": 0,
+      "lead": 0,
+      "summary": 14000,
+      "answered": 14000,
+      "quiet": 14000
+    },
+    "notices": [
+      [
+        "agent-start",
+        0
+      ],
+      [
+        "span-start",
+        1000
+      ],
+      [
+        "turn-start",
+        2000
+      ],
+      [
+        "span-start",
+        3000
+      ],
+      [
+        "step-start",
+        4000
+      ],
+      [
+        "text-delta",
+        5000
+      ],
+      [
+        "text-end",
+        6000
+      ],
+      [
+        "span-end",
+        7000
+      ],
+      [
+        "step-end",
+        8000
+      ],
+      [
+        "assistant-message",
+        9000
+      ],
+      [
+        "assistant-text",
+        10000
+      ],
+      [
+        "span-end",
+        11000
+      ],
+      [
+        "turn-end",
+        12000
+      ],
+      [
+        "agent-end",
+        13000
+      ]
+    ]
+  },
+  {
+    "mode": "once",
+    "calls": {
+      "worker": 0,
+      "lead": 0,
+      "summary": 1000,
+      "answered": 1000,
+      "quiet": 1000
+    },
+    "notices": [
+      [
+        "agent-start",
+        0
+      ],
+      [
+        "span-start",
+        1000
+      ],
+      [
+        "turn-start",
+        1000
+      ],
+      [
+        "span-start",
+        1000
+      ],
+      [
+        "step-start",
+        1000
+      ],
+      [
+        "text-delta",
+        1000
+      ],
+      [
+        "text-end",
+        1000
+      ],
+      [
+        "span-end",
+        1000
+      ],
+      [
+        "step-end",
+        1000
+      ],
+      [
+        "assistant-message",
+        1000
+      ],
+      [
+        "assistant-text",
+        1000
+      ],
+      [
+        "span-end",
+        1000
+      ],
+      [
+        "turn-end",
+        1000
+      ],
+      [
+        "agent-end",
+        1000
+      ]
+    ]
+  },
+  {
+    "mode": "never",
+    "calls": {
+      "worker": 0,
+      "lead": 0,
+      "summary": 14000,
+      "answered": 14000,
+      "quiet": 14000
+    },
+    "notices": [
+      [
+        "agent-start",
+        0
+      ],
+      [
+        "span-start",
+        1000
+      ],
+      [
+        "turn-start",
+        2000
+      ],
+      [
+        "span-start",
+        3000
+      ],
+      [
+        "step-start",
+        4000
+      ],
+      [
+        "text-delta",
+        5000
+      ],
+      [
+        "text-end",
+        6000
+      ],
+      [
+        "span-end",
+        7000
+      ],
+      [
+        "step-end",
+        8000
+      ],
+      [
+        "assistant-message",
+        9000
+      ],
+      [
+        "assistant-text",
+        10000
+      ],
+      [
+        "span-end",
+        11000
+      ],
+      [
+        "turn-end",
+        12000
+      ],
+      [
+        "agent-end",
+        13000
+      ]
+    ]
+  },
+  {
+    "mode": "errors",
+    "calls": {
+      "worker": 0,
+      "lead": 0,
+      "summary": 1000,
+      "answered": 1000,
+      "quiet": 1000
+    },
+    "notices": [
+      [
+        "agent-start",
+        0
+      ],
+      [
+        "span-start",
+        1000
+      ],
+      [
+        "turn-start",
+        1000
+      ],
+      [
+        "span-start",
+        1000
+      ],
+      [
+        "step-start",
+        1000
+      ],
+      [
+        "text-delta",
+        1000
+      ],
+      [
+        "text-end",
+        1000
+      ],
+      [
+        "span-end",
+        1000
+      ],
+      [
+        "step-end",
+        1000
+      ],
+      [
+        "assistant-message",
+        1000
+      ],
+      [
+        "assistant-text",
+        1000
+      ],
+      [
+        "span-end",
+        1000
+      ],
+      [
+        "turn-end",
+        1000
+      ],
+      [
+        "agent-end",
+        1000
+      ]
+    ]
+  }
+]

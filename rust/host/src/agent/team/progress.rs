@@ -64,6 +64,9 @@ impl TeamBuilder {
     }
 
     /// Observe delegated worker runs in event order. Disabled by default.
+    /// The model may start while callbacks run. Results become available to the
+    /// lead after delivery, with a separate timeout for each event. An error
+    /// or timeout leaves later events intact. Different workers can overlap.
     pub fn on_worker_event<F, Fut>(mut self, observer: F) -> Self
     where
         F: Fn(String, Event) -> Fut + Send + Sync + 'static,
@@ -168,6 +171,10 @@ impl Listeners {
         }
     }
 
+    pub(super) fn drain_worker(&mut self, stream: Sink, delivery: Option<RunDelivery>) {
+        self.terminal.spawn(stream.finish(delivery));
+    }
+
     pub(super) async fn drain(&mut self) {
         while self.terminal.join_next().await.is_some() {}
     }
@@ -178,6 +185,10 @@ impl Listeners {
 
     pub(super) fn check(&self) -> Result<(), Error> {
         TeamObserver::timeout(self.timeout).map(drop)
+    }
+
+    pub(super) fn forwards_worker(&self, kind: TeamObserver) -> bool {
+        kind == TeamObserver::Worker && self.worker.is_some()
     }
 
     pub(super) fn notify(&self, kind: TeamObserver) -> Option<RunListener> {
@@ -242,5 +253,44 @@ impl RunDelivery {
         for event in self.events {
             let _ = tokio::time::timeout(timeout, handler(self.name.clone(), event)).await;
         }
+    }
+}
+
+/// A worker owns one ordered sink. A slow callback exerts backpressure on
+/// a long stream without making the first model call depend on the first notice.
+pub(super) struct Sink {
+    sender: Option<tokio::sync::mpsc::Sender<RunDelivery>>,
+    reader: JoinHandle<()>,
+}
+
+impl Sink {
+    pub(super) fn start() -> Self {
+        let (sender, mut input) = tokio::sync::mpsc::channel::<RunDelivery>(16);
+        let reader = tokio::spawn(async move {
+            while let Some(batch) = input.recv().await {
+                batch.perform().await;
+            }
+        });
+        Self {
+            sender: Some(sender),
+            reader,
+        }
+    }
+
+    pub(super) fn port(&self) -> Option<tokio::sync::mpsc::Sender<RunDelivery>> {
+        self.sender.clone()
+    }
+
+    pub(super) async fn finish(mut self, last: Option<RunDelivery>) {
+        if let (Some(last), Some(sender)) = (last, self.sender.take()) {
+            let _ = sender.send(last).await;
+        }
+        let _ = (&mut self.reader).await;
+    }
+}
+
+impl Drop for Sink {
+    fn drop(&mut self) {
+        self.reader.abort();
     }
 }
