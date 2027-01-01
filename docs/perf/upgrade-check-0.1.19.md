@@ -20,7 +20,6 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | Number of the turn after a hook rewrote a stored prompt | 2, 3 | 1, 2 |
 | Programs: an array with own keys as an argument, very deep arguments, `outputSchema` of an unsupported schema | accepted, refused, present | refused, accepted, absent |
 | A spill store whose record has no `retrieval` | the output counts as saved | it counts as cut off |
-| `spawn_agents` whose first messages are all refused | a tool result | the run of the lead fails |
 | Deep lead without `leadSessionOptions`: a worker at its step limit | one more request to submit its report | no chance to submit |
 | Managed team with `leadOnlyTools: ['run_code']` and code mode | the worker has the tools of the application | it has none of them |
 | Managed team whose guarded tools belong to the lead only | is created | the constructor throws |
@@ -33,7 +32,6 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | `embedMany` whose signal is aborted while the cache answers for all inputs | `EMBEDDING_ABORTED` | the result |
 | MCP results nested deeper than 128 levels | arrive | the call fails with "recursion limit exceeded" |
 | Managed team: `workerTimeoutMs` for a `send_input` task, `operationTimeoutMs` for a wake | the time in the queue counts, so the task or the wake ends at the limit | the limit starts with the run, so it is answered later |
-| `spawn_agents` with names and ids above 48 KiB in total (about 90 tasks) | refused before a worker starts | **all workers start** and cost money |
 | Managed team: a role with `tools` and a program tool in the worker options | the program has no grants | the program can call the other tools of the role |
 | Managed team: only `skills` in `workerSessionOptions` and tools with approvals on the lead | the constructor throws | the first spawn is refused |
 | `progress_updates` with wrong targets; `task_list` with `status: null`; an unknown actor on the board | the old updates stop; an error; "unknown collaboration member" | the old updates go on, and the model reads `5000.0` in place of `5000`; all tasks; "unknown team member" |
@@ -175,6 +173,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - Several team calls in one reply ran one after another when they stood beside other tools, and a wait held up the others. The workers of an asynchronous `workerFactory` were made one after another, so three workers took three times as long.
 - A forked worker that had to wait got the conversation of the lead from the time of the request, not of its start.
 - `spawn_agents` made its checks in another order, and some refusals had other texts or codes.
+- A run of the lead failed with an internal error when the first messages of all tasks of `spawn_agents` were refused. A batch whose names and ids need more than 48 KiB started all its workers instead of being refused.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.
 - The conversation id that an application sets for a worker, with `workerSessionOptions` or a factory, was replaced by a new one.

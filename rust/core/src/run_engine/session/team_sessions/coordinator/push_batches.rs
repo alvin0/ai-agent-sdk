@@ -38,6 +38,9 @@ struct Batch {
 #[derive(Default)]
 pub(super) struct PushBatches {
     next: u32,
+    /// The lead holds its own session during the control. If every delivery
+    /// failed, the caller receives coverage there without a worker wake.
+    pub(super) immediate: Option<Coverage>,
     batches: BTreeMap<BatchId, Batch>,
     slots: BTreeMap<MemberId, Slot>,
     /// The workers of the calls that wait for a whole batch, and if their setup
@@ -102,7 +105,8 @@ impl PushBatches {
             items.push((member.coverage_id.clone(), state));
         }
         if remaining == 0 {
-            return Err(WireFault::Run(Fault::CompletionOrder).into());
+            self.immediate = Some(Batch { remaining, items }.coverage());
+            return Ok(());
         }
         self.next = self.next.checked_add(1).ok_or(WireFault::Run(Fault::IdExhausted))?;
         for (row, (member, (_, state))) in members.iter().zip(&items).enumerate() {

@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Batches of workers that cannot start (2027-01-01)
+
+- **Range:** the commit after `494126e4`. Core ABI stays 1047, the matrix stays at 40 done and 78 partial. 30 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published), in managed teams:
+  - When the first message of every task of `spawn_agents` is refused, the lead reads which tasks failed and goes on. Before, its run ended with an internal error.
+  - A batch whose names and ids cannot fit into the answer (48 KiB) is refused before a worker starts. Before, all workers started.
+- **Rust:** both are rules of the team in the run engine, the same for Rust applications. The size check has one owner (`team/surface_model/batch.rs`).
+
 ## Exact numbers in MCP and A2A on WebAssembly (2027-01-01)
 
 - **Range:** the commit after `776b7af0`. Core ABI stays 1047, the matrix stays at 40 done and 78 partial. 32 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

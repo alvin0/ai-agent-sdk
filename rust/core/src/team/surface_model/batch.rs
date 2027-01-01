@@ -215,24 +215,44 @@ fn omit<'a>(entry: &'a Value, present: &mut HashSet<&'a str>, omitted: &mut Vec<
 }
 
 fn budget(input: &Value, host: &mut Effect<'_>) -> Reply {
-    let targets = array(field(input, "targets"));
-    let ids = field(input, "ids");
+    let worst = mandatory(
+        array(field(input, "targets")),
+        field(input, "ids"),
+        input.get("guidance").cloned(),
+    );
+    fits(host("bytes", worst)?.as_f64().unwrap_or_default()).map_err(|reason| Fault::new("TypeError", reason))?;
+    Ok(NIL)
+}
+
+/// Reject metadata which cannot fit even if every worker result is omitted.
+pub(crate) fn check_batch_payload(
+    targets: &[&str],
+    ids: &[String],
+    guidance: Option<&str>,
+) -> Result<(), &'static str> {
+    let worst = mandatory(targets, ids, guidance.map(|message| json!(message)));
+    let bytes = crate::js_json_utf16::decode(worst.to_string()).len();
+    fits(f64::from(u32::try_from(bytes).unwrap_or(u32::MAX)))
+}
+
+fn mandatory<T: serde::Serialize>(targets: &[T], ids: impl serde::Serialize, guidance: Option<Value>) -> Value {
     let mut worst = json!({
         "workers":targets.iter().map(|target| json!({"target":target,"status":"cancelled"})).collect::<Vec<_>>(),
         "coverage":{"completed":0,"failed":ids,"pending":ids,"deficit":ids},
         "results":[],"omitted":targets,
     });
-    if let Some(guidance) = input.get("guidance") {
-        set(&mut worst, "guidance", guidance.clone());
+    if let Some(guidance) = guidance {
+        set(&mut worst, "guidance", guidance);
     }
     set(&mut worst, "timed_out", json!(false));
     set(&mut worst, "interrupted", json!(true));
     set(&mut worst, "cancelled", json!(true));
-    if host("bytes", worst)?.as_f64().unwrap_or_default() > LIMIT {
-        return Err(Fault::new(
-            "TypeError",
-            "batch addresses and item ids exceed the 48 KiB payload budget; shorten ids or split the batch",
-        ));
+    worst
+}
+
+fn fits(bytes: f64) -> Result<(), &'static str> {
+    if bytes > LIMIT {
+        return Err("batch addresses and item ids exceed the 48 KiB payload budget; shorten ids or split the batch");
     }
-    Ok(NIL)
+    Ok(())
 }

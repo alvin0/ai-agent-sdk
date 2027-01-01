@@ -332,10 +332,13 @@ impl TeamRun {
         session: &mut JsonSession,
         stamp: &Stamp,
     ) -> Result<(), ManagedFault> {
-        if let Some(managed) = &mut self.managed
-            && std::mem::take(&mut managed.lead_run.untold)
-        {
-            managed.deliver_to_lead(session, Some(stamp))?;
+        if let Some(managed) = &mut self.managed {
+            if std::mem::take(&mut managed.lead_run.untold) {
+                managed.deliver_to_lead(session, Some(stamp))?;
+            }
+            if let Some(coverage) = managed.push_batches.immediate.take() {
+                managed.report_coverage(session, coverage, Some(stamp))?;
+            }
         }
         Ok(())
     }

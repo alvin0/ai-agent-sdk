@@ -1,0 +1,68 @@
+[
+  {
+    "text": "lead 2",
+    "workers": [],
+    "reply": "{\"workers\":[{\"target\":\"a\",\"status\":\"failed\",\"error\":\"A2A message exceeds the 12-byte limit\"},{\"target\":\"b\",\"status\":\"failed\",\"error\":\"A2A message exceeds the 12-byte limit\"},{\"target\":\"c\",\"status\":\"failed\",\"error\":\"A2A message exceeds the 12-byte limit\"}],\"coverage\":{\"completed\":0,\"failed\":[\"a\",\"b\",\"c\"],\"pending\":[],\"deficit\":[\"a\",\"b\",\"c\"]},\"results\":[],\"omitted\":[]}",
+    "notices": [
+      "Managed batch settlement: {\"coverage\":{\"completed\":0,\"failed\":[\"a\",\"b\",\"c\"],\"pending\":[],\"deficit\":[\"a\",\"b\",\"c\"]}}"
+    ]
+  },
+  {
+    "text": "lead 2",
+    "workers": [],
+    "reply": "{\"workers\":[{\"target\":\"a\",\"status\":\"failed\",\"error\":\"A2A team reached its 30-byte mailbox limit\"},{\"target\":\"b\",\"status\":\"failed\",\"error\":\"A2A team reached its 30-byte mailbox limit\"},{\"target\":\"c\",\"status\":\"failed\",\"error\":\"A2A team reached its 30-byte mailbox limit\"}],\"coverage\":{\"completed\":0,\"failed\":[\"a\",\"b\",\"c\"],\"pending\":[],\"deficit\":[\"a\",\"b\",\"c\"]},\"results\":[],\"omitted\":[]}",
+    "notices": [
+      "Managed batch settlement: {\"coverage\":{\"completed\":0,\"failed\":[\"a\",\"b\",\"c\"],\"pending\":[],\"deficit\":[\"a\",\"b\",\"c\"]}}"
+    ]
+  },
+  {
+    "text": "lead 2",
+    "workers": [],
+    "reply": "[TOOL_FAILED] batch addresses and item ids exceed the 48 KiB payload budget; shorten ids or split the batch",
+    "notices": []
+  },
+  {
+    "text": "lead 2",
+    "workers": [],
+    "reply": "[TOOL_FAILED] batch addresses and item ids exceed the 48 KiB payload budget; shorten ids or split the batch",
+    "notices": []
+  },
+  {
+    "text": "lead 2",
+    "workers": [],
+    "reply": "{\"workers\":[{\"target\":\"a\",\"status\":\"failed\",\"error\":\"A2A message exceeds the 12-byte limit\"},{\"target\":\"b\",\"status\":\"failed\",\"error\":\"A2A message exceeds the 12-byte limit\"},{\"target\":\"c\",\"status\":\"failed\",\"error\":\"A2A message exceeds the 12-byte limit\"}],\"coverage\":{\"completed\":0,\"failed\":[\"piece-a\",\"piece-b\",\"piece-c\"],\"pending\":[],\"deficit\":[\"piece-a\",\"piece-b\",\"piece-c\"]},\"results\":[],\"omitted\":[]}",
+    "notices": [
+      "Managed batch settlement: {\"coverage\":{\"completed\":0,\"failed\":[\"piece-a\",\"piece-b\",\"piece-c\"],\"pending\":[],\"deficit\":[\"piece-a\",\"piece-b\",\"piece-c\"]}}"
+    ]
+  },
+  {
+    "text": "lead 2",
+    "workers": [],
+    "reply": "{\"workers\":[{\"target\":\"a\",\"status\":\"failed\",\"error\":\"A2A message exceeds the 12-byte limit\"},{\"target\":\"b\",\"status\":\"failed\",\"error\":\"A2A message exceeds the 12-byte limit\"},{\"target\":\"c\",\"status\":\"failed\",\"error\":\"A2A message exceeds the 12-byte limit\"}],\"coverage\":{\"completed\":0,\"failed\":[\"piece-a\",\"piece-b\",\"piece-c\"],\"pending\":[],\"deficit\":[\"piece-a\",\"piece-b\",\"piece-c\"]},\"timed_out\":false,\"results\":[],\"omitted\":[]}",
+    "notices": []
+  },
+  {
+    "text": "lead 2",
+    "workers": [],
+    "reply": "[INVALID_ARGUMENTS] invalid arguments: batch tasks are independent: unknown field (dependencies are not allowed)",
+    "notices": []
+  },
+  {
+    "text": "lead 2",
+    "workers": [],
+    "reply": "[INVALID_ARGUMENTS] invalid arguments: spawn_agents tasks must be a non-empty array",
+    "notices": []
+  },
+  {
+    "text": "lead 2",
+    "workers": [],
+    "reply": "[TOOL_FAILED] duplicate batch item_id",
+    "notices": []
+  },
+  {
+    "text": "lead 2",
+    "workers": [],
+    "reply": "[TOOL_FAILED] duplicate batch worker 'w'",
+    "notices": []
+  }
+]

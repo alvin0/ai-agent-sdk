@@ -52,7 +52,7 @@ impl TeamRun {
         lead: &JsonSession,
         batch: SpawnBatch,
         stamp: &Stamp,
-    ) -> Result<(Vec<BatchMember>, Option<&'static str>), ManagedFault> {
+    ) -> Result<Vec<BatchMember>, ManagedFault> {
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         managed.check_batch_admission()?;
         // Whether the batch fits is known before anybody looks at its tasks.
@@ -103,10 +103,8 @@ impl TeamRun {
         self.newly_ready.extend(managed.ready(Some(stamp))?);
         // The team accepts a queued worker now. The others count when their setup has ended.
         managed.catalog_disclosed |= addresses.iter().any(|row| managed.queued(row.member));
-        let disclose = !managed.worker_factory_effects && std::mem::take(&mut managed.disclose_guidance);
-        let guidance = disclose.then(|| model_guidance(managed.progress));
         self.retire_overflow(stamp)?;
-        Ok((addresses, guidance))
+        Ok(addresses)
     }
 }
 
@@ -132,6 +130,23 @@ fn validate_coverage_ids(identities: &[String]) -> Result<(), ManagedFault> {
 }
 
 impl super::Coordinator {
+    pub(super) fn report_coverage(
+        &mut self,
+        lead: &mut JsonSession,
+        coverage: super::push_batches::Coverage,
+        stamp: Option<&Stamp>,
+    ) -> Result<(), ManagedFault> {
+        let report = encode(&serde_json::json!({"coverage":coverage}))?;
+        let notice = self
+            .identity
+            .unframed_notice(format!("Managed batch settlement: {report}"))?;
+        lead.inject_message(notice)?;
+        self.lead_run.owed |= lead.active.is_none() && (self.lead_join.runs() || !self.lead_driven.is_empty());
+        self.timeline
+            .notice((Vec::new(), super::super::timeline::NoticeRoute::Injection), stamp);
+        Ok(())
+    }
+
     fn check_batch_names(&self, registrations: &[super::Registration]) -> Result<(), ManagedFault> {
         let mut names = BTreeSet::new();
         for name in registrations.iter().map(|registration| registration.identity().0) {
@@ -220,19 +235,11 @@ impl TeamRun {
             return Ok(());
         };
         if let Some(coverage) = owner.push_batches.settle(worker, status, usable)? {
-            let report = encode(&serde_json::json!({"coverage":coverage}))?;
-            let notice = owner
-                .identity
-                .unframed_notice(format!("Managed batch settlement: {report}"))?;
             let lead = self
                 .sessions
                 .get_mut(&MemberId::LEAD)
                 .ok_or(WireFault::Run(Fault::InvalidConfig))?;
-            lead.inject_message(notice)?;
-            owner.lead_run.owed |= lead.active.is_none() && (owner.lead_join.runs() || !owner.lead_driven.is_empty());
-            owner
-                .timeline
-                .notice((Vec::new(), super::super::timeline::NoticeRoute::Injection), stamp);
+            owner.report_coverage(lead, coverage, stamp)?;
         }
         Ok(())
     }
@@ -284,6 +291,12 @@ impl super::Coordinator {
         }
         self.check_batch_names(&registrations)?;
         validate_coverage_ids(&identities)?;
+        let targets = registrations.iter().map(|row| row.identity().0).collect::<Vec<_>>();
+        let guidance = self.disclose_guidance.then(|| model_guidance(self.progress));
+        crate::team::check_batch_payload(&targets, &identities, guidance).map_err(|reason| ManagedFault::Argument {
+            code: "TEAM_BATCH_LIMIT",
+            message: reason.into(),
+        })?;
         Ok((registrations, workers, identities))
     }
 }

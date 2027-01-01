@@ -92,3 +92,146 @@ async fn shared_claims_dependencies_and_revisions_match_the_team_board() -> Resu
     }
     Ok(())
 }
+
+type BatchTest<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+fn batch_input(index: usize) -> Value {
+    use serde_json::json;
+    if index >= 6 {
+        let task = json!({"name":"w","task":"read","item_id":"same"});
+        return match index {
+            6 => json!({"tasks":[{"name":"w","task":"read","item_ids":["unused"]}]}),
+            7 => json!({"tasks":[]}),
+            8 => json!({"tasks":[task,{"name":"other","task":"read","item_id":"same"}]}),
+            _ => json!({"tasks":[task,{"name":"w","task":"read","item_id":"other"}]}),
+        };
+    }
+    if index >= 4 {
+        let tasks = ["a", "b", "c"]
+            .map(|name| json!({"name": name, "task":format!("TASK-{name} do"), "item_id":format!("piece-{name}")}));
+        if index == 5 {
+            return json!({"tasks":tasks,"join":true});
+        }
+        return json!({"tasks":tasks});
+    }
+    if index < 2 {
+        let tasks = ["a", "b", "c"].map(|name| json!({"name": name, "task":format!("TASK-{name} do")}));
+        return json!({ "tasks": tasks });
+    }
+    let tasks: Vec<_> = (0..100)
+        .map(|i| json!({"name":format!("n{i:x>59}"),"task":"t","item_id":format!("i{i:y>127}")}))
+        .collect();
+    if index == 3 {
+        json!({"tasks":tasks,"join":true})
+    } else {
+        json!({"tasks":tasks})
+    }
+}
+
+fn batch_lead(name: String, args: Value, log: Arc<Mutex<Value>>) -> impl ai_agent_sdk::Model {
+    move |request: ModelRequest| {
+        let values = commands(&request);
+        let chunks = if let Some(reply) = values.first() {
+            let notices: Vec<_> = request
+                .messages
+                .iter()
+                .flat_map(|message| message.blocks())
+                .filter_map(|block| match block {
+                    Content::Text(text) if text.starts_with("Managed batch settlement") => Some(text.to_owned()),
+                    _ => None,
+                })
+                .collect();
+            if let Ok(mut log) = log.lock() {
+                *log = serde_json::json!({"reply":reply, "notices":notices});
+            }
+            [Chunk::text_end(0, "lead 2"), Chunk::Finish(Finish::Stop)]
+        } else {
+            [
+                Chunk::tool_call(0, "lead-1", name.clone(), args.clone()),
+                Chunk::Finish(Finish::ToolCalls),
+            ]
+        };
+        stream::iter(chunks.map(Ok))
+    }
+}
+
+fn batch_options(index: usize) -> TeamOptions {
+    let mut options = TeamOptions {
+        progressive_tool_disclosure: Some(index < 2 || (4..6).contains(&index)),
+        ..Default::default()
+    };
+    options.mailbox.max_message_bytes = (index == 0 || (4..6).contains(&index)).then_some(12);
+    options.mailbox.max_mailbox_bytes = (index == 1).then_some(30);
+    options
+}
+
+async fn replay_command(name: String, args: Value, options: TeamOptions) -> BatchTest<Value> {
+    use ai_agent_sdk::team::Limits;
+    let lead = Agent::builder("lead")
+        .model("offline", "gpt-6-luna")
+        .instructions("Lead.")
+        .compaction(None)
+        .build()?;
+    let template = Agent::builder("worker")
+        .model("offline", "gpt-6-luna")
+        .instructions("Work.")
+        .compaction(None)
+        .build()?;
+    let log = Arc::new(Mutex::new(Value::Null));
+    let session = lead
+        .session()
+        .model_provider("offline", batch_lead(name, args, log.clone()));
+    let worker = template.session().model_provider("offline", |_: ModelRequest| {
+        ai_agent_sdk::model_stream([Chunk::Finish(Finish::Stop)])
+    });
+    let limits = Limits {
+        workers: Some(100),
+        queued: Some(100),
+        ..Default::default()
+    };
+    let team = Team::builder(session, worker).limits(limits).options(options).open()?;
+    let answer = team.run("hi").await;
+    let workers = team.workers().await;
+    team.close().await?;
+    assert!(workers.is_empty());
+    let answer = answer?;
+    let mut observed = log.lock().map_err(|_| "reply")?.clone();
+    let fields = observed.as_object_mut().ok_or("missing reply")?;
+    fields.insert("text".into(), Value::String(answer.text));
+    fields.insert("workers".into(), serde_json::json!([]));
+    Ok(observed)
+}
+
+#[tokio::test]
+async fn refused_mail_and_excessive_item_ids_do_not_start_workers() -> BatchTest {
+    let rows: Vec<Value> = serde_json::from_str(include_str!("team_batch_admission.json"))?;
+    assert_eq!(rows.len(), 10);
+    for (index, row) in rows.into_iter().enumerate() {
+        let observed = replay_command("spawn_agents".into(), batch_input(index), batch_options(index)).await?;
+        assert_eq!(observed, row);
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct ControlArguments {
+    call: (String, Value),
+    replies: Vec<String>,
+    text: String,
+}
+
+#[tokio::test]
+async fn invalid_targets_return_model_visible_tool_results() -> BatchTest {
+    let fixture = include_str!("team_control_arguments.json");
+    for row in serde_json::from_str::<Vec<ControlArguments>>(fixture)? {
+        let options = TeamOptions {
+            progressive_tool_disclosure: Some(false),
+            ..Default::default()
+        };
+        let observed = replay_command(row.call.0, row.call.1, options).await?;
+        assert_eq!(observed.get("text"), Some(&Value::String(row.text)));
+        let reply = observed.get("reply").and_then(Value::as_str).ok_or("reply")?;
+        assert_eq!(row.replies, vec![format!("= {reply}")]);
+    }
+    Ok(())
+}

@@ -74,7 +74,7 @@ pub(super) fn admit(
     stamp: &Stamp,
 ) -> Result<LocalResult, ManagedFault> {
     let dispatch = request.dispatch;
-    let (members, guidance) = match team.spawn_batch_from_model(session, request, stamp) {
+    let members = match team.spawn_batch_from_model(session, request, stamp) {
         Ok(prepared) => prepared,
         Err(error @ (ManagedFault::Argument { .. } | ManagedFault::Roster { .. })) => {
             team.reject_batch(attempts, batch_refusals::reason(&error), stamp);
@@ -85,7 +85,7 @@ pub(super) fn admit(
         }
         Err(error) => return Err(error),
     };
-    let (mut batch, budget_ms) = prepare_batch(team, members, guidance)?;
+    let (mut batch, budget_ms) = prepare_batch(team, members)?;
     match dispatch {
         Dispatch::Push => team.register_push(&batch.members, None)?,
         Dispatch::Join => team.join_workers(&batch.targets(), true),
@@ -103,7 +103,7 @@ pub(super) fn admit(
             continuation,
         }));
     }
-    batch.guidance = batch.guidance.or(team.take_setup_guidance()?);
+    batch.guidance = team.take_setup_guidance()?;
     match dispatch {
         Dispatch::Push => Ok(LocalResult::complete(team.finish_batch(caller, batch, None)?)),
         Dispatch::Join => join_batch(
@@ -133,11 +133,7 @@ fn join_batch(
     }))
 }
 
-fn prepare_batch(
-    team: &TeamRun,
-    members: Vec<BatchMember>,
-    guidance: Option<&'static str>,
-) -> Result<(Batch, Option<u32>), ManagedFault> {
+fn prepare_batch(team: &TeamRun, members: Vec<BatchMember>) -> Result<(Batch, Option<u32>), ManagedFault> {
     let managed = team.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
     let workers = members
         .iter()
@@ -162,7 +158,7 @@ fn prepare_batch(
     let batch = Batch {
         members,
         workers,
-        guidance,
+        guidance: None,
     };
     let budget_ms = managed.batch_wait_budget();
     Ok((batch, budget_ms))

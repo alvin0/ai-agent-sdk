@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use std::{cell::RefCell, collections::VecDeque};
 
 pub(super) mod batch;
-pub(crate) use batch::owned_payload as owned_batch_payload;
+pub(crate) use batch::{check_batch_payload, owned_payload as owned_batch_payload};
 mod batch_limits;
 mod capabilities;
 pub(crate) use capabilities::inheritable_tool_name;

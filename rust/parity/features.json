@@ -1740,7 +1740,7 @@
      "consumer/team_operations::cancellation_and_operation_deadline_clear_queued_work_before_idle",
      "consumer/team_operations::local_members_can_address_a_link_and_release_the_idle_transport",
      "consumer/team_operations::terminal_listener_sees_the_settlement_but_idle_waits_for_delivery"],
-   "fixtures": ["upgrade-managed-control", "upgrade-managed-rust", "upgrade-team-wiring", "upgrade-team-lean-results",
+   "fixtures": ["upgrade-team-batch-admission", "upgrade-managed-control", "upgrade-managed-rust", "upgrade-team-wiring", "upgrade-team-lean-results",
      "upgrade-team-roles", "upgrade-team-defined", "upgrade-team-defined-mail", "upgrade-team-transfer", "upgrade-team-wakes",
      "upgrade-team-operations"],
    "exports": {
@@ -1856,7 +1856,9 @@
      "team::ModelToolSurface", "team::WriteScopePolicy",
      "Team::member_status", "Team::member_outcome", "Team::record_outcome", "Team::when_quiet",
      "team::AgentMemberOutcome", "team::AgentMemberOutcomeKind"],
-   "tests": ["consumer/managed_control::steering_while_the_first_answer_streams_and_joining_twice",
+   "tests": ["consumer/team_board::invalid_targets_return_model_visible_tool_results",
+     "consumer/team_board::refused_mail_and_excessive_item_ids_do_not_start_workers",
+     "consumer/managed_control::steering_while_the_first_answer_streams_and_joining_twice",
      "consumer/managed_control::typed_external_outcomes_replace_error_text_structured_data_and_status",
      "consumer/managed_control::quiet_reports_a_failed_steering_wake",
      "consumer/managed_control::steer_releases_a_parked_wait_before_the_worker_finishes",
@@ -1870,7 +1872,7 @@
      "consumer/team_template::abort_in_the_session_callback_rolls_back_without_starting_a_model",
      "consumer/team_strategy::delegation_presets_strategy_and_nested_surface_match_typescript",
      "consumer/team_roles::worker_role_admission_and_every_request_match_typescript"],
-   "fixtures": ["upgrade-managed-control", "upgrade-managed-tools", "upgrade-team-lean-results", "upgrade-team-wiring", "upgrade-team-strategy", "upgrade-team-template",
+   "fixtures": ["upgrade-managed-control", "upgrade-managed-tools", "upgrade-team-control-arguments", "upgrade-team-lean-results", "upgrade-team-wiring", "upgrade-team-strategy", "upgrade-team-template",
      "upgrade-team-roles"],
    "exports": {
       "core/agent": "AgentMemberOutcome DEFAULT_SPAWN_SETUP_TIMEOUT_MS DELEGATION_STRATEGY MANAGED_DELEGATION_RUNTIME ManagedAgentDelegationMode ManagedAgentRole ManagedAgentSpawnContext ManagedAgentSpawnRequest ManagedAgentTeam ManagedAgentTeamOptions ManagedAgentWorker ManagedAgentWorkerResult ManagedAgentWorkerStatus ResolvedManagedAgentSpawnRequest TeamSpawnRejection TeamToolAccess buildDelegationStrategy createManagedAgentTeam managedAgentRolePresets"

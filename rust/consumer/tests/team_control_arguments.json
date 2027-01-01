@@ -1,0 +1,81 @@
+[
+  {
+    "call": [
+      "wait_agents",
+      {
+        "targets": [
+          "w",
+          "w"
+        ]
+      }
+    ],
+    "replies": [
+      "= [INVALID_ARGUMENTS] invalid arguments: wait_agents targets must be unique"
+    ],
+    "text": "lead 2"
+  },
+  {
+    "call": [
+      "wait_agents",
+      {
+        "targets": [
+          "w"
+        ]
+      }
+    ],
+    "replies": [
+      "= [TOOL_FAILED] unknown worker 'w'"
+    ],
+    "text": "lead 2"
+  },
+  {
+    "call": [
+      "wait_agents",
+      {
+        "targets": [],
+        "timeout_ms": 1
+      }
+    ],
+    "replies": [
+      "= [INVALID_ARGUMENTS] invalid arguments: wait_agents targets must be a non-empty array"
+    ],
+    "text": "lead 2"
+  },
+  {
+    "call": [
+      "wait_agents",
+      {
+        "timeout_ms": 0
+      }
+    ],
+    "replies": [
+      "= {\"results\":[],\"timed_out\":false}"
+    ],
+    "text": "lead 2"
+  },
+  {
+    "call": [
+      "close_agent",
+      {
+        "target": "absent"
+      }
+    ],
+    "replies": [
+      "= [TOOL_FAILED] unknown worker 'absent'"
+    ],
+    "text": "lead 2"
+  },
+  {
+    "call": [
+      "send_input",
+      {
+        "target": "absent",
+        "message": "more"
+      }
+    ],
+    "replies": [
+      "= [TOOL_FAILED] unknown worker 'absent'"
+    ],
+    "text": "lead 2"
+  }
+]
