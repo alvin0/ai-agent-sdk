@@ -44,6 +44,7 @@ mod roles;
 mod settlement;
 pub(super) mod start_mail;
 mod wait_tools;
+pub(super) mod wake_deadlines;
 mod worker_setup;
 
 use super::{

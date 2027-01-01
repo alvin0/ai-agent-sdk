@@ -48,6 +48,7 @@ impl JsonTeamSessions {
         let wake_lead = take(&mut state.wake_lead);
         let (mut progress, mut timeline, mut mail) = (false, false, false);
         if let Some(managed) = &mut state.managed {
+            wake |= rows(output, "wakeTimers", &managed.take_timers())?;
             if let Some(actions) = managed.take_progress()? {
                 write(output, "progress", &actions)?;
                 progress = true;

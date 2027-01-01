@@ -30,6 +30,7 @@ impl Team {
 
 impl Driver {
     pub(super) fn publish(&mut self) {
+        self.wake_timers();
         if self.events.as_ref().is_some_and(|events| events.receiver_count() == 0) {
             self.events = None;
             if self.listeners.event.is_none() {

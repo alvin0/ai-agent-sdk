@@ -205,6 +205,27 @@ impl<Task> InputQueue<Task> {
         true
     }
 
+    pub(super) fn expire(&mut self, member: MemberId, generation: Generation) -> bool {
+        let Some(chain) = self.members.get_mut(&member) else {
+            return false;
+        };
+        let Some(index) = chain
+            .tasks
+            .iter()
+            .position(|job| job.generation == generation && job.audit.is_none())
+        else {
+            return false;
+        };
+        let Some(job) = chain.tasks.remove(index) else {
+            return false;
+        };
+        self.outstanding -= 1;
+        if self.ready.remove(&job.ticket).is_some() {
+            self.available(member);
+        }
+        true
+    }
+
     pub(super) fn cancel_queued(&mut self, member: MemberId) -> Vec<Generation> {
         let Some(chain) = self.members.get_mut(&member) else {
             return Vec::new();

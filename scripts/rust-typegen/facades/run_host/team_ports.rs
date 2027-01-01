@@ -141,11 +141,13 @@ const CALLS: &[Call] = &[
             ("invocation", "number"),
             ("wake", "number | undefined"),
             ("running", "boolean"),
+            ("stopped", "boolean"),
         ],
         Packet(&[
             ("invocation", "invocation"),
             ("wake", "wake"),
             ("running", "running"),
+            ("stopped", "stopped"),
             ("stamp", "runStamp()"),
         ]),
         Join("JoinPublication", "join"),

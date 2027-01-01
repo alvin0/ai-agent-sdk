@@ -75,6 +75,10 @@ impl<J: Js> Live<J> {
                 ("wakeLimit", |s, _| s.wake_limit()),
                 ("beginWake", Self::begin_worker_wake),
                 ("endWake", Self::end_worker_wake),
+                ("expiredWake", |s, a| {
+                    s.publish_wake_error(s.arg(a, 0), [false, true], &s.team.js.undefined())?;
+                    s.empty()
+                }),
                 ("endMember", Self::end_member),
                 ("timeline", |s, a| s.timeline(&s.arg(a, 0))),
                 ("forget", Self::forget),

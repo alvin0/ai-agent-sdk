@@ -83,6 +83,23 @@ impl Team {
         Ok(template)
     }
 
+    /// Time left for one member invocation. An automatic answer includes the wait for
+    /// the running lead. Deadlines are disabled by default.
+    pub fn run_timeout(
+        &mut self,
+        member: Member,
+        observer: super::TeamObserver,
+        now: Moment,
+    ) -> Option<std::time::Duration> {
+        if member != Member::lead() || observer != super::TeamObserver::Agent {
+            return self.worker_timeout(member);
+        }
+        let owner = self.state.0.managed.as_mut()?;
+        owner
+            .wake_budget(MemberId::LEAD, Some(&now.into()))
+            .map(|ms| std::time::Duration::from_millis(u64::from(ms)))
+    }
+
     /// Time the host should allow for a worker, in addition to its session deadline.
     pub fn worker_timeout(&self, member: Member) -> Option<std::time::Duration> {
         if member == Member::lead() {
@@ -92,7 +109,7 @@ impl Team {
             .0
             .managed
             .as_ref()?
-            .worker_timeout_ms
+            .run_limit(member.0)
             .map(|ms| std::time::Duration::from_millis(u64::from(ms)))
     }
 
@@ -195,6 +212,9 @@ impl Team {
     pub fn expire(&mut self, member: Member, now: Moment, work: (Option<CallTiming>, bool)) -> Result<Batch, Error> {
         let mut input = self.abort_work(member, (now, super::WORKER_TIMEOUT_TEXT.into()), work)?;
         input.code = Some(super::WORKER_TIMEOUT_CODE.into());
+        if member == Member::lead() && self.join.wake.is_some() {
+            self.join.expired = true;
+        }
         self.step(
             member,
             Command::Abort {
@@ -309,6 +329,13 @@ impl Team {
         let commands = self.state.decode_commands(vec![IncomingCommand(member, command)])?;
         let ready = self.state.advance_members(commands, &mut output)?;
         let mut batch = self.finish(output, ready)?;
+        // Settlement may already have admitted another task at the same address.
+        // The terminal reply still belongs to the generation that produced it.
+        for reply in &mut batch.dispatches {
+            if reply.member.same_session(member) {
+                reply.member = member;
+            }
+        }
         self.join_lead(&mut batch, &stamp, aborted)?;
         Ok(batch)
     }

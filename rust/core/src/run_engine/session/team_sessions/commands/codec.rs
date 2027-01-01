@@ -64,7 +64,7 @@ pub(in crate::run_engine::session::team_sessions) enum Command {
     },
     Observe {
         member: MemberId,
-        delivered: Option<Stamp>,
+        delivered: Option<(Stamp, Option<String>)>,
     },
     FailStart {
         member: MemberId,

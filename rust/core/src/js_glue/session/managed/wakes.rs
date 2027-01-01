@@ -91,7 +91,8 @@ impl<J: Js> Live<J> {
     /// when the team itself stopped the run.
     pub(super) fn wake_run(&self, a: &[J::Value]) -> JsResult<J> {
         let given = self.arg(a, 0);
-        let (signal, scope) = self.wake_scope(given.clone())?;
+        let limit = self.method("effects", "leadWakeLimit", &[])?;
+        let (signal, scope) = self.call_scope(given.clone(), limit)?;
         self.put("leadCancelled", self.team.js.boolean(false))?;
         let name = self.get("leadName")?;
         let options = self.call("wakeInvocation", &[name.clone(), signal.clone()])?;

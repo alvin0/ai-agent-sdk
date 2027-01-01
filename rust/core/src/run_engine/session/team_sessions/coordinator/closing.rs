@@ -29,6 +29,7 @@ impl TeamRun {
         self.settlement_order.remove(&member);
         self.latest_report.remove(&member);
         if let Some(owner) = &mut self.managed {
+            owner.wakes.forget(member);
             owner.model_inputs.remove(member);
             owner.redirects.remove(member);
             owner.worker_received.remove(&member);

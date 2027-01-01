@@ -96,6 +96,9 @@ impl ManagedMembers {
 
     fn failure(&self, id: WorkerId, outcome: &mut WorkerTerminal) -> Option<String> {
         if let Some(ms) = outcome.timeout_ms {
+            if self.worker(id)?.trigger == Trigger::Input {
+                return Some(super::super::team_sessions::resident::WORKER_TIMEOUT_TEXT.into());
+            }
             return Some(crate::team::worker::deadline_message(&ms.to_string()));
         }
         let ended = outcome.error.take();

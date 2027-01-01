@@ -1,5 +1,5 @@
 import type { ManagedAgentTeamOptions } from "../../agent/team/managed-types.ts"
-import { memberCallScope, workerAdmissionScope, workerCallScope } from "./run-team-scopes.ts"
+import { memberCallScope, workerAdmissionScope, workerCallScope, workerDeadline } from "./run-team-scopes.ts"
 import { mailDriver } from "./run-team-mail.ts"
 import { deferred } from "./executor.ts"
 import { sessionBinding } from "./session-bindings.ts"
@@ -21,6 +21,7 @@ type Entry = {
   cancellation: AbortController
   response: ReturnType<typeof deferred<void>>
   timeoutMs: number | undefined
+  remainingMs?: number | undefined
   prepared: Prepared | undefined
   admission?: Promise<void>
   wake?: boolean | undefined
@@ -35,7 +36,8 @@ type State = {
   memberEntries: Map<Id, Entry>
   team: {
     failStart(id: Id, generation: number, message: string): void
-    observeRun(id: Id, generation: number, delivered: boolean): void
+    releaseDelivery(id: Id): boolean
+    observeRun(id: Id, generation: number, delivered?: AbortSignal): void
     finishMail(replies: never[]): void
   }
   reportWake: unknown
@@ -50,6 +52,7 @@ type Callbacks = {
   callerPort(worker: Prepared, active: Port): Port
   startMail(id: Id, signal: Scope): Promise<boolean>
   wakeLimit(): number | undefined
+  expiredWake(name: string): void
   beginWake(id: Id, signal: Scope): Effect
   drainMail(name: string, started: Effect): Effect
   endWake(id: Id, signal: Scope, failed: boolean, answer: unknown): Effect
@@ -81,12 +84,18 @@ function reservations(state: State, effects: Callbacks) {
     const pending = register(id, queueBindings().firstGeneration, transport, source)
     capabilities.set(id, { worker, ...source, pending })
   }
-  function rearm({ member, generation, wake }: { member: Id; generation?: number; wake?: boolean }) {
+  function rearm({ member, generation, wake, remainingMs }: {
+    member: Id; generation?: number; wake?: boolean; remainingMs?: number
+  }) {
     const slot = capabilities.get(member)
     if (!slot) throw new Error(state.labels.followup)
     const active = generation === undefined ? slot.transport : slot.transport.activate(generation)
     slot.pending = register(member, generation ?? queueBindings().firstGeneration, active, slot)
-    memberEntries.get(member)!.wake = wake
+    const entry = memberEntries.get(member)!
+    entry.wake = wake
+    entry.remainingMs = remainingMs
+    // A follow-up has its own clock in the issued batch.
+    entry.timeoutMs = undefined
   }
   function release(id: Id) {
     holds.get(id)?.()
@@ -114,35 +123,24 @@ function reservations(state: State, effects: Callbacks) {
     admit: (worker: Worker & { member: Id }, port: Port) => attach(worker.member, worker, port, worker.timeoutMs) }
 }
 
-type WorkerObserver = ManagedAgentTeamOptions["onWorkerEvent"]
-
-function observeWorker(entry: Entry, receive: WorkerObserver): WorkerObserver {
-  if (!receive) return receive
-  return (name, event) => {
-    if (event.type !== "agent-end") return receive(name, event)
-    const slot = deferred<void>()
-    entry.detachObserver = slot.resolve
-    const result = receive(name, event)
-    return result && Promise.race([result, slot.promise])
-  }
-}
-
-async function deliver(state: State, id: Id, entry: Entry, run: () => Effect) {
-  state.team.observeRun(id, entry.generation, false)
-  try { return await run() }
+async function deliver(state: State, id: Id, entry: Entry, signal: Scope, run: () => Effect) {
+  state.team.observeRun(id, entry.generation)
+  const slot = deferred<void>()
+  entry.detachObserver = slot.resolve
+  try { return await Promise.race([run(), slot.promise]) }
   finally {
-    if (state.memberEntries.get(id) === entry) state.team.observeRun(id, entry.generation, true)
+    if (state.memberEntries.get(id) === entry) state.team.observeRun(id, entry.generation, signal)
   }
 }
 
 function runner(state: State, effects: Callbacks, ensure: ReturnType<typeof reservations>["ensure"]) {
   type Request = { id: Id; port: Port; action: Execute; entry: Entry }
   function drive({ action, port, entry, id }: Request, worker: Prepared, signal: Scope) {
-    const observer = action.wake ? state.reportWake : observeWorker(entry, state.reportWorker)
+    const observer = action.wake ? state.reportWake : state.reportWorker
     const active = effects.callerPort(worker, port)
     const { driveMember } = state
     if (!observer || action.wake) return driveMember(worker, active, signal, observer)
-    return deliver(state, id, entry, () => driveMember(worker, active, signal, observer))
+    return deliver(state, id, entry, signal, () => driveMember(worker, active, signal, observer))
   }
   async function send(request: Request, worker: Prepared, signal: Scope) {
     if (!await effects.startMail(request.id, signal)) return
@@ -237,7 +235,7 @@ function launches(state: State, effects: Callbacks, setup: ReturnType<typeof res
         wake: !!entry.wake, hosted: !!state.hosted }
       const action = plan<Execute | { kind: "stop" }>({ launch })
       if (action.kind === "stop") return response.resolve()
-      const timeout = action.wake ? effects.wakeLimit() : entry.timeoutMs
+      const timeout = entry.remainingMs ?? (action.wake ? effects.wakeLimit() : entry.timeoutMs)
       scope = memberCallScope(cancellation, action.setup ? undefined : timeout)
       await execute({ id, port, action, entry }, entry, scope.signal, timeout)
       response.resolve()
@@ -264,13 +262,15 @@ function launches(state: State, effects: Callbacks, setup: ReturnType<typeof res
 
 function cancellations(state: State, effects: Callbacks) {
   const { memberEntries } = state
-  async function drain(id: Id, reason: unknown, disposing = false) {
+  async function drain(id: Id, reason: unknown) {
     const chain: Entry[] = []
     for (let entry = memberEntries.get(id); entry; entry = entry.previous) chain.push(entry)
     if (!chain.length) return
-    const cancel = { disposing, started: chain.map(entry => entry.execute === undefined) }
-    const { indices, detach } = plan<{ kind: "release"; indices: number[]; detach: boolean }>({ cancel })
-    if (detach) for (const entry of chain) entry.detachObserver?.()
+    const cancel = { started: chain.map(entry => entry.execute === undefined) }
+    const { indices } = plan<{ kind: "release"; indices: number[] }>({ cancel })
+    if (chain.some(entry => entry.detachObserver) && state.team.releaseDelivery(id)) {
+      for (const entry of chain) entry.detachObserver?.()
+    }
     for (const entry of chain) entry.cancellation.abort(reason)
     for (const index of indices) {
       const entry = chain[index]!
@@ -284,9 +284,12 @@ function cancellations(state: State, effects: Callbacks) {
     return close ? pending.then(() => effects.endMember(id)) : pending
   }
   async function dispose(reason: unknown) {
-    await Promise.all(Array.from(memberEntries.keys(), id => drain(id, reason, true)))
+    await Promise.all(Array.from(memberEntries.keys(), id => drain(id, reason)))
   }
-  return { cancel, dispose }
+  function expireInput(id: number) {
+    memberEntries.get(id)?.cancellation.abort(workerDeadline())
+  }
+  return { cancel, dispose, expireInput }
 }
 
 export function workerDrives(state: State & Parameters<typeof mailDriver>[0],

@@ -133,8 +133,14 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/session/team_sessions",
     "decision": "Run and clear timers, call observers and return their receipts to the progress scheduler.",
     "modules": ["core/session/managed/progress.rs"]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/coordination",
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "team/coordination",
     "decision": "Await live lead tasks. resident::lead_wake_ready, WakeOutcome and terminal_event select admission and synthesis.",
+    "evidence": {
+      "items": ["run_engine/session/team_sessions/coordinator/wake_deadlines.rs#wake_budget",
+        "run_engine/session/team_sessions/coordinator/wake_deadlines.rs#wake_elapsed"],
+      "fixtures": ["upgrade-team-deadline-busy", "upgrade-team-deadline-origin"],
+      "removed": "The binding no longer gives the lead a new operation timeout when its current run ends or a second message arrives."
+    },
     "modules": ["core/session/managed/wakes.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/session/usage_policy",
     "decision": "Bind the JavaScript host closures to the methods shared by each run.",
@@ -444,12 +450,14 @@
       "removed": "Removed active worker removal and effect sequencing from the adapter. Both drivers now execute the idle removal plan and the roster rejects duplicate leads."
     },
     "modules": ["core/session/managed/roster.rs"]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/managed_catalog",
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "team/managed_catalog",
     "decision": "Build listeners, bind the selected lead prompt and connect the team ports.",
     "evidence": {
-      "items": ["team/managed_catalog.rs#disclosure", "team/managed_catalog.rs#Disclosure"],
-      "fixtures": ["upgrade-team-strategy", "upgrade-team-roles", "upgrade-team-wiring"],
-      "removed": "The binding no longer combines legacy and progressive flags or selects which source supplies lead instructions."
+      "items": ["team/managed_catalog.rs#disclosure", "team/managed_catalog.rs#Disclosure",
+        "run_engine/session/team_sessions/coordinator/wake_deadlines.rs#wake_elapsed",
+        "run_engine/session/team_sessions/coordinator/wake_deadlines.rs#arm_input"],
+      "fixtures": ["upgrade-team-deadline-origin", "upgrade-team-strategy", "upgrade-team-roles", "upgrade-team-wiring"],
+      "removed": "The binding no longer combines legacy and progressive flags or selects which source supplies lead instructions. Removed fresh full timeouts for queued work. The timer reports its ticket and core decides which wake expires."
     },
     "modules": ["core/session/managed/start.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/coordination",
@@ -458,7 +466,10 @@
       "core/team_notices.rs"
     ]},
   {"audited": false, "kind": "business", "core": "team", "decision": "Select members, board operations, ownership and join continuation.",
-    "modules": ["core/agent/team_control_plane.rs", "core/session/flow/join.rs"]},
+    "modules": ["core/agent/team_control_plane.rs"]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "business", "core": "run_engine/session/team_sessions/coordinator/lead_join",
+    "decision": "Core next_lead_join decides which result survives an interrupted wake. The join still handles caller cancellation and retries after an overlapping lease.",
+    "modules": ["core/session/flow/join.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/compact_results",
     "decision": "Preserve the live structured value and JS serialization while rendering the core projection.",
     "evidence": {

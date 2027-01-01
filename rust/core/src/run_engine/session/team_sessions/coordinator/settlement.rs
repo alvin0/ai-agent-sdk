@@ -293,6 +293,9 @@ impl TeamRun {
             // The run has read the message that would have started another one.
             owner.lead_wake_pending &= unanswered;
         }
+        if !owner.lead_wake_pending {
+            owner.wakes.deadlines.stop(MemberId::LEAD);
+        }
         owner.lead_run.owed = owner.lead_wake_pending;
         owner.end_meeting();
         owner.forget_door();

@@ -140,6 +140,7 @@ pub(super) enum Trigger {
 pub(super) struct Worker {
     pub(super) registration: Registration,
     trigger: Trigger,
+    input_limit: Option<u32>,
     status: Status,
     closing: Option<Status>,
     host_outcome: Option<HostOutcome>,
@@ -211,6 +212,7 @@ impl ManagedMembers {
             Worker {
                 registration,
                 trigger: Trigger::default(),
+                input_limit: None,
                 status: Status::Pending,
                 closing: None,
                 dependencies,

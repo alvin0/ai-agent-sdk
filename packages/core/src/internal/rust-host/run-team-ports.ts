@@ -43,8 +43,8 @@ export function sendMail(engine: TeamEngine, request: Omit<SendAgentMessageReque
 export function beginHostWait(engine: TeamEngine, sender: string, targets: readonly string[]) {
   return JSON.parse(engine.beginHostWait(JSON.stringify({ sender, targets }))) as number | null
 }
-export function advanceJoin(engine: JoinEngine, sinks: LeadJoinCapabilities, invocation: number, wake: number | undefined, running: boolean) {
-  const update = JSON.parse(engine.advanceLeadJoin(JSON.stringify({ invocation, wake, running, stamp: runStamp() }))) as JoinPublication
+export function advanceJoin(engine: JoinEngine, sinks: LeadJoinCapabilities, invocation: number, wake: number | undefined, running: boolean, stopped: boolean) {
+  const update = JSON.parse(engine.advanceLeadJoin(JSON.stringify({ invocation, wake, running, stopped, stamp: runStamp() }))) as JoinPublication
   joinPublication(update, sinks)
   return update
 }

@@ -194,6 +194,7 @@ impl<J: Js> Join<J> {
         let js = self.js;
         let mut deadline = js.undefined();
         let mut wake = js.undefined();
+        let mut stopped = false;
         loop {
             self.check(&signal)?;
             let update = self.host(
@@ -204,6 +205,7 @@ impl<J: Js> Join<J> {
                     js.get_static(&ticket, "invocation")?,
                     wake,
                     js.get_static(&self.lead, "isRunning")?,
+                    js.boolean(stopped),
                 ],
             )?;
             let step = js.get_static(&update, "step")?;
@@ -229,9 +231,9 @@ impl<J: Js> Join<J> {
                 job.wait_result(Ok(pending)).await
             }
             .await;
+            stopped = false;
             match value {
-                // The team stopped the run of the lead. The answer before it stays.
-                Ok(v) if js.is_undefined(&v) && self.wakes(&action)? => return Ok(latest),
+                Ok(v) if js.is_undefined(&v) && self.wakes(&action)? => stopped = true,
                 Ok(v) if js.is_undefined(&v) => (),
                 Ok(v) if js.truthy(&js.get_static(&step, "save")?) => latest = v,
                 Ok(_) => (),

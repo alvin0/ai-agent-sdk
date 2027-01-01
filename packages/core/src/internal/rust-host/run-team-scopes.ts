@@ -2,7 +2,7 @@
 
 import { runAbortScope } from './run-abort-scope.ts'
 import { queueBindings } from './run-team-setup-batch.ts'
-function workerDeadline() {
+export function workerDeadline() {
   const { message, name, code } = queueBindings().deadline
   return Object.assign(new Error(message), { name, code })
 }

@@ -1,0 +1,103 @@
+{
+  "follow": {
+    "result": "lead 4",
+    "workers": [
+      [
+        "alpha",
+        "failed"
+      ]
+    ],
+    "log": [
+      "lead 1: hi",
+      "lead 2: = {\"target\":\"alpha\",\"status\":\"running\"}",
+      "lead 3: = {\"target\":\"alpha\",\"accepted\":true}",
+      "lead 4: = {\"results\":[{\"target\":\"alpha\",\"status\":\"completed\",\"result\":\"alpha 1\"},{\"target\":\"alpha\",\"status\":\"failed\",\"partial_result\":\"\",\"error\":\"The operation was aborted due to timeout\"}],\"timed_out\":false}"
+    ],
+    "worker": [
+      "alpha 1: from lead: | first",
+      "alpha 2: from lead: | More."
+    ]
+  },
+  "early": {
+    "result": "lead 4",
+    "workers": [
+      [
+        "alpha",
+        "completed"
+      ]
+    ],
+    "log": [
+      "lead 1: hi",
+      "lead 2: = {\"target\":\"alpha\",\"status\":\"running\"}",
+      "lead 3: = {\"target\":\"alpha\",\"accepted\":true}",
+      "lead 4: = {\"results\":[{\"target\":\"alpha\",\"status\":\"completed\",\"result\":\"alpha 1\"},{\"target\":\"alpha\",\"status\":\"completed\",\"result\":\"alpha 2\"}],\"timed_out\":false}"
+    ],
+    "worker": [
+      "alpha 1: from lead: | first",
+      "alpha 2: from lead: | More."
+    ]
+  },
+  "multiple": {
+    "result": "lead 5",
+    "workers": [
+      [
+        "alpha",
+        "completed"
+      ]
+    ],
+    "log": [
+      "lead 1: hi",
+      "lead 2: = {\"target\":\"alpha\",\"status\":\"running\"}",
+      "lead 3: = {\"target\":\"alpha\",\"accepted\":true}",
+      "lead 4: = {\"target\":\"alpha\",\"accepted\":true}",
+      "lead 5: = {\"results\":[{\"target\":\"alpha\",\"status\":\"completed\",\"result\":\"alpha 1\"},{\"target\":\"alpha\",\"status\":\"failed\",\"partial_result\":\"\",\"error\":\"The operation was aborted due to timeout\"},{\"target\":\"alpha\",\"status\":\"completed\",\"result\":\"alpha 3\"}],\"timed_out\":false}"
+    ],
+    "worker": [
+      "alpha 1: from lead: | first",
+      "alpha 2: from lead: | More.",
+      "alpha 3: from lead: | More. | The previous request was interrupted before it finished. Use the next message to determine what to do next. | from lead: | Another."
+    ]
+  },
+  "blocked": {
+    "during": [
+      [
+        "alpha",
+        "failed"
+      ]
+    ],
+    "answer": "lead 4",
+    "after": [
+      [
+        "alpha",
+        "failed"
+      ]
+    ],
+    "log": [
+      "lead 1: hi",
+      "lead 2: = {\"target\":\"alpha\",\"status\":\"running\"}",
+      "lead 3: = {\"target\":\"alpha\",\"accepted\":true}",
+      "lead 4: = {\"results\":[{\"target\":\"alpha\",\"status\":\"failed\",\"partial_result\":\"\",\"error\":\"The operation was aborted due to timeout\"},{\"target\":\"alpha\",\"status\":\"timeout\",\"partial_result\":\"alpha 1\",\"error\":\"it ran past its 1000ms deadline without finishing. Narrow the task, or split it, before delegating it again\"}],\"timed_out\":false}"
+    ]
+  },
+  "wake": {
+    "sent": "accepted",
+    "during": [
+      "member-run-cancelled"
+    ],
+    "events": [
+      "member-run-cancelled"
+    ],
+    "log": [
+      "alpha 1: from lead: | a"
+    ]
+  },
+  "quick": {
+    "sent": "accepted",
+    "during": [],
+    "events": [],
+    "log": [
+      "alpha 1: from lead: | a",
+      "alpha 2: from lead: | Mail."
+    ]
+  }
+}

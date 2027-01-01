@@ -16,6 +16,8 @@ pub(super) struct Frame {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum End {
     Settled,
+    /// A queued task can expire before the worker finishes an earlier task.
+    Expired,
     Removed,
     /// The worker runs again for a message that came too late for this run.
     Interim,
@@ -49,6 +51,23 @@ impl Receipts {
             return false;
         }
         if !target.remove(&generation) {
+            return false;
+        }
+        self.accepted.extend(evidence);
+        true
+    }
+
+    /// A deadline retires its own pinned task, even out of order.
+    pub(super) fn retire(
+        &mut self,
+        (member, generation): (MemberId, Generation),
+        evidence: Option<(usize, Arc<Report>)>,
+        end: End,
+    ) -> bool {
+        if end != End::Expired {
+            return self.accept(member, generation, evidence);
+        }
+        if !self.accept(member, generation, None) {
             return false;
         }
         self.accepted.extend(evidence);

@@ -169,6 +169,9 @@ impl Serialize for Worker {
         let row = &self.registration;
         let (status, result, error) = match self.late_answer() {
             Some(previous) => (previous.status, previous.result.as_ref(), previous.error.as_deref()),
+            None if self.error.is_some() && self.status == Status::Running => {
+                (Status::Failed, None, self.error.as_deref())
+            }
             None => (self.status, self.result.as_ref(), self.error.as_deref()),
         };
         WorkerView {

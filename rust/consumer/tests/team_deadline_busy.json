@@ -1,0 +1,132 @@
+[
+  {
+    "sent": [
+      "accepted"
+    ],
+    "result": "lead 1",
+    "events": [
+      [
+        "member-run-cancelled",
+        800
+      ]
+    ],
+    "log": [
+      "lead 1: from alpha: | notice(alpha completed alpha 1) | hi"
+    ]
+  },
+  {
+    "sent": [
+      "accepted"
+    ],
+    "result": "lead 1",
+    "events": [
+      [
+        "member-run-start",
+        300
+      ],
+      [
+        "member-run-cancelled",
+        800
+      ]
+    ],
+    "log": [
+      "lead 1: from alpha: | notice(alpha completed alpha 1) | hi",
+      "lead 2: from alpha: | First."
+    ]
+  },
+  {
+    "sent": [
+      "accepted",
+      "accepted"
+    ],
+    "result": "Error: Lead synthesis failed: member run did not complete (completed)",
+    "events": [
+      [
+        "member-run-start",
+        210
+      ],
+      [
+        "member-run-error",
+        510
+      ],
+      [
+        "member-run-start",
+        510
+      ],
+      [
+        "member-run-cancelled",
+        800
+      ]
+    ],
+    "log": [
+      "lead 1: from alpha: | notice(alpha completed alpha 1) | hi",
+      "lead 2: from alpha: | First.",
+      "lead 3: from alpha: | Second."
+    ]
+  },
+  {
+    "sent": [
+      "accepted"
+    ],
+    "result": null,
+    "events": [
+      [
+        "member-run-cancelled",
+        800
+      ]
+    ],
+    "log": [
+      "alpha 1: from lead: | a"
+    ]
+  },
+  {
+    "sent": [
+      "accepted"
+    ],
+    "result": null,
+    "events": [
+      [
+        "member-run-start",
+        300
+      ],
+      [
+        "member-run-cancelled",
+        800
+      ]
+    ],
+    "log": [
+      "alpha 1: from lead: | a",
+      "alpha 2: from lead: | First."
+    ]
+  },
+  {
+    "sent": [
+      "accepted",
+      "accepted"
+    ],
+    "result": null,
+    "events": [
+      [
+        "member-run-start",
+        210
+      ],
+      [
+        "member-run-error",
+        510
+      ],
+      [
+        "member-run-start",
+        510
+      ],
+      [
+        "member-run-cancelled",
+        800
+      ]
+    ],
+    "log": [
+      "alpha 1: from lead: | a",
+      "alpha 2: from lead: | First.",
+      "alpha 3: from lead: | Second."
+    ]
+  }
+]

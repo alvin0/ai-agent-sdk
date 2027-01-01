@@ -15,6 +15,8 @@ struct Woken {
     timeline: Option<Box<serde_json::value::RawValue>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     activations: Vec<Activation>,
+    #[serde(rename = "wakeTimers", skip_serializing_if = "Vec::is_empty")]
+    wake_timers: Vec<super::wake_deadlines::WakeTimer>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     ready: Vec<MemberId>,
 }
@@ -52,6 +54,7 @@ impl JsonTeamSessions {
         let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         Ok(encode(&Woken {
             timeline: owner.take_timeline()?,
+            wake_timers: owner.take_timers(),
             activations: std::mem::take(&mut self.0.activations),
             ready,
         })?)
@@ -78,7 +81,7 @@ impl TeamRun {
         owner.check_wake(member)?;
         owner.timeline.woken(member, reason);
         if !completed(status) {
-            owner.wakes.late.insert(member);
+            owner.late_mail(member, stamp)?;
             return Ok(Vec::new());
         }
         let waits = self

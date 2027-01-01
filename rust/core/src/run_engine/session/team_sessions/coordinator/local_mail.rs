@@ -24,6 +24,8 @@ pub(super) struct Accepted {
     wake_lead: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     activations: Vec<Activation>,
+    #[serde(rename = "wakeTimers", skip_serializing_if = "Vec::is_empty")]
+    wake_timers: Vec<super::wake_deadlines::WakeTimer>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) ready: Vec<MemberId>,
 }
@@ -39,11 +41,14 @@ impl JsonTeamSessions {
             Address::Local(target) => target,
             Address::Linked(peer) => return owner.begin_linked((request, peer)),
         };
-        let value = self.commit_message(
+        let mut value = self.commit_message(
             (request.sender, target),
             (request.message, request.delivery),
             &request.stamp,
         )?;
+        if let Some(owner) = self.0.managed.as_mut() {
+            value.wake_timers = owner.take_timers();
+        }
         Ok(encode(&value)?)
     }
 
@@ -73,6 +78,7 @@ impl JsonTeamSessions {
         Ok(Accepted {
             receipt,
             timeline: owner.take_timeline()?,
+            wake_timers: Vec::new(),
             wake_lead,
             activations: std::mem::take(&mut self.0.activations),
             ready,
@@ -153,6 +159,7 @@ impl TeamRun {
         owner.lead_run.owed |= waking_lead && idle;
         owner.lead_run.messaged |= waking_lead && !idle;
         if waking_lead {
+            owner.wait_for_lead(stamp)?;
             owner.timeline.wake(WakeReason::Message, stamp);
         }
         if owner.timeline.observing() {

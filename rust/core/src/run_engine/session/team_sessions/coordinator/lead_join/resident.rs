@@ -73,7 +73,7 @@ impl JsonTeamSessions {
         if owner.lead_join.active.is_none() {
             self.reserve_join((false, false))?;
         }
-        self.lead_step(None, stamp)
+        self.lead_step(None, stamp, false)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn reserve_lead(&mut self) -> Result<(), ManagedFault> {
@@ -84,6 +84,7 @@ impl JsonTeamSessions {
         &mut self,
         wake: Option<WakeId>,
         stamp: &Stamp,
+        stopped: bool,
     ) -> Result<Step, ManagedFault> {
         let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         owner.open_round()?;
@@ -98,7 +99,9 @@ impl JsonTeamSessions {
             .sessions
             .get_mut(&MemberId::LEAD)
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        let step = owner.next_lead_join(lead, &Advance::resident(id, wake, stamp.clone()))?;
+        let mut input = Advance::resident(id, wake, stamp.clone());
+        input.stopped = stopped;
+        let step = owner.next_lead_join(lead, &input)?;
         let failed_quiet = matches!(step, Step::Failed { .. }) && !owner.lead_join.runs();
         if failed_quiet || matches!(step, Step::Finished | Step::Exhausted { .. } | Step::Closed) {
             owner.commit_lead(stamp, owner.owes_answer(lead))?;

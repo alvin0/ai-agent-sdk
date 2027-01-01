@@ -97,6 +97,24 @@ impl JsonTeamSessions {
 
     pub fn advance_lead_join(&mut self, input: &str) -> Result<String, ManagedFault> {
         let mut advance = decode::<Advance>(input)?;
+        if let Some(member) = advance.release_delivery {
+            let terminal = self.0.observations.get(&member).is_some_and(Option::is_some);
+            return Ok(encode(
+                &super::super::resident::TeamObserver::Worker.release_delivery(terminal),
+            )?);
+        }
+        if advance.wake_limit {
+            let remaining = self
+                .0
+                .managed
+                .as_mut()
+                .and_then(|owner| owner.wake_budget(MemberId::LEAD, Some(&advance.stamp)));
+            return Ok(encode(&remaining)?);
+        }
+        if let Some(clock) = advance.elapsed {
+            let expired = self.0.elapsed(clock, &advance.stamp)?;
+            return self.publish_wait_boundary(&expired, Vec::new());
+        }
         if let Some(open) = advance.open.take() {
             return self.open_join(open, advance);
         }
@@ -163,6 +181,13 @@ impl Coordinator {
         })?)
     }
 
+    fn join_outcome(&self) -> Step {
+        self.lead_join
+            .failure
+            .clone()
+            .map_or(Step::Finished, |message| Step::Failed { message })
+    }
+
     fn next_lead_join(&mut self, lead: &mut JsonSession, advance: &Advance) -> Result<Step, ManagedFault> {
         let lead_running = lead.active.is_some() || lead.compaction.is_some();
         if !lead_running {
@@ -182,6 +207,11 @@ impl Coordinator {
         if let Some(wake) = advance.wake {
             active.synthesis.acknowledge(wake).map_err(WireFault::Run)?;
         }
+        // An interrupted wake leaves the preceding answer in force, including a
+        // failed attempt to synthesize a reply to an earlier message.
+        if advance.stopped {
+            return Ok(self.join_outcome());
+        }
         if self.closing && active.run {
             return Ok(Step::Closed);
         }
@@ -190,18 +220,10 @@ impl Coordinator {
         if ended {
             active.round = Some(pending.iter().copied().collect());
         }
-        let settled = self.closing || ended;
-        if let Some(message) = self.lead_join.failure.as_ref().filter(|_| settled) {
-            return Ok(Step::Failed {
-                message: message.clone(),
-            });
+        // Closing settles all outstanding capabilities, including the last failure.
+        if self.closing || (ended && self.lead_join.failure.is_some()) {
+            return Ok(self.join_outcome());
         }
-        // Closing settles the host capabilities without running more worker
-        // turns. Waiting on those same resolved promises would spin forever.
-        if self.closing {
-            return Ok(Step::Finished);
-        }
-        // The lead goes on when the sender of the host has answered.
         if sends_report {
             return Ok(Step::WaitForMembers { members: Vec::new() });
         }

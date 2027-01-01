@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Time limits of a team start when the work is accepted (2027-01-01)
+
+- **Range:** the commit after `91081755`. Core ABI 1053 → 1054, the matrix stays at 40 done and 78 partial. 11 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published), in managed teams:
+  - `workerTimeoutMs` of a task given with `send_input` counts from the moment the task is accepted. A task that runs out of time in the queue fails alone, the task before it goes on.
+  - `operationTimeoutMs` of a message that wakes a busy lead or worker counts from the moment the message is accepted, and several messages share one limit. When the lead runs out of time in such an extra answer, `run()` returns the answer before it.
+  - The last events of a worker reach a slow `onWorkerEvent` also after `closeWorker`, an interrupt and `dispose`.
+- **Rust:** the core owns the clocks (`coordinator/wake_deadlines.rs`), the hosts only run the timers and report the one that fired. `closeWorker` after a follow-up task no longer fails with an error about the order of completion.
+- **Checks of the lane:** 542 tests of the Rust consumer with an empty `PATH`, 115 comparisons on 0.1.19, 2,997 WASM tests. Native: 3,015 of 3,017 in the debug build, the two others passed with the optimized build and unchanged limits.
+- **CI of `3252f5c9`:** 33 of 33 jobs passed. **CI of `91081755`:** one of 33 jobs failed, one test of 2,446 in "Root tests (native, 1)": `delivery-queue-scheduler.spec.ts`, a paused exporter had not retried after one second. The part did not touch this area. The cause is being examined.
+
 ## Slow observers keep every event (2027-01-01)
 
 - **Range:** the commit after `3252f5c9`. Core ABI 1052 → 1053, the matrix stays at 40 done and 78 partial. 12 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

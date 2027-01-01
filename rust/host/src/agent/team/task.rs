@@ -163,6 +163,12 @@ impl Pending {
         }
     }
 
+    /// The terminal delivery only holds queued events and a completion sender.
+    /// Leave its bounded reader alive after the member has been retired.
+    pub(super) fn detach_delivery(mut self) {
+        self.task.take();
+    }
+
     pub(super) fn matches(&self, notice: &Notice) -> bool {
         Arc::ptr_eq(&self.token, &notice.token)
     }

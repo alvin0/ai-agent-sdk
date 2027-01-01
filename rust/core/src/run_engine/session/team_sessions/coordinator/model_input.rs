@@ -156,9 +156,10 @@ impl TeamRun {
         let content = Content::Deferred(Box::new(prepared));
         let available = completed(worker_status);
         if !interrupt {
-            owner
+            let generation = owner
                 .model_inputs
                 .accept((target, current, available), Task { content, submitted })?;
+            owner.arm_input(target, generation)?;
             return self.start_inputs(stamp);
         }
         // The task of a worker without a session cannot be replaced.
@@ -180,6 +181,7 @@ impl TeamRun {
         let generation = owner
             .model_inputs
             .accept((target, current, available), Task { content, submitted })?;
+        owner.arm_input(target, generation)?;
         if redirect
             && let Some(cancel) = owner
                 .redirects
@@ -228,7 +230,7 @@ impl TeamRun {
             .get_mut(&target)
             .ok_or(WireFault::Run(Fault::CompletionOrder))?;
         if !completed(status) {
-            owner.wakes.late.insert(target);
+            owner.late_mail(target, stamp)?;
             let observing = owner.timeline.observing();
             let record = owner.deliver_message(prepared, |message| session.inject_message(message))?;
             return Ok((receipt, observing.then(|| record.clone())));
@@ -269,8 +271,10 @@ impl TeamRun {
         }
         let generation = owner.redirects.finish(receipt).map_err(WireFault::Run)?;
         let Task { content, .. } = owner.model_inputs.start(member, generation)?;
+        let remaining_ms = None;
         let delivered = content.deliver(owner, (member, session));
         owner.members.redirect(worker, generation)?;
+        owner.members.set_input_limit(worker, remaining_ms)?;
         if let Err(error) = delivered {
             let report = owner.fail_model_input((member, generation), error.to_string(), stamp)?;
             self.retire_input_report((member, generation), Retirement::Settled(report), Some(stamp))?;
@@ -284,6 +288,7 @@ impl TeamRun {
             member,
             generation,
             wake: false,
+            remaining_ms,
         });
         owner.ready(Some(stamp))
     }
@@ -314,8 +319,9 @@ impl TeamRun {
                 .get_mut(&target)
                 .ok_or(WireFault::Run(Fault::CompletionOrder))?;
             let model_followup = matches!(content, Content::Deferred(_));
+            let remaining = owner.activation_budget((target, model_followup), (&submitted, stamp));
             let delivery = content.deliver(owner, (target, session));
-            let activation = owner.commit_followup((target, generation), model_followup)?;
+            let activation = owner.commit_followup((target, generation), model_followup, remaining)?;
             let record = match delivery {
                 Ok(record) => record,
                 Err(error) => {

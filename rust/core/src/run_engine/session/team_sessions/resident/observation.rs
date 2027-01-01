@@ -8,7 +8,42 @@ use super::{Error, Moment, Team};
 mod runtime;
 pub use runtime::{RuntimeAgentTeamEvent, TeamOperationFailure};
 
+pub use super::super::coordinator::wake_deadlines::{WakeClock, WakeTimer};
+
+/// Result of a member timer. Dropped and superseded clocks never interrupt another run.
+pub enum WakeExpiry {
+    /// No further host work.
+    Done,
+    /// Notify the application that a pending wake ended.
+    Notify(Box<AgentTeamEvent>),
+    /// Cancel the active follow-up task.
+    Interrupt(super::Member),
+}
 impl Team {
+    /// Take queued mailbox timers. No timers are created without an operation limit.
+    pub fn take_wake_timers(&mut self) -> Vec<WakeTimer> {
+        self.state
+            .0
+            .managed
+            .as_mut()
+            .map(|owner| owner.take_timers())
+            .unwrap_or_default()
+    }
+
+    /// Report a fired clock. A stale receipt produces no event.
+    pub fn wake_elapsed(&mut self, clock: WakeClock, now: Moment) -> Result<(WakeExpiry, super::Batch), Error> {
+        use super::super::coordinator::wake_deadlines::Expiry;
+        let stamp = now.into();
+        let action = match self.state.0.elapsed(clock, &stamp)? {
+            Expiry::Wake(name) => WakeExpiry::Notify(Box::new(AgentTeamEvent::MemberRunCancelled(name))),
+            Expiry::Interrupt(id) => WakeExpiry::Interrupt(self.current(id)),
+            Expiry::Done => WakeExpiry::Done,
+        };
+        let mut batch = self.finish(super::batch::Output::default(), Vec::new())?;
+        self.join_lead(&mut batch, &stamp, false)?;
+        Ok((action, batch))
+    }
+
     /// Snapshot members and aggregate usage at the supplied instant. No observation is enabled by default.
     pub fn snapshot(&self, now: Moment) -> Result<TeamSnapshot, Error> {
         let owner = self
@@ -103,9 +138,21 @@ impl Team {
     /// Acknowledge the last event. Returns whether the worker handle is settled and
     /// the work released by this receipt, including any responses owed to the lead.
     pub fn worker_observed(&mut self, member: super::Member, now: Moment) -> Result<(bool, super::Batch), Error> {
+        self.worker_delivery(member, now, false)
+    }
+
+    /// Acknowledge worker event delivery and report whether the worker deadline
+    /// elapsed during callbacks. Use [Self::worker_observed] when there was no deadline.
+    pub fn worker_delivery(
+        &mut self,
+        member: super::Member,
+        now: Moment,
+        expired: bool,
+    ) -> Result<(bool, super::Batch), Error> {
         self.check(member)?;
         let stamp: crate::run_engine::session::Stamp = now.into();
-        let ready = self.state.observe_run(member.0, Some(stamp.clone()))?;
+        let code = expired.then(|| super::WORKER_TIMEOUT_CODE.to_owned());
+        let ready = self.state.observe_run(member.0, Some((stamp.clone(), code)))?;
         let mut batch = self.finish(super::batch::Output::default(), ready)?;
         self.join_lead(&mut batch, &stamp, false)?;
         Ok((self.settled(member), batch))
@@ -172,6 +219,15 @@ impl Team {
     /// Resolve observer ownership before dispatching the run.
     pub fn observer(&self, member: Member, prompt: bool) -> TeamObserver {
         if member != Member::lead() {
+            if self
+                .state
+                .0
+                .managed
+                .as_ref()
+                .is_some_and(|owner| owner.answers_message(member.0))
+            {
+                return TeamObserver::Agent;
+            }
             return TeamObserver::Worker;
         }
         if prompt && self.join.wake.is_none() {
@@ -210,7 +266,13 @@ impl TeamObserver {
             return None;
         }
         Some(match result {
-            Ok(response) => AgentTeamEvent::MemberRunEnd(member.into(), Some(Box::new(response.clone()))),
+            Ok(response) => {
+                let Ok(failure) = crate::team::member_support::wake_error(response);
+                match failure {
+                    Some(message) => AgentTeamEvent::MemberRunError(member.into(), message),
+                    None => AgentTeamEvent::MemberRunEnd(member.into(), Some(Box::new(response.clone()))),
+                }
+            }
             Err(Error::Cancelled { .. }) => AgentTeamEvent::MemberRunCancelled(member.into()),
             Err(error) => AgentTeamEvent::MemberRunError(member.into(), error.to_string()),
         })
@@ -221,6 +283,12 @@ impl TeamObserver {
 pub const DEFAULT_OBSERVER_MS: u32 = crate::team::defaults::OBSERVER_MS;
 
 impl TeamObserver {
+    /// A terminal worker can release its slot without losing events already queued
+    /// for the observer. Active work still owes its cancellation notifications.
+    pub const fn release_delivery(self, terminal: bool) -> bool {
+        terminal && matches!(self, Self::Worker)
+    }
+
     /// Disposal lets already pending end callbacks finish independently. Cancellation still
     /// owes any end callbacks that it starts, up to the per-event observer timeout.
     pub const fn detach_previous(self, disposing: bool) -> bool {

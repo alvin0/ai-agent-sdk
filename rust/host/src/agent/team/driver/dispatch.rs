@@ -95,6 +95,23 @@ impl Driver {
             .batch(self.core.address(member)?, std::mem::take(&mut packet.events))
     }
 
+    pub(in crate::agent::team) async fn resume_deadline(&mut self, clock: resident::WakeClock) -> Result<(), Error> {
+        let now = self.now();
+        let (action, batch) = self.core.wake_elapsed(clock, now.clone())?;
+        match action {
+            resident::WakeExpiry::Notify(event) => {
+                self.listeners.emit(&event);
+            }
+            resident::WakeExpiry::Interrupt(member) if self.active.contains_key(&member) => {
+                let work = self.stopped(member).await?;
+                let interrupted = self.core.expire(member, now, work)?;
+                self.drive(interrupted).await?;
+            }
+            _ => {}
+        }
+        self.drive(batch).await
+    }
+
     pub(super) fn prepare_member(&mut self, member: Member) -> Result<Work, Error> {
         let mut work = Work::default();
         let port = self.port(member).clone();
@@ -112,7 +129,7 @@ impl Driver {
     ) -> Result<(Option<super::super::progress::Sink>, Option<Instant>), Error> {
         let expires = self
             .core
-            .worker_timeout(member)
+            .run_timeout(member, observer, self.now())
             .map(|duration| Instant::now() + duration);
         if self.listeners.event.is_some()
             && let Some(name) = self.core.address(member)
@@ -158,7 +175,12 @@ impl Driver {
             .get_mut(&member)
             .and_then(|run| run.draining.take())
             .ok_or_else(|| Error::host("missing worker delivery"))?;
-        let (settled, batch) = self.core.worker_observed(member, self.now())?;
+        let expired = self
+            .active
+            .get(&member)
+            .and_then(|run| run.expires)
+            .is_some_and(|at| at <= Instant::now());
+        let (settled, batch) = self.core.worker_delivery(member, self.now(), expired)?;
         self.complete(member, *state, settled);
         Ok(batch)
     }

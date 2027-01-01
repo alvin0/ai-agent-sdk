@@ -258,13 +258,16 @@ impl Driver {
         );
     }
 
-    fn complete(&mut self, member: Member, state: State, settled: bool) {
+    fn complete(&mut self, member: Member, mut state: State, settled: bool) {
         self.signal_join();
         if let Some(run) = self.active.remove(&member) {
             run.settle(&state, &self.port(member).host);
         }
         if settled && member == Member::lead() {
             self.caller = None;
+            if let Some(answer) = self.core.take_lead_answer() {
+                state.result = Some(answer);
+            }
         }
         if settled && let Some(sender) = self.results.get(&member) {
             sender.send_replace(state);
@@ -347,7 +350,12 @@ impl Driver {
     }
 
     async fn interrupt(&mut self, member: Member, reason: String) -> Result<Batch, Error> {
-        if self.active.get(&member).is_some_and(|run| run.draining.is_some()) {
+        if let Some(run) = self.active.get_mut(&member)
+            && run.observer.release_delivery(run.draining.is_some())
+        {
+            if let Some(task) = run.pending.take() {
+                task.detach_delivery();
+            }
             return self.finish_observer(member);
         }
         let state = self.stopped(member).await?;

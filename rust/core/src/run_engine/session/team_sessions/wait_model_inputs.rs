@@ -13,12 +13,26 @@ use std::sync::Arc;
 
 pub(super) enum Retirement {
     Settled(Option<Arc<Report>>),
+    Expired(Arc<Report>),
     /// The result of a run, while the worker runs again for a late message.
     Interim(Arc<Report>),
     /// The result of a run for a message, while the worker goes on. The lead reads only the last one.
     Passed(Arc<Report>, End),
     Redirected(Arc<Report>),
     Removed,
+}
+
+impl Retirement {
+    fn outcome(self) -> (End, Option<Arc<Report>>) {
+        match self {
+            Retirement::Redirected(report) => (End::Settled, Some(report)),
+            Retirement::Expired(report) => (End::Expired, Some(report)),
+            Retirement::Settled(report) => (End::Settled, report),
+            Retirement::Interim(report) => (End::Interim, Some(report)),
+            Retirement::Passed(report, end) => (end, Some(report)),
+            Retirement::Removed => (End::Removed, None),
+        }
+    }
 }
 
 impl TeamRun {
@@ -72,15 +86,12 @@ impl TeamRun {
         retirement: Retirement,
         stamp: Option<&Stamp>,
     ) -> Result<(), ManagedFault> {
+        if let Some(owner) = &mut self.managed {
+            owner.retire_input_clock((member, generation));
+        }
         // Only waits already holding this generation see a redirect. It cannot replace the new result.
         let waits_only = matches!(retirement, Retirement::Redirected(_) | Retirement::Passed(..));
-        let (end, report) = match retirement {
-            Retirement::Redirected(report) => (End::Settled, Some(report)),
-            Retirement::Settled(report) => (End::Settled, report),
-            Retirement::Interim(report) => (End::Interim, Some(report)),
-            Retirement::Passed(report, end) => (end, Some(report)),
-            Retirement::Removed => (End::Removed, None),
-        };
+        let (end, report) = retirement.outcome();
         if end != End::Removed {
             self.next_settlement = self
                 .next_settlement
@@ -95,7 +106,7 @@ impl TeamRun {
             .filter(|_| end == End::Interim)
             .map(|report| (order, Arc::clone(report)));
         let (ready, mut claimed) = self.waits.settle((member, generation), (evidence, end));
-        let preparing = self.preparing.captures().accept((member, generation), evidence);
+        let preparing = self.preparing.captures().accept((member, generation), evidence, end);
         claimed |= evidence.is_some() && preparing.is_some_and(|caller| caller.owner() == MemberId::LEAD);
         if let Some(stamp) = stamp {
             self.pending_wakes.extend(

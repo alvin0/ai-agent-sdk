@@ -43,7 +43,7 @@ impl Request {
             if goes_on {
                 receipts.add(member, generation, evidence)
             } else {
-                receipts.accept(member, generation, evidence)
+                receipts.retire((member, generation), evidence, end)
             }
         })
     }

@@ -124,6 +124,7 @@ export interface TeamActivation {
   member: number
   generation: number
   wake: boolean
+  remainingMs?: number
 }
 export interface CallerMail {
   ticket: number
@@ -137,6 +138,7 @@ export interface CallerMail {
 export interface LocalWakes {
   mail?: CallerMail[]
   activations?: TeamActivation[]
+  wakeTimers?: { clock: number; afterMs: number | null }[]
   wakeLead?: true
   wakeAfterMail?: true
   redirects?: Redirect[]

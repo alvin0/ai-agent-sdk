@@ -19,6 +19,7 @@ import { applyTeam, configureManaged, admitLocal, admitSession, beginDispose, fi
   completeSetups } from "./run-team-ports.ts"
 import { memberQueue } from "./run-team-setup-batch.ts"
 import { runStamp } from "./run-engine-effects.ts"
+import { diagnosticErrorCode } from "../../errors/diagnostic-code.ts"
 
 import type { Redirect, LocalWakes, HostAdmission, Update, Admission, LocalAdmission } from "./run-team-wire.ts"
 export type { TeamActivation, CallerMail, LocalWakes, HostAdmission } from "./run-team-wire.ts"
@@ -85,7 +86,7 @@ export function teamSessionPorts(
     executeControl, ...workerCommands(engine, publishExternal) }
 }
 
-function workerCommands(engine: TeamEngine, publishExternal: (encoded: string) => void) {
+function workerCommands(engine: TeamEngine, publishExternal: <T>(encoded: string) => T) {
   function transferWorker(member: number) {
     publishExternal(engine.apply(JSON.stringify([{ kind: "transfer", member, input: runStamp() }])))
   }
@@ -99,11 +100,19 @@ function workerCommands(engine: TeamEngine, publishExternal: (encoded: string) =
     const input = { message, stamp: runStamp() }
     publishExternal(engine.apply(JSON.stringify([{ kind: "failStart", member, generation, input }])))
   }
-  function observeRun(member: number, generation: number, delivered: boolean) {
-    const input = delivered ? runStamp() : null
+  function observeRun(member: number, generation: number, delivered?: AbortSignal) {
+    const input = delivered ? [runStamp(), diagnosticErrorCode(delivered.reason) ?? null] : null
     publishExternal(engine.apply(JSON.stringify([{ kind: "observe", member, generation, input }])))
   }
-  return { detachWorker, transferWorker, endingWorkers, failStart, observeRun }
+  function releaseDelivery(member: number): boolean {
+    const packet = engine.advanceLeadJoin(JSON.stringify({ releaseDelivery: member, stamp: runStamp() }))
+    return JSON.parse(packet)
+  }
+  function expireClock(clock: number) {
+    const answer = engine.advanceLeadJoin(JSON.stringify({ elapsed: clock, stamp: runStamp() }))
+    return publishExternal<"done" | { wake: string } | { interrupt: number }>(answer)
+  }
+  return { detachWorker, transferWorker, endingWorkers, failStart, observeRun, expireClock, releaseDelivery }
 }
 
 type SessionMethods = {

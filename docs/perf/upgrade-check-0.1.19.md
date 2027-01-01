@@ -13,7 +13,6 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | An event of a provider nested deeper than 128 levels | is read | is "malformed" and the request fails |
 | `embedMany` whose signal is aborted while the cache answers for all inputs | `EMBEDDING_ABORTED` | the result |
 | MCP results nested deeper than 128 levels | arrive | the call fails with "recursion limit exceeded" |
-| Managed team: `workerTimeoutMs` for a `send_input` task, `operationTimeoutMs` for a wake | the time in the queue counts, so the task or the wake ends at the limit | the limit starts with the run, so it is answered later |
 | Managed team: a role with `tools` and a program tool in the worker options | the program has no grants | the program can call the other tools of the role |
 | Managed team: only `skills` in `workerSessionOptions` and tools with approvals on the lead | the constructor throws | the first spawn is refused |
 | `progress_updates` with wrong targets; `task_list` with `status: null`; an unknown actor on the board | the old updates stop; an error; "unknown collaboration member" | the old updates go on, and the model reads `5000.0` in place of `5000`; all tasks; "unknown team member" |
@@ -167,6 +166,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - The number of a turn was one too low after a hook had rewritten a stored prompt. A long output counted as cut off when the record of the spill store had no `retrieval`.
 - `closeWorker` with a tool that ignores its signal kept the place of the worker after `closeTimeoutMs`, so a waiting task never started. `snapshot()` of a managed team listed workers that still waited in the queue.
 - A run stopped calling `onEvent` after the first call that was slower than `observerTimeoutMs`, and a managed team did the same with `onWorkerEvent`. Every event is delivered again, each with its own time limit, and `wait_agents` and `whenQuiet` wait for the events of a worker.
+- `workerTimeoutMs` for a task of `send_input` and `operationTimeoutMs` for a message that wakes a member started only when the member was free, so waiting in the queue was not counted. Both start when the task or the message is accepted.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.
 - The conversation id that an application sets for a worker, with `workerSessionOptions` or a factory, was replaced by a new one.

@@ -35,10 +35,18 @@ pub(in crate::run_engine::session) struct Restored {
 impl super::Worker {
     /// Each run has its own receipt.
     pub(super) fn receipt(&self, id: WorkerId) -> SettlementId {
-        let run = self.generation.0.saturating_add(self.reruns);
+        self.generation.receipt(id, self.reruns)
+    }
+}
+
+impl Generation {
+    fn receipt(self, id: WorkerId, reruns: u32) -> SettlementId {
+        let run = self.0.saturating_add(reruns);
         SettlementId((u64::from(run) << 32) | u64::from(id.value()))
     }
+}
 
+impl super::Worker {
     /// The last finished run, while a later one has reached nothing yet.
     pub(super) fn last_run(&self) -> Option<&Previous> {
         self.previous
@@ -59,7 +67,7 @@ impl super::Worker {
     }
 
     /// Whether the worker is at work on an input of a model, and not on its first task.
-    pub(super) fn answers_input(&self) -> bool {
+    pub(in crate::run_engine::session) fn answers_input(&self) -> bool {
         self.trigger == Trigger::Input && matches!(self.status, Status::Running)
     }
 
@@ -88,6 +96,40 @@ impl ManagedMembers {
 
     pub(in crate::run_engine::session) fn generation(&self, id: WorkerId) -> Option<Generation> {
         self.worker(id).map(|worker| worker.generation)
+    }
+
+    pub(in crate::run_engine::session) fn queued_timeout(
+        &mut self,
+        id: WorkerId,
+        generation: Generation,
+        error: &str,
+    ) -> Result<Report, Fault> {
+        let worker = self.worker_mut(id)?;
+        worker.error = Some(error.into());
+        worker.failure_status = Some(OutcomeStatus::Failed);
+        worker.result = None;
+        Ok(Report {
+            id: generation.receipt(id, worker.reruns),
+            worker: worker.registration.name.clone(),
+            status: crate::team::settlement_queue::Status::Failed,
+            text: String::new(),
+            error: Some(error.into()),
+            structured: None,
+        })
+    }
+
+    pub(in crate::run_engine::session) fn input_limit(&self, id: WorkerId) -> Option<u32> {
+        let worker = self.worker(id)?;
+        worker.input_limit
+    }
+
+    pub(in crate::run_engine::session) fn set_input_limit(
+        &mut self,
+        id: WorkerId,
+        limit: Option<u32>,
+    ) -> Result<(), Fault> {
+        self.worker_mut(id)?.input_limit = limit;
+        Ok(())
     }
 
     pub(in crate::run_engine::session) fn is_closing(&self, id: WorkerId) -> bool {

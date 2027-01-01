@@ -216,7 +216,12 @@ const RECORDS: &[(&str, Fields)] = &[
     ),
     (
         "TeamActivation",
-        &[("member", "number"), ("generation", "number"), ("wake", "boolean")],
+        &[
+            ("member", "number"),
+            ("generation", "number"),
+            ("wake", "boolean"),
+            ("remainingMs?", "number"),
+        ],
     ),
     (
         "CallerMail",
@@ -235,6 +240,7 @@ const RECORDS: &[(&str, Fields)] = &[
         &[
             ("mail?", "CallerMail[]"),
             ("activations?", "TeamActivation[]"),
+            ("wakeTimers?", "{ clock: number; afterMs: number | null }[]"),
             ("wakeLead?", "true"),
             ("wakeAfterMail?", "true"),
             ("redirects?", "Redirect[]"),

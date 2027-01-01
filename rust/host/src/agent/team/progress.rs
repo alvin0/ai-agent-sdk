@@ -24,8 +24,16 @@ pub(super) struct Listeners {
     session: Option<RunFn>,
     timeout: Option<Duration>,
     timer: Option<Timer>,
+    mailbox: std::collections::BTreeMap<super::resident::WakeClock, WakeTask>,
     terminal: JoinSet<()>,
     last: Option<watch::Receiver<()>>,
+}
+
+struct WakeTask(JoinHandle<()>);
+impl Drop for WakeTask {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 struct Timer(TeamProgressSchedule, JoinHandle<()>);
@@ -118,6 +126,31 @@ impl Driver {
         self.progress()
     }
 
+    pub(super) fn wake_timers(&mut self) {
+        for timer in self.core.take_wake_timers() {
+            let clock = timer.clock;
+            let Some(ms) = timer.after_ms else {
+                self.listeners.mailbox.remove(&clock);
+                continue;
+            };
+            self.arm_wake(clock, Duration::from_millis(u64::from(ms)));
+        }
+    }
+
+    fn arm_wake(&mut self, clock: super::resident::WakeClock, delay: Duration) {
+        let owner = self.owner.clone();
+        let deadline = tokio::time::Instant::now() + delay;
+        let handle = tokio::spawn(async move {
+            tokio::time::sleep_until(deadline).await;
+            if let Some(team) = owner.upgrade() {
+                let mut driver = team.lock().await;
+                let _ = driver.resume_deadline(clock).await;
+                driver.listeners.mailbox.remove(&clock);
+            }
+        });
+        self.listeners.mailbox.insert(clock, WakeTask(handle));
+    }
+
     pub(super) fn progress(&mut self) -> Result<(), Error> {
         loop {
             let work = self.core.take_progress();
@@ -165,6 +198,7 @@ impl Driver {
 
 impl Listeners {
     pub(super) fn begin_close(&mut self) {
+        self.mailbox.clear();
         if TeamObserver::Worker.detach_previous(true) {
             self.terminal.detach_all();
             self.last = None;

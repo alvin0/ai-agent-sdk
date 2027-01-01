@@ -180,3 +180,84 @@ async fn hold_end(event: Event, finished: Arc<std::sync::atomic::AtomicBool>) ->
     }
     Ok(())
 }
+
+fn shutdown_lead() -> impl ai_agent_sdk::Model {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    let step = AtomicU32::default();
+    move |_: ModelRequest| {
+        let next = match step.fetch_add(1, Ordering::Relaxed) {
+            0 => Some((
+                "send_input",
+                serde_json::json!({"target":"alpha","message":"next","interrupt":true}),
+            )),
+            1 => Some(("wait_agents", serde_json::json!({"targets":["alpha"]}))),
+            _ => None,
+        };
+        if let Some((name, args)) = next {
+            return model_stream([Chunk::tool_call(0, name, name, args), Chunk::Finish(Finish::ToolCalls)]);
+        }
+        model_stream([Chunk::delta(0, "answer"), Chunk::Finish(Finish::Stop)])
+    }
+}
+
+async fn shutdown_case(mode: &str, held: String) -> Test<(Value, Vec<Value>)> {
+    let start = tokio::time::Instant::now();
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let notices = log.clone();
+    let worker = agent()?.session().model_provider("offline", |_: ModelRequest| {
+        model_stream([Chunk::delta(0, "alpha 1"), Chunk::Finish(Finish::Stop)])
+    });
+    let lead = agent()?.session().model_provider("offline", shutdown_lead());
+    let team = Team::builder(lead, worker)
+        .on_worker_event(move |_, event| {
+            let entry = serde_json::json!([event.kind(), start.elapsed().as_millis()]);
+            notices.lock().unwrap_or_else(|err| err.into_inner()).push(entry);
+            let hold = event.kind() == held;
+            async move {
+                if hold {
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+                Ok(())
+            }
+        })
+        .open()?;
+    let handle = team
+        .spawn(Task {
+            name: "alpha".into(),
+            task: "first".into(),
+            ..Default::default()
+        })
+        .await?;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    match mode {
+        "close" => team.close_worker(&handle).await?,
+        "dispose" => team.close().await?,
+        "interrupt" => {
+            team.run("go").await?;
+        }
+        _ => return Err("unknown mode".into()),
+    }
+    let at = serde_json::to_value(start.elapsed().as_millis())?;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    if mode != "dispose" {
+        team.close().await?;
+    }
+    Ok((at, log.lock().map_err(|_| "events")?.clone()))
+}
+
+#[tokio::test(start_paused = true)]
+async fn terminal_callbacks_survive_close_dispose_and_interrupt() -> Test {
+    let rows: Vec<Value> = serde_json::from_str(include_str!("team_observer_shutdown.json"))?;
+    for row in rows {
+        let mode = row.get("mode").and_then(Value::as_str).ok_or("mode")?;
+        let held = row.get("held").and_then(Value::as_str).ok_or("held")?;
+        let (at, events) = timeout(Duration::from_secs(10), shutdown_case(mode, held.into())).await??;
+        assert_eq!(
+            row.get("notices").and_then(Value::as_array),
+            Some(&events),
+            "{mode} at {held}"
+        );
+        assert_eq!(row.get("settled"), Some(&at), "{mode} at {held}");
+    }
+    Ok(())
+}

@@ -44,7 +44,7 @@ impl TeamRun {
             }
             let current = owner.members.generation(worker).ok_or(RosterFault::UnknownWorker)?;
             if !completed(status) {
-                owner.wakes.late.insert(member);
+                owner.late_mail(member, stamp)?;
                 None
             } else if owner.members.check_followup(worker).is_ok() {
                 Some(current)

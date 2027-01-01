@@ -7,6 +7,7 @@ import { workerSetupScope } from "./run-team-scopes.ts"
 import { sessionBinding } from "./session-bindings.ts"
 import { freezePacket } from "./freeze-packet.ts"
 import { runControl } from "./run-team-control.ts"
+import { runStamp } from "./run-engine-model.ts"
 import { messageOf } from "../../errors/thrown-value.ts"
 
 type Request = SendAgentMessageRequest
@@ -16,7 +17,10 @@ type Reply = { ticket: number; used: boolean; error: string | undefined; value: 
 type Call = { target: string; message: unknown; cause?: unknown }
 type MailState = {
   engine: Parameters<typeof stageStart>[0]
-  team: { finishMail(responses: Reply[]): { fault?: string }[] }
+  team: {
+    finishMail(responses: Reply[]): { fault?: string }[]
+    expireClock(clock: number): "done" | { wake: string } | { interrupt: number }
+  }
   hostSends(): boolean
   reserved: WeakMap<object, Lookup>
   sends: Call[]
@@ -32,6 +36,9 @@ type MailState = {
     cancel(member: number): Promise<void>
     ensure(member: number): Promise<unknown>
     forget(member: number): void
+    wake(update: LocalWakes): void
+    expiredWake(name: string): void
+    expireInput(id: number): void
     rearm(row: NonNullable<LocalWakes["activations"]>[number]): void
     activateAll(ids?: number[]): void
     timeline(events?: AgentTeamEvent[]): void
@@ -137,7 +144,7 @@ async function send(state: MailState, input: Request, accepted: (name: string) =
   if ("fault" in update) throw new TypeError(update.fault.message)
   if ("kind" in update) return state.linked.send(update, signal)
   state.effects.timeline(update.timeline)
-  wakes(state, update)
+  state.effects.wake(update)
   state.effects.activateAll(update.ready)
   accepted(request.target)
   return freezePacket(update.receipt)
@@ -168,7 +175,35 @@ async function handOver(state: MailState, id: number, signal: AbortSignal,
   }
 }
 
+function wakeTimers(state: MailState) {
+  const pending = new Map<number, ReturnType<typeof setTimeout>>()
+  function stop() {
+    for (const timer of pending.values()) clearTimeout(timer)
+    pending.clear()
+  }
+  function elapsed(clock: number) {
+    pending.delete(clock)
+    if (!pending.size) state.closedSignal.removeEventListener("abort", stop)
+    const result = state.team.expireClock(clock)
+    if (result === "done") return
+    if ("wake" in result) state.effects.expiredWake(result.wake)
+    else state.effects.expireInput(result.interrupt)
+  }
+  return (rows: NonNullable<LocalWakes["wakeTimers"]>) => {
+    for (const { clock, afterMs } of rows) {
+      if (afterMs === null) {
+        clearTimeout(pending.get(clock))
+        pending.delete(clock)
+      } else pending.set(clock, setTimeout(() => elapsed(clock), afterMs))
+    }
+    if (state.closedSignal.aborted) stop()
+    else if (pending.size) state.closedSignal.addEventListener("abort", stop, { once: true })
+    else state.closedSignal.removeEventListener("abort", stop)
+  }
+}
+
 export function mailDriver(state: MailState) {
+  const timers = wakeTimers(state)
   const queue: MailQueue = new Map()
   function sendMessage(input: Request) {
     let target: string | undefined
@@ -192,7 +227,15 @@ export function mailDriver(state: MailState) {
   return {
     drainMail,
     sendMessage,
-    wake: (update: LocalWakes) => wakes(state, update),
+    leadWakeLimit() {
+      const packet = state.engine.advanceLeadJoin(JSON.stringify({ wakeLimit: true, stamp: runStamp() }))
+      const limit: number | null = JSON.parse(packet)
+      return limit ?? undefined
+    },
+    wake(update: LocalWakes) {
+      if (update.wakeTimers) timers(update.wakeTimers)
+      wakes(state, update)
+    },
     startMail: (member: number, signal: AbortSignal) => startMail(state, member, signal),
     handOver: (id: number, signal: AbortSignal, result: { worker: unknown }, mail: CallerMail) =>
       handOver(state, id, signal, { result, mail }),

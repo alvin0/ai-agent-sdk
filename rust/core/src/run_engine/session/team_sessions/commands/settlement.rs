@@ -8,16 +8,21 @@ impl JsonTeamSessions {
     pub(in crate::run_engine::session::team_sessions) fn observe_run(
         &mut self,
         member: MemberId,
-        delivered: Option<super::Stamp>,
+        delivered: Option<(super::Stamp, Option<String>)>,
     ) -> Result<Vec<MemberId>, ManagedFault> {
         if member == MemberId::LEAD {
             return Ok(Vec::new());
         }
-        let Some(stamp) = delivered else {
+        let Some((stamp, code)) = delivered else {
             self.0.observations.entry(member).or_default();
             return Ok(Vec::new());
         };
-        let terminal = self.0.observations.remove(&member).flatten();
+        let mut terminal = self.0.observations.remove(&member).flatten();
+        if code.as_deref() == Some(super::super::resident::WORKER_TIMEOUT_CODE)
+            && let Some(outcome) = &mut terminal
+        {
+            outcome.timeout_ms = self.0.managed.as_ref().and_then(|owner| owner.worker_timeout_ms);
+        }
         self.settle_command(member, terminal.map(|report| (report, stamp)))
     }
 

@@ -34,11 +34,15 @@ impl Captures {
         &mut self,
         (target, generation): (MemberId, Generation),
         report: Option<(usize, &Arc<Report>)>,
+        end: super::super::wait_receipts::End,
     ) -> Option<Caller> {
         let caller = *self.owner.get(&target)?;
         let batch = self.joins.get_mut(&caller)?;
         let saved = report.map(|(order, row)| (order, Arc::clone(row)));
-        batch.receipts.accept(target, generation, saved).then_some(caller)
+        batch
+            .receipts
+            .retire((target, generation), saved, end)
+            .then_some(caller)
     }
 
     pub(in crate::run_engine::session::team_sessions) fn holds_lead_report(&self, id: SettlementId) -> bool {
@@ -88,8 +92,22 @@ mod tests {
             error: None,
             structured: None,
         });
-        assert_eq!(captures.accept((first, generation), Some((1, &fast))), Some(caller));
-        assert_eq!(captures.accept((first, generation), Some((1, &fast))), None);
+        assert_eq!(
+            captures.accept(
+                (first, generation),
+                Some((1, &fast)),
+                crate::run_engine::session::team_sessions::wait_receipts::End::Settled
+            ),
+            Some(caller)
+        );
+        assert_eq!(
+            captures.accept(
+                (first, generation),
+                Some((1, &fast)),
+                crate::run_engine::session::team_sessions::wait_receipts::End::Settled
+            ),
+            None
+        );
         assert!(captures.holds_lead_report(fast.id));
         let receipts = captures.release(caller).ok_or("capture missing")?;
         assert!(!captures.holds_lead_report(fast.id));

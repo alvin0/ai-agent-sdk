@@ -27,8 +27,6 @@ pub(crate) enum Worker {
     },
     Cancel {
         started: Vec<bool>,
-        #[serde(default)]
-        disposing: bool,
     },
 }
 
@@ -40,7 +38,7 @@ pub(crate) enum Work {
     Proceed,
     Stop,
     Execute { setup: bool, send: bool, wake: bool },
-    Release { indices: Vec<usize>, detach: bool },
+    Release { indices: Vec<usize> },
 }
 
 impl Worker {
@@ -68,8 +66,7 @@ impl Worker {
                 current: true,
             } => Work::Proceed,
             Self::Failed { .. } => Work::Stop,
-            Self::Cancel { started, disposing } => Work::Release {
-                detach: crate::run_engine::resident::TeamObserver::Worker.detach_previous(disposing),
+            Self::Cancel { started } => Work::Release {
                 indices: started
                     .into_iter()
                     .enumerate()
@@ -88,15 +85,8 @@ mod tests {
     fn cancel_releases_only_unstarted_members() {
         let command = Worker::Cancel {
             started: vec![false, true, true, false],
-            disposing: false,
         };
-        assert_eq!(
-            command.resolve(),
-            Work::Release {
-                indices: vec![0, 3],
-                detach: false
-            }
-        );
+        assert_eq!(command.resolve(), Work::Release { indices: vec![0, 3] });
     }
 
     #[test]

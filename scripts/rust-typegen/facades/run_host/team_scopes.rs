@@ -75,7 +75,7 @@ const WORKER_ERROR: &str = "workerDeadline()";
 pub(super) fn emit(m: &mut Module) {
     m.import("import", &["runAbortScope"], "./run-abort-scope.ts");
     m.import("import", &["queueBindings"], "./run-team-setup-batch.ts");
-    m.line("function workerDeadline() {");
+    m.line("export function workerDeadline() {");
     m.line("  const { message, name, code } = queueBindings().deadline");
     m.line("  return Object.assign(new Error(message), { name, code })");
     m.line("}");

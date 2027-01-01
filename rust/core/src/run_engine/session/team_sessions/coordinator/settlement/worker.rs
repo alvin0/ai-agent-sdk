@@ -89,7 +89,10 @@ impl TeamRun {
         let (status, usable, report) = owner.members.resume(worker, outcome)?;
         owner.timeline.run_ended(member, (status, timed_out), stamp);
         self.newly_ready.push(member);
-        self.activations.push(owner.answer_late_mail((member, generation)));
+        let remaining = owner.wake_budget(member, stamp);
+        owner.members.set_input_limit(worker, remaining)?;
+        self.activations
+            .push(owner.answer_late_mail((member, generation), remaining));
         let report = Arc::new(report);
         let retirement = if woken {
             Retirement::Passed(report, End::Interim)
@@ -110,6 +113,7 @@ impl TeamRun {
     ) -> Result<Settled, ManagedFault> {
         let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let timed_out = outcome.timeout_ms.is_some();
+        owner.wakes.deadlines.stop(member);
         let restored = if cancelled {
             owner.members.restore(worker)?
         } else {

@@ -26,6 +26,12 @@ pub(super) enum Open {
 pub(super) struct Advance {
     pub(super) open: Option<Open>,
     #[serde(default)]
+    pub(super) wake_limit: bool,
+    #[serde(default)]
+    pub(super) stopped: bool,
+    pub(super) release_delivery: Option<MemberId>,
+    pub(super) elapsed: Option<super::super::wake_deadlines::WakeClock>,
+    #[serde(default)]
     intercept: bool,
     #[serde(default)]
     pub(super) running: bool,
@@ -128,6 +134,10 @@ impl Advance {
     pub(super) fn resident(invocation: InvocationId, wake: Option<WakeId>, stamp: Stamp) -> Self {
         Self {
             open: None,
+            elapsed: None,
+            release_delivery: None,
+            wake_limit: false,
+            stopped: false,
             intercept: false,
             running: false,
             invocation: Some(invocation),
