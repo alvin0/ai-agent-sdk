@@ -47,7 +47,33 @@ impl<'a> Origin<'a> {
     }
 }
 
+struct Prepared {
+    totals: (u32, u64),
+    transaction: Transaction<HistoryEvent>,
+    claims: Option<Claims>,
+    images: Option<super::images::Changes>,
+}
+
 impl HistoryLog {
+    // Trial admission counts the post-retention rows without publishing a deletion
+    // or notifying the caller's journal before the run can start.
+    pub(super) fn trial(&self, events: impl IntoIterator<Item = HistoryEvent>) -> Result<u64, WireFault> {
+        let writes = events
+            .into_iter()
+            .map(|event| Write {
+                event,
+                surface_op: Default::default(),
+            })
+            .collect();
+        self.prepare_rows(writes, (false, None), Origin::New)?
+            .transaction
+            .rows_mut()
+            .last()
+            .and_then(|row| row.validated_bytes)
+            .map(std::num::NonZeroU64::get)
+            .ok_or(WireFault::Run(Fault::InvalidHistorySnapshot))
+    }
+
     pub(in crate::run_engine) fn append(&mut self, events: Vec<HistoryEvent>) -> Result<u32, WireFault> {
         let writes = events
             .into_iter()
@@ -113,6 +139,30 @@ impl HistoryLog {
         origin: Origin<'_>,
     ) -> Result<&[Row<HistoryEvent>], WireFault> {
         let base = self.entries.rows().len();
+        let Prepared {
+            totals,
+            transaction,
+            claims,
+            images,
+        } = self.prepare_rows(writes, (omit_images, reserved), origin)?;
+        self.commit_transaction(totals, transaction, claims)
+            .map_err(WireFault::Run)?;
+        if let Some(images) = images {
+            self.publish_images(images);
+        }
+        self.entries
+            .rows()
+            .get(base..)
+            .ok_or(WireFault::Run(Fault::InvalidHistorySnapshot))
+    }
+
+    fn prepare_rows(
+        &self,
+        writes: Vec<Write<HistoryEvent>>,
+        (omit_images, reserved): (bool, Option<ReservedInputs<'_>>),
+        origin: Origin<'_>,
+    ) -> Result<Prepared, WireFault> {
+        let base = self.entries.rows().len();
         let total = base
             .checked_add(writes.len())
             .and_then(|count| u64::try_from(count).ok())
@@ -151,15 +201,12 @@ impl HistoryLog {
             };
             row.validated_bytes = std::num::NonZeroU64::new(bytes - before);
         }
-        self.commit_transaction((entries, bytes), transaction, claims)
-            .map_err(WireFault::Run)?;
-        if let Some(images) = images {
-            self.publish_images(images);
-        }
-        self.entries
-            .rows()
-            .get(base..)
-            .ok_or(WireFault::Run(Fault::InvalidHistorySnapshot))
+        Ok(Prepared {
+            totals: (entries, bytes),
+            transaction,
+            claims,
+            images,
+        })
     }
 
     fn stage_writes(
@@ -193,21 +240,6 @@ impl HistoryLog {
             return Err(WireFault::Run(Fault::InvalidHistorySnapshot));
         }
         self.admit_size(bytes, size)
-    }
-
-    pub(super) fn admit_size(&self, bytes: u64, size: u64) -> Result<u64, WireFault> {
-        if crate::history::storage::entry_too_large(size, self.limits.entry_bytes) {
-            return Err(WireFault::Run(Fault::HistoryEntryBytes {
-                limit: self.limits.entry_bytes,
-            }));
-        }
-        let total = bytes.saturating_add(size);
-        if total > self.limits.bytes {
-            return Err(WireFault::Run(Fault::HistoryBytes {
-                limit: self.limits.bytes,
-            }));
-        }
-        Ok(total)
     }
 
     fn admit_row_size(&self, row: &mut Row<HistoryEvent>, bytes: u64, omit_images: bool) -> Result<u64, WireFault> {

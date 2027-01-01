@@ -13,13 +13,15 @@ const stateMethods = [
 ] as const
 const implementations = stateMethods.map(method => History.prototype[method])
 const snapshot = History.prototype.snapshot
+const attached = new WeakSet<History>()
 
 export function callerHistorySnapshot(owner: History) {
   return owner.snapshot === snapshot ? undefined : owner.snapshot.bind(owner)
 }
 
 export const callerJournal = (owner: History) =>
-  owner instanceof History && stateMethods.some((method, index) => owner[method] !== implementations[index])
+  attached.has(owner) || (owner instanceof History &&
+    stateMethods.some((method, index) => owner[method] !== implementations[index]))
 
 const hooks = {
   ...linkedHistoryHost, imagePlaceholderHandle, resolveImageRetention,
@@ -46,6 +48,7 @@ export function sharedRunHistory(owner: History, create: new (config: string) =>
   const shared = runtime.coreJsGlue("historyHost", [
     "share", hooks, owner, create, limits, false, policy, initial,
   ]) as SessionHistoryPort | undefined
-  if (shared !== undefined) record.port = shared
+  if (shared && "callerHistory" in shared) attached.add(owner)
+  else if (shared !== undefined) record.port = shared
   return shared
 }

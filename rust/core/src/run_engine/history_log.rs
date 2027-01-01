@@ -148,21 +148,39 @@ impl HistoryLog {
         seq: u64,
         (surface_op, order): (&super::history_surface::Operation, &order::Order),
     ) -> Result<u64, WireFault> {
+        Self::measure(event, seq, (surface_op, order), self.limits.entry_bytes)
+    }
+
+    fn admit_size(&self, bytes: u64, size: u64) -> Result<u64, WireFault> {
+        if crate::history::storage::entry_too_large(size, self.limits.entry_bytes) {
+            return Err(WireFault::Run(Fault::HistoryEntryBytes {
+                limit: self.limits.entry_bytes,
+            }));
+        }
+        let total = bytes.saturating_add(size);
+        if total > self.limits.bytes {
+            return Err(WireFault::Run(Fault::HistoryBytes {
+                limit: self.limits.bytes,
+            }));
+        }
+        Ok(total)
+    }
+
+    fn measure(
+        event: &HistoryEvent,
+        seq: u64,
+        (surface_op, order): (&Operation, &order::Order),
+        limit: u64,
+    ) -> Result<u64, WireFault> {
         let entry = Entry { seq, event, surface_op };
         let width = if order::has_extensions(order) {
             super::wire::message_bytes(&order::Record(entry, order))?
         } else {
             super::wire::message_bytes(&entry)?
         };
-        let bytes = u64::try_from(width).map_err(|_| {
-            WireFault::Run(Fault::HistoryEntryBytes {
-                limit: self.limits.entry_bytes,
-            })
-        })?;
-        if bytes > self.limits.entry_bytes {
-            return Err(WireFault::Run(Fault::HistoryEntryBytes {
-                limit: self.limits.entry_bytes,
-            }));
+        let bytes = u64::try_from(width).map_err(|_| WireFault::Run(Fault::HistoryEntryBytes { limit }))?;
+        if bytes > limit {
+            return Err(WireFault::Run(Fault::HistoryEntryBytes { limit }));
         }
         Ok(bytes)
     }
@@ -178,6 +196,10 @@ impl HistoryLog {
             .map_err(|message| WireFault::Run(Fault::InvalidHistoryContent { message }))?;
         let index = u64::try_from(self.entries.rows().len()).map_err(|_| WireFault::Run(Fault::IdExhausted))?;
         let seq = index.checked_add(1).ok_or(WireFault::Run(Fault::IdExhausted))?;
+        if self.drops_images() {
+            let bytes = self.trial([event.clone()])?;
+            return Ok(Pending { event, bytes });
+        }
         let pending = self.prepare(event, seq)?;
         self.check([pending.bytes]).map_err(WireFault::Run)?;
         Ok(pending)

@@ -9,6 +9,14 @@ use crate::run_engine::history_surface::Operation;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
+pub(super) fn stored(row: &RawValue) -> Result<Stored, WireFault> {
+    serde_json::from_str(row.get()).or_else(|original| {
+        serde_json::from_str(row.get())
+            .and_then(Stored::extended)
+            .map_err(|_| WireFault::Input(original))
+    })
+}
+
 #[derive(Deserialize)]
 pub(in crate::run_engine) struct Restored {
     version: u8,
@@ -202,11 +210,7 @@ impl HistoryLog {
         let mut staged = Vec::with_capacity(entries.len());
         let mut orders = Vec::with_capacity(entries.len());
         for (row, expected) in entries.into_iter().zip(1_u64..) {
-            let entry: Stored = serde_json::from_str(row.get()).or_else(|original| {
-                serde_json::from_str(row.get())
-                    .and_then(Stored::extended)
-                    .map_err(|_| WireFault::Input(original))
-            })?;
+            let entry = stored(&row)?;
             if entry.seq != expected {
                 return Err(WireFault::Run(Fault::InvalidHistorySnapshot));
             }

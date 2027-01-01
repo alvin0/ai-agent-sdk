@@ -19,6 +19,13 @@ struct Accepted {
     surface_op: Operation,
 }
 
+fn entries(owner: u32) -> Result<Vec<Write<HistoryEvent>>, WireFault> {
+    let rows: Vec<Box<serde_json::value::RawValue>> = call(owner, "entries", &[(); 0])?;
+    rows.into_iter()
+        .map(|row| super::restored::stored(&row).map(|stored| stored.write))
+        .collect()
+}
+
 impl From<Accepted> for Write<HistoryEvent> {
     fn from(row: Accepted) -> Self {
         Self {
@@ -74,13 +81,9 @@ impl HistoryLog {
             let start = usize::try_from(first.value()).map_err(|_| WireFault::Run(Fault::IdExhausted))?;
             let missing = start.saturating_sub(self.next_entry());
             if missing > 0 {
-                let rows: Vec<Accepted> = call(owner, "entries", &[(); 0])?;
+                let rows = entries(owner)?;
                 let tail = rows.into_iter().skip(self.entries.rows().len()).take(missing);
-                self.append_rows(
-                    tail.map(Write::from).collect(),
-                    (false, None),
-                    super::transactions::Origin::New,
-                )?;
+                self.append_rows(tail.collect(), (false, None), super::transactions::Origin::New)?;
             }
         }
         Ok(accepted.into_iter().map(Write::from).collect())
@@ -145,7 +148,7 @@ impl HistoryLog {
         let Some(owner) = self.caller else {
             return Ok(self.turn_with(input));
         };
-        let entries: Vec<Accepted> = call(owner, "entries", &[(); 0])?;
+        let entries = entries(owner)?;
         let count = entries
             .iter()
             .filter(|row| {

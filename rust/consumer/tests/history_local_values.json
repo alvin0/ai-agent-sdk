@@ -1,0 +1,340 @@
+{
+  "optional": {
+    "text": "ok",
+    "before": [
+      [
+        "user",
+        false,
+        null,
+        "undefined"
+      ],
+      [
+        "assistant",
+        true,
+        null,
+        "undefined"
+      ],
+      [
+        "tool-call",
+        false,
+        "lookup",
+        "undefined"
+      ],
+      [
+        "tool-result",
+        false,
+        "lookup",
+        "undefined"
+      ]
+    ],
+    "after": [
+      [
+        "user",
+        false,
+        null,
+        "undefined"
+      ],
+      [
+        "assistant",
+        true,
+        null,
+        "undefined"
+      ],
+      [
+        "tool-call",
+        false,
+        "lookup",
+        "undefined"
+      ],
+      [
+        "tool-result",
+        false,
+        "lookup",
+        "undefined"
+      ],
+      [
+        "user",
+        false,
+        null,
+        "undefined"
+      ],
+      [
+        "assistant",
+        true,
+        null,
+        "undefined"
+      ]
+    ],
+    "requests": [
+      [
+        [
+          {
+            "type": "text",
+            "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"remember\"\n</task-memory>"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "remember"
+          }
+        ],
+        [
+          {
+            "type": "tool-call",
+            "id": "a",
+            "name": "lookup",
+            "arguments": "{}"
+          }
+        ],
+        [
+          {
+            "type": "tool-result",
+            "toolCallId": "a",
+            "content": [
+              {
+                "type": "text",
+                "text": "found"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "answer"
+          }
+        ]
+      ]
+    ]
+  },
+  "date": {
+    "text": "ok",
+    "before": [
+      [
+        "user",
+        false,
+        null,
+        "undefined"
+      ],
+      [
+        "assistant",
+        true,
+        null,
+        "undefined"
+      ],
+      [
+        "tool-call",
+        false,
+        "lookup",
+        "undefined"
+      ],
+      [
+        "tool-result",
+        false,
+        "lookup",
+        "1970-01-01T00:00:00.000Z"
+      ]
+    ],
+    "after": [
+      [
+        "user",
+        false,
+        null,
+        "undefined"
+      ],
+      [
+        "assistant",
+        true,
+        null,
+        "undefined"
+      ],
+      [
+        "tool-call",
+        false,
+        "lookup",
+        "undefined"
+      ],
+      [
+        "tool-result",
+        false,
+        "lookup",
+        "1970-01-01T00:00:00.000Z"
+      ],
+      [
+        "user",
+        false,
+        null,
+        "undefined"
+      ],
+      [
+        "assistant",
+        true,
+        null,
+        "undefined"
+      ]
+    ],
+    "requests": [
+      [
+        [
+          {
+            "type": "text",
+            "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"remember\"\n</task-memory>"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "remember"
+          }
+        ],
+        [
+          {
+            "type": "tool-call",
+            "id": "a",
+            "name": "lookup",
+            "arguments": "{}"
+          }
+        ],
+        [
+          {
+            "type": "tool-result",
+            "toolCallId": "a",
+            "content": [
+              {
+                "type": "text",
+                "text": "found"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "answer"
+          }
+        ]
+      ]
+    ]
+  },
+  "map": {
+    "text": "ok",
+    "before": [
+      [
+        "user",
+        false,
+        null,
+        "undefined"
+      ],
+      [
+        "assistant",
+        true,
+        null,
+        "undefined"
+      ],
+      [
+        "tool-call",
+        false,
+        "lookup",
+        "undefined"
+      ],
+      [
+        "tool-result",
+        false,
+        "lookup",
+        [
+          [
+            "color",
+            "green"
+          ]
+        ]
+      ]
+    ],
+    "after": [
+      [
+        "user",
+        false,
+        null,
+        "undefined"
+      ],
+      [
+        "assistant",
+        true,
+        null,
+        "undefined"
+      ],
+      [
+        "tool-call",
+        false,
+        "lookup",
+        "undefined"
+      ],
+      [
+        "tool-result",
+        false,
+        "lookup",
+        [
+          [
+            "color",
+            "green"
+          ]
+        ]
+      ],
+      [
+        "user",
+        false,
+        null,
+        "undefined"
+      ],
+      [
+        "assistant",
+        true,
+        null,
+        "undefined"
+      ]
+    ],
+    "requests": [
+      [
+        [
+          {
+            "type": "text",
+            "text": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- objective [original-objective]: \"remember\"\n</task-memory>"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "remember"
+          }
+        ],
+        [
+          {
+            "type": "tool-call",
+            "id": "a",
+            "name": "lookup",
+            "arguments": "{}"
+          }
+        ],
+        [
+          {
+            "type": "tool-result",
+            "toolCallId": "a",
+            "content": [
+              {
+                "type": "text",
+                "text": "found"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "answer"
+          }
+        ]
+      ]
+    ]
+  },
+  "count": "TypeError: history value must be JSON-serializable"
+}

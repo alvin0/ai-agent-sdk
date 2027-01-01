@@ -160,7 +160,7 @@
      "consumer/visibility::earlier_hidden_targets_take_precedence_over_later_bad_events",
      "consumer/selection::sparse_writes_keep_the_given_span_and_target_order"],
    "fixtures": ["upgrade-saved-rows", "upgrade-history-limits", "upgrade-history-transactions", "upgrade-history-attached",
-      "upgrade-history-metadata", "upgrade-history-claims", "upgrade-history-retained", "upgrade-history-projection", "upgrade-history-visibility", "upgrade-history-selection"],
+      "upgrade-history-metadata", "upgrade-history-claims", "upgrade-history-retained", "upgrade-history-local-values", "upgrade-history-projection", "upgrade-history-visibility", "upgrade-history-selection"],
    "exports": {
       "core/agent": "History HistoryEntry HistoryEvent HistoryLimits HistorySnapshot HistorySurfaceNode SurfaceOp completedHistoryPrefix normalizeToolPairing projectHistorySurface projectMessages"
     },
@@ -400,9 +400,10 @@
    "rust": ["SessionBuilder::image_retention", "Session::image_retention_stats", "ImageRetention", "ImagePersistence",
      "ImageRetentionInfo", "ImageRetentionSnapshot", "Image", "ImageSource", "ImageDetail", "Chunk::image",
      "DEFAULT_IMAGE_RETENTION_PLACEHOLDER", "MAX_IMAGE_RETENTION_KEEP_LATEST", "MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS"],
-   "tests": ["consumer/image_retention::persisted_and_projected_retention_match_across_restore",
+   "tests": ["consumer/history_image_limits::limits_apply_to_the_entries_that_will_survive_pruning",
+     "consumer/image_retention::persisted_and_projected_retention_match_across_restore",
      "consumer/image_retention::a_window_above_the_public_maximum_is_refused_at_open"],
-   "fixtures": ["upgrade-image-retention"],
+   "fixtures": ["upgrade-image-retention", "upgrade-history-image-limits"],
    "exports": {
       "core/agent": "DEFAULT_IMAGE_RETENTION_PLACEHOLDER ImageRetentionInfo ImageRetentionMetrics ImageRetentionOptions ImageRetentionPlaceholder ImageRetentionPlaceholderFactory ImageRetentionSnapshot MAX_IMAGE_RETENTION_KEEP_LATEST MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS"
     },

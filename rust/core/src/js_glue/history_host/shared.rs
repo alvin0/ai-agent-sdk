@@ -24,26 +24,33 @@ fn carried<J: Js>(js: J, [api, owner, policy]: [&J::Value; 3]) -> JsResult<J> {
 }
 
 /// Leave overridden methods on the original store and give the run a separate journal.
+fn attach<J: Js>(js: J, [owner, constructor, limits, restored]: [J::Value; 4]) -> JsResult<J> {
+    let packet = js.record_static(&[
+        ("limits", limits),
+        ("restored", restored),
+        ("callerHistory", js.number(0.0)),
+    ])?;
+    let port = js.construct(&constructor, &[js.stringify(packet)?])?;
+    js.set_static(&port, "callerHistory", &owner)?;
+    Ok(port)
+}
+
 pub(super) fn share<J: Js>(js: J, api: &J::Value, args: &J::Value) -> JsResult<J> {
     let [owner, constructor, limits, caller] = js.read_slots(args, ["2", "3", "4", "5"])?;
     if js.truthy(&caller) {
         let entries = js.call_static(&owner, "entries", &[])?;
         let restored = js.record_static(&[("version", js.number(1.0)), ("entries", entries)])?;
-        let packet = js.record_static(&[
-            ("limits", limits),
-            ("restored", restored),
-            ("callerHistory", js.number(0.0)),
-        ])?;
-        let port = js.construct(&constructor, &[js.stringify(packet)?])?;
-        js.set_static(&port, "callerHistory", &owner)?;
-        return Ok(port);
+        return attach(js, [owner, constructor, limits, restored]);
     }
     let [policy, initial] = js.read_slots(args, ["6", "7"])?;
     let (journal, entries, offset) = if js.is_undefined(&initial) {
         let entries = js.call_static(&owner, "entries", &[])?;
         let restored = js.record_static(&[("version", js.number(1.0)), ("entries", entries.clone())])?;
         if !js.truthy(&js.call_static(api, "isLossless", std::slice::from_ref(&restored))?) {
-            return Ok(js.undefined());
+            // Structured clones may contain Maps, Dates or explicit undefined.
+            // The index needs only the wire projection. Keep the authoritative
+            // entries and future appends in the original History.
+            return attach(js, [owner, constructor, limits, restored]);
         }
         let images = carried(js, [api, &owner, &policy])?;
         let packet = js.record_static(&[("limits", limits), ("images", images), ("restored", restored)])?;

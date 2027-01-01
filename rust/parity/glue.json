@@ -1,4 +1,12 @@
 [
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "run_engine/history_log/restored",
+    "decision": "Retain live entries on the JS History when a wire projection would discard structured clone data.",
+    "evidence": {
+      "items": ["run_engine/history_log/restored.rs#stored", "run_engine/history_log/caller.rs#entries"],
+      "fixtures": ["upgrade-history-local-values", "upgrade-history-retained"],
+      "removed": "Removed refusal of non-lossless attached histories. Decode projected rows with the restore path, including extension fields."
+    },
+    "modules": ["core/history_host/shared.rs"]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "business", "core": "memory/config",
     "decision": "Snapshot marker and prompt matching still use JS fields here. The engine owns memory changes between model requests and the render limit.",
     "evidence": {
@@ -618,7 +626,7 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "history",
     "decision": "Capture detached rows and live IDs, clone and freeze values, maintain JS identity when publishing core transactions.",
     "modules": [
-      "core/history_host/linked.rs", "core/history_host/shared.rs",
+      "core/history_host/linked.rs",
       "core/history_host/transaction.rs", "core/history_validation/batch.rs",
       "core/history_validation/candidate.rs", "core/history_validation/content.rs", "core/history_validation/index.rs",
       "core/history_validation/text.rs", "core/history_validation/window.rs"

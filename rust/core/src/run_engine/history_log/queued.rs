@@ -150,6 +150,10 @@ impl HistoryLog {
         self.identifiers
             .scan([&event])
             .map_err(|message| WireFault::Run(Fault::InvalidHistoryContent { message }))?;
+        if self.drops_images() {
+            self.queue_images(queue, event)?;
+            return Ok(total);
+        }
         let candidate = self.prepare(event, u64::from(total))?;
         let next_size = self.bytes.saturating_add(queue.bytes()).saturating_add(candidate.bytes);
         if next_size > self.limits.bytes {
@@ -164,6 +168,25 @@ impl HistoryLog {
             .append(message, candidate.bytes, u64::from(total))
             .map_err(WireFault::Run)?;
         Ok(total)
+    }
+
+    fn queue_images(&self, queue: &mut Queue, event: HistoryEvent) -> Result<(), WireFault> {
+        let earlier = queue.entries().iter().map(|message| HistoryEvent::User {
+            message: message.clone(),
+        });
+        self.trial(earlier.chain([event.clone()]))?;
+        // Pending rows are kept intact until the round yields. Charge their
+        // own sequence numbers against the unpruned buffer, like snapshot restore.
+        let limits = self.limits.before_pruning();
+        let seq = u64::try_from(queue.count()).map_err(|_| WireFault::Run(Fault::IdExhausted))? + 1;
+        let bytes = Self::measure(&event, seq, (&super::Operation::default(), &None), limits.entry_bytes)?;
+        if queue.bytes().saturating_add(bytes) > limits.bytes {
+            return Err(WireFault::Run(Fault::HistoryBytes { limit: limits.bytes }));
+        }
+        let HistoryEvent::User { message } = event else {
+            return Err(WireFault::Run(Fault::InvalidInputMessage));
+        };
+        queue.append(message, bytes, seq).map_err(WireFault::Run)
     }
 
     pub(in crate::run_engine) fn checkpoint<'a>(&'a self, queue: &'a Queue) -> WithQueue<'a> {
@@ -184,7 +207,7 @@ impl HistoryLog {
             .iter()
             .zip(queue.row_sizes(start + 1))
             .map(|(message, bytes)| {
-                if bytes > self.limits.entry_bytes {
+                if !self.drops_images() && bytes > self.limits.entry_bytes {
                     return Err(WireFault::Run(Fault::HistoryEntryBytes {
                         limit: self.limits.entry_bytes,
                     }));

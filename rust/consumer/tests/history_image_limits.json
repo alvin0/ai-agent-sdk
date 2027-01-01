@@ -1,0 +1,57 @@
+{
+  "repeated": {
+    "images": [
+      1,
+      1
+    ],
+    "results": [
+      [
+        "ok",
+        "completed"
+      ],
+      [
+        "ok",
+        "completed"
+      ]
+    ],
+    "original": true
+  },
+  "queued": {
+    "images": [
+      1,
+      1
+    ],
+    "results": [
+      [
+        "ok",
+        "completed"
+      ]
+    ],
+    "original": true
+  },
+  "tooLarge": {
+    "images": [
+      0
+    ],
+    "results": [
+      [
+        "ok",
+        "completed"
+      ]
+    ],
+    "original": false
+  },
+  "refused": {
+    "images": [
+      1
+    ],
+    "results": [
+      [
+        "ok",
+        "completed"
+      ],
+      "AgentRunError: history entry exceeds the 4000-byte limit"
+    ],
+    "original": true
+  }
+}

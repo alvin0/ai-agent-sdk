@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Old images and own values in the history (2027-01-01)
+
+- **Range:** the commit after `b12e5d96`. Core ABI stays 1049, the matrix stays at 40 done and 78 partial. 19 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - With `imageRetention: { persist: "drop-pruned" }` the limits of the history count what stays after the old images are dropped. Before, the run failed near the limit. A refused input does not delete an old image.
+  - An application may give a session a `History` whose rows hold `undefined`, a `Date` or a `Map`. The rows stay as they are in that `History`. Before, the session was refused.
+- **Rust:** the trial of the limits is part of the history of the run engine (`history_log/transactions.rs`), the same for Rust applications.
+- **Checks of the lane:** 164 WASM tests and 1,441 of 1,442 native tests in a debug build. The last one measures a duration below 100 ms and ran beside a build, it passed three times alone. It did not run the full suites, CI does.
+
 ## The memory of an agent is read before every request (2027-01-01)
 
 - **Range:** the commit after `df3e30b2`. Core ABI stays 1049, the matrix stays at 40 done and 78 partial. 21 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
