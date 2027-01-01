@@ -31,7 +31,7 @@ impl AgentRun {
         self.injected.open = false;
         self.project_injected(step);
         self.steps = self.steps.checked_add(1).ok_or(Fault::IdExhausted)?;
-        self.render_memory();
+        self.render_memory()?;
         self.resolve_context(step)
     }
 

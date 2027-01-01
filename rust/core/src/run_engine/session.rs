@@ -180,7 +180,7 @@ impl JsonSession {
             lifecycle,
             lifecycle_pending: None,
             context_catalog,
-            memory: memory.map(|memory| memory_storage::Storage::Owned(Box::new(memory))),
+            memory: memory.map(memory_storage::Storage::owned),
             memory_policy,
             history_needs_pairing: super::history_pairing::needs_pairing(&history),
             history: history.into(),

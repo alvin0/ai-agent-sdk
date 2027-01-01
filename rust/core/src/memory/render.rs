@@ -33,6 +33,20 @@ pub struct MemoryRenderRows {
 }
 
 impl MemoryRenderRows {
+    /// One render input. The prefix includes "- ", " [", "]: " and the two labels.
+    pub(crate) fn row(kind: Option<&str>, kind_width: f64, id_width: f64) -> [f64; 2] {
+        let index = match kind {
+            Some("objective") => 0.0,
+            Some("constraint") => 1.0,
+            Some("decision") => 2.0,
+            Some("fact") => 3.0,
+            Some("progress") => 4.0,
+            Some("next-step") => 5.0,
+            _ => f64::NAN,
+        };
+        [index, 7.0 + kind_width + id_width]
+    }
+
     /// Input pairs carry a row's kind and its prefix length in JavaScript UTF-16 units.
     pub fn from_layout(remaining: f64, rows: &[f64]) -> Result<Self, InvalidMemoryRender> {
         let (rows, remainder) = rows.as_chunks::<2>();

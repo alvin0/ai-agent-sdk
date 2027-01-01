@@ -1,5 +1,12 @@
 //! Sans-IO agent state. Carriers decode a completion batch and serialize one step.
 mod abort;
+
+// The policies also serve JS bindings and accept safe integer facts. Only
+// narrow an actual string or buffer index, never a caller's capacity.
+fn option_number(value: u64) -> f64 {
+    serde_json::Number::from(value).as_f64().unwrap_or(f64::NAN)
+}
+
 pub(crate) mod abort_moment;
 mod arguments;
 mod assistant_events;
@@ -159,6 +166,7 @@ pub struct AgentRun {
     context: Option<Box<context_wave::ContextWave>>,
     history: Messages,
     team_memory: Option<crate::team::memory::Summary>,
+    memory_source: Option<(session::JsonMemory, memory::RunPolicy)>,
     memory_prompt: Option<std::sync::Arc<Message>>,
     lifecycle: Option<Box<lifecycle_hooks::work::Run>>,
     pending_objective: bool,
@@ -212,11 +220,15 @@ pub struct AgentRun {
 }
 
 impl AgentRun {
-    fn with_catalog(mut config: Config, tool_catalog: ToolCatalog) -> Result<Self, Fault> {
+    fn initial_stage(config: &Config, catalog: &ToolCatalog) -> Result<ModelStage, Fault> {
         if !config.valid() {
             return Err(Fault::InvalidConfig);
         }
-        let model_stage = ModelStage::new(config.structured_output, !tool_catalog.is_empty());
+        Ok(ModelStage::new(config.structured_output, !catalog.is_empty()))
+    }
+
+    fn with_catalog(mut config: Config, tool_catalog: ToolCatalog) -> Result<Self, Fault> {
+        let model_stage = Self::initial_stage(&config, &tool_catalog)?;
         Ok(Self {
             deep: deep::Run::for_mode(config.mode),
             confirmation: None,
@@ -226,6 +238,7 @@ impl AgentRun {
             team_controls: crate::team::managed_catalog::Offer::default(),
             context: None,
             team_memory: None,
+            memory_source: None,
             memory_prompt: None,
             lifecycle: None,
             pending_objective: false,

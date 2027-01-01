@@ -157,7 +157,7 @@ impl JsonSession {
         let (step, sources) = self.start_with_sources(
             (&mut active.run, pending.message),
             (pending.prepares_sources, pending.tools_disabled),
-            (&active.run_id, stamp),
+            stamp,
         )?;
         active.pending_tool_sources = sources;
         active.committed_messages = active.run.history.len();

@@ -218,6 +218,8 @@ pub struct Definition {
     pub usage_policy: super::UsageSettings,
     /// Whether to include task memory. Defaults to enabled.
     pub memory: Option<bool>,
+    /// Optional initial notes and storage settings. Inherits the memory defaults if absent.
+    pub memory_config: Option<super::AgentMemoryConfig>,
     /// The host provides a decision after an eligible failed model request.
     pub on_request_error: bool,
     /// Hook, interceptor and approval capabilities supplied by the host.
@@ -241,6 +243,9 @@ impl Definition {
 
     /// Validate before registering any model or opening a session.
     pub fn validate(&self) -> Result<(), Error> {
+        if let Some(memory) = &self.memory_config {
+            memory.validate()?;
+        }
         for (field, value) in [
             ("agent", &self.id),
             ("provider", &self.provider),
@@ -319,7 +324,10 @@ impl Definition {
             spill_tool_output: self.uses_spill_store(),
             history_limits: self.history_limits.clone(),
             images: self.image_retention.as_ref().map(|policy| policy.policy()),
-            memory: self.memory.unwrap_or(true).then(Default::default),
+            memory: self
+                .memory
+                .unwrap_or(true)
+                .then(|| self.memory_config.clone().unwrap_or_default()),
             initialized_at: Some(at),
             context_sections: self.context_sections.clone(),
             hooks: crate::run_engine::protocol::HookConfig {
@@ -354,16 +362,6 @@ impl Definition {
         options.limits = limits;
         options.memory = memory;
         self.resolve_options(options)
-    }
-
-    /// Begin a session with the resources declared by this definition.
-    pub fn session_options(&self) -> super::SessionOptions {
-        super::SessionOptions {
-            id: self.id.clone(),
-            mode: self.mode.name().to_owned(),
-            tools: !self.tools.is_empty(),
-            ..Default::default()
-        }
     }
 
     /// Validate the chosen resources and merge overrides before opening the provider.

@@ -1,0 +1,26 @@
+{
+  "memory": [
+    "ok",
+    true
+  ],
+  "shared": [
+    "ok",
+    true
+  ],
+  "tool": [
+    "short summary",
+    4
+  ],
+  "input": [
+    "short summary",
+    4
+  ],
+  "request": [
+    "short summary",
+    4
+  ],
+  "retries": [
+    "short summary",
+    4
+  ]
+}

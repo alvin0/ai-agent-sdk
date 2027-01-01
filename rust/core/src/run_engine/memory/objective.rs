@@ -64,10 +64,10 @@ impl Memory {
     }
 }
 
-fn objective_content(message: &Message, limit: u32) -> Result<String, Fault> {
+fn objective_content(message: &Message, limit: u64) -> Result<String, Fault> {
     const MARKER: &str = "…[objective truncated]";
     let mut content = String::new();
-    let mut remaining = usize::try_from(limit).map_err(|_| Fault::InvalidMemory)?;
+    let mut remaining = usize::try_from(limit).unwrap_or(usize::MAX);
     for block in message.content.iter().filter(|block| block.kind == "text") {
         let Some(text) = block.fields.get("text").and_then(Value::as_str) else {
             continue;

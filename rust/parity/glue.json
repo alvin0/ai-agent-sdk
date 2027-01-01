@@ -1,4 +1,36 @@
 [
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "business", "core": "memory/config",
+    "decision": "Snapshot marker and prompt matching still use JS fields here. The engine owns memory changes between model requests and the render limit.",
+    "evidence": {
+      "items": ["memory/config.rs#render_budget", "memory/records/validation.rs#seed", "run_engine/request_projection.rs#render_memory"],
+      "fixtures": ["upgrade-memory-steps", "upgrade-wide-options"],
+      "removed": "Removed the 32-bit transfer ceiling and the second default render limit. Both stores check seeds through the same policy."
+    },
+    "modules": ["core/memory_host.rs", "core/session_memory.rs"]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "run_engine/memory",
+    "decision": "Bind the active or detached JS store, preserve identities and invoke the engine with the fields read from a seed.",
+    "evidence": {
+      "items": ["memory/config.rs#render_budget", "memory/records/validation.rs#seed", "run_engine/request_projection.rs#render_memory"],
+      "fixtures": ["upgrade-memory-steps", "upgrade-wide-options"],
+      "removed": "Removed serialisation of arbitrary enumerable properties on a live write. Render limits are checked before the numeric wire."
+    },
+    "modules": ["core/run_effects/engine/memory.rs", "core/session/flow/linked.rs"]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "memory/config",
+    "decision": "Read and freeze JS configuration fields and invoke seed accessors in the requested order.",
+    "evidence": {
+      "items": ["memory/config.rs#read_limits", "memory/config/seeds.rs#Budget", "memory/records/validation.rs#seed"],
+      "fixtures": ["upgrade-memory-steps", "upgrade-wide-options"],
+      "removed": "Consolidated seed validation for definitions and live handles. Budget checks seed identifiers and capacity in both SDKs."
+    },
+    "modules": ["core/memory_host/config.rs"]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "memory/render",
+    "decision": "Order JS Map entries with localeCompare, supply field lengths and slice UTF-16 windows selected by MemoryRenderRows.",
+    "evidence": {
+      "items": ["memory/config.rs#render_budget", "memory/render.rs#MemoryRenderRows"],
+      "fixtures": ["upgrade-memory-steps", "upgrade-wide-options"],
+      "removed": "Removed the duplicate kind mapping, prefix width, default and minimum checks. Both paths use MemoryRenderRows::row and render_budget."
+    },
+    "modules": ["core/memory_render.rs"]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "mcp/server",
     "decision": "Dispatch the live tool and measure the JSON representation of each block. Forward the blocks and descriptor facts for core rendering.",
     "evidence": {
@@ -611,10 +643,6 @@
   {"audited": true, "kind": "compatibility", "core": "compaction_config",
    "decision": "Read observable JS properties, handle overridden numeric intrinsics and freeze the result. validate_compaction_config owns validation and defaults.",
    "modules": ["core/compaction_config.rs"]},
-  {"audited": false, "kind": "compatibility", "core": "memory", "decision": "Map JavaScript values and identity for the core operation. Resolve capture limits, memory revisions and writes.",
-    "modules": [
-      "core/memory_render.rs"
-    ]},
   {"audited": false, "kind": "compatibility", "core": "model", "decision": "Map JavaScript values and identity for the core operation. Assemble content blocks and preserve message and tool-call identity.",
     "modules": [
       "core/assembler.rs", "core/assistant_ids.rs", "core/block_projection.rs"
@@ -903,9 +931,8 @@
     "modules": ["core/compactor/transaction/result.rs", "core/compactor/transaction.rs"]},
   {"audited": false, "kind": "runtime", "core": "memory", "decision": "Run callbacks and manage handles for this core responsibility. Resolve capture limits, memory revisions and writes.",
     "modules": [
-      "core/caller_store.rs", "core/composition/memory_run.rs", "core/memory_host/change.rs", "core/memory_host/config.rs",
-      "core/memory_host/objective.rs", "core/memory_host.rs", "core/run_effects/engine/memory.rs", "core/session/flow/storage.rs",
-      "core/session_memory.rs"
+      "core/caller_store.rs", "core/composition/memory_run.rs", "core/memory_host/change.rs",
+      "core/memory_host/objective.rs", "core/session/flow/storage.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "observation", "decision": "Run callbacks and manage handles for this core responsibility. Determine event priority, overflow, exporter completion and shutdown.",
     "modules": [
@@ -1063,7 +1090,7 @@
       "core/agent/team_result_tools/dependency.rs", "core/agent/team_result_tools.rs", "core/agent/team_results/capture.rs",
       "core/agent/team_results.rs",
       "core/agent/team_tools.rs", "core/agent/team_write_scopes.rs",
-      "core/session/flow/linked.rs", "core/session/flow/member/settlement.rs",
+      "core/session/flow/member/settlement.rs",
       "core/session/flow/member/stores.rs", "core/team_signals.rs"
     ]},
   {"audited": true, "kind": "runtime", "core": "testkit", "decision": "Run the JS fixture, collect events and close both handles in the common check order.",

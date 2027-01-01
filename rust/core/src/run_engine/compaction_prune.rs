@@ -13,7 +13,7 @@ const MARKER: &str = "\n…[tool result pruned for context]…\n";
 pub(super) fn prune(
     event: &HistoryEvent,
     sequence: Sequence,
-    max: u32,
+    max: u64,
     compaction_id: &str,
 ) -> Result<Option<[Write<HistoryEvent>; 2]>, Fault> {
     let HistoryEvent::ToolResult {
@@ -28,7 +28,8 @@ pub(super) fn prune(
     let widths = words(message)
         .map(|points| count(points.len()))
         .collect::<Result<Vec<_>, _>>()?;
-    let windows = plan_compaction_prune(f64::from(max), &widths).map_err(|_| Fault::InvalidHistorySnapshot)?;
+    let windows = plan_compaction_prune(crate::run_engine::option_number(max), &widths)
+        .map_err(|_| Fault::InvalidHistorySnapshot)?;
     let [before, after, plan @ ..] = windows.as_slice() else {
         return Ok(None);
     };

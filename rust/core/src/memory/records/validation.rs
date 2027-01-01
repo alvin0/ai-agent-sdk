@@ -5,8 +5,8 @@ use crate::{
 };
 use serde_json::Value;
 
-const ID: &str = "agent memory id must be non-empty, at most 256 characters, and contain no whitespace";
-const CONTENT: &str = "agent memory content must be a non-empty string";
+pub(crate) const ID: &str = "agent memory id must be non-empty, at most 256 characters, and contain no whitespace";
+pub(crate) const CONTENT: &str = "agent memory content must be a non-empty string";
 
 pub fn seed(host: &mut Effect<'_>) -> Result<(), Fault> {
     if host("hasId", Value::Null)? == true {

@@ -53,3 +53,11 @@ pub(super) fn dispatch(store: &Option<Arc<dyn MemoryStore>>, call: StoreCall) ->
         }
     })))
 }
+
+impl super::Session {
+    /// Access live task memory. Disabled sessions return None. Clones
+    /// can be used from a tool while the session runs.
+    pub fn memory(&self) -> Option<crate::AgentMemory> {
+        self.state.memory(self.resources.clock.clone())
+    }
+}

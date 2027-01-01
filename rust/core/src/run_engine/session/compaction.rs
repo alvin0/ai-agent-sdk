@@ -80,10 +80,10 @@ struct Request {
     #[serde(skip)]
     pins: Vec<std::sync::Arc<Message>>,
     limits: Limits,
-    max_summary_input_chars: u32,
+    max_summary_input_chars: u64,
     max_summary_request_bytes: Option<u64>,
-    max_summary_request_chars: u32,
-    max_tool_result_chars: u32,
+    max_summary_request_chars: u64,
+    max_tool_result_chars: u64,
 }
 
 #[derive(Deserialize)]

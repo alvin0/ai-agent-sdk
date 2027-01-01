@@ -211,21 +211,20 @@ impl AgentRun {
             .work_steps
             .checked_add(u32::from(advance_work))
             .ok_or(Fault::IdExhausted)?;
-        self.render_memory();
+        self.render_memory()?;
         self.resolve_context(step)
     }
 
     /// Each request reads the memory again, as a message of its own.
-    pub(super) fn render_memory(&mut self) {
-        if let Some(prompt) = &mut self.memory_prompt {
+    pub(super) fn render_memory(&mut self) -> Result<(), Fault> {
+        if let Some((memory, policy)) = &self.memory_source {
             let id = super::trace::message_id(
                 b"agent-sdk task memory\0",
                 self.config.trace_id.as_bytes(),
                 u64::from(self.steps),
             );
-            Arc::make_mut(prompt)
-                .extra
-                .insert("id".into(), serde_json::Value::String(id));
+            self.memory_prompt = memory.step_prompt(id, *policy)?;
         }
+        Ok(())
     }
 }

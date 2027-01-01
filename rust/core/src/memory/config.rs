@@ -1,5 +1,6 @@
 //! Limits and admission for configured durable memory seeds.
 
+pub(crate) mod seeds;
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
@@ -56,10 +57,22 @@ pub(crate) fn read_limits<E>(
     Ok(limits)
 }
 
-fn injected_limit(value: f64, label: &str) -> PolicyResult {
+/// An omitted render budget uses the default, even if a session specified a different injection limit.
+pub(crate) fn render_budget(input: Option<f64>) -> Result<f64, String> {
+    let value = input.unwrap_or_else(|| f64::from(DEFAULT_INJECTED));
+    check_injected(value, "render maxChars")?;
+    Ok(value)
+}
+
+pub(crate) fn check_injected(value: f64, label: &str) -> Result<(), String> {
     if value < 256.0 || value.fract() != 0.0 {
-        return Err(range(format!("agent memory {label} must be an integer >= 256")));
+        return Err(format!("agent memory {label} must be an integer >= 256"));
     }
+    Ok(())
+}
+
+fn injected_limit(value: f64, label: &str) -> PolicyResult {
+    check_injected(value, label).map_err(range)?;
     Ok(Value::Null)
 }
 
@@ -68,50 +81,26 @@ fn seed(limits: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
     let max_items = get_number(limits, "maxItems");
     let max_item_chars = get_number(limits, "maxItemChars");
     let max_chars = get_number(limits, "maxStoredChars");
-    let mut ids = HashSet::new();
-    let mut next: f64 = 1.0;
-    let mut stored = 0.0;
+    let mut plan = seeds::Budget::new([max_items, max_item_chars, max_chars]);
     loop {
         let row = host("next", Value::Null)?;
         if row.is_null() {
             break;
         }
-        let id = row.as_str().map_or_else(
-            || {
-                let id = format!("memory-{next}");
-                next += 1.0;
-                id
-            },
-            str::to_owned,
-        );
-        if let Some(successor) = id_successor(&id) {
-            next = next.max(successor);
-        }
-        if ids.contains(&id) {
-            return Err(policy_fault(
-                "TypeError",
-                format!("duplicate agent memory seed id '{id}'"),
-            ));
-        }
+        let id = plan.reserve(row.as_str()).map_err(seed_fault)?;
         let chars = number(&host("chars", Value::Null)?);
-        if chars > max_item_chars {
-            return Err(range(format!(
-                "agent memory seed '{id}' exceeds the {max_item_chars}-character limit"
-            )));
-        }
-        stored += chars;
-        if stored > max_chars {
-            return Err(range(format!(
-                "agent memory seed exceeds the {max_chars}-character limit"
-            )));
-        }
+        plan.add(&id, chars).map_err(seed_fault)?;
         host("capture", Value::Null)?;
-        ids.insert(id);
     }
-    if f64::from(u32::try_from(ids.len()).unwrap_or(u32::MAX)) > max_items {
-        return Err(range(format!("agent memory seed exceeds the {max_items}-item limit")));
-    }
+    plan.finish().map_err(seed_fault)?;
     Ok(Value::Null)
+}
+
+fn seed_fault(reason: seeds::Rejection) -> Value {
+    match reason {
+        seeds::Rejection::Duplicate(message) => policy_fault("TypeError", message),
+        seeds::Rejection::Limit(message) => range(message),
+    }
 }
 
 fn get_number(value: &Value, key: &str) -> f64 {

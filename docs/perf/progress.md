@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The memory of an agent is read before every request (2027-01-01)
+
+- **Range:** the commit after `df3e30b2`. Core ABI stays 1049, the matrix stays at 40 done and 78 partial. 21 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - When a tool changes `session.memory`, the next request of the same run has the change. Before, only the next run had it, so a forgotten fact was still sent.
+  - `session.memory.remember` reads `id`, `kind` and `content` and ignores other fields, also after the first run.
+  - `memory` and `compaction` accept limits up to `Number.MAX_SAFE_INTEGER`.
+- **Rust:** new `Session::memory()` with `remember`, `forget`, `items`, `render` and `snapshot`, usable from a tool during a run, and `AgentBuilder::memory_config` with limits and initial notes. The checks of notes and limits have one owner (`memory/config`). Still missing in Rust: a memory of its own outside a session, its restore, and one memory for several sessions.
+- **Checks of the lane:** 529 tests of the Rust consumer with an empty `PATH`, 1,844 native and 600 WASM tests, 35 comparisons on 0.1.19. It did not run the full suites, CI does.
+
 ## Deep tool arguments go back to Anthropic complete (2027-01-01)
 
 - **Range:** the commit after `d8e80a65`. Core ABI stays 1049, the matrix stays at 40 done and 78 partial. 24 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left. The row about 128 levels keeps its other half: an event of a provider that is nested deeper still fails the request.

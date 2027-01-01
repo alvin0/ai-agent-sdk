@@ -8,6 +8,10 @@ use crate::run_engine::{Completion, Effect, EffectId, memory::Restored};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+mod access;
+pub use crate::run_engine::memory::AgentMemoryConfig;
+pub use access::{AgentMemory, AgentMemoryItem, AgentMemoryKind, AgentMemorySeed};
+
 /// Options for a store with an application-owned key.
 pub struct StoreOptions {
     /// Stable key of the conversation.

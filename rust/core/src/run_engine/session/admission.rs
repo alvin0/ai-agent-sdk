@@ -226,7 +226,7 @@ impl JsonSession {
             self.start_with_sources(
                 (run, message),
                 (input.prepare_tool_sources, input.tools_disabled),
-                (&input.run_id, &input.stamp),
+                &input.stamp,
             )
         }
     }

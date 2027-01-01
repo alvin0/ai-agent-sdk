@@ -186,9 +186,9 @@ fn projection(run: (&str, &Value), plan: &Plan, summary: &Value, after: f64) -> 
 #[serde(rename_all = "camelCase")]
 pub struct Maintenance {
     trigger: String,
-    retries: u32,
+    retries: u64,
     auto: bool,
-    overflow_limit: u32,
+    overflow_limit: u64,
     context_overflow: bool,
 }
 
@@ -218,7 +218,7 @@ pub async fn maintain(host: &impl Host, options: Maintenance, signal: &AbortSign
     maintain_pressure(&callbacks, options.retries).await
 }
 
-async fn maintain_pressure<H: Host>(callbacks: &Callbacks<'_, H>, retries: u32) -> Outcome {
+async fn maintain_pressure<H: Host>(callbacks: &Callbacks<'_, H>, retries: u64) -> Outcome {
     let mut last = Value::Null;
     for _ in 0..=retries {
         match callbacks.call("compact", Value::Null).await {

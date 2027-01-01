@@ -62,11 +62,15 @@ impl<J: Js> Flow<J> {
             _ => ("memoryRender", None),
         };
         let call = js.get_static(port, method)?;
-        let result = if let Some(packet) = packet {
+        let result = if op == "store" {
+            let source = args.first().cloned().unwrap_or_else(|| js.undefined());
+            let seed = crate::js_glue::memory_host::capture_seed(js, &source)?;
+            js.invoke(&call, port, from_ref(&self.h("store", &[seed])?))?
+        } else if let Some(packet) = packet {
             js.invoke(&call, port, from_ref(&self.h(packet, args)?))?
         } else if method == "memoryRender" {
             let max = args.first().cloned().unwrap_or_else(|| js.undefined());
-            js.invoke(&call, port, &[crate::js_glue::session_memory::render_limit(js, max)])?
+            js.invoke(&call, port, &[crate::js_glue::session_memory::render_limit(js, max)?])?
         } else {
             js.invoke(&call, port, args)?
         };

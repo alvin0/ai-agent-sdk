@@ -84,6 +84,13 @@ impl AgentBuilder {
         self
     }
 
+    /// Enable pinned task memory with custom limits and initial notes. Each
+    /// new session starts with its own copy. The default configuration has no seeds.
+    pub fn memory_config(mut self, settings: crate::AgentMemoryConfig) -> Self {
+        self.definition.memory_config = Some(settings);
+        self.memory(true)
+    }
+
     /// Enable or disable task memory.
     pub fn memory(mut self, enabled: bool) -> Self {
         self.definition.memory = Some(enabled);

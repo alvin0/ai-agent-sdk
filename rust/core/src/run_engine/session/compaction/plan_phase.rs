@@ -32,7 +32,7 @@ impl Estimate {
             let fixed = self.total - self.row_costs.iter().skip(1).sum::<f64>();
             let memory = session
                 .memory_policy
-                .map_or(0., |p| f64::from(p.max_injected_chars) + 16.);
+                .map_or(0., |p| crate::run_engine::option_number(p.max_injected_chars) + 16.);
             let valid = request.limits.context.is_some()
                 && request.tools.is_empty()
                 && request.provider == session.config.provider

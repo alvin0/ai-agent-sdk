@@ -3,7 +3,6 @@ use crate::model::Message;
 use crate::run_engine::{
     Fault, HistoryEvent, ModelFailure, Reason, Step,
     history_log::WithQueue,
-    message_id::message_id,
     report::Status,
     wire::{WireFault, decode},
 };
@@ -22,11 +21,11 @@ impl JsonSession {
         &mut self,
         run: &mut AgentRun,
         message: Option<Arc<Message>>,
-        (run_id, stamp): (&str, &Stamp),
+        stamp: &Stamp,
     ) -> Result<Step, WireFault> {
         let (reserved, refusal) = self.reserve_input(message.as_ref())?;
         run.team_memory.clone_from(&self.team_memory);
-        let captured = match self.project_memory(run, message.as_ref(), (run_id, stamp)) {
+        let captured = match self.project_memory(run, message.as_ref(), stamp) {
             Err(WireFault::Run(Fault::HostFailure)) if self.config.caller_memory.is_some() => {
                 run.history = std::mem::take(&mut self.history);
                 return Self::refuse_input(run, crate::run_engine::store_call::failure()?);
@@ -196,7 +195,7 @@ impl JsonSession {
         &mut self,
         run: &mut AgentRun,
         input: Option<&Arc<Message>>,
-        (run_id, stamp): (&str, &Stamp),
+        stamp: &Stamp,
     ) -> Result<bool, WireFault> {
         let Some((memory, policy)) = self.memory.as_mut().zip(self.memory_policy) else {
             return Ok(false);
@@ -211,17 +210,15 @@ impl JsonSession {
             }
             return Ok(policy.auto_capture_objective);
         }
-        memory.write(|memory| {
-            if policy.auto_capture_objective
-                && let Some(input) = input
-            {
-                memory.capture_once(input, &stamp.at).map_err(WireFault::Run)?;
-            }
-            run.memory_prompt = memory
-                .render_message(message_id(run_id, "memory"), policy.max_injected_chars)
-                .map_err(WireFault::Run)?
-                .map(Arc::new);
-            Ok(policy.auto_capture_objective)
-        })
+        if let Some(input) = input.filter(|_| policy.auto_capture_objective) {
+            memory.write(|memory| {
+                memory
+                    .capture_once(input, &stamp.at)
+                    .map_err(WireFault::Run)
+                    .map(|_| ())
+            })?;
+        }
+        run.memory_source = Some((memory.handle().clone(), policy));
+        Ok(policy.auto_capture_objective)
     }
 }

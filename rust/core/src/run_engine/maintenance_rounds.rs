@@ -6,8 +6,8 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Config {
     pub(super) auto: bool,
-    pub(super) pressure_retries: u32,
-    pub(super) overflow_retries: u32,
+    pub(super) pressure_retries: u64,
+    pub(super) overflow_retries: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -35,7 +35,7 @@ pub enum Next {
 }
 
 enum Pending {
-    Pressure { retries: u32, last: Option<Checkpoint> },
+    Pressure { retries: u64, last: Option<Checkpoint> },
     Overflow,
 }
 
@@ -133,7 +133,10 @@ impl Maintenance {
             return Next::Dispatch;
         }
         self.select_turn(turn);
-        if !self.state.allow_overflow(f64::from(self.config.overflow_retries)) {
+        if !self
+            .state
+            .allow_overflow(crate::run_engine::option_number(self.config.overflow_retries))
+        {
             return Next::Dispatch;
         }
         self.pending = Some(Pending::Overflow);
@@ -168,7 +171,7 @@ impl Maintenance {
         }
     }
 
-    fn complete_pressure(&mut self, retries: u32, mut last: Option<Checkpoint>, receipt: Receipt) -> Next {
+    fn complete_pressure(&mut self, retries: u64, mut last: Option<Checkpoint>, receipt: Receipt) -> Next {
         match receipt {
             Receipt::Skipped => (),
             Receipt::Failed => {

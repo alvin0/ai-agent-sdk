@@ -181,12 +181,10 @@ fn start<J: Js>(js: J, ledger: &J::Value, action: J::Value) -> JsResult<J> {
 }
 
 /// Without a limit of its caller, `render` has the default one.
-pub(super) fn render_limit<J: Js>(js: J, max: J::Value) -> J::Value {
-    if js.is_undefined(&max) {
-        js.number(f64::from(crate::memory::config::DEFAULT_INJECTED))
-    } else {
-        max
-    }
+pub(super) fn render_limit<J: Js>(js: J, max: J::Value) -> JsResult<J> {
+    let raw = (!js.is_undefined(&max)).then(|| js.numeric(&max).unwrap_or(f64::NAN));
+    let limit = crate::memory::config::render_budget(raw).map_err(|message| js.error("RangeError", &message))?;
+    Ok(js.number(limit))
 }
 
 fn render<J: Js>(js: J, memory: J::Value, max: J::Value, (accounting, hooks): (J::Value, J::Value)) -> JsResult<J> {

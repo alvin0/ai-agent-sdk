@@ -29,12 +29,14 @@ pub use agent::{InteractiveUserInputBroker, UserInputSubscription};
 pub use agent::{NextDecision, ToolInterceptor};
 pub use core::memory::archive::LogInfo;
 pub use core::memory::archive::{ArchiveRequest, ContextOptimizationMetrics};
+pub use core::run_engine::agent::AgentMemoryConfig;
 pub use core::run_engine::agent::controls::{
     AGENT_CONTROL_TOOLS, AgentControlTools, AgentMode, Commentary, CompletionSubmission, TerminalRecovery,
     UserInputAnswer, UserInputChoice, UserInputDecision, UserInputQuestion, UserInputRequest, UserInputRequestId,
     UserInputResponse,
 };
 pub use core::run_engine::agent::pending::ApprovalDecision;
+pub use core::run_engine::agent::{AgentMemory, AgentMemoryItem, AgentMemoryKind, AgentMemorySeed};
 pub use core::run_engine::agent::{DenialSource, PermissionDecision, PermissionDenied, PermissionRequest};
 pub use core::run_engine::agent::{
     Hook, HookDecision, HookEvent, HookFailurePolicy, HookInput, HookMessageEvent, HookOutput,

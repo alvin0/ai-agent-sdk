@@ -1,0 +1,78 @@
+{
+  "steps": [
+    [
+      true,
+      false
+    ],
+    [
+      true,
+      true
+    ],
+    [
+      true,
+      false
+    ]
+  ],
+  "rendered": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- constraint [kept]: \"Always use the test inbox\"\n</task-memory>",
+  "defaultRender": "<task-memory>\nRetained context is background from earlier work. Newer user messages supersede conflicting objectives or constraints below. Follow the latest request and its output format.\n- constraint [kept]: \"Always use the test inbox\"\n</task-memory>",
+  "before": {
+    "replies": [
+      "ok",
+      "ok",
+      "TypeError: agent memory id must be non-empty, at most 256 characters, and contain no whitespace",
+      "TypeError: agent memory id must be non-empty, at most 256 characters, and contain no whitespace",
+      "TypeError: agent memory content must be a non-empty string",
+      "RangeError: agent memory render maxChars must be an integer >= 256"
+    ],
+    "reads": [
+      "id",
+      "id",
+      "id",
+      "id",
+      "id",
+      "kind",
+      "content",
+      "content",
+      "id",
+      "content",
+      "kind"
+    ],
+    "items": [
+      [
+        "next",
+        "constraint",
+        "Never reset the test inbox"
+      ]
+    ]
+  },
+  "after": {
+    "replies": [
+      "ok",
+      "ok",
+      "TypeError: agent memory id must be non-empty, at most 256 characters, and contain no whitespace",
+      "TypeError: agent memory id must be non-empty, at most 256 characters, and contain no whitespace",
+      "TypeError: agent memory content must be a non-empty string",
+      "RangeError: agent memory render maxChars must be an integer >= 256"
+    ],
+    "reads": [
+      "id",
+      "id",
+      "id",
+      "id",
+      "id",
+      "kind",
+      "content",
+      "content",
+      "id",
+      "content",
+      "kind"
+    ],
+    "items": [
+      [
+        "next",
+        "constraint",
+        "Never reset the test inbox"
+      ]
+    ]
+  }
+}

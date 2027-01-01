@@ -19,56 +19,67 @@ const OBJECTIVE: &str = "original-objective";
 
 use crate::team::memory::Kind;
 
-impl Kind {
-    const fn index(self) -> f64 {
-        match self {
-            Self::Objective => 0.0,
-            Self::Constraint => 1.0,
-            Self::Decision => 2.0,
-            Self::Fact => 3.0,
-            Self::Progress => 4.0,
-            Self::NextStep => 5.0,
-        }
-    }
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// One memory edit. Use the same id to replace an existing item.
+pub struct AgentMemorySeed {
+    /// Missing by default. Generated when the seed is remembered.
+    pub id: Option<String>,
+    /// Priority and role in the pinned task message.
+    pub kind: Kind,
+    /// Nonempty note. Outer whitespace is trimmed when remembered.
+    pub content: String,
 }
 
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Seed {
-    id: Option<String>,
-    kind: Kind,
-    content: String,
-}
+pub(super) type Seed = AgentMemorySeed;
 
-#[derive(Clone, Deserialize)]
+/// Pinned memory settings for a session. Limits count UTF-16 code units.
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Config {
-    auto_capture_objective: bool,
-    max_injected_chars: u32,
-    max_items: u32,
-    max_item_chars: u32,
-    max_stored_chars: u32,
+pub struct AgentMemoryConfig {
+    /// Capture the first user objective unless seeded. Enabled by default.
+    pub auto_capture_objective: bool,
+    /// Maximum rendered length. Defaults to 12,000. Minimum 256.
+    pub max_injected_chars: u64,
+    /// Number of distinct items. Defaults to 1,024.
+    pub max_items: u64,
+    /// Maximum length of one note. Defaults to 65,536.
+    pub max_item_chars: u64,
+    /// Total retained text length. Defaults to 1,048,576.
+    pub max_stored_chars: u64,
+    /// Initial records in insertion order. Empty by default.
     #[serde(default)]
-    seed: Vec<Seed>,
+    pub seed: Vec<AgentMemorySeed>,
 }
 
-#[derive(Serialize)]
+pub(super) type Config = AgentMemoryConfig;
+mod limits;
+
+/// One independent copy of a stored task note. Edit the memory with AgentMemory::remember.
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Item {
-    id: String,
-    kind: Kind,
-    content: String,
-    created_at: String,
-    updated_at: String,
+pub struct AgentMemoryItem {
+    /// Unique id within this memory.
+    pub id: String,
+    /// Role in the task prompt.
+    pub kind: Kind,
+    /// Stored text.
+    pub content: String,
+    /// UTC timestamp of the first write.
+    pub created_at: String,
+    /// UTC timestamp of the latest write.
+    pub updated_at: String,
     #[serde(skip)]
     position: u32,
 }
+
+pub(super) type Item = AgentMemoryItem;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Snapshot<'a> {
     version: u8,
-    items: Vec<&'a Item>,
+    pub(super) items: Vec<&'a Item>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     explicit_original_objective: bool,
 }
@@ -76,7 +87,7 @@ pub(super) struct Snapshot<'a> {
 #[derive(Clone, Copy)]
 pub(super) struct RunPolicy {
     pub(super) auto_capture_objective: bool,
-    pub(super) max_injected_chars: u32,
+    pub(super) max_injected_chars: u64,
 }
 
 mod defaults;
@@ -120,9 +131,9 @@ impl Memory {
         }
         let seed = std::mem::take(&mut config.seed);
         let capacity = MemoryCapacity::new(
-            f64::from(config.max_items),
-            f64::from(config.max_item_chars),
-            f64::from(config.max_stored_chars),
+            crate::run_engine::option_number(config.max_items),
+            crate::run_engine::option_number(config.max_item_chars),
+            crate::run_engine::option_number(config.max_stored_chars),
         )
         .map_err(|_| Fault::InvalidMemory)?;
         let mut memory = Self {
@@ -141,7 +152,7 @@ impl Memory {
     fn store(&mut self, seed: Seed, at: &str, explicit: bool) -> Result<&Item, Fault> {
         let generated = seed.id.is_none().then(|| self.capacity.next_id());
         let id = seed.id.unwrap_or_else(|| format!("memory-{}", self.capacity.next_id()));
-        if id.is_empty() || js_trim(&id) != id {
+        if !crate::memory::records::validation::valid_id(&id) {
             return Err(Fault::InvalidMemory);
         }
         let content = js_trim(&seed.content);
@@ -219,11 +230,11 @@ impl Memory {
         }
     }
 
-    pub(super) fn render_message(&self, id: String, max_injected_chars: u32) -> Result<Option<Message>, Fault> {
+    pub(super) fn render_message(&self, id: String, max_injected_chars: u64) -> Result<Option<Message>, Fault> {
         if self.rows.is_empty() {
             return Ok(None);
         }
-        let text = self.render(f64::from(max_injected_chars))?;
+        let text = self.render(crate::run_engine::option_number(max_injected_chars))?;
         Ok(Self::prompt(id, text))
     }
 
@@ -245,9 +256,7 @@ impl Memory {
     }
 
     pub(super) fn render(&self, max_chars: f64) -> Result<String, Fault> {
-        if max_chars < 256.0 || !crate::accounting::is_safe_integer(max_chars) {
-            return Err(Fault::InvalidMemory);
-        }
+        crate::memory::config::check_injected(max_chars, "render maxChars").map_err(|_| Fault::InvalidMemory)?;
         if self.rows.is_empty() {
             return Ok(String::new());
         }
@@ -259,8 +268,12 @@ impl Memory {
         });
         let mut layout = Vec::with_capacity(rows.len().saturating_mul(2));
         for row in &rows {
-            let prefix = 7.0 + f64::from(text_units(row.kind.label())?) + f64::from(text_units(&row.id)?);
-            layout.extend([row.kind.index(), prefix]);
+            let kind = row.kind.label();
+            layout.extend(MemoryRenderRows::row(
+                Some(kind),
+                f64::from(text_units(kind)?),
+                f64::from(text_units(&row.id)?),
+            ));
         }
         let available = max_chars
             - f64::from(text_units(MEMORY_RENDER_PREAMBLE)?)

@@ -127,8 +127,8 @@ impl Request {
         model.reasoning_effort.clone_from(&policy.summarization_effort);
         model.limits.model_timeout = policy.summary_timeout;
         let mut summary_limits = ModelLimits::default();
-        summary_limits.max_model_response_bytes = Some(u64::from(policy.max_summary_response_bytes));
-        summary_limits.max_model_stream_events = Some(u64::from(policy.max_summary_stream_events));
+        summary_limits.max_model_response_bytes = Some(policy.max_summary_response_bytes);
+        summary_limits.max_model_stream_events = Some(policy.max_summary_stream_events);
         let tools = model
             .tools
             .iter()
@@ -153,13 +153,13 @@ impl Request {
             system: Some(model.system.to_string()),
             limits: Limits {
                 context,
-                max_input_tokens: policy.max_input_tokens.map(f64::from),
+                max_input_tokens: policy.max_input_tokens.map(crate::run_engine::option_number),
                 threshold_ratio: policy.threshold_ratio,
-                retain_tokens: policy.retain_tokens.map(f64::from),
+                retain_tokens: policy.retain_tokens.map(crate::run_engine::option_number),
                 retain_ratio: policy.retain_ratio.unwrap_or(compaction_config::RETAIN_RATIO),
             },
             max_summary_input_chars: policy.max_summary_input_chars,
-            max_summary_request_bytes: Some(u64::from(policy.max_summary_request_bytes)),
+            max_summary_request_bytes: Some(policy.max_summary_request_bytes),
             max_summary_request_chars: policy.max_summary_request_chars,
             max_tool_result_chars: policy.max_tool_result_chars,
         }

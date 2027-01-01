@@ -1,4 +1,4 @@
-use super::{Js, JsResult, freeze, seed_field};
+use super::{Js, JsResult, freeze, validate_seed};
 use crate::js_glue::{iterable, sync_policy};
 use serde_json::{Value, json};
 
@@ -58,9 +58,7 @@ pub(super) fn resolve<J: Js>(js: J, input: &J::Value) -> JsResult<J> {
                     return Ok(Value::Null);
                 };
                 current = item;
-                sync_policy::agent(js, "memorySeedValidate", &Value::Null, |kind, _| {
-                    sync_policy::encode(js, seed_field(js, &current, kind)?)
-                })?;
+                validate_seed(js, &current)?;
                 let id = js.get_static(&current, "id")?;
                 if js.nullish(&id) {
                     Ok(Value::Bool(false))

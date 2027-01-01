@@ -25,10 +25,10 @@ struct Policy {
     retain_tokens: Option<f64>,
     retain_ratio: Option<f64>,
     max_summary_tokens: f64,
-    max_summary_input_chars: u32,
+    max_summary_input_chars: u64,
     max_summary_request_bytes: Option<u64>,
-    max_summary_request_chars: u32,
-    max_tool_result_chars: u32,
+    max_summary_request_chars: u64,
+    max_tool_result_chars: u64,
     max_summary_response_bytes: u64,
     max_summary_stream_events: u64,
 }

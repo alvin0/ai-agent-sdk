@@ -1,15 +1,9 @@
-use super::{Js, JsResult, iterable, model_metadata, number_or};
-use crate::memory::{MEMORY_RENDER_CLOSING, MEMORY_RENDER_PREAMBLE, MemoryRenderRows, config::DEFAULT_INJECTED};
+use super::{Js, JsResult, iterable, model_metadata};
+use crate::memory::{MEMORY_RENDER_CLOSING, MEMORY_RENDER_PREAMBLE, MemoryRenderRows};
 
 pub(super) fn render<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let records = js.get_static(args, "0")?;
-    let max = number_or(js, js.get_static(args, "1")?, f64::from(DEFAULT_INJECTED));
-    let integer = js.call_static(&js.global_value("Number")?, "isInteger", std::slice::from_ref(&max))?;
-    if !js.truthy(&integer)
-        || model_metadata::compare(js, max.clone(), js.number(256.0))? == Some(std::cmp::Ordering::Less)
-    {
-        return Err(js.error("RangeError", "agent memory render maxChars must be an integer >= 256"));
-    }
+    let max = super::session_memory::render_limit(js, js.get_static(args, "1")?)?;
     let items = model_metadata::array_copy(js, js.call_static(&records, "values", &[])?)?;
     if js.numeric(&js.get_static(&items, "length")?) == Some(0.0) {
         return Ok(js.string(""));
@@ -61,18 +55,10 @@ fn layout<J: Js>(js: J, items: &[J::Value]) -> JsResult<J, Vec<f64>> {
     let mut facts = Vec::new();
     for item in items {
         let kind = js.get_static(item, "kind")?;
-        let kind = match js.text(&kind).as_deref() {
-            Some("objective") => 0.0,
-            Some("constraint") => 1.0,
-            Some("decision") => 2.0,
-            Some("fact") => 3.0,
-            Some("progress") => 4.0,
-            Some("next-step") => 5.0,
-            _ => f64::NAN,
-        };
+        let kind = js.text(&kind);
         let kind_length = length(js, &js.get_static(item, "kind")?)?;
         let id_length = length(js, &js.get_static(item, "id")?)?;
-        facts.extend([kind, 7.0 + kind_length + id_length]);
+        facts.extend(MemoryRenderRows::row(kind.as_deref(), kind_length, id_length));
     }
     Ok(facts)
 }

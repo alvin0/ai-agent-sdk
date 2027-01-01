@@ -36,6 +36,18 @@ pub(super) fn initialize(config: &mut super::config::SessionConfig) -> Result<Op
 }
 
 impl JsonMemory {
+    pub(in crate::run_engine) fn step_prompt(
+        &self,
+        id: String,
+        policy: crate::run_engine::memory::RunPolicy,
+    ) -> Result<Option<Arc<crate::model::Message>>, Fault> {
+        self.0
+            .lock()
+            .map_err(|_| Fault::HostFailure)?
+            .render_message(id, policy.max_injected_chars)
+            .map(|prompt| prompt.map(Arc::new))
+    }
+
     pub fn new(input: &str) -> Result<Self, WireFault> {
         let Initial {
             config,
@@ -66,25 +78,29 @@ impl JsonMemory {
 }
 
 pub(super) enum Storage {
-    Owned(Box<Memory>),
+    Owned(JsonMemory),
     Shared(JsonMemory),
 }
 
 impl Storage {
-    pub(super) fn read<T>(&self, operation: impl FnOnce(&Memory) -> Result<T, WireFault>) -> Result<T, WireFault> {
+    pub(super) fn owned(memory: Memory) -> Self {
+        Self::Owned(JsonMemory(Arc::new(Mutex::new(memory))))
+    }
+
+    pub(super) fn handle(&self) -> &JsonMemory {
         match self {
-            Self::Owned(local) => operation(local),
-            Self::Shared(shared) => shared.read(operation),
+            Self::Owned(inner) | Self::Shared(inner) => inner,
         }
+    }
+
+    pub(super) fn read<T>(&self, operation: impl FnOnce(&Memory) -> Result<T, WireFault>) -> Result<T, WireFault> {
+        self.handle().read(operation)
     }
 
     pub(super) fn write<T>(
         &mut self,
         operation: impl FnOnce(&mut Memory) -> Result<T, WireFault>,
     ) -> Result<T, WireFault> {
-        match self {
-            Self::Owned(local) => operation(local),
-            Self::Shared(shared) => shared.write(operation),
-        }
+        self.handle().write(operation)
     }
 }

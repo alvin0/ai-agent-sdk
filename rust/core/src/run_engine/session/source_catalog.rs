@@ -65,7 +65,7 @@ impl JsonSession {
         &mut self,
         (run, message): (&mut AgentRun, Option<std::sync::Arc<Message>>),
         (capture, tools_disabled): (bool, bool),
-        (run_id, stamp): (&str, &Stamp),
+        stamp: &Stamp,
     ) -> Result<(Step, Option<Box<Pending>>), WireFault> {
         if capture {
             let id = run.next_id().map_err(WireFault::Run)?;
@@ -82,7 +82,7 @@ impl JsonSession {
                 Some(Box::new(Pending::new(id, message, tools_disabled))),
             ));
         }
-        let step = self.admit(run, message, (run_id, stamp)).inspect_err(|_| {
+        let step = self.admit(run, message, stamp).inspect_err(|_| {
             self.maintenance = run.maintenance.take();
         })?;
         Ok((step, None))
@@ -163,7 +163,7 @@ impl JsonSession {
         active.run.tool_catalog = catalog;
         active.tool_source_snapshots = references;
         active.publish_source_snapshots = true;
-        let step = self.admit(&mut active.run, pending.message, (&active.run_id, stamp));
+        let step = self.admit(&mut active.run, pending.message, stamp);
         if step.is_err() {
             self.maintenance = active.run.maintenance.take();
         } else {

@@ -5,6 +5,18 @@ mod runtime;
 use super::Limits;
 use serde::Deserialize;
 
+impl super::Definition {
+    /// Begin a session with the resources declared by this definition.
+    pub fn session_options(&self) -> super::SessionOptions {
+        super::SessionOptions {
+            id: self.id.clone(),
+            mode: self.mode.name().to_owned(),
+            tools: !self.tools.is_empty(),
+            ..Default::default()
+        }
+    }
+}
+
 /// Inputs needed to select a session's resources, independent of their host representation.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

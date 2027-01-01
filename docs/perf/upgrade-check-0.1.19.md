@@ -11,10 +11,7 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | Area | 0.1.19 | This branch |
 |---|---|---|
 | `compact()` while the model lookup hangs, with a signal | ends with the reason of the signal | never ends |
-| `session.memory.remember` or `forget` inside a tool | the next request of the run has the change | only the next run has it, so a forgotten fact is still sent |
 | `imageRetention` with `drop-pruned` near the history limit | the old image is dropped first and the run goes on | the run fails with the history limit |
-| Limits above 4,294,967,295 in `memory` (three fields) or `compaction` (three fields) | work as "no limit" | every run, or every compaction, fails |
-| `session.memory.remember` with more fields after the first run | the other fields are ignored | throws |
 | A `history` of the application with a field that is `undefined` | accepted | "Invalid agent session configuration" |
 | Failed model lookup for the budget of the compaction | asked once | asked in every step |
 | Number of the turn after a hook rewrote a stored prompt | 2, 3 | 1, 2 |
@@ -172,6 +169,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - A ready task on the board started a worker again that had failed. A notice for a worker that could not start at that moment (no free place, or another worker wrote to the same paths) was not kept for its next run.
 - An A2A task failed when the task before it in the same conversation was canceled while the session was made. A block with an `undefined` property broke the answer of a tool of an MCP server, and an image with one arrived as text.
 - Arguments of an old tool call nested deeper than 128 levels went back to Anthropic as `{}` without an error.
+- A change of `session.memory` by a tool reached only the next run, so a forgotten fact was still sent. `session.memory.remember` refused further fields after the first run. Limits above 4,294,967,295 in `memory` and `compaction` made every run or every compaction fail.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.
 - The conversation id that an application sets for a worker, with `workerSessionOptions` or a factory, was replaced by a new one.

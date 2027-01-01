@@ -11,13 +11,16 @@ use serde_json::{Value, json};
 const TRUNCATED: &str = "\n…[truncated for compaction]…\n";
 
 pub(super) struct Replay {
-    max: u32,
-    remaining: u32,
+    max: f64,
+    remaining: f64,
 }
 
 impl Replay {
-    pub(super) const fn new(max: u32, remaining: u32) -> Self {
-        Self { max, remaining }
+    pub(super) fn new(max: u64, remaining: u64) -> Self {
+        Self {
+            max: super::option_number(max),
+            remaining: super::option_number(remaining),
+        }
     }
 
     pub(super) fn content(&mut self, message: &Message) -> Result<Vec<ContentBlock>, WireFault> {
@@ -92,12 +95,11 @@ impl Replay {
     fn window(&mut self, kind: f64, text: &str) -> Result<String, WireFault> {
         let length = js_json_utf16::text_size(text).0;
         let length = f64::from(u32::try_from(length).map_err(|_| invalid())?);
-        let plan = plan_compaction_replay(f64::from(self.max), f64::from(self.remaining), &[kind, length])
-            .map_err(|_| invalid())?;
+        let plan = plan_compaction_replay(self.max, self.remaining, &[kind, length]).map_err(|_| invalid())?;
         let &[remaining, tag, head, tail] = plan.as_slice() else {
             return Err(invalid());
         };
-        self.remaining = u32::try_from(width(remaining)?).map_err(|_| invalid())?;
+        self.remaining = remaining;
         match tag {
             0.0 => Ok(text.to_owned()),
             1.0 => Ok(js_json_utf16::truncate(text, width(head)?)),

@@ -82,7 +82,7 @@ impl<J: Js> Records<J> {
         let next = self.capacity(Operation::NextId, &[])?;
         for field in ["maxItems", "maxItemChars", "maxStoredChars"] {
             let limit = js.numeric(&js.get_static(&limits, field)?);
-            if !limit.is_some_and(|n| n.fract() == 0.0 && n <= f64::from(u32::MAX)) {
+            if !limit.is_some_and(crate::accounting::is_safe_integer) {
                 return js.object();
             }
         }
@@ -257,6 +257,24 @@ fn string_or_null<J: Js>(js: J, value: J::Value) -> J::Value {
     } else {
         js.null()
     }
+}
+
+pub(super) fn validate_seed<J: Js>(js: J, source: &J::Value) -> JsResult<J, ()> {
+    use crate::js_glue::sync_policy;
+    sync_policy::agent(js, "memorySeedValidate", &serde_json::Value::Null, |name, _| {
+        sync_policy::encode(js, seed_field(js, source, name)?)
+    })?;
+    Ok(())
+}
+
+/// Read only the three fields of a seed. Items of an earlier run can
+/// carry timestamps and application properties unrelated to memory.
+pub(super) fn capture_seed<J: Js>(js: J, source: &J::Value) -> JsResult<J> {
+    validate_seed(js, source)?;
+    let id = js.get_static(source, "id")?;
+    let content = js.get_static(source, "content")?;
+    let kind = js.get_static(source, "kind")?;
+    js.record_static(&[("id", id), ("content", content), ("kind", kind)])
 }
 
 fn seed_field<J: Js>(js: J, source: &J::Value, name: &str) -> JsResult<J> {
