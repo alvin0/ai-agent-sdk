@@ -199,6 +199,7 @@ async fn abandon_rotation() -> Result<()> {
     let home = login_home::Home::create()?;
     let (client, listener, file) = login(&home).await?;
     let initial = file.commit(&case.initial, None).await?;
+    let before = std::fs::read(file.path())?;
     let trace = Trace::default();
     let grant = json!({"id_token":"fake-id","access_token":"fake-access","refresh_token":"fake-next"});
     // Once the peer answers, drop the waiting application future. No other
@@ -211,14 +212,15 @@ async fn abandon_rotation() -> Result<()> {
             result?;
         }
     }
-    let rotated = loop {
-        let saved = file.read().await?.ok_or("missing existing grant")?;
-        if saved.revision != initial {
-            break saved.value;
-        }
+    // The detached writer atomically replaces this private fixture once. A single
+    // open sees the old or new bytes. Opening the store across the rename would
+    // correctly fail its check that the handle and path still identify one file.
+    while std::fs::read(file.path())? == before {
         tokio::time::sleep(Duration::from_millis(5)).await;
-    };
-    let actual = serde_json::to_value(rotated)?;
+    }
+    let saved = file.read().await?.ok_or("missing existing grant")?;
+    assert_ne!(saved.revision, initial);
+    let actual = serde_json::to_value(saved.value)?;
     assert_eq!(
         actual.pointer("/tokens/refresh_token"),
         observed.pointer("/refresh/saved")

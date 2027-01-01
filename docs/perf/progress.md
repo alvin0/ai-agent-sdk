@@ -2,6 +2,11 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The Codex login test no longer reads during the replacement (2027-01-01)
+
+- **Range:** the commit after `a0c7027b`, one test file, no product change.
+- The test waited for a new token by opening the login file again and again. When the file was replaced during such a read, the store refused it, as 0.1.19 does. The test now waits for the change of the bytes and reads the store once afterwards. 200 of 200 runs passed.
+
 ## Workers get their own steps and tools (2027-01-01)
 
 - **Range:** the commit after `5487112f`. Core ABI 1047 → 1048, the matrix stays at 40 done and 78 partial. 27 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
