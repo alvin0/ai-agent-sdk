@@ -134,9 +134,9 @@ impl<J: Js> Live<J> {
         }
         self.method("synthesis", "whenQuiet", &[signal])
     }
-    fn local_id(&self, name: &J::Value, error: &str) -> JsResult<J> {
+    pub(super) fn local_id(&self, name: &J::Value, error: &str) -> JsResult<J> {
         let js = self.team.js;
-        let worker = self.method("team", "workerAt", from_ref(name))?;
+        let worker = self.method("team", "memberAt", from_ref(name))?;
         if js.nullish(&worker) {
             return self.policy("teamPortFacadeError", js.array(&[js.string(error), name.clone()])?);
         }

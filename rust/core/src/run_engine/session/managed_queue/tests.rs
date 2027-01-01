@@ -35,3 +35,24 @@ fn replacing_work_drops_its_old_prerequisite_but_preserves_its_dependents() -> R
     assert_eq!(queue.dispatch()?, [consumer]);
     Ok(())
 }
+
+#[test]
+fn an_expired_close_frees_capacity_once_but_retains_names_and_dependencies_until_idle() -> Result<(), Fault> {
+    let mut queue = ManagedQueue::new(1, 4)?;
+    let first = queue.admit("alpha".into(), &[], AdmissionKind::Direct)?;
+    assert_eq!(queue.dispatch()?, [first]);
+    let waiting = queue.admit("after".into(), &["alpha".into()], AdmissionKind::Queued)?;
+    let next = queue.admit("beta".into(), &[], AdmissionKind::Queued)?;
+    assert!(queue.drain(first)?);
+    assert!(!queue.drain(first)?);
+    assert!(queue.draining(first));
+    assert_eq!(queue.lookup("alpha"), Some(first));
+    assert_eq!(queue.dispatch()?, [next]);
+    queue.settle(first, Status::Closed)?;
+    queue.remove_address(first)?;
+    assert_eq!(queue.lookup("alpha"), None);
+    assert!(queue.dispatch()?.is_empty());
+    queue.settle(next, Status::Completed)?;
+    assert_eq!(queue.dispatch()?, [waiting]);
+    Ok(())
+}

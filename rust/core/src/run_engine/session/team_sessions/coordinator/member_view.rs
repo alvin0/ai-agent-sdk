@@ -162,7 +162,10 @@ impl super::Coordinator {
     pub(super) fn attached_workers(&self) -> impl Iterator<Item = &Worker> {
         self.members
             .workers()
-            .filter(|&(id, _)| super::member_id(id).is_ok_and(|member| !self.timeline.awaits_admission(member)))
+            .filter(|&(id, _)| {
+                !self.members.draining(id)
+                    && super::member_id(id).is_ok_and(|member| !self.timeline.awaits_admission(member))
+            })
             .map(|(_, worker)| worker)
     }
 

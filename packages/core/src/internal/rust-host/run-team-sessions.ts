@@ -75,7 +75,13 @@ export function teamSessionPorts(
     },
     finishWorkerSetup: completeSetups(engine, publishExternal),
   }
-  return { ...teamCommands(engine, publishExternal), workerSetup, ...sessionMethods(bound, publishUpdate, notify),
+  const commands = teamCommands(engine, publishExternal)
+  function workerAt(address: string) {
+    const view = commands.workerAt(address)
+    return view?.worker ? view : null
+  }
+  return { ...commands, memberAt: commands.workerAt, workerAt, workerSetup,
+    ...sessionMethods(bound, publishUpdate, notify),
     executeControl, ...workerCommands(engine, publishExternal) }
 }
 

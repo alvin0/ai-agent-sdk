@@ -71,7 +71,9 @@ impl TeamRun {
         if session.active.is_some() || session.compaction.is_some() {
             return Err(WireFault::Run(Fault::AlreadyStarted).into());
         }
-        let cancelled = self.retire_closed_inputs(member, stamp, report_cancelled)?;
+        let owner = self.managed.as_ref().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        let cancelled = !owner.members.draining(worker_id(member)?)
+            && self.retire_closed_inputs(member, stamp, report_cancelled)?;
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let previous = managed.close_member(member, Some(stamp))?;
         if cancelled {
@@ -314,7 +316,7 @@ impl TeamRun {
     }
 
     /// Closing a worker ends the wait of the reports for the next step of a running lead.
-    fn tell_lead_at_once(&mut self, stamp: &Stamp) -> Result<(), ManagedFault> {
+    pub(super) fn tell_lead_at_once(&mut self, stamp: &Stamp) -> Result<(), ManagedFault> {
         let Some(managed) = self.managed.as_mut().filter(|owner| !owner.closing) else {
             return Ok(());
         };
@@ -343,7 +345,7 @@ impl TeamRun {
         Ok(())
     }
 
-    fn publish_closed_worker_wake(&mut self, member: MemberId) -> Result<(), ManagedFault> {
+    pub(super) fn publish_closed_worker_wake(&mut self, member: MemberId) -> Result<(), ManagedFault> {
         let owner = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         if owner.closing
             || !owner.automatic_lead

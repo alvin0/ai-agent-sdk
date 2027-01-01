@@ -12,6 +12,12 @@ pub(super) enum Admission {
     Rejected,
 }
 
+impl Admission {
+    pub(super) fn awaiting(self) -> bool {
+        matches!(self, Self::Queued | Self::Preparing)
+    }
+}
+
 impl Timeline {
     pub(in crate::run_engine::session::team_sessions) fn reserve_spawn(
         &mut self,
@@ -25,9 +31,9 @@ impl Timeline {
     }
 
     pub(in crate::run_engine::session::team_sessions) fn awaits_admission(&self, id: MemberId) -> bool {
-        self.members.get(&id).is_some_and(|member| {
-            member.attached && matches!(member.admission, Admission::Queued | Admission::Preparing)
-        })
+        self.members
+            .get(&id)
+            .is_some_and(|member| member.attached && member.admission.awaiting())
     }
 
     /// Whether the member takes part in the team. A refused spawn never does.

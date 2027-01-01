@@ -223,7 +223,7 @@ impl JsonTeamSessions {
     }
 
     pub fn close_worker(&mut self, input: f64, stamp: &str) -> Result<String, ManagedFault> {
-        self.publish_worker_close(MemberId::from_js(input)?, &crate::run_engine::wire::decode(stamp)?)
+        self.publish_worker_close(MemberId::from_js(input)?, stamp)
     }
 
     pub fn read_result(&mut self, member: f64, for_lead: bool) -> Result<String, ManagedFault> {

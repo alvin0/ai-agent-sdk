@@ -235,3 +235,77 @@ async fn invalid_targets_return_model_visible_tool_results() -> BatchTest {
     }
     Ok(())
 }
+
+fn queued_team(entered: Arc<tokio::sync::Notify>, release: Arc<tokio::sync::Notify>) -> BatchTest<Team> {
+    use ai_agent_sdk::team::Limits;
+    let agent = |name| {
+        Agent::builder(name)
+            .model("offline", "gpt-6-luna")
+            .instructions("Work.")
+            .build()
+    };
+    let rows = ["alpha", "beta"].map(|name| serde_json::json!({"name":name, "task":format!("do {name}")}));
+    let script = batch_lead(
+        "spawn_agents".into(),
+        serde_json::json!({"tasks":rows}),
+        Arc::new(Mutex::new(Value::Null)),
+    );
+    let lead = agent("lead")?.session().model_provider("offline", script);
+    let worker = agent("worker")?
+        .session()
+        .model_provider("offline", move |_: ModelRequest| {
+            let started = Arc::clone(&entered);
+            let permission = Arc::clone(&release);
+            stream::once(async move {
+                started.notify_one();
+                permission.notified().await;
+                Ok(Chunk::Finish(Finish::Stop))
+            })
+        });
+    let limits = Limits {
+        workers: Some(1),
+        queued: Some(2),
+        ..Default::default()
+    };
+    Ok(Team::builder(lead, worker).limits(limits).open()?)
+}
+
+async fn names(team: &Team) -> BatchTest<Value> {
+    let rows = team.snapshot().await?.members;
+    Ok(serde_json::json!(
+        rows.into_iter().map(|row| row.name).collect::<Vec<_>>()
+    ))
+}
+
+#[tokio::test]
+async fn a_queued_batch_member_is_absent_until_its_own_start() -> BatchTest {
+    use tokio::{
+        sync::Notify,
+        time::{Duration, timeout},
+    };
+    let fixture: Value = serde_json::from_str(include_str!("managed_admission_state.json"))?;
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let team = Arc::new(queued_team(entered.clone(), release.clone())?);
+    let lead = team.clone();
+    let running = tokio::spawn(async move { lead.run("hi").await });
+    let wait = Duration::from_secs(5);
+    timeout(wait, entered.notified()).await?;
+    let snapshot = names(&team).await?;
+    let workers = team
+        .workers()
+        .await
+        .into_iter()
+        .map(|w| w.name().to_owned())
+        .collect::<Vec<_>>();
+    release.notify_one();
+    timeout(wait, entered.notified()).await?;
+    release.notify_one();
+    timeout(wait, running).await???;
+    timeout(wait, team.when_quiet()).await??;
+    let after = names(&team).await?;
+    team.close().await?;
+    let view = serde_json::json!({"snapshot":snapshot,"workers":workers,"after":after});
+    assert_eq!(Some(&view), fixture.get("queued"));
+    Ok(())
+}

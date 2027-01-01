@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Closing a worker that does not stop (2027-01-01)
+
+- **Range:** the commit after `48e91c6c`. Core ABI 1051 → 1052, the matrix stays at 40 done and 78 partial. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left: two are closed, and two new ones were found.
+- **Corrected for TypeScript applications** (on this branch only, never published), in managed teams:
+  - When `closeWorker` reaches `closeTimeoutMs` because a tool ignores its signal, the place of the worker is free for the next task and `workers()` does not list it. Its name and its write paths stay taken until the tool returns, as in 0.1.19.
+  - `snapshot()` lists a worker when it has started, not while it waits in the queue.
+- **New, open:** a slow `onEvent` or `onWorkerEvent` of the application loses later events. Found while the order of the members was measured, an old test of our own had recorded the wrong behaviour. It is the next part.
+- **Rust:** the queue of the managed team releases the place once and keeps the claims (`managed_queue/settlement.rs`), the same for Rust applications.
+- **Checks of the lane:** 533 tests of the Rust consumer with an empty `PATH`, 24 comparisons on 0.1.19, 25 on the corrected native build.
+- **CI of `48e91c6c`:** 33 of 33 jobs passed.
+
 ## Turn numbers and spill stores without a hint (2027-01-01)
 
 - **Range:** the commit after `64b620ef`. Core ABI stays 1051, the matrix stays at 40 done and 78 partial. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

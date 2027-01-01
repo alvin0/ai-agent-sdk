@@ -1,0 +1,73 @@
+{
+  "slot": {
+    "workers": [],
+    "observation": {
+      "status": "failed",
+      "error": "Worker cancelled",
+      "outcome": {
+        "kind": "failed",
+        "status": "cancelled",
+        "message": "Worker cancelled"
+      }
+    },
+    "next": "started",
+    "settled": [
+      [
+        "beta",
+        "completed"
+      ]
+    ],
+    "after": "started"
+  },
+  "name": {
+    "workers": [],
+    "observation": {
+      "status": "failed",
+      "error": "Worker cancelled",
+      "outcome": {
+        "kind": "failed",
+        "status": "cancelled",
+        "message": "Worker cancelled"
+      }
+    },
+    "next": "Error: managed worker 'alpha' already exists",
+    "settled": [],
+    "after": "started"
+  },
+  "queued": {
+    "snapshot": [
+      "lead",
+      "alpha"
+    ],
+    "workers": [
+      "alpha"
+    ],
+    "after": [
+      "lead",
+      "alpha",
+      "beta"
+    ]
+  },
+  "writes": {
+    "during": [
+      [
+        "reader",
+        "completed"
+      ],
+      [
+        "writer",
+        "pending"
+      ]
+    ],
+    "after": [
+      [
+        "reader",
+        "completed"
+      ],
+      [
+        "writer",
+        "completed"
+      ]
+    ]
+  }
+}

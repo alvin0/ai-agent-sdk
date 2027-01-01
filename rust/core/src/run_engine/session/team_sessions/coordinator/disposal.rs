@@ -2,6 +2,26 @@
 use super::{Coordinator, Fault, ManagedFault, MemberId, Stamp, Status, TeamRun, WireFault, member_id, worker_id};
 
 impl TeamRun {
+    /// A worker can outlive a bounded close. Only the host that still owns
+    /// that session may detach it when its outstanding effects finish.
+    pub(in crate::run_engine::session::team_sessions) fn close_deadline(
+        &mut self,
+        member: MemberId,
+        stamp: &Stamp,
+    ) -> Result<Vec<MemberId>, ManagedFault> {
+        let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
+        if managed.closing || !managed.members.drain(worker_id(member)?)? {
+            return Ok(Vec::new());
+        }
+        managed.timeline.release_slot(member, stamp);
+        let ready = managed.ready(Some(stamp))?;
+        if self.retire_closed_inputs(member, stamp, true)? {
+            self.publish_closed_worker_wake(member)?;
+            self.tell_lead_at_once(stamp)?;
+        }
+        Ok(ready)
+    }
+
     pub(in crate::run_engine) fn begin_dispose(&mut self, stamp: &Stamp) -> Result<(), ManagedFault> {
         let managed = self.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         if managed.closing {

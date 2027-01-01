@@ -6,6 +6,7 @@ enum Input {
     Encoded,
     Stamped,
     Now,
+    Close,
 }
 enum Output {
     Plain,
@@ -40,7 +41,7 @@ const METHODS: &[Method] = &[
         &[("address", "string")],
         Input::Plain,
         Output::Decode(
-            "{ member: number; worker: ManagedAgentWorker; active: boolean; lease: 'snapshot' | 'wait' } | null",
+            "{ member: number; worker: ManagedAgentWorker | null; active: boolean; lease: 'snapshot' | 'wait' } | null",
         ),
     ),
     Method("workers", &[], Input::Plain, Output::Plain),
@@ -61,7 +62,12 @@ const METHODS: &[Method] = &[
         Output::Publish("(ManagedAgentWorker | { fault: string })[]"),
     ),
     Method("cancelMember", MEMBER, Input::Now, Output::Publish("void")),
-    Method("closeWorker", MEMBER, Input::Now, Output::Publish("void")),
+    Method(
+        "closeWorker",
+        &[("member", "number"), ("expired?", "boolean")],
+        Input::Close,
+        Output::Publish("void"),
+    ),
     Method(
         "readResult",
         &[("member", "number"), ("forLead", "boolean = false")],
@@ -97,6 +103,7 @@ pub(super) fn emit(m: &mut Module) {
                 assert_eq!(params.len(), 1);
                 format!("JSON.stringify({args})")
             }
+            Input::Close => "member, JSON.stringify({ stamp: runStamp(), expired })".to_owned(),
             Input::Now => format!("{args}, JSON.stringify(runStamp())"),
             Input::Stamped => format!("JSON.stringify({{ {args}, stamp: runStamp() }})"),
         };

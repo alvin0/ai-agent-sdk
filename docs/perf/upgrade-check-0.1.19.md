@@ -10,8 +10,8 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
-| `closeWorker` with a short `closeTimeoutMs` and a tool that ignores its signal | slot and name are free | the worker stays `running` |
-| `snapshot()` while a worker waits in the queue | lists the started ones | lists the waiting one too |
+| A run whose `onEvent` is slower than the time limit for observers | every event is delivered, each with its own time limit | after the first timeout no further event is delivered |
+| Managed team: a slow `onWorkerEvent` | every event is delivered, `wait_agents` and `whenQuiet` wait for it up to the time limit | later events are lost after a timeout and nobody waits for them; in Rust the worker starts only after the observer |
 | An event of a provider nested deeper than 128 levels | is read | is "malformed" and the request fails |
 | `embedMany` whose signal is aborted while the cache answers for all inputs | `EMBEDDING_ABORTED` | the result |
 | MCP results nested deeper than 128 levels | arrive | the call fails with "recursion limit exceeded" |
@@ -167,6 +167,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - `compact()` never ended when the lookup or the preparation of the model hung and its signal was aborted. A failed lookup for the budget was repeated in every step. The listener of `compaction-start` heard of it only after the summary request had started.
 - Programs of the code mode: an array with own keys (a result of `match`) was refused as an argument of a tool, arguments nested deeper than 64 levels were accepted, and an `outputSchema` of an unsupported kind was missing in the catalog.
 - The number of a turn was one too low after a hook had rewritten a stored prompt. A long output counted as cut off when the record of the spill store had no `retrieval`.
+- `closeWorker` with a tool that ignores its signal kept the place of the worker after `closeTimeoutMs`, so a waiting task never started. `snapshot()` of a managed team listed workers that still waited in the queue.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.
 - The conversation id that an application sets for a worker, with `workerSessionOptions` or a factory, was replaced by a new one.

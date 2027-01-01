@@ -89,8 +89,7 @@ impl<J: Js> Live<J> {
             "lead" => self.cancel_lead(reason)?.unwrap_or_else(|| self.team.js.undefined()),
             "hosted" => self.method("linked", "cancel", &[name, reason])?,
             _ => {
-                self.addressed(&name)?;
-                let id = self.member(&name)?;
+                let id = self.local_id(&name, "member")?;
                 let scope = self.method("closing", "get", from_ref(&id))?;
                 let closing = !self.team.js.is_undefined(&scope);
                 match teardown::stop(closing, !closing && self.runs_for_message(&id)?) {
@@ -102,13 +101,6 @@ impl<J: Js> Live<J> {
         };
         job.wait_result(Ok(operation)).await?;
         self.empty()
-    }
-    fn addressed(&self, name: &J::Value) -> JsResult<J> {
-        let js = self.team.js;
-        self.lookup(name).or_else(|error| {
-            js.caught(error)?;
-            self.policy("teamPortFacadeError", js.array(&[js.string("member"), name.clone()])?)
-        })
     }
     fn runs_for_message(&self, id: &J::Value) -> JsResult<J, bool> {
         let js = self.team.js;
@@ -211,8 +203,14 @@ impl<J: Js> Live<J> {
             let view = s.lookup(&name)?;
             let member = js.get_static(&view, "member")?;
             let previous = js.get_static(&js.get_static(&view, "worker")?, "status")?;
-            let pending = s.start_close(member, name, reason)?;
-            job.wait_result(Ok(s.closed_in_time(pending)?)).await?;
+            let pending = s.start_close(member.clone(), name, reason)?;
+            job.wait_result(Ok(s.closed_in_time(pending.clone())?)).await?;
+            // A settled close removes its task before its waiters resume.
+            // Report a timeout only for this task, never a replacement.
+            let current = s.method("closing", "get", from_ref(&member))?;
+            if js.equal(&pending, &js.opt_get_static(&current, "task")?) && !s.terminal()? {
+                s.method("team", "closeWorker", &[member, js.boolean(true)])?;
+            }
             Ok(previous)
         })
     }

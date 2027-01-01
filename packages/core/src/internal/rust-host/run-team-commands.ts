@@ -9,13 +9,13 @@ export function teamCommands(engine: TeamEngine, publish: <T>(packet: string) =>
     controlCatalog(member: number, publicTools?: boolean) { return engine.controlCatalog(member, publicTools) },
     mailboxView() { return engine.mailboxView() },
     recordMemberOutcome(member: string, outcome: unknown, report: unknown) { publish(engine.recordMemberOutcome(JSON.stringify({ member, outcome, report, stamp: runStamp() }))) },
-    workerAt(address: string) { return JSON.parse(engine.workerAt(address)) as { member: number; worker: ManagedAgentWorker; active: boolean; lease: 'snapshot' | 'wait' } | null },
+    workerAt(address: string) { return JSON.parse(engine.workerAt(address)) as { member: number; worker: ManagedAgentWorker | null; active: boolean; lease: 'snapshot' | 'wait' } | null },
     workers() { return engine.workers() },
     beginCloseWorker(member: number) { return engine.beginCloseWorker(member) },
     boardCommand(input: unknown) { return publish<unknown>(engine.boardCommand(JSON.stringify(input))) },
     finishMail(replies: { ticket: number; error?: string; used: boolean; value?: unknown }[]) { return publish<(ManagedAgentWorker | { fault: string })[]>(engine.finishMail(JSON.stringify({ replies, stamp: runStamp() }))) },
     cancelMember(member: number) { publish(engine.cancelMember(member, JSON.stringify(runStamp()))) },
-    closeWorker(member: number) { publish(engine.closeWorker(member, JSON.stringify(runStamp()))) },
+    closeWorker(member: number, expired?: boolean) { publish(engine.closeWorker(member, JSON.stringify({ stamp: runStamp(), expired }))) },
     readResult(member: number, forLead: boolean = false) { return engine.readResult(member, forLead) },
   }
 }

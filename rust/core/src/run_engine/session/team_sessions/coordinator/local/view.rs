@@ -7,7 +7,7 @@ struct View<'a> {
     hold: bool,
     lease: &'static str,
     member: MemberId,
-    worker: &'a Worker,
+    worker: Option<&'a Worker>,
 }
 
 impl TeamRun {
@@ -21,7 +21,8 @@ impl TeamRun {
                 let awaited = worker.awaited();
                 View {
                     member,
-                    worker,
+                    // The member still owns its live session after the managed handle expires.
+                    worker: (!managed.members.draining(id)).then_some(worker),
                     active,
                     hold: managed.members.status(id) == Some(Status::Pending),
                     lease: crate::run_engine::team_decisions::worker_lease([awaited, false]),

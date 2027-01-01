@@ -21,9 +21,21 @@ use crate::run_engine::{
 };
 use codec::{Command, Timer};
 
+#[derive(serde::Deserialize)]
+struct CloseStamp {
+    #[serde(default)]
+    expired: bool,
+    stamp: Stamp,
+}
+
 impl JsonTeamSessions {
-    pub(super) fn publish_worker_close(&mut self, member: MemberId, stamp: &Stamp) -> Result<String, ManagedFault> {
-        let close = self.0.close_worker(member, stamp, false)?;
+    pub(super) fn publish_worker_close(&mut self, member: MemberId, packet: &str) -> Result<String, ManagedFault> {
+        let CloseStamp { stamp, expired } = crate::run_engine::wire::decode(packet)?;
+        if expired {
+            let ready = self.0.close_deadline(member, &stamp)?;
+            return self.publish_wait_boundary(&(), ready);
+        }
+        let close = self.0.close_worker(member, &stamp, false)?;
         self.publish_wait_boundary(&close.previous, close.ready)
     }
 

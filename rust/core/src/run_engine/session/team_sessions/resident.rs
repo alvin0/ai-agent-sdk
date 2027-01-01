@@ -209,10 +209,12 @@ impl Team {
             .map(|member| self.current(member))
     }
 
-    /// Members in admission order, including the lead.
+    /// Members in admission order, including the lead. Reservations awaiting setup stay private.
     pub fn members(&self) -> impl Iterator<Item = (Member, &str)> {
+        let owner = self.state.0.managed.as_ref();
         self.entries
             .iter()
+            .filter(move |&(&id, _)| owner.is_none_or(|team| !team.timeline.awaits_admission(id)))
             .map(|(&id, entry)| (self.current(id), entry.name.as_str()))
     }
 

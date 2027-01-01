@@ -162,7 +162,13 @@ impl Timeline {
             occurred_at: &stamp.at,
             sequence: self.sequence,
             elapsed_ms: (stamp.monotonic_ms - self.origin).max(0.0),
-            members: self.members.values().map(Box::as_ref).collect(),
+            // A reservation is not a member. Keep former members for their historical usage.
+            members: self
+                .members
+                .values()
+                .filter(|member| !member.admission.awaiting())
+                .map(Box::as_ref)
+                .collect(),
         }
     }
 }

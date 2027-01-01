@@ -1749,6 +1749,7 @@
      "team::AgentTeamBuilder", "team::AgentTeamOptions", "team::AgentTeamRun", "team::AgentTeamRun::finish",
      "Team::remove_worker", "Team::detach_worker", "team::Worker::is_closed"],
    "tests": ["consumer/managed_control::independent_member_outcomes_match_the_managed_roster",
+     "consumer/team_board::a_queued_batch_member_is_absent_until_its_own_start",
      "consumer/team::parallel_mail_and_failure",
      "consumer/team_wiring::worker_identity_survives_settlement_and_reacquisition",
      "consumer/team_roles::worker_role_admission_and_every_request_match_typescript",
@@ -1764,7 +1765,7 @@
      "consumer/team_operations::cancellation_and_operation_deadline_clear_queued_work_before_idle",
      "consumer/team_operations::local_members_can_address_a_link_and_release_the_idle_transport",
      "consumer/team_operations::terminal_listener_sees_the_settlement_but_idle_waits_for_delivery"],
-   "fixtures": ["upgrade-team-batch-admission", "upgrade-managed-worker-config", "upgrade-managed-control", "upgrade-managed-rust", "upgrade-team-wiring", "upgrade-team-lean-results",
+   "fixtures": ["upgrade-managed-admission-state", "upgrade-team-batch-admission", "upgrade-managed-worker-config", "upgrade-managed-control", "upgrade-managed-rust", "upgrade-team-wiring", "upgrade-team-lean-results",
      "upgrade-team-roles", "upgrade-team-defined", "upgrade-team-defined-mail", "upgrade-team-transfer", "upgrade-team-wakes",
      "upgrade-team-operations"],
    "exports": {

@@ -74,6 +74,7 @@ pub(super) struct AdmissionPlan {
 struct Worker {
     name: String,
     status: Status,
+    draining: bool,
     reserved: bool,
     depends_on: BTreeSet<WorkerId>,
 }
@@ -247,6 +248,7 @@ impl ManagedQueue {
             Worker {
                 name,
                 status: Status::Pending,
+                draining: false,
                 reserved,
                 depends_on: dependencies,
             },

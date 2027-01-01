@@ -2,12 +2,29 @@
 use super::{BTreeMap, BTreeSet, Fault, ManagedQueue, Status, WorkerId};
 
 impl ManagedQueue {
+    /// A close reached its deadline. The address and write claims stay in
+    /// force until the original run returns, but another task can start now.
+    pub(in crate::run_engine::session) fn drain(&mut self, id: WorkerId) -> Result<bool, Fault> {
+        let worker = self.workers.get_mut(&id).ok_or(Fault::UnknownWorker)?;
+        if worker.status != Status::Running || worker.draining {
+            return Ok(false);
+        }
+        self.running = self.running.checked_sub(1).ok_or(Fault::InvalidTransition)?;
+        worker.draining = true;
+        Ok(true)
+    }
+
+    pub(in crate::run_engine::session) fn draining(&self, id: WorkerId) -> bool {
+        self.workers.get(&id).is_some_and(|worker| worker.draining)
+    }
+
     pub(in crate::run_engine::session) fn settle(&mut self, id: WorkerId, status: Status) -> Result<(), Fault> {
         if !status.terminal() {
             return Err(Fault::InvalidTransition);
         }
         let worker = self.workers.get_mut(&id).ok_or(Fault::UnknownWorker)?;
         match worker.status {
+            Status::Running if worker.draining => worker.draining = false,
             Status::Running => self.running = self.running.checked_sub(1).ok_or(Fault::InvalidTransition)?,
             Status::Pending if matches!(status, Status::Closed | Status::Failed) => {
                 self.ready_reserved.remove(&id);

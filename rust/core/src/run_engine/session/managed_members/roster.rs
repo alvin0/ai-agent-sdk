@@ -20,6 +20,23 @@ impl Places {
 }
 
 impl ManagedMembers {
+    pub(in crate::run_engine::session) fn draining(&self, id: WorkerId) -> bool {
+        self.queue.draining(id)
+    }
+
+    pub(in crate::run_engine::session) fn drain(&mut self, id: WorkerId) -> Result<bool, Fault> {
+        // A host scheduler can still be handling the cancel request. Until
+        // begin_close arrives it owns any follow-up it already accepted.
+        if !self.queue.drain(id)? {
+            return Ok(false);
+        }
+        // A bounded close settles the task. Only conflicting writes must
+        // wait for the actual effect to return and release its scopes.
+        self.queue.release(id);
+        self.hold_dependents(id, true);
+        Ok(true)
+    }
+
     /// The worker is set up and joins the team.
     pub(in crate::run_engine::session) fn join(
         &mut self,
