@@ -109,9 +109,6 @@ impl Line {
         if bytes.last() != Some(&b'\n') {
             return Err(McpError::new("MCP process closed the response stream"));
         }
-        let Ok(message) = serde_json::from_slice::<Value>(bytes) else {
-            return Ok(None);
-        };
-        Ok(Some(message))
+        super::parse_message(bytes)
     }
 }

@@ -6,21 +6,38 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 ## Open faults
 
-**The upgrade is not safe yet.** Since 2026-12-31 the source of 0.1.19 is read beside the present code, area by area, because the scripts below had missed faults. Everything in this table was then run on both versions and differs, last on 2027-01-01 on a debug build of this branch with the unfinished correction of the tool hooks. All of it exists on this branch only and was never published. Each row has to be fixed before a release.
+**The upgrade is not safe yet.** Since 2026-12-31 the source of 0.1.19 is read beside the present code, area by area, because the scripts below had missed faults. All rows of the first list are corrected. The rows below come from a second pass over the notes of that reading, because some points in them had never been run. Each row was run on both versions on 2027-01-01, this branch as a debug build. All of it exists on this branch only and was never published. Each row has to be fixed before a release.
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
-| An event of a provider nested deeper than 128 levels | is read | is "malformed" and the request fails |
-| MCP results nested deeper than 128 levels | arrive | the call fails with "recursion limit exceeded" |
+| An embedding call is aborted in the moment in which the wait before a retry ends | one request, and the error is `EMBEDDING_ABORTED` "before dispatch" | a second request can go out, and the caller reads `RATE_LIMIT` of the first one |
+| Account failover: the caller aborts after an account was refused and before the backup starts | ends with `AUTH`, only the first account is asked | the backup account can get a request |
+| Two warnings about a budget in one step, and the `Notification` hook asks to stop at the first | both warnings arrive before the stop | only the first one arrives |
+| An `afterToolBatch` interceptor calls `inject()` and then adds a message itself | the own message comes first, in the history and in the next request | the injected message comes first |
+| An image with an unknown `detail` in a large history | the history is summarized first | the summary is skipped |
+| The worker factory of a team hangs until `spawnTimeoutMs` | the lead reads `TOOL_TIMEOUT` | the lead reads `TOOL_FAILED` |
+| `spawn_agent` with an invalid name and an invalid context | the name is refused first | the context is refused first |
+| A message with `wakeup` to a team worker, and the team is closed at once | the model of the worker is not looked up | it is looked up |
+| The lock file of the Codex credentials opens later than the limit of 30 seconds | the error comes after the late file was closed and removed | the error comes before that. The file is removed in both |
+| Copilot login: an unused field of a reply has half of a surrogate pair or 200 levels | the login works | `COPILOT_DEVICE_LOGIN_FAILED` or `COPILOT_TOKEN_MALFORMED` |
+| Codex login: the same in a reply | the login works | `CODEX_AUTH_MALFORMED` |
+| Codex refresh: the same in a reply | the token is renewed, and a refused token gives `CODEX_REAUTH_REQUIRED` with the reason | `CODEX_AUTH_MALFORMED`, and a refused token can give `CODEX_REFRESH_TRANSIENT` or lose the reason |
+| Codex token: the same in the claims | the account id and the FedRAMP flag are used | both are lost |
+| Antigravity login: an unused field with 200 levels | the login works | `MALFORMED_RESPONSE` |
+| The list of models of Copilot and Codex: an unused field with 200 levels | lists the models | lists no model, without an error |
+| Embeddings of OpenAI and Gemini: an unused field with 200 levels | returns the vectors | `MALFORMED_RESPONSE` |
+| Decisions of TypeSafe and OpenAI: an unused field with 200 levels | returns the answers | `MALFORMED_RESPONSE` |
+| A stream event of Antigravity: an unused field with 200 levels | is read | the request fails |
+| Gemini: earlier arguments of a tool with 130 levels or more are sent again | are sent | the run fails before the request |
 
-Seen in the source and not run: a lock file of a credential store on a very slow disk, the text of the error when an embedding is aborted at the end of a retry wait. The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on purpose: it counts the CPU time of the worker, 0.1.19 counted the time of the wall clock. On a busy machine a program gets more time than before, on a quiet one the same, and `wallMs` still limits the whole program. Node versions without `process.threadCpuUsage` count the wall time as before. The project owner decides whether this stays. The other suspicions from the reading were run and behave as in 0.1.19.
+The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on purpose: it counts the CPU time of the worker, 0.1.19 counted the time of the wall clock. On a busy machine a program gets more time than before, on a quiet one the same, and `wallMs` still limits the whole program. Node versions without `process.threadCpuUsage` count the wall time as before. The project owner decides whether this stays. The other suspicions from the reading were run and behave as in 0.1.19, which rules out only the cases that were run.
 
 ### State of the whole check
 
 | Part | State |
 |---|---|
 | Exports and types, packages outside core, unchanged tests of 0.1.19, stored data, install, mixed versions, errors and defaults | compared, last on the release build of `626ca4f4`. The later reading of the source found the rows above |
-| Reading the source of 0.1.19 beside the present code, and running what it found | done for all areas, except for the three points above |
+| Reading the source of 0.1.19 beside the present code, and running what it found | done for all areas |
 | Fixes | open, see the table |
 | All comparisons again on the build that is released, final gate | open, after the fixes |
 | Size and start, hosts without WebAssembly | measured, a decision of the project owner, see [Size and start](#size-and-start) |
@@ -31,6 +48,10 @@ Seen in the source and not run: a lock file of a credential store on a very slow
 For Antigravity and for Codex stores with versions, both 0.1.19 and the new version pass the aborted signal to `commit` when the caller cancels during a refresh.
 A store that checks the signal keeps the previous grant. Using a separate signal for the write would change that
 behaviour and needs the maintainer's approval.
+
+## Requests after a cancellation
+
+In 0.1.19 and in the new version, `withRetry` and `withFailover` call the adapter once although the signal was aborted before the call. Both can also send a request after an abort inside `prepareCall`, `shouldFailover` or `onFailover`, and a stream can be tried again when the abort comes in the moment in which the wait ends. Nothing was changed there. "No request after a cancellation" would save requests, but adapters of an application would see other calls. That needs the maintainer's approval.
 
 ## How it was checked
 
@@ -162,6 +183,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - `progress_updates` with wrong targets or a wrong interval left the old schedule running, and the model read `5000.0` for a whole number. `task_list` with `status: null` listed all tasks instead of an error. An unknown author on the board and a task blocked by a hook had another text or class of error.
 - Five small ones: `embedMany` returned a result although its signal was aborted while the cache answered for all inputs. `sandboxSpawnOptions` kept `null` for `detached` and `stdin` instead of the default, and `confinedEnv` did not read an `allow` list that is not an array. Copilot accepted `endpointOverrides` with `undefined` and failed with `tokenCache: null`. The cause of a failed Copilot token exchange lost its name and `code`. The text of Antigravity tool arguments had another order of keys and another form of numbers.
 - Errors of a provider: the attempt of a refused redirect had no request id, an error with a message above 2,048 bytes ended its attempt with `INVALID_REQUEST` instead of `UNKNOWN`, and a text with many emoji between "input" and "context window" was read as `CONTEXT_WINDOW_EXCEEDED`.
+- Data nested deeper than 128 levels: results of MCP tools, data and answers over A2A, and unused fields in the stream events of the four protocols arrive again. They failed with "recursion limit exceeded" or as a malformed event.
 - A script that ended without `dispose()` stayed alive until the time limit of a team message, a linked agent, `closeWorker`, a progress interval or a tool was over. These timers no longer hold the process, the ones that 0.1.19 keeps are unchanged.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.
@@ -218,6 +240,7 @@ The run ends in both versions with the same kind of error, and no version loses 
 | `session.history`, `inject()` and `hasUnansweredInput()` in the listener of a `tool-result` or an `assistant-text` event | show the state at that event | the results that came together, or the next exclusive call, can already be stored. `inject()` then returns a higher number; the order of the entries is the same |
 | Stop while a summary is written | the caller can get "model stream was aborted", and two more compaction events | the caller gets the own reason, and the work ends at once |
 | Stop the lead of a managed team while a worker works | the lead can start once more by itself for the report of the worker | the report waits for the next run of the lead |
+| Stop in the moment in which the wait before a retry, the next embedding batch or a reconnect to an MCP server ends | one more request can go out | the request can be left out |
 | A hook that never ends and ignores the stop | the report has `HOOK_TEARDOWN_TIMEOUT` | the report has `OPERATION_FAILED`, and the hook counts as aborted |
 
 ### Only with values outside the documented types
@@ -234,6 +257,8 @@ The run ends in both versions with the same kind of error, and no version loses 
 | An invalid answer to a question | ends the whole run | the model reads a failed call |
 | A callback throws `undefined` | "runTurn ended without a turn-end event" | "undefined" |
 | Invalid limits of a hook | the run fails after its first events | it fails before them |
+| A native search or image block of Responses or Anthropic, or a citation, with 128 levels or more | is kept | the stream ends with `MALFORMED_RESPONSE`. Text and usage that came before stay |
+| The first arguments of a Gemini tool call with 128 levels or more | the text is formatted again | the text can keep the spelling of the provider. The value is the same |
 
 ### Only in reports, logs and exported events
 

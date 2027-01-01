@@ -354,7 +354,13 @@
     ]},
   {"audited": true, "kind": "runtime", "core": "mcp/catalog", "decision": "Queue discovery callbacks and install definitions. Names, within, project and revision bounds govern admission and publication.",
     "modules": ["core/mcp/surface_catalog.rs", "core/mcp/surface_catalog_batch.rs"]},
-  {"audited": true, "kind": "runtime", "core": "mcp/catalog", "decision": "Retain JS generation handles and project schemas. catalog governs generations, concurrency and result shape, remote_tool checks replies.",
+  {"audited": true, "kind": "runtime", "core": "mcp/result", "decision": "Retain generation handles and per-call values. catalog governs admission and schemas, remote_tool invokes result::normalize on validated field slots.",
+    "auditedAt": "2027-01-01",
+    "evidence": {
+      "items": ["mcp/result.rs#normalize", "mcp/remote_tool.rs#invoke"],
+      "fixtures": ["upgrade-mcp-result-depth"],
+      "removed": "Eliminated serialization and decoding of validated result payloads when projecting remote tool fields."
+    },
     "modules": ["core/mcp/surface_tools.rs"]},
   {"audited": false, "kind": "business", "core": "mcp", "decision": "Route authorization callbacks and their outcomes.",
     "modules": ["core/mcp/surface_auth.rs"]},

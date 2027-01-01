@@ -1,0 +1,303 @@
+[
+  {
+    "depth": 2,
+    "data": [
+      3,
+      1,
+      true,
+      true
+    ],
+    "meta": [
+      3,
+      1,
+      false,
+      true
+    ],
+    "request": [
+      true,
+      true,
+      "received"
+    ],
+    "answer": [
+      false,
+      true,
+      "received"
+    ],
+    "artifact": [
+      false,
+      true,
+      "received"
+    ],
+    "metadata": [
+      false,
+      true,
+      "received"
+    ],
+    "raw": [
+      true,
+      true
+    ],
+    "rawMetadata": [
+      true,
+      true
+    ]
+  },
+  {
+    "depth": 124,
+    "data": [
+      3,
+      1,
+      true,
+      true
+    ],
+    "meta": [
+      3,
+      1,
+      false,
+      true
+    ],
+    "request": [
+      true,
+      true,
+      "received"
+    ],
+    "answer": [
+      false,
+      true,
+      "received"
+    ],
+    "artifact": [
+      false,
+      true,
+      "received"
+    ],
+    "metadata": [
+      false,
+      true,
+      "received"
+    ],
+    "raw": [
+      true,
+      true
+    ],
+    "rawMetadata": [
+      true,
+      true
+    ]
+  },
+  {
+    "depth": 125,
+    "data": [
+      3,
+      1,
+      true,
+      true
+    ],
+    "meta": [
+      3,
+      1,
+      false,
+      true
+    ],
+    "request": [
+      true,
+      true,
+      "received"
+    ],
+    "answer": [
+      false,
+      true,
+      "received"
+    ],
+    "artifact": [
+      false,
+      true,
+      "received"
+    ],
+    "metadata": [
+      false,
+      true,
+      "received"
+    ],
+    "raw": [
+      true,
+      true
+    ],
+    "rawMetadata": [
+      true,
+      true
+    ]
+  },
+  {
+    "depth": 126,
+    "data": [
+      3,
+      1,
+      true,
+      true
+    ],
+    "meta": [
+      3,
+      1,
+      false,
+      true
+    ],
+    "request": [
+      true,
+      true,
+      "received"
+    ],
+    "answer": [
+      false,
+      true,
+      "received"
+    ],
+    "artifact": [
+      false,
+      true,
+      "received"
+    ],
+    "metadata": [
+      false,
+      true,
+      "received"
+    ],
+    "raw": [
+      true,
+      true
+    ],
+    "rawMetadata": [
+      true,
+      true
+    ]
+  },
+  {
+    "depth": 127,
+    "data": [
+      3,
+      1,
+      true,
+      true
+    ],
+    "meta": [
+      3,
+      1,
+      false,
+      true
+    ],
+    "request": [
+      true,
+      true,
+      "received"
+    ],
+    "answer": [
+      false,
+      true,
+      "received"
+    ],
+    "artifact": [
+      false,
+      true,
+      "received"
+    ],
+    "metadata": [
+      false,
+      true,
+      "received"
+    ],
+    "raw": [
+      true,
+      true
+    ],
+    "rawMetadata": [
+      true,
+      true
+    ]
+  },
+  {
+    "depth": 128,
+    "data": [
+      3,
+      1,
+      true,
+      true
+    ],
+    "meta": [
+      3,
+      1,
+      false,
+      true
+    ],
+    "request": [
+      true,
+      true,
+      "received"
+    ],
+    "answer": [
+      false,
+      true,
+      "received"
+    ],
+    "artifact": [
+      false,
+      true,
+      "received"
+    ],
+    "metadata": [
+      false,
+      true,
+      "received"
+    ],
+    "raw": [
+      true,
+      true
+    ],
+    "rawMetadata": [
+      true,
+      true
+    ]
+  },
+  {
+    "depth": 200,
+    "data": [
+      3,
+      1,
+      true,
+      true
+    ],
+    "meta": [
+      3,
+      1,
+      false,
+      true
+    ],
+    "request": [
+      true,
+      true,
+      "received"
+    ],
+    "answer": [
+      false,
+      true,
+      "received"
+    ],
+    "artifact": [
+      false,
+      true,
+      "received"
+    ],
+    "metadata": [
+      false,
+      true,
+      "received"
+    ],
+    "raw": [
+      true,
+      true
+    ],
+    "rawMetadata": [
+      true,
+      true
+    ]
+  }
+]

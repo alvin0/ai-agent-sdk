@@ -37,10 +37,17 @@ impl Translator {
         if self.terminal || frame_event.data == "[DONE]" {
             return Ok(Vec::new());
         }
-        let event = frame(&frame_event.data, &self.display_name)?;
+        let mut initial = None;
+        let parsed = crate::wire::codec::event::parse(
+            &frame_event.data,
+            &["event_type", "step", "index", "delta", "error", "interaction"],
+            &mut initial,
+            |_, key, entry| key == "annotations" && step::citation(entry),
+        );
+        let event = frame(&frame_event.data, &self.display_name, parsed)?;
         let kind = event.get("event_type").filter(|value| !value.is_null());
         match kind.map_or(frame_event.event.as_deref(), Value::as_str) {
-            Some("step.start") => Ok(self.start(&event)),
+            Some("step.start") => Ok(self.start(&event, initial)),
             Some("step.delta") => Ok(self.delta(&event)),
             Some("step.stop") => Ok(self.stop(&event)),
             Some("interaction.completed") => self.complete(&event),
@@ -59,7 +66,7 @@ impl Translator {
         ))
     }
 
-    fn start(&mut self, event: &Value) -> Vec<Value> {
+    fn start(&mut self, event: &Value, initial: Option<String>) -> Vec<Value> {
         let (Some(index), Some(step)) = (event.get("index"), event.get("step")) else {
             return Vec::new();
         };
@@ -69,7 +76,7 @@ impl Translator {
         }
         let index = self.next_index;
         self.next_index += 1;
-        let Some(step) = OpenStep::new(step, index) else {
+        let Some(step) = OpenStep::new(step, index, initial) else {
             return Vec::new();
         };
         let chunks = step.initial_chunks();

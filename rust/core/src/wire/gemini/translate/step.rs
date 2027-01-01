@@ -2,12 +2,26 @@ use super::{delta_action, list, put, step_kind, string, stringify, tag};
 use crate::wire::gemini::{REASONING, TEXT, TOOL_CALL};
 use serde_json::{Value, json};
 
+enum Arguments {
+    Object(Value),
+    Raw(String),
+}
+
+impl Arguments {
+    fn into_text(self) -> String {
+        match self {
+            Self::Object(value) => stringify(&value),
+            Self::Raw(value) => value,
+        }
+    }
+}
+
 pub(super) struct OpenStep {
     pub(super) kind: u32,
     index: u64,
     text: String,
     arguments: String,
-    initial_arguments: Option<Value>,
+    initial_arguments: Option<Arguments>,
     call_id: Value,
     name: Value,
     signature: Option<Value>,
@@ -16,7 +30,7 @@ pub(super) struct OpenStep {
 }
 
 impl OpenStep {
-    pub(super) fn new(step: &Value, index: u64) -> Option<Self> {
+    pub(super) fn new(step: &Value, index: u64, initial: Option<String>) -> Option<Self> {
         let kind = step_kind(string(step, "type").unwrap_or_default());
         if kind == 0 {
             return None;
@@ -38,7 +52,12 @@ impl OpenStep {
             kind,
             text,
             arguments: String::new(),
-            initial_arguments: step.get("arguments").cloned(),
+            initial_arguments: initial.map(Arguments::Raw).or_else(|| {
+                step.get("arguments")
+                    .filter(|v| v.is_object())
+                    .cloned()
+                    .map(Arguments::Object)
+            }),
             call_id: step
                 .get("id")
                 .filter(|value| !value.is_null())
@@ -139,10 +158,7 @@ impl OpenStep {
             }
             TOOL_CALL => {
                 let arguments = if self.arguments.is_empty() {
-                    self.initial_arguments
-                        .as_ref()
-                        .filter(|value| value.is_object())
-                        .map_or_else(|| "{}".into(), stringify)
+                    self.initial_arguments.map_or_else(|| "{}".into(), Arguments::into_text)
                 } else {
                     self.arguments
                 };
@@ -171,9 +187,13 @@ fn text_of(content: &[Value]) -> String {
         .collect()
 }
 
+pub(super) fn citation(value: &Value) -> bool {
+    string(value, "type") == Some("url_citation") && string(value, "url").is_some()
+}
+
 fn annotations_of(value: Option<&Value>) -> impl Iterator<Item = Value> {
     list(value).iter().filter_map(|annotation| {
-        if string(annotation, "type") != Some("url_citation") {
+        if !citation(annotation) {
             return None;
         }
         let mut mapped = tag("url-citation");

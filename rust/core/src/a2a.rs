@@ -4,6 +4,7 @@ pub mod binding;
 pub mod capacity;
 mod cards;
 pub(crate) mod contexts;
+mod deep;
 pub mod definition;
 pub mod dispose;
 pub mod executor;
@@ -41,8 +42,21 @@ pub fn call_json(operation: &str, args: &str) -> Result<String, String> {
         encoded = js_json_utf16::encode(args);
         &encoded
     };
-    let args: Vec<Value> = serde_json::from_str(args).map_err(|error| error.to_string())?;
-    call(operation, &args).map(|value| js_json_utf16::decode_with(value.to_string(), true))
+    let args: Vec<Value> = match serde_json::from_str(args) {
+        Ok(array) => array,
+        Err(error) if error.to_string().starts_with("recursion limit exceeded") => {
+            return deep::project(operation, args).ok_or_else(|| error.to_string());
+        }
+        Err(error) => return Err(error.to_string()),
+    };
+    let result = call(operation, &args)?;
+    if operation == "rpcDecode"
+        && result.get("syntax").is_some()
+        && let Some(response) = deep::rpc_reply(&args)
+    {
+        return Ok(response);
+    }
+    Ok(js_json_utf16::decode_with(result.to_string(), true))
 }
 
 pub fn call(operation: &str, args: &[Value]) -> Result<Value, String> {

@@ -16,6 +16,19 @@ pub use types::{ClientOptions, McpError, McpToolResult, Protocol, RemoteTool};
 pub(super) const CURRENT: &str = "2026-07-28";
 pub(super) const LEGACY: &str = "2025-11-25";
 
+// Stdio can contain logging lines and SSE can carry other event formats.
+// A complete JSON message beyond the tree limit must not be mistaken for
+// unrelated traffic: waiting for another message could block indefinitely.
+fn parse_message(bytes: &[u8]) -> Result<Option<Value>, McpError> {
+    match serde_json::from_slice(bytes) {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.to_string().starts_with("recursion limit exceeded") => {
+            Err(McpError::new(format!("Invalid MCP reply: {error}")))
+        }
+        Err(_) => Ok(None),
+    }
+}
+
 /// A single RPC. Notifications do not carry an id or expect a response.
 #[non_exhaustive]
 pub struct Rpc {

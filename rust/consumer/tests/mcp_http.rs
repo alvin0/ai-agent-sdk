@@ -338,3 +338,48 @@ async fn streamed_server_requests_match_typescript() -> Result {
     assert_eq!(fixture.get("http"), Some(&json!({"replies":replies,"call":call})));
     Ok(())
 }
+
+async fn nested_reply(depth: usize, streaming: bool) -> Result {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let mut http = HttpOptions::new(format!("http://{}/mcp", listener.local_addr()?));
+    http.allow_private_network = true;
+    http.require_https = false;
+    let mut options = ClientOptions::new("deep");
+    options.protocol = Protocol::Legacy;
+    let send = async move {
+        let (mut socket, _) = listener.accept().await?;
+        let request = read(&mut socket).await?;
+        let id = request.pointer("/message/id").ok_or("missing id")?;
+        let nested = format!("{}7{}", "[".repeat(depth), "]".repeat(depth));
+        let data = format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{{"nested":{nested}}}}}"#);
+        let (media, body) = if streaming {
+            ("text/event-stream", format!("data: {data}\n\n"))
+        } else {
+            ("application/json", data)
+        };
+        let headers = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        socket.write_all(headers.as_bytes()).await?;
+        socket.write_all(body.as_bytes()).await?;
+        socket.shutdown().await?;
+        Result::Ok(())
+    };
+    let (sent, reply) = tokio::join!(send, connect_http(options, http));
+    sent?;
+    let error = reply.err().ok_or("unexpected connection")?;
+    assert_eq!(error.status(), "failed");
+    assert!(error.message.contains("recursion limit exceeded"), "{error}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn http_and_sse_report_the_json_depth_limit() -> Result {
+    for depth in [200, 100_000] {
+        for streaming in [false, true] {
+            timeout(Duration::from_secs(5), nested_reply(depth, streaming)).await??;
+        }
+    }
+    Ok(())
+}

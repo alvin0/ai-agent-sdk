@@ -11,6 +11,15 @@ pub(super) enum Kind {
 }
 
 impl Kind {
+    pub(super) fn from_wire(content: &Value) -> Option<Self> {
+        Some(match string(content, "type")? {
+            "text" => Self::Text,
+            "thinking" | "redacted_thinking" => Self::Reasoning,
+            "tool_use" => Self::Tool,
+            "server_tool_use" => Self::Native,
+            _ => return None,
+        })
+    }
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::Text => "text",
@@ -38,13 +47,7 @@ pub(super) struct OpenBlock {
 
 impl OpenBlock {
     pub(super) fn new(content: &Value, index: Option<&Value>) -> Option<Self> {
-        let kind = match string(content, "type")? {
-            "text" => Kind::Text,
-            "thinking" | "redacted_thinking" => Kind::Reasoning,
-            "tool_use" => Kind::Tool,
-            "server_tool_use" => Kind::Native,
-            _ => return None,
-        };
+        let kind = Kind::from_wire(content)?;
         let discriminator = string(content, "type");
         let text = match discriminator {
             Some("text") => string(content, "text"),
@@ -203,7 +206,7 @@ impl OpenBlock {
     }
 }
 
-fn annotation(citation: &Value) -> Option<Value> {
+pub(super) fn annotation(citation: &Value) -> Option<Value> {
     if string(citation, "type") != Some("web_search_result_location") {
         return None;
     }

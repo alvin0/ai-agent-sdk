@@ -96,17 +96,18 @@ impl Translator {
         if data.is_empty() || data == "[DONE]" {
             return;
         }
-        let chunk = match parse_wire::<Value>(data) {
-            Ok(chunk) => chunk,
-            Err(error) => {
-                result.error = Some(
-                    self.malformed("the event data is not JSON")
-                        .with_cause("SyntaxError", syntax::message(data, &error)),
-                );
-                result.syntax_input = Some(data.into());
-                return;
-            }
-        };
+        let chunk =
+            match crate::wire::codec::event::parse(data, &["choices", "error", "usage"], &mut None, |_, _, _| false) {
+                Ok(chunk) => chunk,
+                Err(error) => {
+                    result.error = Some(
+                        self.malformed("the event data is not JSON")
+                            .with_cause("SyntaxError", syntax::message(data, &error)),
+                    );
+                    result.syntax_input = Some(data.into());
+                    return;
+                }
+            };
         if !chunk.is_object() {
             result.error = Some(self.malformed("the event data is not an object"));
             return;

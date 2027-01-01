@@ -27,6 +27,19 @@ fn reply(method: &str, trace: &[Value]) -> io::Result<Value> {
 
 fn main() -> io::Result<()> {
     if let Some(mode) = std::env::args().nth(1).filter(|m| m != "--stall") {
+        if let Some(n) = mode.strip_prefix("depth-") {
+            let count = n.parse::<usize>().map_err(io::Error::other)?;
+            let mut line = String::new();
+            io::stdin().read_line(&mut line)?;
+            let message: Value = serde_json::from_str(&line)?;
+            let id = message.get("id").ok_or_else(|| io::Error::other("no id"))?;
+            let nested = format!("{}0{}", "[".repeat(count), "]".repeat(count));
+            writeln!(
+                io::stdout(),
+                r#"{{"jsonrpc":"2.0","id":{id},"result":{{"nested":{nested}}}}}"#
+            )?;
+            return Ok(());
+        }
         return interleave(&mode);
     }
     let mut trace = Vec::new();

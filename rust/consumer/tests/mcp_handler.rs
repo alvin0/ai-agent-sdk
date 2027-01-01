@@ -134,3 +134,58 @@ async fn remote_structured_content_keeps_numeric_values() -> Test {
     client.close().await?;
     Ok(())
 }
+
+#[derive(Deserialize)]
+struct Depth {
+    depth: usize,
+    value: String,
+}
+
+struct DeepPeer {
+    direct: Direct,
+    data: Value,
+}
+
+impl Transport for DeepPeer {
+    async fn exchange(&mut self, rpc: Rpc) -> Result<Option<Value>, McpError> {
+        if rpc.message.get("method").and_then(Value::as_str) != Some("tools/call") {
+            return self.direct.exchange(rpc).await;
+        }
+        let id = rpc.message.get("id").ok_or_else(|| McpError::new("missing ID"))?;
+        let mut result = json!({"content":[{"type":"text","text":"ok"}]});
+        let fields = result.as_object_mut().ok_or_else(|| McpError::new("invalid fixture"))?;
+        fields.insert("structuredContent".into(), std::mem::take(&mut self.data));
+        let mut reply = json!({"jsonrpc":"2.0","id":id});
+        let fields = reply.as_object_mut().ok_or_else(|| McpError::new("invalid reply"))?;
+        fields.insert("result".into(), result);
+        Ok(Some(reply))
+    }
+
+    async fn close(&mut self) -> Result<(), McpError> {
+        self.direct.close().await
+    }
+}
+
+#[tokio::test]
+async fn a_remote_tool_can_return_deep_structured_content() -> Test {
+    let rows: Vec<Depth> = serde_json::from_str(include_str!("mcp_result_depth.json"))?;
+    for row in rows {
+        let nested = (0..row.depth).fold(json!(7), |value, _| Value::Array(vec![value]));
+        let data = Value::Object([("data".to_owned(), nested)].into_iter().collect());
+        let server = McpHandler::new(McpServerOptions::new("test", "1.0")).tool(Trace::default().echo())?;
+        let mut options = ClientOptions::new("local");
+        options.protocol = Protocol::Legacy;
+        let mut client = Client::connect(
+            options,
+            DeepPeer {
+                direct: Direct(server),
+                data,
+            },
+        )
+        .await?;
+        let result = client.call("mcp__local__echo", json!({"word":"hi"})).await?;
+        assert_eq!(serde_json::to_string(&result)?, row.value);
+        client.close().await?;
+    }
+    Ok(())
+}

@@ -1,0 +1,247 @@
+[
+  {
+    "depth": 2,
+    "value": "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"structuredContent\":{\"data\":[[7]]}}",
+    "raw": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "meta": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "text": {
+      "data": false,
+      "meta": false,
+      "text": true
+    },
+    "args": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "sent": true,
+    "resource": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "prompt": {
+      "data": true,
+      "meta": true,
+      "text": true
+    }
+  },
+  {
+    "depth": 124,
+    "value": "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"structuredContent\":{\"data\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[7]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}",
+    "raw": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "meta": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "text": {
+      "data": false,
+      "meta": false,
+      "text": true
+    },
+    "args": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "sent": true,
+    "resource": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "prompt": {
+      "data": true,
+      "meta": true,
+      "text": true
+    }
+  },
+  {
+    "depth": 125,
+    "value": "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"structuredContent\":{\"data\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[7]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}",
+    "raw": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "meta": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "text": {
+      "data": false,
+      "meta": false,
+      "text": true
+    },
+    "args": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "sent": true,
+    "resource": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "prompt": {
+      "data": true,
+      "meta": true,
+      "text": true
+    }
+  },
+  {
+    "depth": 126,
+    "value": "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"structuredContent\":{\"data\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[7]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}",
+    "raw": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "meta": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "text": {
+      "data": false,
+      "meta": false,
+      "text": true
+    },
+    "args": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "sent": true,
+    "resource": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "prompt": {
+      "data": true,
+      "meta": true,
+      "text": true
+    }
+  },
+  {
+    "depth": 127,
+    "value": "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"structuredContent\":{\"data\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[7]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}",
+    "raw": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "meta": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "text": {
+      "data": false,
+      "meta": false,
+      "text": true
+    },
+    "args": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "sent": true,
+    "resource": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "prompt": {
+      "data": true,
+      "meta": true,
+      "text": true
+    }
+  },
+  {
+    "depth": 128,
+    "value": "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"structuredContent\":{\"data\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[7]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}",
+    "raw": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "meta": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "text": {
+      "data": false,
+      "meta": false,
+      "text": true
+    },
+    "args": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "sent": true,
+    "resource": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "prompt": {
+      "data": true,
+      "meta": true,
+      "text": true
+    }
+  },
+  {
+    "depth": 200,
+    "value": "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"structuredContent\":{\"data\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[7]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}",
+    "raw": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "meta": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "text": {
+      "data": false,
+      "meta": false,
+      "text": true
+    },
+    "args": {
+      "data": false,
+      "meta": false,
+      "text": false
+    },
+    "sent": true,
+    "resource": {
+      "data": true,
+      "meta": true,
+      "text": true
+    },
+    "prompt": {
+      "data": true,
+      "meta": true,
+      "text": true
+    }
+  }
+]

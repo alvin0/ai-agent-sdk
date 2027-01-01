@@ -30,8 +30,12 @@ pub(in crate::wire) fn parse_value(data: &str) -> Result<Value, String> {
     serde_json::from_str(&utf16::encode(&raw)).map_err(|error| syntax::message(&raw, &error))
 }
 
-pub(in crate::wire) fn frame(data: &str, display_name: &str) -> Result<Value, WireError> {
-    let event: Value = serde_json::from_str(&utf16::encode(data))
+pub(in crate::wire) fn frame(
+    data: &str,
+    display_name: &str,
+    parsed: serde_json::Result<Value>,
+) -> Result<Value, WireError> {
+    let event = parsed
         .map_err(|error| malformed_frame(display_name).with_cause("SyntaxError", syntax::message(data, &error)))?;
     if !event.is_object() {
         return Err(malformed_frame(display_name).with_cause("TypeError", "stream event must be an object"));

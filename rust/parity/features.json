@@ -2338,8 +2338,9 @@
   {"id": "responses", "title": "Use the Responses protocol", "area": "Providers and transport", "state": "partial",
    "open": "Add standalone serialization and offline stream decoding for custom hosts.",
    "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel", "runtime::http::ResponsesDialect"],
-   "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
-   "fixtures": ["upgrade-http-usage", "upgrade-wire-dialects"],
+   "tests": ["consumer/provider_event_depth::ignores_deep_extension_values_in_provider_events",
+     "consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
+   "fixtures": ["upgrade-provider-event-depth", "upgrade-event-data-depth", "upgrade-http-usage", "upgrade-wire-dialects"],
    "exports": {
       "protocol-responses": "OPENAI_RESPONSES_PROTOCOL_ID ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk ResponsesDialect ResponsesProtocolDefinition ResponsesReasoningState WireContentPart WireErrorBody WireFunctionTool WireImageDetail WireIncompleteDetails WireInputItem WireInputTokensDetails WireNativeTool WireOutputItem WireOutputTokensDetails WireReasoning WireReasoningContent WireReasoningSummary WireRequest WireResponse WireStreamEvent WireTextAnnotation WireTextControls WireTextFormat WireTool WireToolChoice WireUsage openAiResponsesProtocol serializeResponsesRequest translateResponsesStream"
     },
@@ -2352,8 +2353,9 @@
   {"id": "chat", "title": "Use Chat Completions", "area": "Providers and transport", "state": "partial",
    "open": "Add standalone codec access and multimodal compatibility fixtures.",
    "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel", "runtime::http::ChatCompletionsDialect"],
-   "tests": ["consumer/http::standalone_http_round_trip", "consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
-   "fixtures": ["upgrade-http-usage", "upgrade-wire-dialects"],
+   "tests": ["consumer/provider_event_depth::ignores_deep_extension_values_in_provider_events",
+     "consumer/http::standalone_http_round_trip", "consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
+   "fixtures": ["upgrade-provider-event-depth", "upgrade-event-data-depth", "upgrade-http-usage", "upgrade-wire-dialects"],
    "exports": {
       "protocol-openai-chat-completions": "ChatCompletionsDialect ChatCompletionsHttpFailure ChatCompletionsProtocolDefinition ChatCompletionsProtocolOptions ChatCompletionsReasoningField ChatCompletionsReasoningState ChatCompletionsTranslateOptions DEFAULT_DIALECT OPENAI_CHAT_COMPLETIONS_PROTOCOL_ID ParsedChatCompletionsError ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk WireChoice WireChoiceDelta WireCompletionTokensDetails WireContentPart WireErrorBody WireErrorResponse WireFinishReason WireFunctionTool WireImageDetail WireMessage WirePromptTokensDetails WireRequest WireResponse WireResponseFormat WireStreamChoice WireStreamChunk WireStreamOptions WireTool WireToolCall WireToolCallDelta WireToolChoice WireUsage chatCompletionsErrorCode chatCompletionsHttpError chatCompletionsRequestId chatCompletionsRetryAfterMs chatCompletionsStreamError chatCompletionsTransportError createOpenAiChatCompletionsProtocol isContentFilteredError jsonAnswerFromReasoning openAiChatCompletionsProtocol parseChatCompletionsErrorBody serializeChatCompletionsRequest translateChatCompletionsStream"
     },
@@ -2369,11 +2371,12 @@
       "protocol-openai-chat-completions:WireErrorBody": "code description detail message param type"
     }},
   {"id": "anthropic-wire", "title": "Use Anthropic Messages", "area": "Providers and transport", "state": "partial",
-   "open": "Expose the standalone codec through the host SDK and match unknown fields in deeply nested provider events.",
+   "open": "Expose the standalone codec through the host SDK. Native tool replay objects must fit the JSON depth limit.",
    "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel", "runtime::http::AnthropicDialect"],
-   "tests": ["consumer/generation::replay::tool_arguments_survive_anthropic_replay",
+   "tests": ["consumer/provider_event_depth::ignores_deep_extension_values_in_provider_events",
+     "consumer/generation::replay::tool_arguments_survive_anthropic_replay",
      "consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
-   "fixtures": ["upgrade-anthropic-replay", "upgrade-http-usage", "upgrade-wire-dialects"],
+   "fixtures": ["upgrade-provider-event-depth", "upgrade-event-data-depth", "upgrade-anthropic-replay", "upgrade-http-usage", "upgrade-wire-dialects"],
    "exports": {
       "protocol-anthropic-messages": "ANTHROPIC_MESSAGES_PROTOCOL_ID ANTHROPIC_VERSION AnthropicDialect AnthropicMessagesProtocolDefinition AnthropicReasoningFormat AnthropicReasoningState AnthropicSerializeOptions AnthropicTranslateOptions DEFAULT_MAX_TOKENS DEFAULT_THINKING_BUDGETS ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk ThinkingBudgets WireCacheControl WireCitation WireDelta WireDocumentSource WireErrorBody WireErrorResponse WireFunctionTool WireImageSource WireMessage WireOutputConfig WireRequest WireRequestBlock WireResponseBlock WireServerToolUseBlock WireStopReason WireStreamEvent WireSystemBlock WireThinking WireTool WireToolChoice WireToolResultContent WireUsage WireWebSearchTool WireWebSearchToolResultBlock anthropicMessagesProtocol serializeAnthropicRequest translateAnthropicStream"
     },
@@ -2388,8 +2391,10 @@
   {"id": "gemini-wire", "title": "Use Gemini Interactions", "area": "Providers and transport", "state": "partial",
    "open": "Add standalone codec access and independent tool replay fixtures.",
    "rust": ["runtime::http::ModelProtocol", "runtime::http::HttpModel", "runtime::http::Gemini"],
-   "tests": ["consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
-   "fixtures": ["upgrade-http-usage", "upgrade-wire-dialects"],
+   "tests": ["consumer/provider_event_depth::ignores_deep_extension_values_in_provider_events",
+     "consumer/provider_event_depth::initial_arguments_keep_javascript_spelling_or_the_deep_value",
+     "consumer/http_usage::http_usage_matches_typescript", "consumer/wire_dialects::dialects_match_http_provider"],
+   "fixtures": ["upgrade-provider-event-depth", "upgrade-event-data-depth", "upgrade-http-usage", "upgrade-wire-dialects"],
    "exports": {
       "protocol-gemini-interactions": "GEMINI_INTERACTIONS_PROTOCOL_ID GeminiInteractionsDialect GeminiInteractionsProtocolDefinition GeminiThoughtState ProtocolDefinition ProtocolRequest ProtocolSseEvent ProtocolStreamChunk WireAnnotation WireContent WireDelta WireDocumentContent WireError WireFunctionTool WireGenerationConfig WireGoogleSearchTool WireImageContent WireInteraction WireRequest WireResponseFormat WireStep WireStepData WireStreamEvent WireTextContent WireTool WireToolChoice WireUsage geminiInteractionsProtocol serializeGeminiInteractionsRequest translateGeminiInteractionsStream"
     },
@@ -2695,12 +2700,14 @@
       "provider-http:EmbeddingCatalogModel": "compatibilityIdentity defaultDimensions description dimensions id maxBatchBytes maxBatchItems maxBatchTokens maxInputTokens name normalization purposeHandling"
     }},
   {"id": "mcp-client", "title": "Connect to an MCP server over HTTP", "area": "Protocols", "state": "partial",
-   "open": "JSON and SSE responses, server requests and cancellation work. Add notification subscriptions, filtering and reconnect.",
+   "open": "Rust byte transports require fewer than 128 nested containers including the RPC envelope. JSON and SSE responses, server requests and cancellation work. Add notification subscriptions, filtering and reconnect.",
    "rust": ["mcp::ClientOptions", "mcp::HttpOptions", "mcp::Incoming", "mcp::Client", "mcp::connect_http", "mcp::McpToolResult"],
-   "tests": ["consumer/mcp_catalog::catalog_admission_matches_typescript",
+   "tests": ["consumer/mcp_handler::a_remote_tool_can_return_deep_structured_content",
+     "consumer/mcp_http::http_and_sse_report_the_json_depth_limit",
+     "consumer/mcp_catalog::catalog_admission_matches_typescript",
      "consumer/mcp_handler::remote_structured_content_keeps_numeric_values",
      "consumer/mcp_http::discovery_and_initialization_match_typescript", "consumer/mcp_http::streamed_server_requests_match_typescript"],
-   "fixtures": ["upgrade-mcp-catalog", "upgrade-mcp-precision", "upgrade-mcp-http-client", "upgrade-mcp-interleaving"],
+   "fixtures": ["upgrade-mcp-result-depth", "upgrade-mcp-catalog", "upgrade-mcp-precision", "upgrade-mcp-http-client", "upgrade-mcp-interleaving"],
    "exports": {
       "mcp/client mcp": "McpCallToolResult McpClientConnection McpClientLifecycleOptions McpClientRuntimeOptions McpClientState McpClientStatus McpCloseReport McpConnectionError McpConnectionPublicShape McpFetch McpHttpClientOptions McpProtocolClient McpProtocolState McpReconnectOptions McpRemoteToolDefinition McpRemoteToolError McpSseTransportOptions McpStreamableHttpReconnectionOptions McpStreamableHttpTransportOptions McpToolResultValue McpTransport McpTransportFactory McpTransportKind McpVersionNegotiationMode ResolvedMcpReconnectOptions connectMcpHttp createMcpHttpClient resolveMcpReconnectOptions"
     },
@@ -2720,10 +2727,11 @@
       "mcp/client:McpTransport mcp:McpTransport": "close send start"
     }},
   {"id": "mcp-stdio", "title": "Use MCP over standard input and output", "area": "Protocols", "state": "partial",
-   "open": "RPCs handle cancellation, server pings and stray replies. Add stderr piping, notifications, reconnect and graceful signal escalation.",
+   "open": "Rust byte transports require fewer than 128 nested containers including the RPC envelope. RPCs handle cancellation, server pings and stray replies. Add stderr piping, notifications, reconnect and graceful signal escalation.",
    "rust": ["mcp::StdioStartupError", "mcp::StdioClient", "mcp::Process", "mcp::StdioOptions", "mcp::connect_stdio"],
-   "tests": ["consumer/mcp_stdio::stdio_matches_typescript", "consumer/mcp_stdio::oversized_reply_and_cancelled_start_reap_the_peer", "consumer/mcp_stdio::server_requests_and_late_responses_do_not_consume_the_next_reply"],
-   "fixtures": ["upgrade-mcp-peers", "upgrade-mcp-interleaving"],
+   "tests": ["consumer/mcp_stdio::stdio_reports_the_json_depth_limit_in_the_connection_source",
+     "consumer/mcp_stdio::stdio_matches_typescript", "consumer/mcp_stdio::oversized_reply_and_cancelled_start_reap_the_peer", "consumer/mcp_stdio::server_requests_and_late_responses_do_not_consume_the_next_reply"],
+   "fixtures": ["upgrade-mcp-result-depth", "upgrade-mcp-peers", "upgrade-mcp-interleaving"],
    "exports": {"mcp-node": "McpCloseReport McpConnectionError McpStdioClientOptions McpStdioConnection connectMcpStdio createMcpStdioClient"},
    "fields": {
       "mcp-node:McpStdioClientOptions": "args clientName clientVersion closeTimeoutMs command cwd env logger maxBufferSize maxCatalogBytes maxToolResultBytes maxTools onStateChange operationTimeoutMs prefixToolNames protocol reconnect serverName signal stderr toolCallTimeoutMs toolFilter trustReadOnlyAnnotations",
@@ -2843,7 +2851,7 @@
       "mcp/client:McpBearerAuthProvider mcp:McpBearerAuthProvider": "onUnauthorized token"
     }},
   {"id": "a2a-client", "title": "Connect an A2A peer and send work", "area": "Protocols", "state": "partial",
-   "open": "The link exposes sends, but task operations and full card and message inputs need P7 for AgentCard.defaultInputModes, AgentCard.defaultOutputModes, AgentCard.signatures, AgentCard.skills, Client.cancelTask, Client.config, Client.createTaskPushNotificationConfig, Client.deleteTaskPushNotificationConfig, Client.getTask, Client.getTaskPushNotificationConfig, Client.listTaskPushNotificationConfig, Client.listTasks, Client.protocolVersion, Client.resubscribeTask, Client.transport, ClientFactory.options, DefaultAgentCardResolver.normalizeAgentCard, JsonRpcTransportFactory.create, Message.extensions, Message.metadata, Message.referenceTaskIds, Message.role, Message.taskId, Part.metadata, RestTransportFactory.create, SendMessageRequest.configuration, SendMessageRequest.metadata, SendMessageRequest.tenant, Task.metadata.",
+   "open": "Rust JSON-RPC transports require fewer than 128 nested containers including the envelope. The link exposes sends, but task operations and full card and message inputs need P7 for AgentCard.defaultInputModes, AgentCard.defaultOutputModes, AgentCard.signatures, AgentCard.skills, Client.cancelTask, Client.config, Client.createTaskPushNotificationConfig, Client.deleteTaskPushNotificationConfig, Client.getTask, Client.getTaskPushNotificationConfig, Client.listTaskPushNotificationConfig, Client.listTasks, Client.protocolVersion, Client.resubscribeTask, Client.transport, ClientFactory.options, DefaultAgentCardResolver.normalizeAgentCard, JsonRpcTransportFactory.create, Message.extensions, Message.metadata, Message.referenceTaskIds, Message.role, Message.taskId, Part.metadata, RestTransportFactory.create, SendMessageRequest.configuration, SendMessageRequest.metadata, SendMessageRequest.tenant, Task.metadata.",
    "for": {
      "A2AAgentLink": "a2a::AgentLink",
      "A2AAgentLink.send": "a2a::AgentLink::send",
@@ -2975,7 +2983,7 @@
      "consumer/a2a_link::card_binding_and_compatibility_select_the_transport_envelope",
      "consumer/a2a_team::remote_tasks_and_runtime_evidence_match_typescript",
      "consumer/a2a_team::cancellation_releases_bodies_and_the_deadline_includes_queue_time"],
-   "fixtures": ["upgrade-a2a-options", "upgrade-a2a-peers", "upgrade-a2a-link", "upgrade-a2a-streaming", "upgrade-a2a-cancel", "upgrade-a2a-team"],
+   "fixtures": ["upgrade-a2a-depth", "upgrade-a2a-options", "upgrade-a2a-peers", "upgrade-a2a-link", "upgrade-a2a-streaming", "upgrade-a2a-cancel", "upgrade-a2a-team"],
    "exports": {
       "a2a/client": "A2AAgentLink A2AAgentLinkOptions A2ALinkableTeam A2AUnlinkReport AgentCard Client ClientFactory DefaultAgentCardResolver JsonRpcTransportFactory LinkA2AAgentOptions Message Part RequestOptions RestTransportFactory SendMessageRequest StreamResponse Task createA2AAgentLink linkA2AAgent",
       "a2a": "A2AAgentLink A2AAgentLinkOptions A2ALinkableTeam A2AUnlinkReport Client ClientFactory DefaultAgentCardResolver JsonRpcTransportFactory LinkA2AAgentOptions RequestOptions RestTransportFactory SendMessageRequest createA2AAgentLink linkA2AAgent"
@@ -2997,7 +3005,7 @@
       "a2a/client:Task": "artifacts contextId history id metadata status"
     }},
   {"id": "a2a-server", "title": "Serve A2A tasks and agent cards", "area": "Protocols", "state": "partial",
-   "open": "The task publisher and stream do not expose the full server interface. Extend it in P7 for AgentCard.defaultInputModes, AgentCard.defaultOutputModes, AgentCard.signatures, AgentCard.skills, DefaultExecutionEventBus.finished, DefaultExecutionEventBus.off, DefaultExecutionEventBus.on, DefaultExecutionEventBus.once, DefaultExecutionEventBus.removeAllListeners, DefaultExecutionEventBusManager.cleanupByTaskId, DefaultExecutionEventBusManager.createOrGetByTaskId, DefaultExecutionEventBusManager.getByTaskId, DefaultRequestHandler.createTaskPushNotificationConfig, DefaultRequestHandler.deleteTaskPushNotificationConfig, DefaultRequestHandler.getAuthenticatedExtendedAgentCard, DefaultRequestHandler.getTask, DefaultRequestHandler.getTaskPushNotificationConfig, DefaultRequestHandler.listTaskPushNotificationConfigs, DefaultRequestHandler.listTasks, ExecutionEventBus.finished, ExecutionEventBus.off, ExecutionEventBus.on, ExecutionEventBus.once, ExecutionEventBus.removeAllListeners, JsonRpcTransportHandler.mapToJSONRPCError, Message.extensions, Message.metadata, Message.referenceTaskIds, Message.role, Message.taskId, Part.metadata, RequestContext.referenceTasks, RequestContext.request, ServerCallContext.activatedExtensions, ServerCallContext.addActivatedExtension, ServerCallContext.requestedExtensions, ServerCallContext.requestedVersion, ServerCallContext.setRequestedExtensions, ServerCallContext.state, Task.metadata.",
+   "open": "Rust JSON-RPC transports require fewer than 128 nested containers including the envelope. The task publisher and stream do not expose the full server interface. Extend it in P7 for AgentCard.defaultInputModes, AgentCard.defaultOutputModes, AgentCard.signatures, AgentCard.skills, DefaultExecutionEventBus.finished, DefaultExecutionEventBus.off, DefaultExecutionEventBus.on, DefaultExecutionEventBus.once, DefaultExecutionEventBus.removeAllListeners, DefaultExecutionEventBusManager.cleanupByTaskId, DefaultExecutionEventBusManager.createOrGetByTaskId, DefaultExecutionEventBusManager.getByTaskId, DefaultRequestHandler.createTaskPushNotificationConfig, DefaultRequestHandler.deleteTaskPushNotificationConfig, DefaultRequestHandler.getAuthenticatedExtendedAgentCard, DefaultRequestHandler.getTask, DefaultRequestHandler.getTaskPushNotificationConfig, DefaultRequestHandler.listTaskPushNotificationConfigs, DefaultRequestHandler.listTasks, ExecutionEventBus.finished, ExecutionEventBus.off, ExecutionEventBus.on, ExecutionEventBus.once, ExecutionEventBus.removeAllListeners, JsonRpcTransportHandler.mapToJSONRPCError, Message.extensions, Message.metadata, Message.referenceTaskIds, Message.role, Message.taskId, Part.metadata, RequestContext.referenceTasks, RequestContext.request, ServerCallContext.activatedExtensions, ServerCallContext.addActivatedExtension, ServerCallContext.requestedExtensions, ServerCallContext.requestedVersion, ServerCallContext.setRequestedExtensions, ServerCallContext.state, Task.metadata.",
    "for": {
      "A2ADisposeReport": "a2a::DisposeReport",
      "A2A_PROTOCOL_VERSION": "a2a::Binding::version",
@@ -3132,7 +3140,8 @@
      "a2a::MessageConfiguration", "a2a::AgentMessage", "a2a::ServerReply", "a2a::ListTasksRequest", "a2a::TaskPage",
      "a2a::AgentServer", "a2a::ServerOptions", "a2a::AgentCard", "a2a::ServerCallContext", "a2a::TaskStore", "a2a::InMemoryTaskStore",
      "a2a::Role", "a2a::TaskEvent", "a2a::TaskStream", "a2a::AgentCardOptions", "a2a::ServerBody", "a2a::DisposeReport", "a2a::DisposeStatus", "a2a::DisposeError"],
-   "tests": ["consumer/a2a_protocol::executor::partial_results_and_artifact_events_match_the_recording",
+   "tests": ["consumer/a2a_handler::deep_request_is_a_protocol_error_without_starting_the_agent",
+     "consumer/a2a_protocol::executor::partial_results_and_artifact_events_match_the_recording",
      "consumer/a2a_protocol::executor::simultaneous_subscribers_can_start_reading_after_the_burst",
      "consumer/a2a_protocol::continued::an_input_required_task_resumes_with_the_same_id",
      "consumer/a2a_protocol::continued::application_timeout_settles_before_the_next_call",
@@ -3155,7 +3164,7 @@
      "consumer/a2a_streaming::message_roles_and_protocol_version_match_the_public_card",
      "consumer/a2a_streaming::public_card_matches_definition_and_endpoint_policy",
      "consumer/a2a_streaming::sdk_client_discovers_and_streams_from_the_sdk_server"],
-   "fixtures": ["upgrade-companion-sessions", "upgrade-a2a-executor", "upgrade-a2a-protocol", "upgrade-a2a-peers", "upgrade-a2a-handler", "upgrade-a2a-streaming"],
+   "fixtures": ["upgrade-a2a-depth", "upgrade-companion-sessions", "upgrade-a2a-executor", "upgrade-a2a-protocol", "upgrade-a2a-peers", "upgrade-a2a-handler", "upgrade-a2a-streaming"],
    "exports": {
       "a2a/server": "A2ADisposeReport A2A_PROTOCOL_VERSION AgentCard AgentCardFromDefinitionOptions AgentEvent AgentExecutor DefaultExecutionEventBus DefaultExecutionEventBusManager DefaultRequestHandler DefinedAgentA2AExecutor DefinedAgentA2AExecutorOptions DefinedAgentA2AServer DefinedAgentA2AServerOptions ExecutionEventBus InMemoryTaskStore JsonRpcTransportHandler Message Part RequestContext Role ServerCallContext Task TaskState TaskStore createAgentCardFromDefinition createDefinedAgentA2AServer",
       "a2a": "A2ADisposeReport A2A_PROTOCOL_VERSION AgentCardFromDefinitionOptions AgentEvent AgentExecutor DefaultExecutionEventBus DefaultExecutionEventBusManager DefaultRequestHandler DefinedAgentA2AExecutor DefinedAgentA2AExecutorOptions DefinedAgentA2AServer DefinedAgentA2AServerOptions ExecutionEventBus InMemoryTaskStore JsonRpcTransportHandler RequestContext Role ServerCallContext StreamResponse TaskState TaskStore createAgentCardFromDefinition createDefinedAgentA2AServer"

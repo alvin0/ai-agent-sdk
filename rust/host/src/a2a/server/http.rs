@@ -31,6 +31,7 @@ impl ServerBody {
 impl<S: TaskStore + 'static> AgentServer<S> {
     /// Route card discovery or a JSON-RPC POST after the HTTP host authenticates the caller.
     /// The host should cap incoming bodies before buffering them.
+    /// As for [Self::handle_json_rpc], JSON nesting must be less than 128.
     pub async fn handle_http(
         &self,
         caller: &ServerCallContext,
@@ -53,6 +54,8 @@ impl<S: TaskStore + 'static> AgentServer<S> {
     }
 
     /// Serve a unary JSON-RPC 2.0 request. Protocol failures are encoded in the response.
+    /// Requests must nest fewer than 128 arrays and objects including the RPC
+    /// envelope. Deeper inputs return Invalid Params with a recursion limit message.
     pub async fn handle_json_rpc(&self, caller: &ServerCallContext, body: &[u8]) -> Result<Vec<u8>> {
         let request = match Incoming::parse(body, self.options.max_input_bytes) {
             Ok(rpc) => rpc,

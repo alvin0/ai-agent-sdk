@@ -259,6 +259,8 @@ pub type StdioClient = Client<Process>;
 
 /// Spawn, negotiate and publish the initial catalog. Dropping the connection
 /// attempt terminates the child. Operation deadlines are opt-in via Tokio timeout.
+/// RPC messages must nest fewer than 128 arrays and objects. A deeper reply
+/// produces an MCP recursion limit error, available as the source during startup.
 pub async fn connect_stdio(
     options: ClientOptions,
     settings: StdioOptions,

@@ -21,6 +21,8 @@ pub struct Http {
 
 /// Validate the endpoint, negotiate the MCP protocol and discover the first catalog.
 /// HTTPS is required. Private networks and redirects are disabled by default.
+/// JSON and SSE replies must nest fewer than 128 arrays and objects, including
+/// the RPC envelope. Deeper replies return an MCP recursion limit error.
 pub async fn connect_http(options: ClientOptions, http: HttpOptions) -> Result<HttpClient, McpError> {
     let url = Url::parse(&http.url).map_err(|_| McpError::new("Invalid MCP endpoint"))?;
     let host = url.host_str().unwrap_or_default();
@@ -88,8 +90,8 @@ impl Http {
                 .chunk()
                 .await
                 .map_err(|_| McpError::new("MCP response failed"))?;
-            for event in stream.feed(chunk.as_deref())? {
-                match rpc.incoming(event) {
+            for event in stream.messages(chunk.as_deref())? {
+                match rpc.incoming(event?) {
                     Incoming::Ignore => (),
                     Incoming::Matched(value) => return Ok(value),
                     Incoming::Answer(reply) => drop(self.post(&reply).await?),
@@ -128,7 +130,7 @@ impl Transport for Http {
             self.session.check(data.len().saturating_add(chunk.len()))?;
             data.extend_from_slice(&chunk);
         }
-        let reply = serde_json::from_slice(&data).map_err(|_| McpError::new("Invalid MCP reply"))?;
+        let reply = Session::decode(&data)?;
         Ok(Some(reply))
     }
 

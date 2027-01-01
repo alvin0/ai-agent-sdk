@@ -23,6 +23,14 @@ pub struct Translator {
     terminal: bool,
 }
 
+fn is_result(content: &Value) -> bool {
+    string(content, "type") == Some("web_search_tool_result")
+}
+
+fn owns(block: &OpenBlock, result: &Value) -> bool {
+    block.kind == Kind::Native && block.id.as_ref() == result.get("tool_use_id")
+}
+
 impl Translator {
     pub fn new(display_name: impl Into<String>, request: Option<&crate::model::ProtocolRequest>) -> Self {
         let json_output = request
@@ -53,7 +61,20 @@ impl Translator {
         if self.terminal {
             return Ok(Vec::new());
         }
-        let event = frame(&frame_event.data, &self.display_name)?;
+        let parsed = crate::wire::codec::event::parse(
+            &frame_event.data,
+            &["type", "message", "content_block", "delta", "index", "usage", "error"],
+            &mut None,
+            |kind, key, value| match (kind, key) {
+                (Some("content_block_start"), "content_block") => {
+                    Kind::from_wire(value) == Some(Kind::Native)
+                        || is_result(value) && self.entries.iter().any(|entry| owns(entry, value))
+                }
+                (Some("content_block_delta"), "citation") => block::annotation(value).is_some(),
+                _ => false,
+            },
+        );
+        let event = frame(&frame_event.data, &self.display_name, parsed)?;
         match string(&event, "type") {
             Some("message_start") => {
                 let message = event.get("message").and_then(Value::as_object).ok_or_else(|| {
@@ -93,7 +114,7 @@ impl Translator {
             return Vec::new();
         };
         let index = event.get("index");
-        if string(content, "type") == Some("web_search_tool_result") {
+        if is_result(content) {
             return self.native_result(content, index);
         }
         let Some(block) = OpenBlock::new(content, index) else {
@@ -113,10 +134,7 @@ impl Translator {
     }
 
     fn native_result(&mut self, result: &Value, index: Option<&Value>) -> Vec<Value> {
-        let owner = self
-            .entries
-            .iter_mut()
-            .find(|block| block.kind == Kind::Native && block.id == result.get("tool_use_id").cloned());
+        let owner = self.entries.iter_mut().find(|block| owns(block, result));
         let Some(owner) = owner else { return Vec::new() };
         owner.native_result = Some(result.clone());
         if owner.closed {

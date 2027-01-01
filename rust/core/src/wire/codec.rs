@@ -1,5 +1,12 @@
 //! JSON compatibility shared by the complete wire codecs.
 
+#[cfg(any(
+    feature = "wire-anthropic-messages",
+    feature = "wire-gemini-interactions",
+    feature = "wire-openai-chat-completions",
+    feature = "wire-responses"
+))]
+pub(super) mod event;
 mod json;
 #[cfg(any(
     feature = "wire-anthropic-messages",

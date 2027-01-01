@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Deep data of MCP, A2A and stream events (2027-01-01)
+
+- **Range:** the commit after `be0a9830`. Core ABI stays 1057, the matrix stays at 40 done and 78 partial. The two last rows of the first list of [open faults](upgrade-check-0.1.19.md#open-faults) are closed.
+- **Corrected for TypeScript applications** (on this branch only, never published): results of MCP tools, data, answers, artifacts and metadata over A2A, and unknown fields in the stream events of Responses, Chat Completions, Anthropic and Gemini may be nested as deep as in 0.1.19. Compared up to 200 levels, on native and WASM.
+- **Still different:** a native search or image block or a citation with 128 levels or more ends the stream with `MALFORMED_RESPONSE`. It is sent back to the provider later, so it must not be shortened in silence.
+- **Rust:** MCP over HTTP and stdio and the A2A server read fewer than 128 levels. A deeper message gives an error that names the limit. Before, MCP skipped such a reply and waited for another one.
+- **New open faults:** the notes of the reading of 0.1.19 were gone through again, and every point that had never been run was run. 124 more differences were confirmed and are in the table now. The most harmful ones: a second request after an abort, and a Codex login or refresh that fails because of a field that nobody reads.
+- **Checks of the lane:** 561 tests of the Rust consumer with an empty `PATH`, 3,226 native and 2,008 WASM tests. Two tests with a time limit were too slow on the debug build and passed on the optimized one (image retention 1.9 s, empty chunks 1.4 s).
+
 ## Errors of a provider (2027-01-01)
 
 - **Range:** the commit after `a1acf9f1`. Core ABI 1056 → 1057, the matrix stays at 40 done and 78 partial. 2 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left, both about values nested deeper than 128 levels.

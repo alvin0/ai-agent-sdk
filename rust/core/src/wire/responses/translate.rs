@@ -99,8 +99,33 @@ impl Translator {
                 format!("{} sent a malformed stream event", self.display_name),
             )
         };
-        let event: Value = serde_json::from_str(&super::utf16::encode(data))
-            .map_err(|error| malformed().with_cause("SyntaxError", syntax::message(data, &error)))?;
+        let event = crate::wire::codec::event::parse(
+            data,
+            &[
+                "type",
+                "response",
+                "code",
+                "message",
+                "item",
+                "item_id",
+                "delta",
+                "summary_index",
+                "content_index",
+                "partial_image_b64",
+                "partial_image_index",
+            ],
+            &mut None,
+            |kind, key, item| {
+                kind == Some("response.output_item.done")
+                    && key == "item"
+                    && item
+                        .get("id")
+                        .and_then(item_key)
+                        .and_then(|id| self.open.get(&id))
+                        .is_some_and(|open| matches!(open.kind, ItemKind::Native))
+            },
+        )
+        .map_err(|error| malformed().with_cause("SyntaxError", syntax::message(data, &error)))?;
         if !event.is_object() {
             return Err(malformed().with_cause("TypeError", "stream event must be an object"));
         }

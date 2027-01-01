@@ -67,3 +67,27 @@ async fn sends_unary_tasks_handles_card_discovery_and_scopes_lookup() -> Test {
     runtime.close(Duration::from_secs(1)).await;
     Ok(())
 }
+
+#[tokio::test]
+async fn deep_request_is_a_protocol_error_without_starting_the_agent() -> Test {
+    let runtime = Runtime::builder().build()?;
+    let agent = Agent::builder("peer").model("offline", "gpt-6-luna").build()?;
+    let card = AgentCard::new("peer", "https://peer.example/rpc")?;
+    let server = AgentServer::new(card, runtime.clone(), agent, InMemoryTaskStore::default());
+    let owner = ServerCallContext::authenticated("org", "worker");
+    for depth in [200, 100_000] {
+        let start = r#"{"jsonrpc":"2.0","id":9,"method":"SendMessage","params":{"message":{"parts":[{"data":{"key":"#;
+        let end = r#"}}]}}}"#;
+        let body = format!("{start}{}7{}{end}", "[".repeat(depth), "]".repeat(depth));
+        let reply = server.handle_json_rpc(&owner, body.as_bytes()).await?;
+        let error: Value = serde_json::from_slice(&reply)?;
+        assert_eq!(error.pointer("/error/code"), Some(&json!(-32602)));
+        let text = error
+            .pointer("/error/message")
+            .and_then(Value::as_str)
+            .ok_or("missing cause")?;
+        assert!(text.contains("recursion limit exceeded"), "{text}");
+    }
+    runtime.close(Duration::from_secs(1)).await;
+    Ok(())
+}

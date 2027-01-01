@@ -213,7 +213,9 @@ fn remote_task<J: Js>(js: J, call: &J::Value) -> JsResult<J> {
             if js.equal(&js.get_static(&result, "isError")?, &js.boolean(true)) {
                 return js.record_static(&[("isError", js.boolean(true))]);
             }
-            js.record_static(&[("result", read_result(js, &js.get_static(&call, "hooks")?, &result)?)])
+            let fields = read_result(js, &js.get_static(&call, "hooks")?, &result)?;
+            js.set_static(&call, "validated", &fields)?;
+            js.record_static(&[("result", project(js, &fields, None)?)])
         })?;
         let callbacks = callback_map(js, [("callRemoteTool", invoke), ("readRemoteToolResult", read)])?;
         let input = js.record_static(&[
@@ -237,8 +239,28 @@ fn remote_task<J: Js>(js: J, call: &J::Value) -> JsResult<J> {
             ];
             return Err(js.throw(js.construct(&js.get_static(&hooks, "McpRemoteToolError")?, &args)?));
         }
-        js.get_static(&reply, "result")
+        let selected = js.get_static(&reply, "result")?;
+        let fields = js.get_static(&call, "validated")?;
+        project(js, &selected, Some(&fields))
     })
+}
+
+// The task projects field slots through mcp::result::normalize. Payloads are already
+// validated and byte counted. Keep them on this invocation until the task settles.
+fn project<J: Js>(js: J, shape: &J::Value, fields: Option<&J::Value>) -> JsResult<J> {
+    let result = js.object()?;
+    let keys = js.call_static(&js.global_value("Object")?, "keys", std::slice::from_ref(shape))?;
+    for key in js.elements(&keys)? {
+        let name = js
+            .text(&key)
+            .ok_or_else(|| js.error("TypeError", "Expected a result field"))?;
+        let value = match fields {
+            Some(values) => js.get(values, &name)?,
+            None => js.boolean(true),
+        };
+        js.define(&result, &name, &value)?;
+    }
+    Ok(result)
 }
 
 fn call_remote_tool<J: Js>(js: J, call: J::Value) -> JsResult<J> {

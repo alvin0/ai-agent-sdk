@@ -62,6 +62,11 @@ pub struct Session {
 }
 
 impl Session {
+    /// Parse one complete JSON reply. The nesting limit includes the RPC envelope.
+    pub fn decode(bytes: &[u8]) -> Result<Value, McpError> {
+        super::parse_message(bytes)?.ok_or_else(|| McpError::new("Invalid MCP reply"))
+    }
+
     /// Headers for an RPC or the optional legacy event stream.
     pub async fn headers(&self, rpc: &Rpc, stream: bool) -> Result<BTreeMap<String, String>, McpError> {
         let mut headers = BTreeMap::new();
@@ -160,6 +165,16 @@ impl Session {
 impl Replies {
     /// Decode each complete event in order. Supply None once on EOF.
     pub fn feed(&mut self, chunk: Option<&[u8]>) -> Result<impl Iterator<Item = Value> + use<>, McpError> {
+        let items = self.messages(chunk)?.collect::<Result<Vec<_>, _>>()?;
+        Ok(items.into_iter())
+    }
+
+    /// Deliver each reply or depth error in order. Stop when the matching
+    /// reply arrives, even when a subsequent event has already been read.
+    pub fn messages(
+        &mut self,
+        chunk: Option<&[u8]>,
+    ) -> Result<impl Iterator<Item = Result<Value, McpError>> + use<>, McpError> {
         if let Some(input) = chunk {
             self.bytes = self.bytes.saturating_add(input.len());
             security::body_limit(&json!({"limit":self.limit,"bytes":self.bytes})).map_err(McpError::fault)?;
@@ -168,6 +183,6 @@ impl Replies {
         Ok(events
             .into_iter()
             .filter(|event| event.event.as_deref().is_none_or(|s| s == "message"))
-            .filter_map(|event| serde_json::from_str::<Value>(&event.data).ok()))
+            .filter_map(|event| super::parse_message(event.data.as_bytes()).transpose()))
     }
 }

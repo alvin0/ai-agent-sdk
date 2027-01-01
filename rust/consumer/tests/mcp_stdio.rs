@@ -121,3 +121,24 @@ async fn server_requests_and_late_responses_do_not_consume_the_next_reply() -> T
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn stdio_reports_the_json_depth_limit_in_the_connection_source() -> Test {
+    use std::error::Error;
+    let home = login_home::Home::create()?;
+    for depth in [200, 100_000] {
+        let mut peer = StdioOptions::new(COMMAND)?;
+        peer.env.insert("HOME".into(), home.0.to_string_lossy().into_owned());
+        peer.args.push(format!("depth-{depth}"));
+        let mut config = options();
+        config.protocol = ai_agent_sdk::mcp::Protocol::Legacy;
+        let startup = timeout(Duration::from_secs(5), connect_stdio(config, peer)).await?;
+        let error = startup.err().ok_or("unexpected connection")?;
+        let cause = error
+            .source()
+            .and_then(|e| e.downcast_ref::<ai_agent_sdk::mcp::McpError>())
+            .ok_or("missing MCP cause")?;
+        assert!(cause.message.contains("recursion limit exceeded"), "{cause}");
+    }
+    Ok(())
+}

@@ -41,6 +41,14 @@ pub(super) fn content_part(block: &Value) -> Value {
 }
 
 pub(super) fn parts_to_content(parts: &Value) -> Value {
+    project_parts(parts, |value| {
+        let mut data = String::new();
+        crate::js_json::write_value(value, &mut data, crate::js_json::js_number);
+        data
+    })
+}
+
+pub(super) fn project_parts(parts: &Value, render: impl Fn(&Value) -> String) -> Value {
     let blocks = parts
         .as_array()
         .into_iter()
@@ -57,11 +65,7 @@ pub(super) fn parts_to_content(parts: &Value) -> Value {
                 "raw" if image => json!({
                     "type": "image", "source": {"kind": "base64", "mediaType": media, "data": value}
                 }),
-                "data" => {
-                    let mut data = String::new();
-                    crate::js_json::write_value(value, &mut data, crate::js_json::js_number);
-                    json!({"type": "text", "text": data})
-                }
+                "data" => json!({"type":"text","text":render(value)}),
                 _ => {
                     let media = if media.is_empty() {
                         String::new()

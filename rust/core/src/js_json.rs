@@ -1,7 +1,7 @@
 //! JSON syntax errors and portable wire formatting.
 pub(crate) mod canonical;
 mod format;
-#[cfg(feature = "wire-anthropic-messages")]
+#[cfg(any(feature = "wire-anthropic-messages", feature = "companion-a2a"))]
 pub(crate) use format::write_with;
 pub(crate) mod graph;
 pub(crate) mod syntax;
