@@ -3,6 +3,8 @@ mod effects;
 pub mod file;
 mod metadata;
 mod resources;
+/// Bounds and diagnostics for host YAML readers.
+pub mod yaml_budget;
 
 use super::{field, put};
 use crate::io::{
@@ -94,22 +96,10 @@ fn children(value: &Value) -> impl Iterator<Item = &Value> {
 
 fn inspect(value: &Value, path: &str) -> Result<bool, Value> {
     let mut stack = vec![(value, 0)];
-    let mut count = 0;
+    let mut budget = yaml_budget::YamlBudget::default();
     let mut found = false;
     while let Some((item, depth)) = stack.pop() {
-        count += 1;
-        if count > MAX_NODES {
-            return Err(policy_fault(
-                "RangeError",
-                format!("skill metadata '{path}' exceeds {MAX_NODES} YAML nodes"),
-            ));
-        }
-        if depth > MAX_DEPTH {
-            return Err(policy_fault(
-                "RangeError",
-                format!("skill metadata '{path}' exceeds YAML depth {MAX_DEPTH}"),
-            ));
-        }
+        budget.visit(path, depth)?;
         found |= item.get(KEY).is_some();
         let mut next: Vec<_> = children(item).collect();
         stack.extend(next.drain(..).rev().map(|child| (child, depth + 1)));

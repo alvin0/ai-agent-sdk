@@ -182,6 +182,25 @@ impl Skill {
 }
 
 impl SkillSummary {
+    /// Validate discovered metadata before allowlist filtering and duplicate removal.
+    pub fn validate_candidate(&self) -> Result<(), SkillError> {
+        let label = format!("skill from provider '{}'", self.provider);
+        validation::dispatch("identity", &json!({"id":self.id,"label":label})).map_err(SkillError::fault)?;
+        for (key, max, _) in definition::candidate_fields() {
+            let value = match key {
+                "name" => Some(&self.name),
+                "description" => Some(&self.description),
+                "source" => Some(&self.source),
+                "provider" => Some(&self.provider),
+                _ => self.when_to_use.as_ref(),
+            };
+            if let Some(value) = value {
+                check(&self.id, key, value, u64::from(max))?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn validate(&self) -> Result<(), SkillError> {
         validation::dispatch("identity", &json!({"id":self.id,"label":"skill"})).map_err(SkillError::fault)?;
         check(&self.id, "name", &self.name, MAX_SKILL_NAME_CHARS)?;

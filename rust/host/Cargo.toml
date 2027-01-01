@@ -41,6 +41,7 @@ regress = { version = "=0.12.0", default-features = false, features = ["std", "u
 reqwest = { version = "=0.12.28", default-features = false, features = ["rustls-tls-native-roots"] }
 rustls-native-certs = { version = "=0.8.5", default-features = false }
 serde_json = "=1.0.157"
+yaml-rust2 = { version = "=0.13.2", default-features = false }
 tokio = { version = "=1.54.1", default-features = false, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
 
 [target.'cfg(unix)'.dependencies]

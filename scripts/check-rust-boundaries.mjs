@@ -34,6 +34,7 @@ const policies = new Map([
       ['serde_json', null], ['tokio', [null, 'dev']],
       ['base64', null], ['libc', null], ['rustls-native-certs', null], ['rustix', null],
       ['rquickjs', null], // Isolated model-authored programs, only with code-mode-quickjs.
+      ['yaml-rust2', null], // YAML events for bounded skill metadata.
       ['regress', null], // ECMAScript matching for the host's spill store.
     ]),
   }],

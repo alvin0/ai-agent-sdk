@@ -1,3 +1,5 @@
+mod yaml;
+
 use crate::core::io::{HostError, Value};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::json;
@@ -71,6 +73,10 @@ impl Files {
         match name {
             "open" => self.open(path).await,
             "chunk" => self.chunk(input).await,
+            "yaml" => yaml::decode(
+                input.get("path").and_then(Value::as_str).unwrap_or_default(),
+                input.get("text").and_then(Value::as_str).unwrap_or_default(),
+            ),
             "close" => {
                 self.files.borrow_mut().remove(&input.as_u64().unwrap_or_default());
                 Ok(Value::Null)
@@ -110,7 +116,14 @@ async fn paths(name: &str, input: &Value) -> Result<Value, HostError> {
         }),
         "inside" => Ok(json!(inside(input))),
         "order" => Ok(json!(ordered(input))),
-        "io" | "validate_candidate" => Ok(Value::Null),
+        "io" => Ok(Value::Null),
+        "validate_candidate" => {
+            let row = serde_json::from_value::<crate::skills::SkillSummary>(input.clone())
+                .map_err(|e| HostError::Other(e.to_string()))?;
+            row.validate_candidate()
+                .map_err(|error| HostError::Callback(json!({"message":error.0})))?;
+            Ok(Value::Null)
+        }
         _ => {
             return Err(HostError::Callback(json!(format!(
                 "unknown callback: node.skill.{name}"

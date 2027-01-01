@@ -3,6 +3,7 @@ use super::{
     callback::bind_callback,
     promise::{Scope, promise},
 };
+use crate::node::skill_fs::yaml_budget::YamlBudget;
 use std::slice::from_ref;
 
 pub(super) fn run<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<J> {
@@ -258,17 +259,14 @@ impl<J: Js> Fs<J> {
             } else {
                 to_string(js, error)?
             };
-            return Err(js.error(
-                "TypeError",
-                &format!("skill metadata '{path}' is invalid YAML: {message}"),
-            ));
+            return Err(js.error("TypeError", &YamlBudget::syntax(&path, &message)));
         }
         let options = js.record(&[("maxAliasCount", js.number(0.0))])?;
         match js.call(&doc, "toJS", &[options]) {
             Ok(value) => Ok(value),
             Err(error) => {
                 let cause = js.record(&[("cause", js.caught(error)?)])?;
-                let message = js.string(&format!("skill metadata '{path}' contains unsupported YAML aliases"));
+                let message = js.string(&YamlBudget::aliases(&path));
                 Err(js.throw(js.new_instance("TypeError", &[message, cause])?))
             }
         }

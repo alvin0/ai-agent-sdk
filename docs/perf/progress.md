@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Skills from files are complete for Rust applications (2027-01-02)
+
+- **Range:** the commit after `dd0fdce6`. Core ABI stays 1059. Matrix: 42 → 43 done (`skill-files`), 76 → 75 partial. Business modules in `js_glue`: 65 → 64. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **`agents/openai.yaml` is read by the Rust host.** Before, a skill with this file ended with an error in a Rust application. The reader is `yaml-rust2` 0.13.2, in `rust/host` only. The limits for nodes and depth, the refusal of aliases and the meaning of the policy are in the core, and both hosts use them. Only the text of the parser after "is invalid YAML: " can differ.
+- **New in the Rust API:** discovery in a project from a directory up to the Git root, several roots with labels, limits, an observer for reads, cancellation, and a provider whose saved references are checked again at each load.
+- **`skill_filesystem_provider/plugin` left the business modules:** the published fields and the first matching reference come from `FileCatalog`, the loops in the binding are deleted.
+- **Checks of the lane:** 579 tests of the Rust consumer, 1,637 native tests and 93 of the skills family, 11 comparisons on 0.1.19, licences and dependency graph. WASM runs on GitHub.
+- **Open from the run before this commit:** one test of `upgrade-team-settlement` failed on GitHub. When a worker factory hangs, two deadlines of the same length end together, and the lead once got `TOOL_FAILED` instead of `TOOL_TIMEOUT`. The cause is being looked for.
+
 ## The feature `team` is complete for Rust applications (2027-01-02)
 
 - **Range:** the commit after `43b1e17f`. Core ABI 1058 → 1059. Matrix: 41 → 42 done, 77 → 76 partial. Business modules in `js_glue` stay at 65, 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

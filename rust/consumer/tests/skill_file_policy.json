@@ -1,0 +1,14 @@
+{
+  "discovered": {
+    "modelInvocable": false,
+    "userInvocable": true
+  },
+  "loaded": {
+    "modelInvocable": false,
+    "userInvocable": true
+  },
+  "updated": {
+    "modelInvocable": true,
+    "userInvocable": true
+  }
+}

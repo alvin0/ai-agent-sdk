@@ -110,14 +110,18 @@ fn candidate(provider_id: &str, host: &mut PolicyEffect<'_>) -> PolicyResult {
     Ok(Value::Null)
 }
 
-fn candidate_text(host: &mut PolicyEffect<'_>) -> Result<(), Value> {
-    for (field, max, reason) in [
+pub(super) fn candidate_fields() -> [(&'static str, u32, &'static str); 5] {
+    [
         ("name", 256, "name-invalid"),
         ("description", 2048, "description-invalid"),
         ("whenToUse", 2048, "trigger-invalid"),
         ("source", 256, "candidate-invalid"),
         ("provider", 256, "candidate-invalid"),
-    ] {
+    ]
+}
+
+fn candidate_text(host: &mut PolicyEffect<'_>) -> Result<(), Value> {
+    for (field, max, reason) in candidate_fields() {
         if field == "whenToUse" && host("present", json!(field))? != true {
             continue;
         }

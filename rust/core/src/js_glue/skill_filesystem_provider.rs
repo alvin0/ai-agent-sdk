@@ -138,10 +138,7 @@ fn candidate_input<J: Js>(js: J, state: &J::Value, candidate: &J::Value) -> JsRe
     let id = js.get(state, "id")?;
     if !js.truthy(&js.call(&issued, "has", from_ref(candidate))?) {
         let id = js.text(&id).unwrap_or_default();
-        return Err(js.error(
-            "TypeError",
-            &format!("skill provider '{id}' received a candidate it did not issue"),
-        ));
+        return Err(js.error("TypeError", &crate::node::skill_fs::file::unissued(&id)));
     }
     js.record(&[
         ("id", js.get(candidate, "id")?),

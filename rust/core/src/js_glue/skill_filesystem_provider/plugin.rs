@@ -1,6 +1,6 @@
 use super::{Js, JsResult, Scope, bind_callback, call_value, freeze, promise};
 use crate::js_glue::{callback::callback_with, sync_policy};
-use crate::node::skill_fs::file::{FileReference, catalog_match};
+use crate::node::skill_fs::file::{FileCatalog, FileReference, published_fields};
 use std::slice::from_ref;
 
 pub(super) fn create<J: Js>(js: J, options: J::Value, hooks: J::Value) -> JsResult<J> {
@@ -64,26 +64,17 @@ pub(super) fn create<J: Js>(js: J, options: J::Value, hooks: J::Value) -> JsResu
 
 fn runtime_candidate<J: Js>(js: J, candidate: &J::Value) -> JsResult<J> {
     let result = js.object()?;
-    for key in [
-        "id",
-        "name",
-        "description",
-        "whenToUse",
-        "invocation",
-        "source",
-        "provider",
-    ] {
+    for key in published_fields() {
         let value = js.get(candidate, key)?;
-        if key != "whenToUse" || !js.is_undefined(&value) {
+        if key == "locator" && !js.is_undefined(&value) {
+            let locator = js.stringify(js.get(candidate, key)?)?;
+            if js.is_undefined(&locator) {
+                return Err(js.error("TypeError", "filesystem skill locator must be JSON serializable"));
+            }
+            js.set(&result, key, &js.parse(locator)?)?;
+        } else if !matches!(key, "whenToUse" | "locator") || !js.is_undefined(&value) {
             js.set(&result, key, &value)?;
         }
-    }
-    if !js.is_undefined(&js.get(candidate, "locator")?) {
-        let locator = js.stringify(js.get(candidate, "locator")?)?;
-        if js.is_undefined(&locator) {
-            return Err(js.error("TypeError", "filesystem skill locator must be JSON serializable"));
-        }
-        js.set(&result, "locator", &js.parse(locator)?)?;
     }
     freeze(js, &result)
 }
@@ -120,15 +111,14 @@ async fn resolve<J: Js>(
         js.call(provider, "list", &[lookup])
     })
     .await?;
-    for candidate in js.elements(&candidates)? {
-        let Some(discovered) = identity(js, &candidate)? else {
-            continue;
+    let items = js.elements(&candidates)?;
+    let found = FileCatalog::select(&items, |candidate| {
+        let Some(current) = identity(js, candidate)? else {
+            return Ok::<_, J::Error>(None);
         };
-        if identity(js, reference)?.is_some_and(|saved| catalog_match(&discovered, &saved)) {
-            return Ok(candidate);
-        }
-    }
-    Ok(js.undefined())
+        Ok(identity(js, reference)?.map(|saved| (std::borrow::Cow::Owned(current), std::borrow::Cow::Owned(saved))))
+    })?;
+    Ok(found.cloned().unwrap_or_else(|| js.undefined()))
 }
 
 fn identity<J: Js>(js: J, source: &J::Value) -> JsResult<J, Option<serde_json::Value>> {

@@ -1211,20 +1211,30 @@
       "core/sandbox/node_process.rs", "core/sandbox/node_supervise.rs", "core/sandbox/runner.rs", "core/sandbox/seatbelt_effects.rs",
       "core/sandbox/surface.rs", "core/sandbox.rs"
     ]},
-  {"audited": true, "auditedAt": "2027-01-01", "kind": "business", "core": "node/skill_fs/file",
-    "decision": "Invoke discovery, load and resource callbacks on the owning plugin and freeze JavaScript candidates. The sharing check found no standalone caller of catalog_match. Review with batch 2.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "node/skill_fs/file",
+    "decision": "Invoke the owning plugin, retain JS candidate handles and freeze the published metadata.",
     "evidence": {
       "items": ["node/skill_fs/file.rs#same_owner", "node/skill_fs/file.rs#matches",
-         "node/skill_fs/file.rs#catalog_match", "node/skill_fs/file.rs#resolve", "node/skill_fs.rs#catalog_revision"],
-      "fixtures": ["upgrade-saved-rows", "upgrade-skill-sources"],
-      "removed": "catalog_match delegates known locators to FileReference::matches after same_owner. Opaque locators keep wire order."
+         "node/skill_fs/file.rs#published_fields", "node/skill_fs/file.rs#select", "node/skill_fs/file.rs#catalog_match",
+         "node/skill_fs/file.rs#resolve", "node/skill_fs.rs#catalog_revision"],
+      "fixtures": ["upgrade-saved-rows", "upgrade-skill-sources", "upgrade-skill-file-project"],
+      "removed": "FileCatalog owns the published field order and first matching reference. Files::resolve and the plugin use the same catalog_match, replacing separate typed and JS selection loops."
     },
     "modules": ["core/skill_filesystem_provider/plugin.rs"]},
   {"audited": false, "kind": "runtime", "core": "skill", "decision": "Run callbacks and manage handles for this core responsibility. Resolve discovery bounds, references, activation, revisions and skill tool limits.",
     "modules": [
-      "core/session/flow/skills.rs", "core/session_skills.rs", "core/skill_filesystem.rs",
-      "core/skill_filesystem_provider.rs"
+      "core/session/flow/skills.rs", "core/session_skills.rs"
     ]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "node/skill_fs",
+    "decision": "Perform filesystem I/O and parse YAML. Keep WeakSet identity, iterator cleanup, locale order and JS errors in the binding.",
+    "evidence": {
+      "items": ["node/skill_fs/file.rs#unissued", "node/skill_fs/yaml_budget.rs#visit",
+        "node/skill_fs/yaml_budget.rs#aliases", "node/skill_fs/yaml_budget.rs#syntax", "node/skill_fs.rs#implicit",
+        "node/skill_fs/discover.rs#roots", "node/skill_fs/discover.rs#list"],
+      "fixtures": ["upgrade-skill-file-project", "upgrade-skill-file-policy"],
+      "removed": "Both hosts use the same ownership error and YAML bounds and diagnostics. The portable filesystem plan resolves project roots and applies the invocation policy."
+    },
+    "modules": ["core/skill_filesystem.rs", "core/skill_filesystem_provider.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/board_tools",
     "decision": "Retain live session handles, invoke task methods with their receivers and deliver notice effects.",
     "evidence": {
