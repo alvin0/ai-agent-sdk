@@ -2,7 +2,12 @@
 //! have settled, so nobody hears of it earlier.
 use super::{AgentRun, Effect, Fault, Mode, Preparation, SlotId, Step, ToolCall, ToolOutcome, ToolPreparation};
 use super::{Pending, Phase, Transition, announce_tool};
-use crate::run_engine::{Event, ToolId, catalog::Registration, loop_guard::is_reused, tool_deadline::ToolDeadline};
+use crate::run_engine::{
+    Event, ToolId,
+    catalog::Registration,
+    loop_guard::is_reused,
+    tool_deadline::{BodyDeadline, ToolDeadline},
+};
 use crate::team::managed_catalog::Tool as Control;
 
 /// A call that waits for its announcement.
@@ -253,10 +258,17 @@ impl AgentRun {
     ) -> Result<(Option<ToolDeadline>, Option<ToolDeadline>), Fault> {
         let staged = self.config.hooks.checkpoint || self.has_tool_policies();
         let duration = tool.pipeline(self.config.max_tool_duration);
+        let body = match tool.control {
+            Some(Control::Spawn) => self
+                .team_controls
+                .spawn_timeout_ms
+                .and_then(|ms| BodyDeadline::new(f64::from(ms))),
+            _ => tool.timeout,
+        };
         let program = duration.is_some() && self.programs.as_ref().is_some_and(|p| p.registered(name));
         Ok(self
             .scheduled()?
-            .set_deadline(slot, (tool.timeout, duration), (staged, program)))
+            .set_deadline(slot, (body, duration), (staged, program)))
     }
 }
 

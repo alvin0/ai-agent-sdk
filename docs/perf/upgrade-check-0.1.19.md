@@ -183,6 +183,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - Two errors of managed teams: a worker factory that hangs until `spawnTimeoutMs` gives `TOOL_TIMEOUT` again, and an invalid worker name is refused before an invalid context.
 - A message with `wakeup` in a team of the runtime: the receipt came only after the worker had looked up its model. Now it comes first, and closing the team at once prevents the lookup.
 - A team that the application implements itself (`TeamPort`) with `filterCatalog`: a message for its member was refused, and a restored session got the tools without the filter. Both work as in 0.1.19 again. The fault existed on this branch only.
+- The tool `spawn_agent` of a managed team had no deadline of its own. With a worker factory that hangs, the lead could get `TOOL_FAILED` instead of `TOOL_TIMEOUT` (8 of 200 runs). The deadline starts before the factory now, as in 0.1.19.
 - A script that ended without `dispose()` stayed alive until the time limit of a team message, a linked agent, `closeWorker`, a progress interval or a tool was over. These timers no longer hold the process, the ones that 0.1.19 keeps are unchanged.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.

@@ -107,6 +107,8 @@ pub(crate) struct Offer {
     tools: Offered,
     /// A task hook wave is owned by the coordinator rather than an application tool handle.
     pub(crate) task_queue: bool,
+    /// A host-backed spawn runs inside the tool body deadline, including factory setup.
+    pub(crate) spawn_timeout_ms: Option<u32>,
     makes_workers: bool,
 }
 
@@ -305,6 +307,7 @@ impl Catalog {
         Offer {
             tools,
             task_queue: false,
+            spawn_timeout_ms: None,
             makes_workers: self.makes_workers,
         }
     }

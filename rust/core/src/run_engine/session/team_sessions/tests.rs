@@ -245,3 +245,42 @@ fn worker_shares_a_record_without_cloning_the_lead_transcript() -> Result<(), Bo
     assert!(!team.snapshot(0.0)?.contains("team-memory"));
     Ok(())
 }
+
+#[test]
+fn live_spawn_issues_the_tool_deadline_before_factory_admission() -> Result<(), Box<dyn std::error::Error>> {
+    let mut team = JsonTeamSessions::default();
+    let trace = "0123456789abcdef0123456789abcdef";
+    let config = json!({
+        "identitySeed":trace, "liveSettlement":true, "workerFactoryEffects":true, "spawnTimeoutMs":60,
+        "teamId":"team","leadName":"lead","leadAgentId":"lead-agent",
+        "lead":{"provider":"offline","model":"gpt-6-luna","maxParallel":1,"tools":[]}
+    });
+    team.configure_managed(&config.to_string())?;
+    let stamp = json!({"at":"2026-01-01T00:00:00Z","monotonicMs":0});
+    let start = json!([{"kind":"start","member":0,"input":{
+        "input":"Organize the work","stamp":stamp,"runId":trace,"traceId":trace,"spanId":"0123456789abcdef"
+    }}]);
+    let opening: Value = serde_json::from_str(&team.apply(&start.to_string())?)?;
+    let model = opening.pointer("/members/0/1/step/effects/0/id").ok_or("model")?;
+    let resume =
+        |reply: Value| json!([{"kind":"resume","member":0,"input":{"stamp":stamp,"replies":[reply]}}]).to_string();
+    let next = resume(json!({"kind":"model","id":model,"eof":true,"chunks":[
+        {"type":"tool-call-delta","index":0,"id":"spawn","name":"spawn_agent",
+            "argumentsDelta":json!({"name":"worker","task":"Investigate"}).to_string()},
+        {"type":"finish","reason":{"kind":"tool-calls"}}
+    ]}));
+    let next: Value = serde_json::from_str(&team.apply(&next)?)?;
+    let prepare = next.pointer("/members/0/1/step/effects/0").ok_or("prepare")?;
+    assert_eq!(prepare.get("kind"), Some(&json!("prepareTool")));
+    let body = resume(json!({"kind":"toolPrepared","id":prepare.get("id"),
+        "preparation":{"kind":"ready","args":1,"mode":"exclusive"}}));
+    let body: Value = serde_json::from_str(&team.apply(&body)?)?;
+    let start = body.pointer("/members/0/1/step/effects/0").ok_or("start")?;
+    assert_eq!(start.get("kind"), Some(&json!("startTool")));
+    assert_eq!(
+        start.pointer("/deadline/milliseconds").and_then(Value::as_f64),
+        Some(60.0)
+    );
+    assert_eq!(team.workers()?, "[]");
+    Ok(())
+}

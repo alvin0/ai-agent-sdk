@@ -307,6 +307,11 @@ impl Coordinator {
     /// A call can only use what the last request of the member offered.
     pub(super) fn offered_controls(&self, member: MemberId) -> managed_catalog::Offer {
         let mut offer = self.catalog.offer(self.tool_access(member));
+        // A live control has a callable body. Issue its deadline before it starts the
+        // factory. Resident setups are driven by the coordinator's own deadline.
+        if self.live_settlement {
+            offer.spawn_timeout_ms = self.spawn_timeout_ms;
+        }
         offer.task_queue = self.collaboration.as_ref().is_some_and(|shared| shared.resident);
         offer
     }

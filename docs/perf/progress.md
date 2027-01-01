@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The race in the deadline of `spawn_agent` is corrected (2027-01-02)
+
+- **Range:** the commit after `95882aad`. Core ABI stays 1059, the matrix stays at 43 done and 75 partial, business modules at 64. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left, this one was never in the table.
+- **Cause:** on this branch the tool `spawn_agent` had no deadline of its own, only the setup of the worker had one. The result was called a time limit only when the measured time had reached the limit, and a timer of JavaScript can fire slightly earlier. The part with the custom teams did not cause it, the fault is older.
+- **Correction in the core:** the tool gets its deadline before the worker factory starts. The time limit, the expected text and the test are unchanged.
+- **Evidence:** before, 8 of 200 runs without load gave the wrong error and 0 of 200 on 0.1.19. After, 400 of 400 are right, half of them under load.
+- **Checks of the lane:** 579 tests of the Rust consumer, 2,281 native tests in 436 files, 214 comparisons on 0.1.19. WASM runs on GitHub.
+
 ## Skills from files are complete for Rust applications (2027-01-02)
 
 - **Range:** the commit after `dd0fdce6`. Core ABI stays 1059. Matrix: 42 → 43 done (`skill-files`), 76 → 75 partial. Business modules in `js_glue`: 65 → 64. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
