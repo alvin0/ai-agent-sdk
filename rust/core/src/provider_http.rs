@@ -8,6 +8,8 @@ pub(crate) mod bounded_body;
 mod configured;
 #[cfg(feature = "js-glue")]
 pub(crate) mod copilot;
+pub mod discovery;
+pub mod field;
 
 pub use auxiliary::run_operation;
 mod decode;

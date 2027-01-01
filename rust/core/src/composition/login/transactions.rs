@@ -20,8 +20,10 @@ pub trait CredentialStore<T: LoginDocument>: Send + Sync + 'static {
 
     /// Replace the version that was read, or create only when empty if expected is None.
     /// Return the new revision. A conflict must leave the previous record untouched.
-    /// The operation signal may already be cancelled after a refresh. The store
-    /// can check it before persisting or finish a write on its own lifetime.
+    /// The SDK drives a started write to completion while its runtime is alive,
+    /// even if the caller leaves. The original signal may already be cancelled.
+    /// Check it to refuse the write, or ignore it to persist a rotated grant.
+    /// A cancelled refresh releases its queue. A later writer can win the revision.
     fn commit(
         &self,
         value: T,
@@ -50,29 +52,42 @@ impl<T: LoginDocument, S: CredentialStore<T>> Erased<T> for S {
     }
 }
 
+/// One owned versioned write. A host must keep driving it when the waiter leaves.
+pub type CommitTask = Pin<Box<dyn Future<Output = Result<String, LoginError>> + Send + 'static>>;
+
 /// A typed reference to a caller store. Clones share the original store.
 #[derive(Clone)]
-pub struct Application<T>(Arc<dyn Erased<T>>);
+pub struct Application<T> {
+    store: Arc<dyn Erased<T>>,
+    schedule: fn(CommitTask) -> CommitTask,
+}
 
 impl<T: LoginDocument> Application<T> {
-    /// Bind a store without reading it.
-    pub fn new(store: impl CredentialStore<T>) -> Self {
-        Self(Arc::new(store))
+    /// Bind a store and the host executor for writes, without reading it.
+    pub fn new(store: impl CredentialStore<T>, schedule: fn(CommitTask) -> CommitTask) -> Self {
+        Self {
+            store: Arc::new(store),
+            schedule,
+        }
     }
 
     /// Location to use in diagnostics.
     pub fn label(&self) -> &str {
-        self.0.label()
+        self.store.label()
     }
 
     /// Read the current login, if present.
     pub async fn read(&self, signal: Cancel) -> Result<Option<LoginRecord<T>>, LoginError> {
-        self.0.read(signal).await
+        self.store.read(signal).await
     }
 
     /// Compare and replace one login. None creates only if absent.
     pub async fn commit(&self, value: &T, expected: Option<&str>, signal: Cancel) -> Result<String, LoginError> {
-        self.0.commit(value.clone(), expected.map(str::to_owned), signal).await
+        let store = self.store.clone();
+        let value = value.clone();
+        let revision = expected.map(str::to_owned);
+        let write = Box::pin(async move { store.commit(value, revision, signal).await });
+        (self.schedule)(write).await
     }
 }
 
@@ -105,7 +120,8 @@ impl<T: LoginDocument> LoginPlan<T> {
 async fn pending<T>(signal: &Cancel, task: impl Future<Output = Result<T, LoginError>>) -> Result<T, LoginError> {
     use futures_util::future::{Either, select};
     use std::pin::pin;
-    // Deliver the operation signal even if cancellation won during the token exchange.
+    // Submit writes even if cancellation won during the exchange. Cancelling
+    // drops only the receipt. An unresponsive writer must not hold the queue.
     match select(pin!(task), pin!(signal.cancelled())).await {
         Either::Left((reply, _)) => reply,
         Either::Right(_) => Err(LoginError::host("Login operation stopped")),

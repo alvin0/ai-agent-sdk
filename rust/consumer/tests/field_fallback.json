@@ -1,0 +1,33 @@
+{
+  "allowed": [
+    "opened",
+    "primary",
+    "started",
+    "primary",
+    "started",
+    "check",
+    "backup",
+    "retry",
+    "check",
+    "backup",
+    "retry",
+    "backup",
+    "retry",
+    "closed",
+    "closed",
+    "closed"
+  ],
+  "refused": [
+    "opened",
+    "primary",
+    "started",
+    "primary",
+    "started",
+    "check",
+    "error",
+    "check",
+    "error",
+    "primary",
+    "started"
+  ]
+}

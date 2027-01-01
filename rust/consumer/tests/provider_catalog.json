@@ -1,0 +1,67 @@
+{
+  "history": [
+    {
+      "now": 0,
+      "calls": 1,
+      "ids": [
+        "model-1"
+      ]
+    },
+    {
+      "now": 99,
+      "calls": 1,
+      "ids": [
+        "model-1"
+      ]
+    },
+    {
+      "now": 100,
+      "calls": 2,
+      "ids": [
+        "model-1"
+      ]
+    },
+    {
+      "now": 149,
+      "calls": 2,
+      "ids": [
+        "model-1"
+      ]
+    },
+    {
+      "now": 290,
+      "calls": 3,
+      "ids": [
+        "model-1"
+      ]
+    },
+    {
+      "now": 300,
+      "calls": 3,
+      "ids": []
+    },
+    {
+      "now": 340,
+      "calls": 4,
+      "ids": [
+        "model-4"
+      ]
+    }
+  ],
+  "shared": {
+    "initial": [
+      "first"
+    ],
+    "followed": [
+      "first"
+    ],
+    "calls": 1
+  },
+  "takeover": {
+    "initial": "stopped",
+    "followed": [
+      "second"
+    ],
+    "calls": 2
+  }
+}

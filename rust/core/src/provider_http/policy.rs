@@ -7,7 +7,7 @@ pub(super) const MAX_ERROR_BYTES: u32 = 1_048_576;
 
 mod auth;
 pub(super) mod catalog;
-mod configuration;
+pub(crate) mod configuration;
 pub(super) mod failure;
 pub use failure::retry_after;
 pub(crate) mod headers;
@@ -176,10 +176,13 @@ pub fn dispatch(
             input.get(0) == Some(&Value::Bool(true)) || input.get(1) != Some(&Value::Bool(true))
         )),
         "fieldFallback" => {
+            use super::field::Route;
             if input.get(1) == Some(&Value::Bool(true)) {
                 host.call("reject", Value::Null)
             } else {
-                Ok(json!(input.get(0) == Some(&Value::Bool(true))))
+                Ok(json!(
+                    Route::select(input.get(0) == Some(&Value::Bool(true))) == Route::Fallback
+                ))
             }
         }
         "operationRecord" => Ok(observation::record(input)),

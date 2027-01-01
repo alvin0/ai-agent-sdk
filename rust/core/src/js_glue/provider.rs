@@ -101,7 +101,7 @@ fn dispatch<J: Js>(js: J, method: &str, args: [J::Value; 3], hooks: J::Value) ->
         }
         "openAiDual" => {
             let [state, _, _] = args;
-            generation::dual::bind(js, &state, &hooks)
+            generation::dual::bind(js, &state)
         }
         "antigravityBind" | "antigravityAdapter" | "antigravityPlugin" => {
             let [options, _, _] = args;

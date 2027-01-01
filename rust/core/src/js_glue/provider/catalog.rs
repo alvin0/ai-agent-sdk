@@ -4,6 +4,7 @@ use crate::js_glue::{
     callback::callback_with,
     promise::{Deferred, Scope, promise},
 };
+use crate::provider_http::discovery::{self, Port, Publication, Read};
 use serde_json::{Value, json};
 use std::slice::from_ref;
 
@@ -32,59 +33,80 @@ async fn resolve<J: Js>(js: J, scope: Scope<J>, [catalog, args, hooks]: [J::Valu
         ("signal", signal),
         ("context", js.get_static(&invocation, "context")?),
     ])?;
-    let result = drive(js, &scope, &state).await;
+    let signal = js.get_object_static(&state, "signal")?;
+    let result = discovery::resolve(Binding {
+        js,
+        scope: &scope,
+        state: &state,
+        signal,
+    })
+    .await;
     release(js, &state)?;
     result
 }
 
-async fn drive<J: Js>(js: J, scope: &Scope<J>, state: &J::Value) -> JsResult<J> {
-    // Admission is synchronous. A follower waits on the leader's public
-    // settlement, and only retries admission when no models were published.
-    let signal = js.get_object_static(state, "signal")?;
-    loop {
-        let action = admit(js, state)?;
-        match js.text(&action).as_deref() {
-            Some("ready") => return js.get_object_static(state, "result"),
-            Some("follow") => {
-                let shared = js.get_object_static(state, "shared")?;
-                let wait = if js.is_undefined(&signal) {
-                    shared
-                } else {
-                    super::http_boundary::race(js, shared, signal.clone())?
-                };
-                let result = scope.wait_result(Ok(wait)).await?;
-                if !js.is_undefined(&result) {
-                    return Ok(result);
-                }
-            }
-            Some("lead") => return publish(js, scope, state, &signal).await,
-            _ => return Err(js.error("TypeError", "Invalid HTTP catalog admission")),
-        }
-    }
+struct Binding<'a, J: Js> {
+    js: J,
+    scope: &'a Scope<J>,
+    state: &'a J::Value,
+    signal: J::Value,
 }
 
-async fn publish<J: Js>(js: J, scope: &Scope<J>, state: &J::Value, signal: &J::Value) -> JsResult<J> {
-    let pending = js.get_object_static(state, "pending")?;
-    let settled = scope.wait_result(Ok(pending)).await;
-    if !js.is_undefined(signal) && js.truthy(&js.get_static(signal, "aborted")?) {
-        if let Err(error) = settled {
-            js.caught(error)?;
+impl<J: Js> Port for Binding<'_, J> {
+    type Models = J::Value;
+    type Error = J::Error;
+    type Wait = J::Value;
+    type Lease = J::Value;
+
+    async fn admit(&self) -> JsResult<J, Read<J::Value, J::Value, J::Value>> {
+        let js = self.js;
+        let action = admit(js, self.state)?;
+        match js.text(&action).as_deref() {
+            Some("ready") => js.get_object_static(self.state, "result").map(Read::Ready),
+            Some("follow") => js.get_object_static(self.state, "shared").map(Read::Follow),
+            Some("lead") => js.get_object_static(self.state, "pending").map(Read::Lead),
+            _ => Err(js.error("TypeError", "Invalid HTTP catalog admission")),
         }
-        finish(js, state, js.string("aborted"))?;
-        return super::http_boundary::reason(js, signal).and_then(|reason| Err(js.throw(reason)));
     }
-    let outcome = match settled {
-        Ok(models) => {
-            js.set_static(state, "discovered", &models)?;
-            "success"
+
+    async fn follow(&self, shared: J::Value) -> JsResult<J, Option<J::Value>> {
+        let js = self.js;
+        let wait = if js.is_undefined(&self.signal) {
+            shared
+        } else {
+            super::http_boundary::race(js, shared, self.signal.clone())?
+        };
+        let result = self.scope.wait_result(Ok(wait)).await?;
+        Ok((!js.is_undefined(&result)).then_some(result))
+    }
+
+    async fn load(&self, pending: &J::Value) -> JsResult<J, Option<J::Value>> {
+        let js = self.js;
+        let settled = self.scope.wait_result(Ok(pending.clone())).await;
+        let signal = &self.signal;
+        if !js.is_undefined(signal) && js.truthy(&js.get_static(signal, "aborted")?) {
+            if let Err(error) = settled {
+                js.caught(error)?;
+            }
+            return Err(js.throw(super::http_boundary::reason(js, signal)?));
         }
-        Err(error) => {
-            js.caught(error)?;
-            "failed"
+        match settled {
+            Ok(models) => Ok(Some(models)),
+            Err(error) => {
+                js.caught(error)?;
+                Ok(None)
+            }
         }
-    };
-    finish(js, state, js.string(outcome))?;
-    js.get_object_static(state, "result")
+    }
+
+    async fn publish(&self, _: J::Value, outcome: Publication<J::Value>) -> JsResult<J> {
+        let js = self.js;
+        if let Publication::Found(models) = &outcome {
+            js.set_static(self.state, "discovered", models)?;
+        }
+        finish(js, self.state, js.string(outcome.name()))?;
+        js.get_object_static(self.state, "result")
+    }
 }
 
 fn facts<J: Js>(js: J, catalog: &J::Value) -> JsResult<J, Value> {

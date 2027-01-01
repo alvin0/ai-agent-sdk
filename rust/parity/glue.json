@@ -445,10 +445,22 @@
     "modules": [
       "core/provider/copilot_token_cache.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "provider_family", "decision": "Resolve provider setup, defaults and wire capabilities.",
-    "modules": [
-      "core/provider/catalog.rs", "core/provider/field_fallback.rs"
-    ]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "provider_http/discovery",
+    "decision": "Hold promises and JS model references, forward cancellation and effect results.",
+    "evidence": {
+      "items": ["provider_http/discovery.rs#resolve", "provider_http/discovery.rs#History", "provider_http/discovery.rs#Cache"],
+      "fixtures": ["upgrade-provider-catalog", "upgrade-registry-catalog"],
+      "removed": "Deleted the follower retry and leader settlement loop from the binding. Both hosts share admission, retry after cancellation and the last usable snapshot window."
+    },
+    "modules": ["core/provider/catalog.rs"]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "provider_http/field",
+    "decision": "Delegate JS model metadata and iterator pulls, classify with the caller and retain the adapter switch.",
+    "evidence": {
+      "items": ["provider_http/field.rs#Route", "provider_http/field.rs#FieldFallbackAdapter"],
+      "fixtures": ["upgrade-field-fallback"],
+      "removed": "Removed independent primary selection, classification eligibility and retry decisions. A rejection disables the field for future dispatches and each already active primary can retry once."
+    },
+    "modules": ["core/provider/field_fallback.rs"]},
   {"audited": false, "kind": "business", "core": "provider_http", "decision": "Resolve endpoints, merge headers and constrain stream transport.",
     "modules": [
       "core/provider/http_surface_merge.rs"
@@ -1158,8 +1170,14 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "provider_family",
     "decision": "Preserve lazy option access, repeated models reads and caller references when evaluating provider defaults.",
     "modules": ["core/provider/install/family.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "provider_family",
-    "decision": "Dispatch to the selected protocol and combine Responses before Chat when building the dual catalog and revision.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "provider_openai/dual",
+    "decision": "Forward to JS adapters, join promises and freeze the combined result.",
+    "evidence": {
+      "items": ["provider_openai/dual.rs#OpenAiApi","provider_openai/dual.rs#Publication",
+        "provider_openai/dual.rs#dispatch","provider_openai/dual.rs#MixedCatalog"],
+      "fixtures": ["upgrade-openai-mixed","upgrade-provider-getters"],
+      "removed": "Deleted the operation switch by method name, protocol fallback, ordering, empty-state and combined revision decisions. The binding and Rust model use the same selector and publication."
+    },
     "modules": ["core/provider/generation/dual.rs"]},
   {"audited": false, "kind": "runtime", "core": "provider_family", "decision": "Run callbacks and manage handles for this core responsibility. Resolve provider setup, defaults and wire capabilities.",
     "modules": [

@@ -31,12 +31,12 @@ impl BrowserLogin {
     }
 }
 
-/// Codex authorization with explicit file storage, a 30 second timeout per
+/// Codex authorization with a file or application store, a 30 second timeout per
 /// request and body, and a 1 MiB or 10,000 chunk response bound. Run login
 /// futures on the current Tokio task. Dropping a future cancels pending login
-/// I/O except for file commits already started. A refresh already submitted
-/// to the blocking pool retains its place in the per-login queue until the
-/// revision check and write finish, even if its caller leaves.
+/// I/O except for commits already started. A file refresh holds the per-login
+/// queue through persistence. An application write can outlive a cancelled
+/// refresh and must compare its revision atomically.
 pub struct CodexLogin {
     file: Store<CodexFile>,
     login: Login,

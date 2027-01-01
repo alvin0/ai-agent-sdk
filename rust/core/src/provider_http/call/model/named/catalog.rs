@@ -142,3 +142,16 @@ fn anthropic_reasoning() -> Result<Reasoning, Error> {
     }
     Ok(Reasoning { efforts })
 }
+
+impl crate::provider_http::discovery::CatalogPolicy {
+    /// Accept a bounded list. Discovery errors and oversized snapshots are treated
+    /// as unavailable metadata, without preventing model execution.
+    pub fn discovered(&self, result: Result<Vec<CatalogModel>, Error>) -> Option<std::sync::Arc<[CatalogModel]>> {
+        use crate::provider_http::policy::configuration::{length_number, validate_bytes, validate_count};
+        let rows = result.ok()?;
+        validate_count(length_number(rows.len()), f64::from(self.limits.models)).ok()?;
+        let bytes = serde_json::to_vec(&rows).ok()?.len();
+        validate_bytes(length_number(bytes), f64::from(self.limits.bytes)).ok()?;
+        Some(rows.into())
+    }
+}

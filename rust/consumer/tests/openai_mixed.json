@@ -1,0 +1,42 @@
+[
+  {
+    "calls": [
+      "/v1/chat/completions",
+      "/v1/responses",
+      "/v1/responses",
+      "/v1/responses"
+    ],
+    "listed": [
+      "default",
+      "gpt-6-luna",
+      "chat"
+    ],
+    "state": "fresh",
+    "revision": "dual-api:http-static+http-static",
+    "models": [
+      "default",
+      "gpt-6-luna",
+      "chat"
+    ]
+  },
+  {
+    "calls": [
+      "/v1/chat/completions",
+      "/v1/responses",
+      "/v1/chat/completions",
+      "/v1/chat/completions"
+    ],
+    "listed": [
+      "gpt-6-luna",
+      "chat",
+      "default"
+    ],
+    "state": "fresh",
+    "revision": "dual-api:http-static+http-static",
+    "models": [
+      "gpt-6-luna",
+      "chat",
+      "default"
+    ]
+  }
+]

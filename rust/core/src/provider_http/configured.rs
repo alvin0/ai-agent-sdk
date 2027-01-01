@@ -1,4 +1,8 @@
-use super::policy::{Fault, Host as PolicyHost};
+//! Compatibility for hosts that dispatch the named HTTP operations.
+use super::{
+    discovery::{self, History, Port, Publication, Read, Route, Settlement, Timing},
+    policy::{Fault, Host as PolicyHost},
+};
 use crate::io::{AbortSignal, Host, HostError};
 use serde_json::{Value, json};
 
@@ -12,30 +16,61 @@ pub(super) async fn connect(host: &impl Host, signal: &AbortSignal, input: &Valu
 }
 
 pub(super) async fn catalog(host: &impl Host, signal: &AbortSignal) -> Result<Value, HostError> {
-    loop {
-        let admission = signal.race(host.call("admit", Value::Null, signal)).await?;
-        match admission.as_str() {
-            Some("ready") => return Ok(Value::Null),
-            Some("follow") => {
-                let completed = signal.race(host.call("follow", Value::Null, signal)).await?;
-                if completed == Value::Bool(true) {
-                    return Ok(Value::Null);
-                }
-            }
-            Some("lead") => {
-                let result = signal.race(host.call("discover", Value::Null, signal)).await;
-                let outcome = match &result {
-                    Ok(_) => "success",
-                    Err(HostError::Aborted(_)) => "aborted",
-                    Err(_) => "failed",
-                };
-                host.call("finish", json!(outcome), &AbortSignal::default()).await?;
-                return match result {
-                    Err(error @ HostError::Aborted(_)) => Err(error),
-                    _ => Ok(Value::Null),
-                };
-            }
-            _ => return Err(HostError::Other("Invalid HTTP catalog admission".into())),
+    discovery::resolve(Adapter { host, signal }).await.map(|()| Value::Null)
+}
+
+struct Adapter<'a, H> {
+    host: &'a H,
+    signal: &'a AbortSignal,
+}
+
+fn invalid() -> HostError {
+    HostError::Other("Invalid HTTP catalog admission".into())
+}
+
+impl<H: Host> Adapter<'_, H> {
+    async fn effect(&self, key: &str) -> Result<Value, HostError> {
+        self.signal.race(self.host.call(key, Value::Null, self.signal)).await
+    }
+}
+
+impl<H: Host> Port for Adapter<'_, H> {
+    type Models = ();
+    type Wait = ();
+    type Lease = ();
+    type Error = HostError;
+    async fn admit(&self) -> Result<Read<(), (), ()>, HostError> {
+        match self.effect("admit").await?.as_str() {
+            Some("ready") => Ok(Read::Ready(())),
+            Some("follow") => Ok(Read::Follow(())),
+            Some("lead") => Ok(Read::Lead(())),
+            _ => Err(invalid()),
+        }
+    }
+    async fn follow(&self, (): ()) -> Result<Option<()>, HostError> {
+        Ok((self.effect("follow").await? == true).then_some(()))
+    }
+    async fn load(&self, _: &()) -> Result<Option<()>, HostError> {
+        match self.effect("discover").await {
+            Ok(_) => Ok(Some(())),
+            Err(error @ HostError::Aborted(_)) => Err(error),
+            Err(_) => Ok(None),
+        }
+    }
+    async fn publish(&self, (): (), result: Publication<()>) -> Result<(), HostError> {
+        self.host
+            .call("finish", json!(result.name()), &AbortSignal::default())
+            .await?;
+        Ok(())
+    }
+}
+
+impl<T> Publication<T> {
+    pub(crate) fn name(&self) -> &'static str {
+        match self {
+            Self::Found(_) => "success",
+            Self::Failed => "failed",
+            Self::Aborted => "aborted",
         }
     }
 }
@@ -45,51 +80,53 @@ pub(super) fn empty_catalog(discovery: bool) -> bool {
     !discovery
 }
 
+fn facts(state: &Value) -> (History, Timing, f64) {
+    let number = |key| state.get(key).and_then(Value::as_f64);
+    let history = History {
+        fetched: number("fetchedAt"),
+        failed: number("failedAt"),
+    };
+    let defaults = Timing::from(discovery::CatalogPolicy::default());
+    let timing = Timing {
+        ttl: number("ttl").unwrap_or(defaults.ttl),
+        stale: number("staleTtl").unwrap_or(defaults.stale),
+        backoff: number("backoff").unwrap_or(defaults.backoff),
+    };
+    (history, timing, number("now").unwrap_or(f64::NAN))
+}
+
 pub(super) fn admit_catalog(state: &Value, host: &mut PolicyHost<'_>) -> Result<Value, Fault> {
-    if empty_catalog(state.get("enabled") != Some(&Value::Bool(false))) {
-        host.call("empty", Value::Null)?;
-        return Ok(json!("ready"));
-    }
-    match catalog_action(state, true) {
-        "cached" => host.call("cached", Value::Null).map(|_| json!("ready")),
-        "empty" => host.call("empty", Value::Null).map(|_| json!("ready")),
-        _ if state.get("inflight") == Some(&Value::Bool(true)) => {
-            host.call("follow", Value::Null).map(|_| json!("follow"))
-        }
-        _ => host.call("lead", Value::Null).map(|_| json!("lead")),
-    }
+    let (history, timing, now) = facts(state);
+    let route = if empty_catalog(state.get("enabled") != Some(&Value::Bool(false))) {
+        Route::Empty
+    } else {
+        history.admit(&timing, now, state.get("inflight") == Some(&Value::Bool(true)))
+    };
+    let (effect, reply) = match route {
+        Route::Cached => ("cached", "ready"),
+        Route::Empty => ("empty", "ready"),
+        Route::Follow => ("follow", "follow"),
+        Route::Lead => ("lead", "lead"),
+    };
+    host.call(effect, Value::Null)?;
+    Ok(json!(reply))
 }
 
 pub(super) fn finish_catalog(input: &Value, host: &mut PolicyHost<'_>) -> Result<Value, Fault> {
-    let mut state = input.get(1).cloned().unwrap_or_default();
-    let now = state.get("now").cloned().unwrap_or_default();
-    match input.get(0).and_then(Value::as_str) {
-        Some("success") => host.call("publish", now),
-        Some("failed") => {
-            host.call("fail", now.clone())?;
-            super::put(&mut state, "failedAt", now);
-            host.call(catalog_action(&state, false), Value::Null)
+    let state = input.get(1).unwrap_or(&Value::Null);
+    let stamp = state.get("now").cloned().unwrap_or_default();
+    let outcome = match input.get(0).and_then(Value::as_str) {
+        Some("success") => Publication::Found(()),
+        Some("failed") => Publication::Failed,
+        _ => Publication::Aborted,
+    };
+    let (mut history, timing, now) = facts(state);
+    match history.settle(&timing, now, outcome) {
+        Settlement::Replace(()) => host.call("publish", stamp),
+        Settlement::Failure { use_previous } => {
+            host.call("fail", stamp)?;
+            host.call(if use_previous { "cached" } else { "empty" }, Value::Null)
         }
-        _ => Ok(Value::Null),
-    }
-}
-
-fn catalog_action(state: &Value, read: bool) -> &'static str {
-    let number = |key| state.get(key).and_then(Value::as_f64);
-    let now = number("now").unwrap_or(f64::NAN);
-    let age = number("fetchedAt").map(|time| now - time);
-    let ttl = number("ttl").unwrap_or(300_000.0);
-    let stale_ttl = number("staleTtl").unwrap_or_default();
-    let backed_off = number("failedAt").is_some_and(|time| now - time < number("backoff").unwrap_or(5_000.0));
-    if read && age.is_some_and(|age| age < ttl) {
-        "cached"
-    } else if backed_off || !read {
-        if age.is_some_and(|age| age < ttl + stale_ttl) {
-            "cached"
-        } else {
-            "empty"
-        }
-    } else {
-        "discover"
+        Settlement::Cancelled => Ok(Value::Null),
     }
 }

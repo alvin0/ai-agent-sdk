@@ -1,4 +1,5 @@
 use crate::js_glue::{Js, JsResult, callback::callback_with, promise::promise};
+use crate::provider_http::field::{Recovery, Route};
 
 pub(super) fn bind<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<J> {
     let primary = js.get(&args, "1")?;
@@ -25,7 +26,7 @@ pub(super) fn bind<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<J>
         let args = js.array(args)?;
         promise(js, |scope| async move {
             let args = js.elements(&args)?;
-            if disabled(js, &state)? {
+            if route(js, &state)? == Route::Fallback {
                 return js.call(&js.get(&state, "fallback")?, "prepareCall", &args);
             }
             let primary = scope
@@ -45,7 +46,7 @@ pub(super) fn bind<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<J>
     })?;
     js.set(&bridge, "prepareCall", &prepare)?;
     let stream = callback_with(js, &state, |js, state, args| {
-        if disabled(js, &state)? {
+        if route(js, &state)? == Route::Fallback {
             return js.call(&js.get(&state, "fallback")?, "stream", args);
         }
         dispatch(js, [state.clone(), js.get(&state, "primary")?, js.undefined()], args)
@@ -54,8 +55,8 @@ pub(super) fn bind<J: Js>(js: J, args: J::Value, hooks: J::Value) -> JsResult<J>
     Ok(bridge)
 }
 
-fn disabled<J: Js>(js: J, state: &J::Value) -> JsResult<J, bool> {
-    Ok(js.equal(&js.get(state, "disabled")?, &js.boolean(true)))
+fn route<J: Js>(js: J, state: &J::Value) -> JsResult<J, Route> {
+    Ok(Route::select(js.equal(&js.get(state, "disabled")?, &js.boolean(true))))
 }
 
 fn dispatch<J: Js>(js: J, [state, primary, prepare]: [J::Value; 3], args: &[J::Value]) -> JsResult<J> {
@@ -68,7 +69,7 @@ fn dispatch<J: Js>(js: J, [state, primary, prepare]: [J::Value; 3], args: &[J::V
     ])?;
     let select = callback_with(js, &frame, |js, frame, _| {
         let state = js.get(&frame, "state")?;
-        let use_primary = !disabled(js, &state)?;
+        let use_primary = route(js, &state)? == Route::Primary;
         js.set(&frame, "usePrimary", &js.boolean(use_primary))?;
         if !use_primary {
             return js.record(&[("pending", fallback(js, frame)?)]);
@@ -83,30 +84,34 @@ fn dispatch<J: Js>(js: J, [state, primary, prepare]: [J::Value; 3], args: &[J::V
     let recover = callback_with(js, &frame, |js, frame, args| {
         let error = args.first().cloned().unwrap_or_else(|| js.undefined());
         let state = js.get(&frame, "state")?;
-        if !js.truthy(&js.get(&frame, "usePrimary")?) {
-            return Err(js.throw(error));
+        let dispatched = Route::select(!js.truthy(&js.get(&frame, "usePrimary")?));
+        match dispatched.recover(|| classify(js, &state, &error))? {
+            Recovery::Propagate => Err(js.throw(error)),
+            Recovery::Disable => {
+                js.set(&state, "disabled", &js.boolean(true))?;
+                fallback(js, frame)
+            }
         }
-        let data = js.array(&[state.clone(), error.clone()])?;
-        let reject = callback_with(js, &data, |js, data, _| {
-            let state = js.get(&data, "0")?;
-            let reject = js.get(&state, "reject")?;
-            let adapter = js.get(&state, "adapter")?;
-            js.invoke(&reject, &adapter, &[js.get(&data, "1")?])
-        })?;
-        let facts = js.array(&[js.get(&state, "disabled")?, js.boolean(true)])?;
-        let effects = js.record(&[("reject", reject)])?;
-        let classified = js.call(
-            &js.get(&state, "hooks")?,
-            "policy",
-            &[js.string("fieldFallback"), facts, effects],
-        )?;
-        if !js.truthy(&classified) {
-            return Err(js.throw(error));
-        }
-        js.set(&state, "disabled", &classified)?;
-        fallback(js, frame)
     })?;
     js.call(&js.get(&state, "hooks")?, "delegate", &[select, recover])
+}
+
+fn classify<J: Js>(js: J, state: &J::Value, error: &J::Value) -> JsResult<J, bool> {
+    let data = js.array(&[state.clone(), error.clone()])?;
+    let reject = callback_with(js, &data, |js, data, _| {
+        let state = js.get(&data, "0")?;
+        let reject = js.get(&state, "reject")?;
+        let adapter = js.get(&state, "adapter")?;
+        js.invoke(&reject, &adapter, &[js.get(&data, "1")?])
+    })?;
+    let facts = js.array(&[js.get(state, "disabled")?, js.boolean(true)])?;
+    let effects = js.record(&[("reject", reject)])?;
+    let classified = js.call(
+        &js.get(state, "hooks")?,
+        "policy",
+        &[js.string("fieldFallback"), facts, effects],
+    )?;
+    Ok(js.truthy(&classified))
 }
 
 fn fallback<J: Js>(js: J, frame: J::Value) -> JsResult<J> {

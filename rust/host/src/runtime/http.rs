@@ -8,10 +8,13 @@ mod copilot;
 #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
 pub use copilot::CopilotModel;
 mod antigravity;
+mod catalog;
 mod custom;
+pub use catalog::*;
 use custom::Protocol;
 pub use custom::{SseEvent, WireProtocol, WireRequest, WireTranslator};
 mod effects;
+pub use crate::core::provider_http::field::FieldFallbackAdapter;
 mod logging;
 pub use crate::core::provider_http::call::ProviderResponseLogRecord;
 mod targets;

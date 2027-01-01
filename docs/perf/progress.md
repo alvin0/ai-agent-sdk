@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Lists of models and the choice of the OpenAI protocol have one owner (2027-01-02)
+
+- **Range:** the commit after `fdd3a45e`. Core ABI stays 1060. Business modules in `js_glue`: 47 → 44. The matrix stays at 44 done and 74 partial. 3 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected first:** once the write of an application's credential store has started, it goes on to its end, also when the caller leaves during a renewal or a sign-in. The signal is still handed over and the store may refuse. As in 0.1.19 a cancelled renewal does not block the next one, the revision decides which write wins. Two tests failed before and pass now.
+- **`catalog`, `field_fallback` and `generation/dual` left the business modules.** When a list of models is fresh, when an older one may be used, how long the SDK waits after a failure, and who asks the service when several callers wait are decided in `provider_http/discovery.rs`. The retry without an optional field and the choice between Responses and Chat Completions are decided in the core as well. The binding and Rust applications use the same code.
+- **New in the Rust API:** `ProviderCatalog` with `CatalogPolicy`, `FieldFallbackAdapter`, `OpenAiDualApiAdapter` for models on both protocols.
+- **Checks of the lane:** 610 tests of the Rust consumer, 89 comparisons on 0.1.19 in 25 files, 2,210 native tests in 432 files. WASM runs on GitHub.
+- **Left in the area:** default headers, query and body of an HTTP provider, other transports, discovery inside the named providers.
+
 ## Rust applications can bring their own credential store (2027-01-02)
 
 - **Range:** the commit after `c000393a`. Core ABI stays 1060. Business modules in `js_glue`: 48 → 47. The matrix stays at 44 done and 74 partial. 3 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

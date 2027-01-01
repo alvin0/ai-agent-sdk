@@ -1,0 +1,17 @@
+[
+  {
+    "signals": [
+      true
+    ],
+    "next": "not requested",
+    "saved": "fake-next"
+  },
+  {
+    "signals": [
+      true,
+      false
+    ],
+    "next": "winner",
+    "saved": "winner"
+  }
+]

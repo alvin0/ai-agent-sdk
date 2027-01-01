@@ -3,12 +3,20 @@ use super::{CredentialStore, LoginDocument, LoginError, LoginFile, LoginRecord};
 use crate::{
     TokioHost,
     core::{
-        composition::login::transactions::{Application, LoginPlan},
+        composition::login::transactions::{Application, CommitTask, LoginPlan},
         run_engine::agent::Cancel,
     },
 };
 use std::borrow::Cow;
 use tokio::runtime::Handle;
+
+fn schedule(write: CommitTask) -> CommitTask {
+    let Ok(runtime) = Handle::try_current() else {
+        return Box::pin(async { Err(LoginError::host("Credential writes require a Tokio runtime")) });
+    };
+    let task = runtime.spawn(write);
+    Box::pin(async move { task.await.map_err(|_| LoginError::host("Credential writer stopped"))? })
+}
 
 pub(super) enum Store<T> {
     File(LoginFile<T>),
@@ -32,7 +40,7 @@ impl Drop for Wait {
 
 impl<T: LoginDocument> Store<T> {
     pub(super) fn custom(store: impl CredentialStore<T>) -> Self {
-        Self::Custom(Application::new(store))
+        Self::Custom(Application::new(store, schedule))
     }
 
     pub(super) fn label(&self) -> Cow<'_, str> {

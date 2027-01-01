@@ -159,3 +159,59 @@ it("passes a cancelled refresh signal to a versioned writer that checks it", asy
     JSON.parse(readFileSync(join(dirname(parity), "versioned_signal.json"), "utf8")),
   )
 })
+
+function latch() {
+  let resolve!: () => void
+  const promise = new Promise<void>(done => { resolve = done })
+  return { promise, resolve }
+}
+
+async function detachedRotation(hold: boolean) {
+  const stop = new AbortController()
+  const store = memoryCodexCredentialStore({ ...prior, loginId: hold ? "busy" : "tick" })
+  const entered = latch()
+  const release = latch()
+  const ended = latch()
+  const signals: boolean[] = []
+  const wrapped: CodexCredentialStore = {
+    ...store,
+    async commit(input, operation) {
+      signals.push(operation.signal.aborted)
+      if (signals.length === 1) {
+        entered.resolve()
+        if (hold) await release.promise
+        await new Promise<void>(resolve => setTimeout(resolve, 0))
+      }
+      try {
+        return await store.commit(input, { ...operation, signal: new AbortController().signal })
+      } finally {
+        if (operation.signal.aborted) ended.resolve()
+      }
+    },
+  }
+  await result(stop, refreshCodexTokens(wrapped, options(stop, [])))
+  await entered.promise
+  let next = "not requested"
+  if (hold) {
+    const another = new AbortController()
+    const deadline = setTimeout(() => another.abort(), 2000)
+    try {
+      const value = await refreshCodexTokens(wrapped, {
+        issuer, clientId, signal: another.signal,
+        fetch: async () => Response.json({ ...tokens, refresh_token: "winner" }),
+      })
+      next = value.refresh_token
+    } finally {
+      clearTimeout(deadline)
+      release.resolve()
+    }
+  }
+  await ended.promise
+  const saved = await store.read({ signal: new AbortController().signal, logger })
+  return { signals, next, saved: saved?.value.tokens?.refresh_token }
+}
+
+it("settles a late writer and releases the cancelled grant queue independently", async () => {
+  const report = [await detachedRotation(false), await detachedRotation(true)]
+  expect(report).toEqual(JSON.parse(readFileSync(join(dirname(parity), "late_grant.json"), "utf8")))
+})

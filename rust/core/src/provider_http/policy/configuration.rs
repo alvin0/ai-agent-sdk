@@ -1,4 +1,6 @@
 use super::{Fault, Host, js_trim, string};
+use crate::composition::registry::catalog::{DEFAULT_BYTES, DEFAULT_MODELS};
+use crate::provider_http::discovery::{BACKOFF_MS, FRESH_MS, STALE_MS};
 use serde_json::{Map, Value, json};
 
 const TRANSPORT: &[(&str, Option<u32>, Bound)] = &[
@@ -10,13 +12,13 @@ const TRANSPORT: &[(&str, Option<u32>, Bound)] = &[
     ("requestLoggerTimeoutMs", Some(5_000), Bound::Positive),
 ];
 const CATALOG_SIZE: &[(&str, Option<u32>, Bound)] = &[
-    ("maxCatalogModels", Some(2_048), Bound::Integer),
-    ("maxCatalogBytes", Some(4_194_304), Bound::Integer),
+    ("maxCatalogModels", Some(DEFAULT_MODELS), Bound::Integer),
+    ("maxCatalogBytes", Some(DEFAULT_BYTES), Bound::Integer),
 ];
 const CATALOG_TIME: &[(&str, Option<u32>, Bound)] = &[
-    ("catalogTtlMs", Some(300_000), Bound::Positive),
-    ("catalogStaleTtlMs", Some(0), Bound::NonNegative),
-    ("catalogFailureBackoffMs", Some(5_000), Bound::NonNegative),
+    ("catalogTtlMs", Some(FRESH_MS), Bound::Positive),
+    ("catalogStaleTtlMs", Some(STALE_MS), Bound::NonNegative),
+    ("catalogFailureBackoffMs", Some(BACKOFF_MS), Bound::NonNegative),
 ];
 
 #[cfg(feature = "js-glue")]
@@ -165,25 +167,35 @@ fn bounded_catalog(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
         source.as_array().map(|models| length_number(models.len()))
     };
     let length = length.ok_or_else(|| Fault::type_error("model catalog must be an array"))?;
-    if length > max_models {
-        return Err(Fault::range(format!(
-            "model catalog exceeds maxCatalogModels ({max_models})"
-        )));
-    }
+    validate_count(length, max_models)?;
     let bytes = if opaque {
         host.call("bytes", Value::Null)?.as_f64().unwrap_or(f64::NAN)
     } else {
         length_number(source.to_string().len())
     };
+    validate_bytes(bytes, max_bytes)?;
+    Ok(source.clone())
+}
+
+pub(crate) fn validate_count(length: f64, max_models: f64) -> Result<(), Fault> {
+    if length > max_models {
+        return Err(Fault::range(format!(
+            "model catalog exceeds maxCatalogModels ({max_models})"
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_bytes(bytes: f64, max_bytes: f64) -> Result<(), Fault> {
     if bytes > max_bytes {
         return Err(Fault::range(format!(
             "model catalog exceeds maxCatalogBytes ({max_bytes})"
         )));
     }
-    Ok(source.clone())
+    Ok(())
 }
 
-fn length_number(length: usize) -> f64 {
+pub(crate) fn length_number(length: usize) -> f64 {
     u32::try_from(length).map_or(f64::INFINITY, f64::from)
 }
 

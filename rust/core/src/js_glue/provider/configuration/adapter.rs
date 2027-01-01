@@ -184,7 +184,7 @@ impl<J: Js> Adapter<'_, J> {
             js.record_static(&[
                 ("provider", id),
                 ("state", js.string("static")),
-                ("revision", js.string("http-static")),
+                ("revision", js.string(crate::provider_openai::dual::STATIC_REVISION)),
                 ("models", models),
                 ("observedAt", observed),
             ])?,

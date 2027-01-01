@@ -1,6 +1,7 @@
 //! OpenAI generation configuration and embedding wire policy.
 pub mod constants;
 pub mod decision_defaults;
+pub mod dual;
 pub mod embedding;
 
 use crate::provider_http::policy::{Fault, Host, string};
@@ -20,7 +21,9 @@ pub(crate) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
             input.get(0).and_then(Value::as_u64) == Some(400)
                 && string(input.get(1)).to_lowercase().contains("prompt_cache_key")
         )),
-        "generationIsChat" => Ok(json!(input == "chat-completions")),
+        "generationIsChat" => Ok(json!(
+            dual::OpenAiApi::select(string(Some(input))) == dual::OpenAiApi::ChatCompletions
+        )),
         "generationThinkTags" => think_tags(host),
         "embeddingBase" => Ok(json!(string(Some(input)).trim_end_matches('/'))),
         "composition" => {
@@ -125,7 +128,7 @@ fn validate_reasoning(host: &mut Host<'_>) -> Result<(), Fault> {
 }
 
 fn default_api() -> Value {
-    json!("responses")
+    json!(dual::OpenAiApi::default().name())
 }
 
 fn routes(input: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
