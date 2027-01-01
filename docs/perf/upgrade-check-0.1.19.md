@@ -11,7 +11,6 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | Area | 0.1.19 | This branch |
 |---|---|---|
 | Number of the turn after a hook rewrote a stored prompt | 2, 3 | 1, 2 |
-| Programs: an array with own keys as an argument, very deep arguments, `outputSchema` of an unsupported schema | accepted, refused, present | refused, accepted, absent |
 | A spill store whose record has no `retrieval` | the output counts as saved | it counts as cut off |
 | `closeWorker` with a short `closeTimeoutMs` and a tool that ignores its signal | slot and name are free | the worker stays `running` |
 | `snapshot()` while a worker waits in the queue | lists the started ones | lists the waiting one too |
@@ -168,6 +167,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - A change of `session.memory` by a tool reached only the next run, so a forgotten fact was still sent. `session.memory.remember` refused further fields after the first run. Limits above 4,294,967,295 in `memory` and `compaction` made every run or every compaction fail.
 - With `imageRetention` and `drop-pruned` a new image was counted against the history limit together with the old one that it replaces, so the run failed. A `history` of the application with `undefined`, a `Date` or a `Map` in a row was refused.
 - `compact()` never ended when the lookup or the preparation of the model hung and its signal was aborted. A failed lookup for the budget was repeated in every step. The listener of `compaction-start` heard of it only after the summary request had started.
+- Programs of the code mode: an array with own keys (a result of `match`) was refused as an argument of a tool, arguments nested deeper than 64 levels were accepted, and an `outputSchema` of an unsupported kind was missing in the catalog.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.
 - The conversation id that an application sets for a worker, with `workerSessionOptions` or a factory, was replaced by a new one.

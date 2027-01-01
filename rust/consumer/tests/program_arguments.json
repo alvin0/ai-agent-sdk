@@ -1,0 +1,33 @@
+{
+  "results": [
+    [
+      [
+        "read",
+        "unsupported",
+        {
+          "type": "object",
+          "patternProperties": {
+            "a": {}
+          }
+        }
+      ]
+    ],
+    1,
+    1,
+    "PROGRAM_INVALID_ARGUMENTS",
+    1,
+    "PROGRAM_INVALID_ARGUMENTS",
+    "PROGRAM_INVALID_ARGUMENTS",
+    1,
+    "PROGRAM_INVALID_ARGUMENTS",
+    1
+  ],
+  "calls": [
+    "{\"match\":[\"1\"]}",
+    "{\"only\":\"secret\"}",
+    137,
+    32780,
+    "{\"tail\":true}"
+  ],
+  "reads": 0
+}

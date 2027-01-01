@@ -48,7 +48,7 @@ impl ProgramTool {
         self.0.output
     }
 
-    /// The supported schema, if any. Unsupported declarations do not imply validation.
+    /// The supplied schema, if any. Only declared, supported schemas validate results.
     pub fn output_schema(&self) -> Option<&Value> {
         self.0.output_schema.as_deref()
     }
@@ -267,9 +267,7 @@ impl Standalone<'_> {
             Admit::Refuse { code, message } => return Err(CodeModeError::new(code, message)),
             Admit::Execute(child) => child,
         };
-        let packet = json!({"kind":"json","value":args}).to_string();
-        let input: super::work::Arguments<'_> = serde_json::from_str(&packet).map_err(|_| CodeModeError::internal())?;
-        if input.valid().is_none() {
+        if !super::arguments::accepts(&args) {
             self.port.settled(child).map_err(|_| CodeModeError::internal())?;
             return Err(CodeModeError::new(
                 crate::agent_loop::program_constants::INVALID_ARGUMENTS,

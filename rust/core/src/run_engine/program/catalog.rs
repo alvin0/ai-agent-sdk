@@ -256,18 +256,7 @@ impl Catalog {
             let compiled =
                 output_schema.and_then(|schema| crate::tool_output::schema_tree::captured::Schema::capture(schema));
             if let Some(facts) = metadata {
-                let output = match (output_schema.is_some(), compiled.is_some()) {
-                    (_, true) => SchemaKind::Declared,
-                    (true, false) => SchemaKind::Unsupported,
-                    (false, false) => SchemaKind::Unknown,
-                };
-                descriptors.push(Descriptor {
-                    name: name.into(),
-                    description: facts.description.clone(),
-                    parameters: facts.parameters.clone(),
-                    output,
-                    output_schema: compiled.as_ref().and(output_schema).cloned(),
-                });
+                descriptors.push(descriptor(facts, compiled.is_some()));
             }
             let definition = registration
                 .zip(metadata)
@@ -321,16 +310,20 @@ fn describe(facts: &ToolFacts) -> Descriptor {
         .output_schema
         .as_deref()
         .and_then(crate::tool_output::schema_tree::captured::Schema::capture);
+    descriptor(facts, compiled.is_some())
+}
+
+fn descriptor(facts: &ToolFacts, supported: bool) -> Descriptor {
     Descriptor {
         name: facts.name.clone(),
         description: facts.description.clone(),
         parameters: facts.parameters.clone(),
-        output: match (facts.output_schema.is_some(), compiled.is_some()) {
+        output: match (facts.output_schema.is_some(), supported) {
             (_, true) => SchemaKind::Declared,
             (true, false) => SchemaKind::Unsupported,
             (false, false) => SchemaKind::Unknown,
         },
-        output_schema: compiled.and(facts.output_schema.as_ref()).cloned(),
+        output_schema: facts.output_schema.clone(),
     }
 }
 

@@ -46,24 +46,30 @@ fn stamp<J: Js>(js: J, publication: &J::Value) -> JsResult<J> {
     js.invoke(&stringify, &json, &[js.call_static(publication, "stamp", &[])?])
 }
 
+fn arguments<J: Js>(js: J, state: &J::Value, args: J::Value) -> JsResult<J> {
+    let fields = crate::run_engine::program::arguments::limits().map(|(key, max)| (key, js.number(f64::from(max))));
+    match js.call_static(state, "snapshotJsonValue", &[args, js.record_static(&fields)?]) {
+        Ok(snapshot) => Ok(snapshot),
+        Err(error) => {
+            js.caught(error)?;
+            Ok(js.undefined())
+        }
+    }
+}
+
 fn request<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -> JsResult<J> {
     let read = |k| js.get_object_static(state, k);
     let [cap, publication] = js.read_slots(state, ["capabilities", "publication"])?;
     let observation = js.opt_get_static(&publication, "observation")?;
     let args = js.get_object_static(params, "args")?;
-    let facts = descriptor_facts(js, state, &args)?;
     let (generation, error) = source(js, &cap, name.clone())?;
     let (json, stringify) = member(js, "stringify")?;
     // Keep absent source fields omitted, including for instrumented JSON.
     let input = js.record_static(&[("name", name.clone())])?;
     optional(js, &input, "generation", generation.clone())?;
     optional(js, &input, "authorityError", error)?;
-    let value = if facts == 0 { args } else { js.undefined() };
-    let arguments = js.record_static(&[
-        ("kind", js.string("json")),
-        ("facts", js.number(f64::from(facts))),
-        ("value", value),
-    ])?;
+    let value = arguments(js, state, args)?;
+    let arguments = js.record_static(&[("kind", js.string("json")), ("facts", js.number(0.0)), ("value", value)])?;
     js.extend(&input, &[("arguments", arguments.clone())])?;
     let retain = js.opt_get_static(&js.get_object_static(params, "options")?, "retain")?;
     js.extend(&input, &[("retain", js.boolean(js.equal(&retain, &js.boolean(true))))])?;

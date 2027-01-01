@@ -14,7 +14,7 @@ pub fn schema_bound(kind: u32, observed: f64, maximum: f64) -> bool {
 }
 
 #[derive(Clone, Copy)]
-enum SchemaFact {
+pub(crate) enum SchemaFact {
     Nodes,
     Depth,
     ArrayItems,
@@ -54,7 +54,7 @@ impl SchemaFact {
 
 /// Check an owned schema under the same limits as a captured JavaScript object.
 pub(crate) fn validate_schema(schema: &serde_json::Value) -> Result<(), &'static str> {
-    use SchemaFact::{ArrayItems, Bytes, Depth, KeyBytes, Nodes, ObjectFields};
+    use SchemaFact::Bytes;
     fn check(fact: SchemaFact, count: usize) -> Result<(), &'static str> {
         let (max, error) = fact.bound();
         if u32::try_from(count).is_ok_and(|n| n <= max) {
@@ -63,6 +63,19 @@ pub(crate) fn validate_schema(schema: &serde_json::Value) -> Result<(), &'static
             Err(error)
         }
     }
+    validate_shape(schema, check)?;
+    if !schema.is_object() {
+        return Err("Expected a JSON object");
+    }
+    check(Bytes, schema.to_string().len())
+}
+
+/// Measure a JSON tree without recursive calls. Each caller supplies its own bounds.
+pub(crate) fn validate_shape<E>(
+    schema: &serde_json::Value,
+    check: impl Fn(SchemaFact, usize) -> Result<(), E>,
+) -> Result<(), E> {
+    use SchemaFact::{ArrayItems, Depth, KeyBytes, Nodes, ObjectFields};
     let mut pending = vec![(schema, 0)];
     let mut nodes = 0;
     while let Some((item, depth)) = pending.pop() {
@@ -84,10 +97,7 @@ pub(crate) fn validate_schema(schema: &serde_json::Value) -> Result<(), &'static
             _ => {}
         }
     }
-    if !schema.is_object() {
-        return Err("Expected a JSON object");
-    }
-    check(Bytes, schema.to_string().len())
+    Ok(())
 }
 
 /// Host-side safety caps prevent unbounded descriptor enumeration.

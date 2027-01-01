@@ -1,4 +1,12 @@
 [
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "agent_loop/program",
+    "decision": "Run application callbacks on legacy tool handles. The shared program limits govern the descriptor snapshot.",
+    "evidence": {
+      "items": ["run_engine/program/arguments.rs#accepts", "agent_loop/program.rs#capture"],
+      "fixtures": ["upgrade-program-arguments", "upgrade-live-programs"],
+      "removed": "Removed the local limits for bytes, depth, nodes, array items, object fields and key length."
+    },
+    "modules": ["core/agent/loop_tools/program/request.rs"]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "run_engine/history_log/restored",
     "decision": "Retain live entries on the JS History when a wire projection would discard structured clone data.",
     "evidence": {
@@ -815,7 +823,7 @@
     ]},
   {"audited": false, "kind": "runtime", "core": "agent_loop", "decision": "Run callbacks and manage handles for this core responsibility. Advance model rounds, repeat recovery and terminal steps.",
     "modules": [
-      "core/agent/loop_schedule.rs", "core/agent/loop_tools/program/child.rs", "core/agent/loop_tools/program/request.rs",
+      "core/agent/loop_schedule.rs", "core/agent/loop_tools/program/child.rs",
       "core/agent/loop_tools/program.rs", "core/agent/loop_tools/slot/effects.rs", "core/agent/loop_tools/slot.rs", "core/agent/loop_tools.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "agent_mode", "decision": "Run callbacks and manage handles for this core responsibility. Control deep completion, fused steps and terminal answers.",
@@ -1112,9 +1120,10 @@
   {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "run_engine/program",
     "decision": "Hold pending promises and JS errors and pass live definition identities and string handles to program::activation and retained::Store. No dispatch slot serves as retained identity.",
     "evidence": {
-      "items": ["run_engine/program/closed.rs#call_refusal", "run_engine/program/retained.rs#Store"],
-      "fixtures": ["upgrade-program-access", "upgrade-live-programs"],
-      "removed": "Removed the choice of closed or pending call refusal from the JS port. Retained results no longer depend on dispatch positions."
+      "items": ["run_engine/program/closed.rs#call_refusal", "run_engine/program/retained.rs#Store",
+        "run_engine/program/arguments.rs#accepts_raw", "run_engine/program/catalog.rs#descriptor"],
+      "fixtures": ["upgrade-program-access", "upgrade-live-programs", "upgrade-program-arguments"],
+      "removed": "Removed the choice of closed or pending call refusal from the JS port. Retained results no longer depend on dispatch positions. Removed the general output graph test from child inputs. Snapshot JavaScript descriptors with the core bounds instead."
     },
     "modules": ["core/tool_flow/program.rs"]},
   {"audited": false, "kind": "runtime", "core": "tool", "decision": "Run callbacks and manage handles for this core responsibility. Select tools, validate schema and handle execution results.",

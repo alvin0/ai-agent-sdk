@@ -82,14 +82,8 @@ impl<J: Js> Tools<J> {
 
     fn serialize_arguments(&self, input: J::Value) -> JsResult<J> {
         let js = self.js;
-        let limits = js.record(&[
-            ("maxBytes", js.number(65_536.0)),
-            ("maxDepth", js.number(64.0)),
-            ("maxNodes", js.number(32_768.0)),
-            ("maxArrayItems", js.number(16_384.0)),
-            ("maxObjectFields", js.number(16_384.0)),
-            ("maxKeyBytes", js.number(65_536.0)),
-        ])?;
+        let fields = crate::run_engine::program::arguments::limits().map(|(key, max)| (key, js.number(f64::from(max))));
+        let limits = js.record(&fields)?;
         match self
             .hook("snapshotJsonValue", &[input, limits])
             .and_then(|value| js.call(&js.global_value("JSON")?, "stringify", &[value]))

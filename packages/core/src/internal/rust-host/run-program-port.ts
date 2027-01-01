@@ -2,7 +2,7 @@ import { deliverChild } from "./run-child-delivery.ts"
 import type { ChildCapabilities } from "./run-child.ts"
 import type { ProgramBinding } from "./run-ports.ts"
 import { toolFlow } from "./tool-host-contract.ts"
-import { reflection } from "../../primitives/json-check.ts"
+import { snapshotJsonValue } from "../../primitives/json-snapshot.ts"
 import type {
   NestedToolDescriptor, NestedToolPort,
 } from "../../agent/tool/nested.ts"
@@ -43,7 +43,7 @@ export function runProgramPort(
   const catalog = freezePacket(descriptors)
   const waiters = new Set<(waiting: boolean) => void>()
   const state = {
-    binding, id, capabilities, publication, freezePacket, reflection,
+    binding, id, capabilities, publication, freezePacket, snapshotJsonValue,
     parse, stringify, active: 0,
     plain: (request: string) => request.slice(0, -1) + ',"plainArguments":true}',
     startChild(name: string, request: string, clock?: string) {

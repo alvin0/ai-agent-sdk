@@ -1,5 +1,6 @@
 //! Program grants, child effects and turn-scoped retained values belong to the run.
 mod activation;
+pub(crate) mod arguments;
 mod catalog;
 mod child;
 mod closed;

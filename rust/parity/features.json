@@ -3475,6 +3475,7 @@
      "consumer/program_end::program_end_drains_children_before_the_next_tool",
      "consumer/program_end::interrupt_releases_the_child_before_the_reader_is_dropped",
      "consumer/program_access::grant_narrowing_visibility_and_retention_match_typescript",
+     "consumer/program_arguments::unsupported_output_is_visible_and_only_bounded_arguments_execute",
      "consumer/program_host::standalone_calls_use_agent_policy_without_a_model_or_shared_results",
      "consumer/program_host::concurrent_standalone_invocations_have_independent_cancellation",
      "consumer/program_host::explicit_standalone_grants_check_the_same_declared_output_before_retaining_it",
@@ -3483,7 +3484,7 @@
      "consumer/program_live::standalone_and_mcp_discovery_capture_the_bound_source",
      "consumer/program_live::releasing_a_retained_value_is_idempotent_in_both_hosts"],
    "fixtures": ["upgrade-code-program", "upgrade-program-policies", "upgrade-program-access",
-     "upgrade-program-host", "upgrade-program-live", "upgrade-live-programs", "upgrade-program-end", "upgrade-turn-preservation"],
+     "upgrade-program-arguments", "upgrade-program-host", "upgrade-program-live", "upgrade-live-programs", "upgrade-program-end", "upgrade-turn-preservation"],
    "exports": {
       "code-mode": "CodeModeBridge CodeModeError CodeModeExecutor CodeModeLimits CodeModeRequest CodeModeRunResult CodeModeToolOptions DEFAULT_CODE_MODE_LIMITS DEFAULT_CODE_MODE_TOOL_NAME ExperimentalMcpCodeOptions codeMode createCodeModeTool experimentalMcpCodeTools normalizeCode renderCodeModeTypes resolveCodeModeLimits",
       "core/agent": "EXPERIMENTAL_NESTED_TOOL_ERROR_CODES ExperimentalNestedCallOptions ExperimentalNestedLoadResult ExperimentalNestedToolDescriptor ExperimentalNestedToolPort ExperimentalNestedToolResult ExperimentalProgramGrant experimentalNestedToolPort",

@@ -65,8 +65,6 @@ impl<'a> Arguments<'a> {
             return None;
         }
         let value = self.value?;
-        let raw = value.get();
-        // A number expands to at most 32 bytes in ECMAScript spelling.
-        (raw.len() <= 65_536 / 32 || crate::run_engine::wire::encoded_bytes(raw) <= 65_536).then_some(value)
+        super::super::arguments::accepts_raw(value.get()).then_some(value)
     }
 }

@@ -104,6 +104,9 @@ pub(super) fn refusal(code: &str, message: &str) -> Value {
     json!({ "ok": false, "code": code, "message": message })
 }
 
+/// Maximum serialized size of a child call in a program.
+pub(crate) const ARGUMENT_BYTES: u32 = 64 * 1024;
+
 pub fn capture(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let name = input.as_str().unwrap_or_default();
     if host("granted", Value::Null)? != true {
@@ -122,7 +125,10 @@ pub fn capture(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
         ));
     }
     let arguments = host("arguments", Value::Null)?;
-    if arguments.as_str().is_some_and(|value| value.len() <= 64 * 1024) {
+    if arguments
+        .as_str()
+        .is_some_and(|value| u32::try_from(value.len()).is_ok_and(|n| n <= ARGUMENT_BYTES))
+    {
         Ok(json!({ "arguments": arguments }))
     } else {
         Ok(refusal(

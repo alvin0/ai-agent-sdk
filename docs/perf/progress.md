@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Arguments of tools inside programs (2027-01-01)
+
+- **Range:** the commit after `46c562f3`. Core ABI 1050 → 1051, the matrix stays at 40 done and 78 partial. 16 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published), in programs of the code mode:
+  - An array with own keys, such as the result of `match`, is accepted as an argument. Getters of an argument are not called.
+  - Arguments with more than 64 levels or 16,384 items in one list are refused before the tool runs.
+  - The catalog shows the `outputSchema` of a tool also when the SDK cannot check it, marked as unsupported.
+- **Rust:** the limits have one owner (`run_engine/program/arguments.rs`), two copies in the binding are gone. They apply to Rust executors too.
+- **Checks of the lane:** 38 comparisons on 0.1.19, 1,907 native and 1,852 WASM tests.
+
 ## Two tests of the linked memory follow the rules of 0.1.19 (2027-01-01)
 
 - **Range:** the commit after `c458b641`, two test files, no product change.
