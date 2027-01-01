@@ -122,7 +122,9 @@ export function turnTools(source: Options["tools"], plan: Plan, prepared: Prepar
     return current(currentTools(table, source, signal))
   }
   return { capture: delivery.capture || undefined, limit, delivery,
-    source: name => table ? table.get(name) : source?.get(name),
-    plainSource: name => (table ?? registryTable(source, true))?.get(name),
+    // Program receipts carry the current producer identity, even while a
+    // request or a suspended child holds a snapshot of the catalog.
+    source: name => source?.get(name),
+    plainSource: name => registryTable(source, true)?.get(name),
     captureRequestCatalog: delivery.refresh ? capture : undefined }
 }

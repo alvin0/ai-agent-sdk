@@ -32,7 +32,6 @@ impl AgentRun {
         }
         let name = self.policy_name(slot)?;
         let registration = self.tool_catalog.get(&name).ok_or(Fault::CompletionOrder)?;
-        let owner = registration.id;
         let remaining = self
             .program_budget_remaining()
             .map(|available| available.saturating_sub(u32::from(!registration.budget_exempt)));
@@ -45,7 +44,7 @@ impl AgentRun {
         };
         programs.activate(
             (id, slot),
-            (&name, owner, call),
+            (&name, call),
             ActivationLimits {
                 place,
                 lifecycle: self.lifecycle.as_ref().map(|run| std::sync::Arc::clone(&run.registry)),

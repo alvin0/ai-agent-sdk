@@ -10,7 +10,6 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
-| Direct run with a live `ToolRegistry`: a tool of the same step removes or replaces another one | the removed tool answers `UNKNOWN_TOOL`, the new version of a replaced one runs. The same for calls of a program | **the removed tool still runs**, the replaced one runs in its old version |
 | `session.history.append` with `replace` on a user message while `session.compact()` waits for its summary | the session goes on | **the session is locked**: each later run, `compact()` and `close()` fail |
 | `compact()` while the model lookup hangs, with a signal | ends with the reason of the signal | never ends |
 | A program whose inner call ended the turn and which then fails | the turn ends | one more model request, so the tool can run twice |
@@ -21,7 +20,7 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | A `history` of the application with a field that is `undefined` | accepted | "Invalid agent session configuration" |
 | Failed model lookup for the budget of the compaction | asked once | asked in every step |
 | Number of the turn after a hook rewrote a stored prompt | 2, 3 | 1, 2 |
-| Programs: `load(undefined)`, an array with own keys as an argument, very deep arguments, `outputSchema` of an unsupported schema | refusal value, accepted, refused, present | exception, refused, accepted, absent |
+| Programs: an array with own keys as an argument, very deep arguments, `outputSchema` of an unsupported schema | accepted, refused, present | refused, accepted, absent |
 | A spill store whose record has no `retrieval` | the output counts as saved | it counts as cut off |
 | `spawn_agents` whose first messages are all refused | a tool result | the run of the lead fails |
 | Deep lead without `leadSessionOptions`: a worker at its step limit | one more request to submit its report | no chance to submit |
@@ -117,6 +116,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - An abort or `close()` while a question or an approval is open ended the run with an internal error, or did not wait for the broker.
 - A deep run asked the model for a self-check after the person had left the question.
 - Custom error texts of tools were ignored in some paths, and invalid tool calls were accepted.
+- In a direct run with a live `ToolRegistry`, a tool that an earlier call of the same step had removed still ran, and a replaced one ran in its old version, also inside programs. `load(undefined)` of a program threw an exception.
 
 **Lifecycle hooks**
 

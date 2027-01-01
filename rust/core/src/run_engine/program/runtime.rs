@@ -8,8 +8,7 @@ use super::{
 };
 use crate::run_engine::model_catalog::CatalogRef;
 use crate::run_engine::{
-    EffectId, Fault, ModelStage, SlotId, ToolId, deep::Mode, thrown::Thrown, tool_deadline::PipelineDeadline,
-    wire::WireFault,
+    EffectId, Fault, ModelStage, SlotId, deep::Mode, thrown::Thrown, tool_deadline::PipelineDeadline, wire::WireFault,
 };
 use serde::Serialize;
 
@@ -57,7 +56,7 @@ impl Runtime {
             Vec<crate::run_engine::protocol::ToolRegistration>,
             std::sync::Arc<[super::exposure::ToolFacts]>,
         ),
-        stage: ModelStage,
+        stage: Option<ModelStage>,
         session: (Mode, bool),
     ) -> Result<Visible, AdmissionFault> {
         self.catalog.admit(snapshot, stage, session)
@@ -78,7 +77,7 @@ impl Runtime {
     pub(in crate::run_engine) fn activate(
         &mut self,
         (id, slot): (EffectId, SlotId),
-        (name, owner, call): (&str, ToolId, String),
+        (name, call): (&str, String),
         config: ActivationLimits<'_>,
     ) -> Result<Option<Attachment>, Fault> {
         if !self.registered(name) {
@@ -98,6 +97,7 @@ impl Runtime {
             return Ok(None);
         };
         let Scope {
+            owner,
             descriptors,
             maximum,
             children,

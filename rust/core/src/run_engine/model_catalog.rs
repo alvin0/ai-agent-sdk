@@ -6,6 +6,12 @@ use super::{
 };
 use serde::Deserialize;
 
+impl From<Fault> for super::program::AdmissionFault {
+    fn from(error: Fault) -> Self {
+        Self::Invalid(error)
+    }
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct CatalogRef {
@@ -25,7 +31,70 @@ pub struct Snapshot {
     program_request_width: Option<CatalogWidth>,
 }
 
+/// Requests may already capture every time. A registry edit additionally
+/// invalidates dispatch for the next unprepared call within the current batch.
+#[derive(Default)]
+pub(super) struct Refresh {
+    pub(super) request: bool,
+    pub(super) dispatch: bool,
+}
+
+impl Refresh {
+    pub(super) fn changed(&mut self) {
+        self.request = true;
+        self.dispatch = true;
+    }
+}
+
 impl AgentRun {
+    pub(super) fn refresh_dispatch(&mut self, id: EffectId, mut snapshot: Snapshot) -> Result<(), Fault> {
+        let current = self
+            .request_tools(id, &mut snapshot, None)
+            .map_err(|error| match error {
+                super::program::AdmissionFault::Invalid(fault) => fault,
+                super::program::AdmissionFault::Hidden(_) => Fault::InvalidConfig,
+            })?;
+        self.tool_catalog = current.dispatch;
+        self.refresh.dispatch = false;
+        Ok(())
+    }
+
+    fn request_tools(
+        &mut self,
+        id: EffectId,
+        snapshot: &mut Snapshot,
+        request: Option<ModelStage>,
+    ) -> Result<super::program::Visible, super::program::AdmissionFault> {
+        if snapshot.paired {
+            return Err(Fault::CompletionKind.into());
+        }
+        match (snapshot.request_limit.as_ref(), self.request_limit.as_ref()) {
+            (None, None) => {}
+            (Some(received), Some(previous)) if received.valid() && received.same_limit(previous) => {}
+            _ => return Err(Fault::InvalidConfig.into()),
+        }
+        let mode = (self.config.mode, self.config.user_input.is_some());
+        let program_facts = match (snapshot.catalog_ref.take(), snapshot.program_facts.take()) {
+            (None, facts) => facts,
+            (Some(reference), None) => Some(
+                self.programs
+                    .as_ref()
+                    .ok_or(Fault::CompletionKind)?
+                    .resolve(reference)?,
+            ),
+            (Some(_), Some(_)) => return Err(Fault::CompletionKind.into()),
+        };
+        let tools = std::mem::take(&mut snapshot.tools);
+        match (&mut self.programs, program_facts) {
+            (None, None) => Ok(super::program::Visible {
+                dispatch: Self::catalog(tools, mode)?,
+                slots: Vec::new(),
+            }),
+            (Some(programs), Some(facts)) => programs.catalog((id, tools, facts), request, mode),
+            _ => Err(Fault::CompletionKind.into()),
+        }
+    }
+
     pub(super) fn apply_model_catalog(
         &mut self,
         step: &mut Step,
@@ -35,43 +104,21 @@ impl AgentRun {
         let Phase::CaptureCatalog(messages) = std::mem::replace(&mut self.phase, Phase::Ready) else {
             return Err(Fault::CompletionKind);
         };
-        if snapshot.paired {
-            return Err(Fault::CompletionKind);
-        }
-        match (snapshot.request_limit.as_ref(), self.request_limit.as_ref()) {
-            (None, None) => {}
-            (Some(received), Some(previous)) if received.valid() && received.same_limit(previous) => {}
-            _ => return Err(Fault::InvalidConfig),
-        }
-        let mode = (self.config.mode, self.config.user_input.is_some());
-        let program_facts = match (snapshot.catalog_ref, snapshot.program_facts) {
-            (None, facts) => facts,
-            (Some(reference), None) => Some(
-                self.programs
-                    .as_ref()
-                    .ok_or(Fault::CompletionKind)?
-                    .resolve(reference)?,
-            ),
-            (Some(_), Some(_)) => return Err(Fault::CompletionKind),
-        };
-        let catalog = match (&mut self.programs, program_facts) {
-            (None, None) => Self::catalog(snapshot.tools, mode)?,
-            (Some(programs), Some(facts)) => {
-                match programs.catalog((id, snapshot.tools, facts), self.model_stage, mode) {
-                    Ok(visible) => {
-                        step.model_tool_slots = Some(visible.slots);
-                        visible.dispatch
-                    }
-                    Err(super::program::AdmissionFault::Invalid(fault)) => return Err(fault),
-                    Err(super::program::AdmissionFault::Hidden(reason)) => {
-                        let failure = super::ModelFailure::local("PROGRAM_HIDDEN_CHOICE", reason.to_string());
-                        self.finish(step, super::Reason::Error { failure });
-                        return Ok(());
-                    }
-                }
+        self.refresh.dispatch = false;
+        let mut snapshot = snapshot;
+        let catalog = match self.request_tools(id, &mut snapshot, Some(self.model_stage)) {
+            Ok(tools) => tools,
+            Err(super::program::AdmissionFault::Invalid(fault)) => return Err(fault),
+            Err(super::program::AdmissionFault::Hidden(reason)) => {
+                let failure = super::ModelFailure::local("PROGRAM_HIDDEN_CHOICE", reason.to_string());
+                self.finish(step, super::Reason::Error { failure });
+                return Ok(());
             }
-            _ => return Err(Fault::CompletionKind),
         };
+        if self.programs.is_some() {
+            step.model_tool_slots = Some(catalog.slots);
+        }
+        let catalog = catalog.dispatch;
         if self.steps == 1 && self.config.structured_output && self.model_stage != ModelStage::ForcedFinal {
             let callable = match self.tool_surface {
                 ToolSurface::Disabled { .. } => false,

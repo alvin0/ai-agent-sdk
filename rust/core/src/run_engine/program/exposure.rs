@@ -87,6 +87,9 @@ pub(super) struct Exposure {
 }
 
 struct Program {
+    // Position among immutable program grants. A change in the model's
+    // tool list can never give another program ownership of a handle.
+    owner: crate::run_engine::ToolId,
     max_calls: u16,
     selection: Vec<Selector>,
     restrictions: Vec<Scope>,
@@ -100,6 +103,7 @@ pub(super) enum ConfigFault {
 }
 
 pub(super) struct Granted<'a> {
+    pub(super) owner: crate::run_engine::ToolId,
     pub(super) max_calls: u16,
     pub(super) tools: Vec<(&'a str, Option<&'a ToolFacts>)>,
 }
@@ -150,11 +154,14 @@ impl Exposure {
                 exposure.hidden.push(scopes);
             }
             let constraints = constraints.into_iter().map(Scope::compile).collect();
+            let position =
+                u32::try_from(exposure.programs.len()).map_err(|_| ConfigFault::InvalidLimit(tool.clone()))?;
             if exposure
                 .programs
                 .insert(
                     tool.clone(),
                     Program {
+                        owner: crate::run_engine::ToolId(position),
                         max_calls,
                         selection: allow,
                         restrictions: constraints,
@@ -211,6 +218,7 @@ impl Exposure {
             }
         }
         Some(Granted {
+            owner: program.owner,
             max_calls: program.max_calls,
             tools,
         })

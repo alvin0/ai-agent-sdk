@@ -26,6 +26,7 @@ pub(super) struct ScheduledTools {
     /// Another call can run beside the controls of the team, so the host runs them as well.
     beside: bool,
     queue: ToolBatch,
+    refresh: Option<Box<Action>>,
     group: group::Group,
     calls: BTreeMap<SlotId, ToolCall>,
     ready_results: BTreeMap<SlotId, ToolSettlementOutcome>,
@@ -121,6 +122,7 @@ impl AgentRun {
             single,
             beside,
             queue,
+            refresh: None,
             group: group::Group::default(),
             calls: BTreeMap::new(),
             ready_results: BTreeMap::new(),
@@ -146,9 +148,18 @@ impl AgentRun {
 
     pub(super) fn continue_tools(&mut self, step: &mut Step, completions: Vec<Completion>) -> Result<(), Fault> {
         let reply = completions.into_iter().next().ok_or(Fault::CompletionCount)?;
+        if let Completion::ModelCatalogCaptured { id, snapshot } = reply {
+            let action = self.scheduled()?.refresh.take().ok_or(Fault::CompletionOrder)?;
+            self.refresh_dispatch(id, snapshot)?;
+            return self.issue_action(step, *action);
+        }
         if let Completion::ToolDeadline { unheard, .. } = reply {
             return self.continue_pipeline_timeout(step, unheard);
         }
+        self.complete_tool_effect(step, reply)
+    }
+
+    fn complete_tool_effect(&mut self, step: &mut Step, reply: Completion) -> Result<(), Fault> {
         let action = match (self.pending.as_slice(), reply) {
             ([Pending::ExclusiveProgram(_, slot)], Completion::ToolPrepared { preparation, .. }) => {
                 return self.reject_exclusive_program(step, *slot, preparation);
@@ -247,6 +258,16 @@ impl AgentRun {
     fn issue_action(&mut self, step: &mut Step, mut action: Action) -> Result<(), Fault> {
         loop {
             let transition = match action {
+                // No callback already launched or waiting on permission is rebound.
+                Action::Prepare { .. } if self.refresh.dispatch => {
+                    self.scheduled()?.refresh = Some(Box::new(action));
+                    step.effects.push(Effect::CaptureModelCatalog {
+                        id: self.next_id()?,
+                        context_only: false,
+                        pair_if_empty: false,
+                    });
+                    return Ok(());
+                }
                 Action::Prepare { .. } if !self.ledger.start_tools(1) => {
                     // The refused call leaves concurrent operations without terminal records.
                     self.ledger.unmatched_tools = Some(self.scheduled()?.started.len());

@@ -153,7 +153,9 @@ impl Store {
         }
         self.entries
             .get(handle)
-            .filter(|entry| current == Some(entry.source))
+            // Both hosts resolve the producer by the retained provenance name.
+            // A slot is for dispatch only. Another tool can be removed before it.
+            .filter(|entry| current.is_some_and(|now| now.generation == entry.source.generation))
             .map(|entry| &entry.record)
             .ok_or(Unavailable::Stale)
     }
@@ -209,8 +211,7 @@ mod tests {
         })
     }
 
-    #[test]
-    fn loads_only_for_owner_and_generation_and_reclaims_totals_at_expiry() -> Result<(), String> {
+    fn saved() -> Result<(Store, ToolId, Definition, String), String> {
         let owner = ToolId(1);
         let source = Definition {
             tool: ToolId(2),
@@ -227,6 +228,34 @@ mod tests {
         );
         let row = |at| input(owner, source, at).map_err(|error| error.to_string());
         let handle = store.save(row(100)?).map_err(|error| format!("{error:?}"))?;
+        Ok((store, owner, source, handle))
+    }
+
+    #[test]
+    fn a_slot_change_keeps_the_result_but_a_new_producer_revokes_it() -> Result<(), String> {
+        let (mut store, owner, source, handle) = saved()?;
+        for now in 100..110 {
+            let moved = Definition {
+                tool: ToolId(0),
+                ..source
+            };
+            assert!(store.load(&handle, (owner, Some(moved)), now).is_ok());
+            let other = Definition {
+                generation: 7,
+                ..source
+            };
+            assert!(matches!(
+                store.load(&handle, (owner, Some(other)), now),
+                Err(Unavailable::Stale)
+            ));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn loads_only_for_owner_and_generation_and_reclaims_totals_at_expiry() -> Result<(), String> {
+        let (mut store, owner, source, handle) = saved()?;
+        let row = |at| input(owner, source, at).map_err(|error| error.to_string());
         for now in 100..110 {
             assert!(store.load(&handle, (owner, Some(source)), now).is_ok());
             assert!(matches!(

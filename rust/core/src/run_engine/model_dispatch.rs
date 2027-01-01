@@ -85,7 +85,7 @@ impl AgentRun {
         if let Some(deep) = &mut self.deep {
             deep.start_model_text();
         }
-        if self.capture_request_catalog {
+        if self.refresh.request {
             let id = self.next_id()?;
             self.phase = Phase::CaptureCatalog(messages);
             step.effects.push(Effect::CaptureModelCatalog {

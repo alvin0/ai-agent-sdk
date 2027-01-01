@@ -32,7 +32,7 @@ impl JsonSession {
         if input.registry_changed
             && let Some(active) = self.active.as_mut()
         {
-            active.run.capture_request_catalog = true;
+            active.run.refresh.changed();
         }
         if waiting && let Some(stream) = self.active.as_ref().and_then(|active| active.stream.as_ref()) {
             stream.request_batch()?;

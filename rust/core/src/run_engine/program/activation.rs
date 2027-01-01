@@ -179,6 +179,12 @@ pub struct StoredResults {
 }
 
 impl StoredResults {
+    pub(super) fn release(&self, handle: &str) -> bool {
+        self.store
+            .lock()
+            .is_ok_and(|mut store| store.release(handle, self.owner))
+    }
+
     /// Retrieve a retained result after checking owner, tool version and expiration time.
     pub fn load(&self, handle: &str, at: u64) -> Result<NestedLoadResult, CodeModeError> {
         let mut store = self.store.lock().map_err(|_| CodeModeError::internal())?;

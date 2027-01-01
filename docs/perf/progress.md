@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## A removed tool of a live registry no longer runs (2027-01-01)
+
+- **Range:** the commit after `87a05ad1`. Core ABI stays 1046, the matrix stays at 40 done and 78 partial. 35 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published), in `runTurn` and `runAgent` with a live `ToolRegistry`:
+  - A call is looked up again when the registry has changed since the last one. A removed tool answers `UNKNOWN_TOOL`, a replaced one runs in its new version. This holds for filtered catalogs and for calls of a program too.
+  - A value that a program kept survives when an unrelated tool goes away, and is refused when its own tool was replaced.
+  - `load(undefined)` of a program gives the refusal value and no exception.
+- **Rust:** the run engine decides when a catalog is read again (`run_engine/model_catalog.rs`), the binding only reports that the registry has changed. `CodeModeBridge::release` is public. A live registry for direct runs of Rust applications is still open in the matrix.
+- **Checks of the lane:** 510 tests of the Rust consumer with an empty `PATH`, 1,451 native tests after the last change, 58 comparisons on 0.1.19. WASM runs in CI.
+
 ## Approval notices, metadata of failed tools and leaving a stream as in 0.1.19 (2027-01-01)
 
 - **Range:** the commit after `ba3909c2`. Core ABI 1045 → 1046, the matrix stays at 40 done and 78 partial. It closes the first row of the [open faults](upgrade-check-0.1.19.md#open-faults), 36 are left.

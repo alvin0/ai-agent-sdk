@@ -102,6 +102,7 @@ pub enum SchemaKind {
 }
 
 pub(super) struct Scope {
+    pub(super) owner: crate::run_engine::ToolId,
     pub(super) descriptors: Vec<Descriptor>,
     pub(super) maximum: u16,
     pub(super) children: BTreeMap<String, super::work::GrantedTool>,
@@ -139,7 +140,7 @@ impl Catalog {
     pub(super) fn admit(
         &mut self,
         (version, registrations, capabilities): (EffectId, Vec<ToolRegistration>, Arc<[ToolFacts]>),
-        stage: ModelStage,
+        stage: Option<ModelStage>,
         (mode, clarification): (Mode, bool),
     ) -> Result<Visible, AdmissionFault> {
         // Only resolve() can supply the same Arc across wire calls. Recompute
@@ -156,9 +157,11 @@ impl Catalog {
             verify_slots(&full, &capabilities).map_err(AdmissionFault::Invalid)?;
             full
         };
+        // A refresh between sibling calls changes dispatch. Only a new
+        // request must validate a forced model choice against the new tools.
         let forced = match stage {
-            ModelStage::Standard | ModelStage::Process => self.forced.as_deref(),
-            ModelStage::Final | ModelStage::ForcedFinal => None,
+            Some(ModelStage::Standard | ModelStage::Process) => self.forced.as_deref(),
+            Some(ModelStage::Final | ModelStage::ForcedFinal) | None => None,
         };
         let positions = self
             .exposure
@@ -240,14 +243,14 @@ impl Catalog {
         pipeline: Option<crate::run_engine::tool_deadline::PipelineDeadline>,
     ) -> Option<Result<Scope, usize>> {
         let full = self.full.as_ref()?;
-        let Granted { max_calls, tools } = self.exposure.grants(name, &self.capabilities)?;
-        let resolved = tools.iter().filter(|(_, tool)| tool.is_some()).count();
+        let grant = self.exposure.grants(name, &self.capabilities)?;
+        let resolved = grant.tools.iter().filter(|(_, tool)| tool.is_some()).count();
         if resolved > usize::from(crate::tool::grant::access::CHILDREN) {
             return Some(Err(resolved));
         }
-        let mut descriptors = Vec::with_capacity(tools.len());
+        let mut descriptors = Vec::with_capacity(grant.tools.len());
         let mut children = BTreeMap::new();
-        for (name, metadata) in tools {
+        for (name, metadata) in grant.tools {
             let registration = full.get(name);
             let output_schema = metadata.and_then(|tool| tool.output_schema.as_ref());
             let compiled =
@@ -294,8 +297,9 @@ impl Catalog {
             );
         }
         Some(Ok(Scope {
+            owner: grant.owner,
             descriptors,
-            maximum: max_calls,
+            maximum: grant.max_calls,
             children,
         }))
     }
@@ -367,7 +371,11 @@ mod tests {
             ]
         };
         let admit = |catalog: &mut Catalog, id, tools, facts| {
-            catalog.admit((EffectId(id), tools, facts), ModelStage::Standard, (Mode::Basic, false))
+            catalog.admit(
+                (EffectId(id), tools, facts),
+                Some(ModelStage::Standard),
+                (Mode::Basic, false),
+            )
         };
         assert!(catalog.resolve(reference(2, vec![0, 1])).is_err());
         assert!(admit(&mut catalog, 2, registrations(), rows.clone()).is_ok());

@@ -62,7 +62,7 @@ impl AgentRun {
     // No user hook, compaction, transcript edit or session publication may
     // intervene between the context and model snapshots.
     pub(super) fn can_pair_catalog(&self) -> bool {
-        self.capture_request_catalog
+        self.refresh.request
             && !self.config.hooks.needs_before_step()
             && self.lifecycle.is_none()
             && self.maintenance.is_none()

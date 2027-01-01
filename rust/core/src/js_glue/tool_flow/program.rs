@@ -93,21 +93,17 @@ fn request<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -
 
 fn admit<J: Js>(js: J, state: &J::Value, name: &J::Value, params: &J::Value) -> JsResult<J> {
     let cap = js.get_object_static(state, "capabilities")?;
-    let refusal = match attachment::stopped(js, &cap)? {
-        Some(closed) => closed.refusal(),
-        None if js.truthy(&js.get_static(&js.get_static(&cap, "state")?, "calling")?) => {
-            crate::run_engine::program::CALL_IN_FLIGHT
-        }
-        None => {
-            let reply = request(js, state, name, params)?;
-            crate::js_glue::engine_handles::borrow_child(js, state)?;
-            // A child can end inside this call. The program has its reply only
-            // when the promise settles, and until then it may not call again.
-            let settled = js.get_object_static(state, "settled")?;
-            let calling = js.call_static(&reply, "then", &[settled.clone(), settled])?;
-            js.set_static(&js.get_static(&cap, "state")?, "calling", &calling)?;
-            return Ok(reply);
-        }
+    let ended = attachment::stopped(js, &cap)?;
+    let pending = ended.is_none() && js.truthy(&js.get_static(&js.get_static(&cap, "state")?, "calling")?);
+    let Some(refusal) = crate::run_engine::program::Closed::call_refusal(ended, pending) else {
+        let reply = request(js, state, name, params)?;
+        crate::js_glue::engine_handles::borrow_child(js, state)?;
+        // A child can end inside this call. The program has its reply only
+        // when the promise settles, and until then it may not call again.
+        let settled = js.get_object_static(state, "settled")?;
+        let calling = js.call_static(&reply, "then", &[settled.clone(), settled])?;
+        js.set_static(&js.get_static(&cap, "state")?, "calling", &calling)?;
+        return Ok(reply);
     };
     js.call_static(&live(js, "Promise")?, "resolve", &[refused(js, refusal)?])
 }
@@ -131,6 +127,16 @@ pub(super) fn start<J: Js>(js: J, [state, name, params]: [J::Value; 3]) -> JsRes
     admit(js, &state, &name, &params).or_else(|e| js.call_static(&live(js, "Promise")?, "reject", &[js.caught(e)?]))
 }
 
+// A retained handle is always a nonempty string. In JS a non-string key
+// cannot identify one. Send the empty key to the same lookup and release rules.
+fn handle_key<J: Js>(js: J, handle: J::Value) -> J::Value {
+    if js.type_of(&handle) == Type::String {
+        handle
+    } else {
+        js.string("")
+    }
+}
+
 pub(super) fn load<J: Js>(js: J, [state, handle, _]: [J::Value; 3]) -> JsResult<J> {
     let cap = js.get_object_static(&state, "capabilities")?;
     if attachment::stopped(js, &cap)?.is_some() {
@@ -145,7 +151,7 @@ pub(super) fn load<J: Js>(js: J, [state, handle, _]: [J::Value; 3]) -> JsResult<
     let load = js.get_static(&binding, "loadProgramResult")?;
     let (codec, stringify) = member(js, "stringify")?;
     let value = js.record_static(&[
-        ("handle", handle),
+        ("handle", handle_key(js, handle)),
         ("source", source),
         ("authorityError", error.clone()),
         ("at", js.call_static(&live(js, "Date")?, "now", &[])?),
@@ -167,7 +173,7 @@ pub(super) fn release<J: Js>(js: J, [state, handle, _]: [J::Value; 3]) -> JsResu
     let released = js.call_static(
         &binding,
         "releaseProgramResult",
-        &[js.get_object_static(&state, "id")?, handle.clone()],
+        &[js.get_object_static(&state, "id")?, handle_key(js, handle.clone())],
     )?;
     if js.truthy(&released) {
         let cap = js.get_object_static(&state, "capabilities")?;

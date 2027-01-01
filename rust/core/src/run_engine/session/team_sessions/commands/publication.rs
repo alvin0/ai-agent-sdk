@@ -36,7 +36,7 @@ impl JsonTeamSessions {
             && session
                 .active
                 .as_ref()
-                .is_some_and(|active| active.run.programs.is_some() && active.run.capture_request_catalog);
+                .is_some_and(|active| active.run.programs.is_some() && active.run.refresh.request);
         let append = managed.filter(|_| !in_program);
         capture_model_controls(managed, member, session, &step);
         let parked = waiting.is_some();

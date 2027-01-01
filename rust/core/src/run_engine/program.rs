@@ -15,7 +15,7 @@ mod work;
 pub use activation::StoredResults;
 pub use work::native::{ChildTicket, ProgramStep};
 
-pub(in crate::run_engine) use catalog::{AdmissionFault, Config};
+pub(in crate::run_engine) use catalog::{AdmissionFault, Config, Visible};
 pub(in crate::run_engine) use child::Asks;
 #[cfg(feature = "js-glue")]
 pub(crate) use closed::NOTHING_RETAINED;

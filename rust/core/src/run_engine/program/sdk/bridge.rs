@@ -131,6 +131,17 @@ impl<'a> CodeModeBridge<'a> {
         result
     }
 
+    /// Discard this program's retained value. Returns false for unknown, foreign or already released handles.
+    pub fn release(&mut self, handle: &str) -> bool {
+        match &mut self.target {
+            Target::Standalone(host) => {
+                host.sources.remove(handle);
+                host.store.release(handle, super::ToolId(0))
+            }
+            Target::Session(start, _) => start.results.release(handle),
+        }
+    }
+
     /// Read a retained value. Standalone handles expire with the invocation, agent handles with the turn.
     pub fn load(&mut self, handle: &str) -> Result<NestedLoadResult> {
         match &mut self.target {

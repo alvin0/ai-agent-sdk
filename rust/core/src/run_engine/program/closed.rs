@@ -14,6 +14,14 @@ pub(crate) enum Closed {
 }
 
 impl Closed {
+    /// A port that has ended refuses further calls even before an outstanding reply settles.
+    pub(crate) fn call_refusal(ended: Option<Self>, pending: bool) -> Option<(&'static str, &'static str)> {
+        match ended {
+            Some(stop) => Some(stop.refusal()),
+            None => pending.then_some(CALL_IN_FLIGHT),
+        }
+    }
+
     /// A returned program takes precedence over later cancellation of its signal.
     #[cfg(feature = "js-glue")]
     pub(crate) const fn observed(ended: Option<bool>, aborted: bool) -> Option<Self> {

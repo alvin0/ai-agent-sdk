@@ -98,8 +98,7 @@ impl<Tool: Ord> Port<Tool> {
         if let Some(stop) = &self.stopped {
             return refusal(stop);
         }
-        if self.phase != Phase::Idle {
-            let (code, message) = super::CALL_IN_FLIGHT;
+        if let Some((code, message)) = super::Closed::call_refusal(None, self.phase != Phase::Idle) {
             let message = message.into();
             return Admit::Refuse { code, message };
         }

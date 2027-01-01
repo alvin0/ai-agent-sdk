@@ -140,7 +140,7 @@ impl JsonSession {
         if let Some(programs) = &run.programs {
             programs.restrict(&mut run.tool_catalog);
         }
-        run.capture_request_catalog = input.capture_request_catalog;
+        run.refresh.request = input.capture_request_catalog;
         run.owned_signal = input.owned_signal;
         run.injected.awaited = self.terminal_only.is_some();
         run.injected.consumer = input.listens || run.injected.awaited;
@@ -159,7 +159,7 @@ impl JsonSession {
                     && run.config.provider == self.config.provider
                     && run.config.model == self.config.model
                     && !input.native_tools
-                    && !run.capture_request_catalog
+                    && !run.refresh.request
             });
             state.pressure_window.start(key);
         }

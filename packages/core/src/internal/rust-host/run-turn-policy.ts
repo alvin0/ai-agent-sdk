@@ -51,8 +51,14 @@ export function turnCatalog() {
     wait: slot.wait,
     pinTurnCatalog(source: ToolCatalog | undefined) {
       const pin = pinCatalog(source)
-      const revision = source && toolRevision(source)
-      if (pin && revision !== undefined) changed = () => toolRevision(source!) !== revision
+      if (!source) return pin
+      let revision = toolRevision(source)
+      if (revision !== undefined) changed = () => {
+        const current = toolRevision(source)
+        if (revision === current) return false
+        revision = current
+        return true
+      }
       return pin
     },
     turnChannel(engine: Parameters<typeof turnChannel>[0], start: Parameters<typeof turnChannel>[1],

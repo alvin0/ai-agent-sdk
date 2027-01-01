@@ -982,7 +982,7 @@
       "core/agent:ToolSuccess core/tools:ToolSuccess": "additionalContext concludesTurn content isError meta value"
     }},
   {"id": "catalog", "title": "Register dynamic tools and sources", "area": "Tools and callbacks", "state": "partial",
-   "open": "Only static tools are public. Add catalog snapshots, filtering and sources.",
+   "open": "Session tool sources can change between turns. S2 still needs a live registry for direct runs, catalog filtering and request snapshots.",
    "rust": ["FunctionTool"],
    "exports": {
       "core/agent": "TOOL_REGISTRY_ERROR_CODES ToolCatalog ToolFilter ToolRegistry filterToolsByDepth",
@@ -3311,7 +3311,7 @@
       "sandbox:SandboxApprovalGrant": "entries expiresAt justification mode network scope"
     }},
   {"id": "code", "title": "Execute code and nested programs", "area": "Execution and extensions", "state": "partial",
-   "open": "Program callbacks and executor lifecycle need the code-mode follow-up for CodeModeExecutor.close, CodeModeExecutor.id, CodeModeRequest.waits, ExperimentalNestedToolPort.experimentalOnWait, ExperimentalNestedToolPort.release, ExperimentalCodeModeProvider.id.",
+   "open": "Program callbacks and executor lifecycle need the code-mode follow-up for CodeModeExecutor.close, CodeModeExecutor.id, CodeModeRequest.waits, ExperimentalNestedToolPort.experimentalOnWait, ExperimentalCodeModeProvider.id.",
    "for": {
      "AgentDefinitionInput.experimentalCodeMode": ["AgentBuilder::program", "SessionBuilder::code_mode"],
      "AgentResumeSessionOptions.experimentalCodeMode": ["AgentBuilder::program", "SessionBuilder::code_mode"],
@@ -3394,6 +3394,7 @@
      "ExperimentalNestedToolPort.call": "code_mode::CodeModeBridge::call",
      "ExperimentalNestedToolPort.catalog": "code_mode::ProgramHost::descriptors",
      "ExperimentalNestedToolPort.load": "code_mode::CodeModeBridge::load",
+     "ExperimentalNestedToolPort.release": "code_mode::CodeModeBridge::release",
      "ExperimentalNestedToolResult": "code_mode::NestedToolResult",
      "ExperimentalProgramGrant": "code_mode::AgentProgram",
      "ExperimentalProgramGrant.allow": "code_mode::AgentProgram::allow",
@@ -3440,9 +3441,10 @@
      "consumer/program_host::explicit_standalone_grants_check_the_same_declared_output_before_retaining_it",
      "consumer/program_host::explicit_grants_check_the_whole_graph_and_control_program_declarations",
      "consumer/program_live::replacement_and_removal_refresh_catalog_and_visibility_between_turns",
-     "consumer/program_live::standalone_and_mcp_discovery_capture_the_bound_source"],
+     "consumer/program_live::standalone_and_mcp_discovery_capture_the_bound_source",
+     "consumer/program_live::releasing_a_retained_value_is_idempotent_in_both_hosts"],
    "fixtures": ["upgrade-code-program", "upgrade-program-policies", "upgrade-program-access",
-     "upgrade-program-host", "upgrade-program-live", "upgrade-program-end"],
+     "upgrade-program-host", "upgrade-program-live", "upgrade-live-programs", "upgrade-program-end"],
    "exports": {
       "code-mode": "CodeModeBridge CodeModeError CodeModeExecutor CodeModeLimits CodeModeRequest CodeModeRunResult CodeModeToolOptions DEFAULT_CODE_MODE_LIMITS DEFAULT_CODE_MODE_TOOL_NAME ExperimentalMcpCodeOptions codeMode createCodeModeTool experimentalMcpCodeTools normalizeCode renderCodeModeTypes resolveCodeModeLimits",
       "core/agent": "EXPERIMENTAL_NESTED_TOOL_ERROR_CODES ExperimentalNestedCallOptions ExperimentalNestedLoadResult ExperimentalNestedToolDescriptor ExperimentalNestedToolPort ExperimentalNestedToolResult ExperimentalProgramGrant experimentalNestedToolPort",
