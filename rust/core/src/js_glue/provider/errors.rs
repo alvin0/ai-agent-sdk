@@ -73,36 +73,33 @@ fn attempt_fault<J: Js>(js: J, hooks: &J::Value, fault: &J::Value, resolved: J::
     {
         original = js.caught(error)?;
     }
-    let message = js.get_static(fault, "message")?;
-    let code = js.get_static(fault, "code")?;
-    let options = js.object()?;
-    if !js.is_undefined(&original) {
-        js.set_static(&options, "cause", &original)?;
-    }
-    for key in ["status", "providerRetryAfterMs", "requestId"] {
-        if !js.is_undefined(&js.get(fault, key)?) {
-            js.set(&options, key, &js.get(fault, key)?)?;
-        }
-    }
     let constructor = js.get_static(hooks, "ModelError")?;
-    let error = js.construct(&constructor, &[message.clone(), code.clone(), options.clone()])?;
+    let supplied = js.get_static(fault, "supplied")?;
+    let inner = if js.is_undefined(&supplied) { fault } else { &supplied };
+    let error = construct(js, &constructor, inner, &original)?;
+    let code = js.get_static(fault, "code")?;
     if js.equal(&code, &js.string("ABORTED"))
         || (js.equal(&code, &js.string("TIMEOUT"))
             && js.equal(&js.opt_get(&original, "name")?, &js.string("TimeoutError")))
     {
         return Ok(error);
     }
-    // This exact error has just been validated by the public constructor.
-    // Retain both public cause layers. Only the tighter portable envelope
-    // bounds can still reject these fields.
-    if js.utf8_bytes(&message).is_some_and(|n| n <= 2048.)
-        && js.utf8_bytes(&code).is_some_and(|n| n <= 128.)
-        && js
-            .utf8_bytes(&js.get_static(&options, "requestId")?)
-            .is_none_or(|n| n <= 1024.)
-    {
-        js.set_static(&options, "cause", &error)?;
-        return js.construct(&constructor, &[message, code, options]);
+    construct(js, &constructor, fault, &error)
+}
+
+fn construct<J: Js>(js: J, constructor: &J::Value, fault: &J::Value, original: &J::Value) -> JsResult<J> {
+    let options = js.object()?;
+    if !js.is_undefined(original) {
+        js.set_static(&options, "cause", original)?;
     }
-    normalize(js, hooks, error, message)
+    for key in ["status", "providerRetryAfterMs", "requestId"] {
+        let value = js.get(fault, key)?;
+        if !js.is_undefined(&value) {
+            js.set(&options, key, &value)?;
+        }
+    }
+    js.construct(
+        constructor,
+        &[js.get_static(fault, "message")?, js.get_static(fault, "code")?, options],
+    )
 }

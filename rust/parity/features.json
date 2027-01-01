@@ -114,7 +114,8 @@
   {"id": "errors", "title": "Classify failures and report safe details", "area": "Agents and sessions", "state": "partial",
    "open": "Complete error details, cause redaction and matching codes need coverage.",
    "rust": ["Error", "RequestError"],
-   "tests": ["consumer/agent::create_and_validate"],
+   "tests": ["consumer/agent::create_and_validate", "consumer/http_usage::attempt_errors::provider_status_and_message_limits_match_attempt_failures"],
+   "fixtures": ["upgrade-http-attempt-errors"],
    "exports": {
       "core/agent": "AgentRunError SupportSafeError",
       "core/observability": "SafeErrorRecord",
@@ -2244,10 +2245,11 @@
      "RuntimeHttpProviderOptions.responseLogger": "runtime::http::HttpModel::with_response_logger"
    },
    "tests": ["consumer/http::standalone_http_round_trip", "consumer/http_usage::http_usage_matches_typescript",
+     "consumer/http_usage::attempt_errors::provider_status_and_message_limits_match_attempt_failures",
      "consumer/http_usage::response_logging_redacts_the_full_header_set",
      "consumer/http_usage::overlapping_loggers_keep_attempt_ids_and_frames_separate",
      "consumer/http_usage::dropping_a_reader_logs_the_frames_seen_so_far"],
-   "fixtures": ["upgrade-http-usage", "upgrade-response-headers"],
+   "fixtures": ["upgrade-http-usage", "upgrade-response-headers", "upgrade-http-attempt-errors"],
    "exports": {
       "provider-http": "DEFAULT_MAX_ERROR_BODY_BYTES DEFAULT_MAX_REQUEST_BYTES DEFAULT_MAX_RESPONSE_BYTES DEFAULT_MAX_RESPONSE_CHUNKS DEFAULT_REQUEST_TIMEOUT_MS FieldFallbackAdapter FieldFallbackOptions HTTP_PROVIDER_ERROR_CODES HeaderContext HttpConnection HttpModelAdapter HttpProviderOptions HttpTransportConnection HttpTransportRequestInput HttpTransportSession JSON_MEDIA_TYPES ParsedErrorBody ProviderRequest RequestContext ResolvedTransportLimits RuntimeHttpProviderOptions captureTransportConnection createHttpProvider createRuntimeHttpProvider endpointHeaders httpErrorCode isJsonMediaType mergeRequestBody parseErrorBody requestIdFrom resolveTransportLimits transportJson"
     },

@@ -762,12 +762,20 @@
       "core/call_config.rs", "core/composition/credential_definition.rs",
       "core/provider/adapter.rs", "core/provider/anthropic.rs", "core/provider/configuration/adapter/owned.rs",
       "core/provider/configuration/adapter/request.rs", "core/provider/configuration/adapter.rs", "core/provider/configuration/snapshot.rs",
-      "core/provider/configuration.rs", "core/provider/errors.rs", "core/provider/installed.rs", "core/provider/open.rs",
+      "core/provider/configuration.rs", "core/provider/installed.rs", "core/provider/open.rs",
       "core/provider/request_slots.rs", "core/provider/resolving.rs", "core/provider/translator.rs", "core/provider/values.rs", "core/provider.rs"
     ]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "provider_http",
     "decision": "Expose a generation plan, own its JavaScript callback and exchange byte buffers.",
     "modules": ["core/provider/exchange.rs"]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "provider_http",
+    "decision": "Construct the live ModelError chain from policy::failure::normalize_attempt, preserving the original cause without checking envelope sizes again.",
+    "evidence": {
+      "items": ["provider_http/policy/failure.rs#normalize_attempt", "provider_http/policy/failure.rs#safe"],
+      "fixtures": ["upgrade-http-attempt-errors"],
+      "removed": "The binding no longer chooses the envelope from UTF-8 lengths after completing the attempt."
+    },
+    "modules": ["core/provider/errors.rs"]},
   {"audited": false, "kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Advance pending effects, enforce model deadlines and settle the run.",
     "modules": [
       "core/reply_packet.rs", "core/request_facts.rs", "core/run_effects/engine/catalog.rs", "core/run_effects/engine/cursor.rs",
@@ -957,12 +965,20 @@
       "removed": "The executor no longer always interrupts before a final grant response or a pending store write."
     },
     "modules": ["core/executor.rs", "core/executor/dispatch.rs", "core/executor/effects.rs", "core/executor/setup.rs"]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "provider_http",
+    "decision": "Read the response and release its body. The core selects request IDs and records them on the matching attempt.",
+    "evidence": {
+      "items": ["provider_http/failure.rs#request_id_from", "provider_http/failure.rs#redirect", "io.rs#Host"],
+      "fixtures": ["upgrade-http-attempt-errors"],
+      "removed": "A rejected response no longer discards the headers before the core has selected its request ID."
+    },
+    "modules": ["core/host_effects.rs"]},
   {"audited": false, "kind": "runtime", "core": "io", "decision": "Dispatch host methods, callbacks and handle lookups. The host owns lifetimes.",
     "modules": [
       "core/binding/cache.rs", "core/binding/copy.rs", "core/callback.rs", "core/engine_handles.rs",
       "core/executor/errors.rs", "core/executor/fetch.rs", "core/executor/owned.rs",
       "core/executor/stream.rs", "core/executor_codec.rs", "core/handles.rs", "core/host_batch.rs", "core/host_effects/body.rs",
-      "core/host_effects/timers.rs", "core/host_effects.rs", "core/host_helpers/agent_task.rs", "core/host_helpers/mcp_bridge.rs",
+      "core/host_effects/timers.rs", "core/host_helpers/agent_task.rs", "core/host_helpers/mcp_bridge.rs",
       "core/host_helpers/node_bridge.rs", "core/host_helpers/shield.rs", "core/host_helpers/work_clock.rs", "core/instance_glue/lifecycle.rs",
       "core/instance_glue/staging.rs", "core/instance_glue.rs", "core/iterable.rs", "core/weak_registry.rs", "core/weak_slots.rs"
     ]},

@@ -52,6 +52,7 @@ pub enum Effect {
 }
 
 pub(super) enum Reply {
+    Redirect(Option<u16>, Option<String>),
     Json(Value),
     Bytes(Option<Vec<u8>>),
 }
@@ -182,12 +183,15 @@ impl Queue {
         let error = if callback {
             HostError::Callback(value)
         } else if value.get("kind").and_then(Value::as_str) == Some("redirect") {
-            HostError::Redirect(
+            let reply = Reply::Redirect(
                 value
                     .get("status")
                     .and_then(Value::as_u64)
                     .and_then(|status| u16::try_from(status).ok()),
-            )
+                value.get("requestId").and_then(Value::as_str).map(str::to_owned),
+            );
+            self.complete(id, Ok(reply));
+            return;
         } else {
             HostError::Network(value)
         };

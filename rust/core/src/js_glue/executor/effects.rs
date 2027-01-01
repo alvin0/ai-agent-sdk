@@ -171,7 +171,11 @@ impl<J: Js> Running<J> {
         if op.kind == EffectKind::Fetch
             && js.truthy(&js.invoke(&self.redirect, &js.undefined(), std::slice::from_ref(&error))?)
         {
-            return js.stringify(js.record(&[("kind", js.string("redirect")), ("status", js.get(&error, "status")?)])?);
+            return js.stringify(js.record_static(&[
+                ("kind", js.string("redirect")),
+                ("status", js.get_static(&error, "status")?),
+                ("requestId", js.get_static(&error, "requestId")?),
+            ])?);
         }
         let callback = matches!(op.kind, EffectKind::Call | EffectKind::CallBytes)
             .then(|| op.callback_name(js))

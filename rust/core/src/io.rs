@@ -83,6 +83,18 @@ pub trait Host {
     type Body: ByteStream;
 
     async fn fetch(&self, request: HttpRequest, signal: &AbortSignal) -> Result<HttpResponse<Self::Body>, HostError>;
+
+    /// Fetch and, when a redirect was refused before returning the response,
+    /// retain the provider's request ID on this attempt. Defaults to ordinary
+    /// fetch with no rejected ID. Successful responses use their own headers.
+    async fn fetch_with_evidence(
+        &self,
+        request: HttpRequest,
+        signal: &AbortSignal,
+        _rejected_id: &mut Option<String>,
+    ) -> Result<HttpResponse<Self::Body>, HostError> {
+        self.fetch(request, signal).await
+    }
     async fn sleep(&self, ms: u64, signal: &AbortSignal) -> Result<(), HostError>;
     /// Wall-clock milliseconds since the Unix epoch.
     fn now_ms(&self) -> f64;

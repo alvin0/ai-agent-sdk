@@ -128,19 +128,15 @@ fn prepare_response<J: Js>(
 }
 
 pub(super) fn redirect<J: Js>(js: J, response: &J::Value, url: &J::Value) -> JsResult<J, bool> {
-    if js.equal(&js.get(response, "type")?, &js.string("opaqueredirect")) || js.truthy(&js.get(response, "redirected")?)
-    {
-        return Ok(true);
-    }
-    if js
-        .numeric(&js.get(response, "status")?)
-        .is_some_and(|status| status >= 300.0)
-        && js
-            .numeric(&js.get(response, "status")?)
-            .is_some_and(|status| status < 400.0)
-    {
-        return Ok(true);
-    }
+    crate::provider_http::failure::redirect(
+        js.text(&js.get(response, "type")?).as_deref(),
+        || Ok(js.truthy(&js.get(response, "redirected")?)),
+        || Ok(js.numeric(&js.get(response, "status")?)),
+        || changed_url(js, response, url),
+    )
+}
+
+fn changed_url<J: Js>(js: J, response: &J::Value, url: &J::Value) -> JsResult<J, bool> {
     let has_url = js
         .numeric(&js.get(&js.get(response, "url")?, "length")?)
         .unwrap_or_default()
@@ -158,6 +154,13 @@ pub(super) fn rejected_response<J: Js, T>(
     constructor: &J::Value,
     signal: &J::Value,
 ) -> JsResult<J, T> {
+    // A caller's cancel callback can modify the response headers. Capture
+    // evidence first, but still release the body if inspecting headers fails.
+    let request_id = if js.truthy(&js.get_static(signal, "aborted")?) {
+        Ok(None)
+    } else {
+        redirect_id(js, response)
+    };
     let body = js.get(response, "body")?;
     if !js.nullish(&body) {
         let cancel = js.call(&body, "cancel", &[js.get(signal, "reason")?])?;
@@ -167,7 +170,19 @@ pub(super) fn rejected_response<J: Js, T>(
         return Err(js.throw(js.get(signal, "reason")?));
     }
     let status = js.get(response, "status")?;
-    Err(js.throw(js.construct(constructor, &[if js.truthy(&status) { status } else { js.null() }])?))
+    let error = js.construct(constructor, &[if js.truthy(&status) { status } else { js.null() }])?;
+    if let Some(id) = request_id? {
+        js.define(&error, "requestId", &js.string(&id))?;
+    }
+    Err(js.throw(error))
+}
+
+fn redirect_id<J: Js>(js: J, response: &J::Value) -> JsResult<J, Option<String>> {
+    let headers = js.get_static(response, "headers")?;
+    crate::provider_http::failure::request_id_from(|name| {
+        js.opt_call(&headers, "get", &[js.string(name)])
+            .map(|value| js.text(&value))
+    })
 }
 
 fn suppress<J: Js>(js: J, pending: &J::Value) -> JsResult<J> {

@@ -62,6 +62,7 @@ impl ByteStream for BridgeBody {
             )
             .await?;
         match reply {
+            Reply::Redirect(status, _) => Err(HostError::Redirect(status)),
             Reply::Bytes(bytes) => Ok(bytes.map(ReadChunk::Bytes)),
             Reply::Json(count) => count
                 .as_u64()
@@ -90,7 +91,20 @@ impl Host for BridgeHost {
     type Body = Option<BridgeBody>;
 
     async fn fetch(&self, request: HttpRequest, signal: &AbortSignal) -> Result<HttpResponse<Self::Body>, HostError> {
+        self.fetch_with_evidence(request, signal, &mut None).await
+    }
+
+    async fn fetch_with_evidence(
+        &self,
+        request: HttpRequest,
+        signal: &AbortSignal,
+        rejected_id: &mut Option<String>,
+    ) -> Result<HttpResponse<Self::Body>, HostError> {
         let (id, reply) = self.queue.fetch(request, signal).await?;
+        if let Reply::Redirect(status, id) = reply {
+            *rejected_id = id;
+            return Err(HostError::Redirect(status));
+        }
         // Own the JS body before decoding metadata so a malformed completion releases it.
         let body = BridgeBody {
             id,

@@ -56,30 +56,8 @@ impl Evidence {
     }
 
     pub(super) fn failure(&mut self, failure: &Value) {
-        let mut record = json!({
-            "type":"ModelError",
-            "message":"provider attempt failed; inspect the stable code and request ID"
-        });
-        if let Some(code) = failure
-            .get("code")
-            .and_then(Value::as_str)
-            .filter(|code| safe_code(code))
-        {
-            crate::provider_http::put(&mut record, "code", json!(code));
-        }
-        if let Some(status) = failure.get("status") {
-            crate::provider_http::put(&mut record, "status", status.clone());
-        }
-        self.error = Some(record);
+        self.error = Some(super::policy::failure::safe(failure));
     }
-}
-
-fn safe_code(code: &str) -> bool {
-    code.len() <= 128
-        && code.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
-        && code
-            .bytes()
-            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 pub(super) struct Session<'a, H> {
@@ -214,6 +192,9 @@ impl<'a, H: Host> Session<'a, H> {
         let cleanup = AbortSignal::default();
         if let Some(log) = self.response_log.take() {
             let _ = self.host.call("responseLog", log.record(&self), &cleanup).await;
+        }
+        if let Err(error) = &mut result {
+            super::policy::failure::normalize_attempt(error);
         }
         if self.admitted {
             if let Err(error) = &result {
@@ -357,7 +338,10 @@ impl<'a, H: Host> Session<'a, H> {
             headers: self.request.headers.clone(),
             body: body.encoded.map(String::into_bytes),
         };
-        let response = signal.race(self.host.fetch(request, signal)).await.map_err(|error| {
+        let fetch = self
+            .host
+            .fetch_with_evidence(request, signal, &mut self.evidence.provider_request_id);
+        let response = signal.race(fetch).await.map_err(|error| {
             if let HostError::Redirect(status) = &error {
                 self.evidence.http_status = *status;
                 self.evidence.dispatch_state = "sent";
@@ -370,7 +354,7 @@ impl<'a, H: Host> Session<'a, H> {
         self.evidence.http_status = Some(response.status);
         self.evidence.dispatch_state = "sent";
         self.evidence.provider_request_id = failure::request_id(&response.headers).map(str::to_owned);
-        if (300..400).contains(&response.status) {
+        if failure::redirect_status(response.status) {
             return Err(failure::host_failure(
                 HostError::Redirect(Some(response.status)),
                 String::new(),

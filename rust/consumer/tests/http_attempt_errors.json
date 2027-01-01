@@ -1,0 +1,808 @@
+[
+  {
+    "status": 302,
+    "message": "",
+    "followed": false,
+    "custom": false,
+    "code": "HTTP_REDIRECT_REJECTED",
+    "cancelled": 1,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 302,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 302,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 302,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 302,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "HTTP_REDIRECT_REJECTED",
+          "status": 302
+        }
+      }
+    ]
+  },
+  {
+    "status": 200,
+    "message": "",
+    "followed": true,
+    "custom": false,
+    "code": "HTTP_REDIRECT_REJECTED",
+    "cancelled": 1,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 200,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 200,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 200,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 200,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "HTTP_REDIRECT_REJECTED",
+          "status": 200
+        }
+      }
+    ]
+  },
+  {
+    "status": 400,
+    "message": "short",
+    "followed": false,
+    "custom": false,
+    "code": "INVALID_REQUEST",
+    "cancelled": 0,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "short",
+        "length": 5,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "short",
+        "length": 5,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "short",
+        "length": 5,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "Error",
+        "message": "{\"error\":{\"message\":\"short\",\"type\":\"invalid_request_error\",\"code\":\"bad\"}}",
+        "length": 73,
+        "code": null,
+        "status": null,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 400,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "INVALID_REQUEST",
+          "status": 400
+        }
+      }
+    ]
+  },
+  {
+    "status": 400,
+    "message": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+    "followed": false,
+    "custom": false,
+    "code": "INVALID_REQUEST",
+    "cancelled": 0,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+        "length": 2048,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+        "length": 2048,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+        "length": 2048,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "Error",
+        "message": "{\"error\":{\"message\":\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+        "length": 2116,
+        "code": null,
+        "status": null,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 400,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "INVALID_REQUEST",
+          "status": 400
+        }
+      }
+    ]
+  },
+  {
+    "status": 400,
+    "message": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+    "followed": false,
+    "custom": false,
+    "code": "UNKNOWN",
+    "cancelled": 0,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "provider supplied an invalid failure envelope",
+        "length": 45,
+        "code": "UNKNOWN",
+        "status": null,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "provider supplied an invalid failure envelope",
+        "length": 45,
+        "code": "UNKNOWN",
+        "status": null,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+        "length": 2049,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "Error",
+        "message": "{\"error\":{\"message\":\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+        "length": 2117,
+        "code": null,
+        "status": null,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 400,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "UNKNOWN"
+        }
+      }
+    ]
+  },
+  {
+    "status": 400,
+    "message": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "followed": false,
+    "custom": false,
+    "code": "INVALID_REQUEST",
+    "cancelled": 0,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "length": 1024,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "length": 1024,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "length": 1024,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "Error",
+        "message": "{\"error\":{\"message\":\"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "length": 1092,
+        "code": null,
+        "status": null,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 400,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "INVALID_REQUEST",
+          "status": 400
+        }
+      }
+    ]
+  },
+  {
+    "status": 400,
+    "message": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "followed": false,
+    "custom": false,
+    "code": "UNKNOWN",
+    "cancelled": 0,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "provider supplied an invalid failure envelope",
+        "length": 45,
+        "code": "UNKNOWN",
+        "status": null,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "provider supplied an invalid failure envelope",
+        "length": 45,
+        "code": "UNKNOWN",
+        "status": null,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "length": 1025,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "Error",
+        "message": "{\"error\":{\"message\":\"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "length": 1093,
+        "code": null,
+        "status": null,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 400,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "UNKNOWN"
+        }
+      }
+    ]
+  },
+  {
+    "status": 400,
+    "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+    "followed": false,
+    "custom": false,
+    "code": "CONTEXT_WINDOW_EXCEEDED",
+    "cancelled": 0,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+        "length": 71,
+        "code": "CONTEXT_WINDOW_EXCEEDED",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+        "length": 71,
+        "code": "CONTEXT_WINDOW_EXCEEDED",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+        "length": 71,
+        "code": "CONTEXT_WINDOW_EXCEEDED",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "Error",
+        "message": "{\"error\":{\"message\":\"input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context wind",
+        "length": 139,
+        "code": null,
+        "status": null,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 400,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "CONTEXT_WINDOW_EXCEEDED",
+          "status": 400
+        }
+      }
+    ]
+  },
+  {
+    "status": 400,
+    "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+    "followed": false,
+    "custom": false,
+    "code": "CONTEXT_WINDOW_EXCEEDED",
+    "cancelled": 0,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+        "length": 71,
+        "code": "CONTEXT_WINDOW_EXCEEDED",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+        "length": 71,
+        "code": "CONTEXT_WINDOW_EXCEEDED",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+        "length": 71,
+        "code": "CONTEXT_WINDOW_EXCEEDED",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "Error",
+        "message": "{\"error\":{\"message\":\"input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context wind",
+        "length": 139,
+        "code": null,
+        "status": null,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 400,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "CONTEXT_WINDOW_EXCEEDED",
+          "status": 400
+        }
+      }
+    ]
+  },
+  {
+    "status": 400,
+    "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+    "followed": false,
+    "custom": false,
+    "code": "INVALID_REQUEST",
+    "cancelled": 0,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+        "length": 73,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+        "length": 73,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+        "length": 73,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "Error",
+        "message": "{\"error\":{\"message\":\"input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context wi",
+        "length": 141,
+        "code": null,
+        "status": null,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 400,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "INVALID_REQUEST",
+          "status": 400
+        }
+      }
+    ]
+  },
+  {
+    "status": 400,
+    "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+    "followed": false,
+    "custom": false,
+    "code": "INVALID_REQUEST",
+    "cancelled": 0,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+        "length": 73,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+        "length": 73,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+        "length": 73,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "Error",
+        "message": "{\"error\":{\"message\":\"input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context wi",
+        "length": 141,
+        "code": null,
+        "status": null,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 400,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "INVALID_REQUEST",
+          "status": 400
+        }
+      }
+    ]
+  },
+  {
+    "status": 400,
+    "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+    "followed": false,
+    "custom": false,
+    "code": "INVALID_REQUEST",
+    "cancelled": 0,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+        "length": 83,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+        "length": 83,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the context window",
+        "length": 83,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "Error",
+        "message": "{\"error\":{\"message\":\"input 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 exceeds the ",
+        "length": 151,
+        "code": null,
+        "status": null,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 400,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "INVALID_REQUEST",
+          "status": 400
+        }
+      }
+    ]
+  },
+  {
+    "status": 400,
+    "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+    "followed": false,
+    "custom": false,
+    "code": "INVALID_REQUEST",
+    "cancelled": 0,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+        "length": 83,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+        "length": 83,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "ModelError",
+        "message": "input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the context window",
+        "length": 83,
+        "code": "INVALID_REQUEST",
+        "status": 400,
+        "id": "r1"
+      },
+      {
+        "name": "Error",
+        "message": "{\"error\":{\"message\":\"input exceeds 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 the ",
+        "length": 151,
+        "code": null,
+        "status": null,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 400,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "INVALID_REQUEST",
+          "status": 400
+        }
+      }
+    ]
+  },
+  {
+    "status": 302,
+    "message": "",
+    "followed": false,
+    "custom": true,
+    "code": "HTTP_REDIRECT_REJECTED",
+    "cancelled": 1,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 302,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 302,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 302,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 302,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "HTTP_REDIRECT_REJECTED",
+          "status": 302
+        }
+      }
+    ]
+  },
+  {
+    "status": 200,
+    "message": "",
+    "followed": true,
+    "custom": true,
+    "code": "HTTP_REDIRECT_REJECTED",
+    "cancelled": 1,
+    "chain": [
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 200,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 200,
+        "id": null
+      },
+      {
+        "name": "ModelError",
+        "message": "provider transport rejected a redirect before following it",
+        "length": 58,
+        "code": "HTTP_REDIRECT_REJECTED",
+        "status": 200,
+        "id": null
+      }
+    ],
+    "ends": [
+      {
+        "status": "error",
+        "dispatchState": "sent",
+        "httpStatus": 200,
+        "providerRequestId": "r1",
+        "error": {
+          "type": "ModelError",
+          "message": "provider attempt failed; inspect the stable code and request ID",
+          "code": "HTTP_REDIRECT_REJECTED",
+          "status": 200
+        }
+      }
+    ]
+  }
+]

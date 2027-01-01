@@ -233,3 +233,6 @@ async fn dropping_a_reader_logs_the_frames_seen_so_far() -> Test {
     assert_eq!(timeout(bound, peer).await???, 0);
     Ok(())
 }
+
+#[path = "http_usage/attempt_errors.rs"]
+mod attempt_errors;

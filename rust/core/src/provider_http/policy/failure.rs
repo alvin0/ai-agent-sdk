@@ -21,16 +21,9 @@ pub(super) fn normalize(input: &Value) -> Value {
     if (code.is_none() && carried.is_none()) || network {
         return json!({ "message": string(input.get(1)), "code": "TRANSPORT" });
     }
-    let valid = carried.and_then(Value::as_object).filter(|failure| {
-        bounded(code, 128)
-            && failure.get("code") == code
-            && bounded(failure.get("message"), 2048)
-            && failure.get("status").is_none_or(valid_status)
-            && failure
-                .get("providerRetryAfterMs")
-                .is_none_or(|value| value.as_f64().is_some_and(|n| n > 0.0))
-            && failure.get("requestId").is_none_or(|value| bounded(Some(value), 1024))
-    });
+    let valid = carried
+        .and_then(Value::as_object)
+        .filter(|failure| failure.get("code") == code && valid_envelope(failure));
     if let Some(failure) = valid {
         let mut result = Map::new();
         for key in ["message", "code", "status", "providerRetryAfterMs", "requestId"] {
@@ -40,7 +33,44 @@ pub(super) fn normalize(input: &Value) -> Value {
         }
         Value::Object(result)
     } else {
-        json!({ "message": "provider supplied an invalid failure envelope", "code": "UNKNOWN" })
+        invalid()
+    }
+}
+
+fn invalid() -> Value {
+    json!({ "message": "provider supplied an invalid failure envelope", "code": "UNKNOWN" })
+}
+
+fn valid_envelope(failure: &Map<String, Value>) -> bool {
+    bounded(failure.get("code"), 128)
+        && bounded(failure.get("message"), 2048)
+        && failure.get("status").is_none_or(valid_status)
+        && failure
+            .get("providerRetryAfterMs")
+            .is_none_or(|value| value.as_f64().is_some_and(|n| n > 0.0))
+        && failure.get("requestId").is_none_or(|value| bounded(Some(value), 1024))
+}
+
+/// Apply the same bounds before recording the attempt and exposing its failure.
+/// The original ModelError is the inner cause in bindings that expose an error chain.
+pub(in crate::provider_http) fn normalize_attempt(error: &mut Value) {
+    let Some(failure) = error.as_object_mut() else { return };
+    if !failure.contains_key("providerHttpError")
+        || failure.contains_key("normalize")
+        || matches!(string(failure.get("code")), "TIMEOUT" | "ABORTED")
+        || valid_envelope(failure)
+    {
+        return;
+    }
+    let mut supplied = Map::new();
+    for key in ["message", "code", "status", "providerRetryAfterMs", "requestId"] {
+        if let Some(value) = failure.remove(key) {
+            supplied.insert(key.to_owned(), value);
+        }
+    }
+    failure.insert("supplied".into(), Value::Object(supplied));
+    if let Value::Object(fields) = invalid() {
+        failure.extend(fields);
     }
 }
 
@@ -56,7 +86,7 @@ fn bounded(value: Option<&Value>, bound: usize) -> bool {
         .is_some_and(|s| !s.is_empty() && s.len() <= bound)
 }
 
-pub(super) fn safe(input: &Value) -> Value {
+pub(in crate::provider_http) fn safe(input: &Value) -> Value {
     let mut result = json!({
         "type": "ModelError",
         "message": "provider attempt failed; inspect the stable code and request ID",

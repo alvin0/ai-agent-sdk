@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Errors of a provider (2027-01-01)
+
+- **Range:** the commit after `a1acf9f1`. Core ABI 1056 → 1057, the matrix stays at 40 done and 78 partial. 2 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left, both about values nested deeper than 128 levels.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - The attempt of a refused redirect keeps the request id of the provider, also when the application changes the headers while the body is released.
+  - The attempt of an error whose message is above 2,048 bytes is recorded with the same code that the application reads.
+  - The distance between two words in a text about the context window counts UTF-16 units, as in JavaScript. A text with many emoji in between is `INVALID_REQUEST` again.
+- **Less duplicate logic:** the limits of an error are checked once, in the core and before the attempt ends. The Anthropic protocol had its own copy of the patterns for quota and context errors, it uses the shared ones now.
+- **Rust:** `Host::fetch_with_evidence` is new and optional, a transport of the application needs no change.
+- **Checks of the lane:** 555 tests of the Rust consumer with an empty `PATH`, 15 cases compared with 0.1.19, 3,613 native and 2,418 WASM tests.
+
 ## Small faults of providers, embeddings and the sandbox (2027-01-01)
 
 - **Range:** the commit after `c154d7a7`. Core ABI 1055 → 1056, the matrix stays at 40 done and 78 partial. 3 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

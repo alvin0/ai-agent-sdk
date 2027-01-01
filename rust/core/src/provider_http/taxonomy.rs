@@ -57,5 +57,14 @@ pub(crate) fn quota(detail: &str) -> bool {
 }
 
 pub(crate) fn context(detail: &str) -> bool {
-    matches(&CONTEXT, detail)
+    // ECMAScript's two bounded gaps count UTF-16 units. A supplementary scalar
+    // represents two non-word, non-whitespace units and cannot match a keyword.
+    if detail.is_ascii() {
+        return matches(&CONTEXT, detail);
+    }
+    let units: String = detail
+        .encode_utf16()
+        .map(|unit| char::from_u32(u32::from(unit)).unwrap_or(char::REPLACEMENT_CHARACTER))
+        .collect();
+    matches(&CONTEXT, &units)
 }

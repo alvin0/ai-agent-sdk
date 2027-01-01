@@ -51,10 +51,51 @@ pub(super) fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<
         .map(|(_, value)| value.as_str())
 }
 
+/// A transport may report a redirect through status or browser response facts.
+/// Read later facts only when they can affect the decision.
+pub(crate) fn redirect<E>(
+    kind: Option<&str>,
+    followed: impl FnOnce() -> Result<bool, E>,
+    mut status: impl FnMut() -> Result<Option<f64>, E>,
+    changed: impl FnOnce() -> Result<bool, E>,
+) -> Result<bool, E> {
+    if kind == Some("opaqueredirect") || followed()? {
+        return Ok(true);
+    }
+    if status()?.is_some_and(|n| n >= 300.) && status()?.is_some_and(|n| n < 400.) {
+        return Ok(true);
+    }
+    changed()
+}
+
+pub(super) fn redirect_status(status: u16) -> bool {
+    redirect(
+        None,
+        || Ok::<_, std::convert::Infallible>(false),
+        || Ok(Some(f64::from(status))),
+        || Ok(false),
+    )
+    .is_ok_and(std::convert::identity)
+}
+
 pub(super) fn request_id(headers: &[(String, String)]) -> Option<&str> {
-    ["request-id", "x-request-id", "x-requestid", "cf-ray"]
-        .into_iter()
-        .find_map(|name| header(headers, name).filter(|value| !value.is_empty()))
+    request_id_from(|name| Ok::<_, std::convert::Infallible>(header(headers, name)))
+        .ok()
+        .flatten()
+}
+
+/// Select the same ID from an HTTP response or a rejected transport response.
+pub(crate) fn request_id_from<T: AsRef<str>, E>(
+    mut get: impl FnMut(&str) -> Result<Option<T>, E>,
+) -> Result<Option<T>, E> {
+    for name in ["request-id", "x-request-id", "x-requestid", "cf-ray"] {
+        if let Some(value) = get(name)?
+            && !value.as_ref().is_empty()
+        {
+            return Ok(Some(value));
+        }
+    }
+    Ok(None)
 }
 
 pub(super) async fn http_failure<H: Host>(

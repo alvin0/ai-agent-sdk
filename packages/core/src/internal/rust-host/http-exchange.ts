@@ -225,7 +225,8 @@ function dispatcher({ network, faults }: Driver, submit: Submit, publish: (id: n
     }
   }
   function failure(error: unknown) {
-    return RedirectError.is(error) ? { kind: 'redirect', status: error.status } : faults.capture(error)
+    if (!RedirectError.is(error)) return faults.capture(error)
+    return { kind: 'redirect', status: error.status, requestId: Reflect.get(error, 'requestId') }
   }
   function perform(work: Action) {
     const id = work.id
