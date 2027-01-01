@@ -102,9 +102,7 @@ impl<S: TaskStore> Worker<S> {
         let (session, wait) = self.enqueue(key, &ctx.task.id)?;
         wait.await.map_err(|_| A2aError("A2A queue closed".into()))?;
         let mut slot = session.lock().await;
-        if slot.is_none() {
-            *slot = Some((self.create)(ctx.clone()).await?);
-        }
+        slot.acquire(|| (self.create)(ctx.clone())).await?;
         drop(slot);
         Ok((session, input))
     }
@@ -112,7 +110,7 @@ impl<S: TaskStore> Worker<S> {
     async fn run(&self, ctx: &Arc<TaskContext>, (session, input): Ready, end: Instant) -> TaskOutcome {
         let execution = async {
             let mut slot = session.lock().await;
-            let session = slot.as_mut().ok_or_else(|| A2aError("Missing A2A session".into()))?;
+            let session = slot.session().ok_or_else(|| A2aError("Missing A2A session".into()))?;
             let response = session
                 .run_with_cancel(input, ctx.signal.clone())
                 .await
@@ -165,7 +163,7 @@ impl<S: TaskStore> Worker<S> {
         let slot = sessions.slots.entry(key).or_insert_with(|| Slot {
             last: Instant::now(),
             order: Default::default(),
-            session: Arc::default(),
+            session: Arc::new(tokio::sync::Mutex::new(crate::core::a2a::opening::Opening::Vacant)),
         });
         let (ready, wait) = oneshot::channel();
         slot.order.push_back(Ticket {
@@ -191,8 +189,11 @@ impl<S: TaskStore> Worker<S> {
         slot.last = Instant::now();
         slot.order.retain(|ticket| ticket.id != id);
         slot.advance();
-        if slot.order.is_empty() && slot.session.try_lock().is_ok_and(|session| session.is_none()) {
-            sessions.slots.remove(&key);
+        if slot.session.try_lock().is_ok_and(|s| s.retire(slot.order.is_empty())) {
+            let retired = sessions.slots.remove(&key);
+            // A future's destructor may call the host. Release the table first.
+            drop(sessions);
+            drop(retired);
         }
     }
 }

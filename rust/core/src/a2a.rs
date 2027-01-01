@@ -13,6 +13,7 @@ pub mod injected;
 pub mod links;
 pub mod list;
 mod messages;
+pub mod opening;
 pub mod peer;
 mod policy;
 pub mod publication;

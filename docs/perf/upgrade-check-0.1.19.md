@@ -22,8 +22,6 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | A spill store whose record has no `retrieval` | the output counts as saved | it counts as cut off |
 | `closeWorker` with a short `closeTimeoutMs` and a tool that ignores its signal | slot and name are free | the worker stays `running` |
 | `snapshot()` while a worker waits in the queue | lists the started ones | lists the waiting one too |
-| A2A: second task after the first was canceled while its session was made | completes | fails |
-| MCP server: a result block with an `undefined` property | text and image arrive | the answer breaks, an image becomes text |
 | Provider data nested deeper than 128 levels | an event is read; the arguments of an old tool call go back to Anthropic | the event is "malformed" and the request fails; **the arguments are sent as `{}` without an error** |
 | `embedMany` whose signal is aborted while the cache answers for all inputs | `EMBEDDING_ABORTED` | the result |
 | MCP results nested deeper than 128 levels | arrive | the call fails with "recursion limit exceeded" |
@@ -172,6 +170,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - A run of the lead failed with an internal error when the first messages of all tasks of `spawn_agents` were refused. A batch whose names and ids need more than 48 KiB started all its workers instead of being refused.
 - Three faults of the worker setup in managed teams: a worker of a deep lead had no step left to submit its report, a worker lost the application's tools when the code tool belonged to the lead only, and a team whose guarded tools belong to the lead only could not be created.
 - A ready task on the board started a worker again that had failed. A notice for a worker that could not start at that moment (no free place, or another worker wrote to the same paths) was not kept for its next run.
+- An A2A task failed when the task before it in the same conversation was canceled while the session was made. A block with an `undefined` property broke the answer of a tool of an MCP server, and an image with one arrived as text.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.
 - The conversation id that an application sets for a worker, with `workerSessionOptions` or a factory, was replaced by a new one.

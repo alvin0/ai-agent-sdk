@@ -2,7 +2,7 @@
 use super::{A2aError, AgentServer, Cancel, Result, SendMessage, ServerCallContext, Session, Task, TaskStore};
 use std::{pin::Pin, sync::Arc};
 
-type Work<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+pub(super) type Work<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 pub(super) type Hook<T> = Arc<dyn Fn(Arc<TaskContext>) -> Work<Result<T>> + Send + Sync>;
 pub(super) type Report = Arc<dyn Fn(A2aError, Arc<TaskContext>) -> Work<()> + Send + Sync>;
 
@@ -32,7 +32,9 @@ impl<S: TaskStore + 'static> AgentServer<S> {
         self.create_session_async(move |ctx| std::future::ready(factory(&ctx.caller, &ctx.task)))
     }
 
-    /// Open the conversation within the task deadline. The future is dropped on interruption.
+    /// Open a conversation once. The callback receives the first caller's signal.
+    /// Another task waiting for this conversation can finish opening it after the first leaves.
+    /// The last interruption drops an unfinished factory unless disposal is already waiting for it.
     pub fn create_session_async<F>(mut self, factory: impl Fn(Arc<TaskContext>) -> F + Send + Sync + 'static) -> Self
     where
         F: Future<Output = Result<Session>> + Send + 'static,

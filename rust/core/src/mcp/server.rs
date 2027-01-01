@@ -93,7 +93,12 @@ pub(crate) fn finish_js_tool(tool: &Value) -> Value {
     render_tool(tool, TextEncoding::JavaScript)
 }
 
-pub(crate) fn output_too_large(limit: impl std::fmt::Display) -> Value {
+/// Compare the measured frame once, before invoking the block renderer.
+pub(crate) fn reject_output<N: PartialOrd + std::fmt::Display>(bytes: N, limit: N) -> Option<Value> {
+    (bytes > limit).then(|| output_too_large(limit))
+}
+
+fn output_too_large(limit: impl std::fmt::Display) -> Value {
     failure(
         "OUTPUT_TOO_LARGE",
         &format!("tool result exceeds the {limit}-byte limit"),
@@ -101,19 +106,24 @@ pub(crate) fn output_too_large(limit: impl std::fmt::Display) -> Value {
 }
 
 pub(super) fn finish_tool(reply: &Value, output_limit: u64, encoding: TextEncoding) -> Value {
-    if reply.field("bytes").as_u64().unwrap_or_default() > output_limit {
-        return output_too_large(output_limit);
+    if let Some(error) = reject_output(reply.field("bytes").as_u64().unwrap_or_default(), output_limit) {
+        return error;
     }
     render_tool(reply.field("tool"), encoding)
 }
 
 fn render_tool(tool: &Value, encoding: TextEncoding) -> Value {
+    let lossless = tool.get("losslessBlocks").and_then(Value::as_array);
     let mut content: Vec<Value> = tool
         .field("content")
         .as_array()
         .into_iter()
         .flatten()
-        .map(|block| render_content(block, encoding))
+        .enumerate()
+        .map(|(index, block)| {
+            let valid = lossless.and_then(|facts| facts.get(index)).and_then(Value::as_bool);
+            render_content(block, encoding, valid.unwrap_or(true))
+        })
         .collect();
     let failure = tool.field("isError").as_bool() == Some(true);
     if content.is_empty() {
@@ -140,7 +150,7 @@ fn render_tool(tool: &Value, encoding: TextEncoding) -> Value {
     json!({"result": result})
 }
 
-fn render_content(block: &Value, encoding: TextEncoding) -> Value {
+fn render_content(block: &Value, encoding: TextEncoding, lossless: bool) -> Value {
     if matches!(block.field("type").as_str(), Some("text" | "reasoning")) {
         return json!({"type": "text", "text": block.field("text")});
     }
@@ -162,7 +172,13 @@ fn render_content(block: &Value, encoding: TextEncoding) -> Value {
             _ => {}
         }
     }
-    text(encoding.json_text(block, false))
+    // Only the catch-all JSON rendering must be lossless. Optional properties
+    // outside the fields used by text, reasoning and images are irrelevant.
+    if lossless {
+        text(encoding.json_text(block, false))
+    } else {
+        text(encoding.json_text(&json!({"type":block.field("type")}), false))
+    }
 }
 
 fn text(value: impl Into<String>) -> Value {

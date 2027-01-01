@@ -20,7 +20,7 @@ export const corePackage = resolve(workspace, 'packages/core')
 // Native ABI revisions must agree with native_sdk_abi in rust/native/src/lib.rs.
 const addonPackages = {
   a2a: { wasmFeature: 'companion-a2a', nativeAbi: 907, nodeOnly: true },
-  mcp: { wasmFeature: 'companion-mcp', nativeAbi: 904 },
+  mcp: { wasmFeature: 'companion-mcp', nativeAbi: 905 },
   sandbox: { wasmFeature: 'companion-sandbox', nativeAbi: 906 },
   'protocol-responses': { wasmFeature: 'wire-responses', nativeAbi: 4 },
   'protocol-openai-chat-completions': { wasmFeature: 'wire-openai-chat-completions', nativeAbi: 5 },
@@ -39,7 +39,7 @@ export interface RuntimePackage {
 }
 
 export const runtimePackages: readonly RuntimePackage[] = [
-  { slug: 'core', root: corePackage, wasmStage, edgeWasmFilename: 'sdk_bg.wasm', nativeAbi: 1048 },
+  { slug: 'core', root: corePackage, wasmStage, edgeWasmFilename: 'sdk_bg.wasm', nativeAbi: 1049 },
   ...Object.entries(addonPackages).map(([slug, options]) => ({
     slug,
     root: resolve(workspace, 'packages', slug),

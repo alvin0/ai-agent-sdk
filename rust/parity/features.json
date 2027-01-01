@@ -2757,7 +2757,7 @@
      "consumer/mcp_server_transport::subscriptions_advertise_only_available_notifications",
      "consumer/mcp_web::http_agents_approvals_and_notifications_match_typescript",
      "consumer/mcp_web::stdio_frames_share_the_recorded_tool_listing_and_skip_notifications"],
-   "fixtures": ["upgrade-mcp-frames", "upgrade-mcp-server-close", "upgrade-mcp-peers", "upgrade-mcp-web", "upgrade-mcp-server-options", "upgrade-mcp-server-transport"],
+   "fixtures": ["upgrade-companion-sessions", "upgrade-mcp-frames", "upgrade-mcp-server-close", "upgrade-mcp-peers", "upgrade-mcp-web", "upgrade-mcp-server-options", "upgrade-mcp-server-transport"],
    "exports": {
       "mcp-node-server": "McpNodeServerCloseReport McpNodeServerHandle McpServerDefinition McpWebServer NodeMcpRequestHandler ToNodeHandlerOptions createMcpServer hostHeaderValidation localhostHostValidation localhostOriginValidation originValidation serveMcpStdio serveSdkMcpStdio toNodeHandler toNodeMcpHandler",
       "mcp-server mcp/server": "McpAgentSessionContext McpAgentTool McpServerDefinition McpServerErrorContext McpWebServer SdkMcpCallContext SdkMcpCallToolResult SdkMcpEventBus SdkMcpHandlerOptions SdkMcpHandlerRequestOptions SdkMcpHttpHandler SdkMcpNotifier SdkMcpRequestContext SdkMcpServer SdkMcpServerOptions createMcpServer createSdkMcpHandler createSdkMcpServer"
@@ -3091,6 +3091,8 @@
      "consumer/a2a_protocol::storage_failures_are_private",
      "consumer/a2a_peers::server_context_and_task_visibility_match_typescript",
      "consumer/a2a_peers::executor_limits_match_typescript",
+     "consumer/a2a_concurrent::disposal_bounds_the_wait_for_an_unfinished_session_factory",
+     "consumer/a2a_concurrent::canceling_the_first_waiter_does_not_cancel_a_shared_session_factory",
      "consumer/a2a_concurrent::two_conversations_can_rendezvous_inside_the_model",
      "consumer/a2a_concurrent::explicit_cancel_and_drop_publish_canceled_to_the_store",
      "consumer/a2a_concurrent::session_fifo_and_global_capacity_include_waiting_work",
@@ -3102,7 +3104,7 @@
      "consumer/a2a_streaming::message_roles_and_protocol_version_match_the_public_card",
      "consumer/a2a_streaming::public_card_matches_definition_and_endpoint_policy",
      "consumer/a2a_streaming::sdk_client_discovers_and_streams_from_the_sdk_server"],
-   "fixtures": ["upgrade-a2a-executor", "upgrade-a2a-protocol", "upgrade-a2a-peers", "upgrade-a2a-handler", "upgrade-a2a-streaming"],
+   "fixtures": ["upgrade-companion-sessions", "upgrade-a2a-executor", "upgrade-a2a-protocol", "upgrade-a2a-peers", "upgrade-a2a-handler", "upgrade-a2a-streaming"],
    "exports": {
       "a2a/server": "A2ADisposeReport A2A_PROTOCOL_VERSION AgentCard AgentCardFromDefinitionOptions AgentEvent AgentExecutor DefaultExecutionEventBus DefaultExecutionEventBusManager DefaultRequestHandler DefinedAgentA2AExecutor DefinedAgentA2AExecutorOptions DefinedAgentA2AServer DefinedAgentA2AServerOptions ExecutionEventBus InMemoryTaskStore JsonRpcTransportHandler Message Part RequestContext Role ServerCallContext Task TaskState TaskStore createAgentCardFromDefinition createDefinedAgentA2AServer",
       "a2a": "A2ADisposeReport A2A_PROTOCOL_VERSION AgentCardFromDefinitionOptions AgentEvent AgentExecutor DefaultExecutionEventBus DefaultExecutionEventBusManager DefaultRequestHandler DefinedAgentA2AExecutor DefinedAgentA2AExecutorOptions DefinedAgentA2AServer DefinedAgentA2AServerOptions ExecutionEventBus InMemoryTaskStore JsonRpcTransportHandler RequestContext Role ServerCallContext StreamResponse TaskState TaskStore createAgentCardFromDefinition createDefinedAgentA2AServer"

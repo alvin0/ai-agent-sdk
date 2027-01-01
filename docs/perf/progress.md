@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## A2A sessions and MCP results as in 0.1.19 (2027-01-01)
+
+- **Range:** the commit after `31a0b1be`. Core ABI 1048 → 1049, `mcp` 904 → 905, the matrix stays at 40 done and 78 partial. 24 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - Tasks of one A2A conversation share the call of `createSession`. When the first task is canceled during the call, the next one goes on with its session. `dispose()` waits for an open call within its time limit.
+  - A tool of an MCP server may return blocks with `undefined` or other values that JSON does not know. Texts and images arrive as before.
+- **Rust:** the rule for a shared session has one owner (`a2a/opening.rs`), used by `AgentServer` and by the TypeScript package. `mcp/server.rs` decides which blocks are written as JSON.
+- **Checks of the lane:** 523 tests of the Rust consumer with an empty `PATH`, 1,578 native and 1,767 WASM tests, 21 comparisons on 0.1.19, the concurrent A2A tests 50 times.
+- **CI of `31a0b1be`:** 33 of 33 jobs passed. It covers `a0c7027b` and `ffca8ec2` too.
+
 ## Tasks on the board go to idle workers only (2027-01-01)
 
 - **Range:** the commit after `ffca8ec2`. Core ABI stays 1048, the matrix stays at 40 done and 78 partial. 26 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

@@ -1,5 +1,6 @@
 use super::{Executor, Js, JsResult, callback_with, from_ref, map_values, now, policy, text};
 use crate::a2a::capacity::{ANONYMOUS, Capacity, SessionUse};
+use crate::a2a::opening::Interest;
 use crate::js_glue::promise::{Scope, promise};
 
 impl<J: Js> Executor<J> {
@@ -22,7 +23,7 @@ impl<J: Js> Executor<J> {
             Ok(session) => js.record(&[("key", key), ("slot", slot), ("state", session)]),
             Err(error) => {
                 let last = self.update_active(&slot, &js.get(&slot, "active")?, SessionUse::Rejected)?;
-                if last && js.truthy(&js.get(signal, "aborted")?) {
+                if Interest::Conversation.abandon(last) && js.truthy(&js.get(signal, "aborted")?) {
                     remove_slot(js, &self.sessions, &key, &slot)?;
                 }
                 Err(error)
@@ -133,7 +134,7 @@ impl<J: Js> Executor<J> {
         let custom = self.option("sessionOwner")?;
         let user = js.get(&js.get(context, "context")?, "user")?;
         if !js.is_undefined(&custom) {
-            let pending = self.call_user("sessionOwner", custom, [context, signal]);
+            let pending = self.call_user(Interest::Task, custom, [context, signal]);
             let owner = scope.wait_result(pending).await?;
             return self.helper("boundedKey", &[owner, js.string("A2A session owner")]);
         }
@@ -153,7 +154,7 @@ impl<J: Js> Executor<J> {
                 executor.default_session(&scope, key).await?
             } else {
                 scope
-                    .wait_result(executor.call_user("createSession", custom, [&context, &signal]))
+                    .wait_result(executor.call_user(Interest::Conversation, custom, [&context, &signal]))
                     .await?
             };
             let tail = js.call(&js.global_value("Promise")?, "resolve", &[])?;
@@ -177,7 +178,7 @@ impl<J: Js> Executor<J> {
         js.invoke(&create, &agent, &[options])
     }
 
-    fn call_user(&self, name: &str, operation: J::Value, [context, signal]: [&J::Value; 2]) -> JsResult<J> {
+    fn call_user(&self, interest: Interest, operation: J::Value, [context, signal]: [&J::Value; 2]) -> JsResult<J> {
         let js = self.js;
         let data = js.record(&[
             ("operation", operation),
@@ -188,7 +189,15 @@ impl<J: Js> Executor<J> {
             let args = [js.get(&data, "context")?, js.get(&data, "signal")?];
             js.invoke(&js.get(&data, "operation")?, &js.undefined(), &args)
         })?;
-        self.helper("runA2AEffect", &[js.string(name), callback, signal.clone()])
+        let cancellation = if interest.abandon(false) {
+            signal.clone()
+        } else {
+            js.undefined()
+        };
+        self.helper(
+            "runA2AEffect",
+            &[js.string(interest.callback()), callback, cancellation],
+        )
     }
 }
 

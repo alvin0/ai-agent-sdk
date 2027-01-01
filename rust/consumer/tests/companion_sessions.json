@@ -1,0 +1,208 @@
+{
+  "creation": {
+    "calls": 1,
+    "first": [
+      5
+    ],
+    "second": [
+      2,
+      3
+    ]
+  },
+  "rejection": {
+    "calls": 2,
+    "first": [
+      4
+    ],
+    "second": [
+      4
+    ],
+    "later": [
+      2,
+      3
+    ]
+  },
+  "disposedEarly": false,
+  "blocks": [
+    [
+      "text",
+      [
+        false,
+        [
+          {
+            "type": "text",
+            "text": "x"
+          }
+        ]
+      ]
+    ],
+    [
+      "plain",
+      [
+        false,
+        [
+          {
+            "type": "text",
+            "text": "x"
+          }
+        ]
+      ]
+    ],
+    [
+      "image",
+      [
+        false,
+        [
+          {
+            "type": "image",
+            "data": "YQ==",
+            "mimeType": "image/png"
+          },
+          {
+            "type": "text",
+            "text": "1"
+          }
+        ]
+      ]
+    ],
+    [
+      "thought",
+      [
+        false,
+        [
+          {
+            "type": "text",
+            "text": "work"
+          }
+        ]
+      ]
+    ],
+    [
+      "other",
+      [
+        false,
+        [
+          {
+            "type": "text",
+            "text": "{\"type\":\"detail\"}"
+          }
+        ]
+      ]
+    ],
+    [
+      "extra",
+      [
+        true,
+        [
+          {
+            "type": "text",
+            "text": "Error: tool operation failed"
+          }
+        ]
+      ]
+    ],
+    [
+      "opaque",
+      [
+        true,
+        [
+          {
+            "type": "text",
+            "text": "Error: tool operation failed"
+          }
+        ]
+      ]
+    ]
+  ],
+  "observed": [
+    [
+      "text",
+      [
+        false,
+        [
+          {
+            "type": "text",
+            "text": "x"
+          }
+        ]
+      ]
+    ],
+    [
+      "plain",
+      [
+        false,
+        [
+          {
+            "type": "text",
+            "text": "x"
+          }
+        ]
+      ]
+    ],
+    [
+      "image",
+      [
+        false,
+        [
+          {
+            "type": "image",
+            "data": "YQ==",
+            "mimeType": "image/png"
+          },
+          {
+            "type": "text",
+            "text": "1"
+          }
+        ]
+      ]
+    ],
+    [
+      "thought",
+      [
+        false,
+        [
+          {
+            "type": "text",
+            "text": "work"
+          }
+        ]
+      ]
+    ],
+    [
+      "other",
+      [
+        false,
+        [
+          {
+            "type": "text",
+            "text": "{\"type\":\"detail\"}"
+          }
+        ]
+      ]
+    ],
+    [
+      "extra",
+      [
+        true,
+        [
+          {
+            "type": "text",
+            "text": "Error: tool operation failed"
+          }
+        ]
+      ]
+    ],
+    [
+      "opaque",
+      [
+        true,
+        [
+          {
+            "type": "text",
+            "text": "Error: tool operation failed"
+          }
+        ]
+      ]
+    ]
+  ]
+}

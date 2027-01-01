@@ -33,7 +33,7 @@ pub use request_body::{RequestChunk, RequestCopy, read_request_body, request_siz
 pub use server::tool as execute_server_tool;
 #[cfg(feature = "js-glue")]
 pub(crate) use server::{
-    admit_js_tool, finish_js_tool, http_failure as server_http_failure, output_too_large, unknown_tool,
+    admit_js_tool, finish_js_tool, http_failure as server_http_failure, reject_output, unknown_tool,
 };
 pub use startup::connect as connect_with_host;
 

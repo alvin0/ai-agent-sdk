@@ -37,7 +37,8 @@ use tokio::{
 
 use crate::core::a2a::handler::{History, Incoming, Method};
 type Key = (ServerCallContext, String);
-type SessionCell = Arc<tokio::sync::Mutex<Option<Session>>>;
+type Opening = crate::core::a2a::opening::Opening<Session, hooks::Work<Result<Session>>>;
+type SessionCell = Arc<tokio::sync::Mutex<Opening>>;
 type Result<T> = std::result::Result<T, A2aError>;
 
 /// An A2A executor with scoped, ordered queues. Different conversations run in parallel.

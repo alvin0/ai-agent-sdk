@@ -1,4 +1,20 @@
 [
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "mcp/server",
+    "decision": "Dispatch the live tool and measure the JSON representation of each block. Forward the blocks and descriptor facts for core rendering.",
+    "evidence": {
+      "items": ["mcp/server.rs#render_content", "mcp/server.rs#reject_output"],
+      "fixtures": ["upgrade-companion-sessions", "upgrade-mcp-peers"],
+      "removed": "Removed the replacement of every non-JSON block with a type stub in the observed and prepared routes. The core checks output bytes and selects fields and the fallback."
+    },
+    "modules": ["core/mcp_server/calls/tool.rs"]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "a2a/opening",
+    "decision": "Hold live sessions and the shared JavaScript promise. Forward the first signal to the factory and run a cancellable wait per task.",
+    "evidence": {
+      "items": ["a2a/opening.rs#Interest", "a2a/opening.rs#Opening"],
+      "fixtures": ["upgrade-companion-sessions", "upgrade-a2a-streaming"],
+      "removed": "Removed unconditional interruption of shared creation by one task. Interest distinguishes the owner lookup and the conversation factory."
+    },
+    "modules": ["core/a2a_executor/sessions.rs"]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "team/host_ports/worker",
     "decision": "Capture the code tool name, exclusions and presence of host options. Retain hook identity and clone the chosen worker definition using the fields in the plan.",
     "evidence": {
@@ -163,7 +179,7 @@
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "a2a/server",
     "decision": "Operate JS session promises, AbortSignals and callbacks. Core ServerOptions, Capacity, SessionUse and tasks decide admission, lifetime and publication.",
     "modules": [
-      "core/a2a_executor/execution.rs", "core/a2a_executor/sessions.rs", "core/a2a_executor/linked/surface_server.rs"
+      "core/a2a_executor/execution.rs", "core/a2a_executor/linked/surface_server.rs"
     ]},
   {"audited": false, "kind": "business", "core": "accounting", "decision": "Accumulate usage, commit ledger records and enforce report budgets.",
     "modules": [
@@ -875,7 +891,7 @@
       "core/mcp/http/fetch.rs", "core/mcp/http.rs", "core/mcp/operation_host.rs", "core/mcp/operations.rs",
       "core/mcp/startup.rs", "core/mcp/surface/attempt.rs", "core/mcp_node_server/close.rs", "core/mcp_node_server/evidence.rs",
       "core/mcp_node_server/serve.rs", "core/mcp_node_server.rs", "core/mcp_server/calls/deadline.rs", "core/mcp_server/calls/effect.rs",
-      "core/mcp_server/calls/support.rs", "core/mcp_server/calls/tool.rs",
+      "core/mcp_server/calls/support.rs",
       "core/mcp_server/capture.rs", "core/mcp_server/request.rs", "core/mcp_server/response.rs", "core/mcp_server/surface.rs",
       "core/mcp_server.rs", "core/mcp_stdio_client.rs", "core/mcp_stdio_transport.rs"
     ]},

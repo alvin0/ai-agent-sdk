@@ -213,3 +213,145 @@ async fn queued_cancellation_precedes_the_previous_result() -> Test {
     runtime.close(Duration::from_secs(1)).await;
     Ok(())
 }
+
+#[derive(Default)]
+struct Factory {
+    calls: AtomicU32,
+    entered: tokio::sync::Notify,
+    ready: tokio::sync::Notify,
+}
+
+impl Factory {
+    async fn enter(&self, reject: bool) -> Result<(), A2aError> {
+        if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            self.entered.notify_one();
+            self.ready.notified().await;
+            if reject {
+                return Err(A2aError("factory".into()));
+            }
+        }
+        Ok(())
+    }
+}
+
+async fn shared_creation(reject: bool) -> Test<serde_json::Value> {
+    let (server, mut changes, runtime) = peer(Arc::new(Barrier::new(1)))?;
+    let (tx, mut admitted) = mpsc::unbounded_channel();
+    let gate = Arc::new(Factory::default());
+    let runtime_copy = runtime.clone();
+    let create = gate.clone();
+    let server = server
+        .session_owner(move |owner, task| {
+            tx.send(task.id.clone())
+                .map_err(|_| A2aError("missing task id".into()))?;
+            Ok(owner.clone())
+        })
+        .create_session_async(move |_| {
+            let gate = create.clone();
+            let runtime = runtime_copy.clone();
+            async move {
+                gate.enter(reject).await?;
+                let agent = Agent::builder("test")
+                    .model("offline", "gpt-6-luna")
+                    .build()
+                    .map_err(|e| A2aError(e.to_string()))?;
+                runtime.session(&agent).open().map_err(|e| A2aError(e.to_string()))
+            }
+        });
+    let caller = ServerCallContext::authenticated("org", "worker");
+    let mut first = Box::pin(server.send_message(&caller, message("context")));
+    tokio::select! {
+        _ = &mut first =>return Err("first call ended before creation".into()),
+        () = gate.entered.notified() => {}
+    }
+    let id = admitted.recv().await.ok_or("first admission missing")?;
+    let mut second = Box::pin(server.send_message(&caller, message("context")));
+    tokio::select! {
+        _ = &mut second => return Err("second did not wait for creation".into()),
+        id = admitted.recv() => {id.ok_or("second admission missing")?;}
+    }
+    if reject {
+        gate.ready.notify_one();
+    } else {
+        assert!(server.cancel_task(&caller, &id)?);
+    }
+    let one = first.await?;
+    gate.ready.notify_one();
+    let two = second.await?;
+    let later = if reject {
+        Some(server.send_message(&caller, message("context")).await?)
+    } else {
+        None
+    };
+    let observed = collect_factory_states(&mut changes, [&one, &two], later.as_ref(), &gate);
+    runtime.close(Duration::from_secs(1)).await;
+    Ok(observed)
+}
+
+fn collect_factory_states(
+    changes: &mut mpsc::UnboundedReceiver<Task>,
+    tasks: [&Task; 2],
+    later: Option<&Task>,
+    gate: &Factory,
+) -> serde_json::Value {
+    let [one, two] = tasks;
+    let mut events = Vec::new();
+    while let Ok(event) = changes.try_recv() {
+        if event.state != TaskState::Submitted {
+            events.push(event);
+        }
+    }
+    let states = |task: &Task| {
+        events
+            .iter()
+            .filter(|event| event.id == task.id)
+            .map(|event| event.state.number())
+            .collect::<Vec<_>>()
+    };
+    let mut result = serde_json::json!({
+        "calls": gate.calls.load(Ordering::SeqCst),
+        "first": [one.state.number()],
+        "second": states(two)
+    });
+    if let Some(task) = later
+        && let Some(fields) = result.as_object_mut()
+    {
+        fields.insert("later".into(), serde_json::json!(states(task)));
+    }
+    result
+}
+
+#[tokio::test]
+async fn canceling_the_first_waiter_does_not_cancel_a_shared_session_factory() -> Test {
+    let expected: serde_json::Value = serde_json::from_str(include_str!("companion_sessions.json"))?;
+    let observed = timeout(Duration::from_secs(3), shared_creation(false)).await??;
+    assert_eq!(Some(&observed), expected.get("creation"));
+    let rejected = timeout(Duration::from_secs(3), shared_creation(true)).await??;
+    assert_eq!(Some(&rejected), expected.get("rejection"));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn disposal_bounds_the_wait_for_an_unfinished_session_factory() -> Test {
+    use ai_agent_sdk::a2a::DisposeStatus;
+    let (server, _changes, runtime) = peer(Arc::new(Barrier::new(1)))?;
+    let mut options = ServerOptions::default();
+    options.dispose_timeout_ms = 25;
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let start = entered.clone();
+    let server = server.with_options(options)?.create_session_async(move |_| {
+        start.notify_one();
+        std::future::pending()
+    });
+    let owner = ServerCallContext::authenticated("org", "worker");
+    let mut stream = server.send_message_stream(&owner, message("factory")).await?;
+    timeout(Duration::from_secs(1), entered.notified()).await?;
+    let first = server.dispose().await?;
+    let repeated = server.dispose().await?;
+    assert_eq!(first.status, DisposeStatus::TimedOut);
+    assert_eq!(repeated.status, first.status);
+    assert!(repeated.already_disposed);
+    while stream.next_event().await?.is_some() {}
+    runtime.close(Duration::from_secs(1)).await;
+    Ok(())
+}

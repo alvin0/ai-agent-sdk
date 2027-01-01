@@ -151,8 +151,8 @@ impl<J: Js> Tool<'_, J> {
         let js = self.call.js;
         let bytes = support::bytes(js, result.clone())?;
         let limit = js.numeric(&limit).unwrap_or_default();
-        if js.numeric(&bytes).unwrap_or_default() > limit {
-            return Ok(crate::mcp::output_too_large(limit));
+        if let Some(error) = crate::mcp::reject_output(js.numeric(&bytes).unwrap_or_default(), limit) {
+            return Ok(error);
         }
         let array = js.global_value("Array")?;
         let content = js.call(&array, "from", &[js.get(&result, "content")?])?;
@@ -162,19 +162,13 @@ impl<J: Js> Tool<'_, J> {
             blocks.extend(js.elements(&js.call(&array, "from", &[extra])?)?);
         }
         let hooks = self.call.hooks.clone();
-        let content = blocks
-            .into_iter()
-            .map(|block| {
-                let valid = js.call(&hooks, "isJsonValue", from_ref(&block))?;
-                if js.truthy(&valid) {
-                    Ok(block)
-                } else {
-                    js.record(&[("type", js.get(&block, "type")?)])
-                }
-            })
+        let lossless = blocks
+            .iter()
+            .map(|block| js.call(&hooks, "isJsonValue", from_ref(block)))
             .collect::<JsResult<J, Vec<_>>>()?;
         let tool = js.record(&[
-            ("content", js.array(&content)?),
+            ("content", js.array(&blocks)?),
+            ("losslessBlocks", js.array(&lossless)?),
             ("isError", js.get(&result, "isError")?),
         ])?;
         let key = if js.truthy(&js.get(&result, "isError")?) {

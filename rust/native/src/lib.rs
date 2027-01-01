@@ -93,13 +93,13 @@ fn binding_error(error: impl std::fmt::Display) -> Error {
 #[napi(js_name = "nativeSdkAbi")]
 pub fn native_sdk_abi(package: String) -> u32 {
     match package.as_str() {
-        "core" => 1048,
+        "core" => 1049,
         "protocol-responses" if cfg!(feature = "wire-responses") => 4,
         "protocol-openai-chat-completions" if cfg!(feature = "wire-openai-chat-completions") => 5,
         "protocol-anthropic-messages" if cfg!(feature = "wire-anthropic-messages") => 3,
         "protocol-gemini-interactions" if cfg!(feature = "wire-gemini-interactions") => 4,
         "a2a" if cfg!(feature = "companion-a2a") => 907,
-        "mcp" if cfg!(feature = "companion-mcp") => 904,
+        "mcp" if cfg!(feature = "companion-mcp") => 905,
         "sandbox" if cfg!(feature = "companion-sandbox") => 906,
         _ => 0,
     }

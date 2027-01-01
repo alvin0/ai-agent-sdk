@@ -79,13 +79,11 @@ function readResult(result: Awaited<ReturnType<Dispatch>>, mask: number, describ
   const content = Array.from(result.content)
   const extra = result.additionalContext
   if (extra != null) content.push(...Array.from(extra))
-  const blocks = content.map(block => {
-    const retain = describe && mask !== undefined ? (describe(block) & mask) === 0 : isJsonValue(block)
-    return retain ? block : { type: block.type }
-  })
+  const losslessBlocks = content.map(block =>
+    describe && mask !== undefined ? (describe(block) & mask) === 0 : isJsonValue(block))
   const isError = result.isError
-  return result.isError ? { content: blocks, isError, error: result.error } :
-    { content: blocks, isError, value: result.value }
+  return result.isError ? { content, losslessBlocks, isError, error: result.error } :
+    { content, losslessBlocks, isError, value: result.value }
 }
 
 const limitKeys = Object.keys(MCP_SERVER_DEFAULTS) as (keyof typeof MCP_SERVER_DEFAULTS)[]

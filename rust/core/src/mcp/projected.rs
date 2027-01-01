@@ -50,7 +50,7 @@ fn render(packet: &str) -> Option<String> {
 pub fn tool_frame(encoded: &str, limit: f64, output: bool) -> String {
     let bytes = encoded.len() as f64;
     let rejection = if output {
-        (bytes > limit).then(|| super::output_too_large(limit))
+        super::reject_output(bytes, limit)
     } else {
         super::admit_js_tool(bytes, limit, None).err()
     };
