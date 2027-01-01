@@ -1,8 +1,10 @@
 //! Durable tool execution. The caller chooses a trusted identity and id per operation.
 //! A failed backend or commit leaves the claim unresolved. No path retries automatically.
 mod bodies;
+mod conclusion;
 pub(crate) mod drive;
 mod ports;
+pub use conclusion::ToolCompletion;
 mod provenance;
 mod result;
 /// Scheduler data passed to a host when execution wrappers or deadlines are present.

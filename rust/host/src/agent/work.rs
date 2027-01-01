@@ -38,7 +38,7 @@ pub(super) enum Pending {
     Post(Box<super::callbacks::AfterTool>),
     Callback(std::pin::Pin<Box<dyn Future<Output = Completion> + Send>>),
     Read(EffectId, f64, Option<Instant>),
-    Execute(EffectId, (PreparedTool, Option<crate::ToolMetadata>)),
+    Execute(EffectId, (PreparedTool, Option<crate::ToolCompletion>)),
     Started(EffectId),
     Settle(EffectId, Vec<SlotId>),
 }

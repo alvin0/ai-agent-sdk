@@ -208,7 +208,7 @@ impl JsonSession {
             provider: request.provider,
             model: request.model,
             summary: Round::new(request.summary_limits),
-            generation: self.log.caller_generation()?,
+            generation: self.log.generation(),
             pending_usage: None,
             closed_stream: None,
             manual_bill: None,
@@ -313,7 +313,7 @@ impl JsonSession {
 
     fn publish_compaction(
         &mut self,
-        (id, plan): (String, Plan),
+        (id, plan, recheck): (String, Plan, bool),
         summary: Summary,
         at: &str,
     ) -> Result<Checkpoint, WireFault> {
@@ -323,7 +323,7 @@ impl JsonSession {
         let replacement = Replacement::explicit(plan.shadowed().to_vec()).map_err(|_| invalid_plan())?;
         let checkpoint = plan.commit(id, summary, checkpoint_tokens).map_err(plan_fault)?;
         self.log
-            .append_checkpoint(checkpoint.writes(message, Operation::Replace(replacement), at))?;
+            .append_checkpoint(checkpoint.writes(message, Operation::Replace(replacement), at), recheck)?;
         self.history = self.log.messages().cloned().collect();
         Ok(checkpoint)
     }

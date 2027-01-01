@@ -38,7 +38,7 @@ interface Dispatch {
   estimator?: string
 }
 
-interface Failure { message: string; code: string }
+interface Failure { message: string; code: string; typeError?: true }
 
 interface Packet {
   events: unknown
@@ -216,7 +216,8 @@ class SummaryStream {
     this.run.selected = next === "close"
     if (next === "complete") return await checkpoint(this.run, result)
     if (next === "reject" || next === "close") {
-      const { message, code } = result.packet.failure
+      const { message, code, typeError } = result.packet.failure
+      if (typeError) throw new TypeError(message)
       throw Object.assign(new Error(message), code === undefined ? {} : { code })
     }
     return null

@@ -317,6 +317,8 @@ impl super::ActiveCompaction {
 
 #[derive(Serialize)]
 pub(super) struct Failure {
+    #[serde(rename = "typeError", skip_serializing_if = "std::ops::Not::not")]
+    pub(super) type_error: bool,
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) code: Option<String>,
@@ -325,6 +327,7 @@ pub(super) struct Failure {
 impl From<ModelFailure> for Failure {
     fn from(failure: ModelFailure) -> Self {
         Self {
+            type_error: false,
             message: failure.message,
             code: (failure.code != "COMPACTION_FAILED").then_some(failure.code),
         }

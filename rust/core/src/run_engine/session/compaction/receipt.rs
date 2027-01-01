@@ -156,7 +156,7 @@ impl JsonSession {
 
     fn submit_summary(&mut self, receipt: Receipt) -> Result<String, WireFault> {
         let active = self.compaction.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
-        if active.attempt.id != receipt.id || active.generation != self.log.caller_generation()? {
+        if active.attempt.id != receipt.id {
             return Err(WireFault::Run(Fault::CompletionOrder));
         }
         let Receipt {

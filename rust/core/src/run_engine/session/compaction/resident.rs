@@ -353,7 +353,7 @@ impl Summarizing<'_> {
                 };
                 let checkpoint = self
                     .session
-                    .publish_compaction((attempt.id.clone(), plan), answer, &now.at)?;
+                    .publish_compaction((attempt.id.clone(), plan, false), answer, &now.at)?;
                 if let Some(progress) = self.progress.as_deref_mut() {
                     progress.committed(&attempt, &checkpoint);
                 }

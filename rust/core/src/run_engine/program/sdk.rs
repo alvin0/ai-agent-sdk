@@ -308,14 +308,13 @@ impl Standalone<'_> {
     async fn invoke(&self, name: &str, args: Value, call_id: &str) -> Result<(Definition, Value)> {
         let (source, tool, access) = self.children.get(name).ok_or_else(CodeModeError::internal)?;
         access.authorize(name)?;
-        let context = ToolContext {
-            logger: None,
-            call_id: call_id.into(),
-            turn: self.invocation.turn,
-            step: self.invocation.step,
-            cancel: self.invocation.signal.clone(),
-            parent_call_id: Some(self.invocation.call_id.clone()),
-        };
+        let mut context = ToolContext::new(
+            call_id,
+            self.invocation.turn,
+            self.invocation.step,
+            self.invocation.signal.clone(),
+        );
+        context.parent_call_id = Some(self.invocation.call_id.clone());
         let error = |e| match e {
             Error::Tool { code, message } => CodeModeError::new(code, message),
             _ => CodeModeError::new("TOOL_FAILED", "child tool failed"),

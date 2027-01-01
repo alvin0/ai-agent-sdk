@@ -103,12 +103,11 @@ impl AgentRun {
             }
             self.tool_calls = self.tool_calls.checked_add(charged).ok_or(Fault::IdExhausted)?;
             self.charge_program_tools(charged)?;
+            self.tool_conclusion = conclusion;
             if let Some(thrown) = fatal {
                 result.outcome = ToolSettlementOutcome::Fault(thrown);
             } else if let Some(message) = stop {
                 result.outcome = ToolSettlementOutcome::Stopped(message);
-            } else {
-                self.tool_conclusion = conclusion;
             }
         }
         Ok(true)

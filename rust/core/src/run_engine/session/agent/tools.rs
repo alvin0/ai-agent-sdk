@@ -18,6 +18,7 @@ pub type ToolLogger =
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct ToolContext {
+    pub(in crate::run_engine) conclusion: Arc<std::sync::atomic::AtomicBool>,
     /// Session log sink shared with program children. No sink by default.
     pub logger: Option<ToolLogger>,
     /// Model-supplied call ID.
@@ -36,6 +37,7 @@ impl ToolContext {
     /// Identify an invocation outside a session. The caller supplies its one-based turn, step and cancellation scope.
     pub fn new(call_id: impl Into<String>, turn: u32, step: u32, cancel: Cancel) -> Self {
         Self {
+            conclusion: Default::default(),
             logger: None,
             call_id: call_id.into(),
             turn,

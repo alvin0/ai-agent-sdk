@@ -158,9 +158,11 @@ impl AgentRun {
 
     fn publish_bounded_tool(&mut self, step: &mut Step, mut row: ResultRow) -> Result<(), Fault> {
         // A program runs alone, so the call that ended the turn belongs to it. No review sees this.
-        let concluded = self.tool_conclusion.take().filter(|_| !row.result.is_error);
+        let concluded = self.tool_conclusion.take();
         if let Some(name) = concluded {
-            row.result.concludes_turn = Some(true);
+            if !row.result.is_error {
+                row.result.concludes_turn = Some(true);
+            }
             self.scheduled()?.conclusion.get_or_insert(name);
         }
         self.complete_deep_tool((&row.call, row.admitted), &row.result);

@@ -64,7 +64,15 @@ impl HistoryLog {
     pub(in crate::run_engine) fn append_checkpoint(
         &mut self,
         writes: Vec<Write<HistoryEvent>>,
+        recheck: bool,
     ) -> Result<(), WireFault> {
+        // An unrelated edit need not invalidate a paid summary. Run the same
+        // atomic admission as an application append against the live surface.
+        if recheck {
+            let count = self.entries.rows().len().saturating_add(writes.len());
+            let through = u32::try_from(count).map_err(|_| WireFault::Run(Fault::IdExhausted))?;
+            super::standalone::check(self, &writes, through)?;
+        }
         let writes = self.offer(writes, None, true)?;
         let orders = writes
             .iter()

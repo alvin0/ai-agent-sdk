@@ -24,7 +24,7 @@ pub(super) struct Group {
 
 struct Body {
     work: Option<Running>,
-    metadata: Option<(crate::ToolMetadata, Option<ToolDeadline>)>,
+    metadata: Option<(crate::ToolCompletion, Option<ToolDeadline>)>,
     pipeline: Option<Alarm>,
     timer: Option<Alarm>,
     ready: Option<ToolSettlement>,
@@ -77,7 +77,7 @@ impl super::SessionBuilder {
 
 // The fast path consumes the input at preparation. Reviewed calls can
 // still change their arguments and bind metadata only on launch.
-type PreparedCall = (PreparedTool, Option<crate::ToolMetadata>);
+type PreparedCall = (PreparedTool, Option<crate::ToolCompletion>);
 
 impl Resources {
     fn prepare(
@@ -91,7 +91,7 @@ impl Resources {
             .ok_or_else(|| Error::host("missing tool handle"))?;
         let mut review = call.review(at, cancel)?;
         review.context.logger.clone_from(&self.handlers.logger);
-        let metadata = tool.metadata(&review.args);
+        let metadata = Some(review.context.completion(tool.metadata(&review.args)));
         Ok((tool.prepare(review.args, review.context)?, metadata))
     }
 }
@@ -253,7 +253,8 @@ impl Group {
         let review = self.requests.calls.get(&slot).map(|(review, _)| review);
         let mut metadata = prepared.or_else(|| {
             let call = review?;
-            self.catalog(host).get(&call.tool_name)?.metadata(&call.args)
+            let author = self.catalog(host).get(&call.tool_name)?.metadata(&call.args);
+            Some(call.context.completion(author))
         });
         let limit = deadline;
         let (work, deadline) = bodies::launch(work, deadline, around, (host, review, &mut metadata))?;

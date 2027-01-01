@@ -1,0 +1,127 @@
+{
+  "direct": [
+    {
+      "mode": "done",
+      "requests": 1,
+      "reason": {
+        "kind": "concluded-by-tool",
+        "toolName": "submit"
+      }
+    },
+    {
+      "mode": "failure",
+      "requests": 2,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "mode": "late",
+      "requests": 2,
+      "reason": {
+        "kind": "completed"
+      }
+    }
+  ],
+  "success": {
+    "submitted": [
+      "done"
+    ],
+    "requests": 1,
+    "reason": {
+      "kind": "concluded-by-tool",
+      "toolName": "submit"
+    },
+    "calls": 2,
+    "results": [
+      [
+        null,
+        true
+      ]
+    ]
+  },
+  "thrown": {
+    "submitted": [
+      "done"
+    ],
+    "requests": 1,
+    "reason": {
+      "kind": "concluded-by-tool",
+      "toolName": "submit"
+    },
+    "calls": 2,
+    "results": [
+      [
+        "EXECUTOR_FAILED",
+        null
+      ]
+    ]
+  },
+  "error": {
+    "submitted": [
+      "done"
+    ],
+    "requests": 1,
+    "reason": {
+      "kind": "concluded-by-tool",
+      "toolName": "submit"
+    },
+    "calls": 2,
+    "results": [
+      [
+        "GUEST",
+        null
+      ]
+    ]
+  },
+  "late": {
+    "target": 6,
+    "summary": "short summary",
+    "entries": [
+      "compaction-start",
+      "user",
+      "compaction-summary",
+      "user",
+      "compaction-end"
+    ],
+    "after": "later",
+    "closed": true
+  },
+  "early": {
+    "target": 1,
+    "summary": "TypeError: history entry 9 compaction-summary.shadowedSeqs references non-visible message 1",
+    "entries": [
+      "compaction-start",
+      "user",
+      "compaction-end"
+    ],
+    "after": "later",
+    "closed": true
+  },
+  "autoLate": {
+    "target": 3,
+    "entries": [
+      "user",
+      "compaction-start",
+      "user",
+      "compaction-summary",
+      "user",
+      "compaction-end",
+      "assistant"
+    ],
+    "after": "later",
+    "closed": true
+  },
+  "autoEarly": {
+    "target": 1,
+    "entries": [
+      "user",
+      "compaction-start",
+      "user",
+      "compaction-end",
+      "assistant"
+    ],
+    "after": "later",
+    "closed": true
+  }
+}

@@ -1,8 +1,7 @@
 use super::{Fault, JsonSession, WireFault};
 use serde_json::{Value, json};
 
-#[test]
-fn a_stale_summary_cannot_publish_a_checkpoint() -> Result<(), Box<dyn std::error::Error>> {
+fn pending_summary() -> Result<(JsonSession, Value), Box<dyn std::error::Error>> {
     let mut session = JsonSession::new(r#"{"provider":"offline","model":"gpt-6-luna","maxParallel":2,"tools":[]}"#)?;
     for id in ["first", "second", "third"] {
         session.inject(&json!({"id":id, "input": "audit finding ".repeat(256)}).to_string())?;
@@ -18,12 +17,47 @@ fn a_stale_summary_cannot_publish_a_checkpoint() -> Result<(), Box<dyn std::erro
         .to_string(),
     )?;
     assert_ne!(selected, "null");
-    let mut receipt = json!({"id":"wrong", "stamp":stamp, "batch":[{
+    let receipt = json!({"id":"wrong", "stamp":stamp, "batch":[{
         "kind":"model","id":0,"eof":true,"chunks":[
             {"type":"text-delta","index":0,"text":"Audit completed."},
             {"type":"finish","reason":{"kind":"stop"}}
         ]
     }]});
+    Ok((session, receipt))
+}
+
+#[test]
+fn an_edit_during_a_summary_rejects_only_an_invalid_checkpoint() -> Result<(), Box<dyn std::error::Error>> {
+    use super::{HistoryEvent, Operation, Replacement, Write};
+    let (mut session, mut receipt) = pending_summary()?;
+    let first = session.log.surface().next().ok_or("no target")?.seq;
+    let message = serde_json::from_value(json!({
+        "role":"user", "id":"update", "source":{"kind":"user"}, "content":[{"type":"text","text":"changed"}]
+    }))?;
+    session.log.append_batch(vec![Write {
+        event: HistoryEvent::User { message },
+        surface_op: Operation::Replace(Replacement::single(first)),
+    }])?;
+    receipt
+        .as_object_mut()
+        .ok_or("missing receipt")?
+        .insert("id".into(), json!("checkpoint"));
+    let outcome: Value = serde_json::from_str(&session.commit_compaction(&receipt.to_string())?)?;
+    assert_eq!(outcome.pointer("/failure/typeError"), Some(&json!(true)));
+    let message = outcome
+        .pointer("/failure/message")
+        .and_then(Value::as_str)
+        .ok_or("missing failure")?;
+    assert!(message.ends_with("compaction-summary.shadowedSeqs references non-visible message 1"));
+    assert!(session.compaction.is_none());
+    session.inject(&json!({"id":"next","input":"next question"}).to_string())?;
+    assert_eq!(session.log.messages().count(), 4);
+    Ok(())
+}
+
+#[test]
+fn a_stale_summary_cannot_publish_a_checkpoint() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut session, mut receipt) = pending_summary()?;
     let opening = session.snapshot()?;
     assert!(matches!(
         session.commit_compaction(&receipt.to_string()),

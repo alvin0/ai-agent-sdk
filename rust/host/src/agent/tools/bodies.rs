@@ -29,7 +29,7 @@ impl Running {
 pub(super) fn local(
     mut work: PreparedTool,
     deadline: Option<ToolDeadline>,
-    metadata: Option<crate::ToolMetadata>,
+    metadata: Option<crate::ToolCompletion>,
 ) -> LocalTool {
     Box::pin(async move {
         let value = if let Some(time) = deadline {
@@ -56,7 +56,7 @@ pub(super) fn launch(
     host: (
         &super::Resources,
         Option<&crate::ToolReview>,
-        &mut Option<crate::ToolMetadata>,
+        &mut Option<crate::ToolCompletion>,
     ),
 ) -> Result<(Running, Option<std::time::Duration>), Error> {
     let Some(layers) = layers else {

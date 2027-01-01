@@ -10,9 +10,7 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
-| `session.history.append` with `replace` on a user message while `session.compact()` waits for its summary | the session goes on | **the session is locked**: each later run, `compact()` and `close()` fail |
 | `compact()` while the model lookup hangs, with a signal | ends with the reason of the signal | never ends |
-| A program whose inner call ended the turn and which then fails | the turn ends | one more model request, so the tool can run twice |
 | `session.memory.remember` or `forget` inside a tool | the next request of the run has the change | only the next run has it, so a forgotten fact is still sent |
 | `imageRetention` with `drop-pruned` near the history limit | the old image is dropped first and the run goes on | the run fails with the history limit |
 | Limits above 4,294,967,295 in `memory` (three fields) or `compaction` (three fields) | work as "no limit" | every run, or every compaction, fails |
@@ -116,6 +114,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - An abort or `close()` while a question or an approval is open ended the run with an internal error, or did not wait for the broker.
 - A deep run asked the model for a self-check after the person had left the question.
 - Custom error texts of tools were ignored in some paths, and invalid tool calls were accepted.
+- A tool inside a program that ended the turn was forgotten when the program failed afterwards, so the run sent one more request.
 - In a direct run with a live `ToolRegistry`, a tool that an earlier call of the same step had removed still ran, and a replaced one ran in its old version, also inside programs. `load(undefined)` of a program threw an exception.
 
 **Lifecycle hooks**
@@ -155,6 +154,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - Half of a surrogate pair in a text broke the request. Images went to models without image input.
 - The final answer of a deep run could appear twice, the `assistant-replacement` event was missing, and `runTurn` removed literal text from an answer.
 - Compaction lost the objective, and a failed automatic compaction was missing in the report.
+- A user message that was replaced while `session.compact()` or an automatic compaction waited for its summary locked the session: no run, no compaction and no `close()` was possible any more.
 - Billed usage was lost when a response broke its size limit.
 
 **Order, reports and exported events**

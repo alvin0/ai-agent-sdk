@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## An edited history no longer locks a session (2027-01-01)
+
+- **Range:** the commit after `8f52ee0b`. Core ABI 1046 → 1047, the matrix stays at 40 done and 78 partial. 33 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - An application may replace a row of the history while a summary is written. The summary counts when its rows are still there. Otherwise only this compaction fails, with the error of 0.1.19, and the session goes on.
+  - A tool inside a program that ends the turn does so also when the program fails afterwards.
+- **Rust:** the history checks a checkpoint again when it has changed since the start of the summary (`history_log/transactions.rs`). `ToolContext::conclude_turn` is new for Rust applications.
+- **Checks of the lane:** 512 tests of the Rust consumer with an empty `PATH`, 1,968 native and 1,912 WASM tests, 25 comparisons on 0.1.19.
+
 ## A removed tool of a live registry no longer runs (2027-01-01)
 
 - **Range:** the commit after `87a05ad1`. Core ABI stays 1046, the matrix stays at 40 done and 78 partial. 35 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

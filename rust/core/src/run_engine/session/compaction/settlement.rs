@@ -46,6 +46,7 @@ impl JsonSession {
             model,
             attempt,
             plan,
+            generation,
             ..
         } = *active;
         let (summary, usage) = match summary.finish_summary() {
@@ -53,7 +54,7 @@ impl JsonSession {
             Err(error) => return Ok(self.failed_summary(attempt, stamp, *error)),
         };
         let result = self.publish_compaction(
-            (attempt.id.clone(), plan),
+            (attempt.id.clone(), plan, generation != self.log.generation()),
             Summary {
                 summary,
                 provider,
@@ -76,6 +77,13 @@ impl JsonSession {
                     },
                     notice,
                 ))
+            }
+            Err(WireFault::Run(Fault::InvalidHistoryContent { message })) => {
+                let mut reply = self.failed_summary(attempt, stamp, ModelFailure::summary_failure(&message));
+                if let Publication::Failed { failure } = &mut reply.0 {
+                    failure.type_error = true;
+                }
+                Ok(reply)
             }
             Err(error) => Ok(self.failed_summary(attempt, stamp, ModelFailure::summary_failure(&error.to_string()))),
         }
