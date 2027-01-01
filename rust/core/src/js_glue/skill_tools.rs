@@ -1,3 +1,4 @@
+use crate::skill::tools::{Denied, Kind};
 mod definitions;
 mod resource;
 
@@ -127,9 +128,8 @@ fn parse<J: Js>(js: J, name: &str, raw: &J::Value) -> JsResult<J> {
 fn catalog<J: Js>(js: J, instructions: J::Value, summaries: &J::Value, options: &J::Value) -> JsResult<J> {
     let mut visible = Vec::new();
     super::iterable::for_each(js, summaries, |skill| {
-        if invocable(js, &skill)? {
-            visible.push(skill);
-        }
+        let enabled = invocable(js, &skill)?;
+        visible.extend(crate::skill::catalog::listed(skill, enabled));
         Ok(())
     })?;
     let result = policy(
@@ -162,7 +162,11 @@ fn catalog<J: Js>(js: J, instructions: J::Value, summaries: &J::Value, options: 
     if result.is_null() {
         return Ok(instructions);
     }
-    js.call_static(&instructions, "concat", &[js.string("\n\n"), words(js, &result)?])
+    js.call_static(
+        &instructions,
+        "concat",
+        &[js.string(crate::skill::catalog::SEPARATOR), words(js, &result)?],
+    )
 }
 
 fn render<J: Js>(js: J, skill: &J::Value, max: &J::Value) -> JsResult<J> {
@@ -202,27 +206,29 @@ fn invocable<J: Js>(js: J, skill: &J::Value) -> JsResult<J, bool> {
 fn activate<J: Js>(js: J, catalog: J::Value, id: J::Value, options: J::Value) -> JsResult<J> {
     promise(js, |scope| async move {
         let summary = find(js, &catalog, &id)?;
-        if js.is_undefined(&summary) {
-            return activation_error(js, "unknown skill '", id, "'");
-        }
-        if !invocable(js, &summary)? {
-            return activation_error(js, "skill '", id, "' is not model-invocable");
+        if let Err(error) = Kind::Load.invocation(visibility(js, &summary)?, false) {
+            return activation_error(js, error, id);
         }
         let skill = call_value(js, &scope, "skill.activate", || {
             js.call_static(&catalog, "activate", &[id.clone(), options])
         })
         .await?;
-        if js.is_undefined(&skill) {
-            return activation_error(js, "skill '", id, "' is no longer available");
-        }
-        if !invocable(js, &skill)? {
-            return activation_error(js, "skill '", id, "' is no longer model-invocable");
+        if let Err(error) = Denied::loaded(visibility(js, &skill)?, |allowed| *allowed) {
+            return activation_error(js, error, id);
         }
         Ok(skill)
     })
 }
 
-fn activation_error<J: Js>(js: J, prefix: &str, id: J::Value, suffix: &str) -> JsResult<J> {
+fn visibility<J: Js>(js: J, skill: &J::Value) -> JsResult<J, Option<bool>> {
+    if js.is_undefined(skill) {
+        Ok(None)
+    } else {
+        invocable(js, skill).map(Some)
+    }
+}
+
+fn activation_error<J: Js>(js: J, Denied(prefix, suffix): Denied, id: J::Value) -> JsResult<J> {
     let message = js.call_static(&js.string(prefix), "concat", &[id, js.string(suffix)])?;
     Err(js.throw(js.new_instance("Error", &[message])?))
 }

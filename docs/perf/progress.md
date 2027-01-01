@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The skill tools of the model have one owner (2027-01-02)
+
+- **Range:** the commit after `603bdb9b`. Core ABI stays 1059. Business modules in `js_glue`: 61 → 58. The matrix stays at 43 done and 75 partial. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **`skill_tools`, `definitions` and `resource` left the business modules.** The schemas of `load_skill`, `search_skill_resources` and `read_skill_resource`, who may load a skill, which skill must be active, the limits of a read and the text for the model come from the core. Four copies of error messages and all schemas in the binding are deleted.
+- **New in the Rust API:** `SkillTools` gives an agent the three tools over a catalog, `AgentSkillOptions` holds the limits, `Skill::render` gives the text for the model.
+- **Checks of the lane:** 585 tests of the Rust consumer, 51 comparisons on 0.1.19 in 18 files, 2,137 native tests in 414 files. WASM runs on GitHub.
+- **Left in the area:** seven modules of the catalog and the providers, then sessions and the options of an agent.
+
 ## The definition of a skill has one owner (2027-01-02)
 
 - **Range:** the commit after `31483a9d`. Core ABI stays 1059. Business modules in `js_glue`: 64 → 61. The matrix stays at 43 done and 75 partial, no row is complete with this part. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

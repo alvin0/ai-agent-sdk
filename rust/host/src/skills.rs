@@ -5,7 +5,7 @@ pub use crate::core::{
         FileSystemSkillIoPhase,
     },
     skill::{
-        SkillCandidateRejectionReason, SkillCandidateValidationError,
+        AgentSkillOptions, SkillCandidateRejectionReason, SkillCandidateValidationError, SkillTool, SkillTools,
         definition_constants::*,
         sdk::{
             Invocation, ResourceSummary, Skill, SkillCatalog, SkillError, SkillResourceBase, SkillSummary,

@@ -446,8 +446,7 @@
     "modules": [
       "core/skill_catalog/discovery.rs", "core/skill_catalog/lookup.rs", "core/skill_catalog.rs", "core/skill_catalog_discovery.rs",
       "core/skill_catalog_entries.rs",
-      "core/skill_provider_definition.rs", "core/skill_revision.rs", "core/skill_tools/definitions.rs", "core/skill_tools/resource.rs",
-      "core/skill_tools.rs"
+      "core/skill_provider_definition.rs", "core/skill_revision.rs"
     ]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "team/teardown",
     "decision": "Keep JS capability slots and promise identity. Apply the next close effect and forward the receipt.",
@@ -1232,6 +1231,16 @@
       "removed": "Removed the binding's invocation defaults, candidate read rejection labels and embedded summary projection. Manifest selects declared or inline rows and rejects duplicate paths for both applications. Skill and validate_candidate_for consume the same origins, validation limits and provider mismatch as defineSkill and validateCandidate."
     },
     "modules": ["core/skill_definition/facts.rs", "core/skill_definition/manifest.rs", "core/skill_definition.rs"]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "skill/tools",
+    "decision": "Invoke JS catalog methods, adapt the tool and metadata callbacks, preserve string units and promises and pass the live abort signal at the point of the lookup.",
+    "evidence": {
+      "items": ["skill/tools/kind.rs#Kind", "skill/tools/kind.rs#schema", "skill/tools/kind.rs#metadata",
+        "skill/tools/kind.rs#invocation", "skill/tools/kind.rs#loaded", "skill/tools/kind.rs#requires_active",
+        "skill/resources.rs#execute", "skill/catalog.rs#bounded", "skill/render.rs#content", "skill/tool_options.rs#check"],
+      "fixtures": ["upgrade-skill-tools"],
+      "removed": "SkillTool and the binding use Kind for schema, ordering, activation checks and metadata. Removed the JS definitions and four local activation errors. Reader feeds both ports through the same access check, Markdown range selection and bounded search."
+    },
+    "modules": ["core/skill_tools/definitions.rs", "core/skill_tools/resource.rs", "core/skill_tools.rs"]},
   {"audited": false, "kind": "runtime", "core": "skill", "decision": "Run callbacks and manage handles for this core responsibility. Resolve discovery bounds, references, activation, revisions and skill tool limits.",
     "modules": [
       "core/session/flow/skills.rs", "core/session_skills.rs"

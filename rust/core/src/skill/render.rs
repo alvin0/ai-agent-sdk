@@ -9,30 +9,47 @@ pub(super) fn render(input: &Value) -> PolicyResult {
     let id = units(input.get("id"));
     let instructions = units(input.get("instructions"));
     let rows = input.get("resources").and_then(Value::as_array);
+    let lines = rows.into_iter().flatten().map(|row| {
+        resource(
+            units(row.get("path")),
+            row.get("sizeChars").and_then(Value::as_str),
+            row.get("sizeBytes").and_then(Value::as_str),
+        )
+    });
+    Ok(json!(content(&id, instructions, lines, count(input, "maxChars"))))
+}
+
+pub(super) fn content(
+    id: &[u16],
+    instructions: Vec<u16>,
+    rows: impl Iterator<Item = Vec<u16>>,
+    max: usize,
+) -> Vec<u16> {
     let mut output = wide("<skill_content id=\"");
-    output.extend(escape(&id));
+    output.extend(escape(id));
     extend(&mut output, "\">\n");
-    if let Some(rows) = rows.filter(|rows| !rows.is_empty()) {
+    let mut rows = rows.peekable();
+    if rows.peek().is_some() {
         let mut lines = vec![wide(
             "Bundled resources (use search_skill_resources or read_skill_resource):",
         )];
-        lines.extend(rows.iter().map(resource));
-        output.extend(bounded_lines(&lines, count(input, "maxChars")));
+        lines.extend(rows);
+        output.extend(bounded_lines(&lines, max));
     } else {
         extend(&mut output, "Bundled resources: none.");
     }
     extend(&mut output, "\n<skill_instructions>\n");
     output.extend(instructions);
     extend(&mut output, "\n</skill_instructions>\n</skill_content>");
-    Ok(json!(output))
+    output
 }
 
-fn resource(row: &Value) -> Vec<u16> {
+pub(super) fn resource(path: Vec<u16>, chars: Option<&str>, bytes: Option<&str>) -> Vec<u16> {
     let mut line = wide("- ");
-    line.extend(escape(&units(row.get("path"))));
-    if let Some(size) = row.get("sizeChars").and_then(Value::as_str) {
+    line.extend(escape(&path));
+    if let Some(size) = chars {
         extend(&mut line, &format!(": {size} chars"));
-    } else if let Some(size) = row.get("sizeBytes").and_then(Value::as_str) {
+    } else if let Some(size) = bytes {
         extend(&mut line, &format!(": {size} bytes"));
     }
     line

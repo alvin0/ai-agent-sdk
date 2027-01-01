@@ -1,3 +1,4 @@
+use super::options::DEFAULTS;
 use crate::{
     io::bridge::{PolicyEffect, PolicyResult, policy_fault},
     js_json_utf16::text_size,
@@ -5,16 +6,21 @@ use crate::{
 use serde_json::{Map, Value, json};
 
 pub(crate) const OPTIONS: [(&str, u32, u32, u32); 10] = [
-    ("maxCatalogChars", 8000, 512, 100_000),
-    ("searchLimit", 12, 1, 100),
-    ("maxWholeResourceChars", 10_000, 256, 40_000),
-    ("maxManifestChars", 4000, 256, 40_000),
-    ("maxSearchResultChars", 8000, 256, 40_000),
-    ("maxSearchResources", 32, 1, 256),
-    ("maxSearchInputChars", 200_000, 256, 10_240_000),
+    ("maxCatalogChars", DEFAULTS.max_catalog_chars, 512, 100_000),
+    ("searchLimit", DEFAULTS.search_limit, 1, 100),
+    ("maxWholeResourceChars", DEFAULTS.max_whole_resource_chars, 256, 40_000),
+    ("maxManifestChars", DEFAULTS.max_manifest_chars, 256, 40_000),
+    ("maxSearchResultChars", DEFAULTS.max_search_result_chars, 256, 40_000),
+    ("maxSearchResources", DEFAULTS.max_search_resources, 1, 256),
+    ("maxSearchInputChars", DEFAULTS.max_search_input_chars, 256, 10_240_000),
     ("operationTimeoutMs", 1, 1, 2_147_483_647),
-    ("maxSkills", 1024, 1, 100_000),
-    ("maxDiscoveryBytes", 4 * 1024 * 1024, 1024, 128 * 1024 * 1024),
+    ("maxSkills", DEFAULTS.max_skills, 1, 100_000),
+    (
+        "maxDiscoveryBytes",
+        DEFAULTS.max_discovery_bytes,
+        1024,
+        128 * 1024 * 1024,
+    ),
 ];
 
 pub(super) fn dispatch(operation: &str, input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
@@ -59,15 +65,21 @@ fn options(host: &mut PolicyEffect<'_>) -> PolicyResult {
         }
         let value = host("get", json!(key))?;
         let value = if value.is_null() { json!(default) } else { value };
-        let value = integer(&value, u64::from(min), u64::from(max)).ok_or_else(|| {
+        let value = check(key, value.as_u64(), min, max)?;
+        options.insert(key.into(), json!(value));
+    }
+    Ok(Value::Object(options))
+}
+
+pub(super) fn check(key: &str, value: Option<u64>, min: u32, max: u32) -> Result<u64, Value> {
+    value
+        .filter(|n| (u64::from(min)..=u64::from(max)).contains(n))
+        .ok_or_else(|| {
             policy_fault(
                 "RangeError",
                 format!("skill {key} must be an integer between {min} and {max}"),
             )
-        })?;
-        options.insert(key.into(), json!(value));
-    }
-    Ok(Value::Object(options))
+        })
 }
 
 fn text(host: &mut PolicyEffect<'_>, key: &str, nullable: bool) -> PolicyResult {

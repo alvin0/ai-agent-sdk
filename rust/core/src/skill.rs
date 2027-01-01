@@ -1,7 +1,11 @@
 //! Skill definition and resource manifest policy.
 
 mod candidate;
-mod catalog;
+pub(crate) mod catalog;
+mod options;
+pub(crate) mod tools;
+pub use options::AgentSkillOptions;
+pub use tools::{SkillTool, SkillTools};
 pub mod catalog_operations;
 mod definition;
 pub mod definition_constants;

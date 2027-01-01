@@ -1,0 +1,161 @@
+{
+  "options": {
+    "maxCatalogChars": 8000,
+    "searchLimit": 12,
+    "maxWholeResourceChars": 10000,
+    "maxManifestChars": 4000,
+    "maxSearchResultChars": 8000,
+    "maxSearchResources": 32,
+    "maxSearchInputChars": 200000,
+    "maxSkills": 1024,
+    "maxDiscoveryBytes": 4194304
+  },
+  "prompt": "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: guide\n  name: Guide\n  description: Triage.\n  when_to_use: For incidents.\n</available_skills>",
+  "schemas": [
+    {
+      "name": "load_skill",
+      "description": "Load the complete instructions for one available skill before following it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "skillId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "skillId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "search_skill_resources",
+      "description": "Search resources from one skill already loaded with load_skill; never searches the whole catalog.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "skillId": {
+            "type": "string",
+            "description": "One skill already activated with load_skill."
+          }
+        },
+        "required": [
+          "query",
+          "skillId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "read_skill_resource",
+      "description": "Read one text resource or one Markdown section bundled with a loaded skill.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "skillId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Exact Markdown heading, or null for the whole file."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Character offset within the file or selected section."
+          },
+          "maxChars": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Requested chunk size, capped by the agent policy."
+          }
+        },
+        "required": [
+          "skillId",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "before": {
+    "message": "skill 'guide' must be loaded with load_skill first",
+    "meta": {
+      "kind": "skill",
+      "skillId": "guide",
+      "resourcePath": "level.md"
+    }
+  },
+  "missing": {
+    "message": "unknown skill 'unknown'",
+    "meta": {
+      "kind": "skill",
+      "skillId": "unknown",
+      "resourcePath": null
+    }
+  },
+  "denied": {
+    "message": "skill 'hidden' is not model-invocable",
+    "meta": {
+      "kind": "skill",
+      "skillId": "hidden",
+      "resourcePath": null
+    }
+  },
+  "load": {
+    "value": "<skill_content id=\"guide\">\nBundled resources (use search_skill_resources or read_skill_resource):\n- level.md: 46 chars\n<skill_instructions>\nAssess first.\n</skill_instructions>\n</skill_content>",
+    "meta": {
+      "kind": "skill",
+      "skillId": "guide",
+      "resourcePath": null
+    }
+  },
+  "repeat": {
+    "value": "<skill_content id=\"guide\">\nBundled resources (use search_skill_resources or read_skill_resource):\n- level.md: 46 chars\n<skill_instructions>\nAssess first.\n</skill_instructions>\n</skill_content>",
+    "meta": {
+      "kind": "skill",
+      "skillId": "guide",
+      "resourcePath": null
+    }
+  },
+  "search": {
+    "value": "guide/level.md:4 [High] Page now.",
+    "meta": {
+      "kind": "skill-search",
+      "skillId": "guide"
+    }
+  },
+  "whole": {
+    "value": "# Levels\nStart.\n## High\nPage now.\n## Low\nWait.",
+    "meta": {
+      "kind": "skill",
+      "skillId": "guide",
+      "resourcePath": "level.md"
+    }
+  },
+  "section": {
+    "value": "## High\nPage now.",
+    "meta": {
+      "kind": "skill",
+      "skillId": "guide",
+      "resourcePath": "level.md#High"
+    }
+  },
+  "chunk": {
+    "value": "[reso",
+    "meta": {
+      "kind": "skill",
+      "skillId": "guide",
+      "resourcePath": "level.md#High"
+    }
+  }
+}

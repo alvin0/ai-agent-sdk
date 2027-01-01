@@ -1,16 +1,16 @@
-use super::{Js, JsResult, find};
+use super::{Js, JsResult, Kind, find};
 use crate::js_glue::{agent::overlay, callback::bind_callback};
 
 pub(super) fn run<J: Js>(
     js: J,
     data: &J::Value,
-    operation: &str,
+    operation: Kind,
     (input, signal): (J::Value, J::Value),
 ) -> JsResult<J> {
     let id = js.get_static(&input, "skillId")?;
     let options = js.get_static(data, "options")?;
     let lookup = js.get_static(data, "lookup")?;
-    let request = if operation == "read" {
+    let request = if operation == Kind::Read {
         request(js, &lookup, &signal)?
     } else {
         js.undefined()
@@ -36,7 +36,7 @@ pub(super) fn run<J: Js>(
             bind_callback(js, &state, move |[state, path, _]| read(js, &state, path))?,
         ),
     ])?;
-    let payload = js.record(&[("operation", js.string(operation))])?;
+    let payload = js.record(&[("operation", js.string(operation.operation()))])?;
     js.spread(&payload, input)?;
     js.define(&payload, "options", &options)?;
     let hooks = js.get_static(data, "hooks")?;
@@ -59,15 +59,12 @@ fn resource_state<J: Js>(js: J, state: &J::Value) -> JsResult<J> {
     let catalog = js.get_static(state, "catalog")?;
     let id = js.get_static(state, "id")?;
     let item = find(js, &catalog, &id)?;
-    let invocable = if js.is_undefined(&item) {
-        item
-    } else {
-        js.get_static(&js.get_static(&item, "invocation")?, "modelInvocable")?
-    };
-    let activated = if js.truthy(&invocable) {
+    let visible = super::visibility(js, &item)?;
+    let invocable = visible.map_or_else(|| js.undefined(), |value| js.boolean(value));
+    let activated = if Kind::requires_active(visible) {
         js.call_static(&catalog, "isActivated", &[id])?
     } else {
-        invocable.clone()
+        js.undefined()
     };
     js.record(&[("invocable", invocable), ("activated", activated)])
 }

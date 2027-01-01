@@ -1550,15 +1550,18 @@
       "instructions-node:ProjectInstructionsSection": "loadedPaths resolve"
     }},
   {"id": "skills", "title": "Define, discover and activate skills", "area": "Knowledge and memory", "state": "partial",
-   "open": "Custom providers, discovery diagnostics, restore of active references, search and session tools remain in batch 2.",
+   "open": "Custom providers, discovery diagnostics, restore of active references and automatic installation of controls in sessions remain in batch 2.",
    "rust": ["skills::Skill", "skills::SkillSummary", "skills::SkillCatalog", "skills::ResourceSummary",
       "skills::SkillResourceBase", "skills::SkillCandidateRejectionReason", "skills::SkillCandidateValidationError",
-      "skills::validate_skill_id", "skills::validate_skill_resource_path"],
+      "skills::validate_skill_id", "skills::validate_skill_resource_path",
+      "skills::AgentSkillOptions", "skills::SkillTool", "skills::SkillTools"],
    "tests": ["consumer/skill_sources::activation_and_resources_match_typescript",
       "consumer/skill_definitions::publishes_and_charges_the_definition_like_typescript",
       "consumer/skill_inline::charges_instructions_even_when_the_summary_fits",
-      "consumer/skill_inline::discovery_and_activation_list_by_identity", "consumer/skill_inline::inline_paths_use_dictionary_order"],
-   "fixtures": ["upgrade-skill-sources", "upgrade-skill-definitions"],
+      "consumer/skill_inline::discovery_and_activation_list_by_identity", "consumer/skill_inline::inline_paths_use_dictionary_order",
+      "consumer/skill_tools::load_search_read_match_typescript",
+      "consumer/skill_tools::limits_and_cancellation_apply_before_activation"],
+   "fixtures": ["upgrade-skill-sources", "upgrade-skill-definitions", "upgrade-skill-tools"],
    "exports": {
       "core/agent": "AgentSkillOptions MAX_SKILL_CANDIDATES MAX_SKILL_DESCRIPTION_CHARS MAX_SKILL_DIAGNOSTIC_ID_CHARS MAX_SKILL_ID_CHARS MAX_SKILL_INSTRUCTIONS_CHARS MAX_SKILL_NAME_CHARS MAX_SKILL_RESOURCE_CHARS MAX_SKILL_RESOURCE_PATH_CHARS MAX_SKILL_WHEN_TO_USE_CHARS ResolvedAgentSkillOptions SKILL_CANDIDATE_DIAGNOSTIC_CODE SKILL_CANDIDATE_LIMITS SKILL_ID_PATTERN SKILL_TOOL_NAMES SkillCandidate SkillCandidateRejectionReason SkillCandidateValidationError SkillCatalog SkillCatalogDiagnostic SkillCatalogOptions SkillDefinition SkillDefinitionInput SkillDiagnosticObserver SkillInvocationPolicy SkillLookupOptions SkillProvider SkillProviderListOptions SkillResourceBase SkillResourceSummary SkillSource SkillSummary createSkillTools defineSkill defineSkillProvider renderSkillCatalog resolveSkillOptions validateCandidate validateSkillId validateSkillResourcePath validateSkillSource",
       "core/skills core": "ActivatedSkillSnapshot AgentSkillOptions MAX_SKILL_CANDIDATES MAX_SKILL_DESCRIPTION_CHARS MAX_SKILL_DIAGNOSTIC_ID_CHARS MAX_SKILL_ID_CHARS MAX_SKILL_INSTRUCTIONS_CHARS MAX_SKILL_NAME_CHARS MAX_SKILL_RESOURCE_CHARS MAX_SKILL_RESOURCE_PATH_CHARS MAX_SKILL_WHEN_TO_USE_CHARS ResolvedAgentSkillOptions RuntimeSkillCandidate RuntimeSkillLookupOptions RuntimeSkillSource SKILL_CANDIDATE_DIAGNOSTIC_CODE SKILL_CANDIDATE_LIMITS SKILL_ERROR_CODES SKILL_ID_PATTERN SKILL_PROVIDER_API_VERSION SKILL_TOOL_NAMES SkillCandidate SkillCandidateRejectionReason SkillCandidateValidationError SkillCatalog SkillCatalogDiagnostic SkillCatalogOptions SkillCatalogSnapshot SkillDefinition SkillDefinitionInput SkillDiagnosticObserver SkillInvocationPolicy SkillLookupOptions SkillProvider SkillProviderDefinition SkillProviderListOptions SkillProviderPlugin SkillProviderPluginDefinition SkillReference SkillResourceBase SkillResourceSummary SkillSource SkillSummary createSkillTools defineSkill defineSkillProvider defineSkillProviderPlugin renderSkillCatalog resolveSkillOptions validateCandidate validateSkillId validateSkillResourcePath validateSkillSource"

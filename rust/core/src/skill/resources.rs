@@ -1,3 +1,4 @@
+use super::{AgentSkillOptions, tools::Kind};
 use crate::{
     io::{AbortSignal, Host, bridge::callback_error},
     js_json_utf16::{text_size, truncate},
@@ -9,8 +10,15 @@ use serde_json::{Value, json};
 #[serde(rename_all = "camelCase")]
 pub struct ResourceRequest {
     operation: String,
-    skill_id: String,
     options: Limits,
+    #[serde(flatten)]
+    args: Arguments,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Arguments {
+    pub(super) skill_id: String,
     path: Option<String>,
     query: Option<String>,
     section: Option<String>,
@@ -28,50 +36,106 @@ struct Limits {
     search_limit: usize,
 }
 
-pub async fn run(host: &impl Host, input: ResourceRequest, signal: &AbortSignal) -> Result<Value, Value> {
-    let check = host
-        .call("skill.resourceState", Value::Null, signal)
-        .await
-        .map_err(callback_error)?;
-    let id = &input.skill_id;
-    let error = match check.get("invocable").and_then(Value::as_bool) {
-        None => Some(format!("unknown skill '{id}'")),
-        Some(false) => Some(format!("skill '{id}' is not model-invocable")),
-        Some(true) if check.get("activated").and_then(Value::as_bool) != Some(true) => {
-            Some(format!("skill '{id}' must be loaded with load_skill first"))
-        }
-        Some(true) => None,
-    };
-    if let Some(message) = error {
-        return Err(fault("Error", message));
+pub(super) trait Reader {
+    async fn state(&self) -> Result<(Option<bool>, bool), Value>;
+    async fn paths(&self) -> Result<Option<Vec<String>>, Value>;
+    async fn read(&self, path: &str) -> Result<Option<String>, Value>;
+}
+
+struct Callbacks<'a, H> {
+    host: &'a H,
+    signal: &'a AbortSignal,
+}
+
+impl<H: Host> Reader for Callbacks<'_, H> {
+    async fn state(&self) -> Result<(Option<bool>, bool), Value> {
+        let check = self
+            .host
+            .call("skill.resourceState", Value::Null, self.signal)
+            .await
+            .map_err(callback_error)?;
+        Ok((
+            check.get("invocable").and_then(Value::as_bool),
+            check.get("activated").and_then(Value::as_bool) == Some(true),
+        ))
     }
-    match input.operation.as_str() {
-        "read" => read(host, &input, signal).await,
-        "search" => search(host, &input, signal).await,
-        _ => Err(fault("TypeError", "Unknown skill resource operation")),
+    async fn paths(&self) -> Result<Option<Vec<String>>, Value> {
+        let paths = self
+            .host
+            .call("skill.resourcePaths", Value::Null, self.signal)
+            .await
+            .map_err(callback_error)?;
+        Ok(paths
+            .as_array()
+            .map(|values| values.iter().filter_map(Value::as_str).map(String::from).collect()))
+    }
+    async fn read(&self, path: &str) -> Result<Option<String>, Value> {
+        let content = self
+            .host
+            .call("skill.readResource", json!(path), self.signal)
+            .await
+            .map_err(callback_error)?;
+        Ok(match content {
+            Value::String(value) => Some(value),
+            _ => None,
+        })
     }
 }
 
-async fn read(host: &impl Host, input: &ResourceRequest, signal: &AbortSignal) -> Result<Value, Value> {
-    let path = input.path.as_deref().unwrap_or_default();
-    let content = host
-        .call("skill.readResource", json!(path), signal)
-        .await
-        .map_err(callback_error)?;
-    let Some(content) = content.as_str() else {
+impl ResourceRequest {
+    pub(super) fn new(kind: Kind, args: Arguments, policy: &AgentSkillOptions) -> Self {
+        let size = |n| usize::try_from(n).unwrap_or(usize::MAX);
+        let options = Limits {
+            max_whole_resource_chars: size(policy.max_whole_resource_chars),
+            max_search_resources: size(policy.max_search_resources),
+            max_search_input_chars: size(policy.max_search_input_chars),
+            max_search_result_chars: size(policy.max_search_result_chars),
+            search_limit: size(policy.search_limit),
+        };
+        Self {
+            operation: kind.operation().into(),
+            options,
+            args,
+        }
+    }
+}
+
+pub async fn run(host: &impl Host, input: ResourceRequest, signal: &AbortSignal) -> Result<Value, Value> {
+    execute(&Callbacks { host, signal }, input).await
+}
+
+pub(super) async fn execute(source: &impl Reader, input: ResourceRequest) -> Result<Value, Value> {
+    let (visible, active) = source.state().await?;
+    let kind = match input.operation.as_str() {
+        "read" => Kind::Read,
+        "search" => Kind::Search,
+        _ => return Err(fault("TypeError", "Unknown skill resource operation")),
+    };
+    kind.invocation(visible, active)
+        .map_err(|error| fault("Error", error.message(&input.args.skill_id)))?;
+    if kind == Kind::Read {
+        read(source, &input).await
+    } else {
+        search(source, &input).await
+    }
+}
+
+async fn read(source: &impl Reader, input: &ResourceRequest) -> Result<Value, Value> {
+    let path = input.args.path.as_deref().unwrap_or_default();
+    let Some(content) = source.read(path).await? else {
         return Err(fault(
             "Error",
-            format!("skill '{}' has no resource '{path}'", input.skill_id),
+            format!("skill '{}' has no resource '{path}'", input.args.skill_id),
         ));
     };
-    let selected = if let Some(section) = &input.section {
-        extract_section(content, path, section)?
+    let selected = if let Some(section) = &input.args.section {
+        extract_section(&content, path, section)?
     } else {
-        content.to_owned()
+        content
     };
     let max = input.options.max_whole_resource_chars;
-    let max = input.max_chars.unwrap_or(max).min(max);
-    let offset = input.offset.unwrap_or_default();
+    let max = input.args.max_chars.unwrap_or(max).min(max);
+    let offset = input.args.offset.unwrap_or_default();
     let length = width(&selected);
     let index = usize::try_from(offset).unwrap_or(usize::MAX);
     if index > length {
@@ -112,21 +176,17 @@ fn extract_section(content: &str, path: &str, section: &str) -> Result<String, V
     ))
 }
 
-async fn search(host: &impl Host, input: &ResourceRequest, signal: &AbortSignal) -> Result<Value, Value> {
-    let paths = host
-        .call("skill.resourcePaths", Value::Null, signal)
-        .await
-        .map_err(callback_error)?;
-    let Some(paths) = paths.as_array() else {
+async fn search(source: &impl Reader, input: &ResourceRequest) -> Result<Value, Value> {
+    let Some(paths) = source.paths().await? else {
         return Err(fault(
             "Error",
             format!(
                 "skill '{}' must be loaded before its resources are searched",
-                input.skill_id
+                input.args.skill_id
             ),
         ));
     };
-    let query = input.query.as_deref().unwrap_or_default();
+    let query = input.args.query.as_deref().unwrap_or_default();
     let mut state = Search {
         input,
         query: query.to_lowercase(),
@@ -136,20 +196,18 @@ async fn search(host: &impl Host, input: &ResourceRequest, signal: &AbortSignal)
     };
     let mut reads = 0;
     let mut truncated = false;
-    for path in paths.iter().filter_map(Value::as_str) {
+    for path in &paths {
         if reads >= input.options.max_search_resources || state.chars >= input.options.max_search_input_chars {
             truncated = true;
             break;
         }
         reads += 1;
-        let reply = host
-            .call("skill.readResource", json!(path), signal)
-            .await
-            .map_err(callback_error)?;
-        let Some(content) = reply.as_str() else { continue };
+        let Some(content) = source.read(path).await? else {
+            continue;
+        };
         let remaining = input.options.max_search_input_chars - state.chars;
-        let count = width(content);
-        let searchable = truncate(content, remaining);
+        let count = width(&content);
+        let searchable = truncate(&content, remaining);
         state.chars += count.min(remaining);
         if !state.scan(path, &searchable) {
             return Ok(json!(state.hits));
@@ -200,7 +258,7 @@ impl Search<'_> {
             if !line.to_lowercase().contains(&self.query) {
                 continue;
             }
-            let id = &self.input.skill_id;
+            let id = &self.input.args.skill_id;
             let hit = format!("{id}/{path}:{} [{title}] {}", index + 1, trim(line));
             if !self.append(&hit) || self.count >= self.input.options.search_limit {
                 return false;
