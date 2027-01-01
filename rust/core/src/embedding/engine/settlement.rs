@@ -58,9 +58,27 @@ impl Call {
         Ok(())
     }
 
+    pub(super) fn skipped(&mut self, id: u32) -> Result<Effect, EmbeddingError> {
+        self.require(id, Ticket::Sending)?;
+        let batch = self.batch(id)?;
+        if batch.attempt == 1 {
+            self.tickets.remove(&id);
+            return self.poll(true);
+        }
+        // The failed sends were billed. The host has an open batch to settle,
+        // but the retry itself never entered the provider.
+        let reason = Cancellation::Dispatch(batch.indexes.clone());
+        let sent = batch.attempt.saturating_sub(1);
+        self.finish_ticket(id, sent, Some(EmbeddingError::Cancelled(reason)))
+    }
+
     pub(super) fn end(&mut self, id: u32, error: Option<EmbeddingError>) -> Result<Effect, EmbeddingError> {
+        self.finish_ticket(id, self.batch(id)?.attempt, error)
+    }
+
+    fn finish_ticket(&mut self, id: u32, sent: u32, error: Option<EmbeddingError>) -> Result<Effect, EmbeddingError> {
         self.tickets.remove(&id).ok_or_else(EmbeddingError::protocol)?;
-        self.attempts = self.attempts.saturating_add(self.batch(id)?.attempt);
+        self.attempts = self.attempts.saturating_add(sent);
         if let Some(error) = &error {
             self.failure.get_or_insert_with(|| error.clone());
         }

@@ -1,0 +1,38 @@
+[
+  {
+    "phase": "waiting",
+    "sends": [
+      false
+    ],
+    "cause": "attempt",
+    "message": "embedding call aborted while waiting to retry",
+    "code": "EMBEDDING_ABORTED",
+    "indexes": [
+      0
+    ]
+  },
+  {
+    "phase": "expired",
+    "sends": [
+      false
+    ],
+    "cause": "undefined",
+    "message": "embedding call aborted before dispatch",
+    "code": "EMBEDDING_ABORTED",
+    "indexes": [
+      0
+    ]
+  },
+  {
+    "phase": "notified",
+    "sends": [
+      false
+    ],
+    "cause": "undefined",
+    "message": "embedding call aborted before dispatch",
+    "code": "EMBEDDING_ABORTED",
+    "indexes": [
+      0
+    ]
+  }
+]

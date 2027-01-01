@@ -395,3 +395,6 @@ async fn overlapping_calls_do_not_change_the_handle_space_requirement() -> Test 
 
 #[path = "embedding_billing/cache_cancel.rs"]
 mod cache_cancel;
+
+#[path = "embedding_billing/retry_stop.rs"]
+mod retry_stop;

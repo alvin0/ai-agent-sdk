@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## No second request after an abort (2027-01-01)
+
+- **Range:** the commit after `f6ded852`. Core ABI stays 1057, the matrix stays at 40 done and 78 partial, 66 business modules. 17 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - An embedding call that is aborted in the moment in which the wait before a retry ends sends no second request, and its error is `EMBEDDING_ABORTED` again. The request that was not sent is not counted.
+  - An abort after an account was refused and before the backup account starts ends the call with the error of the refused account. The backup account gets no request.
+- **New order of the work:** set by the maintainer, see [the plan](../plans/rust-parity.md#priorities-since-2026-12-31). Migration and parity come first, teams are next.
+- **Speed:** the test with many empty chunks that was slow on a debug build takes 1.4 s on an optimized one, the build of `48e91c6c` took 1.7 s (medians of five alternating pairs).
+- **Checks of the lane:** 562 tests of the Rust consumer with an empty `PATH`, 38 comparisons on 0.1.19, 2,488 native and 1,157 WASM tests.
+
 ## Deep data of MCP, A2A and stream events (2027-01-01)
 
 - **Range:** the commit after `be0a9830`. Core ABI stays 1057, the matrix stays at 40 done and 78 partial. The two last rows of the first list of [open faults](upgrade-check-0.1.19.md#open-faults) are closed.

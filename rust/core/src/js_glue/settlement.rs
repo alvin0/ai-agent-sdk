@@ -4,9 +4,13 @@ use crate::leaf::settlement;
 pub(super) fn wait<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let pending = js.get_static(args, "0")?;
     let milliseconds = js.numeric(&js.get_static(args, "1")?).unwrap_or(f64::NAN);
+    let delay = settlement::delay(milliseconds).map_err(|error| sync_policy::default_fault(js, error));
+    bounded(js, pending, delay)
+}
+
+pub(super) fn bounded<J: Js>(js: J, pending: J::Value, delay: JsResult<J, f64>) -> JsResult<J> {
     promise::promise(js, |scope| async move {
-        let delay = settlement::delay(milliseconds).map_err(|error| sync_policy::default_fault(js, error))?;
-        let settled = settles(js, &scope, pending, delay).await?;
+        let settled = settles(js, &scope, pending, delay?).await?;
         Ok(js.boolean(settled))
     })
 }

@@ -71,7 +71,7 @@ async function failed(port: Channel, attempt: Attempt, cause: unknown) {
     context?.recordProviderRetry?.({ nextAttemptNumber: next, delayMs: delay, failureCode: failure.code })
     const now = performance.now()
     const completed = await wait(delay, call.signal)
-    effect = port.receive(flow.waited(id, performance.now() - now, !completed || call.signal.aborted))
+    effect = port.receive(flow.waited(id, performance.now() - now, !completed))
   }
   return { effect, cause, error }
 }
@@ -86,6 +86,10 @@ async function dispatch(port: Channel, attempt: Attempt) {
     } catch (cause) {
       const reply = await failed(port, attempt, cause)
       if (!('send' in reply.effect)) return reply
+      // A completed timer and the continuation that enters the adapter are distinct boundaries.
+      if (port.call.signal.aborted) {
+        return { ...reply, effect: port.receive(port.flow.skip(reply.effect.send.id)) }
+      }
     }
   }
 }

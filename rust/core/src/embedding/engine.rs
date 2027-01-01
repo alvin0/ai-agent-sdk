@@ -127,7 +127,7 @@ pub enum Effect {
 pub enum Receipt {
     /// The host cancelled and discarded all outstanding work.
     Cancelled,
-    /// The host observed cancellation between the pull and dispatch.
+    /// The host observed cancellation after a send was issued but before dispatch, including a retry.
     Skipped(u32),
     /// Request work, with the latest cancellation fact.
     Poll { cancelled: bool },
@@ -272,11 +272,7 @@ impl Call {
                 self.phase = Phase::Done;
                 Err(EmbeddingError::Cancelled(Cancellation::Call))
             }
-            Receipt::Skipped(id) => {
-                self.require(id, Ticket::Sending)?;
-                self.tickets.remove(&id);
-                self.poll(true)
-            }
+            Receipt::Skipped(id) => self.skipped(id),
             Receipt::Poll { cancelled } => self.poll(cancelled),
             Receipt::Lengths(rows) if self.phase == Phase::Lengths => self.checked(rows),
             Receipt::Read { rows, cancelled } if self.phase == Phase::Reads => self.partition(rows, cancelled),

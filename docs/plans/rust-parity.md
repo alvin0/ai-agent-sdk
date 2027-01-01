@@ -38,7 +38,21 @@ Each finished part changes its rows in the same commit.
 
 ## Priorities since 2026-12-31
 
-Set by the maintainer, last changed on 2026-12-31, 09:21. They replace the order of the slices below, the contents of the slices stay.
+**Changed by the maintainer on 2027-01-01, 21:20:** independence of the Rust core, migration of the business logic and full parity come first. The search for ever rarer differences from 0.1.19 is over. Every part now has to remove a business module from `js_glue` or finish a row. The [19 confirmed differences](../perf/upgrade-check-0.1.19.md#open-faults) are corrected together with the code of their area, because a release still needs them. The work goes area by area, decisions, public Rust API and removal of the copy together:
+
+1. Teams
+2. Skills
+3. Providers and authentication, with the protocols, embeddings and decisions
+4. Run engine, with sessions, requests, reports and tools
+5. History and the journal
+6. Memory and compaction
+7. Code mode
+8. MCP, A2A and the sandbox
+9. Observation and export, conformance, and the modules that nothing calls any more
+
+At the start: 66 business modules, 39 modules without a caller, 78 partial rows.
+
+The list below was set on 2026-12-31, 09:21. Its rules about what counts stay in force. They replace the order of the slices below, the contents of the slices stay.
 
 Done: a Rust application builds, passes its tests and runs from the packaged crates in an image that has only Rust and a C linker, and this runs in CI, as does the check of normal and build dependencies on seven targets (P0, point 6 below). No row is `missing` any more (P1). CI has to stay green, a red job goes before everything else. The order from here on:
 

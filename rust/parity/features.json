@@ -2285,7 +2285,8 @@
    "rust": ["runtime::RetryCounts", "runtime::RequestRetryHook", "runtime::http::retry_after", "runtime::RetryPolicy", "runtime::RetryModel", "runtime::RetryAttempt", "runtime::http::Retry", "runtime::http::HttpModel::with_retry", "RequestError", "RetryDecision"],
    "tests": ["consumer/request_policy::retries_match_request_retry_hook", "consumer/request_policy::retry_hook_reaches_the_session",
       "consumer/retry_policy::retry_traces_match_typescript", "consumer/http_attempts::broken_retried_and_timed_out_bills"],
-   "fixtures": ["upgrade-http-attempts", "upgrade-retry-policy-model", "upgrade-request-policy"],
+   "fixtures": ["upgrade-http-attempts", "upgrade-retry-policy-model", "upgrade-request-policy",
+    "upgrade-failover-settlement"],
    "exports": {
       "core/agent": "RequestErrorContext RequestRetryOptions requestRetryHook",
       "core/provider": "ResolvedRetryPolicy RetryPolicyConfig",
@@ -2309,7 +2310,7 @@
    "tests": ["consumer/failover_policy::callbacks_and_cooldown_match_typescript",
      "consumer/failover_replay::only_the_original_member_sees_its_replay", "consumer/failover_policy::configured_groups_require_distinct_ids",
      "consumer/failover::precommit_transport_failure", "consumer/failover::visible_output_prevents_a_second_charge", "consumer/failover::second_session_skips_the_cooling_model"],
-   "fixtures": ["upgrade-runtime-failover", "upgrade-provider-routing"],
+   "fixtures": ["upgrade-runtime-failover", "upgrade-provider-routing", "upgrade-failover-settlement"],
    "exports": {
       "core/provider": "FailoverProviderMember FailoverProviderOptions failoverProviderPlugin",
       "core": "FAILOVER_POLICY FailoverEvent FailoverMember FailoverProviderMember FailoverProviderOptions WithFailoverOptions defaultFailoverCooldownMs defaultShouldFailover failoverProviderPlugin withFailover"
@@ -2605,9 +2606,10 @@
    "rust": ["embedding::EmbeddingModel", "embedding::EmbeddingProvider", "embedding::Embedding", "embedding::EmbeddingMany",
      "embedding::RetryPolicy"],
    "for": {"EmbeddingModelOptions.expectedSpace": "embedding::EmbeddingBuilder::expected_space"},
-   "tests": ["consumer/embedding_billing::retry_mode_is_independent_of_the_code_filter_and_delay",
+   "tests": ["consumer/embedding_billing::retry_stop::cancelled_retry_charges_only_the_failed_attempt",
+    "consumer/embedding_billing::retry_mode_is_independent_of_the_code_filter_and_delay",
      "consumer/embedding_billing::cache_invalidation_and_usage_match_typescript", "consumer/embedding_billing::cache_hits_prepare_credentials_without_sending_or_billing"],
-   "fixtures": ["upgrade-embedding-billing", "upgrade-embedding-overrides"],
+   "fixtures": ["upgrade-embedding-billing", "upgrade-embedding-overrides", "upgrade-embedding-retry-stop"],
    "exports": {
       "core/embedding": "DEFAULT_EMBEDDING_TRUNCATION EMBEDDING_BATCH_DEFAULTS EMBEDDING_ERROR_CODES EmbedManyInput EmbedOneInput EmbeddingAdapter EmbeddingBatchRequest EmbeddingBatchResult EmbeddingCapability EmbeddingContentPart EmbeddingError EmbeddingErrorCode EmbeddingErrorOptions EmbeddingInputType EmbeddingItem EmbeddingManyResult EmbeddingModelHandle EmbeddingModelInfo EmbeddingModelOptions EmbeddingNormalization EmbeddingPostProcessing EmbeddingProfile EmbeddingProfileInput EmbeddingPurpose EmbeddingPurposeHandling EmbeddingRepresentation EmbeddingResult EmbeddingSpaceId EmbeddingTruncation EmbeddingVector EmbeddingWarning PrepareEmbeddingOptions PreparedEmbeddingCall ResolvedEmbeddingBatchLimits ResolvedEmbeddingModelInfo defaultEmbeddingProfile deriveSpaceId isSpaceCompatible resolveBatchLimits unknownEmbeddingModel validateBatchResult",
       "core/provider": "ComposableEmbeddingProviderPlugin ComposableEmbeddingProviderRegistrar EMBEDDING_PROVIDER_PLUGIN_API_VERSION EmbeddingProviderPluginDefinition EmbeddingProviderRegistrar defineEmbeddingProviderPlugin",

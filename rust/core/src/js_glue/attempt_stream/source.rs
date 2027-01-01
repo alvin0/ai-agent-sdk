@@ -1,7 +1,8 @@
 use super::State;
 use crate::js_glue::{
     Js, JsResult,
-    promise::{Deferred, Scope},
+    promise::{Scope, promise},
+    settlement,
 };
 use serde_json::{Value, json};
 
@@ -29,6 +30,11 @@ impl<J: Js> State<J> {
             return Ok(None);
         };
         let item = scope.wait_result(js.call_static(&source, "next", &[])).await?;
+        self.unpack(item)
+    }
+
+    fn unpack(&self, item: J::Value) -> JsResult<J, Option<J::Value>> {
+        let js = self.js;
         if js.equal(&js.get_static(&item, "done")?, &js.boolean(true)) {
             self.source.take();
             Ok(None)
@@ -39,7 +45,16 @@ impl<J: Js> State<J> {
 
     pub(super) async fn read(&self, scope: &Scope<J>, inspect: bool) -> JsResult<J, Value> {
         let js = self.js;
-        let Some(chunk) = self.pull(scope).await? else {
+        // While deciding an attempt the progress reader owns next(), including
+        // its rejection. Once forwarding, pull() belongs directly to the caller.
+        let source = self.source.borrow().clone();
+        let Some(source) = source else {
+            return Ok(json!({"kind":"end"}));
+        };
+        let progress = promise(js, |reader| async move {
+            reader.wait_result(js.call_static(&source, "next", &[])).await
+        });
+        let Some(chunk) = self.unpack(scope.wait_result(progress).await?)? else {
             return Ok(json!({"kind":"end"}));
         };
         let id = self.allocate()?;
@@ -95,48 +110,38 @@ impl<J: Js> State<J> {
         let Some(iterator) = iterator else {
             return Ok(());
         };
-        let closing = js.opt_call(&iterator, "return", &[])?;
-        if js.is_undefined(&closing) {
-            return Ok(());
-        }
-        let timeout = js.get_static(&self.adapter, "teardownTimeoutMs")?;
-        let timeout = if js.nullish(&timeout) {
-            js.number(30_000.0)
-        } else {
-            timeout
-        };
-        let timeout = js
-            .numeric(&timeout)
-            .filter(|time| time.is_finite() && *time > 0.0)
-            .ok_or_else(|| {
+        let adapter = self.adapter.clone();
+        let hooks = self.hooks.clone();
+        let close = promise(js, |closing| async move {
+            let returned = js.opt_call(&iterator, "return", &[])?;
+            if js.is_undefined(&returned) {
+                return Ok(js.undefined());
+            }
+            let timeout = js.get_static(&adapter, "teardownTimeoutMs")?;
+            let timeout = if js.nullish(&timeout) {
+                30_000.0
+            } else {
+                js.numeric(&timeout).unwrap_or(f64::NAN)
+            };
+            let delay = crate::leaf::settlement::delay(timeout).map_err(|_| {
                 js.error(
                     "RangeError",
                     "withRetry teardownTimeoutMs must be a positive finite number",
                 )
-            })?;
-        let promise = js.global_value("Promise")?;
-        let closing = js.call_static(&promise, "resolve", &[closing])?;
-        let on_settle = js.function(move |_| Ok(js.boolean(true)))?;
-        let settled = js.call_static(&closing, "then", &[on_settle.clone(), on_settle])?;
-        let expired = Deferred::new(js)?;
-        let resolve = expired.resolve;
-        let expire = js.function(move |_| js.invoke(&resolve, &js.undefined(), &[js.boolean(false)]))?;
-        let timer = js.timer(timeout, &expire)?;
-        let result = async {
-            let arguments = js.array(&[settled, expired.promise])?;
-            scope.wait_result(js.call_static(&promise, "race", &[arguments])).await
-        }
-        .await;
-        js.clear_timer(timer)?;
-        if js.truthy(&result?) {
-            return Ok(());
-        }
-        let message = js.call_static(
-            &js.string("retry attempt teardown exceeded "),
-            "concat",
-            &[js.number(timeout), js.string("ms")],
-        )?;
-        let constructor = js.get_static(&self.hooks, "ModelError")?;
-        Err(js.throw(js.construct(&constructor, &[message, js.string("MODEL_TEARDOWN_TIMEOUT")])?))
+            });
+            let returned = js.call_static(&js.global_value("Promise")?, "resolve", &[returned])?;
+            let settled = closing.wait_result(settlement::bounded(js, returned, delay)).await?;
+            if js.truthy(&settled) {
+                return Ok(js.undefined());
+            }
+            let message = js.call_static(
+                &js.string("retry attempt teardown exceeded "),
+                "concat",
+                &[js.number(timeout), js.string("ms")],
+            )?;
+            let constructor = js.get_static(&hooks, "ModelError")?;
+            Err(js.throw(js.construct(&constructor, &[message, js.string("MODEL_TEARDOWN_TIMEOUT")])?))
+        });
+        scope.wait_result(close).await.map(drop)
     }
 }

@@ -10,8 +10,6 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
-| An embedding call is aborted in the moment in which the wait before a retry ends | one request, and the error is `EMBEDDING_ABORTED` "before dispatch" | a second request can go out, and the caller reads `RATE_LIMIT` of the first one |
-| Account failover: the caller aborts after an account was refused and before the backup starts | ends with `AUTH`, only the first account is asked | the backup account can get a request |
 | Two warnings about a budget in one step, and the `Notification` hook asks to stop at the first | both warnings arrive before the stop | only the first one arrives |
 | An `afterToolBatch` interceptor calls `inject()` and then adds a message itself | the own message comes first, in the history and in the next request | the injected message comes first |
 | An image with an unknown `detail` in a large history | the history is summarized first | the summary is skipped |
@@ -184,6 +182,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - Five small ones: `embedMany` returned a result although its signal was aborted while the cache answered for all inputs. `sandboxSpawnOptions` kept `null` for `detached` and `stdin` instead of the default, and `confinedEnv` did not read an `allow` list that is not an array. Copilot accepted `endpointOverrides` with `undefined` and failed with `tokenCache: null`. The cause of a failed Copilot token exchange lost its name and `code`. The text of Antigravity tool arguments had another order of keys and another form of numbers.
 - Errors of a provider: the attempt of a refused redirect had no request id, an error with a message above 2,048 bytes ended its attempt with `INVALID_REQUEST` instead of `UNKNOWN`, and a text with many emoji between "input" and "context window" was read as `CONTEXT_WINDOW_EXCEEDED`.
 - Data nested deeper than 128 levels: results of MCP tools, data and answers over A2A, and unused fields in the stream events of the four protocols arrive again. They failed with "recursion limit exceeded" or as a malformed event.
+- An abort at the end of a wait: an embedding call could send a second request and then report `RATE_LIMIT`, and a failover could ask the backup account. Now no further request goes out, and the error is the one of 0.1.19.
 - A script that ended without `dispose()` stayed alive until the time limit of a team message, a linked agent, `closeWorker`, a progress interval or a tool was over. These timers no longer hold the process, the ones that 0.1.19 keeps are unchanged.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.
 - `dispose()` ended the lead before its workers, and reports could still arrive after it.

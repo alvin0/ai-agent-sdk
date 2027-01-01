@@ -120,7 +120,7 @@ impl<J: Js> Stream<J> {
                 state.close(scope).await?;
                 Ok(Value::Null)
             }
-            "failure" => state.failure(&value),
+            "failure" => state.failure(scope, &value).await,
             _ => Err(js.error("Error", "Missing model stream effect")),
         }
     }
@@ -154,7 +154,7 @@ impl<J: Js> State<J> {
         })
     }
 
-    fn failure(&self, payload: &Value) -> JsResult<J, Value> {
+    fn model_failure(&self, payload: &Value) -> JsResult<J> {
         let js = self.js;
         let empty = payload.get("empty").and_then(Value::as_bool).unwrap_or_default();
         let id = payload.get("id");
@@ -177,6 +177,19 @@ impl<J: Js> State<J> {
             let chunk = self.chunks.borrow().get(&id).cloned().unwrap_or_else(|| js.undefined());
             js.get_static(&js.get_static(&chunk, "reason")?, "failure")?
         };
+        js.record(&[("failure", failure)])
+    }
+
+    async fn failure(&self, scope: &promise::Scope<J>, payload: &Value) -> JsResult<J, Value> {
+        let js = self.js;
+        // runAttempt delegates its return to the outer stream. Await the
+        // attempt record, never a caller-provided failure (possibly thenable).
+        let outcome = self.model_failure(payload);
+        let completion = promise::promise(js, |attempt| async move {
+            super::item(js, attempt.wait_result(outcome).await?, true)
+        });
+        let result = scope.wait_result(completion).await?;
+        let failure = js.get_static(&js.get_static(&result, "value")?, "failure")?;
         let id = self.allocate()?;
         self.failures.borrow_mut().insert(id, failure.clone());
         let code = encode(js, js.get_static(&failure, "code")?)?;

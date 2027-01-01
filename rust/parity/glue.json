@@ -942,12 +942,20 @@
     ]},
   {"audited": false, "kind": "runtime", "core": "execution", "decision": "Run callbacks and manage handles for this core responsibility. Classify retryable attempts and resolve delays.",
     "modules": [
-      "core/attempt_stream/effects.rs", "core/attempt_stream/source.rs", "core/attempt_stream.rs"
+      "core/attempt_stream.rs"
     ]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "runtime/stream",
+    "decision": "Drive and close JS iterators. The core validates deadlines and decides whether a failed account can switch after the attempt settles.",
+    "evidence": {
+      "items": ["leaf/settlement.rs#delay", "runtime/stream.rs#failover"],
+      "fixtures": ["upgrade-failover-settlement", "upgrade-runtime-failover"],
+      "removed": "Removed the second timer race and early cancellation sample before delegated failure delivery."
+    },
+    "modules": ["core/attempt_stream/effects.rs", "core/attempt_stream/source.rs", "core/settlement.rs"]},
   {"audited": false, "kind": "runtime", "core": "execution", "decision": "Run callbacks and manage handles for this core responsibility. Settle promises, deadlines, cancellations and pending iterators.",
     "modules": [
       "core/idle_timer.rs", "core/promise/channel.rs", "core/promise/deadline.rs", "core/promise/race.rs", "core/promise/settled.rs",
-      "core/promise/turns.rs", "core/promise/wait.rs", "core/promise.rs", "core/settlement.rs", "core/signal_race.rs", "core/task_iterator/cancel.rs",
+      "core/promise/turns.rs", "core/promise/wait.rs", "core/promise.rs", "core/signal_race.rs", "core/task_iterator/cancel.rs",
       "core/task_iterator/join.rs", "core/task_iterator/length.rs", "core/task_iterator.rs"
     ]},
   {"audited": false, "kind": "runtime", "core": "history", "decision": "Run callbacks and manage handles for this core responsibility. Decide append, replay, cursor recovery and checkpoint ordering.",
