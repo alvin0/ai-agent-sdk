@@ -3,9 +3,7 @@
 
 use super::super::super::{Js, JsResult, Type};
 use super::{arithmetic, hook, number_of, undefined_or};
-
-/// ASCII control characters removed from diagnostic identifiers.
-const CONTROL_CHARACTERS: &str = "[\x00-\x1f\x7f]";
+use crate::{js_glue::sync_policy, js_json_utf16, skill::provider::validate};
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let at = |index: &str| js.get(args, index);
@@ -42,13 +40,13 @@ fn diagnostic<J: Js>(js: J, hooks: &J::Value, [observer, provider, candidate, re
     }
     let provider = bounded_identifier(js, hooks, &provider)?;
     let provider = if js.is_undefined(&provider) {
-        js.string("unknown")
+        js.string(validate::FALLBACK)
     } else {
         provider
     };
     let candidate = candidate_identifier(js, hooks, &candidate)?;
     let mut fields = vec![
-        ("type", js.string("skill-candidate-rejected")),
+        ("type", js.string(validate::EVENT)),
         ("code", js.get(hooks, "SKILL_CANDIDATE_DIAGNOSTIC_CODE")?),
         ("providerId", provider),
     ];
@@ -86,19 +84,17 @@ fn candidate_identifier<J: Js>(js: J, hooks: &J::Value, value: &J::Value) -> JsR
 }
 
 /// Text without control characters, cut to the diagnostic limit; empty text is no identifier.
-fn bounded_identifier<J: Js>(js: J, hooks: &J::Value, value: &J::Value) -> JsResult<J> {
+fn bounded_identifier<J: Js>(js: J, _hooks: &J::Value, value: &J::Value) -> JsResult<J> {
     if js.type_of(value) != Type::String {
         return Ok(js.undefined());
     }
-    let pattern = js.new_instance("RegExp", &[js.string(CONTROL_CHARACTERS), js.string("g")])?;
-    let stripped = js.call(value, "replace", &[pattern, js.string("")])?;
-    let limit = js.get(hooks, "MAX_SKILL_DIAGNOSTIC_ID_CHARS")?;
-    let bounded = js.call(&stripped, "slice", &[js.number(0.0), limit])?;
-    Ok(if js.string_units(&bounded).unwrap_or_default() == 0.0 {
-        js.undefined()
-    } else {
-        bounded
-    })
+    let text = sync_policy::encode(js, value.clone())?;
+    let units = js_json_utf16::units(text.as_str().unwrap_or_default());
+    let bounded = validate::identifier(units.into_iter());
+    if bounded.is_empty() {
+        return Ok(js.undefined());
+    }
+    sync_policy::decode(js, serde_json::Value::String(js_json_utf16::from_units(bounded)))
 }
 
 /// The model's context window and output reserve, with call configuration taking precedence.

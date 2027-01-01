@@ -3,9 +3,11 @@ mod kind;
 pub(crate) use kind::{Denied, Kind};
 
 use super::{
-    AgentSkillOptions, render,
+    AgentSkillOptions,
+    provider::RuntimeSkillCatalog,
+    render,
     resources::{self, Arguments, Reader, ResourceRequest},
-    sdk::{Skill, SkillCatalog, SkillError, SkillSummary, validate_skill_resource_path},
+    sdk::{Skill, SkillCatalog, SkillError, SkillSummary},
     tool_options,
 };
 use crate::run_engine::{
@@ -14,12 +16,11 @@ use crate::run_engine::{
     execution::ToolMetadata,
 };
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex, MutexGuard};
 
 /// One set of controls per conversation. Cloning the handle shares its activations.
 #[derive(Clone)]
 pub struct SkillTools {
-    catalog: Arc<Mutex<SkillCatalog>>,
+    catalog: RuntimeSkillCatalog,
     options: AgentSkillOptions,
 }
 
@@ -35,7 +36,7 @@ impl SkillTools {
     pub fn new(catalog: SkillCatalog, options: AgentSkillOptions) -> Result<Self, SkillError> {
         options.validate()?;
         Ok(Self {
-            catalog: Arc::new(Mutex::new(catalog)),
+            catalog: RuntimeSkillCatalog::inline(catalog),
             options,
         })
     }
@@ -48,13 +49,15 @@ impl SkillTools {
         options.validate()?;
         let catalog = SkillCatalog::with_limits(skills, options.max_skills, options.max_discovery_bytes)?;
         Ok(Self {
-            catalog: Arc::new(Mutex::new(catalog)),
+            catalog: RuntimeSkillCatalog::inline(catalog),
             options,
         })
     }
 
-    fn catalog(&self) -> MutexGuard<'_, SkillCatalog> {
-        self.catalog.lock().unwrap_or_else(|error| error.into_inner())
+    /// Bind the model tools to an existing runtime catalog. Discover it before rendering the first prompt.
+    pub fn for_catalog(catalog: RuntimeSkillCatalog, options: AgentSkillOptions) -> Result<Self, SkillError> {
+        options.validate()?;
+        Ok(Self { catalog, options })
     }
 
     /// Return load, search and read in model order. They share the same active revisions.
@@ -67,17 +70,19 @@ impl SkillTools {
 
     /// Snapshot active summaries in catalog order. Empty before the first successful load.
     pub fn activated_summaries(&self) -> Vec<SkillSummary> {
-        self.catalog().activated_summaries().into_iter().cloned().collect()
+        self.catalog.activated_summaries()
     }
 
-    fn activate(&self, id: &str) -> Result<Value, SkillError> {
-        let mut catalog = self.catalog();
-        let visible = catalog.load(id).map(|skill| skill.summary.invocation.model_invocable);
+    async fn activate(&self, id: &str) -> Result<Value, SkillError> {
+        let visible = self.catalog.invocable(id);
         Kind::Load
             .invocation(visible, false)
             .map_err(|error| SkillError(error.message(id)))?;
-        let skill = Denied::loaded(catalog.activate(id), |row| row.summary.invocation.model_invocable)
-            .map_err(|error| SkillError(error.message(id)))?;
+        let skill = Denied::loaded(
+            self.catalog.activate(id).await.map_err(|e| SkillError(e.to_string()))?,
+            |row| row.summary.invocation.model_invocable,
+        )
+        .map_err(|error| SkillError(error.message(id)))?;
         Ok(Value::String(skill.render(self.options.max_manifest_chars)))
     }
 }
@@ -107,29 +112,30 @@ struct Active<'a> {
 
 impl Reader for Active<'_> {
     async fn state(&self) -> Result<(Option<bool>, bool), Value> {
-        let catalog = self.tools.catalog();
-        let visible = catalog
-            .load(self.id)
-            .map(|skill| skill.summary.invocation.model_invocable);
+        let catalog = &self.tools.catalog;
+        let visible = catalog.invocable(self.id);
         Ok((visible, Kind::requires_active(visible) && catalog.is_activated(self.id)))
     }
-
     async fn paths(&self) -> Result<Option<Vec<String>>, Value> {
         Ok(self
             .tools
-            .catalog()
-            .load(self.id)
-            .map(|skill| skill.resource_manifest.iter().map(|entry| entry.path.clone()).collect()))
+            .catalog
+            .activated_resources(self.id)
+            .map(|rows| rows.into_iter().map(|item| item.path).collect()))
     }
-
     async fn read(&self, path: &str) -> Result<Option<String>, Value> {
-        validate_skill_resource_path(path, self.id).map_err(|error| json!({"message":error.0}))?;
-        Ok(self
-            .tools
-            .catalog()
-            .load(self.id)
-            .and_then(|skill| skill.read_resource(path))
-            .map(str::to_owned))
+        self.tools
+            .catalog
+            .read_resource(self.id, path)
+            .await
+            .map_err(|error| json!({"message":error.to_string()}))
+    }
+}
+
+fn invalid(error: impl ToString) -> Error {
+    Error::Tool {
+        code: "INVALID_ARGUMENTS".into(),
+        message: error.to_string(),
     }
 }
 
@@ -141,13 +147,6 @@ fn resource_path(input: &Value, separator: Option<&str>) -> Result<Value, ()> {
         None => path.to_owned(),
     };
     Ok(Value::String(resource))
-}
-
-fn invalid(error: impl ToString) -> Error {
-    Error::Tool {
-        code: "INVALID_ARGUMENTS".into(),
-        message: error.to_string(),
-    }
 }
 
 impl SkillTool {
@@ -166,7 +165,7 @@ impl SkillTool {
 
     async fn execute(&self, args: Arguments) -> Result<Value, SkillError> {
         if self.kind == Kind::Load {
-            return self.tools.activate(&args.skill_id);
+            return self.tools.activate(&args.skill_id).await;
         }
         let id = args.skill_id.clone();
         let reader = Active {
@@ -201,7 +200,8 @@ impl Tool for SkillTool {
 
     fn prepare(&self, args: Value, context: ToolContext) -> Result<PreparedTool, Error> {
         let args = serde_json::from_value(self.parse(&args)?).map_err(invalid)?;
-        let tool = self.clone();
+        let mut tool = self.clone();
+        tool.tools.catalog = tool.tools.catalog.with_cancel(context.cancel.clone());
         Ok(PreparedTool {
             mode: ToolMode::Exclusive,
             body: Box::pin(async move {

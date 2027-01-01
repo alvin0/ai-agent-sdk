@@ -13,7 +13,7 @@ pub use failure::retry_after;
 pub(crate) mod headers;
 #[cfg(feature = "js-glue")]
 pub(crate) mod installed;
-mod objects;
+pub(crate) mod objects;
 #[cfg(any(
     feature = "wire-responses",
     feature = "wire-openai-chat-completions",

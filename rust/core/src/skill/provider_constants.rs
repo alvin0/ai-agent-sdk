@@ -1,5 +1,6 @@
 //! Skill provider API version, limits and error codes; the npm facade is generated from these.
 
+/// Wire version of a versioned provider definition.
 pub const SKILL_PROVIDER_API_VERSION: u32 = 1;
 
 pub const SKILL_PROVIDER_LIMITS: [(&str, u32); 9] = [
@@ -14,6 +15,7 @@ pub const SKILL_PROVIDER_LIMITS: [(&str, u32); 9] = [
     ("locatorKeyBytes", 256),
 ];
 
+/// Stable public error codes for skill catalogs and references.
 pub const SKILL_ERROR_CODES: [(&str, &str); 4] = [
     ("CATALOG_INVALID", "SKILL_CATALOG_INVALID"),
     ("ID_CONFLICT", "SKILL_ID_CONFLICT"),

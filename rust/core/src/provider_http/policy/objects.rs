@@ -5,13 +5,32 @@ use std::collections::HashSet;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Limits {
-    max_object_fields: usize,
-    max_array_items: usize,
-    max_depth: usize,
-    max_nodes: usize,
-    max_key_bytes: usize,
-    max_bytes: usize,
+pub(crate) struct Limits {
+    pub(crate) max_object_fields: usize,
+    pub(crate) max_array_items: usize,
+    pub(crate) max_depth: usize,
+    pub(crate) max_nodes: usize,
+    pub(crate) max_key_bytes: usize,
+    pub(crate) max_bytes: usize,
+}
+
+impl Limits {
+    pub(crate) fn accepts(self, value: &Value) -> bool {
+        let max = self.max_bytes;
+        if (Snapshot {
+            limits: self,
+            nodes: 0,
+            seen: HashSet::new(),
+        })
+        .validate_json(value, 0)
+        .is_err()
+        {
+            return false;
+        }
+        let mut text = String::new();
+        crate::js_json::write_value(value, &mut text, crate::js_json::js_number);
+        text.len() <= max
+    }
 }
 
 // The generic snapshot uses null for undefined array slots. They require

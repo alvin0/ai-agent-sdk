@@ -6,6 +6,7 @@ use super::{
     skill_catalog_entries::{add, is_runtime, summary},
     skill_provider_snapshot::bytes,
 };
+use crate::skill::SkillCandidateRejectionReason;
 use crate::skills::{CatalogDecision, SkillCatalogAdmission};
 use std::{cell::RefCell, rc::Rc};
 
@@ -177,20 +178,26 @@ impl<J: Js> Collector<J> {
     fn legacy(&self, source: &J::Value, raw: J::Value) -> JsResult<J, ()> {
         let js = self.js;
         if !js.is_array(&raw)? {
-            return self.provider_error(source, ("TypeError", "' returned an invalid candidate list"), None);
+            let parts = [
+                js.get_static(source, "id")?,
+                js.string("' returned an invalid candidate list"),
+            ];
+            let message = js.call_static(&js.string("skill provider '"), "concat", &parts)?;
+            return Err(js.throw(js.new_instance("TypeError", &[message])?));
         }
-        let length = js.numeric(&js.get_static(&raw, "length")?).unwrap_or_default();
-        let max = js.get_static(&self.config, "maxSkills")?;
-        if self.strict() && length > js.numeric(&max).unwrap_or_default() {
-            return self.provider_error(source, ("RangeError", "' exceeds the "), Some(max));
-        }
-        let limit = js
-            .numeric(&js.get_static(&self.hooks, "maxCandidates")?)
+        let length = super::sync_policy::encode(js, js.get_static(&raw, "length")?)?
+            .as_u64()
             .unwrap_or_default();
-        let mut index = 0_u32;
-        while f64::from(index) < length.min(limit) {
+        let scan = match self.admission.borrow().legacy_scan(length) {
+            Ok(scan) => scan,
+            Err(max) => {
+                let id = js.get_static(source, "id")?;
+                let message = SkillCatalogAdmission::limit_error(&js.text(&id).unwrap_or_default(), max);
+                return Err(js.throw(js.new_instance("RangeError", &[js.string(&message)])?));
+            }
+        };
+        for index in 0..scan.end {
             let raw = js.get(&raw, &index.to_string())?;
-            index += 1;
             let id = js.get_static(source, "id")?;
             match js.call_static(&self.hooks, "validateCandidate", &[raw.clone(), id.clone()]) {
                 Ok(_) => {}
@@ -215,9 +222,13 @@ impl<J: Js> Collector<J> {
                 Some((js.get_static(source, "id")?, raw)),
             )?;
         }
-        if length > limit {
-            let extra = js.get(&raw, &limit.to_string())?;
-            self.reject((js.get_static(source, "id")?, extra), "candidate-limit", || Ok(()))?;
+        if scan.truncated {
+            let extra = js.get(&raw, &scan.end.to_string())?;
+            self.reject(
+                (js.get_static(source, "id")?, extra),
+                SkillCandidateRejectionReason::CandidateLimit,
+                || Ok(()),
+            )?;
         }
         Ok(())
     }
@@ -230,21 +241,6 @@ impl<J: Js> Collector<J> {
             return js.get_static(&error, "reason");
         }
         Ok(js.string("candidate-invalid"))
-    }
-
-    fn provider_error(
-        &self,
-        source: &J::Value,
-        (class, suffix): (&'static str, &str),
-        limit: Option<J::Value>,
-    ) -> JsResult<J, ()> {
-        let js = self.js;
-        let mut parts = vec![js.get_static(source, "id")?, js.string(suffix)];
-        if let Some(limit) = limit {
-            parts.extend([limit, js.string("-candidate limit")]);
-        }
-        let message = js.call_static(&js.string("skill provider '"), "concat", &parts)?;
-        Err(js.throw(js.new_instance(class, &[message])?))
     }
 
     fn allowed(&self, id: J::Value) -> JsResult<J, bool> {
@@ -269,19 +265,17 @@ impl<J: Js> Collector<J> {
     fn reject(
         &self,
         (id, raw): (J::Value, J::Value),
-        reason: &str,
+        reason: SkillCandidateRejectionReason,
         strict: impl FnOnce() -> JsResult<J, ()>,
     ) -> JsResult<J, ()> {
         let js = self.js;
+        let label = serde_json::json!(reason);
+        let reason = label.as_str().unwrap_or_default();
         self.diagnostic((id.clone(), raw), js.string(reason))?;
         if self.strict() {
             strict()?;
-            let message = js.call_static(
-                &js.string("skill provider '"),
-                "concat",
-                &[id, js.string("' candidate was rejected: "), js.string(reason)],
-            )?;
-            return Err(js.throw(js.new_instance("TypeError", &[message])?));
+            let text = SkillCatalogAdmission::reject_message(&js.text(&id).unwrap_or_default(), reason);
+            return Err(js.throw(js.new_instance("TypeError", &[js.string(&text)])?));
         }
         Ok(())
     }
@@ -304,23 +298,25 @@ impl<J: Js> Collector<J> {
             .as_u64()
             .and_then(|word| u32::try_from(word).ok())
             .ok_or_else(|| js.error("RangeError", "Too many skill candidates"))?;
-        let preflight = self.admission.borrow().preflight(word, allowed, candidate.is_some());
-        if preflight == CatalogDecision::Skip {
-            return Ok(());
-        }
-        if preflight != CatalogDecision::Accept {
-            return self.decline(preflight, (id, entry), candidate);
-        }
-        let size = match bytes(js, value) {
-            Ok(size) => size,
+        let listing = crate::skills::admission::Listing {
+            key: word,
+            allowed,
+            candidate: candidate.is_some(),
+        };
+        let outcome = self.admission.borrow_mut().assess(listing, || bytes(js, value));
+        let status = match outcome {
+            Ok(CatalogDecision::Skip) => return Ok(()),
+            Ok(status) => status,
             Err(error) => {
                 let Some((provider, raw)) = candidate else {
                     return Err(error);
                 };
-                return self.reject((provider, raw), "catalog-byte-limit", || Err(error));
+                return self.reject((provider, raw), SkillCandidateRejectionReason::CatalogByteLimit, || {
+                    Err(error)
+                });
             }
         };
-        let status = self.admission.borrow_mut().commit(word, size, candidate.is_some());
+
         if status != CatalogDecision::Accept {
             return self.decline(status, (id, entry), candidate);
         }
@@ -336,24 +332,23 @@ impl<J: Js> Collector<J> {
         candidate: Option<(J::Value, J::Value)>,
     ) -> JsResult<J, ()> {
         let js = self.js;
-        let failure = || {
-            if status == CatalogDecision::Duplicate {
-                add(js, &self.hooks, &js.get_static(&self.config, "entries")?, (id, entry))?;
-                return Ok(());
-            }
-            let message = self.admission.borrow().limit_message(status);
-            Err(js.throw(js.new_instance("RangeError", &[js.string(&message)])?))
-        };
-        match candidate {
-            None => failure(),
-            Some((provider, raw)) => {
-                let reason = match status {
-                    CatalogDecision::Duplicate => "duplicate-id",
-                    CatalogDecision::CountLimit => "candidate-limit",
-                    _ => "catalog-byte-limit",
+        status.decline(
+            (candidate.is_some(), self.strict()),
+            |reason| {
+                let Some((provider, raw)) = candidate else {
+                    return Ok(());
                 };
-                self.reject((provider, raw), reason, failure)
-            }
-        }
+                let label = serde_json::json!(reason);
+                self.diagnostic((provider, raw), js.string(label.as_str().unwrap_or_default()))
+            },
+            |duplicate| {
+                if duplicate {
+                    add(js, &self.hooks, &js.get_static(&self.config, "entries")?, (id, entry))?;
+                    return Ok(());
+                }
+                let message = self.admission.borrow().limit_message(status);
+                Err(js.throw(js.new_instance("RangeError", &[js.string(&message)])?))
+            },
+        )
     }
 }

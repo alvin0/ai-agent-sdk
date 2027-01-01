@@ -1,4 +1,8 @@
 use super::{Js, JsResult, Type, session::freeze};
+use crate::skill::provider::{
+    SkillCatalogError,
+    identity::{PROVIDER_KIND, Providers},
+};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let operation = js.text(&js.get_static(args, "0")?).unwrap_or_default();
@@ -21,8 +25,8 @@ fn provider<J: Js>(js: J, hooks: &J::Value, value: J::Value, require_marker: boo
         return sdk_error(
             js,
             hooks,
-            "Skill provider definition is invalid",
-            "SKILL_PROVIDER_INVALID",
+            &SkillCatalogError::InvalidProvider.to_string(),
+            SkillCatalogError::InvalidProvider.code().unwrap_or_default(),
         );
     }
     result
@@ -32,7 +36,7 @@ fn capture<J: Js>(js: J, hooks: &J::Value, value: J::Value, require_marker: bool
     let source = js.call_static(hooks, "objectValue", &[value])?;
     let version = js.get_static(hooks, "version")?;
     if require_marker {
-        if !js.equal(&own(js, hooks, &source, ("kind", true))?, &js.string("skill-provider")) {
+        if !js.equal(&own(js, hooks, &source, ("kind", true))?, &js.string(PROVIDER_KIND)) {
             return sdk_error(
                 js,
                 hooks,
@@ -61,11 +65,7 @@ fn capture<J: Js>(js: J, hooks: &J::Value, value: J::Value, require_marker: bool
     let list = method(js, &source, "list", true)?;
     let load = method(js, &source, "load", true)?;
     let resource = method(js, &source, "readResource", false)?;
-    let record = js.record(&[
-        ("kind", js.string("skill-provider")),
-        ("apiVersion", version),
-        ("id", id),
-    ])?;
+    let record = js.record(&[("kind", js.string(PROVIDER_KIND)), ("apiVersion", version), ("id", id)])?;
     for (method, key, label) in [
         (list, "list", "list"),
         (load, "load", "load"),
@@ -147,7 +147,7 @@ fn capture_source<J: Js>(js: J, hooks: &J::Value, value: J::Value) -> JsResult<J
         js.call_static(hooks, "validateSkillSource", std::slice::from_ref(&source))?;
         return Ok(source);
     }
-    if !js.equal(&kind, &js.string("skill-provider")) {
+    if !js.equal(&kind, &js.string(PROVIDER_KIND)) {
         return sdk_error(
             js,
             hooks,
@@ -163,41 +163,33 @@ fn capture_source<J: Js>(js: J, hooks: &J::Value, value: J::Value) -> JsResult<J
 }
 
 pub(super) fn check_ids<J: Js>(js: J, hooks: &J::Value, sources: &[J::Value], providers_only: bool) -> JsResult<J, ()> {
-    let ids = js.new_instance("Map", &[])?;
-    let mut filtered = 0_u32;
+    let mut ids = Providers::default();
     for (index, source) in sources.iter().enumerate() {
         let kind = js.get_static(source, "kind")?;
-        if (providers_only && !js.equal(&kind, &js.string("skill-provider")))
-            || (!providers_only && js.equal(&kind, &js.string("skill")))
+        if (providers_only && !js.equal(&kind, &js.string(PROVIDER_KIND)))
+            || (!providers_only && js.equal(&kind, &js.string(crate::skill::INLINE_KIND)))
         {
             continue;
         }
-        let index = if providers_only {
-            filtered
-        } else {
-            u32::try_from(index).map_err(|_| js.error("RangeError", "Too many skill providers"))?
-        };
+        let slot = ids
+            .index(index, providers_only)
+            .ok_or_else(|| js.error("RangeError", "Too many skill providers"))?;
         let id = js.get_static(source, "id")?;
-        let first = js.call_static(&ids, "get", std::slice::from_ref(&id))?;
-        if !js.is_undefined(&first) {
+        if let Err(conflict) = ids.check(&js.text(&id).unwrap_or_default(), slot) {
             let error = js.call_static(
                 hooks,
                 "capabilityIdentityError",
                 &[
-                    js.string("SKILL_PROVIDER_ID_CONFLICT"),
-                    js.string("skill-provider-id"),
-                    first,
-                    js.number(f64::from(index)),
+                    js.string(conflict.code()),
+                    js.string(conflict.namespace),
+                    js.number(f64::from(conflict.first)),
+                    js.number(f64::from(conflict.second)),
                 ],
             )?;
             return Err(js.throw(error));
         }
-        js.call_static(
-            &ids,
-            "set",
-            &[js.get_static(source, "id")?, js.number(f64::from(index))],
-        )?;
-        filtered += 1;
+        let stored = js.get_static(source, "id")?;
+        ids.claim(js.text(&stored).unwrap_or_default(), slot);
     }
     Ok(())
 }

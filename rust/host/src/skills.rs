@@ -1,12 +1,16 @@
 //! Ordered skill catalogs and bounded filesystem discovery.
+mod files;
 pub use crate::core::{
     node::skill_fs::file::{
         FileCandidate, FileCatalog, FileReference, FileSystemSkillIoEvent, FileSystemSkillIoOperation,
         FileSystemSkillIoPhase,
     },
     skill::{
-        AgentSkillOptions, SkillCandidateRejectionReason, SkillCandidateValidationError, SkillTool, SkillTools,
+        AgentSkillOptions, SKILL_CANDIDATE_LIMITS, SkillCandidateLimits, SkillCandidateRejectionReason,
+        SkillCandidateValidationError, SkillTool, SkillTools,
         definition_constants::*,
+        provider::*,
+        provider_constants::{SKILL_ERROR_CODES, SKILL_PROVIDER_API_VERSION},
         sdk::{
             Invocation, ResourceSummary, Skill, SkillCatalog, SkillError, SkillResourceBase, SkillSummary,
             validate_skill_id, validate_skill_resource_path,

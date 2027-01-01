@@ -98,3 +98,26 @@ async fn explicit_roots_and_overlapping_lookups_keep_their_own_signal() -> Test 
     assert!(other.resolve(item.reference()).await?.is_none());
     Ok(())
 }
+
+#[tokio::test]
+async fn file_plugin_activates_and_restores_through_the_public_catalog() -> Test {
+    use ai_agent_sdk::skills::SkillCatalog;
+    let root = login_home::Home::create()?;
+    let path = create(&root.0, "ticket")?;
+    let provider = FileSystemSkills::new(root.0.join("skills"), "team")?.plugin();
+    let build = || SkillCatalog::builder().plugin(provider.clone()).build();
+    let catalog = build()?;
+    catalog.discover().await?;
+    let skill = catalog.activate("ticket").await?.ok_or("missing body")?;
+    assert_eq!(skill.instructions, "Read me.");
+    let saved = catalog.activated_skill_references().pop().ok_or("no reference")?;
+    let next = build()?;
+    next.restore_reference(&saved).await?;
+    assert_eq!(
+        next.read_resource("ticket", "guide.md").await?.as_deref(),
+        Some("details")
+    );
+    fs::write(path, "---\nname: ticket\ndescription: Changed.\n---\nRetired.")?;
+    assert!(build()?.restore_reference(&saved).await.is_err());
+    Ok(())
+}

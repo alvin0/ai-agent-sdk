@@ -1,6 +1,6 @@
 //! Activation and restore decisions for host-owned skill definitions.
 
-const COMPARISON_OBJECT_LIMIT: usize = 2_048;
+pub(crate) const COMPARISON_OBJECT_LIMIT: usize = 2_048;
 const ARRAY_TAG: f64 = 4.0;
 const OBJECT_TAG: f64 = 5.0;
 

@@ -1,4 +1,5 @@
 //! Filesystem skill plans over the discovery, activation and resource reader effects.
+mod catalog;
 use super::{config, run};
 use crate::{
     io::{AbortController, Host},

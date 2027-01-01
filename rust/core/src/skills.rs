@@ -1,5 +1,6 @@
 //! Ordered admission for one skill catalog discovery.
 
+pub(crate) mod admission;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

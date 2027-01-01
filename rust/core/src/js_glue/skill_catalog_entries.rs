@@ -8,6 +8,7 @@ use super::{
     skill_provider_definition::{check_ids, sdk_error},
     skill_provider_snapshot::bytes,
 };
+use crate::skill::{flow::Kind, ownership, provider::SkillCatalogError};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let name = js.text(&js.get_static(args, "0")?).unwrap_or_default();
@@ -50,27 +51,20 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         "read" => promise(js, |scope| async move {
             read(js, &scope, &hooks, (value, second, third)).await
         }),
-        "referenceInvalid" => reference_error(
-            js,
-            &hooks,
-            "Persisted skill reference is invalid",
-            "SKILL_REFERENCE_INVALID",
-        ),
-        "referenceUnavailable" => reference_error(
-            js,
-            &hooks,
-            "Persisted skill reference is unavailable",
-            "SKILL_REFERENCE_UNAVAILABLE",
-        ),
+        "referenceInvalid" => reference_error(js, &hooks, SkillCatalogError::InvalidReference),
+        "referenceUnavailable" => reference_error(js, &hooks, SkillCatalogError::UnavailableReference),
         _ => Err(js.error("TypeError", "Unknown skill catalog entry operation")),
     }
 }
 
 /// A persisted reference failure as an `AgentSdkError` the caller throws.
-fn reference_error<J: Js>(js: J, hooks: &J::Value, message: &str, code: &str) -> JsResult<J> {
+fn reference_error<J: Js>(js: J, hooks: &J::Value, error: SkillCatalogError) -> JsResult<J> {
     js.construct(
         &js.get_static(hooks, "AgentSdkError")?,
-        &[js.string(message), js.string(code)],
+        &[
+            js.string(&error.to_string()),
+            js.string(error.code().unwrap_or_default()),
+        ],
     )
 }
 
@@ -121,7 +115,7 @@ fn capture_sources<J: Js>(js: J, hooks: &J::Value, sources: &J::Value) -> JsResu
     let mut lifetime = super::callback::CallbackScope::new(js);
     let hooks_copy = hooks.clone();
     let capture = lifetime.function(move |[source, _, _]| {
-        if js.equal(&js.get_static(&source, "kind")?, &js.string("skill")) {
+        if js.equal(&js.get_static(&source, "kind")?, &js.string(crate::skill::INLINE_KIND)) {
             js.call_static(&hooks_copy, "validateSkillSource", std::slice::from_ref(&source))?;
             return Ok(source);
         }
@@ -134,8 +128,8 @@ fn capture_sources<J: Js>(js: J, hooks: &J::Value, sources: &J::Value) -> JsResu
             return sdk_error(
                 js,
                 &hooks_copy,
-                "Persisted skill reference is invalid",
-                "SKILL_REFERENCE_INVALID",
+                &SkillCatalogError::InvalidReference.to_string(),
+                SkillCatalogError::InvalidReference.code().unwrap_or_default(),
             );
         }
         js.call_static(&hooks_copy, "captureSkillProviderPlugin", &[source])
@@ -146,11 +140,13 @@ fn capture_sources<J: Js>(js: J, hooks: &J::Value, sources: &J::Value) -> JsResu
 }
 
 pub(super) fn is_runtime<J: Js>(js: J, hooks: &J::Value, source: &J::Value) -> JsResult<J, bool> {
-    Ok(js.equal(&js.get_static(source, "kind")?, &js.string("skill-provider"))
-        && js.equal(
-            &js.opt_get_static(&descriptor(js, source)?, "value")?,
-            &js.get_static(hooks, "version")?,
-        ))
+    Ok(js.equal(
+        &js.get_static(source, "kind")?,
+        &js.string(crate::skill::provider::identity::PROVIDER_KIND),
+    ) && js.equal(
+        &js.opt_get_static(&descriptor(js, source)?, "value")?,
+        &js.get_static(hooks, "version")?,
+    ))
 }
 
 fn reference<J: Js>(js: J, source: &J::Value) -> JsResult<J> {
@@ -206,7 +202,7 @@ fn summaries<J: Js>(js: J, entries: &J::Value) -> JsResult<J> {
 
 fn resource_content<J: Js>(
     js: J,
-    hooks: &J::Value,
+    _hooks: &J::Value,
     content: J::Value,
     (path, provider): (&J::Value, Option<J::Value>),
 ) -> JsResult<J> {
@@ -226,14 +222,9 @@ fn resource_content<J: Js>(
         )?;
         return Err(js.throw(js.new_instance("TypeError", &[message])?));
     }
-    let max = js.get_static(hooks, "maxResourceChars")?;
-    if js.string_units(&content).unwrap_or_default() > js.numeric(&max).unwrap_or_default() {
-        let message = js.call_static(
-            &js.string("skill resource '"),
-            "concat",
-            &[path.clone(), js.string("' exceeds "), max, js.string(" characters")],
-        )?;
-        return Err(js.throw(js.new_instance("RangeError", &[message])?));
+    if ownership::resource_limit(js.string_units(&content).unwrap_or_default()) {
+        let message = ownership::resource_error(&js.text(path).unwrap_or_default());
+        return Err(js.throw(js.new_instance("RangeError", &[js.string(&message)])?));
     }
     Ok(content)
 }
@@ -264,38 +255,41 @@ async fn load<J: Js>(
     }
     let summary = js.get_static(&entry, "summary")?;
     let resource = js.get_static(&input, "resourceBase")?;
-    let resource = if js.nullish(&resource) {
-        js.get_static(&summary, "resourceBase")?
+    let base = (!js.nullish(&resource)).then_some(resource);
+    let fallback = if base.is_none() {
+        Some(js.get_static(&summary, "resourceBase")?)
     } else {
-        resource
+        None
     };
+    let fields = ownership::Listing {
+        id: id.clone(),
+        source: js.get_static(&summary, "source")?,
+        provider: js.get_static(&provider, "id")?,
+        invocation: js.get_static(&summary, "invocation")?,
+    }
+    .overlay(Kind::Legacy, base, fallback);
     let resolved = overlay(
         js,
         input,
         &[
-            ("source", js.get_static(&summary, "source")?),
-            ("provider", js.get_static(&provider, "id")?),
-            ("invocation", js.get_static(&summary, "invocation")?),
+            ("source", fields.source),
+            ("provider", fields.provider),
+            ("invocation", fields.invocation),
         ],
     )?;
-    if !js.is_undefined(&resource) {
-        js.set(&resolved, "resourceBase", &resource)?;
+    if let Some(value) = fields.base
+        && !js.is_undefined(&value)
+    {
+        js.set(&resolved, "resourceBase", &value)?;
     }
     let resolved = js.call_static(hooks, "defineSkill", &[resolved])?;
-    if !js.equal(&js.get_static(&resolved, "id")?, &id) {
-        let message = js.call_static(
-            &js.string("skill provider '"),
-            "concat",
-            &[
-                js.get_static(&provider, "id")?,
-                js.string("' loaded '"),
-                js.get_static(&resolved, "id")?,
-                js.string("' for candidate '"),
-                id,
-                js.string("'"),
-            ],
-        )?;
-        return Err(js.throw(js.new_instance("TypeError", &[message])?));
+    let actual = js.get_static(&resolved, "id")?;
+    if !js.equal(&actual, &id) {
+        let provider = js.text(&js.get_static(&provider, "id")?).unwrap_or_default();
+        let loaded = js.text(&js.get_static(&resolved, "id")?).unwrap_or_default();
+        if let Err(error) = ownership::identity(Kind::Legacy, &provider, &js.text(&id).unwrap_or_default(), &loaded) {
+            return Err(js.throw(js.new_instance("TypeError", &[js.string(&error.to_string())])?));
+        }
     }
     Ok(resolved)
 }

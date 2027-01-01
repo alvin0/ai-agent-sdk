@@ -52,7 +52,10 @@ impl<J: Js> Catalog<J> {
         let entries = next.clone();
         let commit = js.function(move |_| catalog.commit_discovery(&entries))?;
         let allowed = self.get("allowed")?;
-        let empty = if js.equal(&js.opt_get(&allowed, "length")?, &js.number(0.0)) {
+        let limit = crate::js_glue::sync_policy::encode(js, js.opt_get(&allowed, "length")?)?
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok());
+        let empty = if crate::skill::discovery::disabled(limit) {
             let catalog = self.clone();
             js.function(move |_| {
                 catalog.map("activated", "clear", &[])?;

@@ -4,9 +4,12 @@ use crate::{
     provider_http::policy::js_trim,
 };
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+mod fields;
+use super::SkillCandidateRejectionReason;
+use crate::skills::admission::{Scan, SnapshotBudget, SnapshotError};
+use fields::Field;
+pub(super) use fields::validate_summary;
 
-const MAX_CANDIDATES: u64 = 1024;
 const META_KEYS: &[&str] = &["revision", "candidates"];
 const CANDIDATE_KEYS: &[&str] = &[
     "id",
@@ -33,14 +36,14 @@ fn catalog(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
     exact(&host("keys", Value::Null)?, META_KEYS)?;
     let revision = bounded(&field(host, "revision", false)?, 1024, true).ok_or_else(invalid)?;
     let count = host("catalogLength", Value::Null)?.as_u64().ok_or_else(invalid)?;
-    let mut bytes = number(&host("initialBytes", json!(revision))?);
+    let bytes = number(&host("initialBytes", json!(revision))?);
     let max_count = number(get(input, "maxSkills"));
     let max_bytes = number(get(input, "maxBytes"));
     let strict = get(input, "strict") == true;
     let provider = get(input, "provider");
-    let mut admitted = 0.0;
-    let mut ids = HashMap::new();
-    for index in 0..count.min(MAX_CANDIDATES) {
+    let mut budget = SnapshotBudget::new(bytes, max_count, max_bytes);
+    let scan = Scan::new(count);
+    for index in 0..scan.end {
         let row = capture(index, provider, host);
         let candidate = match row {
             Ok(value) => value,
@@ -49,39 +52,38 @@ fn catalog(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
                 continue;
             }
         };
-        if admitted >= max_count {
-            reject(host, "candidate-limit", strict)?;
-            continue;
-        }
         let id = get(&candidate, "id").as_str().unwrap_or_default();
-        if let Some(first) = ids.get(id) {
-            reject(host, "duplicate-id", false)?;
-            if strict {
-                host("duplicate", json!([first, index]))?;
-            }
+        if let Err(first) = budget.inspect(id) {
+            excess(host, (first, index), strict)?;
             continue;
         }
         let reference = json!({
             "id": id, "source": get(&candidate, "source"), "provider": provider, "catalogRevision": revision,
         });
-        let size = number(&host("stage", json!([candidate, reference]))?) + if admitted > 0.0 { 2.0 } else { 0.0 };
-        if bytes + size > max_bytes {
-            reject(host, "catalog-byte-limit", strict)?;
+        let size = number(&host("stage", json!([candidate, reference]))?);
+        if !budget.commit(id, index, size) {
+            reject(host, SkillCandidateRejectionReason::CatalogByteLimit, strict)?;
             continue;
         }
-        bytes += size;
-        admitted += 1.0;
-        ids.insert(id.to_owned(), index);
         host("commit", Value::Null)?;
     }
-    if count > MAX_CANDIDATES {
-        host("candidate", json!(MAX_CANDIDATES)).ok();
-        reject(host, "candidate-limit", strict)?;
+    if scan.truncated {
+        host("candidate", json!(scan.end)).ok();
+        reject(host, SkillCandidateRejectionReason::CandidateLimit, strict)?;
     }
     Ok(json!(revision))
 }
 
-fn reject(host: &mut PolicyEffect<'_>, reason: &str, strict: bool) -> Result<(), Value> {
+fn excess(host: &mut PolicyEffect<'_>, (first, index): (Option<u64>, u64), strict: bool) -> Result<(), Value> {
+    let (reason, error) = SnapshotBudget::excess(first, strict);
+    reject(host, reason, matches!(error, Some(SnapshotError::Invalid)))?;
+    if let Some(SnapshotError::Duplicate(slot)) = error {
+        host("duplicate", json!([slot, index]))?;
+    }
+    Ok(())
+}
+
+fn reject(host: &mut PolicyEffect<'_>, reason: SkillCandidateRejectionReason, strict: bool) -> Result<(), Value> {
     host("diagnostic", json!(reason))?;
     if strict {
         return Err(invalid());
@@ -89,34 +91,29 @@ fn reject(host: &mut PolicyEffect<'_>, reason: &str, strict: bool) -> Result<(),
     Ok(())
 }
 
-type Candidate = Result<Value, &'static str>;
+type Candidate = Result<Value, SkillCandidateRejectionReason>;
 
 fn capture(index: u64, provider_id: &Value, host: &mut PolicyEffect<'_>) -> Candidate {
-    const BAD: &str = "candidate-invalid";
+    const BAD: SkillCandidateRejectionReason = SkillCandidateRejectionReason::CandidateInvalid;
     host("candidate", json!(index)).map_err(|_| BAD)?;
     host("object", Value::Null).map_err(|_| BAD)?;
     let instructions = field(host, "instructions", true).map_err(|_| BAD)?;
     if !instructions.is_null() {
         if !instructions.as_str().is_some_and(|value| text_size(value).0 <= 40_000) {
-            return Err("instructions-invalid");
+            return Err(SkillCandidateRejectionReason::InstructionsInvalid);
         }
         return Err(BAD);
     }
     exact(&host("keys", Value::Null).map_err(|_| BAD)?, CANDIDATE_KEYS).map_err(|_| BAD)?;
-    let id = field_text(host, ("id", 256, false), "id-invalid")?;
-    if !identity(&id) {
-        return Err("id-invalid");
-    }
-    let provider = field_text(host, ("provider", 256, false), "provider-mismatch")?;
-    if provider != *provider_id {
-        return Err("provider-mismatch");
-    }
-    let name = field_text(host, ("name", 256, false), "name-invalid")?;
-    let description = field_text(host, ("description", 2048, false), "description-invalid")?;
-    let trigger = field_text(host, ("whenToUse", 2048, true), "trigger-invalid")?;
-    let invocation = invocation(host).map_err(|_| "invocation-invalid")?;
-    host("locator", Value::Null).map_err(|_| "locator-invalid")?;
-    let source = field_text(host, ("source", 256, false), BAD)?;
+    let owner = provider_id.as_str().unwrap_or_default();
+    let id = field_text(host, Field::Id, owner)?;
+    let provider = field_text(host, Field::Provider, owner)?;
+    let name = field_text(host, Field::Name, owner)?;
+    let description = field_text(host, Field::Description, owner)?;
+    let trigger = field_text(host, Field::Hint, owner)?;
+    let invocation = invocation(host).map_err(|_| SkillCandidateRejectionReason::InvocationInvalid)?;
+    host("locator", Value::Null).map_err(|_| SkillCandidateRejectionReason::LocatorInvalid)?;
+    let source = field_text(host, Field::Source, owner)?;
     let mut result = Map::new();
     result.extend([
         ("id".into(), id),
@@ -181,13 +178,13 @@ fn invocation(host: &mut PolicyEffect<'_>) -> PolicyResult {
     Ok(json!({ "modelInvocable": model, "userInvocable": user }))
 }
 
-fn field_text(host: &mut PolicyEffect<'_>, selector: (&str, usize, bool), reason: &'static str) -> Candidate {
-    let (name, max, optional) = selector;
-    let value = field(host, name, optional).map_err(|_| reason)?;
-    if value.is_null() && optional {
-        return Ok(Value::Null);
+fn field_text(host: &mut PolicyEffect<'_>, key: Field, provider: &str) -> Candidate {
+    let value = field(host, key.name(), key.optional()).map_err(|_| key.rejection())?;
+    if !value.is_null() && !value.is_string() {
+        return Err(key.rejection());
     }
-    bounded(&value, max, false).map(|value| json!(value)).ok_or(reason)
+    key.validate(value.as_str(), provider)?;
+    Ok(value)
 }
 
 fn checked(host: &mut PolicyEffect<'_>, name: &str, max: usize, exact: bool) -> PolicyResult {
@@ -213,9 +210,17 @@ fn exact(keys: &Value, allowed: &[&str]) -> Result<(), Value> {
 
 fn bounded(value: &Value, max: usize, exact: bool) -> Option<String> {
     let text = value.as_str()?;
+    valid_label(text, max, exact).then(|| text.to_owned())
+}
+
+pub(super) fn valid_revision(text: &str) -> bool {
+    valid_label(text, 1024, true)
+}
+
+pub(super) fn valid_label(text: &str, max: usize, exact: bool) -> bool {
     let trimmed = js_trim(text);
     let (units, bytes) = text_size(text);
-    (!trimmed.is_empty() && (!exact || trimmed == text) && units <= max && bytes <= max).then(|| text.to_owned())
+    !trimmed.is_empty() && (!exact || trimmed == text) && units <= max && bytes <= max
 }
 
 fn identity(id: &Value) -> bool {

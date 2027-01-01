@@ -246,17 +246,19 @@ impl<J: Js> Catalog<J> {
     }
 
     fn direct(&self, source: &J::Value) -> JsResult<J, bool> {
-        Ok(self.js.equal(&self.js.get(source, "kind")?, &self.js.string("skill")))
+        Ok(self.js.equal(
+            &self.js.get(source, "kind")?,
+            &self.js.string(crate::skill::INLINE_KIND),
+        ))
     }
 
     fn activated_summaries(&self) -> JsResult<J> {
         let js = self.js;
-        let mut active = Vec::new();
-        for summary in js.elements(&self.get("visible")?)? {
-            if js.truthy(&self.map("activated", "has", &[js.get(&summary, "id")?])?) {
-                active.push(summary);
-            }
-        }
+        let rows = js.elements(&self.get("visible")?)?.into_iter().map(|summary| {
+            let found = js.truthy(&self.map("activated", "has", &[js.get(&summary, "id")?])?);
+            Ok::<_, J::Error>((summary, found))
+        });
+        let active = crate::skill::ownership::active_summaries(rows)?;
         self.freeze(js.array(&active)?)
     }
 
@@ -271,14 +273,18 @@ impl<J: Js> Catalog<J> {
 
     fn provider(&self, id: &J::Value) -> JsResult<J> {
         let js = self.js;
-        for source in js.elements(&self.get("sources")?)? {
-            if js.truthy(&self.hook("isRuntimeProvider", std::slice::from_ref(&source))?)
-                && js.equal(&js.get(&source, "id")?, id)
-            {
-                return Ok(source);
-            }
-        }
-        Ok(js.undefined())
+        let sources = js.elements(&self.get("sources")?)?.into_iter().map(|source| {
+            let plugin = if js.truthy(&self.hook("isRuntimeProvider", std::slice::from_ref(&source))?) {
+                js.text(&js.get(&source, "id")?)
+            } else {
+                None
+            };
+            Ok::<_, J::Error>((source, plugin))
+        });
+        Ok(
+            crate::skill::ownership::find_owner(&js.text(id).unwrap_or_default(), sources)?
+                .unwrap_or_else(|| js.undefined()),
+        )
     }
 
     fn reference_owner(&self, value: J::Value) -> JsResult<J> {
@@ -292,7 +298,7 @@ impl<J: Js> Catalog<J> {
             let error = js.construct(
                 &js.get(&self.hooks, "AgentSdkError")?,
                 &[
-                    js.string("Persisted skill reference has no matching provider"),
+                    js.string(&crate::skill::provider::SkillCatalogError::MissingProvider.to_string()),
                     js.get(&self.hooks, "referenceInvalidCode")?,
                 ],
             )?;

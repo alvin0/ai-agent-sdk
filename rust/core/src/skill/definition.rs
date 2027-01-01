@@ -58,7 +58,7 @@ fn definition(host: &mut PolicyEffect<'_>) -> PolicyResult {
 }
 
 fn provider(host: &mut PolicyEffect<'_>) -> PolicyResult {
-    if host("kind", Value::Null)? != "skill-provider" {
+    if host("kind", Value::Null)? != super::provider::identity::PROVIDER_KIND {
         return Err(policy_fault("TypeError", "skill provider kind must be skill-provider"));
     }
     text(&host("text", json!("id"))?, "skill provider id", None, false)?;
@@ -122,8 +122,12 @@ pub(super) fn candidate_fields() -> [(&'static str, u64, SkillCandidateRejection
         ("name", MAX_SKILL_NAME_CHARS, NameInvalid),
         ("description", MAX_SKILL_DESCRIPTION_CHARS, DescriptionInvalid),
         ("whenToUse", MAX_SKILL_WHEN_TO_USE_CHARS, TriggerInvalid),
-        ("source", 256, CandidateInvalid),
-        ("provider", 256, CandidateInvalid),
+        ("source", super::SKILL_CANDIDATE_LIMITS.source_chars, CandidateInvalid),
+        (
+            "provider",
+            super::SKILL_CANDIDATE_LIMITS.provider_chars,
+            CandidateInvalid,
+        ),
     ]
 }
 

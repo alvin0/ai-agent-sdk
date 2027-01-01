@@ -1,0 +1,284 @@
+{
+  "limits": {
+    "idChars": 128,
+    "nameChars": 256,
+    "descriptionChars": 2048,
+    "whenToUseChars": 2048,
+    "instructionsChars": 40000,
+    "sourceChars": 256,
+    "providerChars": 256,
+    "maxCandidates": 1024
+  },
+  "search": "help/examples.md:1 [(root)] Examples.",
+  "listed": [
+    {
+      "id": "direct",
+      "name": "direct",
+      "description": "Direct.",
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": true
+      },
+      "source": "runtime",
+      "provider": "inline"
+    },
+    {
+      "id": "help",
+      "name": "Help",
+      "description": "Support.",
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": false
+      },
+      "source": "app",
+      "provider": "registry"
+    },
+    {
+      "id": "old",
+      "name": "Help",
+      "description": "Support.",
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": false
+      },
+      "source": "app",
+      "provider": "local"
+    }
+  ],
+  "help": {
+    "kind": "skill",
+    "id": "help",
+    "name": "help",
+    "description": "Details.",
+    "instructions": "Assist.",
+    "resources": {},
+    "resourceManifest": [
+      {
+        "path": "examples.md"
+      }
+    ],
+    "invocation": {
+      "modelInvocable": true,
+      "userInvocable": false
+    },
+    "source": "app",
+    "provider": "registry",
+    "resourceBase": {
+      "kind": "opaque",
+      "value": "docs"
+    }
+  },
+  "old": {
+    "kind": "skill",
+    "id": "old",
+    "name": "old",
+    "description": "Old.",
+    "instructions": "Edit.",
+    "resources": {},
+    "resourceManifest": [],
+    "invocation": {
+      "modelInvocable": true,
+      "userInvocable": false
+    },
+    "source": "app",
+    "provider": "local"
+  },
+  "read": "Examples.",
+  "resources": [
+    {
+      "path": "examples.md"
+    }
+  ],
+  "active": [
+    {
+      "id": "help",
+      "name": "Help",
+      "description": "Support.",
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": false
+      },
+      "source": "app",
+      "provider": "registry"
+    },
+    {
+      "id": "old",
+      "name": "Help",
+      "description": "Support.",
+      "invocation": {
+        "modelInvocable": true,
+        "userInvocable": false
+      },
+      "source": "app",
+      "provider": "local"
+    }
+  ],
+  "refs": [
+    {
+      "id": "help",
+      "source": "app",
+      "provider": "registry",
+      "catalogRevision": "v1",
+      "locator": {
+        "group": 3
+      },
+      "resourceBase": {
+        "kind": "opaque",
+        "value": "docs"
+      }
+    }
+  ],
+  "restored": {
+    "kind": "skill",
+    "id": "help",
+    "name": "help",
+    "description": "Details.",
+    "instructions": "Assist.",
+    "resources": {},
+    "resourceManifest": [
+      {
+        "path": "examples.md"
+      }
+    ],
+    "invocation": {
+      "modelInvocable": true,
+      "userInvocable": true
+    },
+    "source": "app",
+    "provider": "registry",
+    "resourceBase": {
+      "kind": "opaque",
+      "value": "docs"
+    }
+  },
+  "renewed": [
+    {
+      "id": "help",
+      "source": "app",
+      "provider": "registry",
+      "catalogRevision": "v1",
+      "locator": {
+        "group": 3
+      },
+      "resourceBase": {
+        "kind": "opaque",
+        "value": "docs"
+      }
+    }
+  ],
+  "after": [],
+  "diagnostics": [
+    {
+      "type": "skill-candidate-rejected",
+      "code": "SKILL_CANDIDATE_REJECTED",
+      "providerId": "registry",
+      "candidateId": "invalid",
+      "reason": "name-invalid"
+    },
+    {
+      "type": "skill-candidate-rejected",
+      "code": "SKILL_CANDIDATE_REJECTED",
+      "providerId": "registry",
+      "candidateId": "invalid",
+      "reason": "name-invalid"
+    }
+  ],
+  "log": [
+    [
+      "list",
+      [
+        "help",
+        "direct",
+        "old"
+      ]
+    ],
+    [
+      "load",
+      {
+        "id": "help",
+        "source": "app",
+        "provider": "registry",
+        "catalogRevision": "v1",
+        "locator": {
+          "group": 3
+        }
+      }
+    ],
+    [
+      "load",
+      {
+        "id": "help",
+        "source": "app",
+        "provider": "registry",
+        "catalogRevision": "v1",
+        "locator": {
+          "group": 3
+        }
+      }
+    ],
+    [
+      "read",
+      {
+        "id": "help",
+        "source": "app",
+        "provider": "registry",
+        "catalogRevision": "v1",
+        "locator": {
+          "group": 3
+        }
+      },
+      "examples.md"
+    ],
+    [
+      "load",
+      {
+        "id": "help",
+        "source": "app",
+        "provider": "registry",
+        "catalogRevision": "v1",
+        "locator": {
+          "group": 3
+        }
+      }
+    ],
+    [
+      "load",
+      {
+        "id": "help",
+        "source": "app",
+        "provider": "registry",
+        "catalogRevision": "v1",
+        "locator": {
+          "group": 3
+        }
+      }
+    ],
+    [
+      "read",
+      {
+        "id": "help",
+        "source": "app",
+        "provider": "registry",
+        "catalogRevision": "v1",
+        "locator": {
+          "group": 3
+        }
+      },
+      "examples.md"
+    ],
+    [
+      "list",
+      [
+        "help",
+        "direct",
+        "old"
+      ]
+    ]
+  ],
+  "checks": {
+    "strict": "Skill catalog snapshot is invalid",
+    "duplicate": "Capability identity conflicts in this scope",
+    "missing": "configured skill not available: help",
+    "aborted": "leave"
+  }
+}

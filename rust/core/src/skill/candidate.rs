@@ -93,3 +93,43 @@ impl SkillSummary {
         Ok(())
     }
 }
+
+/// Limits measured in UTF-16 code units, except for the number of candidates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillCandidateLimits {
+    /// Maximum identifier length.
+    pub id_chars: u64,
+    /// Maximum display name length.
+    pub name_chars: u64,
+    /// Maximum description length.
+    pub description_chars: u64,
+    /// Maximum length of an optional usage hint.
+    pub when_to_use_chars: u64,
+    /// Maximum length of an instruction body.
+    pub instructions_chars: u64,
+    /// Maximum source label length.
+    pub source_chars: u64,
+    /// Maximum provider label length.
+    pub provider_chars: u64,
+    /// Maximum candidates from one provider.
+    pub max_candidates: u64,
+}
+
+/// Bounds used to validate skill definitions and provider candidates.
+pub const SKILL_CANDIDATE_LIMITS: SkillCandidateLimits = {
+    use super::definition_constants::{
+        MAX_SKILL_CANDIDATES, MAX_SKILL_DESCRIPTION_CHARS, MAX_SKILL_ID_CHARS, MAX_SKILL_INSTRUCTIONS_CHARS,
+        MAX_SKILL_NAME_CHARS, MAX_SKILL_WHEN_TO_USE_CHARS,
+    };
+    SkillCandidateLimits {
+        id_chars: MAX_SKILL_ID_CHARS,
+        name_chars: MAX_SKILL_NAME_CHARS,
+        description_chars: MAX_SKILL_DESCRIPTION_CHARS,
+        when_to_use_chars: MAX_SKILL_WHEN_TO_USE_CHARS,
+        instructions_chars: MAX_SKILL_INSTRUCTIONS_CHARS,
+        source_chars: MAX_SKILL_NAME_CHARS,
+        provider_chars: MAX_SKILL_NAME_CHARS,
+        max_candidates: MAX_SKILL_CANDIDATES,
+    }
+};

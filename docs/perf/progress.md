@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The catalog of skills has one owner (2027-01-02)
+
+- **Range:** the commit after `0a12b627`. Core ABI stays 1059. Business modules in `js_glue`: 58 → 51. The matrix stays at 43 done and 75 partial. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Seven modules left the business modules:** the catalog, its discovery, lookup and entries, the definition of a provider and the comparison of revisions. Loading, activating, reading and restoring a skill is one sequence in the core (`skill/flow.rs`), and both the binding and Rust applications drive it. Which provider owns a reference, when a candidate is rejected and when a loaded skill is out of date are decided there.
+- **New in the Rust API:** `SkillCatalog::builder` with providers that an application writes itself (`SkillProvider`, and `SkillProviderPlugin` for references that can be restored in another session), an allowlist, limits, strict candidates, diagnostics, cancellation, refresh and search.
+- **A provider may ask the same catalog again:** no lock is held while the code of an application runs, a test covers it.
+- **Checks of the lane:** 590 tests of the Rust consumer, 52 comparisons on 0.1.19, 2,138 native tests in 415 files. WASM runs on GitHub.
+- **Left in the area:** sessions, hooks, snapshots and the options of an agent. They close the row `skills`.
+- **Correction:** the entry about the definition of a skill said that a Rust catalog keeps the order in which skills were given. It lists them by id, as TypeScript does.
+
 ## The skill tools of the model have one owner (2027-01-02)
 
 - **Range:** the commit after `603bdb9b`. Core ABI stays 1059. Business modules in `js_glue`: 61 → 58. The matrix stays at 43 done and 75 partial. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
@@ -14,7 +24,7 @@ One short block per chunk or integration, about 15 lines: the `scripts/perf/slic
 
 - **Range:** the commit after `31483a9d`. Core ABI stays 1059. Business modules in `js_glue`: 64 → 61. The matrix stays at 43 done and 75 partial, no row is complete with this part. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
 - **`skill_definition`, `facts` and `manifest` left the business modules.** Default values, limits, the reasons for a rejected candidate, the message about a full catalog and the order of declared and embedded resources come from the core. A skill of a Rust application goes through the same code as `defineSkill`.
-- **Three differences of the Rust API are corrected:** the instructions of a skill count for the size of the catalog, skills keep the order in which they were given, and resources are ordered as in TypeScript.
+- **Three differences of the Rust API are corrected:** the instructions of a skill count for the size of the catalog, skills are listed by id, and resources are ordered as in TypeScript.
 - **New in the Rust API:** the location for relative resources, declared resources with sizes, metadata, origin and invocation of a skill, and the public checks of ids and paths.
 - **Time limits of managed teams:** `spawn_agents`, `close_agent` and `wait_agents` have the same limit as in 0.1.19 again.
 - **Checks of the lane:** 583 tests of the Rust consumer, 246 comparisons on 0.1.19, native 2,979 of 2,981. The two others are tests with a time limit that were too slow on the debug build, all 22 of their file passed on the optimized one. WASM runs on GitHub.

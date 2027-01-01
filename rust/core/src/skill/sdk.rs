@@ -218,7 +218,7 @@ impl Skill {
         Ok(())
     }
 
-    fn size(&self) -> Result<f64, SkillError> {
+    pub(super) fn size(&self) -> Result<f64, SkillError> {
         let bytes = if self.metadata.is_some() {
             let mut encoded = String::new();
             crate::js_json::write_value(&serde_json::to_value(self)?, &mut encoded, crate::js_json::js_number);
@@ -249,8 +249,8 @@ pub(super) fn check(id: &str, key: &str, text: &str, max: Option<u64>) -> Result
 /// Ordered catalog. A failed refresh leaves the prior definitions and activations intact.
 pub struct SkillCatalog {
     summaries: Vec<SkillSummary>,
-    entries: HashMap<String, Skill>,
-    active: BTreeSet<String>,
+    pub(super) entries: HashMap<String, Skill>,
+    pub(super) active: BTreeSet<String>,
 }
 
 impl SkillCatalog {

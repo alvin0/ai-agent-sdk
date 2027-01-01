@@ -442,12 +442,27 @@
     "modules": [
       "core/composition/session_config.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "skill", "decision": "Resolve discovery bounds, references, activation, revisions and skill tool limits.",
-    "modules": [
-      "core/skill_catalog/discovery.rs", "core/skill_catalog/lookup.rs", "core/skill_catalog.rs", "core/skill_catalog_discovery.rs",
-      "core/skill_catalog_entries.rs",
-      "core/skill_provider_definition.rs", "core/skill_revision.rs"
-    ]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "skill/provider",
+    "decision": "Serialize JS promises and preserve live object identity, callbacks, abort handles and frozen projections.",
+    "evidence": {
+      "items": ["skill/flow.rs#Port", "skill/flow.rs#Action", "skill/discovery.rs#disabled",
+        "skill/discovery.rs#needs_discovery", "skill/discovery.rs#required", "skills/admission.rs#assess",
+        "skills/admission.rs#Scan", "skills/admission.rs#SnapshotBudget", "skill/ownership.rs#find_owner",
+        "skill/ownership.rs#active_summaries", "skill/ownership.rs#identity", "skill/ownership.rs#resource_limit"],
+      "fixtures": ["upgrade-skill-catalog", "upgrade-skill-definitions", "upgrade-skill-sources"],
+      "removed": "Deleted local count, byte and rejection rules, owner selection, direct and versioned identity checks and limit errors. Both catalogs drive load, read, activation and restore through Port and use the same admission and retirement rules."
+    },
+    "modules": ["core/skill_catalog/discovery.rs", "core/skill_catalog/lookup.rs", "core/skill_catalog.rs",
+      "core/skill_catalog_discovery.rs", "core/skill_catalog_entries.rs"]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "skill/revision",
+    "decision": "Inspect JS descriptors and identity, compare opaque values and adapt JS error classes.",
+    "evidence": {
+      "items": ["skill/provider/identity.rs#Providers", "skill/provider/errors.rs#SkillIdentityConflict",
+        "skill/revision.rs#Version", "skill/revision.rs#unchanged", "skill/revision.rs#traverse"],
+      "fixtures": ["upgrade-skill-catalog"],
+      "removed": "Deleted Map-based duplicate handling, local provider conflict codes and the binding's independent revision verdicts. Refresh compares the same owner, reference revision or legacy candidate and applies the same bounded traversal."
+    },
+    "modules": ["core/skill_provider_definition.rs", "core/skill_revision.rs"]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "team/teardown",
     "decision": "Keep JS capability slots and promise identity. Apply the next close effect and forward the receipt.",
     "evidence": {

@@ -10,12 +10,15 @@ pub mod catalog_operations;
 mod definition;
 pub mod definition_constants;
 pub mod discovery;
+pub(crate) mod flow;
 mod manifest;
+pub(crate) mod ownership;
+pub mod provider;
 pub mod provider_constants;
 pub mod provider_snapshot;
 mod render;
 pub mod resources;
-mod revision;
+pub(crate) mod revision;
 pub mod sdk;
 pub mod tool_names;
 pub(crate) mod tool_options;
@@ -23,7 +26,9 @@ mod validation;
 
 use serde_json::Value;
 
-pub use candidate::{SkillCandidateRejectionReason, SkillCandidateValidationError};
+pub use candidate::{
+    SKILL_CANDIDATE_LIMITS, SkillCandidateLimits, SkillCandidateRejectionReason, SkillCandidateValidationError,
+};
 pub(crate) use definition::INLINE_KIND;
 pub use definition::{DEFAULT_INVOCATION, DEFAULT_ORIGINS};
 pub use manifest::compare_labels;

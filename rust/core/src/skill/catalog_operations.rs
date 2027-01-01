@@ -1,10 +1,10 @@
+use super::flow::{Action, Kind, Port, Resource};
 use crate::{
     accounting::is_safe_integer,
     io::{
         AbortSignal, Host,
         bridge::{PolicyEffect, PolicyResult, callback_error, policy_fault},
     },
-    skill_activation::{ActivationTransition, skill_activation_transition},
     skills::{CatalogDecision, SkillCatalogAdmission},
 };
 use serde::Deserialize;
@@ -19,7 +19,7 @@ pub struct Request {
 }
 
 pub async fn run(host: &impl Host, request: Request, signal: &AbortSignal) -> PolicyResult {
-    let lookup = Lookup {
+    let mut lookup = Lookup {
         host,
         signal,
         id: &request.id,
@@ -30,7 +30,8 @@ pub async fn run(host: &impl Host, request: Request, signal: &AbortSignal) -> Po
         "read" => lookup.read().await,
         "restore" => lookup.restore().await,
         _ => Err(policy_fault("TypeError", "Unknown skill catalog operation")),
-    }
+    }?;
+    Ok(Value::Null)
 }
 
 struct Lookup<'a, H> {
@@ -46,98 +47,60 @@ impl<H: Host> Lookup<'_, H> {
             .await
             .map_err(callback_error)
     }
-
-    async fn ensure_discovered(&self) -> Result<(), Value> {
-        if self.effect("discovered").await? != true && self.effect("needsDiscovery").await? == true {
-            self.effect("discover").await?;
-        }
-        Ok(())
+}
+impl<H: Host> Port for Lookup<'_, H> {
+    type Error = Value;
+    fn id(&self) -> &str {
+        self.id
     }
-
-    async fn load(&self) -> PolicyResult {
-        self.effect("assertSignal").await?;
-        self.ensure_discovered().await?;
-        match self.effect("entry").await?.as_str() {
-            Some("direct") => self.effect("direct").await,
-            Some("runtime") => {
-                if self.effect("loadRuntime").await? == true {
-                    self.effect("resolveRuntime").await?;
-                }
-                Ok(Value::Null)
-            }
-            _ => self.effect("loadLegacy").await,
-        }
+    fn fault(&self, class: &'static str, message: String) -> Value {
+        policy_fault(class, message)
     }
-
-    async fn activate(&self) -> PolicyResult {
-        self.ensure_discovered().await?;
-        self.effect("select").await?;
-        let loaded = self.effect("loadSkill").await? == true;
-        let matches = loaded && self.effect("sameRevision").await? == true;
-        match skill_activation_transition(loaded, matches) {
-            ActivationTransition::Unavailable => Ok(Value::Null),
-            ActivationTransition::Changed => Err(policy_fault(
-                "Error",
-                format!(
-                    "skill '{}' changed while its instructions were loading; load it again",
-                    self.id,
-                ),
-            )),
-            ActivationTransition::Activate => self.effect("activate").await,
-        }
+    async fn step(&mut self, action: Action) -> Result<bool, Value> {
+        let name = match action {
+            Action::CheckSignal => "assertSignal",
+            Action::Discovered => "discovered",
+            Action::NeedsDiscovery => "needsDiscovery",
+            Action::Discover => "discover",
+            Action::Direct => "direct",
+            Action::LoadPlugin => "loadRuntime",
+            Action::ResolvePlugin => "resolveRuntime",
+            Action::LoadLegacy => "loadLegacy",
+            Action::Select => "select",
+            Action::SameRevision => "sameRevision",
+            Action::Activate => "activate",
+            Action::ValidatePath => "validatePath",
+            Action::Active => "isActivated",
+            Action::Advertised => "advertised",
+            Action::Embedded => "embedded",
+            Action::ReadPlugin => "readRuntime",
+            Action::ReadLegacy => "readLegacy",
+            Action::ReferenceOwner => "referenceOwner",
+            Action::Invalid => "invalidReference",
+            Action::Unavailable => "unavailableReference",
+            Action::LoadReference => "loadReference",
+            Action::ResolveReference => "resolveReference",
+            Action::SameResource => "sameResource",
+            Action::Publish => "publishReference",
+        };
+        Ok(self.effect(name).await? == true)
     }
-
-    async fn read(&self) -> PolicyResult {
-        self.effect("assertSignal").await?;
-        self.effect("validatePath").await?;
-        if self.effect("isActivated").await? != true {
-            return Err(policy_fault(
-                "Error",
-                format!("skill '{}' must be activated before reading resources", self.id),
-            ));
-        }
-        let information = self.effect("resourceEntry").await?;
-        if get(&information, "hasDirect") != true
-            && (get(&information, "hasManifest") != true || get(&information, "hasLegacyReader") != true)
-        {
-            self.effect("loadSkill").await?;
-        }
-        if let Some(id) = self.effect("loadedId").await?.as_str()
-            && id != self.id
-        {
-            return Err(policy_fault(
-                "TypeError",
-                format!("loaded skill '{id}' does not match '{}'", self.id),
-            ));
-        }
-        if self.effect("advertised").await? != true {
-            return Ok(Value::Null);
-        }
-        if self.effect("embedded").await? == true {
-            return Ok(Value::Null);
-        }
-        if get(&information, "runtime") == true {
-            if get(&information, "hasRuntimeReader") == true {
-                self.effect("readRuntime").await?;
-            }
-            return Ok(Value::Null);
-        }
-        self.effect("readLegacy").await
+    async fn entry(&mut self) -> Result<Kind, Value> {
+        Ok(match self.effect("entry").await?.as_str() {
+            Some("direct") => Kind::Direct,
+            Some("runtime") => Kind::Plugin,
+            _ => Kind::Legacy,
+        })
     }
-
-    async fn restore(&self) -> PolicyResult {
-        self.effect("assertSignal").await?;
-        if self.effect("referenceOwner").await? != true {
-            return self.effect("invalidReference").await;
-        }
-        if self.effect("loadReference").await? != true {
-            return self.effect("unavailableReference").await;
-        }
-        self.effect("resolveReference").await?;
-        if self.effect("sameResource").await? != true {
-            return self.effect("unavailableReference").await;
-        }
-        self.effect("publishReference").await
+    async fn resource(&mut self) -> Result<Resource, Value> {
+        serde_json::from_value(self.effect("resourceEntry").await?)
+            .map_err(|error| policy_fault("TypeError", error.to_string()))
+    }
+    async fn loaded_id(&mut self) -> Result<Option<String>, Value> {
+        Ok(self.effect("loadedId").await?.as_str().map(String::from))
+    }
+    async fn load_selected(&mut self) -> Result<bool, Value> {
+        Ok(self.effect("loadSkill").await? == true)
     }
 }
 
@@ -150,20 +113,28 @@ pub(super) fn install(options: &Value, host: &mut PolicyEffect<'_>) -> PolicyRes
     host("captureSources", Value::Null)?;
     let allowlist = host("allowlist", Value::Null)?;
     if let Some(ids) = allowlist.as_array() {
-        let mut seen = HashSet::new();
+        let mut allowed = Allowed::default();
         for id in ids {
             host("validateId", id.clone())?;
-            if !seen.insert(id.as_str().unwrap_or_default()) {
-                return Err(policy_fault(
-                    "TypeError",
-                    format!("duplicate allowed skill '{}'", id.as_str().unwrap_or_default()),
-                ));
-            }
+            allowed
+                .insert(id.as_str().unwrap_or_default())
+                .map_err(|message| policy_fault("TypeError", message))?;
         }
     }
     host("installAllowlist", Value::Null)?;
     install_direct((max_count, max_bytes), options, host)?;
     Ok(json!([max_count, max_bytes]))
+}
+
+#[derive(Default)]
+pub(super) struct Allowed<'a>(HashSet<&'a str>);
+impl<'a> Allowed<'a> {
+    pub(super) fn insert(&mut self, id: &'a str) -> Result<(), String> {
+        if !self.0.insert(id) {
+            return Err(format!("duplicate allowed skill '{id}'"));
+        }
+        Ok(())
+    }
 }
 
 fn limit(host: &mut PolicyEffect<'_>, name: &str, default: f64) -> Result<f64, Value> {
@@ -204,8 +175,4 @@ fn install_direct(limits: (f64, f64), _: &Value, host: &mut PolicyEffect<'_>) ->
         host("install", slot)?;
     }
     host("publish", Value::Null).map(|_| ())
-}
-
-fn get<'a>(value: &'a Value, key: &str) -> &'a Value {
-    value.get(key).unwrap_or(&Value::Null)
 }

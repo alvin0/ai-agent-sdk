@@ -1,4 +1,5 @@
 use super::{Js, JsResult, Type};
+use crate::skill::revision::{Reference, RevisionSource, Version};
 use crate::{skill, skill_activation::skill_locator_revisions_equal};
 use serde_json::{Value, json};
 
@@ -23,48 +24,78 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 }
 
 fn catalog<J: Js>(js: J, set: &J::Value, entries: Pair<J>, resource: &J::Value) -> JsResult<J, bool> {
-    let [left, right] = &entries;
+    let pair = version(js, &entries, resource)?;
+    pair.unchanged(
+        |(plugin, locators)| {
+            if plugin {
+                let result = captured(js, set, locators.clone())?;
+                if !js.is_undefined(&result) {
+                    return Ok(js.truthy(&result));
+                }
+            }
+            revision(js, locators)
+        },
+        |metadata| revision(js, metadata),
+    )
+}
+
+type Revisions<J> = Version<(bool, Pair<J>), Pair<J>>;
+
+fn version<J: Js>(js: J, entries: &Pair<J>, resource: &J::Value) -> JsResult<J, Revisions<J>> {
+    let [left, right] = entries;
     let direct = js.get_static(left, "direct")?;
     if !js.is_undefined(&direct) || !js.is_undefined(&js.get_static(right, "direct")?) {
-        return Ok(equal(js, &values(js, &entries, "direct")?));
+        return Ok(Version::Direct(equal(js, &values(js, entries, "direct")?)));
     }
-    if !equal(js, &values(js, &entries, "provider")?) {
-        return Ok(false);
+    if !equal(js, &values(js, entries, "provider")?) {
+        return Ok(Version::OtherOwner);
     }
     if !js.is_undefined(&js.get_static(left, "runtimeProvider")?)
         || !js.is_undefined(&js.get_static(right, "runtimeProvider")?)
     {
-        return runtime_entry(js, set, &entries);
+        return plugin(js, entries);
     }
-    if !summary(js, &values(js, &entries, "summary")?, resource)? {
-        return Ok(false);
+    let same = summary(js, &values(js, entries, "summary")?, resource)?;
+    let [a, b] = values(js, entries, "candidate")?;
+    if js.is_undefined(&a) || js.is_undefined(&b) {
+        return Ok(Version::Direct(same && js.equal(&a, &b)));
     }
-    candidate(js, &values(js, &entries, "candidate")?)
+    let pair = [a, b];
+    Ok(Version::Legacy {
+        summary: same,
+        candidate: RevisionSource {
+            path: equal(js, &values(js, &pair, "path")?),
+            locator: (false, values(js, &pair, "locator")?),
+            metadata: values(js, &pair, "metadata")?,
+        },
+    })
 }
 
-fn runtime_entry<J: Js>(js: J, set: &J::Value, entries: &Pair<J>) -> JsResult<J, bool> {
+fn plugin<J: Js>(js: J, entries: &Pair<J>) -> JsResult<J, Revisions<J>> {
     if !equal(js, &values(js, entries, "runtimeProvider")?) {
-        return Ok(false);
+        return Ok(Version::OtherOwner);
     }
     let [left, right] = entries;
-    for key in ["id", "source", "provider", "catalogRevision"] {
+    let same = |key| -> JsResult<J, bool> {
         let l = js.opt_get_static(&js.get_static(left, "reference")?, key)?;
         let r = js.opt_get_static(&js.get_static(right, "reference")?, key)?;
-        if !js.equal(&l, &r) {
-            return Ok(false);
-        }
-    }
+        Ok(js.equal(&l, &r))
+    };
+    let reference = Reference {
+        id: same("id")?,
+        source: same("source")?,
+        provider: same("provider")?,
+        revision: same("catalogRevision")?,
+    };
     let [left, right] = values(js, entries, "reference")?;
     let locators = [
         js.opt_get_static(&left, "locator")?,
         js.opt_get_static(&right, "locator")?,
     ];
-    let result = captured(js, set, locators.clone())?;
-    if js.is_undefined(&result) {
-        revision(js, locators)
-    } else {
-        Ok(js.truthy(&result))
-    }
+    Ok(Version::Plugin {
+        reference,
+        locator: (true, locators),
+    })
 }
 
 fn summary<J: Js>(js: J, summaries: &Pair<J>, resource: &J::Value) -> JsResult<J, bool> {
@@ -82,16 +113,6 @@ fn summary<J: Js>(js: J, summaries: &Pair<J>, resource: &J::Value) -> JsResult<J
         }
     }
     Ok(js.truthy(&js.invoke(resource, &js.undefined(), summaries)?))
-}
-
-fn candidate<J: Js>(js: J, pair: &Pair<J>) -> JsResult<J, bool> {
-    let [left, right] = pair;
-    if js.is_undefined(left) || js.is_undefined(right) {
-        return Ok(js.equal(left, right));
-    }
-    Ok(equal(js, &values(js, pair, "path")?)
-        && revision(js, values(js, pair, "locator")?)?
-        && revision(js, values(js, pair, "metadata")?)?)
 }
 
 fn revision<J: Js>(js: J, pair: Pair<J>) -> JsResult<J, bool> {
@@ -270,7 +291,7 @@ fn encode<J: Js>(js: J, words: &mut Vec<f64>, strings: &J::Value, value: &J::Val
 
 fn encode_record<J: Js>(js: J, words: &mut Vec<f64>, strings: &J::Value, value: &J::Value) -> JsResult<J, ()> {
     let keys = keys(js, value)?;
-    words.extend([5.0, keys.len() as f64]);
+    words.extend([5.0, f64::from(u32::try_from(keys.len()).unwrap_or(u32::MAX))]);
     let reflect = js.global_value("Reflect")?;
     for key in keys {
         words.extend([6.0, string_id(js, strings, key.clone())?]);

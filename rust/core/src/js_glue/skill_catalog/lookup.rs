@@ -225,15 +225,22 @@ impl<J: Js> Lookup<J> {
 
     fn needs_discovery(&self) -> JsResult<J> {
         let js = self.catalog.js;
-        if !js.is_undefined(&self.catalog.get("allowed")?) {
-            return Ok(js.boolean(true));
-        }
+        let allowed = !js.is_undefined(&self.catalog.get("allowed")?);
+        let needed = crate::skill::discovery::needs_discovery(allowed, || self.has_provider())?;
+        Ok(js.boolean(needed))
+    }
+
+    fn has_provider(&self) -> JsResult<J, bool> {
+        let js = self.catalog.js;
         for source in js.elements(&self.catalog.get("sources")?)? {
-            if js.equal(&js.get(&source, "kind")?, &js.string("skill-provider")) {
-                return Ok(js.boolean(true));
+            if js.equal(
+                &js.get(&source, "kind")?,
+                &js.string(crate::skill::provider::identity::PROVIDER_KIND),
+            ) {
+                return Ok(true);
             }
         }
-        Ok(js.boolean(false))
+        Ok(false)
     }
 
     fn activate(&self) -> JsResult<J> {
@@ -281,19 +288,18 @@ impl<J: Js> Lookup<J> {
     fn advertised(&self) -> JsResult<J> {
         let js = self.catalog.js;
         let manifest = js.opt_get(&self.get("skill")?, "resourceManifest")?;
-        let manifest = if js.nullish(&manifest) {
-            self.get("manifest")?
-        } else {
-            manifest
-        };
-        if js.nullish(&manifest) {
-            return Ok(js.boolean(false));
-        }
-        let path = self.get("extra")?;
-        let matches =
-            js.function(move |[resource, _, _]| Ok(js.boolean(js.equal(&js.get(&resource, "path")?, &path))))?;
-        let result = js.call(&manifest, "some", &[matches])?;
-        Ok(if js.nullish(&result) { js.boolean(false) } else { result })
+        let present = |value| (!js.nullish(&value)).then_some(value);
+        let found = crate::skill::ownership::advertised(
+            present(manifest),
+            || self.get("manifest").map(present),
+            |rows| {
+                let path = self.get("extra")?;
+                let matches =
+                    js.function(move |[row, _, _]| Ok(js.boolean(js.equal(&js.get(&row, "path")?, &path))))?;
+                Ok(js.equal(&js.call(&rows, "some", &[matches])?, &js.boolean(true)))
+            },
+        )?;
+        Ok(js.boolean(found))
     }
 
     fn embedded(&self) -> JsResult<J> {
@@ -326,16 +332,23 @@ impl<J: Js> Lookup<J> {
         }
         let input = self.get("input")?;
         let options = overlay(js, input.clone(), &[])?;
-        for name in ["id", "source", "provider"] {
-            js.set(&options, name, &js.get(&reference, name)?)?;
+        let fields = crate::skill::ownership::Listing {
+            id: js.get(&reference, "id")?,
+            source: js.get(&reference, "source")?,
+            provider: js.get(&reference, "provider")?,
+            invocation: js.get(&js.get(&entry, "summary")?, "invocation")?,
         }
-        js.set(
-            &options,
-            "invocation",
-            &js.get(&js.get(&entry, "summary")?, "invocation")?,
-        )?;
+        .overlay(crate::skill::flow::Kind::Plugin, None::<J::Value>, None);
+        if let Some(id) = fields.id {
+            js.set(&options, "id", &id)?;
+        }
+        js.set(&options, "source", &fields.source)?;
+        js.set(&options, "provider", &fields.provider)?;
+        js.set(&options, "invocation", &fields.invocation)?;
         let resolved = catalog.hook("defineSkill", &[options])?;
-        if !js.equal(&js.get(&input, "id")?, &js.get(&reference, "id")?) {
+        let actual = js.text(&js.get(&input, "id")?).unwrap_or_default();
+        let expected = js.text(&js.get(&reference, "id")?).unwrap_or_default();
+        if crate::skill::ownership::identity(crate::skill::flow::Kind::Plugin, "", &expected, &actual).is_err() {
             return self.reference_error("referenceUnavailable");
         }
         Ok(resolved)
