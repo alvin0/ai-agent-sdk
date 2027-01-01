@@ -2,6 +2,12 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Exact numbers in MCP and A2A on WebAssembly (2027-01-01)
+
+- **Range:** the commit after `776b7af0`. Core ABI stays 1047, the matrix stays at 40 done and 78 partial. 32 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published): the WASM builds of `mcp`, `a2a` and `sandbox` read numbers with the exact rule that the core build has used already. Before, a value such as `1004.9999999999999` became `1005`. The data part of an A2A message becomes text in the form of `JSON.stringify`, also on the native add-on.
+- **Checks of the lane:** 514 tests of the Rust consumer with an empty `PATH`, 1,850 native and 714 WASM tests, the new ones also on the separate WASM files of the packages, 22 comparisons on 0.1.19.
+
 ## An edited history no longer locks a session (2027-01-01)
 
 - **Range:** the commit after `8f52ee0b`. Core ABI 1046 → 1047, the matrix stays at 40 done and 78 partial. 33 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

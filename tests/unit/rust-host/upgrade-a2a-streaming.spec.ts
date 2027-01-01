@@ -190,3 +190,20 @@ it('checks streaming, subscriptions, attachments, deadlines and rejected callers
   }
   expect(report).toEqual(JSON.parse(readFileSync(fixture, 'utf8')))
 })
+
+it("keeps the numeric data a peer sent when projecting it to the agent", async () => {
+  const { adapter, server } = configured("success")
+  const { data, calls } = JSON.parse(readFileSync(join(dirname(fixture), "companion_numbers.json"), "utf8"))
+  const handler = new JsonRpcTransportHandler(server.requestHandler)
+  const message = { messageId: "m1", contextId: "ctx", role: "ROLE_USER", parts: [{ data }] }
+  try {
+    adapter.resume.resolve()
+    const stream = await handler.handle({
+      jsonrpc: "2.0", id: 3, method: "SendStreamingMessage", params: { message },
+    }, context("org", "worker"))
+    await drain((stream as AsyncIterable<unknown>)[Symbol.asyncIterator](), [])
+    expect(adapter.calls).toEqual(calls)
+  } finally {
+    await server.executor.disposeWithReport()
+  }
+})

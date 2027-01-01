@@ -363,3 +363,17 @@ async fn deadline_includes_waiting_for_response_headers() -> Test {
     assert_eq!(record.get("deadline"), Some(&json!(error.0)));
     Ok(())
 }
+
+#[test]
+fn numeric_data_reaches_the_agent_as_the_senders_json_text() -> Test {
+    let fixture: Value = serde_json::from_str(include_str!("companion_numbers.json"))?;
+    let mut data = fixture.get("data").ok_or("missing data")?.clone();
+    // A Rust measurement may be integral even though its source type is f64.
+    *data.get_mut("count").ok_or("missing count")? = json!(1.0);
+    let mut message = SendMessage::text("team", "user", "numeric", "");
+    message
+        .parts
+        .push(TaskPart::new(PartContent::Data(data), "application/json"));
+    assert_eq!(fixture.get("calls"), Some(&json!([message.content()])));
+    Ok(())
+}

@@ -2640,8 +2640,9 @@
    "open": "JSON and SSE responses, server requests and cancellation work. Add notification subscriptions, filtering and reconnect.",
    "rust": ["mcp::ClientOptions", "mcp::HttpOptions", "mcp::Incoming", "mcp::Client", "mcp::connect_http", "mcp::McpToolResult"],
    "tests": ["consumer/mcp_catalog::catalog_admission_matches_typescript",
+     "consumer/mcp_handler::remote_structured_content_keeps_numeric_values",
      "consumer/mcp_http::discovery_and_initialization_match_typescript", "consumer/mcp_http::streamed_server_requests_match_typescript"],
-   "fixtures": ["upgrade-mcp-catalog", "upgrade-mcp-http-client", "upgrade-mcp-interleaving"],
+   "fixtures": ["upgrade-mcp-catalog", "upgrade-mcp-precision", "upgrade-mcp-http-client", "upgrade-mcp-interleaving"],
    "exports": {
       "mcp/client mcp": "McpCallToolResult McpClientConnection McpClientLifecycleOptions McpClientRuntimeOptions McpClientState McpClientStatus McpCloseReport McpConnectionError McpConnectionPublicShape McpFetch McpHttpClientOptions McpProtocolClient McpProtocolState McpReconnectOptions McpRemoteToolDefinition McpRemoteToolError McpSseTransportOptions McpStreamableHttpReconnectionOptions McpStreamableHttpTransportOptions McpToolResultValue McpTransport McpTransportFactory McpTransportKind McpVersionNegotiationMode ResolvedMcpReconnectOptions connectMcpHttp createMcpHttpClient resolveMcpReconnectOptions"
     },
@@ -2905,6 +2906,7 @@
      "consumer/a2a_options::unlink_repeats_the_first_outcome_without_retrying",
      "consumer/a2a_options::injected_events_use_the_same_budget_and_cancellation",
      "consumer/a2a_peers::discovery_messages_and_tasks_match_typescript", "consumer/a2a_peers::relative_card_locations_match_typescript", "consumer/a2a_peers::admission_precedes_discovery",
+     "consumer/a2a_link::numeric_data_reaches_the_agent_as_the_senders_json_text",
      "consumer/a2a_link::team_send_preserves_sender_message_id_context_and_aborts_before_io",
      "consumer/a2a_cancel::interrupted_readers_are_cancelled_once_before_return",
      "consumer/a2a_cancel::transport_errors_cannot_impersonate_deadlines",
@@ -2915,7 +2917,7 @@
      "consumer/a2a_link::card_binding_and_compatibility_select_the_transport_envelope",
      "consumer/a2a_team::remote_tasks_and_runtime_evidence_match_typescript",
      "consumer/a2a_team::cancellation_releases_bodies_and_the_deadline_includes_queue_time"],
-   "fixtures": ["upgrade-a2a-options", "upgrade-a2a-peers", "upgrade-a2a-link", "upgrade-a2a-cancel", "upgrade-a2a-team"],
+   "fixtures": ["upgrade-a2a-options", "upgrade-a2a-peers", "upgrade-a2a-link", "upgrade-a2a-streaming", "upgrade-a2a-cancel", "upgrade-a2a-team"],
    "exports": {
       "a2a/client": "A2AAgentLink A2AAgentLinkOptions A2ALinkableTeam A2AUnlinkReport AgentCard Client ClientFactory DefaultAgentCardResolver JsonRpcTransportFactory LinkA2AAgentOptions Message Part RequestOptions RestTransportFactory SendMessageRequest StreamResponse Task createA2AAgentLink linkA2AAgent",
       "a2a": "A2AAgentLink A2AAgentLinkOptions A2ALinkableTeam A2AUnlinkReport Client ClientFactory DefaultAgentCardResolver JsonRpcTransportFactory LinkA2AAgentOptions RequestOptions RestTransportFactory SendMessageRequest createA2AAgentLink linkA2AAgent"

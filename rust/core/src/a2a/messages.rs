@@ -57,7 +57,11 @@ pub(super) fn parts_to_content(parts: &Value) -> Value {
                 "raw" if image => json!({
                     "type": "image", "source": {"kind": "base64", "mediaType": media, "data": value}
                 }),
-                "data" => json!({"type": "text", "text": value.to_string()}),
+                "data" => {
+                    let mut data = String::new();
+                    crate::js_json::write_value(value, &mut data, crate::js_json::js_number);
+                    json!({"type": "text", "text": data})
+                }
                 _ => {
                     let media = if media.is_empty() {
                         String::new()

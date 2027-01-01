@@ -112,3 +112,25 @@ async fn both_protocols_round_trip_without_an_http_or_node_host() -> Test {
     assert_eq!(*trace.values(), ["hi", "hi"]);
     Ok(())
 }
+
+#[tokio::test]
+async fn remote_structured_content_keeps_numeric_values() -> Test {
+    let fixture: Value = serde_json::from_str(include_str!("companion_numbers.json"))?;
+    let data = fixture.get("data").ok_or("missing data")?;
+    let output = data.clone();
+    let read = tool(
+        "read",
+        "Read a measurement",
+        json!({"type":"object"}),
+        move |_: Value, _| {
+            let measured = output.clone();
+            async move { Ok(measured) }
+        },
+    );
+    let transport = Direct(McpHandler::new(McpServerOptions::new("test", "1.0")).tool(read)?);
+    let mut client = Client::connect(ClientOptions::new("local"), transport).await?;
+    let result = client.call("mcp__local__read", json!({})).await?;
+    assert_eq!(result.structured_content.as_ref(), Some(data));
+    client.close().await?;
+    Ok(())
+}

@@ -29,7 +29,6 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 | `snapshot()` while a worker waits in the queue | lists the started ones | lists the waiting one too |
 | A2A: second task after the first was canceled while its session was made | completes | fails |
 | MCP server: a result block with an `undefined` property | text and image arrive | the answer breaks, an image becomes text |
-| MCP results on WebAssembly (browsers, edge, Deno, worker threads) | `1004.9999999999999` stays as it is | the last digits change: `1005` |
 | Provider data nested deeper than 128 levels | an event is read; the arguments of an old tool call go back to Anthropic | the event is "malformed" and the request fails; **the arguments are sent as `{}` without an error** |
 | `embedMany` whose signal is aborted while the cache answers for all inputs | `EMBEDDING_ABORTED` | the result |
 | MCP results nested deeper than 128 levels | arrive | the call fails with "recursion limit exceeded" |
@@ -204,6 +203,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 
 - Model catalogs dropped entries with half of a surrogate pair. A timeout had the wrong error class.
 - An MCP server hid tool values that are not JSON. An a2a cancel could still start the model.
+- On WebAssembly the last digits of numbers in results of MCP tools, in data parts of A2A messages and in the sandbox package changed, `1004.9999999999999` became `1005`. Numbers in an A2A data part reached the model in another text form.
 - The sandbox accepted `NaN` as a limit.
 
 ## What is still different
