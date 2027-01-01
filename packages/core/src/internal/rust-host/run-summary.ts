@@ -7,6 +7,7 @@ import { runStamp } from "./run-model-io.ts"
 import { observationReceipts, type ObservationAction, type ProviderScope } from "./run-observation-effects.ts"
 import { performLifecycleWave } from "./run-lifecycle-wave.ts"
 import type { PressureRun, SummaryRoute } from "./run-pressure.ts"
+import { raceWithSignal } from "../../agent/loop/tool-call-host.ts"
 import { ModelError } from "../../errors/model-error.ts"
 import { snapshotUnsettledModelCall } from "../../runtime/model-call-runtime.ts"
 import { waitForSettlement } from "../../async/index.ts"
@@ -23,6 +24,7 @@ type Delivery = PressureRun["delivery"] & {
   runId?: string
   hear?(): Promise<unknown>
   notify?(events: unknown): void
+  settled?(): Promise<void>
   summaryReport?(value: unknown): void
   lifecycle?: { callbacks: Wave[0]; signal: AbortSignal; completeBackground: Wave[1]["completeBackground"] }
 }
@@ -62,7 +64,6 @@ export type Action =
 interface Input extends PressureRun {
   id: string
   route: SummaryRoute
-  missing: { reason: unknown } | undefined
   selection: Action
   tools: readonly unknown[]
 }
@@ -74,9 +75,9 @@ interface Summary extends Input {
   stream?: SummaryStream
 }
 
-function commit(run: Summary, fields: object): Action {
+function commit<T = Action>(run: Summary, fields: object): T {
   const packet = { key: run.key, value: { id: run.id, stamp: runStamp(), ...fields } }
-  return JSON.parse(run.engine.commitCompaction(JSON.stringify(packet))) as Action
+  return JSON.parse(run.engine.commitCompaction(JSON.stringify(packet))) as T
 }
 
 function notify(run: Summary, packet: Packet, dispatch: Dispatch) {
@@ -224,12 +225,21 @@ class SummaryStream {
   }
 }
 
+async function summaryLimit(run: Summary, requested: number) {
+  const { registry, signal, route } = run
+  const pending = registry.resolveModelInfo(route.provider, route.model, signal)
+  const info = await raceWithSignal(pending, signal)
+  const summaryModel = { requested, output: info.maxOutputTokens, context: info.context?.contextWindow }
+  return commit<{ value: number }>(run, { summaryModel }).value
+}
+
 async function openSummary(run: Summary, packet: Packet) {
   const { route, registry, signal } = run
   const context = run.effects?.context() ?? run.delivery.context
   const { provider, model, reasoningEffort } = route
-  const call = { provider, model, ...reasoningEffort !== undefined && { reasoningEffort }, maxTokens: packet.maxTokens }
-  const prepared = await registry.prepareCall(call, signal, context)
+  const maxTokens = await summaryLimit(run, packet.maxTokens)
+  const call = { provider, model, ...reasoningEffort !== undefined && { reasoningEffort }, maxTokens }
+  const prepared = await raceWithSignal(registry.prepareCall(call, signal, context), signal)
   // Let preparation settle before dispatch. Otherwise cancellation in the first summary read can
   // expose the caller reason instead of the aborted model stream (upgrade-ends).
   await Promise.resolve()
@@ -268,8 +278,10 @@ async function request(run: Summary) {
   if (dispatch.next === "stop") throw new LifecycleHookStop(packet.stop)
   run.selected = true
   notify(run, packet, dispatch)
+  // Deliver the opening event to a waiting reader before starting the model.
+  // As for a normal publication, a pending callback does not block the producer.
+  if (dispatch.notify) await run.delivery.settled?.()
   if (dispatch.next === "return") return null
-  if (run.missing) throw run.missing.reason
   return openSummary(run, packet)
 }
 

@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## A hanging model lookup no longer blocks a compaction (2027-01-01)
+
+- **Range:** the commit after `34e74be1`. Core ABI 1049 → 1050, the matrix stays at 40 done and 78 partial. 17 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - `session.compact({ signal })` and `summaryTimeoutMs` end a compaction also while the provider looks a model up or prepares the call and does not react. The session can be used afterwards.
+  - A failed lookup for the budget is asked once, not in every step. The model of the summary is looked up only when a summary is written.
+  - The listener of `compaction-start` is called before the summary request starts.
+- **Rust:** the engine keeps the limit of the summary and refuses a late or mixed answer of the lookup (`compaction/receipt.rs`).
+- **Checks of the lane:** 530 tests of the Rust consumer with an empty `PATH`, 3,293 WASM tests, 3,349 of 3,350 native tests in a debug build (a time limit, passed on an optimized build with the same limit), 49 comparisons on 0.1.19.
+- **CI of `b12e5d96`:** two tests of our own failed, native and WASM. One asked for a memory text of 37 characters, which 0.1.19 refuses too, the other expected the object of the caller where three fields are passed now. The tests will be corrected, the product stays.
+
 ## Old images and own values in the history (2027-01-01)
 
 - **Range:** the commit after `b12e5d96`. Core ABI stays 1049, the matrix stays at 40 done and 78 partial. 19 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

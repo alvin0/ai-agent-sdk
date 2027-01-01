@@ -182,12 +182,10 @@ pub(super) struct Routing {
 struct Route<'a> {
     window: Window,
     id: String,
-    refresh: bool,
     skip: bool,
     remember: bool,
     provider: &'a str,
     model: &'a str,
-    resolve: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     reasoning_effort: Option<String>,
     collect: bool,
@@ -241,14 +239,11 @@ impl Routing {
                 read_chunks: self.chunks.saturating_add(1),
             },
             id: crate::run_engine::trace::compaction_id(seed),
-            // A manual request rechecks metadata even after a successful budget lookup.
-            refresh: self.trigger == CompactionTrigger::Manual,
             // No known budget means no pressure threshold, unless the caller supplied a limit.
             skip: self.missing && !self.limited && self.trigger == CompactionTrigger::Pressure,
             remember: self.missing && self.limited,
             provider,
             model,
-            resolve: provider != &self.provider || model != &self.model,
             reasoning_effort: self.summarization_effort,
             collect: self.trigger != CompactionTrigger::Manual || self.report,
             collect_cleanup: self.trigger != CompactionTrigger::Manual || self.report || self.observed,

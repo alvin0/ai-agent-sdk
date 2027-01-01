@@ -165,3 +165,43 @@ fn both_compaction_hooks_receive_the_active_turn_and_step() -> Result<(), Box<dy
     }
     Ok(())
 }
+
+#[test]
+fn metadata_is_late_and_does_not_commit_the_pending_summary() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut session, mut completion) = pending_summary()?;
+    let mut lookup = json!({
+        "id":"wrong","stamp":completion.get("stamp"),
+        "summaryModel":{"requested":1024,"output":256,"context":100}
+    });
+    assert!(matches!(
+        session.commit_compaction(&lookup.to_string()),
+        Err(WireFault::Run(Fault::CompletionOrder))
+    ));
+    for row in [&mut lookup, &mut completion] {
+        row.as_object_mut()
+            .ok_or("receipt")?
+            .insert("id".into(), json!("checkpoint"));
+    }
+    let mut mixed = completion.clone();
+    mixed
+        .as_object_mut()
+        .ok_or("batch")?
+        .insert("summaryModel".into(), json!({"requested":64}));
+    assert!(matches!(
+        session.commit_compaction(&mixed.to_string()),
+        Err(WireFault::Run(Fault::CompletionKind))
+    ));
+    let before = session.snapshot()?;
+    assert_eq!(
+        serde_json::from_str::<f64>(&session.commit_compaction(&lookup.to_string())?)?,
+        99.0
+    );
+    assert_eq!(session.snapshot()?, before);
+    let result: Value = serde_json::from_str(&session.commit_compaction(&completion.to_string())?)?;
+    assert_eq!(result.pointer("/checkpoint/summary"), Some(&json!("Audit completed.")));
+    assert!(matches!(
+        session.commit_compaction(&lookup.to_string()),
+        Err(WireFault::Run(Fault::CompletionOrder))
+    ));
+    Ok(())
+}

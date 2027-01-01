@@ -6,6 +6,7 @@ import type { ModelRegistry } from "../../runtime/registry.ts"
 import type { CompactionPort } from "./run-ports.ts"
 import type { RunCapabilities } from "./run-capabilities.ts"
 import type { Prepared } from "./session-prepare.ts"
+import { raceWithSignal } from "../../agent/loop/tool-call-host.ts"
 import { modelCompactionBudget } from "../../agent/memory/compaction-budget.ts"
 import { runTraceId } from "./run-entropy.ts"
 import { runAbortScope } from "./run-abort-scope.ts"
@@ -16,7 +17,7 @@ type Maintain = NonNullable<RunCapabilities["maintain"]>
 type Info = Awaited<ReturnType<ModelRegistry["resolveModelInfo"]>>
 type Budget = ReturnType<typeof modelCompactionBudget>
 type Metadata<T> = { key: string; value: T }
-interface Memo { info?: Metadata<Info>; budget?: Metadata<Budget> }
+interface Memo { budget?: Metadata<Budget> }
 interface Delivery {
   trigger: CompactionTrigger
   tools: readonly unknown[]
@@ -45,7 +46,6 @@ export interface SummaryRoute {
   id: string
   provider: string
   model: string
-  refresh: boolean
   skip: boolean
   remember: boolean
 }
@@ -63,7 +63,6 @@ export interface PressureRun extends Host {
 }
 
 type Run = PressureRun
-type Model = Pick<SummaryRoute, "provider" | "model">
 type Config = ReturnType<AgentSession["callConfig"]>
 
 export function pressureCallback(drive: Prepared): Maintain {
@@ -71,6 +70,7 @@ export function pressureCallback(drive: Prepared): Maintain {
     const { state, owner, invocation, compaction, scope, stream, instructions, runId } = drive
     const session = state as typeof state & { compactionModels?: Memo }
     const delivery = { trigger, effects, lifecycle: state.lifecycle, runId, notify: stream?.notify,
+      settled: stream?.settled,
       additionalInstructions: instructions, tools: schemas === undefined ? drive.schemas : schemas }
     return runCompaction({ owner, engine: state.engine, invocation, policy: compaction as AgentCompactionConfig,
       memo: session.compactionModels ??= {}, parent: scope!.signal, delivery })
@@ -92,21 +92,15 @@ function open(host: Host): PressureRun {
   return { ...host, policy, registry, lifetime, scope, signal: scope.signal, timeout, seed, key, effects, teardown }
 }
 
-async function metadata(run: Run, { provider, model }: Model, refresh: boolean) {
-  const key = [provider, model].join("\0")
-  const { memo } = run
-  if (!refresh && memo.info?.key === key) return memo.info.value
-  const value = await run.registry.resolveModelInfo(provider, model, run.signal)
-  memo.info = { key, value }
-  return value
-}
-
 async function budget(run: Run, config: Config) {
   const key = [config.provider, config.model, config.maxTokens].join("\0")
   const known = run.memo.budget
   if (known?.key === key) return known
   let info: Info
-  try { info = await metadata(run, config, false) }
+  try {
+    const pending = run.registry.resolveModelInfo(config.provider, config.model, run.signal)
+    info = await raceWithSignal(pending, run.signal)
+  }
   catch { return { key } }
   const value = modelCompactionBudget(config, info)
   return run.memo.budget = { key, value }
@@ -123,19 +117,6 @@ function route(run: Run, { provider, model }: Config, missing: boolean): Summary
   return (JSON.parse(engine.commitCompaction(JSON.stringify({ key, value }))) as { value: SummaryRoute }).value
 }
 
-async function summaryModel(run: Run, route: SummaryRoute) {
-  let info: Info | undefined
-  let missing: { reason: unknown } | undefined
-  try { info = await metadata(run, route, route.refresh) }
-  catch (reason) { missing = { reason } }
-  const contextWindow = info?.context?.contextWindow
-  const output = info?.maxOutputTokens
-  // The lookup failure takes precedence over a concurrent abort, once a summary is selected.
-  try { run.signal.throwIfAborted() }
-  catch (reason) { missing ??= { reason } }
-  return { missing, output, contextWindow }
-}
-
 async function select(run: Run) {
   const { owner, invocation, delivery, engine, key, policy } = run
   const config = owner.callConfig(invocation)
@@ -144,17 +125,16 @@ async function select(run: Run) {
   const plan = route(run, config, !("value" in receipt))
   if (plan.skip) return null
   if (plan.remember) run.memo.budget = { key: receipt.key, value: null }
-  const { missing, output, contextWindow } = await summaryModel(run, plan)
   const system = owner.systemInstructions(delivery.additionalInstructions)
   const native = owner.definition.nativeTools
   const tools = native.length ? [...delivery.tools, ...native] : delivery.tools
   const { provider, model, id } = plan
   const head = { id, provider, model, system, tools, trigger: delivery.trigger, stamp: runStamp() }
-  const limits = { budget: "value" in receipt ? receipt.value : null, output, contextWindow }
+  const limits = { budget: "value" in receipt ? receipt.value : null }
   const packet = JSON.stringify({ key, value: [head, policy, limits] })
   const selection = JSON.parse(engine.selectCompaction(packet)) as Action
   if (selection.op === "finish") return null
-  return resumeSummary({ ...run, id, selection, route: plan, tools, missing })
+  return resumeSummary({ ...run, id, selection, route: plan, tools })
 }
 
 /** One linked timer covers both model lookups and the selected summary. */

@@ -216,7 +216,7 @@
      "consumer/compaction::manual_summary_uses_its_registered_route_and_generation_limits",
      "consumer/compaction::summary_admission_counts_instructions_and_replay_together",
      "consumer/compaction::runtime_override_uses_the_shorter_configured_summary_timeout"],
-   "fixtures": ["upgrade-wide-options", "upgrade-limit-decisions", "upgrade-summary-options", "upgrade-compaction", "upgrade-turn-preservation"],
+   "fixtures": ["upgrade-wide-options", "upgrade-limit-decisions", "upgrade-summary-options", "upgrade-summary-lookup", "upgrade-compaction", "upgrade-turn-preservation"],
    "exports": {"core/agent core/memory core": "CompactionResult"},
    "fields": {
       "core/agent:AgentCompactionConfig core/agent:AgentCompactionOptions core/memory:AgentCompactionConfig core/memory:AgentCompactionOptions core:AgentCompactionConfig core:AgentCompactionOptions": "maxSummaryInputChars maxSummaryRequestBytes maxSummaryRequestChars maxSummaryResponseBytes maxSummaryStreamEvents maxSummaryTokens maxToolResultChars retainRatio retainTokens summarizationEffort summarizationModel summarizationProvider summaryTimeoutMs teardownTimeoutMs"
@@ -274,7 +274,7 @@
      "consumer/maintenance::context_overflow_without_a_declared_window_retries_on_each_protocol",
      "consumer/maintenance::interrupted_summary_retains_billed_progress_and_releases_its_provider",
      "consumer/maintenance::a_shortened_prefix_does_not_hide_messages_of_the_current_turn"],
-   "fixtures": ["upgrade-maintenance-mail", "upgrade-limit-decisions", "upgrade-maintenance", "upgrade-compaction", "upgrade-compaction-config",
+   "fixtures": ["upgrade-compaction-listener", "upgrade-maintenance-mail", "upgrade-limit-decisions", "upgrade-maintenance", "upgrade-compaction", "upgrade-compaction-config",
      "upgrade-turn-preservation"],
    "exports": {
       "core/agent": "AgentCompactionConfig AgentCompactionOptions CompactionBackoffReason resolveCompactionConfig",

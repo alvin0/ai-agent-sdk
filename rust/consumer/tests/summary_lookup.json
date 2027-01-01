@@ -1,0 +1,106 @@
+{
+  "known": [
+    [
+      "ok",
+      0,
+      0
+    ],
+    [
+      "ok",
+      1,
+      0
+    ],
+    [
+      "ok",
+      1,
+      0
+    ],
+    [
+      "short",
+      1,
+      2
+    ]
+  ],
+  "absent": [
+    [
+      "ok",
+      0,
+      0
+    ],
+    [
+      "ok",
+      1,
+      0
+    ],
+    [
+      "ok",
+      1,
+      0
+    ],
+    [
+      "short",
+      1,
+      2
+    ]
+  ],
+  "budget": {
+    "waiting": true,
+    "result": [
+      true,
+      [
+        "Error",
+        null,
+        "cancel summary"
+      ]
+    ],
+    "later": "ok"
+  },
+  "lookup": {
+    "waiting": true,
+    "result": [
+      true,
+      [
+        "Error",
+        null,
+        "cancel summary"
+      ]
+    ],
+    "later": "ok"
+  },
+  "prepare": {
+    "waiting": true,
+    "result": [
+      true,
+      [
+        "Error",
+        null,
+        "cancel summary"
+      ]
+    ],
+    "later": "ok"
+  },
+  "expiry": {
+    "waiting": true,
+    "result": [
+      false,
+      [
+        "Error",
+        "MODEL_TIMEOUT",
+        "compaction model operation exceeded 100ms"
+      ]
+    ],
+    "later": "ok"
+  },
+  "slow": {
+    "waiting": true,
+    "result": [
+      false,
+      [
+        "Error",
+        "MODEL_TIMEOUT",
+        "compaction model operation exceeded 100ms"
+      ]
+    ],
+    "later": "ok"
+  }
+}

@@ -10,6 +10,7 @@ struct Receipt {
     setting: Option<super::host::Setting>,
     routing: Option<super::host::Routing>,
     prepared: Option<super::host::Prepared>,
+    summary_model: Option<super::selection::SummaryLimits>,
     hook: Option<crate::run_engine::lifecycle_hooks::dispatch::Reply>,
     id: String,
     stamp: Stamp,
@@ -23,6 +24,30 @@ struct Receipt {
     manual: Option<operation::Step>,
     observations: Option<Replies>,
     provider_sequence: Option<LeaseReceipt>,
+}
+
+impl Receipt {
+    // A metadata reply is read-only. It must never consume a stream batch,
+    // observer receipt or another pending action.
+    fn has_action(&self) -> bool {
+        [
+            self.late.is_some(),
+            self.setting.is_some(),
+            self.routing.is_some(),
+            self.prepared.is_some(),
+            self.hook.is_some(),
+            self.batch.is_some(),
+            self.failure.is_some(),
+            self.aborted,
+            self.model_report.is_some(),
+            self.estimated_usage.is_some(),
+            self.terminal.is_some(),
+            self.manual.is_some(),
+            self.observations.is_some(),
+            self.provider_sequence.is_some(),
+        ]
+        .contains(&true)
+    }
 }
 
 impl JsonSession {
@@ -58,6 +83,9 @@ impl JsonSession {
         owner: Option<super::SummaryOwner<'_>>,
     ) -> Result<String, WireFault> {
         let receipt: Receipt = decode(encoded)?;
+        if receipt.summary_model.is_some() && receipt.has_action() {
+            return Err(WireFault::Run(Fault::CompletionKind));
+        }
         use super::Stage;
         let stage = if receipt.observations.is_some() {
             self.compaction_stage
@@ -158,6 +186,9 @@ impl JsonSession {
         let active = self.compaction.as_mut().ok_or(WireFault::Run(Fault::CompletionOrder))?;
         if active.attempt.id != receipt.id {
             return Err(WireFault::Run(Fault::CompletionOrder));
+        }
+        if let Some(limits) = receipt.summary_model {
+            return crate::run_engine::wire::encode(&limits.maximum());
         }
         let Receipt {
             stamp,
