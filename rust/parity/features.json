@@ -1661,12 +1661,13 @@
       "core/agent:AgentDefinitionInput core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentBindingInput core/agent:RuntimeAgentDefinitionInput core:AgentDefinitionInput core:RuntimeAgentBindingInput core:RuntimeAgentDefinitionInput": "commentary"
     }},
   {"id": "team", "title": "Build a team of named agents", "area": "Modes and teams", "state": "partial",
-   "open": "T6 custom team ports, pending holds, waits and lifecycle need TeamPort, TeamSessionPort, AgentTeamMemberInput.instructions, AgentTeamMemberOptions.agentType, AgentTeamMemberOptions.instructions, AgentTeamMemberOptions.lifecycleTask, TeamMemberAttachmentOptions.instructions, AgentTeam.beginWait, AgentTeam.instructionsFor, AgentTeam.markPending, AgentTeam.notifySteer, AgentTeam.observeInvocation, AgentTeam.toolsFor, TeamPort.filterCatalog, TeamPort.instructionsFor, TeamPort.observeInvocation, TeamPort.toolsFor, TeamSessionPort.definition, TeamSessionPort.hasUnansweredInput, TeamSessionPort.inject, TeamSessionPort.isRunning, TeamSessionPort.lastOutcome, TeamSessionPort.runPending, TeamSessionPort.whenIdle.",
+   "open": "Team2 custom team ports, pending holds and lifecycle need TeamPort, TeamSessionPort, AgentTeamMemberInput.instructions, AgentTeamMemberOptions.agentType, AgentTeamMemberOptions.instructions, AgentTeamMemberOptions.lifecycleTask, TeamMemberAttachmentOptions.instructions, AgentTeam.instructionsFor, AgentTeam.markPending, AgentTeam.notifySteer, AgentTeam.observeInvocation, AgentTeam.toolsFor, TeamPort.filterCatalog, TeamPort.instructionsFor, TeamPort.observeInvocation, TeamPort.toolsFor, TeamSessionPort.definition, TeamSessionPort.hasUnansweredInput, TeamSessionPort.inject, TeamSessionPort.isRunning, TeamSessionPort.lastOutcome, TeamSessionPort.runPending, TeamSessionPort.whenIdle.",
    "for": {
      "AgentResumeSessionOptions.team": "team::AgentTeam::define",
      "AgentSessionOptions.team": "team::AgentTeam::define",
      "AgentTeam": "team::AgentTeam",
      "AgentTeam.attach": "team::AgentTeam::attach",
+     "AgentTeam.beginWait": ["team::AgentTeam::begin_wait", "Team::begin_wait"],
      "AgentTeam.cancel": "team::AgentTeam::cancel",
      "AgentTeam.detach": "team::AgentTeam::detach",
      "AgentTeam.dispose": "team::AgentTeam::close",
@@ -1753,8 +1754,12 @@
      "team::RoleMemory", "team::SpawnContext", "team::Worker::conversation_id",
      "team::AgentTeam", "team::DefinedAgentTeam", "team::AgentTeamSession",
      "team::AgentTeamBuilder", "team::AgentTeamOptions", "team::AgentTeamRun", "team::AgentTeamRun::finish",
+     "Team::when_idle", "team::WaitReservation",
      "Team::remove_worker", "Team::detach_worker", "team::Worker::is_closed"],
    "tests": ["consumer/managed_control::independent_member_outcomes_match_the_managed_roster",
+     "consumer/managed_control::settlement::managed_reservations_are_released_independently",
+     "consumer/managed_control::settlement::connected_members_reserve_waits_and_report_external_usage",
+     "consumer/team_factory::settlement::factory_expiry_reaches_the_lead_as_a_tool_deadline",
      "consumer/team_board::a_queued_batch_member_is_absent_until_its_own_start",
      "consumer/team::parallel_mail_and_failure",
      "consumer/team_wiring::worker_identity_survives_settlement_and_reacquisition",
@@ -1781,7 +1786,7 @@
      "consumer/team_operations::terminal_listener_sees_the_settlement_but_idle_waits_for_delivery"],
    "fixtures": ["upgrade-child-hook-context", "upgrade-managed-role-grants", "upgrade-team-observer-shutdown", "upgrade-team-deadline-origin", "upgrade-team-deadline-busy", "upgrade-managed-admission-state", "upgrade-team-batch-admission", "upgrade-managed-worker-config", "upgrade-managed-control", "upgrade-managed-rust", "upgrade-team-wiring", "upgrade-team-lean-results",
      "upgrade-team-roles", "upgrade-team-defined", "upgrade-team-defined-mail", "upgrade-team-transfer", "upgrade-team-wakes",
-     "upgrade-team-operations"],
+     "upgrade-team-operations", "upgrade-team-settlement"],
    "exports": {
       "core/agent": "AgentTeam AgentTeamMember AgentTeamMemberInput AgentTeamMemberOptions AgentTeamOptions DefinedAgentTeam DefinedAgentTeamMemberInput DefinedAgentTeamOptions MANAGED_TEAM_FEATURES RuntimeAgentTeam RuntimeAgentTeamOptions TeamMemberAttachmentOptions TeamPort TeamSessionPort createDefinedAgentTeam",
       "core": "AgentTeamMemberInput RuntimeAgentTeam RuntimeAgentTeamOptions"
@@ -1986,19 +1991,23 @@
    "fixtures": ["upgrade-team-operations", "upgrade-managed-rust", "upgrade-team-drain", "upgrade-team-observer-close"],
    "exports": {"core/agent": "DEFAULT_WORKER_CLOSE_TIMEOUT_MS TeamSettlementStatus"},
    "fields": {"core/agent:AgentTeamOptions": "disposeTimeoutMs", "core/agent:ManagedAgentTeamOptions": "closeTimeoutMs"}},
-  {"id": "team-bills", "title": "Inspect per-worker and total usage", "area": "Modes and teams", "state": "partial",
-   "open": "Supplying the settlement run id needs S5b4 for TeamSettlementUsage.runId.",
+  {"id": "team-bills", "title": "Inspect per-worker and total usage", "area": "Modes and teams", "state": "done",
    "for": {
      "TeamSettlementUsage": "team::TeamSettlementUsage",
-     "TeamSettlementUsage.usage": "team::TeamSettlementUsage::report"
+     "TeamSettlementUsage.runId": ["team::TeamSettlementUsage::new", "team::TeamSettlementUsage::run_id"],
+     "TeamSettlementUsage.usage": ["team::TeamSettlementUsage::report", "Team::record_outcome_with_usage",
+       "team::AgentTeam::record_outcome_with_usage"]
    },
    "rust": ["Team::usage", "Team::total_usage", "team::MemberUsage", "team::TeamUsage",
+     "team::TeamSettlementUsage::run_id", "team::RunUsageReport::new",
      "team::TeamSettlementUsage", "team::RunUsageReport", "team::UsageCoverage", "Team::snapshot", "Team::subscribe"],
    "tests": ["consumer/delegation::delegates_over_loopback_http",
      "consumer/team_maintenance::members_recover_under_pressure_and_after_overflow",
      "consumer/team_maintenance::closing_joins_the_summary_stream_and_bills_progress",
-     "consumer/team_snapshot::settled_and_retained_bills_match_typescript"],
-   "fixtures": ["upgrade-managed-tools", "upgrade-team-maintenance", "upgrade-team-snapshot"],
+     "consumer/team_snapshot::settled_and_retained_bills_match_typescript",
+     "consumer/managed_control::settlement::external_worker_bills_are_attached_once_per_run_without_double_charging",
+     "consumer/managed_control::settlement::connected_members_reserve_waits_and_report_external_usage"],
+   "fixtures": ["upgrade-managed-tools", "upgrade-team-maintenance", "upgrade-team-snapshot", "upgrade-team-settlement"],
    "exports": {"core/agent": "TeamSettlementUsage"},
    "fields": {
       "core/agent:TeamSettlementUsage": "runId usage"

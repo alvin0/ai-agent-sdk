@@ -1,5 +1,5 @@
 //! Store public outcomes with the accepted local member identity.
-use super::super::JsonTeamSessions;
+use super::super::{JsonTeamSessions, timeline::TeamSettlementUsage};
 use super::{Coordinator, Fault, ManagedFault, MemberId, TeamRun, WireFault, decode, worker_id};
 use crate::run_engine::session::{
     Stamp,
@@ -10,11 +10,11 @@ use serde_json::value::RawValue;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Command<T = Input> {
+struct Command<T = Input, U = Report> {
     member: String,
     outcome: T,
     stamp: Stamp,
-    report: Option<Report>,
+    report: Option<U>,
 }
 
 #[derive(Deserialize)]
@@ -22,6 +22,12 @@ struct Command<T = Input> {
 struct Report {
     run_id: String,
     usage: Box<RawValue>,
+}
+
+impl From<Report> for TeamSettlementUsage {
+    fn from(report: Report) -> Self {
+        Self::host(report.run_id, report.usage)
+    }
 }
 
 impl JsonTeamSessions {
@@ -36,7 +42,7 @@ impl TeamRun {
     pub(in crate::run_engine::session::team_sessions) fn external_outcome(
         &mut self,
         member: String,
-        outcome: HostOutcome,
+        (outcome, report): (HostOutcome, Option<TeamSettlementUsage>),
         stamp: Stamp,
     ) -> Result<(), ManagedFault> {
         self.record_member_outcome(
@@ -44,15 +50,15 @@ impl TeamRun {
                 member,
                 outcome,
                 stamp,
-                report: None,
+                report,
             },
             Ok,
         )
     }
 
-    fn record_member_outcome<T>(
+    fn record_member_outcome<T, U: Into<TeamSettlementUsage>>(
         &mut self,
-        record: Command<T>,
+        record: Command<T, U>,
         check: impl FnOnce(T) -> Result<HostOutcome, WireFault>,
     ) -> Result<(), ManagedFault> {
         let Command {
@@ -92,11 +98,9 @@ impl TeamRun {
             self.next_settlement = order;
             self.settlement_order.insert(row, order);
         }
-        owner.timeline.host_outcome(
-            row,
-            (status, report.map(|report| (report.run_id, report.usage))),
-            &stamp,
-        );
+        owner
+            .timeline
+            .host_outcome(row, (status, report.map(Into::into)), &stamp);
         Ok(())
     }
 }

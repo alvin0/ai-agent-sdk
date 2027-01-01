@@ -1,7 +1,22 @@
 //! Drive the lead continuation without holding the coordinator lock across waits.
 use super::{AgentMemberOutcome, AgentTeamMemberStatus, Cancel, Error, Member, Team, resident};
 
+use crate::agent::team::WaitReservation;
 impl Team {
+    /// Reserve the caller's wait on all targets until the returned guard is dropped.
+    /// Repeated reservations are independent. A cycle fails with `TEAM_WAIT_CYCLE`.
+    /// This does not suspend the caller or start work on any member.
+    pub async fn begin_wait(
+        &self,
+        sender: &str,
+        targets: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Result<WaitReservation, Error> {
+        let targets = targets.into_iter().map(Into::into).collect::<Vec<_>>();
+        let driver = self.inner.lock().await;
+        driver.check()?;
+        driver.core.begin_wait(sender, &targets)
+    }
+
     /// Add a user instruction, interrupt a pending lead wait, and schedule any necessary wake.
     /// Returns true on acceptance. Does not wait for the lead to finish.
     pub async fn steer(&self, text: impl Into<String>) -> Result<bool, Error> {
@@ -15,6 +30,21 @@ impl Team {
         Ok(accepted)
     }
 
+    /// Wait until one local or linked member is idle, without asking the lead for synthesis.
+    /// Dropping this wait leaves work running. A later wake is checked again before returning.
+    pub async fn when_idle(&self, name: &str) -> Result<(), Error> {
+        loop {
+            let mut driver = self.inner.lock().await;
+            driver.check()?;
+            if driver.core.idle(name, |id| driver.work(Some(id)))? {
+                return Ok(());
+            }
+            let mut changed = driver.join_notification();
+            drop(driver);
+            let _ = changed.changed().await;
+        }
+    }
+
     /// Wait for admitted work, member observers and any remaining lead synthesis.
     /// Concurrent callers join the same work. Dropping a wait leaves the team running.
     pub async fn when_quiet(&self) -> Result<(), Error> {
@@ -26,9 +56,9 @@ impl Team {
                 let _ = pending.changed().await;
                 continue;
             }
-            let busy = driver.quiet_pending();
+            let busy = driver.work(None);
             let now = driver.now();
-            let next = driver.core.when_quiet(busy, now);
+            let next = driver.core.join_work(busy, now);
             driver.publish();
             driver.progress()?;
             match next? {
@@ -58,10 +88,22 @@ impl Team {
 
     /// Publish a caller-supplied settlement without additional usage.
     pub async fn record_outcome(&self, name: &str, outcome: AgentMemberOutcome) -> Result<(), Error> {
+        self.record_outcome_with_usage(name, outcome, None).await
+    }
+
+    /// Supply the external run id and usage for this result. Each run is reported once.
+    /// Omit the bill to use the most recent idle run, as in [Self::record_outcome].
+    pub async fn record_outcome_with_usage(
+        &self,
+        name: &str,
+        outcome: AgentMemberOutcome,
+        usage: impl Into<Option<super::TeamSettlementUsage>>,
+    ) -> Result<(), Error> {
+        let usage = usage.into();
         let mut driver = self.inner.lock().await;
         driver.check()?;
         let now = driver.now();
-        driver.core.record_outcome(name, outcome, now)?;
+        driver.core.record_outcome_with_usage(name, (outcome, usage), now)?;
         driver.publish();
         driver.signal_join();
         Ok(())

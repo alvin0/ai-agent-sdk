@@ -30,7 +30,10 @@ pub(in crate::run_engine::session::team_sessions) struct Pending {
 
 pub(in crate::run_engine::session::team_sessions) enum Attempt {
     Admitted,
-    Failed(String),
+    Failed {
+        message: String,
+        deadline: Option<crate::run_engine::tool_deadline::BodyDeadline>,
+    },
     Cancelled,
 }
 
@@ -140,7 +143,10 @@ impl Pending {
                 let result = match attempts.get(&worker) {
                     Some(Attempt::Admitted) if legacy => controls::indented(team.setup_worker_view(worker)?)?,
                     Some(Attempt::Admitted) => include_setup_guidance(team, *admitted)?,
-                    Some(Attempt::Failed(message)) => controls::failure("TOOL_FAILED", message.clone()),
+                    Some(Attempt::Failed {
+                        deadline: Some(limit), ..
+                    }) => limit.result(),
+                    Some(Attempt::Failed { message, .. }) => controls::failure("TOOL_FAILED", message.clone()),
                     Some(Attempt::Cancelled) => controls::failure("TOOL_ABORTED", "worker setup cancelled".into()),
                     None => return Err(WireFault::Run(Fault::CompletionOrder).into()),
                 };

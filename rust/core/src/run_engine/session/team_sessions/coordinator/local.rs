@@ -53,11 +53,6 @@ impl SpawnLocal {
             code: "TEAM_INVALID_SPAWN",
             message,
         };
-        if let Some(context) = request.get("context").filter(|value| !value.is_null())
-            && !matches!(context.as_str(), Some("fresh" | "fork"))
-        {
-            return Err(invalid("worker context must be 'fresh' or 'fork'".into()));
-        }
         let request = SpawnRequest::public(request).map_err(invalid)?;
         Ok((request, stamp, [intercept, running]))
     }

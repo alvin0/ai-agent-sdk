@@ -281,3 +281,6 @@ async fn independent_member_outcomes_match_the_managed_roster() -> Test {
     assert_eq!(json!(rows), fixture("attached")?);
     Ok(())
 }
+
+#[path = "managed_control/settlement.rs"]
+mod settlement;

@@ -6,7 +6,20 @@ use super::super::{
 use super::{AgentTeam, AgentTeamSession, DefinedAgentTeamMember, Error, resident};
 use crate::Cancel;
 
+use crate::agent::team::WaitReservation;
 impl AgentTeam {
+    /// Reserve the caller's wait on all targets until the returned guard is dropped.
+    /// Repeated reservations are independent. A cycle fails with `TEAM_WAIT_CYCLE`.
+    /// This does not suspend the caller or start work on any member.
+    pub fn begin_wait(
+        &self,
+        sender: &str,
+        targets: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Result<WaitReservation, Error> {
+        let targets = targets.into_iter().map(Into::into).collect::<Vec<_>>();
+        self.0.shared.state().core.begin_wait(sender, &targets)
+    }
+
     /// Stable team identifier supplied at creation.
     pub fn id(&self) -> &str {
         &self.0.shared.id
@@ -170,8 +183,23 @@ impl AgentTeam {
 
     /// Publish an external result for a local member. No additional usage is assumed.
     pub async fn record_outcome(&self, name: &str, outcome: AgentMemberOutcome) -> Result<(), Error> {
+        self.record_outcome_with_usage(name, outcome, None).await
+    }
+
+    /// Supply the external run id and usage for this result. Each run is reported once.
+    /// Omit the bill to use the most recent idle run, as in [Self::record_outcome].
+    pub async fn record_outcome_with_usage(
+        &self,
+        name: &str,
+        outcome: AgentMemberOutcome,
+        usage: impl Into<Option<super::super::TeamSettlementUsage>>,
+    ) -> Result<(), Error> {
+        let usage = usage.into();
         let shared = &self.0.shared;
-        shared.state().core.record_outcome(name, outcome, shared.now())?;
+        shared
+            .state()
+            .core
+            .record_outcome_with_usage(name, (outcome, usage), shared.now())?;
         shared.publish();
         shared.changed.send_replace(());
         Ok(())

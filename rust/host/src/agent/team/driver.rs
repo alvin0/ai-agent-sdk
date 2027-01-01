@@ -290,8 +290,12 @@ impl Driver {
         }
     }
 
-    pub(super) fn quiet_pending(&self) -> bool {
-        !self.active.is_empty() || self.workers.preparing_any() || self.links.pending()
+    pub(super) fn work(&self, member: Option<Member>) -> crate::core::team::coordination::leases::Work {
+        crate::core::team::coordination::leases::Work {
+            running: member.map_or_else(|| !self.active.is_empty(), |id| self.active.contains_key(&id)),
+            preparing: member.map_or_else(|| self.workers.preparing_any(), |id| self.workers.held(id)),
+            delivering: member.is_none() && self.links.pending(),
+        }
     }
 
     pub(super) fn join_notification(&mut self) -> watch::Receiver<()> {

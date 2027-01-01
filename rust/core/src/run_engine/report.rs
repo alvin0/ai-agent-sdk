@@ -1,5 +1,6 @@
 //! The run owns accounting facts and renders its public terminal record once.
 mod delivery;
+mod external;
 mod ledger;
 pub use ledger::LedgerLimits;
 mod operations;
@@ -170,7 +171,7 @@ pub struct OwnedUsageReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     estimated: Option<UsageCounters>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    budget_tokens: Option<f64>,
+    budget_tokens: Option<serde_json::Number>,
     coverage: CoverageCounts,
     authoritative: bool,
 }
@@ -205,7 +206,7 @@ impl UsageReport<'_> {
         OwnedUsageReport {
             reported: self.reported.as_ref().clone(),
             estimated: self.estimated.clone(),
-            budget_tokens: self.budget_tokens,
+            budget_tokens: self.budget_tokens.and_then(serde_json::Number::from_f64),
             coverage: self.coverage.clone(),
             authoritative: self.authoritative,
         }
@@ -225,8 +226,10 @@ impl OwnedUsageReport {
 
     /// Known contribution to the budget. This can be absent for a completed run.
     pub fn budget_tokens(&self) -> Option<u64> {
-        self.budget_tokens
-            .and_then(|n| super::agent::tokens::counter(&Value::from(n)))
+        self.budget_tokens.as_ref().and_then(|n| {
+            n.as_u64()
+                .or_else(|| super::agent::tokens::counter(&Value::from(n.clone())))
+        })
     }
 
     /// How many calls and physical attempts contributed to this bill.
@@ -258,7 +261,11 @@ impl OwnedUsageReport {
             }
         }
         self.estimated = estimated_totals(self.estimated.as_ref().into_iter().chain(report.estimated.as_ref()));
-        self.budget_tokens = crate::accounting::budget::merged(self.budget_tokens, report.budget_tokens);
+        self.budget_tokens = crate::accounting::budget::merged(
+            self.budget_tokens.as_ref().and_then(serde_json::Number::as_f64),
+            report.budget_tokens.as_ref().and_then(serde_json::Number::as_f64),
+        )
+        .and_then(serde_json::Number::from_f64);
         self.coverage.merge(report.coverage);
     }
 }

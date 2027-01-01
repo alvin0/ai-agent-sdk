@@ -192,7 +192,14 @@ impl JsonTeamSessions {
     /// A worker without its task leaves the team, and its name is free again.
     fn reject_task(&mut self, member: MemberId, error: String, stamp: &Stamp) -> Result<Ended, ManagedFault> {
         let ready = self.refuse_worker(member, error.clone(), stamp)?;
-        self.0.setup_finished(member, Attempt::Failed(error.clone()), stamp)?;
+        self.0.setup_finished(
+            member,
+            Attempt::Failed {
+                message: error.clone(),
+                deadline: None,
+            },
+            stamp,
+        )?;
         self.0.discard_failed_setup(member, stamp)?;
         Ok(Ended {
             ready,

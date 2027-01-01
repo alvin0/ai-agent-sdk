@@ -1,8 +1,9 @@
 //! Keep public synchronous wait reservations in the team handle.
-use super::super::JsonTeamSessions;
+use super::super::{JsonTeamSessions, TeamRun};
 use super::{Coordinator, Fault, ManagedFault, WireFault, decode, encode};
-use crate::{interop::WaitGraph, js_json_utf16::units};
+use crate::{interop::WaitGraph, team::coordination::WaitReservation};
 use serde::Deserialize;
+use std::sync::{Arc, Mutex};
 use std::{collections::BTreeMap, num::NonZeroU32};
 
 #[derive(Deserialize)]
@@ -12,69 +13,62 @@ struct Request {
     targets: Vec<String>,
 }
 
-struct Reservation {
-    sender: Vec<u16>,
-    targets: Vec<Vec<u16>>,
-}
-
 #[derive(Default)]
 pub(super) struct HostWaits {
-    graph: WaitGraph,
-    reservations: BTreeMap<NonZeroU32, Reservation>,
+    graph: Arc<Mutex<WaitGraph>>,
+    reservations: BTreeMap<NonZeroU32, WaitReservation>,
     last: u32,
 }
 
 impl HostWaits {
-    fn begin(&mut self, sender: &str, targets: &[String]) -> Result<Option<NonZeroU32>, Fault> {
-        let sender = units(sender);
-        let targets = targets.iter().map(|target| units(target)).collect::<Vec<_>>();
-        if targets.iter().any(|target| self.graph.would_cycle(&sender, target)) {
-            return Ok(None);
-        }
+    fn ticket(&mut self, wait: WaitReservation) -> Result<NonZeroU32, Fault> {
         let ticket = self
             .last
             .checked_add(1)
             .and_then(NonZeroU32::new)
             .ok_or(Fault::IdExhausted)?;
         self.last = ticket.get();
-        for target in &targets {
-            self.graph.hold(&sender, target);
-        }
-        self.reservations.insert(ticket, Reservation { sender, targets });
-        Ok(Some(ticket))
+        self.reservations.insert(ticket, wait);
+        Ok(ticket)
     }
 
     fn finish(&mut self, token: u32) {
-        if let Some(wait) = NonZeroU32::new(token).and_then(|token| self.reservations.remove(&token)) {
-            for target in &wait.targets {
-                self.graph.release(&wait.sender, target);
-            }
+        if let Some(token) = NonZeroU32::new(token) {
+            self.reservations.remove(&token);
         }
+    }
+}
+
+impl TeamRun {
+    pub(in crate::run_engine::session::team_sessions) fn reserve_wait(
+        &self,
+        sender: &str,
+        targets: &[String],
+    ) -> Result<Option<WaitReservation>, ManagedFault> {
+        let owner = self
+            .managed
+            .as_ref()
+            .filter(|owner| !owner.closing)
+            .ok_or(WireFault::Run(Fault::Finished))?;
+        owner.check_host_wait(sender, targets)?;
+        let projected = self.waits.project(owner, &self.direct_controls);
+        Ok(WaitReservation::begin(
+            &owner.host_waits.graph,
+            sender,
+            targets.iter().map(String::as_str),
+            projected.as_ref(),
+        ))
     }
 }
 
 impl JsonTeamSessions {
     pub fn begin_host_wait(&mut self, packet: &str) -> Result<String, ManagedFault> {
         let Request { sender, targets } = decode(packet)?;
-        let owner = self
-            .0
-            .managed
-            .as_mut()
-            .filter(|owner| !owner.closing)
-            .ok_or(WireFault::Run(Fault::Finished))?;
-        owner.check_host_wait(&sender, &targets)?;
-        // Public wait reservations share dependencies with parked model
-        // controls, even when the latter never leave the Rust scheduler.
-        if let Some(member) = owner.address(&sender)
-            && self.0.waits.can_reach(
-                targets.iter().filter_map(|target| owner.address(target)),
-                member,
-                &self.0.direct_controls,
-            )
-        {
+        let Some(wait) = self.0.reserve_wait(&sender, &targets)? else {
             return Ok(encode(&Option::<NonZeroU32>::None)?);
-        }
-        let ticket = owner.host_waits.begin(&sender, &targets).map_err(WireFault::Run)?;
+        };
+        let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::Finished))?;
+        let ticket = owner.host_waits.ticket(wait).map_err(WireFault::Run)?;
         Ok(encode(&ticket)?)
     }
 
@@ -86,6 +80,19 @@ impl JsonTeamSessions {
 }
 
 impl Coordinator {
+    pub(in crate::run_engine::session::team_sessions) fn held_waits(&self) -> WaitGraph {
+        self.host_waits.graph.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn has_host_waits(&self) -> bool {
+        !self
+            .host_waits
+            .graph
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
+    }
+
     fn check_host_wait(&self, sender: &str, targets: &[String]) -> Result<(), ManagedFault> {
         for target in targets {
             let queued = || Ok::<_, ManagedFault>(self.reserved(target));
@@ -108,20 +115,22 @@ impl Coordinator {
 
 #[cfg(test)]
 mod tests {
-    use super::HostWaits;
+    use super::{HostWaits, WaitReservation};
     use crate::run_engine::Fault;
 
     #[test]
     fn duplicate_release_does_not_remove_another_held_wait() -> Result<(), Fault> {
         let mut waits = HostWaits::default();
-        let targets = ["worker".into()];
-        let first = waits.begin("lead", &targets)?.ok_or(Fault::CompletionOrder)?;
-        let second = waits.begin("lead", &targets)?.ok_or(Fault::CompletionOrder)?;
+        let graph = waits.graph.clone();
+        let begin = || WaitReservation::begin(&graph, "lead", ["worker"], None).ok_or(Fault::CompletionOrder);
+        let reverse = || WaitReservation::begin(&graph, "worker", ["lead"], None);
+        let first = waits.ticket(begin()?)?;
+        let second = waits.ticket(begin()?)?;
         waits.finish(first.get());
         waits.finish(first.get());
-        assert!(waits.begin("worker", &["lead".into()])?.is_none());
+        assert!(reverse().is_none());
         waits.finish(second.get());
-        assert!(waits.begin("worker", &["lead".into()])?.is_some());
+        assert!(reverse().is_some());
         Ok(())
     }
 }

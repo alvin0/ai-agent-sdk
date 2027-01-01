@@ -1,5 +1,9 @@
 use super::{Js, JsResult, Live, from_ref};
 use crate::js_glue::promise::adopt;
+use crate::team::coordination::{
+    control::{self, Catalog, GroupStep, Join, Owner},
+    leases::{Group, Work},
+};
 
 impl<J: Js> Live<J> {
     pub(super) fn controls(&self) -> JsResult<J, ()> {
@@ -61,10 +65,9 @@ impl<J: Js> Live<J> {
         self.sender(&self.arg(a, 0))
     }
     fn lead_catalog(&self, _: &[J::Value]) -> JsResult<J> {
-        if self.terminal()? {
-            self.plan("emptyCatalog")
-        } else {
-            self.method("team", "controlCatalog", &[self.get("leadId")?])
+        match Catalog::for_lead(self.terminal()?) {
+            Catalog::Empty => self.plan("emptyCatalog"),
+            Catalog::Active => self.method("team", "controlCatalog", &[self.get("leadId")?]),
         }
     }
     fn lead_control(&self, a: &[J::Value]) -> JsResult<J> {
@@ -135,16 +138,20 @@ impl<J: Js> Live<J> {
     fn board_owner(&self, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         let id = self.arg(a, 0);
-        if js.equal(&id, &self.get("leadId")?) {
-            return js.record_static(&[
-                ("hooks", self.host("sessionHooks", &[self.get("lead")?])?),
-                ("conversationId", self.field("lead", "conversationId")?),
-            ]);
-        }
-        let slot = self.slot(&id)?;
-        if js.is_undefined(&slot) {
-            return self.failure("closed");
-        }
+        let owner = Owner::resolve(js.equal(&id, &self.get("leadId")?), || -> JsResult<J, _> {
+            let slot = self.slot(&id)?;
+            Ok((!js.is_undefined(&slot)).then_some(slot))
+        })?;
+        let slot = match owner {
+            Owner::Lead => {
+                return js.record_static(&[
+                    ("hooks", self.host("sessionHooks", &[self.get("lead")?])?),
+                    ("conversationId", self.field("lead", "conversationId")?),
+                ]);
+            }
+            Owner::Closed => return self.failure("closed"),
+            Owner::Worker(slot) => slot,
+        };
         let worker = js.get_static(&slot, "worker")?;
         let agent = js.get_static(&worker, "agentId")?;
         let conversation = js.get_static(&worker, "conversationId")?;
@@ -167,17 +174,18 @@ impl<J: Js> Live<J> {
         self.task(move |s, job| s.drain_group(job, ids, reason))
     }
     async fn drain_group(self, job: super::Scope<J>, ids: J::Value, reason: J::Value) -> JsResult<J> {
-        use crate::team::teardown::{GroupStep, TeamClose};
         let js = self.team.js;
         let members = js.elements(&ids)?;
-        for (step, join) in TeamClose::group() {
+        for step in GroupStep::sequence() {
             let pending = match step {
                 GroupStep::Cancel => self.interrupt_group(&members, &reason)?,
                 GroupStep::End => self.end_group(&members)?,
             };
-            if matches!(step, GroupStep::End) && pending.is_empty() {
-                continue;
-            }
+            let join = match step.join(pending.is_empty()) {
+                None => continue,
+                Some(Join::FailFast) => "all",
+                Some(Join::AllSettled) => "allSettled",
+            };
             job.wait_result(Ok(self.all(join, js.array(&pending)?)?)).await?;
         }
         self.empty()
@@ -215,22 +223,20 @@ impl<J: Js> Live<J> {
     }
     async fn do_wait_group(self, job: super::Scope<J>, ids: J::Value, signal: J::Value) -> JsResult<J> {
         let js = self.team.js;
-        let mut tasks = Vec::new();
+        let mut group = Group::default();
         for id in js.elements(&ids)? {
             let pending = self.pending(&id)?;
-            if js.is_undefined(&pending) {
+            let present = !js.is_undefined(&pending);
+            let work = Work {
+                running: present && js.truthy(&self.method("memberEntries", "has", from_ref(&id))?),
+                preparing: present && js.truthy(&self.method("holds", "has", from_ref(&id))?),
+                ..Work::default()
+            };
+            if group.observe(present.then_some(pending), work).is_err() {
                 return self.failure("worker");
             }
-            if js.truthy(&self.method("memberEntries", "has", from_ref(&id))?)
-                || js.truthy(&self.method("holds", "has", from_ref(&id))?)
-            {
-                tasks.push(pending);
-            }
         }
-        // A settled promise cannot wake a second join. Park until a lease changes.
-        if tasks.is_empty() && !js.truthy(&self.field("deliveries", "size")?) {
-            tasks.push(self.next_change()?);
-        }
+        let tasks = group.wait(js.truthy(&self.field("deliveries", "size")?), || self.next_change())?;
         let wait = self.wait(self.all("allSettled", js.array(&tasks)?)?, signal.clone())?;
         job.wait_result(Ok(wait)).await?;
         if js.truthy(&self.field("deliveries", "size")?) {
@@ -255,11 +261,16 @@ impl<J: Js> Live<J> {
             }
             self.signal()?;
             let from = self.arg(a, 0);
-            let id = self.sender(&from).or_else(|error| {
-                js.caught(error)?;
-                let text = crate::team::board_tools::unknown_member(&js.text(&from).unwrap_or_default());
-                Err(js.throw(js.new_instance("Error", &[js.string(&text)])?))
+            let owner = Owner::resolve(self.lead(&from)?, || {
+                self.member(&from)
+                    .map(Some)
+                    .or_else(|error| js.caught(error).map(|_| None))
             })?;
+            let lead = self.get("leadId")?;
+            let id = match owner.collaboration(|| lead, || js.text(&from).unwrap_or_default()) {
+                Ok(id) => id,
+                Err(text) => return Err(js.throw(js.new_instance("Error", &[js.string(&text)])?)),
+            };
             let req = js.record_static(&[("target", self.arg(a, 1)), ("message", self.arg(a, 2))])?;
             self.host("collaboration", &[self.state.clone(), id, req, signal])
         })
@@ -274,7 +285,7 @@ impl<J: Js> Live<J> {
         let summary = self.arg(a, 0);
         let signal = self.arg(a, 1);
         self.task(move |s, job| async move {
-            if !s.flag("memory")? {
+            if control::memory(s.flag("memory")?.then_some(()), false).is_err() {
                 return s.failure("memory");
             }
             let parent = if js.nullish(&signal) { s.stopped()? } else { signal };

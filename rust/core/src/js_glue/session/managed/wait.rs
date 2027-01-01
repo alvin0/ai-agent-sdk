@@ -1,5 +1,6 @@
 use super::{Js, JsResult, Live, from_ref};
 use crate::run_engine::team_decisions::{host_wait, member_wake};
+use crate::team::coordination::leases::{Detach, Join, Pending, Quiet, Route, Work};
 use crate::team::host_ports::routing::WorkerRead;
 
 impl<J: Js> Live<J> {
@@ -10,10 +11,10 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         js.call(&js.global_value("Promise")?, method, &[items])
     }
-    pub(super) fn route(&self, name: &J::Value) -> JsResult<J, &'static str> {
+    pub(super) fn route(&self, name: &J::Value) -> JsResult<J, Route> {
         let lead = self.lead(name)?;
         let hosted = self.team.js.truthy(&self.method("linked", "has", from_ref(name))?);
-        Ok(crate::team::host_ports::member_route([lead, hosted]))
+        Ok(Route::resolve(lead, hosted))
     }
     pub(super) fn wait_effect(&self, pending: J::Value, options: J::Value) -> JsResult<J> {
         self.host("waitEffect", &[pending, options])
@@ -30,12 +31,12 @@ impl<J: Js> Live<J> {
             job.wait_result(Ok(self.wait(pending, signal.clone())?)).await?;
         }
         match self.route(&name)? {
-            "lead" => {
+            Route::Lead => {
                 job.wait_result(Ok(self.method("lead", "whenIdle", &[signal])?)).await?;
                 self.empty()
             }
-            "hosted" => self.method("linked", "whenIdle", &[name, signal]),
-            _ => self.wait_member(job, name, signal).await,
+            Route::Hosted => self.method("linked", "whenIdle", &[name, signal]),
+            Route::Worker => self.wait_member(job, name, signal).await,
         }
     }
     async fn wait_member(self, job: super::Scope<J>, name: J::Value, signal: J::Value) -> JsResult<J> {
@@ -114,25 +115,30 @@ impl<J: Js> Live<J> {
     pub(super) fn quiet(&self, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         let signal = self.arg(a, 0);
-        if js.truthy(&self.get("detachedLead")?) {
-            return self.policy(
+        let dispose = self.get("disposeTask")?;
+        let join = Join {
+            detached: js.truthy(&self.get("detachedLead")?),
+            closing: !js.is_undefined(&dispose),
+            custom: js.truthy(&self.get("customIdle")?),
+            work: Work {
+                delivering: js.truthy(&self.field("deliveries", "size")?),
+                ..Work::default()
+            },
+        };
+        match join.next() {
+            Quiet::Detached => self.policy(
                 "teamPortFacadeError",
                 js.array(&[js.string("member"), self.get("leadName")?])?,
-            );
+            ),
+            Quiet::Closing => self.wait(dispose, signal),
+            Quiet::Public => self.public_idle(signal),
+            Quiet::Drain => {
+                let mail = self.wait(self.all("allSettled", self.get("deliveries")?)?, signal.clone())?;
+                let begin = self.bind(&[signal], |s, a| s.method("synthesis", "whenQuiet", &[s.arg(a, 0)]))?;
+                js.call_static(&mail, "then", &[begin])
+            }
+            Quiet::Synthesize => self.method("synthesis", "whenQuiet", &[signal]),
         }
-        let dispose = self.get("disposeTask")?;
-        if !js.is_undefined(&dispose) {
-            return self.wait(dispose, signal);
-        }
-        if js.truthy(&self.get("customIdle")?) {
-            return self.public_idle(signal);
-        }
-        if js.truthy(&self.field("deliveries", "size")?) {
-            let mail = self.wait(self.all("allSettled", self.get("deliveries")?)?, signal.clone())?;
-            let begin = self.bind(&[signal], |s, a| s.method("synthesis", "whenQuiet", &[s.arg(a, 0)]))?;
-            return js.call_static(&mail, "then", &[begin]);
-        }
-        self.method("synthesis", "whenQuiet", &[signal])
     }
     pub(super) fn local_id(&self, name: &J::Value, error: &str) -> JsResult<J> {
         let js = self.team.js;
@@ -146,13 +152,16 @@ impl<J: Js> Live<J> {
         let js = self.team.js;
         let name = self.arg(a, 0);
         let until = self.arg(a, 1);
-        if self.route(&name)? == "worker" {
-            let id = self.local_id(&name, "attached")?;
-            if js.is_undefined(&until) {
+        match self.route(&name)?.pending(
+            js.is_undefined(&until),
+            || self.local_id(&name, "attached"),
+            |id| Ok(js.truthy(&self.method("holds", "has", from_ref(id))?)),
+        )? {
+            Pending::Release(id) => {
                 self.method("effects", "release", &[id])?;
-            } else if js.truthy(&self.method("holds", "has", from_ref(&id))?) {
-                return self.empty();
             }
+            Pending::KeepSetup => return self.empty(),
+            Pending::Replace => {}
         }
         self.set_pending(name, until)?;
         self.empty()
@@ -161,12 +170,12 @@ impl<J: Js> Live<J> {
     pub(super) fn notify_steer(&self, a: &[J::Value]) -> JsResult<J> {
         let name = self.arg(a, 0);
         match self.route(&name)? {
-            "lead" => {
+            Route::Lead => {
                 self.method("team", "interruptWait", &[])?;
                 self.call("steer", &[])?;
             }
-            "hosted" => {}
-            _ => {
+            Route::Hosted => {}
+            Route::Worker => {
                 self.method("team", "interruptWait", &[self.member(&name)?])?;
             }
         }
@@ -225,19 +234,29 @@ impl<J: Js> Live<J> {
     pub(super) fn detach(&self, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;
         let name = self.arg(a, 0);
-        if self.terminal()? && self.lead(&name)? {
-            self.team
-                .map("reusable", "set", &[self.get("surface")?, self.get("delivery")?])?;
-        } else if self.lead(&name)? {
-            self.put("detachedLead", js.boolean(true))?;
-        } else if !js.truthy(&self.method("linked", "detach", from_ref(&name))?) {
-            let worker = self.method("team", "workerAt", from_ref(&name))?;
-            if js.nullish(&worker) {
-                self.policy("teamPortFacadeError", js.array(&[js.string("attached"), name])?)?;
-                return self.empty();
+        let plan = Detach::plan(
+            self.lead(&name)?,
+            self.terminal()?,
+            || -> JsResult<J, _> { Ok(js.truthy(&self.method("linked", "detach", from_ref(&name))?)) },
+            || {
+                let worker = self.method("team", "workerAt", from_ref(&name))?;
+                Ok((!js.nullish(&worker)).then_some(worker))
+            },
+        )?;
+        match plan {
+            Detach::Reuse => {
+                self.team
+                    .map("reusable", "set", &[self.get("surface")?, self.get("delivery")?])?;
             }
-            let id = js.get_static(&worker, "member")?;
-            self.method("team", "transferWorker", from_ref(&id))?;
+            Detach::DetachLead => self.put("detachedLead", js.boolean(true))?,
+            Detach::Unlinked => {}
+            Detach::NotAttached => {
+                self.policy("teamPortFacadeError", js.array(&[js.string("attached"), name])?)?;
+            }
+            Detach::Transfer(worker) => {
+                let id = js.get_static(&worker, "member")?;
+                self.method("team", "transferWorker", from_ref(&id))?;
+            }
         }
         self.empty()
     }

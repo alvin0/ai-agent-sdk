@@ -1,0 +1,87 @@
+{
+  "reservations": [
+    {
+      "code": "TEAM_WAIT_CYCLE",
+      "message": "wait_agents would create a coordination cycle"
+    },
+    {
+      "code": "TEAM_WAIT_CYCLE",
+      "message": "wait_agents would create a coordination cycle"
+    },
+    "released"
+  ],
+  "settlements": [
+    {
+      "member": "reader",
+      "status": "timeout",
+      "runId": "external-a",
+      "usage": {
+        "reported": {
+          "inputTokens": 5,
+          "outputTokens": 2,
+          "totalTokens": 9,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 1,
+          "reasoningTokens": 2
+        },
+        "estimated": {
+          "inputTokens": 4,
+          "outputTokens": 3,
+          "totalTokens": 7
+        },
+        "budgetTokens": 12,
+        "authoritative": false,
+        "coverage": {
+          "logicalCalls": 2,
+          "attempts": 3,
+          "complete": 1,
+          "partial": 1,
+          "estimated": 1,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 1
+        }
+      }
+    },
+    {
+      "member": "reader",
+      "status": "completed",
+      "runId": "external-b",
+      "usage": {
+        "reported": {
+          "inputTokens": 5,
+          "outputTokens": 2,
+          "totalTokens": 9,
+          "cacheReadTokens": 3,
+          "cacheWriteTokens": 1,
+          "reasoningTokens": 2
+        },
+        "estimated": {
+          "inputTokens": 4,
+          "outputTokens": 3,
+          "totalTokens": 7
+        },
+        "budgetTokens": 12,
+        "authoritative": false,
+        "coverage": {
+          "logicalCalls": 2,
+          "attempts": 3,
+          "complete": 1,
+          "partial": 1,
+          "estimated": 1,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 1
+        }
+      }
+    }
+  ],
+  "admission": {
+    "name": "TypeError",
+    "message": "managed agent name must start with a letter and contain only letters, digits, _ or -"
+  },
+  "deadline": [
+    "lead 1: hi",
+    "lead 2: = [TOOL_TIMEOUT] the tool exceeded its 60ms time limit"
+  ]
+}

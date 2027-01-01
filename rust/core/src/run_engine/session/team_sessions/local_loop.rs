@@ -113,7 +113,7 @@ impl TeamRun {
         let state = match self.waits.park(
             member,
             request,
-            (|target| managed.pending(target), &self.direct_controls),
+            (|target| managed.pending(target), &self.direct_controls, Some(managed)),
         ) {
             Ok(Some(request)) => WaitOutcome::Completed(Box::new(self.wait_result(
                 member,

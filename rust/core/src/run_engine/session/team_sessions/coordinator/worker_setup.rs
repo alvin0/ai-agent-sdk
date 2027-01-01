@@ -138,11 +138,24 @@ enum Row<T> {
 }
 
 impl ResultStep {
-    fn attempt(&self) -> Option<Attempt> {
+    fn attempt(&self, team: &super::TeamRun) -> Option<Attempt> {
         match self {
             Self::Ready(ready) => ready.mail.is_none().then_some(Attempt::Admitted),
             Self::Stale => None,
-            Self::Failed { message, .. } => Some(Attempt::Failed(message.clone())),
+            Self::Failed { message, expired } => {
+                // A spawn tool owns the factory deadline. Direct spawns and
+                // batch rows keep the member error instead of a tool error.
+                let deadline = team
+                    .managed
+                    .as_ref()
+                    .filter(|_| *expired)
+                    .and_then(|owner| owner.spawn_timeout_ms)
+                    .and_then(|ms| crate::run_engine::tool_deadline::BodyDeadline::new(f64::from(ms)));
+                Some(Attempt::Failed {
+                    message: message.clone(),
+                    deadline,
+                })
+            }
             Self::Cancelled => Some(Attempt::Cancelled),
         }
     }
@@ -260,7 +273,7 @@ impl JsonTeamSessions {
             .accept((member, id), stamp.monotonic_ms, outcome)
             .map_err(WireFault::Run)?;
         let (step, ready) = self.apply_setup(member, setup, &stamp)?;
-        let attempt = step.attempt();
+        let attempt = step.attempt(&self.0);
         let mut step = self.publication(member, step)?;
         if let ResultStep::Ready(ready) = &mut step {
             if let Some(owner) = &mut self.0.managed {
@@ -297,7 +310,7 @@ impl JsonTeamSessions {
         attempt: Option<Attempt>,
         stamp: &Stamp,
     ) -> Result<(), ManagedFault> {
-        let failed = matches!(attempt, Some(Attempt::Failed(_)));
+        let failed = matches!(attempt, Some(Attempt::Failed { .. }));
         if let Some(attempt) = attempt {
             self.0.setup_finished(member, attempt, stamp)?;
         }

@@ -285,7 +285,7 @@ impl Batch {
         for (member, worker) in self.members.iter().zip(&mut self.workers) {
             match attempts.remove(&member.member) {
                 Some(Attempt::Admitted) | None => (),
-                Some(Attempt::Failed(error)) => {
+                Some(Attempt::Failed { message: error, .. }) => {
                     worker.status = "failed";
                     worker.error = Some(crate::team::compact_worker_error(&error));
                 }

@@ -42,8 +42,6 @@ fn decode<'a, T: Deserialize<'a>>(input: &'a Value) -> Result<T, Fault> {
 }
 
 pub(crate) mod operation;
-#[cfg(feature = "js-glue")]
-pub(crate) use policy::member_route;
 #[derive(Deserialize)]
 struct PeerStart<'a> {
     effect: Option<&'a str>,

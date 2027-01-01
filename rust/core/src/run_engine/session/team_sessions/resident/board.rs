@@ -121,8 +121,12 @@ fn refusal(error: Value) -> Error {
 impl Team {
     /// Resolve the current generation of a local task author. No default member is implied.
     pub fn collaboration_member(&self, actor: &str) -> Result<Member, Error> {
-        self.member(actor)
-            .ok_or_else(|| Error::host(crate::team::board_tools::unknown_member(actor)))
+        use crate::team::coordination::control::Owner;
+        let member = self.member(actor);
+        let owner = Owner::resolve(member == Some(Member::lead()), || Ok::<_, Error>(member))?;
+        owner
+            .collaboration(Member::lead, || actor.to_owned())
+            .map_err(Error::host)
     }
 
     fn board(&self) -> Result<&crate::team::Board, Error> {

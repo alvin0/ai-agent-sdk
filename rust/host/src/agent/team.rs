@@ -1,5 +1,6 @@
 //! A Tokio host for the resident team. The coordinator owns the roster,
 //! inboxes, permissions, model controls, reporting and worker lifetimes.
+pub use crate::core::team::coordination::WaitReservation;
 mod board;
 mod channels;
 pub use board::CollaborationBoard;

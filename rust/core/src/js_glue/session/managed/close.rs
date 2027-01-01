@@ -85,10 +85,11 @@ impl<J: Js> Live<J> {
         )
     }
     async fn do_cancel(self, job: super::Scope<J>, name: J::Value, reason: J::Value) -> JsResult<J> {
+        use crate::team::coordination::leases::Route;
         let operation = match self.route(&name)? {
-            "lead" => self.cancel_lead(reason)?.unwrap_or_else(|| self.team.js.undefined()),
-            "hosted" => self.method("linked", "cancel", &[name, reason])?,
-            _ => {
+            Route::Lead => self.cancel_lead(reason)?.unwrap_or_else(|| self.team.js.undefined()),
+            Route::Hosted => self.method("linked", "cancel", &[name, reason])?,
+            Route::Worker => {
                 let id = self.local_id(&name, "member")?;
                 let scope = self.method("closing", "get", from_ref(&id))?;
                 let closing = !self.team.js.is_undefined(&scope);

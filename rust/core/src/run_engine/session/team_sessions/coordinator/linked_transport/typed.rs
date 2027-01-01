@@ -87,6 +87,10 @@ impl Send<'_> {
 }
 
 impl Coordinator {
+    pub(in crate::run_engine::session::team_sessions) fn link_busy(&self, name: &str) -> Option<bool> {
+        self.peers.link_named(name).map(|id| self.peers.busy(id))
+    }
+
     pub(in crate::run_engine::session::team_sessions) fn link_named(&self, name: &str) -> Option<LinkId> {
         self.peers.link_named(name)
     }

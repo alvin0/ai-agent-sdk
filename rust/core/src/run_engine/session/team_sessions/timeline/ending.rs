@@ -1,8 +1,7 @@
 //! Publish what ends with a worker: its slot, its last result and its membership.
-use super::publications::{ReportUse, TeamSettlementUsage};
+use super::publications::TeamSettlementUsage;
 use super::{Item, MemberId, Role, Stamp, State, Status, Timeline, WorkerStatus};
 use crate::run_engine::session::host_member_outcome::Status as OutcomeStatus;
-use serde_json::value::RawValue;
 
 impl Timeline {
     pub(in crate::run_engine::session::team_sessions) fn active_workers(&self) -> bool {
@@ -150,7 +149,7 @@ impl Timeline {
                 usage: member
                     .last_run_usage
                     .clone()
-                    .map(|usage| TeamSettlementUsage(ReportUse::Engine(Box::new(usage)))),
+                    .map(|usage| TeamSettlementUsage::engine(member.last_run.clone(), usage)),
             })
         });
     }
@@ -202,7 +201,7 @@ impl Timeline {
     pub(in crate::run_engine::session::team_sessions) fn host_outcome(
         &mut self,
         id: MemberId,
-        (status, report): (OutcomeStatus, Option<(String, Box<RawValue>)>),
+        (status, report): (OutcomeStatus, Option<TeamSettlementUsage>),
         stamp: &Stamp,
     ) {
         let Some(member) = self.members.get_mut(&id) else {
@@ -230,10 +229,10 @@ impl Timeline {
                         .last_run_usage
                         .clone()
                         .filter(|_| member.active_runs == 0)
-                        .map(|usage| TeamSettlementUsage(ReportUse::Engine(Box::new(usage)))),
+                        .map(|usage| TeamSettlementUsage::engine(member.last_run.clone(), usage)),
                 )
             },
-            |(run, usage)| (Some(run), Some(TeamSettlementUsage(ReportUse::Host(usage)))),
+            |usage| (usage.run_id().map(str::to_owned), Some(usage)),
         );
         if member
             .last_settlement

@@ -1,6 +1,7 @@
 //! Suspend a team-local tool slot without creating an internal JavaScript promise.
 use super::{
     Generation, MemberId,
+    coordinator::Coordinator,
     wait_receipts::{End, Receipts},
 };
 use crate::{
@@ -68,12 +69,39 @@ pub(super) struct Waits {
     dependents: BTreeMap<MemberId, BTreeSet<MemberId>>,
 }
 
+type Direct = BTreeMap<EffectId, (MemberId, Request)>;
+
 impl Waits {
+    /// Add live model edges to a snapshot. Parked requests only hold unsettled targets.
+    pub(super) fn project(&self, owner: &Coordinator, direct: &Direct) -> Option<crate::interop::WaitGraph> {
+        if self.parked.is_empty() && direct.is_empty() {
+            return None;
+        }
+        let mut graph = owner.held_waits();
+        let mut add = |from, to| {
+            use crate::js_json_utf16::units;
+            if let (Ok(sender), Ok(target)) = (owner.member_name(from), owner.member_name(to)) {
+                graph.hold(&units(sender), &units(target));
+            }
+        };
+        for (from, wait) in &self.parked {
+            for to in &wait.unsettled {
+                add(*from, *to);
+            }
+        }
+        for (from, request) in direct.values() {
+            for to in &request.targets {
+                add(*from, *to);
+            }
+        }
+        Some(graph)
+    }
+
     pub(super) fn park(
         &mut self,
         sender: MemberId,
         request: Request,
-        (pending, direct): (impl Fn(MemberId) -> bool, &BTreeMap<EffectId, (MemberId, Request)>),
+        (pending, direct, owner): (impl Fn(MemberId) -> bool, &Direct, Option<&Coordinator>),
     ) -> Result<Option<Request>, Fault> {
         if self.parked.contains_key(&sender) {
             return Err(Fault::AlreadyWaiting);
@@ -93,7 +121,7 @@ impl Waits {
         if unsettled.is_empty() {
             return Ok(Some(request));
         }
-        if self.can_reach(unsettled.iter().copied(), sender, direct) {
+        if self.can_reach(unsettled.iter().copied(), sender, (direct, owner)) {
             return Err(Fault::Cycle);
         }
         for target in &unsettled {
@@ -192,8 +220,19 @@ impl Waits {
         &self,
         targets: impl IntoIterator<Item = MemberId>,
         sender: MemberId,
-        direct: &BTreeMap<EffectId, (MemberId, Request)>,
+        (direct, owner): (&Direct, Option<&Coordinator>),
     ) -> bool {
+        if let Some(owner) = owner.filter(|owner| owner.has_host_waits())
+            && let Ok(name) = owner.member_name(sender)
+        {
+            use crate::js_json_utf16::units;
+            let graph = self.project(owner, direct).unwrap_or_else(|| owner.held_waits());
+            let from = units(name);
+            return targets
+                .into_iter()
+                .filter_map(|member| owner.member_name(member).ok())
+                .any(|name| graph.would_cycle(&from, &units(name)));
+        }
         let mut visited = BTreeSet::new();
         let mut scan = targets.into_iter().collect::<Vec<_>>();
         while let Some(target) = scan.pop() {
@@ -239,7 +278,7 @@ mod tests {
             let mut waits = Waits::default();
             assert!(
                 waits
-                    .park(MemberId(0), request(4, &[1, 2, 3]), (|_| true, &BTreeMap::new()))?
+                    .park(MemberId(0), request(4, &[1, 2, 3]), (|_| true, &BTreeMap::new(), None))?
                     .is_none()
             );
             assert!(
@@ -270,16 +309,16 @@ mod tests {
         let mut waits = Waits::default();
         assert!(
             waits
-                .park(MemberId(0), request(4, &[1]), (|_| true, &BTreeMap::new()))?
+                .park(MemberId(0), request(4, &[1]), (|_| true, &BTreeMap::new(), None))?
                 .is_none()
         );
         assert!(
             waits
-                .park(MemberId(1), request(3, &[2]), (|_| true, &BTreeMap::new()))?
+                .park(MemberId(1), request(3, &[2]), (|_| true, &BTreeMap::new(), None))?
                 .is_none()
         );
         assert!(matches!(
-            waits.park(MemberId(2), request(2, &[0]), (|_| true, &BTreeMap::new())),
+            waits.park(MemberId(2), request(2, &[0]), (|_| true, &BTreeMap::new(), None)),
             Err(Fault::Cycle)
         ));
         assert!(waits.expire(MemberId(0), EffectId(3), 100.0).is_none());

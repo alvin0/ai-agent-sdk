@@ -166,13 +166,24 @@ impl Connected {
 
     /// Set a caller-owned result without changing the worker's conversation or triggering a wake.
     pub fn record_outcome(&mut self, name: &str, outcome: HostOutcome, now: Moment) -> Result<(), Error> {
+        self.record_outcome_with_usage(name, (outcome, None), now)
+    }
+
+    /// Publish the result and any explicit run evidence in a single transition.
+    /// With no report the last idle run supplies the bill.
+    pub fn record_outcome_with_usage(
+        &mut self,
+        name: &str,
+        (outcome, usage): (HostOutcome, Option<super::super::timeline::TeamSettlementUsage>),
+        now: Moment,
+    ) -> Result<(), Error> {
         self.active()?;
         let slot = self.local_named(name)?;
         let member = self.member(slot)?;
         let status = outcome.status();
         member.error = outcome.error().map(str::to_owned);
         member.outcome = Some(outcome);
-        self.timeline.host_outcome(MemberId(slot), (status, None), &now.into());
+        self.timeline.host_outcome(MemberId(slot), (status, usage), &now.into());
         Ok(())
     }
 

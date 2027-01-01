@@ -377,3 +377,6 @@ fn worker_overlay_preserves_sources_only_for_the_same_tool_and_uses_the_last_sch
     );
     assert!(!definition.tool_outputs.contains_key("keep"));
 }
+
+#[path = "team_factory/settlement.rs"]
+mod settlement;

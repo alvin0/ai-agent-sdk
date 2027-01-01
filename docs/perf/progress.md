@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Teams: bills of external runs, reserved waits (2027-01-01)
+
+- **Range:** the commit after `ff1e0f94`. Core ABI stays 1057. The matrix has 41 rows done and 77 partial. 15 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **New for Rust applications, row `team-bills` is done:** `record_outcome_with_usage` takes the run id and the usage of a run that was made outside the team. The same run is reported once.
+- **New for Rust applications:** `begin_wait` reserves a wait on other members until the returned guard is dropped, and a circle of waits is refused, together with the waits of the model. `when_idle` waits for one member without asking the lead for a summary.
+- **Corrected for TypeScript applications** (on this branch only, never published): a worker factory that hangs gives `TOOL_TIMEOUT`, and an invalid worker name is refused first.
+- **Business modules stay at 66.** The rules for owners, routes, reservations and team memory have one implementation now. The modules `managed/control` and `managed/wait` still count, because some of their new plans in the core are used by the binding only.
+- **Checks of the lane:** 566 tests of the Rust consumer with an empty `PATH`, 265 comparisons on 0.1.19, 2,227 native and 1,129 WASM tests. One test with a time limit was too slow on the debug build and passed on the optimized one.
+
 ## No second request after an abort (2027-01-01)
 
 - **Range:** the commit after `f6ded852`. Core ABI stays 1057, the matrix stays at 40 done and 78 partial, 66 business modules. 17 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

@@ -290,18 +290,7 @@ pub(crate) fn remote_idle<E>(same: bool, empty: impl FnOnce() -> Result<bool, E>
 }
 
 #[cfg(feature = "js-glue")]
-pub(crate) enum GroupStep {
-    Cancel,
-    End,
-}
-
-#[cfg(feature = "js-glue")]
 impl TeamClose {
-    /// Fail the cancellation immediately on rejection. Hook failures during teardown are isolated.
-    pub(crate) fn group() -> [(GroupStep, &'static str); 2] {
-        [(GroupStep::Cancel, "all"), (GroupStep::End, "allSettled")]
-    }
-
     /// Deliver cancellation only for members whose setup reached the external host.
     pub(crate) fn notify<'a, I: 'a, T, E>(
         external: bool,

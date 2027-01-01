@@ -342,11 +342,11 @@ impl JsonTeamSessions {
             let result = self.0.wait_result(owner, wait, (WaitEnd::timed(!ready), now))?;
             return Ok(ResultStep::complete(result));
         }
-        if self
-            .0
-            .waits
-            .can_reach(outstanding.iter().copied(), owner, &self.0.direct_controls)
-        {
+        if self.0.waits.can_reach(
+            outstanding.iter().copied(),
+            owner,
+            (&self.0.direct_controls, Some(managed)),
+        ) {
             let result = controls::failure("TOOL_FAILED", crate::team::coordination::CYCLE.into());
             return Ok(ResultStep::complete(result));
         }

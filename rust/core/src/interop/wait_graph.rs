@@ -3,12 +3,15 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Tracks held waits between members, including overlapping waits for the same target.
 ///
 /// JavaScript hosts pass UTF-16 code units for exact string identity.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct WaitGraph {
     edges: BTreeMap<Vec<u16>, BTreeMap<Vec<u16>, u64>>,
 }
 
 impl WaitGraph {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.edges.is_empty()
+    }
     /// Return whether placing another wait would create a deadlock.
     #[must_use]
     pub fn would_cycle(&self, sender: &[u16], target: &[u16]) -> bool {

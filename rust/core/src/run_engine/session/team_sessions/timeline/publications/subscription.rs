@@ -7,12 +7,44 @@ use serde::Serialize;
 /// A worker's charge. Rust members always provide an engine report when they return usage.
 #[derive(Debug, Serialize)]
 #[serde(transparent)]
-pub struct TeamSettlementUsage(pub(in crate::run_engine::session::team_sessions::timeline) ReportUse);
+pub struct TeamSettlementUsage {
+    #[serde(skip)]
+    run_id: Option<String>,
+    usage: ReportUse,
+}
 
 impl TeamSettlementUsage {
+    /// Associate a run with an external result. This is evidence for the worker-settled
+    /// event only. It does not add a second charge to the team's running totals.
+    pub fn new(run_id: impl Into<String>, usage: RunUsageReport) -> Self {
+        Self::engine(Some(run_id.into()), usage)
+    }
+
+    /// Identity of the reported run. A result inferred without a run id may omit it.
+    pub fn run_id(&self) -> Option<&str> {
+        self.run_id.as_deref()
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn engine(run_id: Option<String>, usage: RunUsageReport) -> Self {
+        Self {
+            run_id,
+            usage: ReportUse::Engine(Box::new(usage)),
+        }
+    }
+
+    pub(in crate::run_engine::session::team_sessions) fn host(
+        run_id: String,
+        usage: Box<serde_json::value::RawValue>,
+    ) -> Self {
+        Self {
+            run_id: Some(run_id),
+            usage: ReportUse::Host(usage),
+        }
+    }
+
     /// The worker's single run, including incomplete usage. Opaque external host records have no typed view.
     pub fn report(&self) -> Option<&RunUsageReport> {
-        match &self.0 {
+        match &self.usage {
             ReportUse::Engine(report) => Some(report),
             ReportUse::Host(_) => None,
         }

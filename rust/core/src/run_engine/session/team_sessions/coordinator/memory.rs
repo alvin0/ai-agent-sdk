@@ -21,13 +21,7 @@ impl Coordinator {
         at: &str,
     ) -> Result<Step, &'static str> {
         let author = self.author(MemberId::LEAD)?;
-        if self.closing {
-            return Err("team memory unavailable");
-        }
-        self.memory
-            .as_mut()
-            .ok_or("team memory unavailable")?
-            .write_note(note, &author, at)
+        crate::team::coordination::control::memory(self.memory.as_mut(), self.closing)?.write_note(note, &author, at)
     }
 
     fn author(&self, member: MemberId) -> Result<String, &'static str> {

@@ -73,7 +73,7 @@ impl JsonTeamSessions {
             .settle((member, id), stamp.monotonic_ms, outcome)
             .map_err(WireFault::Run)?;
         let (step, ready) = self.apply_setup(member, setup, stamp)?;
-        self.complete_setup(member, step.attempt(), stamp)?;
+        self.complete_setup(member, step.attempt(&self.0), stamp)?;
         let result = match step {
             ResultStep::Ready(_) => {
                 // The typed driver assigns a run id only when it starts this member.

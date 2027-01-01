@@ -15,7 +15,19 @@ pub enum Quiet {
     Settled,
 }
 
+use crate::team::coordination::{
+    WaitReservation,
+    leases::{Join, Route, Work},
+};
 impl Team {
+    /// Reserve all targets together. A cycle never acquires a partial reservation.
+    pub fn begin_wait(&self, sender: &str, targets: &[String]) -> Result<WaitReservation, Error> {
+        self.state
+            .0
+            .reserve_wait(sender, targets)?
+            .ok_or_else(WaitReservation::cycle)
+    }
+
     pub(super) fn bind_steering(
         &mut self,
         member: Member,
@@ -31,7 +43,20 @@ impl Team {
 
     /// Record an external result. The scheduler assigns a fresh settlement order to a worker.
     pub fn record_outcome(&mut self, name: &str, outcome: AgentMemberOutcome, now: Moment) -> Result<(), Error> {
-        self.state.0.external_outcome(name.to_owned(), outcome, now.into())?;
+        self.record_outcome_with_usage(name, (outcome, None), now)
+    }
+
+    /// Publish the result and any explicit run evidence in a single transition.
+    /// With no report the last idle run supplies the bill.
+    pub fn record_outcome_with_usage(
+        &mut self,
+        name: &str,
+        (outcome, usage): (AgentMemberOutcome, Option<super::super::timeline::TeamSettlementUsage>),
+        now: Moment,
+    ) -> Result<(), Error> {
+        self.state
+            .0
+            .external_outcome(name.to_owned(), (outcome, usage), now.into())?;
         Ok(())
     }
 
@@ -70,9 +95,47 @@ impl Team {
         Ok((accepted, batch))
     }
 
+    /// Poll one member, including setup and work admitted since the last wakeup.
+    pub fn idle(&self, name: &str, work: impl FnOnce(Member) -> Work) -> Result<bool, Error> {
+        let owner = self
+            .state
+            .0
+            .managed
+            .as_ref()
+            .ok_or(Error::Team(crate::run_engine::agent::TeamError::Closed))?;
+        let link = owner.link_busy(name);
+        let local = owner.address(name);
+        match Route::resolve(local == Some(super::super::MemberId::LEAD), link.is_some()) {
+            Route::Hosted => Ok(!link.unwrap_or_default()),
+            Route::Lead => Ok(work(Member::lead()).idle(true)),
+            Route::Worker => {
+                let id = local.ok_or_else(|| Error::Tool {
+                    code: "TEAM_UNKNOWN_MEMBER".into(),
+                    message: format!("unknown A2A member '{name}'"),
+                })?;
+                Ok(work(self.current(id)).idle(!owner.pending(id)))
+            }
+        }
+    }
+
     /// Join in-flight work before checking whether this lead still owes an answer.
     pub fn when_quiet(&mut self, pending: bool, now: Moment) -> Result<Quiet, Error> {
-        if pending {
+        self.join_work(
+            Work {
+                running: pending,
+                ..Work::default()
+            },
+            now,
+        )
+    }
+
+    /// Join from a host snapshot. Never start synthesis while a turn, setup or delivery is in flight.
+    pub fn join_work(&mut self, work: Work, now: Moment) -> Result<Quiet, Error> {
+        let join = Join {
+            work,
+            ..Join::default()
+        };
+        if matches!(join.next(), crate::team::coordination::leases::Quiet::Drain) {
             return Ok(Quiet::Wait);
         }
         match self.state.quiet_step(&now.into())? {

@@ -7,9 +7,9 @@ use super::{
     },
     Connected, ControlResult, Error, Moment, team,
 };
-use crate::interop::WaitGraph;
+use crate::team::coordination::WaitReservation;
 use serde_json::Value;
-use std::sync::{Arc, Mutex};
+
 use std::time::Duration;
 
 enum Target {
@@ -23,8 +23,7 @@ pub struct Join {
     started: f64,
     budget: Option<f64>,
     targets: Vec<(String, Target)>,
-    graph: Arc<Mutex<WaitGraph>>,
-    address: Vec<u16>,
+    _reservation: WaitReservation,
 }
 
 impl Join {
@@ -44,25 +43,22 @@ impl Join {
             .targets
             .ok_or_else(|| Error::tool(wait_input::Invalid::Targets.message()))?;
         let mut targets = Vec::new();
-        let address: Vec<_> = team.local(sender)?.name.encode_utf16().collect();
-        let mut graph = team.graph.lock().unwrap_or_else(|e| e.into_inner());
         for name in names {
             let slot = match team.peers.link_named(name) {
                 Some(id) => Target::Remote(id, team.peers.busy(id)),
                 None => Target::Local(team.lookup(name)?),
             };
-            if graph.would_cycle(&address, &name.encode_utf16().collect::<Vec<_>>()) {
-                return Err(Error::tool(team::coordination::CYCLE));
-            }
             targets.push((name.to_owned(), slot));
         }
-        for (name, _) in &targets {
-            graph.hold(&address, &name.encode_utf16().collect::<Vec<_>>());
-        }
-        drop(graph);
+        let reservation = WaitReservation::begin(
+            &team.graph,
+            &team.local(sender)?.name,
+            targets.iter().map(|(name, _)| name.as_str()),
+            None,
+        )
+        .ok_or_else(|| Error::tool(team::coordination::CYCLE))?;
         let wait = Self {
-            graph: team.graph.clone(),
-            address,
+            _reservation: reservation,
             sender,
             started: now.elapsed_ms,
             budget,
@@ -147,11 +143,16 @@ impl Join {
     }
 }
 
-impl Drop for Join {
-    fn drop(&mut self) {
-        let mut graph = self.graph.lock().unwrap_or_else(|e| e.into_inner());
-        for (name, _) in &self.targets {
-            graph.release(&self.address, &name.encode_utf16().collect::<Vec<_>>());
+impl Connected {
+    /// Validate all target addresses before reserving edges in the model join graph.
+    pub fn begin_wait(&self, sender: &str, targets: &[String]) -> Result<WaitReservation, Error> {
+        self.active()?;
+        for name in targets {
+            if self.peers.link_named(name).is_none() {
+                self.lookup(name)?;
+            }
         }
+        WaitReservation::begin(&self.graph, sender, targets.iter().map(String::as_str), None)
+            .ok_or_else(WaitReservation::cycle)
     }
 }

@@ -44,16 +44,6 @@ pub fn control_error([invalid, team]: [bool; 2]) -> &'static str {
     }
 }
 
-/// A lead can also have a live external handle. Its own session takes precedence.
-#[cfg(feature = "js-glue")]
-pub fn member_route([lead, hosted]: [bool; 2]) -> &'static str {
-    match (lead, hosted) {
-        (true, _) => "lead",
-        (_, true) => "hosted",
-        _ => "worker",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

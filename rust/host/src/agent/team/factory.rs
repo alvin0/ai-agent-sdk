@@ -198,6 +198,9 @@ pub(super) struct Workers {
 }
 
 impl Workers {
+    pub(super) fn held(&self, member: Member) -> bool {
+        self.pending.contains_key(&member)
+    }
     pub(super) fn preparing_any(&self) -> bool {
         !self.pending.is_empty()
     }

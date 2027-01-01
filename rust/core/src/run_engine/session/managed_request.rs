@@ -117,11 +117,15 @@ impl SpawnRequest {
 
     pub(super) fn public(value: Value) -> Result<Self, String> {
         if let Some(name) = value.get("name").filter(|v| !v.is_null()) {
-            model_text(name, "managed agent name")?;
+            let name = model_text(name, "managed agent name")?;
+            validate_member_name(name, "managed agent name").map_err(|error| error.message)?;
         }
         model_text(value.get("task").unwrap_or(&Value::Null), "worker task")?;
         if let Some(text) = value.get("specialty") {
             model_text(text, "worker specialty")?;
+        }
+        if let Some(context) = value.get("context").filter(|v| !v.is_null()) {
+            crate::team::check_context(context)?;
         }
         if let Some(role) = value.get("role") {
             model_text(role, "worker role")?;
