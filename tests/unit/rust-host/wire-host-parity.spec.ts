@@ -1,6 +1,8 @@
 import { ModelRegistry as SourceRegistry } from '../../../packages/core/src/runtime/registry.ts'
 import { expect, it, vi } from 'vitest'
-import { createTextMessage, ModelAdapter, ModelRegistry, type GenerateOptions, type ModelInvocationContext, type StreamChunk } from '@alvin0/ai-agent-sdk-core'
+import {
+  createTextMessage, ModelAdapter, ModelRegistry, type GenerateOptions, type ModelInvocationContext, type StreamChunk,
+} from '@alvin0/ai-agent-sdk-core'
 import { History, runTurn } from '@alvin0/ai-agent-sdk-core/agent'
 import { endLifecycleEffect } from '../../../packages/core/src/internal/rust-host/run-lifecycle-admission.ts'
 import { nextSessionCommand } from '../../../packages/core/src/internal/rust-host/run-publication.ts'
@@ -24,11 +26,13 @@ it.each(['source', 'package'])('preserves %s route diagnostics without getter re
   const registry = source ? new SourceRegistry() : new ModelRegistry()
   const iterableError = source ? 'next is not iterable' : /^[\w$]+ is not iterable$/
   const register = (providers: unknown, adapter: unknown) =>
-    registry.registerAdapter(providers as string[], adapter as Parameters<SourceRegistry["registerAdapter"]>[1] & ModelAdapter)
+    registry.registerAdapter(providers as string[],
+      adapter as Parameters<SourceRegistry["registerAdapter"]>[1] & ModelAdapter)
   for (const value of [null, undefined]) {
     expectTypeError(() => register(value, {}), `Cannot read properties of ${value} (reading 'length')`)
     expectTypeError(() => register(['p'], value), `Cannot read properties of ${value} (reading 'providerInfo')`)
-    expectTypeError(() => register(['p'], { providerInfo: () => value }), `Cannot read properties of ${value} (reading 'id')`)
+    expectTypeError(() => register(['p'], { providerInfo: () => value }),
+      `Cannot read properties of ${value} (reading 'id')`)
   }
   const iter = vi.fn(() => undefined)
   expectTypeError(() => register({ get [Symbol.iterator]() { return iter() } }, {}), iterableError)
@@ -63,7 +67,7 @@ it('uses live JSON and freeze methods after runtime initialization for linked me
     memory.remember(seed)
     const items = memory.items()
     const request = modelInput({ provider: 'p', model: 'gpt-6-luna' }, { messages: [] })
-    expect(stringify.mock.calls.some(([input]) => input?.seed === seed)).toBe(true)
+    expect(stringify.mock.calls.map(([input]) => input?.seed)).toContainEqual(seed)
     expect(freeze.mock.calls.some(([input]) => input === items)).toBe(true)
     expect(freeze.mock.calls.some(([input]) => input === request.messages)).toBe(true)
   } finally {
@@ -82,7 +86,10 @@ it('keeps turn start and direct transport attempts visible to JSON and freeze in
       const handle = await context?.startProviderAttempt?.({
         provider: options.provider, model: options.model, method: 'POST', origin: 'https://example.invalid',
       })
-      for (const fn of [context?.declareProviderAttemptAccounting, context?.recordProviderRetry, context?.startProviderAttempt, handle?.end]) {
+      for (const fn of [
+        context?.declareProviderAttemptAccounting, context?.recordProviderRetry,
+        context?.startProviderAttempt, handle?.end,
+      ]) {
         if (fn) signatures.push([fn.name, fn.length])
       }
       attempt = handle
@@ -91,7 +98,8 @@ it('keeps turn start and direct transport attempts visible to JSON and freeze in
       yield { type: 'finish', reason: { kind: 'stop' } }
     }
   }
-  Object.defineProperty(Adapter.prototype, Symbol.for('@alvin0/ai-agent-sdk/provider-http-history-packet'), { value: true })
+  Object.defineProperty(Adapter.prototype,
+    Symbol.for('@alvin0/ai-agent-sdk/provider-http-history-packet'), { value: true })
   const registry = new ModelRegistry()
   const release = registry.registerAdapter(['offline'], new Adapter())
   const history = new History()
@@ -109,7 +117,8 @@ it('keeps turn start and direct transport attempts visible to JSON and freeze in
       ['declareProviderAttemptAccounting', 0], ['recordProviderRetry', 0], ['startProviderAttempt', 1], ['end', 1],
     ])
     expect(stringify.mock.calls.some(([value]) => value?.command?.retainMessages === true)).toBe(true)
-    expect(stringify.mock.calls.some(([value]) => value?.origin === 'https://example.invalid' && value.terminal)).toBe(true)
+    expect(stringify.mock.calls.some(([value]) =>
+      value?.origin === 'https://example.invalid' && value.terminal)).toBe(true)
     expect(freeze.mock.calls.some(([value]) => value === attempt)).toBe(true)
     expect(parse.mock.results.some(result => result.value === report)).toBe(true)
   } finally {
@@ -151,7 +160,9 @@ it('looks up parse and the termination method before serializing the lifecycle i
   const stringify = Object.getOwnPropertyDescriptor(JSON, 'stringify')!
   try {
     Object.defineProperty(JSON, 'parse', { configurable: true, get() { log.push('parse'); return parse.value } })
-    Object.defineProperty(JSON, 'stringify', { configurable: true, get() { log.push('stringify'); return stringify.value } })
+    Object.defineProperty(JSON, 'stringify', {
+      configurable: true, get() { log.push('stringify'); return stringify.value },
+    })
     endLifecycleEffect(engine, registration as never, 'close')
   } finally {
     Object.defineProperty(JSON, 'parse', parse)

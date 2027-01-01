@@ -2,6 +2,12 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Two tests of the linked memory follow the rules of 0.1.19 (2027-01-01)
+
+- **Range:** the commit after `c458b641`, two test files, no product change.
+- One test asked for a memory text of 37 characters, which 0.1.19 refuses too. It uses valid limits now. The other looked for the object of the caller in the packet and compares the three passed fields now.
+- The list of tests that the lane runs for a part with memory or a linked port contains both files from now on.
+
 ## A hanging model lookup no longer blocks a compaction (2027-01-01)
 
 - **Range:** the commit after `34e74be1`. Core ABI 1049 → 1050, the matrix stays at 40 done and 78 partial. 17 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

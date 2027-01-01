@@ -76,8 +76,8 @@ it('reads the current memory source once per call without falling back to a rele
     log.push('source')
     return closed ? retained as never : undefined
   })
-  expect(memory.render(37)).toBe('37')
+  expect(memory.render(300)).toBe('300')
   closed = true
-  expect(memory.render(22)).toBe('')
+  expect(memory.render(301)).toBe('')
   expect(log).toEqual(['source', 'port', 'source', 'retained'])
 })
