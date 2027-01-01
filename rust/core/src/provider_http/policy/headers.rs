@@ -109,19 +109,17 @@ pub(in crate::provider_http) fn public_layers<'a>(
         .collect())
 }
 
-pub(crate) const SOURCES: [(&str, &str); 6] = [
+const FIXED: [(&str, &str); 3] = [
     ("transport", "transport"),
     ("attribution", "sdk-attribution"),
     ("protocol", "wire-protocol"),
-    ("route", "endpoint"),
-    ("model", "endpoint"),
-    ("agent", "endpoint"),
 ];
 
 pub(super) fn configured(host: &mut Host<'_>) -> Result<Value, Fault> {
     host.call("prepare", Value::Null)?;
-    let mut layers = Vec::with_capacity(SOURCES.len());
-    for (source, layer) in SOURCES {
+    let endpoint = super::request::FIELDS.ordered().map(|name| (name, "endpoint"));
+    let mut layers = Vec::with_capacity(FIXED.len() + endpoint.len());
+    for (source, layer) in FIXED.into_iter().chain(endpoint) {
         let input = host.call("source", json!([source, layer]))?;
         layers.push(capture(&input)?);
     }

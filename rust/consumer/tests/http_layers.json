@@ -1,0 +1,54 @@
+[
+  {
+    "path": "/v1/responses?group=a+%2F+b%3F&label=%C3%9F",
+    "data": {
+      "route": true,
+      "text": "model",
+      "list": [
+        2,
+        3
+      ]
+    },
+    "instructions": null,
+    "headers": [
+      "yes",
+      "model",
+      "enabled"
+    ]
+  },
+  {
+    "path": "/v1/responses?group=a+%2F+b%3F&label=%C3%9F",
+    "data": {
+      "route": true,
+      "text": "agent",
+      "list": [
+        2,
+        3
+      ],
+      "extra": 1
+    },
+    "instructions": null,
+    "headers": [
+      "yes",
+      "agent",
+      "enabled"
+    ]
+  },
+  {
+    "path": "/v1/responses?group=a+%2F+b%3F&label=%C3%9F",
+    "data": {
+      "route": true,
+      "text": "route",
+      "erase": true,
+      "list": [
+        1
+      ]
+    },
+    "instructions": "route",
+    "headers": [
+      "yes",
+      "route",
+      "enabled"
+    ]
+  }
+]

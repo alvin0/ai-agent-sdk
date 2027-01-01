@@ -11,9 +11,7 @@ use crate::{
     },
     run_engine::{
         ReasoningKind,
-        agent::{
-            Chunk, Error, Finish, ModelRequest, ModelStream, ProviderOptions, ReasoningBlock, ReplayState, ToolSchema,
-        },
+        agent::{Chunk, Error, Finish, ModelRequest, ModelStream, ReasoningBlock, ReplayState, ToolSchema},
     },
 };
 use serde_json::{Value, json};
@@ -78,12 +76,7 @@ impl ModelProtocol {
         json!({})
     }
 
-    fn encode(
-        self,
-        input: &ProtocolRequest,
-        dialect: &Value,
-        options: Option<&ProviderOptions>,
-    ) -> Result<Encoding, Error> {
+    fn encode(self, input: &ProtocolRequest, dialect: &Value, options: named::Layers<'_>) -> Result<Encoding, Error> {
         use crate::protocol_ids;
         fn invalid(error: crate::model::WireError) -> Error {
             Error::model("INVALID_REQUEST", error.to_string())
@@ -100,7 +93,7 @@ impl ModelProtocol {
                     display_name: "OpenAI",
                     credential: Credential::Bearer,
                     headers: Vec::new(),
-                    body: responses::stringify(&extension::body(body, options)),
+                    body: responses::stringify(&options.apply(body)),
                 })
             }
             #[cfg(feature = "wire-openai-chat-completions")]
@@ -113,7 +106,7 @@ impl ModelProtocol {
                     display_name: "OpenAI",
                     credential: Credential::Bearer,
                     headers: Vec::new(),
-                    body: chat::stringify(&extension::body(body, options)),
+                    body: chat::stringify(&options.apply(body)),
                 })
             }
             #[cfg(feature = "wire-anthropic-messages")]
@@ -161,7 +154,11 @@ impl ProviderCall {
     ) -> Result<Self, Error> {
         budget::Budget::default().apply(&mut request)?;
         let input = protocol_request(&request);
-        let mut wire = protocol.encode(&input, &protocol.defaults(), request.provider_options.as_deref())?;
+        let mut wire = protocol.encode(
+            &input,
+            &protocol.defaults(),
+            named::Layers::agent(request.provider_options.as_deref()),
+        )?;
         let mut headers = vec![
             ("content-type".into(), "application/json".into()),
             ("accept".into(), "text/event-stream".into()),
@@ -181,14 +178,16 @@ impl ProviderCall {
     ) -> Result<Self, Error> {
         provider.budget(&request.model)?.apply(&mut request)?;
         let input = protocol_request(&request);
-        let mut wire = provider
-            .protocol()
-            .encode(&input, &provider.options, request.provider_options.as_deref())?;
+        let selected = provider.select(&request.model, request.provider_options.as_deref());
+        let url = provider.append_query(url);
+        let mut wire = provider.protocol().encode(&input, &provider.options, selected.layers)?;
         wire.headers = provider.headers.clone();
+        for layer in selected.headers.ordered().into_iter().flatten() {
+            wire.add_headers(Some(layer))?;
+        }
         if provider.bearer() {
             wire.credential = Credential::Bearer;
         }
-        wire.extend_headers(request.provider_options.as_deref())?;
         Ok(Self::encoded(wire, input, request, (url, origin)))
     }
 

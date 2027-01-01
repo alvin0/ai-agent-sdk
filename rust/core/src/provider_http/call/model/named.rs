@@ -6,6 +6,7 @@ mod copilot;
 #[cfg(all(feature = "wire-responses", feature = "wire-openai-chat-completions"))]
 pub use copilot::*;
 mod dialect;
+mod layers;
 mod options;
 use super::ModelProtocol;
 use crate::{provider_http::policy, run_engine::agent::Error};
@@ -14,6 +15,7 @@ pub use catalog::{
     ResolvedModel,
 };
 pub use dialect::*;
+pub(super) use layers::Layers;
 pub use options::*;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -29,6 +31,12 @@ pub struct ProviderConfig {
     /// Permit cleartext HTTP for an explicitly trusted internal gateway. Off by
     /// default. Loopback test endpoints are always allowed by the Rust host.
     pub allow_insecure_http: bool,
+    /// Replace the transport header set. None uses JSON and event-stream defaults.
+    pub base_headers: Option<BTreeMap<String, String>>,
+    /// Public query parameters in wire order. Empty by default. Omit credentials.
+    pub query: Vec<(String, String)>,
+    /// JSON request overrides applied before model and agent overrides. Empty by default.
+    pub body: serde_json::Map<String, Value>,
     /// Additional public endpoint headers, empty by default.
     pub headers: BTreeMap<String, String>,
     /// Advertised models, empty by default. Other model ids remain usable.
@@ -49,6 +57,9 @@ impl ProviderConfig {
             settings: options::Settings::default(),
             base_url: None,
             allow_insecure_http: false,
+            base_headers: None,
+            query: Vec::new(),
+            body: serde_json::Map::new(),
             headers: BTreeMap::new(),
             models: Vec::new(),
             default_max_tokens,
@@ -75,7 +86,7 @@ impl ProviderConfig {
 
     /// Resolve context and output budgets. Unknown ids inherit provider defaults.
     pub fn resolve_model(&self, id: &str) -> Result<ResolvedModel, Error> {
-        if let Some(entry) = self.models.iter().find(|row| row.id == id) {
+        if let Some(entry) = CatalogModel::configured(&self.models, id) {
             return catalog::resolve(self, entry);
         }
         catalog::resolve(self, &CatalogModel::new(id))
@@ -117,7 +128,10 @@ impl ProviderConfig {
         if let Some(value) = project {
             account.insert("openai-project", value);
         }
-        let transport = json!({"content-type":"application/json","accept":"text/event-stream"});
+        let transport = self.base_headers.as_ref().map_or_else(
+            || json!({"content-type":"application/json","accept":"text/event-stream"}),
+            |headers| json!(headers),
+        );
         let attribution = json!({"user-agent":crate::leaf::user_agent()});
         let sources = [
             ("transport", transport),

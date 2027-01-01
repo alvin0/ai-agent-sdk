@@ -53,7 +53,7 @@ impl ContextPolicies {
             maximum: policy.and_then(|v| v.max_context_window),
             standard: policy.and_then(|v| v.standard_price_input_tokens),
         };
-        let configured = facts(self.models.iter().find(|entry| entry.id == info.id));
+        let configured = facts(CatalogModel::configured(&self.models, &info.id));
         let selected = facts(Some(info))
             .resolve(declared, configured, self.provider_override)
             .map_err(Fault::configuration)?;

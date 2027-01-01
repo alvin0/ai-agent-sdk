@@ -17,8 +17,7 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
                 .get(0)
                 .and_then(Value::as_bool)
                 .unwrap_or_else(|| value.contains('?'));
-            let separator = if has_query { '&' } else { '?' };
-            Ok(json!(format!("{value}{separator}{encoded}")))
+            Ok(json!(append(value.to_owned(), has_query, encoded)))
         }
         "redactQuery" => redact(value, input.get(1), host, input.get(2) == Some(&Value::Bool(true))),
         _ => endpoint(
@@ -28,6 +27,27 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
             host,
         ),
     }
+}
+
+fn append(mut target: String, has_query: bool, encoded: String) -> String {
+    target.push(if has_query { '&' } else { '?' });
+    target.push_str(&encoded);
+    target
+}
+
+#[cfg(any(
+    feature = "wire-responses",
+    feature = "wire-openai-chat-completions",
+    feature = "wire-anthropic-messages",
+    feature = "wire-gemini-interactions"
+))]
+pub(in crate::provider_http) fn configured(target: String, query: &[(String, String)]) -> String {
+    if query.is_empty() {
+        return target;
+    }
+    let encoded = encode_pairs(query.iter().map(|(key, value)| (key.as_str(), value.as_str())));
+    let has_query = target.contains('?');
+    append(target, has_query, encoded)
 }
 
 fn encode(fields: Option<&Value>) -> String {

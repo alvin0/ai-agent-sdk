@@ -66,9 +66,29 @@ fn unsupported(names: &Value, modality: &str) -> Fault {
     }
 }
 
+/// The same ordered sequence controls body patches and endpoint headers.
+#[derive(Clone, Copy)]
+pub(in crate::provider_http) struct Overrides<T> {
+    pub(in crate::provider_http) route: T,
+    pub(in crate::provider_http) model: T,
+    pub(in crate::provider_http) agent: T,
+}
+
+impl<T> Overrides<T> {
+    pub(in crate::provider_http) fn ordered(self) -> [T; 3] {
+        [self.route, self.model, self.agent]
+    }
+}
+
+pub(super) const FIELDS: Overrides<&str> = Overrides {
+    route: "route",
+    model: "model",
+    agent: "agent",
+};
+
 fn request_body(host: &mut Host<'_>) -> Result<Value, Fault> {
     let mut body = host.call("serialize", Value::Null)?;
-    for layer in ["route", "model", "agent"] {
+    for layer in FIELDS.ordered() {
         let overrides = host.call("layer", json!(layer))?;
         if !overrides.is_null() {
             body = host.call("merge", json!([body, overrides]))?;

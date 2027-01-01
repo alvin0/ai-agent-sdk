@@ -2,10 +2,7 @@
 use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use std::fmt::{self, Formatter};
 
-const MAX_DEPTH: usize = 64;
-const MAX_NODES: usize = 200_000;
-const MAX_ITEMS: usize = 100_000;
-const MAX_KEY_BYTES: usize = 16_384;
+use super::bounds::{MAX_DEPTH, MAX_ITEMS, MAX_KEY_BYTES, MAX_NODES};
 
 pub(crate) fn within_runtime_bounds(body: &str, max_bytes: f64) -> bool {
     let fits = u32::try_from(body.len()).is_ok_and(|length| f64::from(length) <= max_bytes);

@@ -1,0 +1,20 @@
+[
+  {
+    "sends": 0,
+    "code": "HTTP_WIRE_BODY_TOO_LARGE",
+    "message": "runtime wire body exceeds maxRequestBytes"
+  },
+  {
+    "sends": 0,
+    "code": "HTTP_WIRE_BODY_INVALID",
+    "message": "runtime wire body is not bounded JSON"
+  },
+  {
+    "sends": 1,
+    "code": "HTTP_SSE_LIMIT_EXCEEDED"
+  },
+  {
+    "sends": 1,
+    "size": "1048577"
+  }
+]

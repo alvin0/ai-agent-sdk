@@ -14,14 +14,14 @@ fn operation(name: &str, input: &Value) -> Result<Value, Error> {
 pub(super) fn anthropic_body(
     input: &crate::model::ProtocolRequest,
     dialect: &Value,
-    options: Option<&ProviderOptions>,
+    options: super::named::Layers<'_>,
 ) -> Result<String, crate::model::WireError> {
     use crate::wire::anthropic;
-    let Some(extra) = options.filter(|o| !o.body.is_empty()) else {
+    if options.empty() {
         return anthropic::serialize_body(input, dialect);
-    };
+    }
     anthropic::encoded(input, dialect, false, |request| {
-        (body(request, Some(extra)), extra.body.contains_key("messages"))
+        (options.apply(request), options.replaces("messages"))
     })
 }
 
@@ -29,22 +29,19 @@ pub(super) fn anthropic_body(
 pub(super) fn gemini_body(
     input: &crate::model::ProtocolRequest,
     dialect: &Value,
-    options: Option<&ProviderOptions>,
+    options: super::named::Layers<'_>,
 ) -> Result<String, crate::model::WireError> {
     use crate::wire::gemini;
-    let Some(extra) = options.filter(|o| !o.body.is_empty()) else {
+    if options.empty() {
         return gemini::serialize_body(input, dialect);
-    };
+    }
     gemini::encoded(input, dialect, |request| {
-        (body(request, Some(extra)), extra.body.contains_key("input"))
+        (options.apply(request), options.replaces("input"))
     })
 }
 
 pub(super) fn body(body: Value, options: Option<&ProviderOptions>) -> Value {
-    let Some(options) = options.filter(|options| !options.body.is_empty()) else {
-        return body;
-    };
-    policy::merge_json(&body, &Value::Object(options.body.clone()))
+    super::named::Layers::agent(options).apply(body)
 }
 
 pub(super) fn cloud(payload: &mut Value, options: Option<&ProviderOptions>) -> Result<(), Error> {
@@ -59,7 +56,14 @@ pub(super) fn cloud(payload: &mut Value, options: Option<&ProviderOptions>) -> R
 
 impl Encoding {
     pub(super) fn extend_headers(&mut self, options: Option<&ProviderOptions>) -> Result<(), Error> {
-        let Some(options) = options.filter(|options| !options.headers.is_empty()) else {
+        self.add_headers(options.map(|opts| &opts.headers))
+    }
+
+    pub(super) fn add_headers(
+        &mut self,
+        headers: Option<&std::collections::BTreeMap<String, String>>,
+    ) -> Result<(), Error> {
+        let Some(headers) = headers.filter(|fields| !fields.is_empty()) else {
             return Ok(());
         };
         let base = std::mem::take(&mut self.headers)
@@ -67,7 +71,7 @@ impl Encoding {
             .map(|(k, v)| (k, Value::String(v)));
         let layers = [
             ("wire-protocol", Value::Object(base.collect())),
-            ("endpoint", json!(options.headers)),
+            ("endpoint", json!(headers)),
         ];
         self.headers = policy::headers::public_layers(layers)
             .map_err(policy::Fault::configuration)?

@@ -139,7 +139,9 @@ fn configuration(source: &Value, opaque: bool, host: &mut Host<'_>) -> Result<Va
         host.call("auth", Value::Null)?
     } else {
         let auth = source.get("auth").cloned().unwrap_or_default();
-        if auth.is_array() { auth } else { json!([auth]) }
+        Value::Array(crate::provider_http::snapshot::schemes(auth, |value| {
+            Ok::<_, Fault>(value.as_array().cloned())
+        })?)
     };
     let mut output = spread.as_object().cloned().unwrap_or_default();
     output.extend(time);
@@ -247,7 +249,7 @@ pub(super) fn stream_limits(image: bool, input: Option<&Value>, host: &mut Host<
         ("maxSseEvents", Some(100_000), Bound::Integer),
         (
             "maxSseEventChars",
-            Some(if image { 12 * 1_048_576 } else { 1_048_576 }),
+            Some(crate::provider_http::bounds::event_chars(image)),
             Bound::Integer,
         ),
     ];

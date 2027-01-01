@@ -2503,13 +2503,18 @@
    "open": "Aliases, plugin lifecycle, uncached discovery, refresh preferences and limits work. The HTTP catalog supports stale results and backoff. Add arbitrary registry snapshots, resolved metadata and middleware.",
    "rust": ["runtime::Runtime", "runtime::RuntimeBuilder", "runtime::ModelRegistry", "runtime::AdapterRegistration", "runtime::ProviderInfo", "runtime::Subscription", "runtime::ProviderPlugin", "runtime::Registrar", "runtime::PluginRegistration", "runtime::PluginError",
       "runtime::ModelInfo", "runtime::CatalogLimits", "runtime::CatalogSnapshot", "runtime::Refresh",
-      "runtime::http::ProviderCatalog", "runtime::http::CatalogPolicy"],
+      "runtime::http::ProviderCatalog", "runtime::http::CatalogPolicy", "runtime::http::CatalogModel"],
+   "for": {
+     "ProviderCatalogModel.body": "runtime::http::CatalogModel::body",
+     "ProviderCatalogModel.headers": "runtime::http::CatalogModel::headers"
+   },
    "tests": ["consumer/http::standalone_http_round_trip", "consumer/provider_registry::atomic_replacement_and_disposal_match_typescript",
       "consumer/plugin_registry::setup_publication_and_cleanup_match_typescript",
       "consumer/plugin_registry::a_staged_adapter_can_release_and_reclaim_the_same_route",
       "consumer/provider_catalog::discovery_follows_provider_policy",
+      "consumer/http_layers::configured_layers_follow_the_typescript_request",
       "consumer/registry_catalog::catalog_limits_and_identity_match_typescript", "consumer/registry_catalog::catalog_refresh_matches_typescript", "consumer/provider_registry::new_sessions_see_live_providers_and_open_sessions_keep_their_model"],
-   "fixtures": ["upgrade-provider-routing", "upgrade-plugin-registry", "upgrade-registry-catalog", "upgrade-provider-catalog", "upgrade-provider-release"],
+   "fixtures": ["upgrade-provider-routing", "upgrade-plugin-registry", "upgrade-http-layers", "upgrade-registry-catalog", "upgrade-provider-catalog", "upgrade-provider-release"],
    "exports": {
       "core/agent": "CapabilityIdentityConflict",
       "core/provider": "AdapterRegistrationHandle ComposableModelProviderPlugin ComposableModelProviderRegistrar ComposableRuntimeProviderPlugin ModelInfo ModelProviderPlugin ModelProviderPluginDefinition ModelProviderRegistrar ModelRegistry ModelTarget PROVIDER_PLUGIN_API_VERSION ProviderInfo ResolvedModelInfo defineModelProviderPlugin",
@@ -2564,7 +2569,7 @@
       "provider-http:AuthScheme provider-http:RuntimeAuthScheme": "kind label name resolve token value"
     }},
   {"id": "http", "title": "Connect a model over HTTP", "area": "Providers and transport", "state": "partial",
-   "open": "Missing connection defaults, custom headers, body overrides, dialects and transport extension points.",
+   "open": "Add dynamic query and header callbacks, remaining connection defaults and dialects, and transport extension points.",
    "rust": ["runtime::http::HttpModel", "runtime::http::ModelProtocol",
      "runtime::http::FieldFallbackAdapter", "runtime::http::FieldFallbackAdapter::disabled",
      "runtime::http::ProviderCatalog", "runtime::http::CatalogPolicy", "runtime::http::ProviderCatalog::resolve",
@@ -2579,10 +2584,19 @@
      "RuntimeHttpProviderOptions.catalogStaleTtlMs": "runtime::http::CatalogPolicy::stale_ttl",
      "RuntimeHttpProviderOptions.catalogFailureBackoffMs": "runtime::http::CatalogPolicy::failure_backoff",
      "FieldFallbackOptions.isFieldRejection": "runtime::http::FieldFallbackAdapter::new",
+     "HttpProviderOptions.body": "runtime::http::ProviderConfig::body",
+     "HttpProviderOptions.query": "runtime::http::ProviderConfig::query",
+     "HttpProviderOptions.headers": "runtime::http::ProviderConfig::headers",
+     "HttpProviderOptions.baseHeaders": "runtime::http::ProviderConfig::base_headers",
+     "RuntimeHttpProviderOptions.body": "runtime::http::ProviderConfig::body",
+     "RuntimeHttpProviderOptions.query": "runtime::http::ProviderConfig::query",
+     "RuntimeHttpProviderOptions.headers": "runtime::http::ProviderConfig::headers",
+     "RuntimeHttpProviderOptions.baseHeaders": "runtime::http::ProviderConfig::base_headers",
      "HttpProviderOptions.responseLogger": "runtime::http::HttpModel::with_response_logger",
      "RuntimeHttpProviderOptions.responseLogger": "runtime::http::HttpModel::with_response_logger"
    },
-   "tests": ["consumer/field_fallback::rejected_fields_retry_per_call_and_disable_per_adapter",
+   "tests": ["consumer/http_layers::configured_layers_follow_the_typescript_request",
+     "consumer/field_fallback::rejected_fields_retry_per_call_and_disable_per_adapter",
      "consumer/provider_catalog::discovery_follows_provider_policy",
      "consumer/provider_catalog::a_discovery_configures_the_same_model_and_bounds_retained_rows",
      "consumer/http::standalone_http_round_trip", "consumer/http_usage::http_usage_matches_typescript",
@@ -2590,7 +2604,7 @@
      "consumer/http_usage::response_logging_redacts_the_full_header_set",
      "consumer/http_usage::overlapping_loggers_keep_attempt_ids_and_frames_separate",
      "consumer/http_usage::dropping_a_reader_logs_the_frames_seen_so_far"],
-   "fixtures": ["upgrade-field-fallback", "upgrade-provider-catalog", "upgrade-http-usage", "upgrade-response-headers", "upgrade-http-attempt-errors"],
+   "fixtures": ["upgrade-http-layers", "upgrade-field-fallback", "upgrade-provider-catalog", "upgrade-http-usage", "upgrade-response-headers", "upgrade-http-attempt-errors"],
    "exports": {
       "provider-http": "DEFAULT_MAX_ERROR_BODY_BYTES DEFAULT_MAX_REQUEST_BYTES DEFAULT_MAX_RESPONSE_BYTES DEFAULT_MAX_RESPONSE_CHUNKS DEFAULT_REQUEST_TIMEOUT_MS FieldFallbackAdapter FieldFallbackOptions HTTP_PROVIDER_ERROR_CODES HeaderContext HttpConnection HttpModelAdapter HttpProviderOptions HttpTransportConnection HttpTransportRequestInput HttpTransportSession JSON_MEDIA_TYPES ParsedErrorBody ProviderRequest RequestContext ResolvedTransportLimits RuntimeHttpProviderOptions captureTransportConnection createHttpProvider createRuntimeHttpProvider endpointHeaders httpErrorCode isJsonMediaType mergeRequestBody parseErrorBody requestIdFrom resolveTransportLimits transportJson"
     },
@@ -2665,8 +2679,10 @@
   {"id": "wire", "title": "Implement a custom wire protocol", "area": "Providers and transport", "state": "partial",
    "open": "Custom JSON and SSE protocols work with a complete endpoint and optional bearer. Add dynamic endpoint paths and asynchronous translation.",
    "rust": ["runtime::http::WireProtocol", "runtime::http::WireRequest", "runtime::http::WireTranslator", "runtime::http::HttpModel"],
-   "tests": ["consumer/wire_protocol::custom_translation_matches_the_wire_protocol"],
-   "fixtures": ["upgrade-wire-protocol"],
+   "for": {"RuntimeWireProtocol.serialize": "runtime::http::WireRequest::runtime_json"},
+   "tests": ["consumer/wire_protocol::custom_translation_matches_the_wire_protocol",
+     "consumer/runtime_wire_bounds::runtime_bounds_match_typescript"],
+   "fixtures": ["upgrade-wire-protocol", "upgrade-runtime-wire-bounds"],
    "exports": {
       "provider-http": "AnyWireProtocol HTTP_PROTOCOL_API_VERSION PreparedWireBody ProtocolRequest ProtocolSseEvent ProtocolStreamChunk RuntimeWireProtocol WireBodySource WireProtocol WireProtocolChunk WireProtocolDefinition defineWireProtocol resolveDialect"
     },

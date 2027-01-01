@@ -4,7 +4,10 @@
 use super::values::is_array;
 use crate::js_glue::{Js, JsResult, Type, callback::bind_callback};
 
-const FAILURE_FIELDS: [&str; 5] = ["message", "code", "status", "providerRetryAfterMs", "requestId"];
+use crate::provider_http::{
+    bounds::{self, BodyFailure},
+    policy::FAILURE_FIELDS,
+};
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, inputs: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let input = |index: &'static str| js.get_static(inputs, index);
@@ -152,27 +155,25 @@ fn wire_body<J: Js>(js: J, value: J::Value, max_bytes: J::Value, hooks: &J::Valu
         );
         return Err(js.throw(model_error(js, hooks, message, None)?));
     }
+    let count = |n: usize| js.number(f64::from(u32::try_from(n).unwrap_or_default()));
     let limits = js.record_static(&[
-        ("maxDepth", js.number(64.0)),
-        ("maxNodes", js.number(200_000.0)),
-        ("maxObjectFields", js.number(100_000.0)),
-        ("maxArrayItems", js.number(100_000.0)),
-        ("maxKeyBytes", js.number(16_384.0)),
+        ("maxDepth", count(bounds::MAX_DEPTH)),
+        ("maxNodes", count(bounds::MAX_NODES)),
+        ("maxObjectFields", count(bounds::MAX_ITEMS)),
+        ("maxArrayItems", count(bounds::MAX_ITEMS)),
+        ("maxKeyBytes", count(bounds::MAX_KEY_BYTES)),
         ("maxBytes", max_bytes),
     ])?;
     let error = match js.call_static(hooks, "snapshotJsonObject", &[value, limits]) {
         Ok(snapshot) => return Ok(snapshot),
         Err(thrown) => js.caught(thrown)?,
     };
-    let too_large = js.is_instance(&error, &js.global_value("Error")?)?
-        && js
-            .text(&js.get_static(&error, "message")?)
-            .is_some_and(|message| message.contains("byte bound"));
-    let message = if too_large {
-        ("runtime wire body exceeds maxRequestBytes", "WIRE_BODY_TOO_LARGE")
+    let reason = if js.is_instance(&error, &js.global_value("Error")?)? {
+        js.text(&js.get_static(&error, "message")?)
     } else {
-        ("runtime wire body is not bounded JSON", "WIRE_BODY_INVALID")
+        None
     };
+    let message = BodyFailure::snapshot(reason.as_deref()).description();
     Err(js.throw(model_error(js, hooks, message, Some(error))?))
 }
 
@@ -199,7 +200,12 @@ pub(super) fn sse_bounds<J: Js>(
         }
         for tool in js.elements(&tools)? {
             let native = js.call_static(hooks, "isNativeToolSchema", std::slice::from_ref(&tool))?;
-            if js.truthy(&native) && js.text(&js.get_static(&tool, "name")?).as_deref() == Some("image-generation") {
+            if js.truthy(&native)
+                && js
+                    .text(&js.get_static(&tool, "name")?)
+                    .as_deref()
+                    .is_some_and(bounds::image_tool)
+            {
                 return Ok(serde_json::Value::Bool(true));
             }
         }
@@ -262,13 +268,11 @@ fn context_factory<J: Js>(
         } else {
             js.undefined()
         };
-        let mut configured = js.undefined();
-        for model in js.elements(&js.get_object_static(&state, "models")?)? {
-            if js.equal(&js.get_static(&model, "id")?, &id) {
-                configured = model;
-                break;
-            }
-        }
+        let models = js.elements(&js.get_object_static(&state, "models")?)?;
+        let configured = crate::provider_http::snapshot::configured_model(models, |model| {
+            Ok::<_, J::Error>(js.equal(&js.get_static(model, "id")?, &id))
+        })?
+        .unwrap_or_else(|| js.undefined());
         let hooks = js.get_object_static(&state, "hooks")?;
         apply_context(
             js,

@@ -1,6 +1,7 @@
 //! Provider HTTP request lifecycle shared by the SDK bindings and Cargo hosts.
 
 mod auxiliary;
+pub(crate) mod bounds;
 pub mod call;
 pub use call::ProviderCall;
 #[cfg(any(test, feature = "js-glue"))]
@@ -22,6 +23,7 @@ mod plan;
 pub mod policy;
 pub mod protocol;
 mod session;
+pub(crate) mod snapshot;
 #[cfg(any(feature = "js-glue", all(test, feature = "wire-responses")))]
 pub(crate) mod stream;
 #[cfg(any(feature = "js-glue", all(test, feature = "wire-responses")))]

@@ -7,7 +7,7 @@ use super::{
 use crate::js_glue::{Js, JsResult, Type};
 use serde_json::{Value, json};
 
-const RECORDS: [&str; 4] = ["headers", "baseHeaders", "query", "body"];
+use crate::provider_http::snapshot;
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, inputs: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let input = |index: &'static str| js.get_static(inputs, index);
@@ -80,11 +80,13 @@ fn configuration<J: Js>(js: J, options: J::Value, hooks: &J::Value) -> JsResult<
 
 fn copy_auth<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
     let auth = js.get_static(options, "auth")?;
-    let schemes = if is_array(js, &auth)? {
-        js.elements(&auth)?
-    } else {
-        vec![auth]
-    };
+    let schemes = snapshot::schemes(auth, |value| {
+        if is_array(js, value)? {
+            js.elements(value).map(Some)
+        } else {
+            Ok(None)
+        }
+    })?;
     let mut copies = Vec::with_capacity(schemes.len());
     for scheme in schemes {
         copies.push(frozen(js, spread_copy(js, scheme)?)?);
@@ -94,7 +96,8 @@ fn copy_auth<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
 
 fn copy_records<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
     let captured = js.object()?;
-    for name in RECORDS {
+    // Preserve the shallow copy and getter order of plain JS option objects.
+    for name in ["headers", "baseHeaders", "query", "body"] {
         if js.is_undefined(&js.get_static(options, name)?) {
             continue;
         }
@@ -113,15 +116,8 @@ fn merge_body<J: Js>(js: J, base: J::Value, overlay: J::Value, hooks: &J::Value)
     let merged = policy((js, hooks), "mergeBody", &facts, |kind, input| {
         let at = |i: usize| slots.get(input.get(i).unwrap_or(&Value::Null));
         match kind {
-            "spread" => {
-                let value = slots.get(&input);
-                let copy = if plain(js, &value)? {
-                    spread_copy(js, value)?
-                } else {
-                    js.object()?
-                };
-                Ok(slots.put(copy))
-            }
+            "spread" => Ok(slots.put(spread_copy(js, slots.get(&input))?)),
+            "empty" => Ok(slots.put(js.object()?)),
             "enumerate" => {
                 let value = slots.get(&input);
                 let entries = js.call(&js.global_value("Object")?, "entries", &[value])?;

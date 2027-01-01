@@ -38,9 +38,22 @@ pub struct CatalogModel {
     /// Output budget when the request omits it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_max_tokens: Option<u32>,
+    /// Public endpoint headers, after the route and before the caller. Empty by default.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub headers: std::collections::BTreeMap<String, String>,
+    /// JSON body overrides at the same precedence. Empty by default.
+    #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
+    pub body: serde_json::Map<String, serde_json::Value>,
 }
 
 impl CatalogModel {
+    pub(super) fn configured<'a>(models: &'a [Self], id: &str) -> Option<&'a Self> {
+        let Ok(selected) = crate::provider_http::snapshot::configured_model(models, |entry| {
+            Ok::<_, std::convert::Infallible>(entry.id == id)
+        });
+        selected
+    }
+
     /// Advertise a model with no overrides.
     pub fn new(id: impl Into<String>) -> Self {
         Self {

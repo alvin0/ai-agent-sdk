@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The layers of an HTTP request have one owner (2027-01-02)
+
+- **Range:** the commit after `ddfc94e7`. Core ABI stays 1060. Business modules in `js_glue`: 44 → 42. The matrix stays at 44 done and 74 partial. 3 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **`http_surface_merge` and `http_surface_data` left the business modules.** Route, model and agent values are applied in one order, for headers and for the body. `null` removes a field, objects are merged, everything else replaces. The limits of a body from a custom protocol, the error for a body that is too large and the larger limit for events with images come from the core too.
+- **New in the Rust API:** `base_headers`, `query` and `body` of a provider, `headers` and `body` of a model in its catalog, `WireRequest::runtime_json`. A request of a Rust application with the native image tool now gets the larger limit for events by itself, as in TypeScript.
+- **Checks of the lane:** 612 tests of the Rust consumer, 458 comparisons on 0.1.19 in 114 files. Native on the debug build: 5,039 pass, two tests with images were too slow there and pass on the optimized build with unchanged limits. WASM runs on GitHub.
+- **Left in the area:** query and headers as functions, the remaining options of the protocols, other transports, discovery inside the named providers.
+
 ## Lists of models and the choice of the OpenAI protocol have one owner (2027-01-02)
 
 - **Range:** the commit after `fdd3a45e`. Core ABI stays 1060. Business modules in `js_glue`: 47 → 44. The matrix stays at 44 done and 74 partial. 3 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

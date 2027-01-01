@@ -9,22 +9,17 @@ mod auth;
 pub(super) mod catalog;
 pub(crate) mod configuration;
 pub(super) mod failure;
+#[cfg(feature = "js-glue")]
+pub(crate) use failure::FAILURE_FIELDS;
 pub use failure::retry_after;
 pub(crate) mod headers;
 #[cfg(feature = "js-glue")]
 pub(crate) mod installed;
 pub(crate) mod objects;
-#[cfg(any(
-    feature = "wire-responses",
-    feature = "wire-openai-chat-completions",
-    feature = "wire-gemini-interactions",
-    feature = "wire-anthropic-messages"
-))]
-pub(super) use objects::merge_json;
 mod observation;
-mod query;
+pub(super) mod query;
 pub use query::{append_path, validate_root};
-mod request;
+pub(super) mod request;
 pub(crate) mod runtime;
 pub use auth::credential_allowed;
 pub(super) use auth::hex_digest;

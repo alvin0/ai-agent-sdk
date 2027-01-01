@@ -211,8 +211,14 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "model_limits",
     "decision": "Normalize modalities and trim replay metadata across adapter identities. Wrap core errors in ModelError.",
     "modules": ["core/model_metadata.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "provider_http",
-    "decision": "Forward captured model context to catalog policy. Set wire body bounds and detect native image tools for SSE.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "provider_http/bounds",
+    "decision": "Read JS descriptors and captured context, reject thenables, preserve exception identity and construct ModelError.",
+    "evidence": {
+      "items": ["provider_http/snapshot.rs#configured_model","provider_http/bounds.rs#BodyFailure","provider_http/bounds.rs#image_tool",
+        "provider_http/policy/objects.rs#runtime_body","provider_http/protocol.rs#WireRequest"],
+      "fixtures": ["upgrade-runtime-wire-bounds","upgrade-wire-protocol","upgrade-http-layers"],
+      "removed": "Deleted local wire limits, error classification and message text, the failure field list and the native image tool name check. The core applies the same runtime limits and SSE expansion for Rust requests."
+    },
     "modules": ["core/provider/http_surface_data.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/session/compaction",
     "decision": "Forward the engine, model memo, signal and live context to the summary stream performer.",
@@ -461,10 +467,15 @@
       "removed": "Removed independent primary selection, classification eligibility and retry decisions. A rejection disables the field for future dispatches and each already active primary can retry once."
     },
     "modules": ["core/provider/field_fallback.rs"]},
-  {"audited": false, "kind": "business", "core": "provider_http", "decision": "Resolve endpoints, merge headers and constrain stream transport.",
-    "modules": [
-      "core/provider/http_surface_merge.rs"
-    ]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "provider_http/snapshot",
+    "decision": "Read JS getters, keep header and query functions live, freeze JS records and retain opaque body slots.",
+    "evidence": {
+      "items": ["provider_http/snapshot.rs#schemes","provider_http/policy/request.rs#Overrides",
+        "provider_http/policy/objects.rs#change","provider_http/call/model/named/layers.rs#Layers"],
+      "fixtures": ["upgrade-http-layers","upgrade-http-header-plan","upgrade-http-provider-options"],
+      "removed": "Removed auth normalization and non-object base selection. Native and opaque patches share route, model and agent precedence, deletion, nested update and replacement."
+    },
+    "modules": ["core/provider/http_surface_merge.rs"]},
   {"audited": false, "kind": "business", "core": "run_engine", "decision": "Advance pending effects, enforce model deadlines and settle the run.",
     "modules": [
       "core/stream_admission.rs"

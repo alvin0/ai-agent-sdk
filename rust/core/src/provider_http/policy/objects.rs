@@ -1,4 +1,5 @@
 use super::{Fault, Host};
+use crate::provider_http::bounds::BodyFailure;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -16,20 +17,27 @@ pub(crate) struct Limits {
 
 impl Limits {
     pub(crate) fn accepts(self, value: &Value) -> bool {
+        self.check(value, false).is_ok()
+    }
+
+    fn check(self, value: &Value, object: bool) -> Result<(), BodyFailure> {
         let max = self.max_bytes;
-        if (Snapshot {
+        Snapshot {
             limits: self,
             nodes: 0,
             seen: HashSet::new(),
-        })
+        }
         .validate_json(value, 0)
-        .is_err()
-        {
-            return false;
+        .map_err(|err| BodyFailure::snapshot(Some(&err.message)))?;
+        if object && !value.is_object() {
+            return Err(BodyFailure::Invalid);
         }
         let mut text = String::new();
         crate::js_json::write_value(value, &mut text, crate::js_json::js_number);
-        text.len() <= max
+        if text.len() > max {
+            return Err(BodyFailure::Bytes);
+        }
+        Ok(())
     }
 }
 
@@ -102,43 +110,92 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Host<'_>) -> R
     Ok(result)
 }
 
-pub(in crate::provider_http) fn merge_json(base: &Value, overrides: &Value) -> Value {
-    let mut target = base.as_object().cloned().unwrap_or_default();
-    for (key, value) in overrides.as_object().into_iter().flatten() {
-        if value.is_null() {
-            target.remove(key);
-            continue;
-        }
-        let value = match target.get(key) {
-            Some(previous) if previous.is_object() && value.is_object() => merge_json(previous, value),
-            _ => value.clone(),
-        };
-        target.insert(key.clone(), value);
+fn merge_json(base: &Value, overrides: &Value) -> Value {
+    let mut result = if base.is_object() { base.clone() } else { json!({}) };
+    if let Some(fields) = overrides.as_object() {
+        overlay(&mut result, fields);
     }
-    Value::Object(target)
+    result
+}
+
+enum Change<T> {
+    Delete,
+    Recurse(T),
+    Assign,
+}
+
+fn change<T, E>(null: bool, existing: impl FnOnce() -> Result<Option<T>, E>) -> Result<Change<T>, E> {
+    if null {
+        return Ok(Change::Delete);
+    }
+    Ok(match existing()? {
+        Some(previous) => Change::Recurse(previous),
+        None => Change::Assign,
+    })
+}
+
+pub(in crate::provider_http) fn overlay(base: &mut Value, fields: &serde_json::Map<String, Value>) {
+    if !base.is_object() {
+        *base = json!({});
+    }
+    let Some(target) = base.as_object_mut() else { return };
+    for (key, value) in fields {
+        let incoming = value.as_object();
+        let Ok(update) = change(value.is_null(), || {
+            let pair = target.get_mut(key).filter(|old| old.is_object()).zip(incoming);
+            Ok::<_, std::convert::Infallible>(pair)
+        });
+        match update {
+            Change::Delete => {
+                target.remove(key);
+            }
+            Change::Recurse((previous, nested)) => overlay(previous, nested),
+            Change::Assign => {
+                target.insert(key.clone(), value.clone());
+            }
+        }
+    }
 }
 
 fn merge_handles(base: &Value, overrides: &Value, host: &mut Host<'_>) -> Result<Value, Fault> {
-    let target = host.call("spread", base.clone())?;
+    let target = if host.call("plain", base.clone())? == true {
+        host.call("spread", base.clone())?
+    } else {
+        host.call("empty", Value::Null)?
+    };
     let entries = host.call("enumerate", overrides.clone())?;
     for entry in entries.as_array().into_iter().flatten() {
         let key = entry.get(0).cloned().unwrap_or_default();
         let value = entry.get(1).cloned().unwrap_or_default();
-        if entry.get(2) == Some(&Value::Bool(true)) {
-            host.call("delete", json!([target, key]))?;
-            continue;
-        }
-        let previous = host.call("property", json!([target, key]))?;
-        let merge = host.call("plain", value.clone())? == Value::Bool(true)
-            && host.call("plain", previous.clone())? == Value::Bool(true);
-        let value = if merge {
-            merge_handles(&previous, &value, host)?
-        } else {
-            value
+        let update = change(entry.get(2) == Some(&Value::Bool(true)), || {
+            let previous = host.call("property", json!([target, key]))?;
+            let plain = host.call("plain", value.clone())? == true && host.call("plain", previous.clone())? == true;
+            Ok::<_, Fault>(plain.then_some(previous))
+        })?;
+        let next = match update {
+            Change::Delete => {
+                host.call("delete", json!([target, key]))?;
+                continue;
+            }
+            Change::Recurse(previous) => merge_handles(&previous, &value, host)?,
+            Change::Assign => value,
         };
-        host.call("assign", json!([target, key, value]))?;
+        host.call("assign", json!([target, key, next]))?;
     }
     Ok(target)
+}
+
+pub(in crate::provider_http) fn runtime_body(value: &Value, bytes: usize) -> Result<(), BodyFailure> {
+    use crate::provider_http::bounds;
+    let limits = Limits {
+        max_depth: bounds::MAX_DEPTH,
+        max_nodes: bounds::MAX_NODES,
+        max_object_fields: bounds::MAX_ITEMS,
+        max_array_items: bounds::MAX_ITEMS,
+        max_key_bytes: bounds::MAX_KEY_BYTES,
+        max_bytes: bytes,
+    };
+    limits.check(value, true)
 }
 
 struct Snapshot {

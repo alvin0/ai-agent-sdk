@@ -349,9 +349,11 @@ impl Provider {
     ) -> Result<(), Error> {
         let logging = settings.logger.is_some();
         let mut effects = effects::Effects::new(self.host.clone(), settings.head, settings.logger.clone());
-        let stream = settings
-            .stream
-            .unwrap_or_else(|| self.protocol.stream_defaults(&request.model));
+        let stream = settings.stream.unwrap_or_else(|| {
+            self.protocol
+                .stream_defaults(&request.model)
+                .with_native_tools(&request.native_tools)
+        });
         let mut call = self
             .prepare(request, &mut effects)
             .await?

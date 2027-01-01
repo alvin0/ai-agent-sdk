@@ -13,6 +13,8 @@ const NETWORK: &[&str] = &[
     "UND_ERR_CONNECT_TIMEOUT",
 ];
 
+pub(crate) const FAILURE_FIELDS: [&str; 5] = ["message", "code", "status", "providerRetryAfterMs", "requestId"];
+
 pub(super) fn normalize(input: &Value) -> Value {
     let outer = input.get(0).unwrap_or(&Value::Null);
     let code = outer.get("code");
@@ -26,7 +28,7 @@ pub(super) fn normalize(input: &Value) -> Value {
         .filter(|failure| failure.get("code") == code && valid_envelope(failure));
     if let Some(failure) = valid {
         let mut result = Map::new();
-        for key in ["message", "code", "status", "providerRetryAfterMs", "requestId"] {
+        for key in FAILURE_FIELDS {
             if let Some(value) = failure.get(key) {
                 result.insert(key.to_owned(), value.clone());
             }

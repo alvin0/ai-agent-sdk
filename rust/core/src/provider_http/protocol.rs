@@ -53,6 +53,19 @@ impl WireRequest {
             decoder: Box::new(move || Box::new(decoder())),
         })
     }
+    /// Snapshot an object under the runtime protocol limits, before call overrides.
+    /// Set the encoded byte cap explicitly. The default HTTP request limit is 32 MiB.
+    /// Use [Self::json] for an unrestricted direct protocol.
+    pub fn runtime_json<T: WireTranslator>(
+        body: &impl Serialize,
+        max_request_bytes: usize,
+        decoder: impl Fn() -> T + 'static,
+    ) -> Result<Self, Error> {
+        let request = Self::json(body, decoder).map_err(|_| super::bounds::BodyFailure::Invalid.model())?;
+        super::bounds::validate(&request.body, max_request_bytes)?;
+        Ok(request)
+    }
+
     /// Add a protocol header. Credential and transport headers are rejected before dispatch.
     pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.headers.insert(name.into(), value.into());
