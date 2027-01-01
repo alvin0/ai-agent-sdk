@@ -34,6 +34,7 @@ impl super::Session {
             self.resources.clock.now(),
             &super::clock::Entropy,
         )?;
+        super::skills::attach(&self.state, &mut self.resources.tools);
         self.resources.handlers.end_generation(pending).await
     }
 }

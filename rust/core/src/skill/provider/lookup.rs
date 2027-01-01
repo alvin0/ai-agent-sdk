@@ -43,7 +43,7 @@ impl RuntimeSkillCatalog {
         Ok(lookup.content)
     }
 
-    fn owner(&self, saved: &ActivatedSkillSnapshot) -> ResultOf<usize> {
+    pub(super) fn owner(&self, saved: &ActivatedSkillSnapshot) -> ResultOf<usize> {
         saved.validate()?;
         let provider = &saved.reference.provider;
         let sources = self.inner.config.sources.iter().enumerate().map(|(index, source)| {

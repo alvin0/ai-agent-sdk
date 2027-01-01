@@ -57,7 +57,11 @@ impl SkillTools {
     /// Bind the model tools to an existing runtime catalog. Discover it before rendering the first prompt.
     pub fn for_catalog(catalog: RuntimeSkillCatalog, options: AgentSkillOptions) -> Result<Self, SkillError> {
         options.validate()?;
-        Ok(Self { catalog, options })
+        Ok(Self::validated(catalog, options))
+    }
+
+    pub(crate) fn validated(catalog: RuntimeSkillCatalog, options: AgentSkillOptions) -> Self {
+        Self { catalog, options }
     }
 
     /// Return load, search and read in model order. They share the same active revisions.

@@ -15,7 +15,11 @@ impl HookInput {
     /// Report a catalog activation. The skill id is independent of its source.
     /// As for new, the caller may supply session and turn identity before dispatch.
     pub fn activated_skill(skill: &crate::skill::sdk::SkillSummary) -> Self {
-        let event = crate::agent_definition::activation(skill.source.clone(), skill.id.clone());
+        Self::from_activation(skill.source.clone(), skill.id.clone())
+    }
+
+    pub(super) fn from_activation(source: String, id: String) -> Self {
+        let event = crate::agent_definition::activation(source, id);
         Self::new(HookData::InstructionsLoaded {
             source: event.source,
             id: Some(event.id),

@@ -23,6 +23,19 @@ impl Agent {
 }
 
 impl AgentBuilder {
+    /// Select the provider and model for this agent.
+    pub fn model(mut self, provider: impl Into<String>, model: impl Into<String>) -> Self {
+        self.definition.provider = provider.into();
+        self.definition.model = model.into();
+        self
+    }
+
+    /// Set the application instructions.
+    pub fn instructions(mut self, instructions: impl Into<String>) -> Self {
+        self.definition.instructions = instructions.into();
+        self
+    }
+
     pub(super) fn capture_outputs(&mut self) {
         self.definition.tool_outputs = self
             .tools

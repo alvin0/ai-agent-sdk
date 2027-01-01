@@ -1,4 +1,5 @@
 mod output;
+pub(crate) mod skill_names;
 use super::instruction_constants::{RUN_ADDITIONAL_INSTRUCTIONS_INVALID, RUN_ADDITIONAL_INSTRUCTIONS_MAX_BYTES};
 use crate::{
     agent_mode,
@@ -166,13 +167,7 @@ fn validate_tools(host: &mut Effect<'_>) -> Result<(), Fault> {
         }
     }
     if yes(&host("hasSkills", Value::Null)?) {
-        for reserved in crate::skill::tool_names::SKILL_TOOL_NAMES {
-            if names.contains(reserved) {
-                return Err(invalid(format!(
-                    "agent tool '{reserved}' collides with the skill runtime"
-                )));
-            }
-        }
+        skill_names::reserved(|name| names.contains(name)).map_err(invalid)?;
     }
     Ok(())
 }
@@ -210,24 +205,18 @@ fn validate_host_tool(host: &mut Effect<'_>) -> Result<(), Fault> {
 }
 
 fn validate_skills(host: &mut Effect<'_>) -> Result<(), Fault> {
-    let mut seen = HashSet::new();
+    let mut claims = skill_names::Claims::default();
     host("iterator", json!("skillIds"))?;
     while yes(&host("next", Value::Null)?) {
         let id = host("validateSkillId", Value::Null)?;
-        if !seen.insert(text(&id).to_owned()) {
-            return Err(invalid(format!("agent has duplicate allowed skill '{}'", text(&id))));
-        }
+        claims.allowed(text(&id)).map_err(invalid)?;
     }
-    let mut seen = HashSet::new();
     host("iterator", json!("skills"))?;
     while yes(&host("next", Value::Null)?) {
         let source = host("validateSkillSource", Value::Null)?;
         let direct = source.get("inline").is_some_and(yes);
         let id = text(source.get("id").unwrap_or_default());
-        if !seen.insert((direct, id.to_owned())) {
-            let label = if direct { "inline skill" } else { "skill provider" };
-            return Err(invalid(format!("agent has duplicate {label} '{id}'")));
-        }
+        claims.source(direct, id).map_err(invalid)?;
     }
     Ok(())
 }

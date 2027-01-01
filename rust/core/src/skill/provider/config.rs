@@ -1,0 +1,121 @@
+//! Source identities belong to the definition. Discovery, revisions and activations belong to a session.
+use super::{RuntimeSkillCatalog, SkillCatalog, SkillCatalogBuilder, SkillCatalogError, SkillLookupOptions, Source};
+use crate::agent_definition::definition::skill_names::{Claims, reserved};
+use crate::{
+    run_engine::agent::{Definition, Error, options::creation},
+    skill::{AgentSkillOptions, sdk::validate_skill_id, tools::Kind},
+};
+use std::{fmt, sync::Arc};
+
+/// Skill sources for an agent. By default there are no sources or allowlist.
+#[derive(Clone)]
+pub struct AgentSkills {
+    /// Inline definitions and providers. Discovery budgets come from options.
+    pub sources: SkillCatalogBuilder,
+    /// Catalog, search and resource limits. Defaults to [AgentSkillOptions::default].
+    pub options: AgentSkillOptions,
+    /// Location for discovery and later reads. Absent by default.
+    pub cwd: Option<String>,
+    installed: bool,
+}
+
+impl Default for AgentSkills {
+    fn default() -> Self {
+        Self {
+            sources: SkillCatalog::builder(),
+            options: AgentSkillOptions::default(),
+            cwd: None,
+            installed: false,
+        }
+    }
+}
+
+impl fmt::Debug for AgentSkills {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AgentSkills")
+            .field("options", &self.options)
+            .field("sources", &self.sources.sources.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl AgentSkills {
+    /// Append one or more sources, or set candidate policy. No discovery occurs.
+    pub fn configure(&mut self, edit: impl FnOnce(SkillCatalogBuilder) -> SkillCatalogBuilder) {
+        self.sources = edit(std::mem::replace(&mut self.sources, SkillCatalog::builder()));
+    }
+
+    fn enabled(&self) -> bool {
+        let count = |n| u64::try_from(n).unwrap_or(u64::MAX);
+        creation::needs_skills(
+            count(self.sources.sources.len()),
+            self.sources.allowed.as_ref().map(|ids| count(ids.len())),
+        )
+    }
+
+    fn check_sources(&self) -> Result<(), Error> {
+        self.options.validate().map_err(|err| Error::config(err.to_string()))?;
+        let mut claims = Claims::default();
+        for id in self.sources.allowed.iter().flatten() {
+            validate_skill_id(id).map_err(|err| Error::config(err.to_string()))?;
+            claims.allowed(id).map_err(Error::config)?;
+        }
+        for source in &self.sources.sources {
+            if let Source::Inline(skill) = source {
+                skill.validate().map_err(|err| Error::config(err.to_string()))?;
+                claims.source(true, &skill.summary.id).map_err(Error::config)?;
+            } else if let Some(id) = source.id() {
+                super::identity::Providers::default().register(id, 0).map_err(config)?;
+                claims.source(false, id).map_err(Error::config)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn open(&self) -> Result<Option<RuntimeSkillCatalog>, Error> {
+        if !self.enabled() {
+            return Ok(None);
+        }
+        let catalog = self
+            .sources
+            .clone()
+            .max_skills(self.options.max_skills)
+            .max_catalog_bytes(self.options.max_discovery_bytes)
+            .build()
+            .map_err(config)?;
+        Ok(Some(catalog.with_options(SkillLookupOptions {
+            cwd: self.cwd.clone(),
+            ..Default::default()
+        })))
+    }
+}
+
+fn config(err: SkillCatalogError) -> Error {
+    Error::config(err.to_string())
+}
+
+impl Definition {
+    pub(crate) fn check_skills(&self) -> Result<(), Error> {
+        let Some(config) = &self.skills else { return Ok(()) };
+        if config.installed {
+            return Ok(());
+        }
+        config.check_sources()?;
+        if config.enabled() {
+            reserved(|name| self.tools.iter().any(|tool| tool.name == name)).map_err(Error::config)?;
+        }
+        Ok(())
+    }
+
+    /// Add the three model controls once, when resolving the session's sources.
+    pub fn install_skills(&mut self) -> Result<(), Error> {
+        self.check_skills()?;
+        let Some(config) = &mut self.skills else { return Ok(()) };
+        if !config.installed && config.enabled() {
+            let controls = Kind::ORDER.map(|kind| kind.schema(config.options.operation_timeout_ms));
+            self.tools = Arc::from_iter(self.tools.iter().cloned().chain(controls));
+            config.installed = true;
+        }
+        Ok(())
+    }
+}

@@ -3,7 +3,7 @@ use crate::io::{
     AbortSignal, Host,
     bridge::policy::{Effect, Fault},
 };
-use crate::skill_activation::{SkillRestoreDecision, skill_restore_decision};
+use crate::skill::prepare::{Legacy, Port};
 use serde_json::{Value, json};
 
 #[cfg_attr(target_arch = "wasm32", inline(never))]
@@ -43,7 +43,7 @@ pub async fn prepare(host: &impl Host, signal: &AbortSignal, input: &Value) -> R
     };
     skills.call("begin", Value::Null).await?;
     let operation = async {
-        skills.restore().await?;
+        skills.prepare().await?;
         skills.call("finish", json!("success")).await
     };
     match operation.await {
@@ -64,77 +64,52 @@ impl<H: Host> Skills<'_, H> {
     async fn call(&self, name: &str, payload: Value) -> Result<Value, Value> {
         call(self.host, self.signal, name, payload).await
     }
-
-    async fn restore(&self) -> Result<(), Value> {
-        if self.call("hasCatalog", Value::Null).await? != Value::Bool(true) {
-            if self.count > 0 {
-                let id = self.call("agentId", Value::Null).await?;
-                let id = id.as_str().unwrap_or_default();
-                self.call(
-                    "throw",
-                    json!(format!(
-                        "agent '{id}' cannot restore activated skills without skill sources"
-                    )),
-                )
-                .await?;
-            }
-            return Ok(());
-        }
-        self.validate_owners().await?;
-        self.call("discover", Value::Null).await?;
-        self.restore_entries().await?;
-        if self.count != 0 {
-            self.call("clearPending", Value::Null).await?;
-        }
-        Ok(())
+}
+impl<H: Host> Port for Skills<'_, H> {
+    type Error = Value;
+    fn count(&self) -> u64 {
+        self.count
     }
-
-    async fn validate_owners(&self) -> Result<(), Value> {
-        for index in 0..self.count {
-            if self.call("isReference", json!(index)).await? == Value::Bool(true) {
-                self.call("validateOwner", json!(index)).await?;
-            }
-        }
-        Ok(())
+    async fn catalog(&self) -> Result<bool, Value> {
+        Ok(self.call("hasCatalog", Value::Null).await? == Value::Bool(true))
     }
-
-    async fn restore_entries(&self) -> Result<(), Value> {
-        for index in 0..self.count {
-            if self.call("isReference", json!(index)).await? == Value::Bool(true) {
-                self.call("restoreReference", json!(index)).await?;
-            } else {
-                self.restore_legacy(index).await?;
-            }
-        }
-        Ok(())
+    async fn agent(&self) -> Result<String, Value> {
+        Ok(self
+            .call("agentId", Value::Null)
+            .await?
+            .as_str()
+            .unwrap_or_default()
+            .to_owned())
     }
-
-    async fn restore_legacy(&self, index: u64) -> Result<(), Value> {
+    async fn reference(&self, index: u64) -> Result<bool, Value> {
+        Ok(self.call("isReference", json!(index)).await? == Value::Bool(true))
+    }
+    async fn validate(&self, index: u64) -> Result<(), Value> {
+        self.call("validateOwner", json!(index)).await.map(drop)
+    }
+    async fn discover(&self) -> Result<(), Value> {
+        self.call("discover", Value::Null).await.map(drop)
+    }
+    async fn restore(&self, index: u64) -> Result<(), Value> {
+        self.call("restoreReference", json!(index)).await.map(drop)
+    }
+    async fn facts(&self, index: u64) -> Result<Legacy, Value> {
         let facts = self.call("legacyFacts", json!(index)).await?;
-        let id = facts.get("id").and_then(Value::as_str).unwrap_or_default();
         let fact = |key| facts.get(key).and_then(Value::as_bool).unwrap_or_default();
-        let message = match skill_restore_decision(fact("available"), fact("owner"), fact("resource")) {
-            SkillRestoreDecision::Restore => None,
-            SkillRestoreDecision::Unavailable => Some("it is no longer available"),
-            SkillRestoreDecision::OwnerChanged => Some("its provider or source changed"),
-            SkillRestoreDecision::ResourceChanged => Some("its resource location changed"),
-        };
-        if let Some(message) = message {
-            self.call(
-                "throw",
-                json!(format!("cannot restore activated skill '{id}'; {message}")),
-            )
-            .await?;
-        }
-        if self.call("activate", json!(index)).await? != Value::Bool(true) {
-            self.call(
-                "throw",
-                json!(format!(
-                    "cannot restore activated skill '{id}'; its definition is unavailable"
-                )),
-            )
-            .await?;
-        }
-        Ok(())
+        Ok(Legacy {
+            id: facts.get("id").and_then(Value::as_str).unwrap_or_default().to_owned(),
+            available: fact("available"),
+            owner: fact("owner"),
+            resource: fact("resource"),
+        })
+    }
+    async fn activate(&self, index: u64) -> Result<bool, Value> {
+        Ok(self.call("activate", json!(index)).await? == Value::Bool(true))
+    }
+    async fn clear(&self) -> Result<(), Value> {
+        self.call("clearPending", Value::Null).await.map(drop)
+    }
+    async fn reject(&self, message: String) -> Result<(), Value> {
+        self.call("throw", Value::String(message)).await.map(drop)
     }
 }

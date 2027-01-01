@@ -1,8 +1,11 @@
 //! Typed resident session. The host performs each packet's effects, then returns receipts.
 //! Construction and transitions use the same functions as the wire carrier.
 mod budgets;
+mod skills;
+pub use skills::DiscoverSkills;
 pub mod controls;
 pub mod programs;
+mod queries;
 pub use super::TerminalRecoveryContext;
 pub use budgets::ToolBudget;
 /// Session closure and reset receipts.
@@ -238,6 +241,7 @@ impl Packet {
 
 /// A single-owner state machine. History survives runs and interruptions.
 pub struct Session {
+    skills: Option<Box<skills::State>>,
     programs: Option<Box<crate::run_engine::program::Config>>,
     request_settings: RequestSettings,
     agent_id: String,
@@ -263,31 +267,6 @@ impl Session {
         history: crate::run_engine::History,
     ) -> Result<Self, Error> {
         Self::initialize(definition, now, None, Some(history))
-    }
-
-    /// Consume the conversation and return the committed journal without the session's memory.
-    pub fn into_history(self) -> crate::run_engine::History {
-        crate::run_engine::History(*self.state.log)
-    }
-
-    /// Journal and request substitutions since open or restore. None without a retention policy.
-    pub fn image_retention_stats(&self) -> Result<Option<crate::run_engine::retention::ImageRetentionSnapshot>, Error> {
-        Ok(self.state.log.image_stats()?)
-    }
-
-    /// All committed entries, including rows no longer visible in the current projection.
-    pub fn history_entries(&self) -> impl DoubleEndedIterator<Item = &crate::run_engine::HistoryEntry> {
-        self.state.log.views()
-    }
-
-    /// Current projection, in model order, with each message's durable sequence number.
-    pub fn history_surface(&self) -> impl DoubleEndedIterator<Item = crate::run_engine::HistorySurfaceNode<'_>> {
-        self.state.log.surface()
-    }
-
-    /// Number of replacements committed in the journal. A new conversation starts at zero.
-    pub fn history_generation(&self) -> u32 {
-        self.state.log.generation()
     }
 
     /// The committed conversation, without transient prompt projections.
@@ -349,10 +328,18 @@ impl Session {
 
     /// Advance with exactly the receipts requested by the previous packet.
     pub fn resume(&mut self, receipts: Receipts) -> Result<Packet, Error> {
+        if let Some(skills) = self.skills.as_mut()
+            && let Some(packet) = skills.after_activation(&receipts)
+        {
+            return Ok(packet);
+        }
         let input = self.state.typed_input(receipts)?;
-        let packet = self
+        let mut packet = self
             .state
             .advance(input, false, |packet, _| publication::owned(packet))?;
+        if let Some(skills) = self.skills.as_mut() {
+            skills.defer_post_batch(&mut packet);
+        }
         Ok(self.attach_history(packet))
     }
 
@@ -373,6 +360,9 @@ impl Session {
         reason: String,
         (model, performed): (Option<CallTiming>, bool),
     ) -> Result<Packet, Error> {
+        if let Some(skills) = self.skills.as_mut() {
+            skills.cancel_batch();
+        }
         let (events, timing) = self.state.interrupt_summary(model, &now, &reason)?;
         let input = AbortStep::typed(now, reason.clone(), (timing, performed));
         let mut packet = self.state.interrupt(input, publication::owned)?;

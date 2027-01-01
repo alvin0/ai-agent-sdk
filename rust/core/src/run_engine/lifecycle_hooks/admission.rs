@@ -226,6 +226,12 @@ impl Admission {
         Ok(None)
     }
 
+    pub(in crate::run_engine) fn preparing(&self) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|call| matches!(call.command, Command::Prepare))
+    }
+
     pub(in crate::run_engine) fn starting_worker(&self) -> bool {
         self.pending
             .as_ref()

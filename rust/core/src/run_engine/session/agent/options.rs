@@ -2,10 +2,36 @@
 pub(crate) mod creation;
 pub(crate) mod drive;
 mod runtime;
-use super::Limits;
+use super::{Error, Limits};
 use serde::Deserialize;
 
 impl super::Definition {
+    /// Resolve the session's limits and memory setting before opening any host resource.
+    pub fn resolve(&self, limits: Limits, memory: Option<bool>) -> Result<Self, Error> {
+        let mut options = self.session_options();
+        options.limits = limits;
+        options.memory = memory;
+        self.resolve_options(options)
+    }
+
+    /// Validate the chosen resources and merge overrides before opening the provider.
+    pub fn resolve_options(&self, options: super::SessionOptions) -> Result<Self, Error> {
+        options
+            .validate_broker()
+            .map_err(|fault| Error::config(fault.message))?;
+        options.limits.check()?;
+        let mut resolved = Self {
+            image_retention: options.image_retention.clone(),
+            history_limits: options.history_limits.clone(),
+            memory: options.selected_memory().enabled(self.memory),
+            limits: options.limits.resolve(self.limits),
+            ledger_limits: options.ledger_limits.or(self.ledger_limits),
+            ..self.clone()
+        };
+        resolved.resolve_programs(options.program_scope)?;
+        Ok(resolved)
+    }
+
     /// Begin a session with the resources declared by this definition.
     pub fn session_options(&self) -> super::SessionOptions {
         super::SessionOptions {

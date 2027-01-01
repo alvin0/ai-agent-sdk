@@ -1,5 +1,10 @@
 //! Provider-backed catalogs. Refreshes publish atomically, with no locks held across application work.
+mod config;
 mod errors;
+mod saved;
+pub use config::AgentSkills;
+pub(crate) use saved::Restore;
+pub use saved::{NamedSkill, SavedSkill, SavedSkills};
 pub(crate) mod identity;
 mod lookup;
 mod publish;
@@ -64,6 +69,7 @@ pub struct RuntimeSkillCatalog {
 }
 
 /// Configure inline and provider-backed sources in discovery order.
+#[derive(Clone)]
 pub struct SkillCatalogBuilder {
     sources: Vec<Source>,
     allowed: Option<Vec<String>>,

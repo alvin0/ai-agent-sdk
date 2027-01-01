@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionSnapshot {
     version: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    skills: Option<crate::skill::provider::SavedSkills>,
     agent_id: String,
     #[serde(alias = "conversationId", default, skip_serializing_if = "Option::is_none")]
     session_id: Option<String>,
@@ -19,6 +21,10 @@ pub struct SessionSnapshot {
 }
 
 impl SessionSnapshot {
+    /// Pending or activated skills in snapshot order. None before activation.
+    pub fn skills(&self) -> Option<&crate::skill::provider::SavedSkills> {
+        self.skills.as_ref()
+    }
     /// The definition that owns this conversation.
     pub fn agent_id(&self) -> &str {
         &self.agent_id
@@ -93,6 +99,7 @@ impl Session {
             .transpose()?;
         Ok(SessionSnapshot {
             version: 1,
+            skills: self.skills.as_deref().and_then(super::skills::State::saved),
             session_id: self.session_id.clone(),
             agent_id: self.agent_id.clone(),
             history,
@@ -108,7 +115,7 @@ impl Session {
     pub(super) fn initialize(
         definition: &Definition,
         now: Moment,
-        snapshot: Option<SessionSnapshot>,
+        mut snapshot: Option<SessionSnapshot>,
         history: Option<crate::run_engine::History>,
     ) -> Result<Self, Error> {
         let session_id = snapshot.as_ref().and_then(|value| value.session_id.clone());
@@ -121,6 +128,7 @@ impl Session {
             ));
         }
         Ok(Self {
+            skills: super::skills::State::open(definition, snapshot.as_mut().and_then(|s| s.skills.take()))?,
             programs: definition.program_config()?.map(Box::new),
             session_id,
             agent_id: definition.id.clone(),

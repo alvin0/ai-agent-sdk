@@ -292,9 +292,11 @@ impl crate::run_engine::Effect {
                 if invoke {
                     return Ok(Callback::Batch(id, batch, hooks.map(Box::new)));
                 }
-                hooks
-                    .map(Callback::Lifecycle)
-                    .ok_or_else(|| Error::host("missing batch callback"))
+                // An activation-only checkpoint has no application batch handler.
+                Ok(hooks.map_or_else(
+                    || Callback::Forward(Box::new(Completion::HookComplete { id, hook: None })),
+                    Callback::Lifecycle,
+                ))
             }
             Self::ToolPolicy { id, slot, mut actions } if actions.len() == 1 => {
                 Callback::review(id, slot, actions.pop())

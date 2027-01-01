@@ -3,6 +3,7 @@
 mod candidate;
 pub(crate) mod catalog;
 mod options;
+pub(crate) mod prepare;
 pub(crate) mod tools;
 pub use options::AgentSkillOptions;
 pub use tools::{SkillTool, SkillTools};

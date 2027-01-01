@@ -1,5 +1,6 @@
 //! Re-read callback availability on admission without restarting a session's lifecycle.
 use super::{Fault, Hook, JsonSession, WireFault};
+use crate::run_engine::lifecycle_hooks::skills::{Action, Input};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -78,8 +79,24 @@ pub(in crate::run_engine::session) fn instruction_id(agent: &str, units: usize) 
 impl JsonSession {
     /// Advance the activation hooks for this session generation, initially empty.
     pub fn skill_lifecycle(&mut self, input: &str) -> Result<String, WireFault> {
-        let Some(host) = self.lifecycle.as_mut() else {
+        if self.lifecycle.is_none() {
             return Ok("null".into());
+        }
+        self.activation_action(crate::run_engine::wire::decode(input)?)?
+            .packet()
+    }
+
+    pub(in crate::run_engine::session) fn ready_for_skills(&self) -> bool {
+        self.active.is_some()
+            || self
+                .lifecycle_pending
+                .as_ref()
+                .is_some_and(|pending| !pending.machine.preparing())
+    }
+
+    pub(in crate::run_engine::session) fn activation_action(&mut self, input: Input) -> Result<Action, WireFault> {
+        let Some(host) = &mut self.lifecycle else {
+            return Ok(Action::Done);
         };
         let delivery = if let Some(pending) = &mut self.lifecycle_pending {
             &mut pending.machine.delivery

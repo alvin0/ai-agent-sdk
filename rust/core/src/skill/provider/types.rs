@@ -82,6 +82,7 @@ impl SkillCandidate {
 }
 
 /// Complete result of a plugin list operation.
+#[derive(Clone)]
 pub struct SkillCatalogSnapshot {
     /// Opaque nonempty version of this list.
     pub revision: String,

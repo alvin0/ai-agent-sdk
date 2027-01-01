@@ -8,6 +8,7 @@ use crate::{core::observation::RunStatus, runtime::Permit};
 use std::collections::VecDeque;
 mod host;
 mod observer;
+mod skills;
 mod sources;
 pub use host::ProgramHost;
 
@@ -59,6 +60,7 @@ pub struct Run<'s> {
     work: Work,
     program: Option<Box<super::program::Driver>>,
     permit: Option<Permit>,
+    skills: Option<Box<skills::Driver>>,
 }
 
 impl<'s> Run<'s> {
@@ -87,6 +89,7 @@ impl<'s> Run<'s> {
             delivered: false,
             work,
             permit: None,
+            skills: None,
         }
     }
 
@@ -225,6 +228,9 @@ impl<'s> Run<'s> {
         self.events = packet.events.into();
         self.result = packet.end.map(|end| end.result);
         self.active = self.result.is_none();
+        if self.active && self.skills.is_some() {
+            self.prepare_skills();
+        }
     }
 
     fn prepare_input(&mut self, input: crate::UserInput) -> Result<RunInput, Error> {
@@ -246,6 +252,9 @@ impl<'s> Run<'s> {
         if let Some(program) = self.program.as_mut() {
             program.run_id.clone_from(&self.work.tools.requests.run_id);
         }
+        if self.state.has_skills() {
+            self.skills = Some(skills::Driver::new(input.run_id.clone()));
+        }
         self.signals.start(host.requests.timeout())?;
         if let Some(permit) = &mut self.permit {
             self.signals.local = permit.signal();
@@ -266,6 +275,11 @@ impl<'s> Run<'s> {
         }
         let host = self.host;
         self.signals.check()?;
+        if self.skills.is_some()
+            && let Some(packet) = self.wait_for_skills().await?
+        {
+            return Ok(packet);
+        }
         if let Some(id) = self.work.maintenance() {
             let (events, receipts) = self.work.prepare_summary(id, self.state.maintenance(), host)?;
             return self.after_summary(events, receipts);
@@ -285,8 +299,10 @@ impl<'s> Run<'s> {
         if let Some(permit) = &mut self.permit {
             permit.complete(&receipts);
         }
-        host.handlers.deliver_hooks(self.state)?;
-        self.state.resume(receipts)
+        if self.skills.is_some() {
+            return self.complete_step(receipts).await;
+        }
+        self.finish_receipts(receipts)
     }
 
     fn after_summary(&mut self, events: Vec<Event>, receipts: Option<agent::Receipts>) -> Result<Packet, Error> {
@@ -315,6 +331,7 @@ impl<'s> Run<'s> {
         if !std::mem::take(&mut self.active) {
             return;
         }
+        self.skills = None;
         self.signals.local.cancel(reason.clone());
         let now = self.host.clock.now();
         let stopped = match self.work.summary.take() {

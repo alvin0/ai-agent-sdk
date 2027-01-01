@@ -1,0 +1,406 @@
+[
+  {
+    "log": [
+      [
+        "hook",
+        "desk",
+        null,
+        "session-start"
+      ],
+      [
+        "list",
+        "/project"
+      ],
+      [
+        "load",
+        "help"
+      ],
+      [
+        "hook",
+        "app",
+        "help",
+        "skill-activated"
+      ],
+      [
+        "hook",
+        "runtime",
+        "inline",
+        "skill-activated"
+      ],
+      [
+        "load",
+        "help"
+      ],
+      [
+        "load",
+        "help"
+      ],
+      [
+        "read",
+        "help",
+        "guide.md"
+      ],
+      [
+        "hook",
+        "desk",
+        null,
+        "session-start"
+      ],
+      [
+        "list",
+        "/project"
+      ],
+      [
+        "load",
+        "help"
+      ],
+      [
+        "hook",
+        "app",
+        "help",
+        "skill-activated"
+      ],
+      [
+        "hook",
+        "runtime",
+        "inline",
+        "skill-activated"
+      ],
+      [
+        "load",
+        "help"
+      ],
+      [
+        "read",
+        "help",
+        "guide.md"
+      ]
+    ],
+    "requests": [
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: Help\n  description: Support.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ],
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: Help\n  description: Support.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ],
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: Help\n  description: Support.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ],
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: Help\n  description: Support.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ],
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: help\n  description: Details.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ],
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: help\n  description: Details.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ]
+    ],
+    "saved": {
+      "activated": [
+        {
+          "id": "help",
+          "source": "app",
+          "provider": "registry",
+          "catalogRevision": "v1",
+          "locator": {
+            "group": 3
+          },
+          "resourceBase": {
+            "kind": "opaque",
+            "value": "docs"
+          }
+        },
+        {
+          "id": "inline",
+          "provider": "inline",
+          "source": "runtime"
+        }
+      ]
+    },
+    "before": {
+      "activated": [
+        {
+          "id": "help",
+          "source": "app",
+          "provider": "registry",
+          "catalogRevision": "v1",
+          "locator": {
+            "group": 3
+          },
+          "resourceBase": {
+            "kind": "opaque",
+            "value": "docs"
+          }
+        },
+        {
+          "id": "inline",
+          "provider": "inline",
+          "source": "runtime"
+        }
+      ]
+    },
+    "after": {
+      "activated": [
+        {
+          "id": "help",
+          "source": "app",
+          "provider": "registry",
+          "catalogRevision": "v1",
+          "locator": {
+            "group": 3
+          },
+          "resourceBase": {
+            "kind": "opaque",
+            "value": "docs"
+          }
+        },
+        {
+          "id": "inline",
+          "provider": "inline",
+          "source": "runtime"
+        }
+      ]
+    },
+    "replies": [
+      "ok",
+      "ok"
+    ]
+  },
+  {
+    "log": [
+      [
+        "hook",
+        "desk",
+        null,
+        "session-start"
+      ],
+      [
+        "list",
+        "/project"
+      ],
+      [
+        "load",
+        "help"
+      ],
+      "turn-batch",
+      [
+        "hook",
+        "app",
+        "help",
+        "skill-activated"
+      ],
+      [
+        "hook",
+        "runtime",
+        "inline",
+        "skill-activated"
+      ],
+      "post-batch",
+      [
+        "load",
+        "help"
+      ],
+      "turn-batch",
+      "post-batch",
+      [
+        "load",
+        "help"
+      ],
+      [
+        "read",
+        "help",
+        "guide.md"
+      ],
+      "turn-batch",
+      "post-batch",
+      [
+        "hook",
+        "desk",
+        null,
+        "session-start"
+      ],
+      [
+        "list",
+        "/project"
+      ],
+      [
+        "load",
+        "help"
+      ],
+      [
+        "hook",
+        "app",
+        "help",
+        "skill-activated"
+      ],
+      [
+        "hook",
+        "runtime",
+        "inline",
+        "skill-activated"
+      ],
+      [
+        "load",
+        "help"
+      ],
+      [
+        "read",
+        "help",
+        "guide.md"
+      ],
+      "turn-batch",
+      "post-batch"
+    ],
+    "requests": [
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: Help\n  description: Support.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ],
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: Help\n  description: Support.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ],
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: Help\n  description: Support.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ],
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: Help\n  description: Support.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ],
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: help\n  description: Details.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ],
+      [
+        "Policy.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: help\n  name: help\n  description: Details.\n- id: inline\n  name: inline\n  description: Notes.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+        [
+          "load_skill",
+          "search_skill_resources",
+          "read_skill_resource"
+        ]
+      ]
+    ],
+    "saved": {
+      "activated": [
+        {
+          "id": "help",
+          "source": "app",
+          "provider": "registry",
+          "catalogRevision": "v1",
+          "locator": {
+            "group": 3
+          },
+          "resourceBase": {
+            "kind": "opaque",
+            "value": "docs"
+          }
+        },
+        {
+          "id": "inline",
+          "provider": "inline",
+          "source": "runtime"
+        }
+      ]
+    },
+    "before": {
+      "activated": [
+        {
+          "id": "help",
+          "source": "app",
+          "provider": "registry",
+          "catalogRevision": "v1",
+          "locator": {
+            "group": 3
+          },
+          "resourceBase": {
+            "kind": "opaque",
+            "value": "docs"
+          }
+        },
+        {
+          "id": "inline",
+          "provider": "inline",
+          "source": "runtime"
+        }
+      ]
+    },
+    "after": {
+      "activated": [
+        {
+          "id": "help",
+          "source": "app",
+          "provider": "registry",
+          "catalogRevision": "v1",
+          "locator": {
+            "group": 3
+          },
+          "resourceBase": {
+            "kind": "opaque",
+            "value": "docs"
+          }
+        },
+        {
+          "id": "inline",
+          "provider": "inline",
+          "source": "runtime"
+        }
+      ]
+    },
+    "replies": [
+      "ok",
+      "ok"
+    ]
+  }
+]

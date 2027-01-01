@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The feature `skills` is complete for Rust applications (2027-01-02)
+
+- **Range:** the commit after `fa1d0b30`. Core ABI stays 1059. Matrix: 43 → 44 done, 75 → 74 partial. Business modules in `js_glue` stay at 51. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left. Batch 2 of the plan is finished: 65 → 51 modules.
+- **Agents and sessions take skills:** `AgentBuilder` and `SessionBuilder` accept inline skills, providers and plugins, an allowlist, limits and a working directory. The three tools for the model and the list in the system prompt are installed without further code.
+- **A snapshot holds the active skills.** It has names and references, no instructions or files. On restore the owner of every reference is checked before the first request, and the order and the error texts are those of TypeScript (`skill/prepare.rs`, used by both).
+- **`InstructionsLoaded` comes once per skill and session,** after the hook of the application for a batch and before `PostToolBatch`.
+- **A provider that never answers** cannot hold a run that is cancelled, and a run that is polled again keeps its work.
+- **Checks of the lane:** 593 tests of the Rust consumer, 57 comparisons on 0.1.19, 2,199 native tests in 422 files. WASM runs on GitHub.
+- **Left for batch 4:** reusable scopes for hooks, the logger of `BeforeStep`, details of the end of a turn. **For batch 5:** the state of a team in a snapshot.
+
 ## The catalog of skills has one owner (2027-01-02)
 
 - **Range:** the commit after `0a12b627`. Core ABI stays 1059. Business modules in `js_glue`: 58 → 51. The matrix stays at 43 done and 75 partial. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

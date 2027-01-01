@@ -188,6 +188,8 @@ pub struct Definition {
     pub max_tokens: Option<u32>,
     /// Instructions supplied by the application.
     pub instructions: String,
+    /// Optional skill configuration. Absent by default.
+    pub skills: Option<Box<crate::skill::provider::AgentSkills>>,
     /// Ordered tool catalog.
     pub tools: Arc<[ToolSchema]>,
     /// Tools run by the provider, empty by default.
@@ -289,6 +291,7 @@ impl Definition {
         self.history_limits
             .resolve()
             .map_err(|fault| Error::config(fault.message))?;
+        self.check_skills()?;
         self.limits.check()?;
         let mut names = HashSet::new();
         for schema in self.tools.iter() {
@@ -356,32 +359,6 @@ impl Definition {
 }
 
 impl Definition {
-    /// Resolve the session's limits and memory setting before opening any host resource.
-    pub fn resolve(&self, limits: Limits, memory: Option<bool>) -> Result<Self, Error> {
-        let mut options = self.session_options();
-        options.limits = limits;
-        options.memory = memory;
-        self.resolve_options(options)
-    }
-
-    /// Validate the chosen resources and merge overrides before opening the provider.
-    pub fn resolve_options(&self, options: super::SessionOptions) -> Result<Self, Error> {
-        options
-            .validate_broker()
-            .map_err(|fault| Error::config(fault.message))?;
-        options.limits.check()?;
-        let mut resolved = Self {
-            image_retention: options.image_retention.clone(),
-            history_limits: options.history_limits.clone(),
-            memory: options.selected_memory().enabled(self.memory),
-            limits: options.limits.resolve(self.limits),
-            ledger_limits: options.ledger_limits.or(self.ledger_limits),
-            ..self.clone()
-        };
-        resolved.resolve_programs(options.program_scope)?;
-        Ok(resolved)
-    }
-
     /// Resolve any separate summary route when opening the session.
     pub fn summary_provider<T>(&self, resolve: impl FnOnce(&str) -> Option<T>) -> Result<Option<T>, Error> {
         self.compaction

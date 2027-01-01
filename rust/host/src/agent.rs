@@ -2,6 +2,7 @@
 pub mod approval;
 mod callbacks;
 pub mod execution;
+mod skills;
 pub use callbacks::inbox::{InteractiveUserInputBroker, UserInputSubscription};
 pub use callbacks::{CheckpointContext, CheckpointRequest, NextDecision, ToolInterceptor};
 mod estimation;
@@ -131,19 +132,6 @@ impl AgentBuilder {
     /// Set the model's context size in tokens. Unset by default.
     pub fn context_window(mut self, tokens: u32) -> Self {
         self.definition.context_window = Some(tokens);
-        self
-    }
-
-    /// Select the provider and model for this agent.
-    pub fn model(mut self, provider: impl Into<String>, model: impl Into<String>) -> Self {
-        self.definition.provider = provider.into();
-        self.definition.model = model.into();
-        self
-    }
-
-    /// Set the application instructions.
-    pub fn instructions(mut self, instructions: impl Into<String>) -> Self {
-        self.definition.instructions = instructions.into();
         self
     }
 
@@ -283,6 +271,7 @@ impl SessionBuilder {
         if let Some(options) = store {
             state.bind_store(options)?;
         }
+        skills::attach(&state, &mut resources.tools);
         state.bind_requests(&mut resources.requests, &clock::Entropy)?;
         Ok(Session { state, resources })
     }
@@ -301,6 +290,7 @@ impl SessionBuilder {
         settings.lifecycle = self.handlers.registrations()?;
         settings.on_request_error = self.on_error.is_some();
         let mut tools = self.agent.tools;
+        settings.install_skills()?;
         spill::attach(&self.spill, &mut settings, &mut tools)?;
         let estimator = self.usage.bind(&mut settings)?;
         let definition = Arc::new(settings);

@@ -6,15 +6,17 @@ use std::sync::Arc;
 
 type Call<'a, T> = BoxFuture<'a, Result<T, SkillError>>;
 
+#[derive(Clone)]
 pub(super) enum Source {
     Inline(Arc<Skill>),
     Provider(Port<SkillCandidate, Vec<SkillCandidate>>),
     Plugin(Port<SkillReference, SkillCatalogSnapshot>),
 }
 
+#[derive(Clone)]
 pub(super) struct Port<T, S> {
     pub(super) id: String,
-    pub(super) effects: Box<dyn Effects<T, S>>,
+    pub(super) effects: Arc<dyn Effects<T, S>>,
 }
 
 pub(super) trait Effects<T, S>: Send + Sync {
@@ -65,7 +67,7 @@ impl Source {
         let id = provider.id().into();
         Self::Provider(Port {
             id,
-            effects: Box::new(Provider(provider)),
+            effects: Arc::new(Provider(provider)),
         })
     }
 
@@ -73,7 +75,7 @@ impl Source {
         let id = plugin.id().into();
         Self::Plugin(Port {
             id,
-            effects: Box::new(Plugin(plugin)),
+            effects: Arc::new(Plugin(plugin)),
         })
     }
 
