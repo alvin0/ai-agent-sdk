@@ -259,6 +259,7 @@ The run ends in both versions with the same kind of error, and no version loses 
 | `Stop` and `SubagentStop` hooks of a deep run | `lastAssistantMessage` is the kept answer. In 0.1.19 it can be the marker reply of the self-check |
 | `session.reset()` and `team.dispose()` | `SessionEnd` runs at another position. |
 | Time limits with a fraction | the message shows whole milliseconds |
+| An exporter that paused after a failed delivery | always tries again by itself. In 0.1.19 a queued event could stay until the next request, when the pause ended between two readings of the clock |
 | Callbacks and objects | `isConcurrencySafe` can be called once more, Copilot reads `models` twice, completion hooks get one more field (`logger`), tools of a `toolsFor` factory have a `render` field, `lead.runtimeLimits` shows `{}` |
 
 ### Subclasses and spies

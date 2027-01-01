@@ -225,3 +225,27 @@ async fn released_worker(entered: &Arc<tokio::sync::Notify>) {
         tokio::task::yield_now().await;
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn exporter_retries_once_across_pause_expiry_without_another_capture() -> Test {
+    let calls = Calls::default();
+    let mut options = BusOptions::default();
+    options.max_batch_events = Some(1);
+    let sink = Recorder::register("automatic", &calls, false);
+    let bus = ObservationBus::from_exporters(options, DeliveryMode::Operational, vec![sink])?;
+    bus.capture(&event(1, "normal")?)?;
+    tokio::task::yield_now().await;
+    assert_eq!(history(&calls)?.len(), 1);
+    tokio::time::advance(Duration::from_micros(249_950)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(history(&calls)?.len(), 1);
+    tokio::time::advance(Duration::from_micros(150)).await;
+    tokio::time::advance(Duration::from_millis(3)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(bus.health()?.exported, 1);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(history(&calls)?.len(), 2);
+    bus.shutdown().await?;
+    Ok(())
+}

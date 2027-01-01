@@ -7,7 +7,7 @@ import type { BusOptions } from '../../observability/bus-types.ts'
 import { observationPacket } from './plain.ts'
 import { deepFreeze } from '../../primitives/freeze.ts'
 import { BackgroundDrain } from '../../primitives/background-drain.ts'
-import { callSyncEffect, createObservationQueue } from './leaf.ts'
+import { callSyncEffect, createObservationQueue, drainClock } from './leaf.ts'
 import { callRustHost } from './callback.ts'
 import { createRustHost } from './host.ts'
 import { runRustTask, flushRecords, closeExporters } from './executor.ts'
@@ -305,9 +305,10 @@ function busDelivery(host: BusHost) {
   let tail: Promise<unknown> = Promise.resolve(), foreground = 0
   let shutdown: Promise<FlushResult> | undefined
   const exporters = () => registrations.map(({ exporter, requirement }) => ({ id: exporter.id, requirement }))
+  const clock = drainClock(h.now)
   const drain = new BackgroundDrain<string[]>({
     canDrain: () => !shutdown && !!registrations.length,
-    hasBacklog: force => command('backlog', { exporters: exporters(), now: h.now(), force }),
+    hasBacklog: force => command('backlog', { exporters: exporters(), now: clock.current(), force }),
     stepTargets: () => command<string[] | null>('step', { exporters: exporters(), now: h.now() }) ?? undefined,
     flush: (targets, yieldBefore) => flushRecords(host, {
       targets, timeout: options.flushTimeoutMs, yieldBefore,
@@ -315,9 +316,9 @@ function busDelivery(host: BusHost) {
     foregroundWaiting: () => foreground > 0,
     enqueue(task) { tail = tail.then(task, task) },
     resumeAt: () => command<number | null>('wake', {
-      ids: registrations.map(row => row.exporter.id), now: h.now(),
+      ids: registrations.map(row => row.exporter.id), now: clock.current(),
     }) ?? undefined,
-  }, h.now)
+  }, clock.sample)
   function schedule(targets: string[], timeout: number, external?: AbortSignal) {
     foreground++
     function task() {

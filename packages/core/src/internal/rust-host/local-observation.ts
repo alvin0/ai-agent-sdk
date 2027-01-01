@@ -1,3 +1,4 @@
+import { drainClock } from './leaf.ts'
 import { compositionPolicy, createQueue, install, installStore } from './composition.ts'
 import type { DeliveryStaging } from '../../composition/delivery/staging.ts'
 import type { DeliveryQueueOptions, DeliveryQueueStoreHooks,
@@ -300,20 +301,19 @@ function schedules(host: Worker, hooks: QueueHooks, timeout: number) {
     tail = run.then(ignore, ignore)
     return run
   }
+  const clock = drainClock(now)
   const drain = new hooks.BackgroundDrain<number>({
     canDrain() {
       const closed = resources.isClosed
       return !closed && backlog.has(queue) || apply<boolean>('canDrain', { closed })
     },
     hasBacklog(force) {
-      const sample = now()
       const prior = force ? undefined : backlog.get(queue)
-      return prior ?? apply<boolean>('backlog', { force, now: sample })
+      return prior ?? apply<boolean>('backlog', { force, now: clock.current() })
     },
     stepTargets: () => apply<number | null>('step', { now: now() }) ?? undefined,
     resumeAt() {
-      const sample = now()
-      return backlog.has(queue) ? undefined : apply<number | null>('wake', { now: sample }) ?? undefined
+      return backlog.has(queue) ? undefined : apply<number | null>('wake', { now: clock.current() }) ?? undefined
     },
     foregroundWaiting: () => waiting > 0,
     enqueue,
@@ -321,7 +321,7 @@ function schedules(host: Worker, hooks: QueueHooks, timeout: number) {
       const result = await flushQueue(host, { key, deadline: now() + timeout, yieldBefore })
       return result.step
     },
-  }, now)
+  }, clock.sample)
   function submit(key: number, deadline: number, signal?: AbortSignal) {
     waiting++
     return enqueue(() => {

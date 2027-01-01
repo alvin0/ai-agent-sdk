@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## An exporter no longer forgets to retry (2027-01-01)
+
+- **Range:** the commit after `96fc0037`. Core ABI stays 1054, the matrix stays at 40 done and 78 partial, 11 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left (this fault was not in the table).
+- **Corrected for TypeScript applications:** an exporter of observations pauses after a failed delivery and then tries again by itself. When the pause ended between two readings of the clock, no timer was set and the events stayed in the queue until the next request. One reading now decides both questions.
+- **Published 0.1.19 has the same fault**, so this is an intended difference, listed in the [upgrade check](upgrade-check-0.1.19.md#only-in-reports-logs-and-exported-events).
+- **How it was found:** the red job in the CI run of `91081755`. 300 repetitions on a loaded CPU passed on both versions. With a controlled clock both lost the retry at 4 of 11 positions, now none. That is the symptom of the CI job, whether the job hit this very case is not known.
+- **Also covered by the correction:** a failed required checkpoint, an expired background step and a paused exporter under pressure, 33 of 33 positions. The Rust bus already used one reading and has a test now.
+- **Checks of the lane:** 543 tests of the Rust consumer with an empty `PATH`, 1,554 native and 173 WASM tests. The old test and its limit of 1,000 ms are unchanged, `added-exporter-wake.spec.ts` is new.
+
 ## Time limits of a team start when the work is accepted (2027-01-01)
 
 - **Range:** the commit after `91081755`. Core ABI 1053 → 1054, the matrix stays at 40 done and 78 partial. 11 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

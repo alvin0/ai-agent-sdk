@@ -74,6 +74,12 @@ export function backgroundDrain<T>(kind: string, now: () => number, host?: Backg
   return bindDrain(now, host!)
 }
 
+/** Share the drain's current clock reading with synchronous queue probes. */
+export function drainClock(now: () => number) {
+  let reading = 0
+  return { sample: () => (reading = now()), current: () => reading }
+}
+
 function bindDrain<T>(now: () => number, host: BackgroundDrainHost<T>) {
   let queued = false, stopped = false, force = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -84,12 +90,12 @@ function bindDrain<T>(now: () => number, host: BackgroundDrainHost<T>) {
     const action = leafPolicy<'upgrade' | 'enqueue' | 'wake' | null>('drainRequest', state,
       () => host.hasBacklog(value))
     if (action === 'upgrade') force = true
-    if (action === 'wake') resume()
+    if (action === 'wake') resume(state.pause)
     if (action === 'enqueue') { queued = true; force = value; host.enqueue(step) }
   }
-  function resume() {
+  function resume(sample?: unknown) {
     if (timer !== undefined || stopped) return
-    const state = { pause: pause('sample'), exporter: host.resumeAt?.() }
+    const state = { pause: sample ?? pause('sample'), exporter: host.resumeAt?.() }
     const delay = leafPolicy<number | string | null>('drainWake', state, () => numberFact(now()))
     if (delay !== null) schedule(Number(delay))
   }
