@@ -93,7 +93,7 @@ pub(super) async fn exchange(
                 .map(|(key, value)| (key.as_str(), value.as_str().unwrap_or_default())),
         )
         .finish();
-    let body = http::request_json(
+    let body = http::cloud_json(
         host,
         signal,
         options,
@@ -142,7 +142,7 @@ pub(super) async fn project(
     let mut metadata = json!({ "metadata": { "ideType": "ANTIGRAVITY" } });
     include(&mut metadata, "cloudaicompanionProject", options.get("projectId"));
     let request = post(format!("{base}/v1internal:loadCodeAssist"), &headers, &metadata);
-    let loaded = http::request_json(host, signal, options, request).await?;
+    let loaded = http::cloud_json(host, signal, options, request).await?;
     if let Some(project) = project_id(loaded.get("cloudaicompanionProject")) {
         return Ok(json!(project));
     }
@@ -191,7 +191,7 @@ impl Onboarding<'_> {
     async fn run(&self, host: &impl Host, signal: &AbortSignal, body: &Value) -> Result<Value, Value> {
         let base = &self.base;
         let request = post(format!("{base}/v1internal:onboardUser"), &self.headers, body);
-        let mut status = http::request_json(host, signal, self.options, request).await?;
+        let mut status = http::cloud_json(host, signal, self.options, request).await?;
         if done(&status) {
             return Ok(status);
         }
@@ -211,7 +211,7 @@ impl Onboarding<'_> {
                 headers: self.headers.clone(),
                 body: None,
             };
-            status = http::request_json(host, signal, self.options, request).await?;
+            status = http::cloud_json(host, signal, self.options, request).await?;
             if done(&status) {
                 break;
             }
@@ -319,7 +319,7 @@ async fn account(
     access: &str,
     options: &Value,
 ) -> Result<Option<Value>, Value> {
-    match http::request_json(
+    match http::cloud_json(
         host,
         signal,
         options,

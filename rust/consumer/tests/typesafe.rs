@@ -131,3 +131,19 @@ async fn dropping_an_evaluation_closes_the_connection() -> Result<()> {
     assert_eq!(observed??, 0);
     Ok(())
 }
+
+#[tokio::test]
+async fn decisions_keep_valid_answers_with_deep_extensions() -> Result<()> {
+    let data: Value = serde_json::from_str(include_str!("typesafe.json"))?;
+    let mut case = data.pointer("/cases/0").ok_or("missing fixture")?.clone();
+    let response = case
+        .pointer_mut("/body/answers/route")
+        .and_then(Value::as_object_mut)
+        .ok_or("missing answer")?;
+    response.insert(
+        "unused".into(),
+        (0..200).fold(Value::Null, |inner, _| Value::Array(vec![inner])),
+    );
+    timeout(Duration::from_secs(10), execute(&data, &case)).await??;
+    Ok(())
+}

@@ -54,6 +54,6 @@ pub(super) async fn discover(host: &impl Host, signal: &AbortSignal, input: &Val
         headers: http::headers(text(input, "accessToken"), options),
         body: Some(json!({ "project": input.get("projectId") }).to_string().into_bytes()),
     };
-    let result = http::request_json(host, signal, options, request).await?;
+    let result = http::cloud_json(host, signal, options, request).await?;
     shape(result.get("models").unwrap_or(&Value::Null)).map_err(Fault::task_value)
 }

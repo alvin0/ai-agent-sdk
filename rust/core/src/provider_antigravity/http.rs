@@ -83,7 +83,11 @@ fn malformed(message: &str) -> Value {
     Fault::sdk("MALFORMED_RESPONSE", message).task_value()
 }
 
-async fn read_json<B: ByteStream>(mut response: HttpResponse<B>, limit: u64) -> Result<Value, Value> {
+async fn read_json<B: ByteStream>(
+    mut response: HttpResponse<B>,
+    limit: u64,
+    decode: crate::service_reply::Reply,
+) -> Result<Value, Value> {
     if !(200..300).contains(&response.status) {
         return Err(status_error(response.status));
     }
@@ -110,17 +114,37 @@ async fn read_json<B: ByteStream>(mut response: HttpResponse<B>, limit: u64) -> 
         bytes.extend(chunk);
     }
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
-    crate::js_json_utf16::from_host::<Value>(&String::from_utf8_lossy(bytes))
+    decode
+        .host(&String::from_utf8_lossy(bytes))
         .ok()
         .filter(Value::is_object)
         .ok_or_else(|| malformed("Antigravity returned invalid JSON"))
 }
 
+pub(super) async fn cloud_json(
+    host: &impl Host,
+    signal: &AbortSignal,
+    options: &Value,
+    request: HttpRequest,
+) -> Result<Value, Value> {
+    fetch(host, signal, options, (request, crate::service_reply::Reply::Cloud)).await
+}
+
+/// Read a complete JSON object without projecting out arbitrary extensions.
 pub async fn request_json(
     host: &impl Host,
     signal: &AbortSignal,
     options: &Value,
-    mut request: HttpRequest,
+    request: HttpRequest,
+) -> Result<Value, Value> {
+    fetch(host, signal, options, (request, crate::service_reply::Reply::Whole)).await
+}
+
+async fn fetch(
+    host: &impl Host,
+    signal: &AbortSignal,
+    options: &Value,
+    (mut request, decode): (HttpRequest, crate::service_reply::Reply),
 ) -> Result<Value, Value> {
     let limits = timeout(options).zip(positive_integer(
         options,
@@ -137,7 +161,7 @@ pub async fn request_json(
     let exchange = async {
         let response = bounded.race(host.fetch(request, &bounded)).await.map_err(network)?;
         bounded
-            .race(async { Ok(read_json(response, limit).await) })
+            .race(async { Ok(read_json(response, limit, decode).await) })
             .await
             .map_err(network)?
     };

@@ -26,7 +26,7 @@ pub(super) fn oauth_code(code: Option<&str>) -> Option<String> {
 }
 
 pub(super) fn oauth_error(raw: &Value) -> Option<String> {
-    let parsed: Value = serde_json::from_str(raw.as_str()?).ok()?;
+    let parsed: Value = crate::service_reply::Reply::Grant.read(raw.as_str()?).ok()?;
     let code = parsed
         .get("error")
         .and_then(|error| error.as_str().or_else(|| error.get("code").and_then(Value::as_str)))

@@ -1,5 +1,6 @@
 use super::replay_action;
 use crate::model::{ContentBlock, GenerateOptions, Message, ProtocolRequest, ToolChoice, ToolDefinition, WireError};
+use crate::wire::codec::replay::Replay;
 use crate::wire::codec::{copy_fields, invalid, js_string, list, parse_value, put, string, tag};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -24,14 +25,39 @@ impl From<WireError> for SerializationFailure {
     }
 }
 
+/// Build the request as a JSON tree. For deeply nested tool input use [serialize_body].
 pub fn serialize(request: &ProtocolRequest, dialect: &Value) -> Result<Value, WireError> {
-    serialize_with_diagnostics(request, dialect).map_err(|failure| failure.error)
+    let mut replay = Replay::interactions();
+    let body = build(request, dialect, &mut replay).map_err(|failure| failure.error)?;
+    replay.plain(body)
+}
+
+/// Encode a complete HTTP body, preserving validated tool arguments beyond the tree depth limit.
+pub fn serialize_body(request: &ProtocolRequest, dialect: &Value) -> Result<String, WireError> {
+    encoded(request, dialect, |body| (body, false))
+}
+
+pub(crate) fn encoded(
+    request: &ProtocolRequest,
+    dialect: &Value,
+    extend: impl FnOnce(Value) -> (Value, bool),
+) -> Result<String, WireError> {
+    let mut replay = Replay::interactions();
+    let body = build(request, dialect, &mut replay).map_err(|failure| failure.error)?;
+    let (body, overridden) = extend(body);
+    replay.encode(body, false, overridden)
 }
 
 pub(super) fn serialize_with_diagnostics(
     request: &ProtocolRequest,
     dialect: &Value,
-) -> Result<Value, SerializationFailure> {
+) -> Result<String, SerializationFailure> {
+    let mut replay = Replay::interactions();
+    let body = build(request, dialect, &mut replay)?;
+    Ok(replay.encode(body, true, false)?)
+}
+
+fn build(request: &ProtocolRequest, dialect: &Value, replay: &mut Replay) -> Result<Value, SerializationFailure> {
     let options = &request.options;
     let system = system_instruction(options);
     let tools = options
@@ -41,7 +67,7 @@ pub(super) fn serialize_with_diagnostics(
         .iter()
         .map(tool)
         .collect::<Result<Vec<_>, _>>()?;
-    let input = input(options)?;
+    let input = input(options, replay)?;
     let mut wire = Map::new();
     wire.insert("model".into(), json!(options.model));
     wire.insert("input".into(), json!(input));
@@ -157,7 +183,7 @@ fn tool(tool: &ToolDefinition) -> Result<Value, WireError> {
     Ok(json!({ "type": "google_search", "search_types": ["web_search"] }))
 }
 
-fn input(options: &GenerateOptions) -> Result<Vec<Value>, SerializationFailure> {
+fn input(options: &GenerateOptions, replay: &mut Replay) -> Result<Vec<Value>, SerializationFailure> {
     let names = options
         .messages
         .iter()
@@ -167,7 +193,7 @@ fn input(options: &GenerateOptions) -> Result<Vec<Value>, SerializationFailure> 
         .collect::<HashMap<_, _>>();
     let mut output = Vec::new();
     for message in options.messages.iter().filter(|message| message.role != "system") {
-        append_message(&mut output, message, &names)?;
+        append_message(&mut output, message, &names, replay)?;
     }
     Ok(output)
 }
@@ -176,6 +202,7 @@ fn append_message(
     output: &mut Vec<Value>,
     message: &Message,
     names: &HashMap<&str, Option<&Value>>,
+    replay: &mut Replay,
 ) -> Result<(), SerializationFailure> {
     let assistant = message.role == "assistant";
     let kind = if assistant { "model_output" } else { "user_input" };
@@ -186,7 +213,8 @@ fn append_message(
             content.push(part);
         } else if assistant || action == 6 {
             flush(output, kind, &mut content);
-            output.extend(control(action, block, names)?);
+            replay.emitted = output.len();
+            output.extend(control(action, block, names, replay)?);
         }
     }
     flush(output, kind, &mut content);
@@ -272,6 +300,7 @@ fn control(
     action: u32,
     block: &ContentBlock,
     names: &HashMap<&str, Option<&Value>>,
+    replay: &mut Replay,
 ) -> Result<Option<Value>, SerializationFailure> {
     let fields = &block.fields;
     Ok(match action {
@@ -281,7 +310,10 @@ fn control(
             copy_fields(&mut wire, fields, &[("id", "id"), ("name", "name")]);
             wire.insert(
                 "arguments".into(),
-                arguments(fields.get("arguments").and_then(Value::as_str).unwrap_or_default())?,
+                arguments(
+                    fields.get("arguments").and_then(Value::as_str).unwrap_or_default(),
+                    replay,
+                )?,
             );
             Some(Value::Object(wire))
         }
@@ -312,15 +344,21 @@ fn thought(fields: &Map<String, Value>) -> Value {
     Value::Object(wire)
 }
 
-fn arguments(raw: &str) -> Result<Value, SerializationFailure> {
+fn arguments(raw: &str, replay: &mut Replay) -> Result<Value, SerializationFailure> {
     if raw.is_empty() {
         return Ok(json!({}));
     }
     let error = || invalid("Gemini Interactions requires function-call arguments to be a JSON object");
-    let value = parse_value(raw).map_err(|detail| SerializationFailure {
-        error: error().with_cause("SyntaxError", detail),
-        syntax_input: Some(raw.into()),
-    })?;
+    let value = match parse_value(raw) {
+        Ok(value) => value,
+        Err(_) if replay.capture(raw, true) => return Ok(Value::Null),
+        Err(detail) => {
+            return Err(SerializationFailure {
+                error: error().with_cause("SyntaxError", detail),
+                syntax_input: Some(raw.into()),
+            });
+        }
+    };
     if !value.is_object() {
         return Err(error().into());
     }

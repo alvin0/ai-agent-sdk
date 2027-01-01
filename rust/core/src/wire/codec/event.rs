@@ -1,5 +1,6 @@
 //! Decode oversized extension trees without materializing them. Only the known
 //! envelope shapes are visited. serde_json validates every raw subtree.
+use crate::service_reply::depth;
 use serde_json::{Map, Value, value::RawValue};
 use std::collections::BTreeMap;
 
@@ -37,10 +38,6 @@ pub(in crate::wire) fn parse(
         }
         Ok(Value::Object(event))
     })
-}
-
-fn depth(e: &serde_json::Error) -> bool {
-    e.to_string().starts_with("recursion limit exceeded")
 }
 
 type Replay<'a> = dyn Fn(&str, &Value) -> bool + 'a;

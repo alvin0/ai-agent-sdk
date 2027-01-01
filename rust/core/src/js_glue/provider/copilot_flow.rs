@@ -6,7 +6,11 @@ use crate::js_glue::{
     callback::bind_callback,
     promise::{Scope, promise},
 };
-use crate::provider_copilot::device;
+use crate::provider_copilot::{
+    acquisition::{Acquisition, acquire},
+    device,
+    http::REDIRECT_SUFFIX,
+};
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, inputs: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let input = |index: &'static str| js.get_static(inputs, index);
@@ -42,7 +46,7 @@ fn redirect<J: Js>(js: J, inputs: J::Value, hooks: J::Value) -> JsResult<J> {
                 .wait_result(js.call_static(&hooks, "waitForSettlement", &[cancelled, teardown]))
                 .await?;
         }
-        let suffix = js.string(" rejected a redirect before following it");
+        let suffix = js.string(REDIRECT_SUFFIX);
         let message = js.call(
             &js.string("Copilot "),
             "concat",
@@ -126,14 +130,84 @@ fn token<J: Js>(js: J, [store, options]: [J::Value; 2], hooks: J::Value) -> JsRe
         ])?;
         js.call_static(&signal, "throwIfAborted", &[])?;
         let captured = js.call_static(&hooks, "captureCopilotStore", &[store])?;
-        let (file, record) = read_source(js, &scope, (&captured, &operation), &hooks).await?;
-        js.call_static(&signal, "throwIfAborted", &[])?;
-        let label = js.get_static(&captured, "label")?;
-        js.call_static(&hooks, "requireGitHubToken", &[file.clone(), label.clone()])?;
+        acquire(Token {
+            js,
+            scope: &scope,
+            hooks,
+            captured,
+            signal,
+            operation,
+            options,
+        })
+        .await
+    })
+}
+
+struct Token<'a, J: Js> {
+    js: J,
+    scope: &'a Scope<J>,
+    hooks: J::Value,
+    captured: J::Value,
+    signal: J::Value,
+    operation: J::Value,
+    options: J::Value,
+}
+
+impl<J: Js> Acquisition for Token<'_, J> {
+    type Error = J::Error;
+    type Record = (J::Value, J::Value);
+    type Grant = [J::Value; 3];
+    type Output = J::Value;
+    type Cache = J::Value;
+
+    async fn read(&mut self) -> JsResult<J, Self::Record> {
+        read_source(self.js, self.scope, (&self.captured, &self.operation), &self.hooks).await
+    }
+
+    fn validate(&self, (file, record): Self::Record) -> JsResult<J, Self::Grant> {
+        let js = self.js;
+        js.call_static(&self.signal, "throwIfAborted", &[])?;
+        let label = js.get_static(&self.captured, "label")?;
+        js.call_static(&self.hooks, "requireGitHubToken", &[file.clone(), label.clone()])?;
         if js.is_undefined(&file) {
             return Err(js.error("TypeError", "Copilot credential is missing"));
         }
-        let cache = token_cache(js, &options, &hooks)?;
+        Ok([file, record, label])
+    }
+
+    fn cache(&self) -> JsResult<J> {
+        let js = self.js;
+        let cache = js.get_static(&self.options, "tokenCache")?;
+        if js.nullish(&cache) {
+            return js.call_static(
+                &self.hooks,
+                "createCopilotTokenCache",
+                std::slice::from_ref(&self.options),
+            );
+        }
+        Ok(cache)
+    }
+
+    fn forced(&self) -> JsResult<J, bool> {
+        let force = self.js.get_static(&self.options, "forceRefresh")?;
+        Ok(self.js.type_of(&force) == Type::Boolean && self.js.truthy(&force))
+    }
+
+    fn invalidate(&self, cache: &Self::Cache) -> JsResult<J, ()> {
+        self.js.call_static(cache, "invalidate", &[])?;
+        Ok(())
+    }
+
+    async fn acquire(self, cache: Self::Cache, [file, record, label]: Self::Grant) -> JsResult<J> {
+        let Self {
+            js,
+            operation,
+            signal,
+            scope,
+            hooks,
+            ..
+        } = self;
+
         js.call_static(&signal, "throwIfAborted", &[])?;
         let mut revision = js.opt_get_static(&record, "revision")?;
         if js.nullish(&revision) {
@@ -148,19 +222,7 @@ fn token<J: Js>(js: J, [store, options]: [J::Value; 2], hooks: J::Value) -> JsRe
         scope
             .wait_result(js.call_static(&hooks, "copilotEffect", &[acquire, signal]))
             .await
-    })
-}
-
-fn token_cache<J: Js>(js: J, options: &J::Value, hooks: &J::Value) -> JsResult<J> {
-    let mut cache = js.get_static(options, "tokenCache")?;
-    if js.nullish(&cache) {
-        cache = js.call_static(hooks, "createCopilotTokenCache", std::slice::from_ref(options))?;
     }
-    let force = js.get_static(options, "forceRefresh")?;
-    if js.type_of(&force) == Type::Boolean && js.truthy(&force) {
-        js.call_static(&cache, "invalidate", &[])?;
-    }
-    Ok(cache)
 }
 
 async fn read_source<J: Js>(

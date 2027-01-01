@@ -73,7 +73,7 @@ async fn run(app: &AntigravityLogin, storage: &LoginFile<AntigravityFile>, root:
         "fields":fields,"credentials":credentials,"refreshed":refreshed}))
 }
 
-async fn scenario() -> Result<()> {
+async fn scenario(extensions: bool) -> Result<()> {
     let mut reference: Value = serde_json::from_str(include_str!("antigravity_login.json"))?;
     let expected = reference.get_mut("sends").ok_or("missing trace")?.take();
     let replies = reference.get_mut("replies").ok_or("missing responses")?.take();
@@ -98,11 +98,21 @@ async fn scenario() -> Result<()> {
         .ok_or("expected replies")?
         .iter()
         .cloned()
-        .map(|row| (200, row))
+        .map(|mut row| {
+            if extensions && let Some(fields) = row.as_object_mut() {
+                fields.insert(
+                    "unused".into(),
+                    (0..200).fold(Value::Null, |inner, _| Value::Array(vec![inner])),
+                );
+            }
+            (200, row)
+        })
         .collect();
-    let (actual, peer) = tokio::join!(run(&app, &file, &root), trace.serve(server, replies));
-    let actual = actual?;
-    peer?;
+    let peer = async {
+        trace.serve(server, replies).await?;
+        Result::Ok(())
+    };
+    let (actual, ()) = tokio::try_join!(run(&app, &file, &root), peer)?;
     let fields = reference.as_object_mut().ok_or("missing reference")?;
     fields.remove("sends");
     fields.remove("replies");
@@ -115,7 +125,7 @@ async fn scenario() -> Result<()> {
 
 #[tokio::test]
 async fn login_and_renewal_match_typescript() -> Result<()> {
-    timeout(Duration::from_secs(12), scenario()).await?
+    timeout(Duration::from_secs(12), scenario(false)).await?
 }
 
 #[test]
@@ -143,4 +153,9 @@ fn invalid_browser_settings_match_typescript() -> Result<()> {
         assert_eq!(error.message, field("/message")?);
     }
     Ok(())
+}
+
+#[tokio::test]
+async fn extensions_on_token_project_account_and_renewal_keep_the_login() -> Result<()> {
+    timeout(Duration::from_secs(10), scenario(true)).await?
 }

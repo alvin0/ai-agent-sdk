@@ -156,7 +156,26 @@ async fn scenario(value: &Value, provider: &str, mut endpoint: EmbeddingEndpoint
 
 #[tokio::test]
 async fn batches_match_the_typescript_adapters() -> Test {
+    batches(serde_json::from_str(include_str!("embedding_http.json"))?).await
+}
+
+#[tokio::test]
+async fn extensions_inside_embedding_records_are_ignored() -> Test {
     let mut value: Value = serde_json::from_str(include_str!("embedding_http.json"))?;
+    for path in ["/openai/replies/0/body/data/0", "/gemini/replies/0/body/embeddings/0"] {
+        let row = value
+            .pointer_mut(path)
+            .and_then(Value::as_object_mut)
+            .ok_or("expected response")?;
+        row.insert(
+            "unused".into(),
+            (0..200).fold(Value::Null, |inner, _| Value::Array(vec![inner])),
+        );
+    }
+    batches(value).await
+}
+
+async fn batches(mut value: Value) -> Test {
     for provider in ["openai", "gemini"] {
         let path = format!("/{provider}/responses/0/vectors");
         let rows = value

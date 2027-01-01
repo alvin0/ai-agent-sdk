@@ -131,15 +131,14 @@ impl ModelProtocol {
             }
             #[cfg(feature = "wire-gemini-interactions")]
             Self::GeminiInteractions => {
-                use crate::wire::gemini;
-                let body = gemini::serialize(input, dialect).map_err(invalid)?;
+                let body = extension::gemini_body(input, dialect, options).map_err(invalid)?;
                 Ok(Encoding {
                     think_tags: None,
                     id: protocol_ids::GEMINI_INTERACTIONS,
                     display_name: "Gemini",
                     credential: Credential::Header("x-goog-api-key".into()),
                     headers: Vec::new(),
-                    body: gemini::stringify(&extension::body(body, options)),
+                    body,
                 })
             }
         }

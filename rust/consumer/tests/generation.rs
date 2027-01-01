@@ -271,6 +271,39 @@ mod replay {
     }
 
     #[tokio::test]
+    async fn gemini_sends_deep_arguments_only_in_the_original_call() -> Test {
+        let raw = format!(r#"{{"key":{}0{}}}"#, "[".repeat(200), "]".repeat(200));
+        timeout(Duration::from_secs(5), gemini(&raw)).await?
+    }
+
+    async fn gemini(raw: &str) -> Test {
+        let server = TcpListener::bind("127.0.0.1:0").await?;
+        let url = format!("http://{}/interactions", server.local_addr()?);
+        let provider = HttpModel::for_protocol(ModelProtocol::GeminiInteractions, &url, || async {
+            Ok("fixture".into())
+        })?;
+        let mut request = ModelRequest::new("gemini", "gpt-6-luna");
+        request.messages = message(raw)?.into();
+        let mut stream = provider.stream(request);
+        let peer = async {
+            let (mut socket, _) = server.accept().await?;
+            let body = loopback::raw_request(&mut socket, "/interactions").await?;
+            let event = r#"{"event_type":"interaction.completed","interaction":{"status":"completed"}}"#;
+            loopback::reply(socket, &format!("data: {event}\n\n")).await?;
+            Test::Ok(String::from_utf8(body)?)
+        };
+        let send = async {
+            let _first = stream.next().await.ok_or("empty stream")??;
+            Test::Ok(())
+        };
+        let (frame, ()) = tokio::try_join!(peer, send)?;
+        assert!(frame.contains(&format!(r#""text":{}"#, serde_json::to_string(raw)?)));
+        assert_eq!(frame.matches(&format!(r#""arguments":{raw}"#)).count(), 1);
+        assert!(frame.contains(r#""arguments":{"same":"value"}"#));
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn tool_arguments_survive_anthropic_replay() -> Test {
         let rows: Vec<Row> = serde_json::from_str(include_str!("anthropic_replay.json"))?;
         for row in rows {

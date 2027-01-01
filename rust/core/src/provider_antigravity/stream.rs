@@ -47,7 +47,8 @@ impl Translator {
         if data == "[DONE]" {
             return Ok(());
         }
-        let envelope: Value = crate::js_json_utf16::from_host(data)
+        let envelope: Value = crate::service_reply::Reply::Event
+            .host(data)
             .ok()
             .filter(Value::is_object)
             .ok_or_else(|| malformed("Antigravity sent an invalid stream event"))?;

@@ -1,5 +1,6 @@
 //! Portable, typed access to the credential writer and revision logic used by the JS binding.
 mod documents;
+pub mod enrollment;
 use crate::{
     io::{AbortController, Host},
     node::auth,

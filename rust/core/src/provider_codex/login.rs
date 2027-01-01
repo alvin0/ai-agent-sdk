@@ -205,17 +205,20 @@ impl Login {
         })
     }
 
-    /// Present a short code and wait up to fifteen minutes for approval.
-    pub async fn device(
-        &self,
-        host: &impl Host,
-        mut notify: impl FnMut(DeviceProgress<'_>),
-    ) -> Result<Code, LoginError> {
+    /// Ask the configured issuer for a device prompt.
+    pub async fn request_prompt(&self, host: &impl Host) -> Result<DeviceCode, LoginError> {
         let request = json!({"client_id":self.client_id});
         let (status, body) = self.send(host, Grant::Device, request.to_string()).await?;
         let value = oauth::device_code(&json!([self.issuer, parse(Grant::Device, status, body)?])).map_err(fault)?;
-        let prompt: DeviceCode = decode(value)?;
-        notify(DeviceProgress::Prompt(&prompt));
+        decode(value)
+    }
+    /// Poll a previously displayed prompt for up to fifteen minutes.
+    pub async fn wait_for_approval(
+        &self,
+        host: &impl Host,
+        prompt: DeviceCode,
+        mut notify: impl FnMut(DeviceProgress<'_>),
+    ) -> Result<Code, LoginError> {
         let start = host.now_ms();
         loop {
             let elapsed = Duration::try_from_secs_f64((host.now_ms() - start) / 1000.0).unwrap_or_default();

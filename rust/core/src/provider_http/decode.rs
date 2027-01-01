@@ -18,6 +18,8 @@ use super::{
 };
 use usage::plain_output;
 
+use crate::service_reply::response_body;
+
 pub(super) async fn json_response<H: Host>(
     session: &mut Session<'_, H>,
     endpoint: Endpoint,
@@ -26,7 +28,7 @@ pub(super) async fn json_response<H: Host>(
 ) -> Result<Value, Value> {
     let text = read_json_body(&session.request, &endpoint, response, signal).await?;
     let fallback = || format!("{} request to {} failed", session.request.display_name, endpoint.origin);
-    let parsed = crate::js_json_utf16::from_host::<Value>(&text).map_err(|_| {
+    let (field, parsed) = response_body(&text, session.portable).map_err(|_| {
         let mut failure = error(
             "MALFORMED_RESPONSE",
             format!("{} response body is not valid JSON", session.request.display_name),
@@ -39,7 +41,7 @@ pub(super) async fn json_response<H: Host>(
         "requestLogId": session.log_id,
         "providerRequestId": session.evidence.provider_request_id, "attemptId": session.attempt_id
     });
-    crate::provider_http::put(&mut payload, "body", parsed);
+    crate::provider_http::put(&mut payload, field, parsed);
     if session.portable {
         session.evidence.status = "success";
         return Ok(payload);

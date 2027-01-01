@@ -402,7 +402,13 @@
     "modules": [
       "core/provider/antigravity_auth.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "provider_codex", "decision": "Select Codex login, device authorization, credential refresh and persistence.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "composition/login/enrollment",
+    "decision": "Dispatch JS credential reads, OAuth requests and progress handlers for Codex login.",
+    "evidence": {
+      "items": ["composition/login/enrollment.rs#enroll", "composition/login/enrollment.rs#Renewal", "service_reply.rs#Reply"],
+      "fixtures": ["upgrade-codex-refresh", "upgrade-codex-flows", "upgrade-login-extensions"],
+      "removed": "Deleted local read, prompt, polling, exchange and conditional commit order and refresh selection. Enrollment and Renewal decide these for both hosts."
+    },
     "modules": [
       "core/provider/codex_oauth.rs"
     ]},
@@ -418,7 +424,13 @@
     "modules": [
       "core/provider/copilot_exchange.rs"
     ]},
-  {"audited": true, "kind": "business", "core": "provider_copilot/device", "decision": "Polling and authorization are shared. The JS login still assembles store operations and exchange inputs.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "provider_copilot/acquisition",
+    "decision": "Bind GitHub requests, callbacks and caller caches to the current JS realm.",
+    "evidence": {
+      "items": ["composition/login/enrollment.rs#enroll", "provider_copilot/acquisition.rs#acquire", "service_reply.rs#Reply"],
+      "fixtures": ["upgrade-copilot-login", "upgrade-copilot-exchange", "upgrade-login-extensions"],
+      "removed": "Deleted the duplicated login sequence and ordering of grant validation, invalidation and token exchange. Both hosts use enroll and acquire."
+    },
     "modules": [
       "core/provider/copilot_flow.rs", "core/provider/copilot_oauth.rs"
     ]},
@@ -1173,9 +1185,12 @@
       "core/http2_default.rs", "core/http2_fetch/exchange.rs", "core/http2_fetch/request.rs", "core/http2_fetch.rs", "core/http2_pool/connect.rs",
       "core/http2_pool/lease.rs", "core/http2_request.rs", "core/http2_response/body.rs", "core/http2_response.rs",
       "core/provider/c1s_stream_fault.rs", "core/provider/http_boundary/guard.rs", "core/provider/http_boundary.rs", "core/provider/http_surface.rs",
-      "core/provider/http_surface_io.rs", "core/provider/json_transport/raw.rs", "core/provider/json_transport.rs",
+      "core/provider/http_surface_io.rs", "core/provider/json_transport/raw.rs",
       "core/provider/transport_config.rs"
     ]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "service_reply",
+    "decision": "Expose the JS Response and reporting callbacks. Reconstruct the caller's entire validated body if it exceeded the native tree depth.",
+    "modules": ["core/provider/json_transport.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/turn",
     "decision": "Read inherited chunk properties including replay state and handle JS iterator closure, promises and errors. Core assembly aligns retained blocks.",
     "modules": ["core/run_effects/model.rs"]},

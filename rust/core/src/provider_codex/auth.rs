@@ -28,7 +28,9 @@ fn claims(jwt: &str) -> Option<Value> {
     let cleaned = cleaned.replace('+', "-").replace('/', "_");
     let bytes = JWT_ENCODING.decode(cleaned).ok()?;
     let text = String::from_utf8_lossy(&bytes);
-    serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(&text)).ok()
+    crate::service_reply::Reply::Claims
+        .read(text.strip_prefix('\u{feff}').unwrap_or(&text))
+        .ok()
 }
 
 fn namespace(value: &Value) -> &Value {

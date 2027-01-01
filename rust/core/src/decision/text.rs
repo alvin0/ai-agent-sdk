@@ -12,6 +12,14 @@ pub(super) enum TextMode {
 }
 
 impl TextMode {
+    pub(super) fn reply(self, text: &str) -> serde_json::Result<Value> {
+        let reader = crate::service_reply::Reply::Decision;
+        match self {
+            Self::Unicode => reader.read(text),
+            Self::Utf16 => reader.host(text),
+        }
+    }
+
     pub(super) fn parse(self, text: &str) -> serde_json::Result<Value> {
         match self {
             Self::Unicode => serde_json::from_str(text),

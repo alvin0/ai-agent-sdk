@@ -229,7 +229,11 @@ pub fn binding(
 ) -> serde_json::Result<String> {
     let result = dispatch(
         operation,
-        &crate::js_json_utf16::from_host(input)?,
+        &if operation == "gemini.embeddingResponse" {
+            crate::service_reply::Reply::Envelope.host(input)?
+        } else {
+            crate::js_json_utf16::from_host(input)?
+        },
         &mut |kind, input| {
             let payload = crate::js_json_utf16::decode(input.to_string());
             let reply = effect(kind, payload).map_err(|error| Fault::new("Error", error))?;

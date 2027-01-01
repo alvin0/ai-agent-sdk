@@ -1,0 +1,278 @@
+[
+  {
+    "name": "escaped",
+    "codex": {
+      "rows": [
+        "{\"device_auth_id\":\"device\",\"user_code\":\"ABCD\",\"interval\":\"1\",\"unused\":\"\\ud83d\"}",
+        "{\"authorization_code\":\"code\",\"code_verifier\":\"verifier\",\"unused\":\"\\ud83d\"}",
+        "{\"access_token\":\"access\",\"refresh_token\":\"refresh\",\"id_token\":\"fixture.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjb3VudCIsImNoYXRncHRfYWNjb3VudF9pc19mZWRyYW1wIjp0cnVlfSwidW51c2VkIjoiXHVkODNkIn0.offline\",\"unused\":\"\\ud83d\"}"
+      ],
+      "claims": {
+        "accountId": "account",
+        "isFedramp": true
+      },
+      "access": "access",
+      "refresh": [
+        {
+          "status": 200,
+          "text": "{\"access_token\":\"rotated\",\"unused\":\"\\ud83d\"}",
+          "result": "rotated"
+        },
+        {
+          "status": 400,
+          "text": "{\"error\":\"refresh_token_reused\",\"unused\":\"\\ud83d\"}",
+          "result": [
+            "CODEX_REAUTH_REQUIRED",
+            "Codex credentials are no longer valid (refresh_token_reused); run `npm run provider:codex:login-device` to sign in again"
+          ]
+        },
+        {
+          "status": 401,
+          "text": "{\"error\":{\"code\":\"invalid_grant\"},\"unused\":\"\\ud83d\"}",
+          "result": [
+            "CODEX_REAUTH_REQUIRED",
+            "Codex credentials are no longer valid (invalid_grant); run `npm run provider:codex:login-device` to sign in again"
+          ]
+        },
+        {
+          "status": 503,
+          "text": "{\"code\":\"server_error\",\"unused\":\"\\ud83d\"}",
+          "result": [
+            "CODEX_REFRESH_TRANSIENT",
+            "token refresh failed (HTTP 503)"
+          ]
+        },
+        {
+          "status": 200,
+          "text": "{\"id_token\":3,\"unused\":\"\\ud83d\"}",
+          "result": [
+            "CODEX_REFRESH_TRANSIENT",
+            "token refresh returned an invalid token field"
+          ]
+        }
+      ]
+    },
+    "copilot": {
+      "rows": [
+        "{\"device_code\":\"offline\",\"user_code\":\"ABC\",\"verification_uri\":\"https://github.com/login/device\",\"interval\":2,\"expires_in\":90,\"unused\":\"\\ud83d\"}",
+        "{\"access_token\":\"grant\",\"token_type\":\"bearer\",\"scope\":\"read:user\",\"login\":\"user\",\"id\":14,\"unused\":\"\\ud83d\"}",
+        "{\"token\":\"offline\",\"expires_at\":4102444800,\"endpoints\":{\"api\":\"https://fixture.invalid\"},\"unused\":\"\\ud83d\"}"
+      ],
+      "token": {
+        "token": "offline",
+        "expiresAtMs": 4102444800000,
+        "declaredApiEndpoint": "https://fixture.invalid"
+      },
+      "scope": "read:user",
+      "login": "user",
+      "accountId": 14
+    }
+  },
+  {
+    "name": "integer",
+    "codex": {
+      "rows": [
+        "{\"device_auth_id\":\"device\",\"user_code\":\"ABCD\",\"interval\":\"1\",\"unused\":18446744073709551617}",
+        "{\"authorization_code\":\"code\",\"code_verifier\":\"verifier\",\"unused\":18446744073709551617}",
+        "{\"access_token\":\"access\",\"refresh_token\":\"refresh\",\"id_token\":\"fixture.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjb3VudCIsImNoYXRncHRfYWNjb3VudF9pc19mZWRyYW1wIjp0cnVlfSwidW51c2VkIjoxODQ0Njc0NDA3MzcwOTU1MTYxN30.offline\",\"unused\":18446744073709551617}"
+      ],
+      "claims": {
+        "accountId": "account",
+        "isFedramp": true
+      },
+      "access": "access",
+      "refresh": [
+        {
+          "status": 200,
+          "text": "{\"access_token\":\"rotated\",\"unused\":18446744073709551617}",
+          "result": "rotated"
+        },
+        {
+          "status": 400,
+          "text": "{\"error\":\"refresh_token_reused\",\"unused\":18446744073709551617}",
+          "result": [
+            "CODEX_REAUTH_REQUIRED",
+            "Codex credentials are no longer valid (refresh_token_reused); run `npm run provider:codex:login-device` to sign in again"
+          ]
+        },
+        {
+          "status": 401,
+          "text": "{\"error\":{\"code\":\"invalid_grant\"},\"unused\":18446744073709551617}",
+          "result": [
+            "CODEX_REAUTH_REQUIRED",
+            "Codex credentials are no longer valid (invalid_grant); run `npm run provider:codex:login-device` to sign in again"
+          ]
+        },
+        {
+          "status": 503,
+          "text": "{\"code\":\"server_error\",\"unused\":18446744073709551617}",
+          "result": [
+            "CODEX_REFRESH_TRANSIENT",
+            "token refresh failed (HTTP 503)"
+          ]
+        },
+        {
+          "status": 200,
+          "text": "{\"id_token\":3,\"unused\":18446744073709551617}",
+          "result": [
+            "CODEX_REFRESH_TRANSIENT",
+            "token refresh returned an invalid token field"
+          ]
+        }
+      ]
+    },
+    "copilot": {
+      "rows": [
+        "{\"device_code\":\"offline\",\"user_code\":\"ABC\",\"verification_uri\":\"https://github.com/login/device\",\"interval\":2,\"expires_in\":90,\"unused\":18446744073709551617}",
+        "{\"access_token\":\"grant\",\"token_type\":\"bearer\",\"scope\":\"read:user\",\"login\":\"user\",\"id\":14,\"unused\":18446744073709551617}",
+        "{\"token\":\"offline\",\"expires_at\":4102444800,\"endpoints\":{\"api\":\"https://fixture.invalid\"},\"unused\":18446744073709551617}"
+      ],
+      "token": {
+        "token": "offline",
+        "expiresAtMs": 4102444800000,
+        "declaredApiEndpoint": "https://fixture.invalid"
+      },
+      "scope": "read:user",
+      "login": "user",
+      "accountId": 14
+    }
+  },
+  {
+    "name": "deep",
+    "codex": {
+      "rows": [
+        "{\"device_auth_id\":\"device\",\"user_code\":\"ABCD\",\"interval\":\"1\",\"unused\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+        "{\"authorization_code\":\"code\",\"code_verifier\":\"verifier\",\"unused\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+        "{\"access_token\":\"access\",\"refresh_token\":\"refresh\",\"id_token\":\"fixture.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjb3VudCIsImNoYXRncHRfYWNjb3VudF9pc19mZWRyYW1wIjp0cnVlfSwidW51c2VkIjpbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbWzFdXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXX0.offline\",\"unused\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+      ],
+      "claims": {
+        "accountId": "account",
+        "isFedramp": true
+      },
+      "access": "access",
+      "refresh": [
+        {
+          "status": 200,
+          "text": "{\"access_token\":\"rotated\",\"unused\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+          "result": "rotated"
+        },
+        {
+          "status": 400,
+          "text": "{\"error\":\"refresh_token_reused\",\"unused\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+          "result": [
+            "CODEX_REAUTH_REQUIRED",
+            "Codex credentials are no longer valid (refresh_token_reused); run `npm run provider:codex:login-device` to sign in again"
+          ]
+        },
+        {
+          "status": 401,
+          "text": "{\"error\":{\"code\":\"invalid_grant\"},\"unused\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+          "result": [
+            "CODEX_REAUTH_REQUIRED",
+            "Codex credentials are no longer valid (invalid_grant); run `npm run provider:codex:login-device` to sign in again"
+          ]
+        },
+        {
+          "status": 503,
+          "text": "{\"code\":\"server_error\",\"unused\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+          "result": [
+            "CODEX_REFRESH_TRANSIENT",
+            "token refresh failed (HTTP 503)"
+          ]
+        },
+        {
+          "status": 200,
+          "text": "{\"id_token\":3,\"unused\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+          "result": [
+            "CODEX_REFRESH_TRANSIENT",
+            "token refresh returned an invalid token field"
+          ]
+        }
+      ]
+    },
+    "copilot": {
+      "rows": [
+        "{\"device_code\":\"offline\",\"user_code\":\"ABC\",\"verification_uri\":\"https://github.com/login/device\",\"interval\":2,\"expires_in\":90,\"unused\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+        "{\"access_token\":\"grant\",\"token_type\":\"bearer\",\"scope\":\"read:user\",\"login\":\"user\",\"id\":14,\"unused\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+        "{\"token\":\"offline\",\"expires_at\":4102444800,\"endpoints\":{\"api\":\"https://fixture.invalid\"},\"unused\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+      ],
+      "token": {
+        "token": "offline",
+        "expiresAtMs": 4102444800000,
+        "declaredApiEndpoint": "https://fixture.invalid"
+      },
+      "scope": "read:user",
+      "login": "user",
+      "accountId": 14
+    }
+  },
+  {
+    "name": "duplicate",
+    "codex": {
+      "rows": [
+        "{\"device_auth_id\":\"device\",\"user_code\":\"ABCD\",\"interval\":\"1\",\"unused\":false,\"unused\":true}",
+        "{\"authorization_code\":\"code\",\"code_verifier\":\"verifier\",\"unused\":false,\"unused\":true}",
+        "{\"access_token\":\"access\",\"refresh_token\":\"refresh\",\"id_token\":\"fixture.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjb3VudCIsImNoYXRncHRfYWNjb3VudF9pc19mZWRyYW1wIjp0cnVlfSwidW51c2VkIjpmYWxzZSwidW51c2VkIjp0cnVlfQ.offline\",\"unused\":false,\"unused\":true}"
+      ],
+      "claims": {
+        "accountId": "account",
+        "isFedramp": true
+      },
+      "access": "access",
+      "refresh": [
+        {
+          "status": 200,
+          "text": "{\"access_token\":\"rotated\",\"unused\":false,\"unused\":true}",
+          "result": "rotated"
+        },
+        {
+          "status": 400,
+          "text": "{\"error\":\"refresh_token_reused\",\"unused\":false,\"unused\":true}",
+          "result": [
+            "CODEX_REAUTH_REQUIRED",
+            "Codex credentials are no longer valid (refresh_token_reused); run `npm run provider:codex:login-device` to sign in again"
+          ]
+        },
+        {
+          "status": 401,
+          "text": "{\"error\":{\"code\":\"invalid_grant\"},\"unused\":false,\"unused\":true}",
+          "result": [
+            "CODEX_REAUTH_REQUIRED",
+            "Codex credentials are no longer valid (invalid_grant); run `npm run provider:codex:login-device` to sign in again"
+          ]
+        },
+        {
+          "status": 503,
+          "text": "{\"code\":\"server_error\",\"unused\":false,\"unused\":true}",
+          "result": [
+            "CODEX_REFRESH_TRANSIENT",
+            "token refresh failed (HTTP 503)"
+          ]
+        },
+        {
+          "status": 200,
+          "text": "{\"id_token\":3,\"unused\":false,\"unused\":true}",
+          "result": [
+            "CODEX_REFRESH_TRANSIENT",
+            "token refresh returned an invalid token field"
+          ]
+        }
+      ]
+    },
+    "copilot": {
+      "rows": [
+        "{\"device_code\":\"offline\",\"user_code\":\"ABC\",\"verification_uri\":\"https://github.com/login/device\",\"interval\":2,\"expires_in\":90,\"unused\":false,\"unused\":true}",
+        "{\"access_token\":\"grant\",\"token_type\":\"bearer\",\"scope\":\"read:user\",\"login\":\"user\",\"id\":14,\"unused\":false,\"unused\":true}",
+        "{\"token\":\"offline\",\"expires_at\":4102444800,\"endpoints\":{\"api\":\"https://fixture.invalid\"},\"unused\":false,\"unused\":true}"
+      ],
+      "token": {
+        "token": "offline",
+        "expiresAtMs": 4102444800000,
+        "declaredApiEndpoint": "https://fixture.invalid"
+      },
+      "scope": "read:user",
+      "login": "user",
+      "accountId": 14
+    }
+  }
+]

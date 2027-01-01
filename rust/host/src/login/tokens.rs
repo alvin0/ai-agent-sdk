@@ -1,5 +1,6 @@
 //! Acquire GitHub Copilot API tokens from an interoperable file.
 use super::{CopilotFile, GitHubGrant, LoginError, LoginFile};
+use crate::core::provider_copilot::acquisition::{Acquisition, acquire};
 pub use crate::core::provider_copilot::tokens::CopilotToken;
 use crate::{
     core::provider_copilot::tokens::Exchange,
@@ -116,23 +117,59 @@ impl CopilotTokens {
         self.get(true).await
     }
 
+    /// Forget the reusable service token. The credential file is unchanged.
+    pub fn invalidate(&self) {
+        self.slot.invalidate()
+    }
+
     async fn get(&self, force: bool) -> Result<CopilotToken, LoginError> {
-        let record = self.file.read().await?;
+        acquire(Request { service: self, force }).await
+    }
+}
+
+struct Request<'a> {
+    service: &'a CopilotTokens,
+    force: bool,
+}
+
+impl<'a> Acquisition for Request<'a> {
+    type Record = Option<super::LoginRecord<CopilotFile>>;
+    type Error = LoginError;
+    type Grant = Grant;
+    type Cache = &'a Arc<Shared<Grant>>;
+    type Output = CopilotToken;
+
+    async fn read(&mut self) -> Result<Self::Record, LoginError> {
+        self.service.file.read().await
+    }
+
+    fn validate(&self, record: Self::Record) -> Result<Grant, LoginError> {
         let grant = record.as_ref().map(|entry| &entry.value.github);
-        Exchange::check(grant, &self.file.path().to_string_lossy())?;
+        Exchange::check(grant, &self.service.file.path().to_string_lossy())?;
         let record = record.ok_or_else(|| LoginError::host("Missing GitHub grant"))?;
-        let github = record.value.github;
-        let key = Grant {
-            github: github.clone(),
+        Ok(Grant {
+            github: record.value.github,
             revision: record.revision,
-            margin: self.margin,
-        };
-        let file = self.file.clone();
-        let exchange = self.exchange.clone();
-        if force {
-            self.slot.invalidate()
-        }
-        self.slot
+            margin: self.service.margin,
+        })
+    }
+
+    fn cache(&self) -> Result<Self::Cache, LoginError> {
+        Ok(&self.service.slot)
+    }
+    fn forced(&self) -> Result<bool, LoginError> {
+        Ok(self.force)
+    }
+    fn invalidate(&self, cache: &Self::Cache) -> Result<(), LoginError> {
+        cache.invalidate();
+        Ok(())
+    }
+
+    async fn acquire(self, cache: Self::Cache, key: Grant) -> Result<CopilotToken, LoginError> {
+        let file = self.service.file.clone();
+        let exchange = self.service.exchange.clone();
+        let github = key.github.clone();
+        cache
             .acquire(key, async move {
                 file.perform(move |_, host, runtime| runtime.block_on(exchange.run(host, &github)))
                     .await

@@ -24,7 +24,7 @@ impl Trace {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 
-    pub async fn serve(&self, server: TcpListener, replies: Vec<(u16, Value)>) -> io::Result<()> {
+    pub async fn serve(&self, server: TcpListener, replies: Vec<(u16, impl std::fmt::Display)>) -> io::Result<()> {
         for (status, value) in replies {
             let (mut socket, _) = server.accept().await?;
             self.push(read(&mut socket).await?);

@@ -25,6 +25,21 @@ pub(super) fn anthropic_body(
     })
 }
 
+#[cfg(feature = "wire-gemini-interactions")]
+pub(super) fn gemini_body(
+    input: &crate::model::ProtocolRequest,
+    dialect: &Value,
+    options: Option<&ProviderOptions>,
+) -> Result<String, crate::model::WireError> {
+    use crate::wire::gemini;
+    let Some(extra) = options.filter(|o| !o.body.is_empty()) else {
+        return gemini::serialize_body(input, dialect);
+    };
+    gemini::encoded(input, dialect, |request| {
+        (body(request, Some(extra)), extra.body.contains_key("input"))
+    })
+}
+
 pub(super) fn body(body: Value, options: Option<&ProviderOptions>) -> Value {
     let Some(options) = options.filter(|options| !options.body.is_empty()) else {
         return body;

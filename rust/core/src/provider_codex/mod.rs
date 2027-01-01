@@ -207,7 +207,8 @@ fn escape_component(value: &str, output: &mut String) {
 }
 
 fn oauth_json(input: &Value) -> Result<Value, Fault> {
-    serde_json::from_str::<Value>(string(input.get(0)))
+    crate::service_reply::Reply::Grant
+        .read(string(input.get(0)))
         .ok()
         .filter(Value::is_object)
         .ok_or_else(|| {
@@ -263,6 +264,18 @@ pub(crate) fn dialect(key: Value) -> Value {
         "sampling": false, "maxOutputTokens": false, "structuredOutputs": true,
         "store": false, "messagePhase": true, "promptCacheKey": key,
     })
+}
+
+impl crate::composition::login::CodexTokens {
+    /// Build headers for a Codex request. None selects the default originator.
+    /// Includes the bearer credential. Send only to the configured Codex endpoint.
+    pub fn generation_headers(
+        &self,
+        originator: Option<&str>,
+        key: &str,
+    ) -> Result<Vec<(String, String)>, crate::composition::login::LoginError> {
+        generation_headers(self, originator, key)
+    }
 }
 
 /// Resolve login-owned headers for a Codex generation, including the

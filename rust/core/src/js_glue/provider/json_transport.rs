@@ -28,7 +28,7 @@ pub(super) fn json<J: Js>(js: J, [input, decode, runtime]: [J::Value; 3], hooks:
                     &value,
                     (&usage, signal, false),
                 )?;
-                let body = js.get(&value, "body")?;
+                let body = response_body(js, &value)?;
                 let value = scope
                     .wait_result(Ok(js.invoke(
                         &js.get(&state, "decode")?,
@@ -63,6 +63,13 @@ pub(super) fn json<J: Js>(js: J, [input, decode, runtime]: [J::Value; 3], hooks:
         }
         js.get(&decoded, "value")
     })
+}
+
+fn response_body<J: Js>(js: J, value: &J::Value) -> JsResult<J> {
+    if js.has(value, "bodyText")? {
+        return js.call(&js.global_value("JSON")?, "parse", &[js.get(value, "bodyText")?]);
+    }
+    js.get(value, "body")
 }
 
 fn run<J: Js>(js: J, runtime: &J::Value, bridge: &J::Value) -> JsResult<J> {

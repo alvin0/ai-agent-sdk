@@ -119,11 +119,13 @@ pub struct Approved {
     client_id: String,
 }
 
+pub(crate) const OPTIONAL_FIELDS: [&str; 2] = ["tokenType", "scope"];
+
 impl Approved {
     /// Construct an interoperable credential document with the host's ISO timestamp.
     pub fn document(self, obtained_at: String) -> Result<CopilotFile, LoginError> {
         let mut github = json!({"token":self.token.get("accessToken")});
-        for key in ["tokenType", "scope"] {
+        for key in OPTIONAL_FIELDS {
             if let Some(value) = self.token.get(key) {
                 crate::provider_http::put(&mut github, key, value.clone());
             }
@@ -193,12 +195,12 @@ impl Device {
         })
     }
 
-    /// Notify progress and await approval. The issuer can shorten the fifteen minute deadline.
+    /// Poll for approval after displaying the device prompt. The issuer can shorten the fifteen minute deadline.
     pub async fn approve(
         &self,
         host: &impl Host,
         code: &CopilotCode,
-        (timer, mut progress): (&impl CopilotTimer, impl FnMut(CopilotProgress<'_>)),
+        (timer, progress): (&impl CopilotTimer, impl FnMut(CopilotProgress<'_>)),
     ) -> Result<Approved, LoginError> {
         let mut input = self.request(true);
         crate::provider_http::put(
@@ -207,7 +209,6 @@ impl Device {
             json!({"deviceCode":code.device_code,
             "intervalSeconds":code.interval.as_secs_f64(),"expiresInSeconds":code.expires_in.as_secs_f64()}),
         );
-        progress(CopilotProgress::Prompt(code));
         let signal = AbortController::new().signal();
         let mut effects = Progress { timer, progress };
         let token = oauth::poll(host, &signal, &input, &mut effects)

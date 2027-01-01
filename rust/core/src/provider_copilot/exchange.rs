@@ -19,8 +19,9 @@ fn malformed(message: &str) -> Value {
 }
 
 pub(crate) fn parse(text: &str) -> Result<Value, Value> {
-    let body: Value =
-        serde_json::from_str(text).map_err(|_| malformed("the Copilot token-exchange response was not JSON"))?;
+    let body: Value = crate::service_reply::Reply::Grant
+        .read(text)
+        .map_err(|_| malformed("the Copilot token-exchange response was not JSON"))?;
     if !body.is_object() {
         return Err(malformed("the Copilot token-exchange response was not a JSON object"));
     }

@@ -56,5 +56,6 @@ mod translate;
 
 pub use super::codec::stringify;
 pub use binding::{BindingTranslator, metadata_json, serialize_json};
-pub use request::{ENDPOINT_PATH, default_dialect, serialize};
+pub(crate) use request::encoded;
+pub use request::{ENDPOINT_PATH, default_dialect, serialize, serialize_body};
 pub use translate::Translator;

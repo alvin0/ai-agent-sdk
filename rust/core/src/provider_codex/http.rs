@@ -83,7 +83,12 @@ impl Exchange {
         } else {
             std::borrow::Cow::Borrowed(text.as_str())
         };
-        let body = reader.json_body(&text)?;
+        let shape = if self.mode == "catalog" {
+            crate::service_reply::Reply::Catalog
+        } else {
+            crate::service_reply::Reply::Whole
+        };
+        let body = reader.json_body(&text, shape)?;
         if self.mode != "catalog" {
             return Ok(body);
         }
@@ -107,7 +112,10 @@ pub(super) async fn endpoint_json(
         max_chunks,
         allow_empty_body: false,
     };
-    reader.json_body(&reader.text(response, signal).await?)
+    reader.json_body(
+        &reader.text(response, signal).await?,
+        crate::service_reply::Reply::Whole,
+    )
 }
 
 struct ResponseReader<'a> {
@@ -118,8 +126,9 @@ struct ResponseReader<'a> {
 }
 
 impl ResponseReader<'_> {
-    fn json_body(&self, text: &str) -> Result<Value, Value> {
-        let body: Value = serde_json::from_str(text)
+    fn json_body(&self, text: &str, shape: crate::service_reply::Reply) -> Result<Value, Value> {
+        let body = shape
+            .read(text)
             .map_err(|_| fault("SyntaxError", format!("Codex {} returned invalid JSON", self.what)))?;
         if !body.is_object() {
             return Err(fault("TypeError", format!("Codex {} must be a JSON object", self.what)));

@@ -5,6 +5,7 @@ use super::{
     login::{Grant, Login, fault},
     refresh,
 };
+use crate::composition::login::enrollment::Renewal;
 use crate::{
     composition::login::{CodexFile, CodexTokens, FilePlan, LoginError, LoginField, LoginRecord},
     io::Host,
@@ -39,15 +40,16 @@ impl Refresh {
         record: Option<LoginRecord<CodexFile>>,
         label: &str,
         now: f64,
-        force: bool,
+        mode: Renewal,
     ) -> Result<Resolve, LoginError> {
         let tokens = record.as_ref().and_then(|file| file.value.tokens.value());
-        if !force {
+        if mode != Renewal::Force {
             auth::require_access(label, tokens.map(|token| token.access_token.as_str())).map_err(fault)?;
-            if let Some(file) = &record
-                && !due(&file.value, now)
-                && let Some(tokens) = tokens
-            {
+            let rotate = mode.rotate(
+                || Ok(record.is_some()),
+                || Ok::<_, LoginError>(record.as_ref().is_some_and(|file| due(&file.value, now))),
+            )?;
+            if !rotate && let Some(tokens) = tokens {
                 return Ok(Resolve::Current(tokens.clone()));
             }
         }

@@ -73,8 +73,14 @@ async fn serve(listener: TcpListener, fixture: &Fixture) -> Test {
     Ok(())
 }
 
-async fn scenario() -> Test {
-    let fixture: Fixture = serde_json::from_str(include_str!("antigravity_provider.json"))?;
+async fn scenario(extended: bool) -> Test {
+    let mut fixture: Fixture = serde_json::from_str(include_str!("antigravity_provider.json"))?;
+    if extended {
+        let unused = format!("{}0{}", "[".repeat(200), "]".repeat(200));
+        fixture.data = fixture
+            .data
+            .replacen("data: {", &format!(r#"data: {{"unused":{unused},"#), 1);
+    }
     let home = login_home::Home::create()?;
     let file = LoginFile::at(home.0.join("offline.json"));
     let revision = file.commit(&fixture.login, None).await?;
@@ -138,7 +144,7 @@ async fn run(runtime: &Runtime, failures: &[Value]) -> Test {
 
 #[tokio::test]
 async fn cloud_code_matches_typescript() -> Test {
-    tokio::time::timeout(Duration::from_secs(10), scenario()).await?
+    tokio::time::timeout(Duration::from_secs(10), scenario(false)).await?
 }
 
 #[test]
@@ -211,4 +217,9 @@ async fn arguments() -> Test {
 #[tokio::test]
 async fn argument_text_matches_typescript() -> Test {
     tokio::time::timeout(Duration::from_secs(10), arguments()).await?
+}
+
+#[tokio::test]
+async fn cloud_stream_accepts_extensions_without_losing_events() -> Test {
+    tokio::time::timeout(Duration::from_secs(10), scenario(true)).await?
 }

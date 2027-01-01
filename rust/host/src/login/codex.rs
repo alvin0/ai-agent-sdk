@@ -2,12 +2,15 @@
 //! opens the URL, receives the redirect, or presents a short user code.
 use super::{CodexFile, CodexTokens, LoginError, LoginFile};
 mod refresh;
+mod sign_in;
+use crate::core::composition::login::enrollment::enroll;
 pub use crate::core::provider_codex::login::{BrowserOptions, DeviceCode, DeviceProgress};
 use crate::{
     TokioHost,
-    core::provider_codex::login::{Authorization, Code, Login},
+    core::provider_codex::login::{Authorization, Login},
 };
 use reqwest::Url;
+use sign_in::SignIn;
 use std::{net::IpAddr, time::SystemTime};
 
 /// A pending browser sign-in. Keep it in memory until the callback arrives.
@@ -96,38 +99,13 @@ impl CodexLogin {
                 .find_map(|(key, value)| (key == name).then(|| value.into_owned()))
         });
         let grant = Login::callback(&auth.authorization, fields)?;
-        let revision = self.file.read().await?.map(|version| version.revision);
-        self.exchange(&host()?, grant, revision).await
+        enroll(SignIn::new(self, |_: DeviceProgress<'_>| {}), Some(grant)).await
     }
 
     /// Sign in with a device code. The callback receives the prompt and
     /// elapsed time before every poll. Approval times out after 15 minutes.
     pub async fn device(&self, progress: impl FnMut(DeviceProgress<'_>)) -> Result<CodexTokens, LoginError> {
-        let revision = self.file.read().await?.map(|version| version.revision);
-        let host = host()?;
-        let grant = self.login.device(&host, progress).await?;
-        self.exchange(&host, grant, revision).await
-    }
-
-    async fn exchange(
-        &self,
-        host: &TokioHost,
-        code: Code,
-        expected: Option<String>,
-    ) -> Result<CodexTokens, LoginError> {
-        let form = self.login.exchange_form(code)?;
-        let mut url = parse("http://localhost")?;
-        url.query_pairs_mut().extend_pairs(form);
-        let tokens = self
-            .login
-            .exchange(host, url.query().unwrap_or_default().to_owned())
-            .await?;
-        let file = Login::document(host, tokens, &now()?)?;
-        self.file.commit(&file, expected.as_deref()).await?;
-        file.tokens
-            .value()
-            .cloned()
-            .ok_or_else(|| LoginError::host("No tokens in login"))
+        enroll(SignIn::new(self, progress), None).await
     }
 }
 

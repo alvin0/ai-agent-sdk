@@ -150,9 +150,10 @@ fn timeout_error() -> Value {
     json!({ "type": "TimeoutError", "message": "The operation was aborted due to timeout" })
 }
 
+pub(crate) const REDIRECT_SUFFIX: &str = " rejected a redirect before following it";
 fn redirect(operation: &str) -> Value {
     json!({ "type": "AgentSdkError", "code": "COPILOT_REDIRECT_REJECTED",
-        "message": format!("Copilot {operation} rejected a redirect before following it") })
+        "message": format!("Copilot {operation}{REDIRECT_SUFFIX}") })
 }
 
 fn resource_error() -> Value {

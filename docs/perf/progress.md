@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Logins and replies of services have one owner (2027-01-02)
+
+- **Range:** the commit after `6ff0d432`. Core ABI 1059 → 1060. Business modules in `js_glue`: 51 → 48. The matrix stays at 44 done and 74 partial. Rows of the [open faults](upgrade-check-0.1.19.md#open-faults): 14 → 3.
+- **One reader for the replies of services** (`service_reply.rs`): logins, refresh, claims, lists of models, embeddings, decisions and the events of Antigravity. A field that the SDK does not use is checked as JSON and skipped at any depth. The rules for the fields that it uses are unchanged. This closes nine rows.
+- **A caller with its own decoder** (`transportJson`) gets the whole body, also when it is deeper than the native reader takes. This is the reason for the new ABI.
+- **Gemini sends deep tool arguments again,** with the code that Anthropic already used.
+- **The lock of the Codex credentials:** when the limit of 30 seconds ends while the lock file is being opened, the file is closed and removed before the error is given.
+- **`codex_oauth`, `copilot_flow` and `copilot_oauth` left the business modules.** The order of a sign-in, when a token is renewed and when a cached token is dropped are decided in the core, and both the binding and Rust applications use that code.
+- **Checks of the lane:** 600 tests of the Rust consumer, 251 comparisons on 0.1.19 in 52 files, WASM 3,745 in 548 files. Native on the debug build: 3,739 of 3,745. One of the six was an error in the new lock test, one loaded an older WASM file, four were too slow for their limits on this build. All pass on the optimized build with unchanged limits (78 tests in 7 files).
+- **Left in the area:** stores of an application, catalogs, failover, and the rows of the providers.
+
 ## The feature `skills` is complete for Rust applications (2027-01-02)
 
 - **Range:** the commit after `fa1d0b30`. Core ABI stays 1059. Matrix: 43 → 44 done, 75 → 74 partial. Business modules in `js_glue` stay at 51. 14 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left. Batch 2 of the plan is finished: 65 → 51 modules.

@@ -1,6 +1,10 @@
 //! Copilot device authorization with a private file and a GitHub grant.
 use super::{CopilotFile, LoginError, LoginFile};
 pub use crate::core::provider_copilot::device::{CopilotCode, CopilotProgress, CopilotTimer};
+use crate::core::{
+    composition::login::enrollment::{Enrollment, enroll},
+    provider_copilot::device::Approved,
+};
 use crate::{TokioHost, core::provider_copilot::device::Device};
 use reqwest::Url;
 use std::{
@@ -74,18 +78,71 @@ impl CopilotLogin {
         timer: &impl CopilotTimer,
         notify: impl FnMut(CopilotProgress<'_>),
     ) -> Result<CopilotFile, LoginError> {
-        let revision = self.file.read().await?.map(|entry| entry.revision);
-        let host = TokioHost::new().map_err(|_| LoginError::host("Cannot initialize Copilot client"))?;
-        let code = self
+        let port = DeviceSignIn {
+            login: self,
+            timer,
+            progress: notify,
+            client: None,
+        };
+        enroll(port, None).await
+    }
+}
+
+struct DeviceSignIn<'a, T, F> {
+    login: &'a CopilotLogin,
+    timer: &'a T,
+    progress: F,
+    client: Option<TokioHost>,
+}
+
+impl<T: CopilotTimer, F: FnMut(CopilotProgress<'_>)> Enrollment for DeviceSignIn<'_, T, F> {
+    type Error = LoginError;
+    type Revision = Option<String>;
+    type Prompt = CopilotCode;
+    type Grant = Approved;
+    type Credential = CopilotFile;
+    type Output = CopilotFile;
+
+    async fn revision(&mut self) -> Result<Option<String>, LoginError> {
+        let initial = self.login.file.read().await?;
+        self.client = Some(TokioHost::new().map_err(|_| LoginError::host("Cannot initialize Copilot client"))?);
+        Ok(initial.map(|record| record.revision))
+    }
+
+    async fn request(&mut self) -> Result<CopilotCode, LoginError> {
+        let host = self.client.as_ref().ok_or_else(not_started)?;
+        self.login
             .device
-            .begin(&host, |raw| {
+            .begin(host, |raw| {
                 let url = Url::parse(raw).ok()?;
                 Some((url.to_string(), format!("{}:", url.scheme())))
             })
-            .await?;
-        let grant = self.device.approve(&host, &code, (timer, notify)).await?;
-        let file = grant.document(super::timestamp(timer.now())?)?;
-        self.file.commit(&file, revision.as_deref()).await?;
+            .await
+    }
+
+    async fn present(&mut self, code: &CopilotCode) -> Result<(), LoginError> {
+        (self.progress)(CopilotProgress::Prompt(code));
+        Ok(())
+    }
+
+    async fn poll(&mut self, prompt: CopilotCode) -> Result<Approved, LoginError> {
+        let host = self.client.as_ref().ok_or_else(not_started)?;
+        self.login
+            .device
+            .approve(host, &prompt, (self.timer, &mut self.progress))
+            .await
+    }
+
+    async fn issue(&mut self, grant: Approved) -> Result<CopilotFile, LoginError> {
+        grant.document(super::timestamp(self.timer.now())?)
+    }
+
+    async fn commit(self, file: CopilotFile, expected: Option<String>) -> Result<CopilotFile, LoginError> {
+        self.login.file.commit(&file, expected.as_deref()).await?;
         Ok(file)
     }
+}
+
+fn not_started() -> LoginError {
+    LoginError::host("Copilot sign-in has not started")
 }

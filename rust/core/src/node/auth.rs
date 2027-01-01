@@ -223,51 +223,8 @@ fn validate_revision(input: &Value) -> Result<(), Value> {
     })
 }
 
-async fn lock(host: &impl Host, location: &Value, windows: bool, signal: &AbortSignal) -> PolicyResult {
-    call(host, "node.auth.wait_writer", location.clone(), signal).await?;
-    let mut pending = 0;
-    call(host, "node.auth.prepare", location.clone(), signal).await?;
-    loop {
-        match call(host, "node.auth.lock", location.clone(), signal).await {
-            Ok(value) => return Ok(value),
-            Err(error) if field(&error, "code") == "EEXIST" => {}
-            Err(error) if field(&error, "code") == "EPERM" && windows && pending < 3 => pending += 1,
-            Err(error) => return Err(error),
-        }
-        let symlink = call(host, "node.auth.lock_symlink", location.clone(), signal).await?;
-        if symlink == true {
-            return Err(invalid("Codex credential path must not be a symbolic link"));
-        }
-        host.sleep(10, signal).await.map_err(callback_error)?;
-    }
-}
-
-async fn with_lock(
-    host: &impl Host,
-    input: &Value,
-    signal: &AbortSignal,
-    transaction: impl AsyncFnOnce() -> PolicyResult,
-) -> PolicyResult {
-    use futures_util::future::{Either, select};
-    use std::pin::pin;
-
-    let waiting = lock(host, field(input, "location"), field(input, "windows") == true, signal);
-    let timer = host.sleep(LOCK_TIMEOUT, signal);
-    let lease = match select(pin!(waiting), pin!(timer)).await {
-        Either::Left((lease, _)) => lease?,
-        Either::Right((result, _)) => {
-            result.map_err(callback_error)?;
-            return Err(fault(
-                "CODEX_CREDENTIAL_LOCK_TIMEOUT",
-                "Codex credential writer lock did not become available",
-            ));
-        }
-    };
-    let result = transaction().await;
-    let cleanup = AbortController::new();
-    let _ = call(host, "node.auth.unlock", lease, &cleanup.signal()).await;
-    result
-}
+mod locking;
+use locking::with_lock;
 
 async fn write(host: &impl Host, operation: &str, input: &Value, signal: &AbortSignal) -> PolicyResult {
     let name = provider(input);

@@ -128,7 +128,7 @@ async fn request(host: &impl Host, signal: &AbortSignal, input: &Value, label: &
     })?;
     let raw = text(response.get("body"));
     let mut reply = json!({ "ok": response.get("ok"), "status": response.get("status") });
-    match serde_json::from_str::<Value>(raw) {
+    match crate::service_reply::Reply::Grant.read(raw) {
         Ok(json) if json.is_object() => put(&mut reply, "json", json),
         _ => put(
             &mut reply,

@@ -4,9 +4,9 @@ use crate::wire::codec::{copy_fields, invalid, js_string, list, number, put, str
 use serde_json::{Map, Value, json};
 
 mod content;
-mod replay;
+
+use crate::wire::codec::replay::Replay;
 pub use crate::wire::protocol_constants::{ANTHROPIC_MAX_TOKENS as DEFAULT_MAX_TOKENS, ANTHROPIC_VERSION as VERSION};
-use replay::Replay;
 
 pub const ENDPOINT_PATH: &str = "/v1/messages";
 
@@ -37,7 +37,7 @@ pub fn headers(dialect: &Value) -> Value {
 /// Returns an error if valid tool input exceeds the JSON tree depth limit.
 /// Use [serialize_body] to send those arguments without constructing a deep tree.
 pub fn serialize(request: &ProtocolRequest, dialect: &Value) -> Result<Value, WireError> {
-    let mut replay = Replay::default();
+    let mut replay = Replay::messages();
     let body = build(request, dialect, &mut replay)?;
     replay.plain(body)
 }
@@ -56,7 +56,7 @@ pub(crate) fn encoded(
     envelope: bool,
     extend: impl FnOnce(Value) -> (Value, bool),
 ) -> Result<String, WireError> {
-    let mut replay = Replay::default();
+    let mut replay = Replay::messages();
     let body = build(request, dialect, &mut replay)?;
     let (body, overridden) = extend(body);
     replay.encode(body, envelope, overridden)
