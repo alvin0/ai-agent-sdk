@@ -4,7 +4,7 @@ impl<J: Js> Run<J> {
     // Skills follow the initial spawn controls. Disclosure only extends that prefix.
     pub(super) fn lead_schemas(&self, fixed: J::Value, tools: J::Value, layout: &J::Value) -> JsResult<J> {
         let j = self.js;
-        let [after, skills, eager] = j.read_slots(layout, ["after", "skills", "eager"])?;
+        let [after, skills, eager, provider] = j.read_slots(layout, ["after", "skills", "eager", "provider"])?;
         let fixed = j.elements(&fixed)?;
         let tools = j.elements(&tools)?;
         let count = |v| {
@@ -17,8 +17,12 @@ impl<J: Js> Run<J> {
             skills: count(&skills),
             eager: j.truthy(&eager),
         };
-        let fixed = layout.merge(fixed, tools, |tool| {
+        let mut fixed = layout.merge(fixed, tools, |tool| {
             j.get_static(tool, "name").map(|name| j.text(&name))
+        })?;
+        crate::team::worker_launch::append_provider(&mut fixed, j.text(&provider).as_deref(), |tool, name| {
+            j.get_static(tool, "name")
+                .map(|key| j.text(&key).as_deref() == Some(name))
         })?;
         j.array(&fixed)
     }

@@ -261,6 +261,17 @@ impl Exposure {
     }
 }
 
+pub(super) fn narrow(children: &mut Vec<Selector>, tools: &crate::run_engine::ToolCatalog) {
+    crate::team::worker_launch::role_children(
+        children,
+        |child| match child {
+            Selector::Tool { name } => Some(name.as_str()),
+            Selector::Source { .. } => None,
+        },
+        |name| tools.contains_key(name),
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Exposure, Grant, Selector, ToolFacts};

@@ -39,6 +39,7 @@ const CASES: &[(&str, &[(&str, Fields)])] = &[
                 &[
                     ("agentId", "string"),
                     ("useLeadTools", "boolean"),
+                    ("skillSelection?", "{ lead: number[]; worker: number[] }"),
                     ("worker", WORKER),
                     ("toolScope?", "ToolScope"),
                     ("mail?", "CallerMail"),

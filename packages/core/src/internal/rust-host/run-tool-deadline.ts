@@ -5,6 +5,7 @@ import { runPipelineTimer } from "./run-pipeline-timer.ts"
 export interface ToolDeadline {
   milliseconds: number
   pipeline?: true
+  unref?: true
 }
 
 export type ToolDeadlineResult<Value> = { kind: "result"; result: Value } | ToolTimeout

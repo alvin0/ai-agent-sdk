@@ -71,3 +71,37 @@ pub(crate) fn control<T, E>(caller: Option<T>, managed: impl FnOnce() -> Result<
         None => managed(),
     }
 }
+
+/// Roles inherit the configured code-mode provider and narrow its children.
+/// Ordinary program grants belong to the session that issued them.
+pub(crate) fn inherited_program(restricted: bool, provider: bool) -> bool {
+    !restricted || provider
+}
+
+/// Named children are intersected with the admitted tools. Source selectors
+/// already resolve over that catalog and keep their original constraints.
+pub(crate) fn role_children<T>(
+    children: &mut Vec<T>,
+    name: impl Fn(&T) -> Option<&str>,
+    allowed: impl Fn(&str) -> bool,
+) {
+    children.retain(|child| name(child).is_none_or(&allowed));
+}
+
+/// The provider's own tool is registered after the role's tools and controls.
+pub(crate) fn append_provider<T, E>(
+    catalog: &mut [T],
+    provider: Option<&str>,
+    matches: impl Fn(&T, &str) -> Result<bool, E>,
+) -> Result<(), E> {
+    let Some(provider) = provider else { return Ok(()) };
+    for (index, item) in catalog.iter().enumerate() {
+        if matches(item, provider)? {
+            if let Some(tail) = catalog.get_mut(index..) {
+                tail.rotate_left(1);
+            }
+            break;
+        }
+    }
+    Ok(())
+}

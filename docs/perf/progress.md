@@ -2,6 +2,18 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Roles, programs and timers that held the process (2027-01-01)
+
+- **Range:** the commit after `c5c3c616`. Core ABI 1054 → 1055, the matrix stays at 40 done and 78 partial. 9 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **Corrected for TypeScript applications** (on this branch only, never published):
+  - A managed team with only `skills` in `workerSessionOptions` checks the inherited lead tools when it is created, as in 0.1.19. The workers get the lead tools and their own skills.
+  - A role with `tools` gives a program of the worker options no grants. The program tool of the definition (`experimentalCodeMode`) stays available and can call only tools of the role.
+  - A script that ends without `dispose()` exits at once instead of waiting for a limit. Five kinds of timers held the process: team messages, linked agents, `closeWorker`, progress and the duration of a tool. Measured in 15 child processes, the timers that 0.1.19 keeps are kept.
+- **Origin of the timers:** team messages came with `96fc0037` of the same day, the other four are older parts of the migration.
+- **Rust:** workers of a resident team can run a program and call tools from it (`ProgramSession`, `Team::start_member`). Before, only a plain session could. Role and grant decisions have one owner (`team/worker_launch.rs`).
+- **Checks of the lane:** 544 tests of the Rust consumer with an empty `PATH`, 16 comparisons on 0.1.19, 2,892 native and 646 WASM tests.
+- **CI:** `96fc0037` and `c5c3c616` passed with 33 of 33 jobs.
+
 ## An exporter no longer forgets to retry (2027-01-01)
 
 - **Range:** the commit after `96fc0037`. Core ABI stays 1054, the matrix stays at 40 done and 78 partial, 11 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left (this fault was not in the table).

@@ -1,6 +1,6 @@
 //! One worker invocation. Keep private synchronous values in Rust. Only
 //! reentrant callbacks share the JS cell for lazy data and accepted response.
-use super::{Flow, Js, JsResult, inherited_tools};
+use super::{Flow, Js, JsResult};
 use crate::js_glue::{promise::promise, request_facts};
 use crate::team::worker_launch::{Delivery, Projection, Prompt};
 mod callbacks;
@@ -116,11 +116,7 @@ impl<J: Js> Flow<J> {
         prepared: &J::Value,
     ) -> JsResult<J, Request<J::Value>> {
         let js = self.js;
-        let tools = if self.flag(prepared, "useLeadTools")? {
-            inherited_tools(js, &self.host, &self.state(lead)?)?
-        } else {
-            js.get_static(&w.catalog, "tools")?
-        };
+        let tools = self.worker_handles(prepared, lead, &w.catalog)?;
         let scope = js.get_static(
             if self.is(&w.driver, "scope", "setup")? {
                 prepared
@@ -255,6 +251,7 @@ impl<J: Js> Flow<J> {
         let cell = self.worker_cell(w, r, enabled.then_some(question))?;
         self.worker_store(&cell, option("history")?)?;
         let slots = self.worker_slots(w, r, (&cell, &observation, enabled))?;
+        self.worker_layout(&slots, &programs)?;
         let effects = self.h(
             "runEffects",
             &[

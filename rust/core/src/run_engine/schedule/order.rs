@@ -22,7 +22,7 @@ impl AgentRun {
         if !self.scheduled()?.queue.occupied() {
             if let Some(tool) = self.preview_tool(&call) {
                 self.scheduled()?.group.first = Some((slot, call.clone()));
-                let (_, pipeline) = self.call_deadlines(slot, tool)?;
+                let (_, pipeline) = self.call_deadlines(slot, tool, &call.tool_name)?;
                 return self.ask_host((slot, call), tool.id, (pipeline, false));
             }
             return self.open_call(step, slot, call);
@@ -40,7 +40,7 @@ impl AgentRun {
         let Some(tool) = classified else {
             return Ok(Transition::Rust(self.scheduled()?.queue.hold(slot)?));
         };
-        let (_, pipeline) = self.call_deadlines(slot, tool)?;
+        let (_, pipeline) = self.call_deadlines(slot, tool, &call.tool_name)?;
         self.ask_host((slot, call), tool.id, (pipeline, false))
     }
 
@@ -138,7 +138,7 @@ impl AgentRun {
                 && !self.has_tool_policies()
                 && !self.config.custom_tool_errors
                 && self.config.max_tool_calls.is_none();
-        let (timeout, pipeline) = self.call_deadlines(slot, tool)?;
+        let (timeout, pipeline) = self.call_deadlines(slot, tool, &call.tool_name)?;
         let scheduled = self.scheduled()?;
         if direct && !asks_mode(&tool, scheduled.beside) && timeout.is_none() {
             let body = Preparation::Exclusive { tool: tool.id };
@@ -249,10 +249,14 @@ impl AgentRun {
         &mut self,
         slot: SlotId,
         tool: Registration,
+        name: &str,
     ) -> Result<(Option<ToolDeadline>, Option<ToolDeadline>), Fault> {
         let staged = self.config.hooks.checkpoint || self.has_tool_policies();
         let duration = tool.pipeline(self.config.max_tool_duration);
-        Ok(self.scheduled()?.set_deadline(slot, (tool.timeout, duration), staged))
+        let program = duration.is_some() && self.programs.as_ref().is_some_and(|p| p.registered(name));
+        Ok(self
+            .scheduled()?
+            .set_deadline(slot, (tool.timeout, duration), (staged, program)))
     }
 }
 

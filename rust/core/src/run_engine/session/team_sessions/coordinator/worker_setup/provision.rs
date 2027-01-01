@@ -1,7 +1,7 @@
 //! Build the session of a worker from what its factory has returned.
 use super::super::super::{JsonTeamSessions, worker_setup::Configured};
 use super::super::{Fault, JsonSession, ManagedFault, MemberId, RosterFault, WireFault, start_mail, worker_id};
-use super::{Granted, ResultStep};
+use super::{Granted, ResultStep, SkillSelection};
 use crate::model::Message;
 use crate::run_engine::session::{Stamp, managed_request::Context};
 use std::{collections::BTreeMap, sync::Arc};
@@ -49,7 +49,12 @@ impl JsonTeamSessions {
     }
 
     /// The session of the worker, with the controls of its role and without a conversation.
-    fn draft(&mut self, member: MemberId, configured: Configured, at: &Stamp) -> Result<JsonSession, Failure> {
+    fn draft(
+        &mut self,
+        member: MemberId,
+        configured: Configured,
+        at: &Stamp,
+    ) -> Result<(JsonSession, Option<SkillSelection>), Failure> {
         let Configured {
             session,
             agent_id,
@@ -63,11 +68,11 @@ impl JsonTeamSessions {
         if let Some(guards) = &inheritance {
             guards.check(&owner.template, &owner.lead_only_tools).map_err(refused)?;
         }
-        let mut config = session.resolve(&owner.template, at.at.clone(), inheritance.is_some());
+        let (mut config, selection) = session.resolve(&owner.template, at.at.clone(), inheritance.is_some());
         let role = owner.member_role(member);
         let commissioned = owner.members.has_dependencies(worker_id(member)?);
         owner.install_scoped_worker_controls(&mut config, (role.as_ref(), commissioned));
-        JsonSession::from_config(config).map_err(refused)
+        Ok((JsonSession::from_config(config).map_err(refused)?, selection))
     }
 
     fn provision(&mut self, member: MemberId, mut configured: Configured, at: &Stamp) -> Result<Granted, Failure> {
@@ -80,7 +85,7 @@ impl JsonTeamSessions {
             return Err(refused(crate::agent_definition::session_options::INVALID_CONVERSATION));
         }
         let inherits = configured.inheritance.is_some();
-        let mut candidate = self.draft(member, configured, at)?;
+        let (mut candidate, skill_selection) = self.draft(member, configured, at)?;
         let owner = self.0.managed.as_mut().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         let worker = worker_id(member)?;
         // The setup can end long after the request, for example behind a queue. The worker then
@@ -121,6 +126,7 @@ impl JsonTeamSessions {
         Ok(Granted {
             agent_id,
             use_lead_tools: inherits,
+            skill_selection,
             tool_scope,
             mail,
         })

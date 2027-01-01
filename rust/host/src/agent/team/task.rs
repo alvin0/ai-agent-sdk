@@ -1,6 +1,6 @@
 //! Each outstanding effect owns its future and its timer. Only a completed
 //! task notifies the team. No roster scan or retry loop is required.
-use super::super::run::run_status;
+use super::super::{program, run::run_status};
 use super::{Member, Resources, Signals, Work, resident::Pause, result::State};
 use crate::runtime::Permit;
 use crate::{Cancel, Error, core::run_engine::agent::Receipts};
@@ -40,6 +40,7 @@ pub(super) struct Ready {
 
 pub(super) enum Receipt {
     Performed(Receipts),
+    Child(Box<program::Input>),
     Summarized,
     Timer(Pause),
     Expired,
@@ -76,10 +77,31 @@ impl Invocation {
         }
     }
 
-    async fn perform(mut self, host: &Resources) -> Ready {
+    async fn perform_member(&mut self, host: &Resources) -> Result<Receipt, Error> {
+        let driver = self.work.tools.programs.as_mut().and_then(|port| port.resident.take());
+        let Some(mut driver) = driver else {
+            return self.work.perform(host, &self.signals).await.map(Receipt::Performed);
+        };
         let result = tokio::select! {
             biased;
-            error=self.signals.interrupted()=>Err(error),
+            batch=self.work.perform(host,&self.signals)=>batch.map(Receipt::Performed),
+            input=driver.next(host,&self.signals)=>input.map(|input|Receipt::Child(Box::new(input))),
+        };
+        let port = self
+            .work
+            .tools
+            .programs
+            .as_mut()
+            .ok_or_else(|| Error::host("missing program port"))?;
+        port.resident = Some(driver);
+        result
+    }
+
+    async fn perform(mut self, host: &Resources) -> Ready {
+        let signals = self.signals.clone();
+        let result = tokio::select! {
+            biased;
+            error=signals.interrupted()=>Err(error),
             ()=deadline(self.expires)=>Ok(Receipt::Expired),
             receipt=async{
                 if let Some(delivery) = self.delivery.take() {
@@ -97,7 +119,7 @@ impl Invocation {
                     summary.perform(host,&self.signals).await?;
                     return Ok(Receipt::Summarized);
                 }
-                self.work.perform(host,&self.signals).await.map(Receipt::Performed)
+                self.perform_member(host).await
             }=>receipt,
         };
         Ready {

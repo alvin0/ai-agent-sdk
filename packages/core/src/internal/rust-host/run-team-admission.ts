@@ -23,6 +23,7 @@ const layout = {
 
 type Admission = {
   workerUsesLeadTools: boolean
+  checkInheritedTools: boolean
   stripInherited: boolean
   create: boolean
   hasSetup: boolean

@@ -60,7 +60,7 @@ pub(in crate::run_engine::session::team_sessions) struct Config {
     #[serde(default)]
     pub(super) worker_uses_lead_tools: bool,
     #[serde(default)]
-    missing_worker_guards: WorkerGuards,
+    missing_worker_guards: Option<WorkerGuards>,
     #[serde(default)]
     pub(super) delegation_mode: managed_prompt::Delegation,
     #[serde(default)]
@@ -137,8 +137,8 @@ impl Config {
         {
             return Err(WireFault::Run(Fault::InvalidConfig).into());
         }
-        if self.worker_uses_lead_tools {
-            self.missing_worker_guards.check(&self.lead, &self.lead_only_tools)?;
+        if let Some(guards) = &self.missing_worker_guards {
+            guards.check(&self.lead, &self.lead_only_tools)?;
         }
         crate::team::validate_member_name(&self.lead_name, "lead name").map_err(|fault| ManagedFault::Roster {
             code: "TEAM_INVALID_LEAD",

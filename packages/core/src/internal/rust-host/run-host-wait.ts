@@ -1,8 +1,10 @@
+import { deadlineTimer } from "./run-abort-scope.ts"
 /** Combine an in-flight host call with signal and deadline subscriptions.
  * A caller that needs settlement irrespective of outcome passes a settled
  * promise. Other callers retain exactly the original rejection value. */
 export function waitForHost(
   work: Promise<unknown>, signal?: AbortSignal, timeoutMs?: number, expired?: Error, ignoreRejection = false,
+  schedule: typeof deadlineTimer = setTimeout,
 ): Promise<void> {
   signal?.throwIfAborted()
   if (signal === undefined && timeoutMs === undefined) return work.then(() => undefined, ignoreRejection ? () => {}
@@ -15,7 +17,7 @@ export function waitForHost(
     const finish = () => { cleanup(); resolve() }
     const fail = (reason: unknown) => { cleanup(); reject(reason) }
     const abort = () => fail(signal?.reason)
-    const timer = timeoutMs === undefined ? undefined : setTimeout(expired === undefined ? finish : () => fail(expired),
+    const timer = timeoutMs === undefined ? undefined : schedule(expired === undefined ? finish : () => fail(expired),
       timeoutMs)
     signal?.addEventListener("abort", abort, { once: true })
     void work.then(finish, ignoreRejection ? finish : fail)

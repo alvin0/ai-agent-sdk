@@ -1,6 +1,6 @@
 //! Generate one specialized host resource per cancellation contract. A
 //! subscription always has a matching release, in registration order.
-//! AbortSignal.timeout is deliberately distinct from a referenced timer.
+//! Team deadlines can be cleared on settlement without retaining the process.
 use super::Module;
 #[derive(Clone, Copy)]
 enum Timer {
@@ -8,7 +8,7 @@ enum Timer {
     Deadline,
     Wait,
     Worker,
-    ReferencedWorker,
+    WorkerCall,
     Peer,
 }
 struct Scope {
@@ -30,7 +30,7 @@ const SCOPES: &[Scope] = &[
         name: "workerCall",
         parent: true,
         signals: &[],
-        timer: ReferencedWorker,
+        timer: WorkerCall,
     },
     Scope {
         name: "memberCall",
@@ -73,7 +73,7 @@ const SCOPES: &[Scope] = &[
 const WORKER_ERROR: &str = "workerDeadline()";
 
 pub(super) fn emit(m: &mut Module) {
-    m.import("import", &["runAbortScope"], "./run-abort-scope.ts");
+    m.import("import", &["runAbortScope", "unrefDeadline"], "./run-abort-scope.ts");
     m.import("import", &["queueBindings"], "./run-team-setup-batch.ts");
     m.line("export function workerDeadline() {");
     m.line("  const { message, name, code } = queueBindings().deadline");
@@ -174,7 +174,7 @@ pub(super) fn emit(m: &mut Module) {
                 ));
                 dispose.push(format!("deadline{access}removeEventListener('abort', expire)"));
             }
-            Peer | ReferencedWorker => {
+            Peer | WorkerCall => {
                 let (missing, cause) = if matches!(timer, Peer) {
                     (
                         "null",
@@ -186,6 +186,7 @@ pub(super) fn emit(m: &mut Module) {
                 m.line(&format!(
                     "  const timer = ms === {missing} ? undefined : setTimeout(() => local.abort({cause}), ms)"
                 ));
+                m.line("  unrefDeadline(timer)");
                 dispose.push("clearTimeout(timer)".into());
             }
             None => (),

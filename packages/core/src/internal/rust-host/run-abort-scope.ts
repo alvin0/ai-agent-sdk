@@ -5,6 +5,17 @@ export interface RunAbortScope {
 
 const noop = () => {}
 
+/** A deadline alone must not keep a script alive. Browser handles are numbers. */
+export function deadlineTimer(expire: () => void, ms: number) {
+  const handle = setTimeout(expire, ms)
+  unrefDeadline(handle)
+  return handle
+}
+
+export function unrefDeadline(handle: ReturnType<typeof setTimeout> | undefined) {
+  ;(handle as { unref?(): void } | undefined)?.unref?.()
+}
+
 /** Retain the source reason and release listeners when the local effect ends. */
 export function runAbortScope(local: AbortController, parent?: AbortSignal): RunAbortScope {
   if (parent === undefined) return { signal: local.signal, dispose: noop }

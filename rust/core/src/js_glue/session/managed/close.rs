@@ -193,7 +193,7 @@ impl<J: Js> Live<J> {
             .team
             .js
             .record_static(&[("timeoutMs", self.get("closeTimeoutMs")?)])?;
-        self.wait_effect(pending, timeout)
+        self.host("waitClose", &[pending, timeout])
     }
     pub(super) fn close_worker(&self, a: &[J::Value]) -> JsResult<J> {
         let js = self.team.js;

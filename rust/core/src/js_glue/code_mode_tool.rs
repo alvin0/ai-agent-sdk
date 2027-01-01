@@ -180,9 +180,9 @@ fn parse<J: Js>(js: J, state: J::Value, args: &[J::Value]) -> JsResult<J> {
 async fn execute<J: Js>(js: J, scope: &Scope<J>, state: J::Value, [args, context]: [J::Value; 2]) -> JsResult<J> {
     let hooks = js.get(&state, "hooks")?;
     let port = js.call(&hooks, "experimentalNestedToolPort", from_ref(&context))?;
-    if js.is_undefined(&port) {
-        let message = js.string("code execution is not enabled for this session");
-        return Err(js.throw(respond(js, &hooks, &[message, js.string("PROGRAM_NOT_GRANTED")])?));
+    if let Err(fault) = crate::code_mode::CodeModeError::require_port((!js.is_undefined(&port)).then_some(())) {
+        let args = [js.string(&fault.message), js.string(&fault.code)];
+        return Err(js.throw(respond(js, &hooks, &args)?));
     }
     let catalog = js.call(&port, "catalog", &[])?;
     let counted = counted_bridge(js, &hooks, port.clone(), catalog.clone())?;

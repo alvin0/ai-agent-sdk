@@ -1,5 +1,6 @@
 import { queueBindings } from "./run-team-setup-batch.ts"
 import { steeringScope, controlWaitScope } from "./run-team-scopes.ts"
+import { deadlineTimer } from "./run-abort-scope.ts"
 import { waitForHost } from "./run-host-wait.ts"
 import { waitDeadline } from "./run-team-limits.ts"
 import { sessionBinding } from "./session-bindings.ts"
@@ -18,7 +19,7 @@ type State = {
 type WhenIdle = (name: string, signal: AbortSignal) => Promise<void>
 const ignore = () => {}
 
-function waitEffect(pending: Handle, options?: Options) {
+function waitEffect(pending: Handle, options?: Options, schedule?: typeof deadlineTimer) {
   const signal = options?.signal
   try { signal?.throwIfAborted() }
   catch (error) {
@@ -29,7 +30,7 @@ function waitEffect(pending: Handle, options?: Options) {
   if (pending === undefined) return Promise.resolve()
   const settled = pending.then(ignore, queueBindings().settleWait ? ignore : undefined)
   if (signal === undefined && timeout === undefined) return settled
-  return waitForHost(settled, signal, timeout)
+  return waitForHost(settled, signal, timeout, undefined, false, schedule)
 }
 
 function setups(state: State, ids: number[], signal: AbortSignal) {
@@ -116,4 +117,7 @@ export function controlWaits(state: State) {
   }
 }
 
-export const waitHost = { waitForHost, waitDeadline, waitEffect, controlWaits }
+export const waitHost = {
+  waitForHost, waitDeadline, waitEffect, controlWaits,
+  waitClose: (pending: Handle, options: Options) => waitEffect(pending, options, deadlineTimer),
+}

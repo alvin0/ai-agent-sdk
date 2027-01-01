@@ -184,8 +184,13 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "agent_definition",
     "decision": "Combine identifiers from enabled skills, native tools, tools and additional names for conflict checks.",
     "modules": ["core/composition_helpers/identity.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "agent_definition",
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "agent_definition",
     "decision": "Read invocation and definition fields in host order and project live tool schemas from the admitted layout.",
+    "evidence": {
+      "items": ["run_engine/session/team_sessions/worker_setup.rs#inherit_tools"],
+      "fixtures": ["upgrade-managed-role-grants"],
+      "removed": "One typed projection selects slots from the lead and worker catalogs, including generated skill controls."
+    },
     "modules": ["core/session/flow/carriers.rs", "core/session/run_options.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/session",
     "decision": "Pass the native tool and program references to admission and rebind caller stores before callbacks.",
@@ -205,17 +210,29 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/compaction",
     "decision": "Order skill discovery before a manual summary and route a refused discovery through the runtime when attached.",
     "modules": ["core/session/flow/compaction.rs"]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "team/worker_launch",
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "team/worker_launch",
     "decision": "Apply the launch plan to host prompt, observer, tool and session references.",
     "evidence": {
-      "unchanged": "c01224904c613f71396a98328a8edae368a4238b",
-      "items": ["team/worker_launch.rs#resolve", "team/worker_launch.rs#control"],
-      "fixtures": ["upgrade-team-transfer", "upgrade-team-wiring"],
+      "items": ["team/worker_launch.rs#resolve", "team/worker_launch.rs#control", "team/worker_launch.rs#append_provider"],
+      "fixtures": ["upgrade-team-transfer", "upgrade-team-wiring", "upgrade-managed-role-grants"],
       "removed": "Removed independent observer fallback, skill, prompt, callable projection and caller control precedence rules. Delivery, Prompt and Projection now resolve launch facts for both hosts."
     },
     "modules": ["core/session/flow/member.rs", "core/session/flow/member/callbacks.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "run_engine/session/team_sessions/resident/options",
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "team/worker_launch",
+    "decision": "Pass schema handles and the resolved provider name to LeadLayout and append_provider.",
+    "evidence": {
+      "items": ["run_engine/stage_request.rs#LeadLayout", "team/worker_launch.rs#append_provider"],
+      "fixtures": ["upgrade-managed-role-grants"],
+      "removed": "Removed reliance on registry order for the model position of an inherited program."
+    },
+    "modules": ["core/run_effects/engine/input.rs"]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "run_engine/session/team_sessions/roles",
     "decision": "Capture caller options and callbacks. Use the coordinator enums for delegation, access, surface and write policy.",
+    "evidence": {
+      "items": ["run_engine/session/team_sessions/roles.rs#admit_team"],
+      "fixtures": ["upgrade-managed-role-grants"],
+      "removed": "Use the core guard request separately from catalog reuse. Worker skills no longer suppress approval checks."
+    },
     "modules": ["core/session/managed/configuration.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "team/factory",
     "decision": "Capture options and JS equality, preserve receiver identity and construct a session from the issued plan.",
@@ -424,7 +441,7 @@
         "run_engine/session/team_sessions/disposal.rs#Closing",
         "run_engine/session/managed_queue/settlement.rs#drain",
         "run_engine/session/team_sessions/coordinator/disposal.rs#close_deadline"],
-      "fixtures": ["upgrade-managed-admission-state", "upgrade-managed-control", "upgrade-team-drain", "upgrade-team-observer-close", "upgrade-team-removal", "upgrade-managed-rust"],
+      "fixtures": ["upgrade-managed-admission-state", "upgrade-managed-control", "upgrade-team-drain", "upgrade-team-observer-close", "upgrade-team-removal", "upgrade-managed-rust", "upgrade-team-wake-exit"],
       "removed": "Removed the host ordering of progress stop, injection, interruption and wake, the hand-ordered close sequence, the ownership of cancellation and the choice of the reported failure. Replaced the wait that discarded its timeout with a receipt for the same outstanding task. The core releases the slot while the original session keeps the name."
     },
     "modules": ["core/session/managed/close.rs", "core/session/managed/lifetime.rs"]},
@@ -566,7 +583,13 @@
     "modules": [
       "core/agent/terminal_answer/recovery.rs", "core/agent/terminal_answer.rs"
     ]},
-  {"audited": true, "kind": "compatibility", "core": "code_mode", "decision": "Adapt JS tool definitions, callback results, usage counters and errors to the shared program rules.",
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "code_mode",
+    "decision": "Adapt JS tool definitions, callback results, usage counters and errors to the shared program rules.",
+    "evidence": {
+      "items": ["code_mode/contract.rs#require_port"],
+      "fixtures": ["upgrade-managed-role-grants"],
+      "removed": "Removed the binding's independent error code and message for a program that has no nested port."
+    },
     "modules": ["core/code_mode_tool.rs", "core/code_mode_usage.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "code_mode/mcp",
     "decision": "Map standalone JS invocations and project MCP schemas. mcp::recover chooses propagation, omission or a public message before the adapter projects the schema.",
@@ -735,7 +758,7 @@
   {"audited": false, "kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Advance pending effects, enforce model deadlines and settle the run.",
     "modules": [
       "core/reply_packet.rs", "core/request_facts.rs", "core/run_effects/engine/catalog.rs", "core/run_effects/engine/cursor.rs",
-      "core/run_effects/engine/input.rs", "core/run_effects/engine/packet.rs", "core/run_effects/engine/ports.rs",
+      "core/run_effects/engine/packet.rs", "core/run_effects/engine/ports.rs",
       "core/run_effects/engine/routing.rs", "core/run_effects/projection.rs", "core/run_effects/turn_ports.rs", "core/run_effects.rs", "core/terminal.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Select session options, grant admission and release session resources.",
@@ -1047,8 +1070,17 @@
       "core/agent/session_support/input.rs", "core/agent/session_support.rs",
       "core/composition/session/consumer.rs", "core/composition/session/lifecycle.rs", "core/composition/session/run.rs",
       "core/composition/session_events.rs", "core/session/flow/admission.rs", "core/session/flow/failure.rs",
-      "core/session/lifecycle.rs", "core/session/setup/code_mode.rs"
+      "core/session/lifecycle.rs"
     ]},
+  {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "team/worker_launch",
+    "decision": "Register the provider tool and retain its identity with the captured session grants.",
+    "evidence": {
+      "items": ["team/worker_launch.rs#inherited_program", "team/worker_launch.rs#role_children",
+        "team/worker_launch.rs#append_provider", "run_engine/session/team_sessions/roles.rs#admit_team"],
+      "fixtures": ["upgrade-managed-role-grants"],
+      "removed": "Replaced inheritance by matching name with an explicit distinction between session grants and the managed provider. The binding supplies only the tool identity."
+    },
+    "modules": ["core/session/setup/code_mode.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/call_config",
     "decision": "Bind session methods, signals and waiters. Copy supplied model and limit fields for the core to resolve.",
     "modules": ["core/composition/session.rs"]},

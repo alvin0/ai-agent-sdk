@@ -140,7 +140,7 @@ impl<J: Js> Setup<J> {
             js.set_static(
                 &options,
                 "experimentalPrograms",
-                &self.hook("captureGrantList", &[grants])?,
+                &self.hook("captureGrantList", &[grants, js.opt_get_static(&self.code, "grant")?])?,
             )?;
             freeze(js, options)?
         };

@@ -215,7 +215,7 @@ impl<'s> Run<'s> {
             permit.dispatch(&packet);
         }
         if let Some(port) = self.work.tools.programs.as_mut() {
-            port.capture(self.state, &mut packet);
+            port.capture(self.state.program_start(&mut packet));
         }
         self.work.accept(&mut packet);
         self.events = packet.events.into();

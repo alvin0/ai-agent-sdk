@@ -203,6 +203,28 @@ impl ProgramPolicy {
         Ok(())
     }
 
+    pub(in crate::run_engine) fn for_worker(
+        &mut self,
+        restricted: bool,
+        tools: &crate::run_engine::ToolCatalog,
+    ) -> bool {
+        use crate::team::worker_launch::{inherited_program, role_children};
+        if !tools.contains_key(&self.name) || !inherited_program(restricted, self.managed) {
+            return false;
+        }
+        if restricted && let Some(children) = &mut self.allow {
+            role_children(
+                children,
+                |child| match child {
+                    ProgramSelector::Tool(name) => Some(name.as_str()),
+                    ProgramSelector::Source(_) => None,
+                },
+                |name| tools.contains_key(name),
+            );
+        }
+        true
+    }
+
     fn grant(&self, tools: &[ToolSchema]) -> Grant {
         let allow = self.allow.as_ref().map_or_else(
             || defaults(tools).iter().map(Selector::from).collect(),

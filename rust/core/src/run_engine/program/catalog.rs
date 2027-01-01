@@ -13,7 +13,7 @@ use std::sync::Arc;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::run_engine) struct Config {
     #[serde(default)]
-    restricted: bool,
+    role_program: Option<String>,
     #[serde(skip)]
     fixed: Option<Arc<[ToolFacts]>>,
     #[serde(skip)]
@@ -43,7 +43,7 @@ impl Config {
             fixed: Some(tools),
             dispatch: None,
             sections: Some(sections),
-            restricted: false,
+            role_program: None,
             forced: None,
         }
     }
@@ -52,8 +52,11 @@ impl Config {
         if self.fixed.is_some() {
             self.dispatch = Some(tools.clone());
         }
-        if self.restricted {
+        if self.role_program.is_some() {
             self.grants.retain(|grant| tools.contains_key(&grant.tool));
+            for grant in &mut self.grants {
+                super::exposure::narrow(&mut grant.allow, tools);
+            }
         }
         self
     }

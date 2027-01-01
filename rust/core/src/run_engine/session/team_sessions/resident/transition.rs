@@ -30,7 +30,34 @@ impl Incoming for IncomingCommand {
     }
 }
 
+use crate::run_engine::agent::programs::ProgramSession;
+
 impl Team {
+    /// Borrow the current worker's child continuation. Stale handles are rejected.
+    pub fn program_session(&mut self, member: Member) -> Result<ProgramSession<'_>, Error> {
+        self.check(member)?;
+        Ok(ProgramSession(self.state.session_mut(member.0)?))
+    }
+
+    /// Start an invocation with the member's program grants projected onto its current role.
+    /// Without a new prompt, the committed inbox supplies the input.
+    pub fn start_member(
+        &mut self,
+        member: Member,
+        input: RunInput,
+        (prompt, base): (bool, &Definition),
+    ) -> Result<Batch, Error> {
+        self.check(member)?;
+        let programs = if base.programs.is_empty() {
+            None
+        } else {
+            let mut definition = base.clone();
+            self.project(member, &mut definition, Vec::new())?;
+            definition.program_config()?
+        };
+        self.open_turn(member, input, (prompt, programs))
+    }
+
     /// Borrow the selected member's maintenance continuation without transferring its inbox.
     pub fn maintenance(&mut self, member: Member) -> Result<Maintenance<'_>, Error> {
         self.check(member)?;
@@ -115,7 +142,7 @@ impl Team {
 
     /// Start the lead with its prompt, or consume a worker's committed inbox.
     pub fn start(&mut self, member: Member, input: RunInput) -> Result<Batch, Error> {
-        self.open_turn(member, input, true)
+        self.open_turn(member, input, (true, None))
     }
 
     /// Wake the lead without inserting a prompt. A busy lead keeps its current run.
@@ -132,10 +159,15 @@ impl Team {
 
     /// Start a lead or worker from input already delivered by the team.
     pub fn start_inbox(&mut self, member: Member, input: RunInput) -> Result<Batch, Error> {
-        self.open_turn(member, input, false)
+        self.open_turn(member, input, (false, None))
     }
 
-    fn open_turn(&mut self, member: Member, input: RunInput, prompt: bool) -> Result<Batch, Error> {
+    fn open_turn(
+        &mut self,
+        member: Member,
+        input: RunInput,
+        (prompt, programs): (bool, Option<crate::run_engine::program::Config>),
+    ) -> Result<Batch, Error> {
         self.check(member)?;
         let session = self.state.session(member.0)?;
         session.check_admission()?;
@@ -177,6 +209,7 @@ impl Team {
         };
         let mut start = Start::typed(input, None, settings);
         start.lifecycle = lifecycle;
+        start.programs = programs;
         if member == Member::lead() && self.join.wake.is_none() {
             self.state.reserve_lead()?;
         }

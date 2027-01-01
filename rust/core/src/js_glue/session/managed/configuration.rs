@@ -60,7 +60,8 @@ impl<J: Js> Live<J> {
         ];
         let [options, plan, admission, delivery, session, opened, team, name] = js.read_slots(&self.state, slots)?;
         self.bind_stores(&session, &config)?;
-        let [factory, inherit] = js.read_slots(&admission, ["hasSetup", "workerUsesLeadTools"])?;
+        let [factory, inherit, check] =
+            js.read_slots(&admission, ["hasSetup", "workerUsesLeadTools", "checkInheritedTools"])?;
         let [mode, bytes] = js.read_slots(&delivery, ["delivery", "messageByteLimit"])?;
         let [custom, access] = js.read_slots(&plan, ["customDelivery", "access"])?;
         let lead = js.get_static(&options, "leadSessionOptions")?;
@@ -87,7 +88,7 @@ impl<J: Js> Live<J> {
             ("leadName", name),
         ])?;
         let limits = self.host("workerLimits", from_ref(&options))?;
-        let guards = if js.truthy(&inherit) {
+        let guards = if js.truthy(&check) {
             js.invoke(
                 &self.field("setup", "guards")?,
                 &js.undefined(),

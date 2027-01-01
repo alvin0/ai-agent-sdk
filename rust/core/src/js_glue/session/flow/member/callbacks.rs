@@ -3,6 +3,17 @@ use crate::js_glue::run_effects::compact::Compaction;
 use std::slice::from_ref;
 
 impl<J: Js> Flow<J> {
+    pub(super) fn worker_layout(&self, slots: &J::Value, programs: &J::Value) -> JsResult<J, ()> {
+        let js = self.js;
+        let provider = js.opt_get_static(programs, "roleProgram")?;
+        if !js.is_undefined(&provider) {
+            let after = js.get_static(slots, "trailingSchemas")?;
+            let layout = js.record_static(&[("after", after), ("provider", provider)])?;
+            js.set_static(slots, "trailingSchemas", &layout)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn worker_identity(&self, driver: &J::Value) -> JsResult<J> {
         let js = self.js;
         let ids = js.get_static(driver, "first")?;

@@ -44,15 +44,28 @@ export function captureTurn(input: import("../../agent/loop/turn/types.ts").RunT
   const inherited = purpose === "Turn" ? turn : agentFields
   return entrySnapshot(input, purpose, { ...layout, inherited })
 }
+// Preserve the distinction between a provider's tool and caller-supplied grants
+// when the same frozen session template is used for several workers.
+const providers = new WeakMap<object, string>()
+
+function sessionEntry<T extends object>(input: T) {
+  const list = (input as { experimentalPrograms?: object }).experimentalPrograms
+  const providerTool = list && providers.get(list)
+  return providerTool === undefined ? input : { ...input, providerTool }
+}
+
 export function admitEntry<T extends object>(input: T, purpose: "Turn" | "Agent" | "Grants" | "Programs") {
-  const { value, packet } = entrySnapshot(input, purpose, layout)
+  const facts = purpose === "Programs" ? sessionEntry(input) : input
+  const { value, packet } = entrySnapshot(facts, purpose, layout)
   const action = JSON.parse(requireRustRuntime().admitPrograms(packet))
   return toolFlow<{ value: typeof value; plan: Admission }>("programAdmission", value, action)
 }
 
-export function captureGrantList(experimentalPrograms: unknown): readonly ExperimentalProgramGrant[] {
-  return admitEntry({ experimentalPrograms }, "Grants").value.experimentalPrograms as readonly ExperimentalProgramGrant[
-    ]
+export function captureGrantList(experimentalPrograms: unknown, provider?: ExperimentalProgramGrant) {
+  const list = admitEntry({ experimentalPrograms }, "Grants").value.experimentalPrograms as
+    readonly ExperimentalProgramGrant[]
+  if (provider) providers.set(list, provider.tool)
+  return list
 }
 export function captureProgramGrants(input: unknown): ReadonlyMap<string, ProgramGrant> {
   return new Map(captureGrantList(input).map(({ tool, ...grant }) => [tool, Object.freeze(grant)]))

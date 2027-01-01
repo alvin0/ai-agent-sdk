@@ -194,6 +194,14 @@ impl ToolRegistration {
         })
     }
 
+    pub(in crate::run_engine) fn generated_skill(&self, names: &[String]) -> bool {
+        match self {
+            Self::Name(name) => names.contains(name),
+            Self::Managed(_) => false,
+            Self::Callback(callback) => names.contains(&callback.name),
+        }
+    }
+
     pub(in crate::run_engine) fn inheritable(&self, lead_only: &std::collections::BTreeSet<String>) -> bool {
         match self {
             Self::Name(name) => crate::team::worker_access_name(name, lead_only.contains(name)),

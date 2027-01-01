@@ -211,8 +211,7 @@ pub(in crate::run_engine::session) fn admit_team<T>(
     let template = root.get("workerTemplate").is_some();
     let worker = input.resolve(root.get("workerSessionOptions"));
     let strip = !template && root.get("inheritLeadTools").is_some_and(|v| v == false);
-    let inherit =
-        !strip && !factory && !template && worker.is_none_or(|w| w.get("tools").is_none() && w.get("skills").is_none());
+    let check = !strip && !factory && !template && worker.is_none_or(|w| w.get("tools").is_none());
     let create = !factory
         && (template
             || strip
@@ -224,7 +223,9 @@ pub(in crate::run_engine::session) fn admit_team<T>(
         .and_then(Value::as_u64)
         .unwrap_or(u64::from(super::resident::DEFAULT_OBSERVER_MS));
     Ok(json!({
-        "workerUsesLeadTools": inherit,
+        // Worker skills require a distinct catalog, but tool guards still apply to inherited tools.
+        "checkInheritedTools": check,
+        "workerUsesLeadTools": check && worker.is_none_or(|w| w.get("skills").is_none()),
         "stripInherited": strip,
         "create": create,
         "hasSetup": factory,

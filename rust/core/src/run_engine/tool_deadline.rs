@@ -30,6 +30,8 @@ pub struct ToolDeadline {
     milliseconds: BodyDeadline,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pipeline: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unref: bool,
 }
 
 impl ToolDeadline {
@@ -37,6 +39,7 @@ impl ToolDeadline {
         Self {
             milliseconds: deadline.0,
             pipeline: true,
+            unref: false,
         }
     }
 
@@ -46,13 +49,22 @@ impl ToolDeadline {
             .map(|milliseconds| Self {
                 milliseconds,
                 pipeline: false,
+                unref: false,
             })
             .or_else(|| {
                 pipeline.map(|limit| Self {
                     milliseconds: limit.0,
                     pipeline: true,
+                    unref: false,
                 })
             })
+    }
+
+    // A fixed outer duration is an AbortSignal-style limit. Body deadlines
+    // and pausable program clocks own a live timer until the call retires.
+    pub(super) fn for_call(mut self, program: bool) -> Self {
+        self.unref = self.pipeline && !program;
+        self
     }
 
     pub(super) fn result(self) -> ToolOutcome {

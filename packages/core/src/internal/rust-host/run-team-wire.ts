@@ -19,7 +19,7 @@ export type ProgressAction =
   | { kind: 'disarm'; schedule: number; event?: TeamProgressEvent }
   | { kind: 'deliver'; ticket: number; event: TeamProgressEvent }
 export type WorkerSetupResult =
-  | { kind: 'ready'; agentId: string; useLeadTools: boolean; worker: ManagedAgentWorker; toolScope?: ToolScope; mail?: CallerMail; driver: { structured?: true; nativeTools?: true; scope: 'setup' | 'transport'; delivery: 'direct' | 'observed'; discover: boolean; domain: boolean; native: boolean; interactive: boolean; publish: boolean; observe: boolean; instructions: boolean }; settlement: { action: { op: 'callUser'; key: 'ready'; args: [] }; release: false } }
+  | { kind: 'ready'; agentId: string; useLeadTools: boolean; skillSelection?: { lead: number[]; worker: number[] }; worker: ManagedAgentWorker; toolScope?: ToolScope; mail?: CallerMail; driver: { structured?: true; nativeTools?: true; scope: 'setup' | 'transport'; delivery: 'direct' | 'observed'; discover: boolean; domain: boolean; native: boolean; interactive: boolean; publish: boolean; observe: boolean; instructions: boolean }; settlement: { action: { op: 'callUser'; key: 'ready'; args: [] }; release: false } }
   | { kind: 'failed'; message: string; expired?: true }
   | { kind: 'cancelled' }
   | { kind: 'stale' }

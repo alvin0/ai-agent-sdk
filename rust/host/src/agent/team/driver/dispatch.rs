@@ -38,6 +38,9 @@ impl Driver {
             .get_mut(&member)
             .ok_or_else(|| Error::host("inactive team member"))?;
         run.work.template = template;
+        if let Some(port) = run.work.tools.programs.as_mut() {
+            port.capture(self.core.program_session(member)?.program_start(&mut packet));
+        }
         run.work.accept(&mut packet);
         if let Some(id) = run.work.maintenance()
             && let (_, Some(receipts)) = run.work.prepare_summary(id, self.core.maintenance(member)?, &host)?
@@ -46,6 +49,32 @@ impl Driver {
             return Ok(());
         }
         Self::launch(run, member, (host, &self.sender), (pause, delivery, store));
+        Ok(())
+    }
+
+    pub(super) fn continue_program(
+        &mut self,
+        member: Member,
+        input: crate::agent::program::Input,
+    ) -> Result<(), Error> {
+        let host = self.port(member).host.clone();
+        let run = self
+            .active
+            .get_mut(&member)
+            .ok_or_else(|| Error::host("inactive team member"))?;
+        let driver = run
+            .work
+            .tools
+            .programs
+            .as_mut()
+            .and_then(|port| port.resident.as_mut())
+            .ok_or_else(|| Error::host("missing program port"))?;
+        let events = driver.advance(input, &mut self.core.program_session(member)?, &host)?;
+        let delivery = self
+            .listeners
+            .notify(run.observer)
+            .and_then(|listener| listener.batch(self.core.address(member)?, events));
+        Self::launch(run, member, (host, &self.sender), (None, delivery, None));
         Ok(())
     }
 

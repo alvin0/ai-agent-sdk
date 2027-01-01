@@ -8,10 +8,7 @@ use crate::{
         code_mode::{ChildCall, ChildPort, ProgramStart},
         run_engine::{
             SlotId,
-            agent::{
-                Packet,
-                programs::{ChildPacket, ChildTicket, ProgramStep},
-            },
+            agent::programs::{ChildPacket, ChildTicket, ProgramSession, ProgramStep},
         },
     },
 };
@@ -30,6 +27,7 @@ pub(super) struct Launches {
     sender: mpsc::Sender<Command>,
     slots: BTreeMap<SlotId, oneshot::Sender<Grant>>,
     active: Option<Start>,
+    pub(super) resident: Option<Box<Driver>>,
 }
 
 pub(super) fn prepare(
@@ -64,8 +62,8 @@ fn failure(error: CodeModeError) -> Error {
 }
 
 impl Launches {
-    pub(super) fn capture(&mut self, session: &agent::Session, packet: &mut Packet) {
-        if let Some(start) = session.program_start(packet) {
+    pub(super) fn capture(&mut self, grant: Option<Start>) {
+        if let Some(start) = grant {
             self.active = Some(start);
         }
     }
@@ -73,7 +71,7 @@ impl Launches {
         let Some(waiter) = self.slots.remove(&slot) else {
             return Ok(None);
         };
-        let start = self.active.take().ok_or_else(|| Error::host("missing program grant"))?;
+        let start = CodeModeError::require_port(self.active.take()).flatten();
         let clock = limit.map(|duration| deadline::open(duration).0);
         waiter
             .send((start, clock.clone()))
@@ -199,7 +197,15 @@ struct Waiter {
     outer: Option<deadline::Clock>,
 }
 
+pub(super) struct Input(Action);
+
+enum Action {
+    Start(Command),
+    Finish(Option<crate::core::run_engine::Completion>),
+}
+
 pub(super) struct Driver {
+    overrides: Option<std::sync::Arc<super::Tools>>,
     receiver: mpsc::Receiver<Command>,
     pending: Option<(Waiter, ChildTicket)>,
     pub(super) run_id: Option<String>,
@@ -225,32 +231,25 @@ impl Driver {
             sender,
             slots: BTreeMap::new(),
             active: None,
+            resident: None,
         }));
         Some(Box::new(Self {
             receiver,
+            overrides: work.tools.overrides.clone(),
             pending: None,
             run_id: None,
             work: Work::default(),
         }))
     }
 
-    async fn next(
-        &mut self,
-        state: &mut agent::Session,
-        host: &Resources,
-        signals: &Signals,
-    ) -> Result<(Waiter, ChildPacket), Error> {
+    pub(super) async fn next(&mut self, host: &Resources, signals: &Signals) -> Result<Input, Error> {
         if self.pending.is_none() {
             let command = self
                 .receiver
                 .recv()
                 .await
                 .ok_or_else(|| Error::host("missing program"))?;
-            self.work = Work::default();
-            self.work.tools.parent = Some(command.parent);
-            self.work.tools.requests.run_id.clone_from(&self.run_id);
-            let packet = state.call_child(command.call, &host.clock.now().at)?;
-            return Ok((command.waiter, packet));
+            return Ok(Input(Action::Start(command)));
         }
         let (waiter, ticket) = self.pending.as_ref().ok_or_else(|| Error::host("missing child"))?;
         let receipt = tokio::select! {
@@ -259,8 +258,38 @@ impl Driver {
             reply=self.work.perform_for(host,signals,&waiter.ended)=>Some(reply?.replies.pop()
                 .ok_or_else(||Error::host("missing child receipt"))?),
         };
+        Ok(Input(Action::Finish(receipt)))
+    }
+
+    pub(super) fn advance(
+        &mut self,
+        input: Input,
+        state: &mut ProgramSession<'_>,
+        host: &Resources,
+    ) -> Result<Vec<Event>, Error> {
+        let (waiter, packet) = self.apply(input, state, host)?;
+        self.accept(waiter, packet.step);
+        Ok(packet.events)
+    }
+
+    fn apply(
+        &mut self,
+        input: Input,
+        state: &mut ProgramSession<'_>,
+        host: &Resources,
+    ) -> Result<(Waiter, ChildPacket), Error> {
+        let receipt = match input.0 {
+            Action::Start(command) => {
+                self.work = Work::default();
+                self.work.tools.overrides.clone_from(&self.overrides);
+                self.work.tools.parent = Some(command.parent);
+                self.work.tools.requests.run_id.clone_from(&self.run_id);
+                let packet = state.call_child(command.call, &host.clock.now().at)?;
+                return Ok((command.waiter, packet));
+            }
+            Action::Finish(reply) => reply,
+        };
         let (waiter, ticket) = self.pending.take().ok_or_else(|| Error::host("missing child"))?;
-        host.handlers.deliver_hooks(state)?;
         let stamp = host.clock.now();
         let at = (stamp.at.as_str(), now());
         let packet = match receipt {
@@ -298,10 +327,13 @@ pub(super) async fn drive(
 ) -> Result<Vec<Event>, Error> {
     let driver = driver.as_mut().ok_or_else(|| Error::host("no program port"))?;
     loop {
-        let (waiter, packet) = driver.next(state, host, signals).await?;
-        driver.accept(waiter, packet.step);
-        if !packet.events.is_empty() {
-            return Ok(packet.events);
+        let input = driver.next(host, signals).await?;
+        if matches!(input.0, Action::Finish(_)) {
+            host.handlers.deliver_hooks(state)?;
+        }
+        let events = driver.advance(input, &mut state.program_session(), host)?;
+        if !events.is_empty() {
+            return Ok(events);
         }
     }
 }

@@ -8,13 +8,15 @@ impl ScheduledTools {
         &mut self,
         slot: SlotId,
         (body, duration): (Option<BodyDeadline>, Option<PipelineDeadline>),
-        staged: bool,
+        (staged, program): (bool, bool),
     ) -> (Option<ToolDeadline>, Option<ToolDeadline>) {
-        let pipeline = duration.filter(|_| staged).map(ToolDeadline::pipeline);
+        let pipeline = duration
+            .filter(|_| staged)
+            .map(|d| ToolDeadline::pipeline(d).for_call(program));
         if pipeline.is_some() {
             self.pipeline.insert(slot);
         }
-        let timeout = ToolDeadline::earlier(body, duration.filter(|_| pipeline.is_none()));
+        let timeout = ToolDeadline::earlier(body, duration.filter(|_| pipeline.is_none())).map(|d| d.for_call(program));
         if let Some(timeout) = timeout {
             self.deadlines.insert(slot, timeout);
         }

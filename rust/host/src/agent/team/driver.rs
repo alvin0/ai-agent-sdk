@@ -155,7 +155,7 @@ impl Driver {
         parent: Option<Cancel>,
     ) -> Result<Batch, Error> {
         self.check()?;
-        let work = self.prepare_member(member)?;
+        let mut work = self.prepare_member(member)?;
         let host = &self.port(member).host;
         let mut permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
         let prompt = text.is_some();
@@ -178,12 +178,15 @@ impl Driver {
             signals.local = permit.signal();
             permit.start_run(&input);
         }
+        if let Some(mut driver) = super::super::program::Driver::open(host, &mut work) {
+            driver.run_id = Some(input.run_id.clone());
+            if let Some(launches) = work.tools.programs.as_mut() {
+                launches.resident = Some(driver);
+            }
+        }
+        let definition = self.port(member).definition.clone();
         let (stream, expires) = self.begin_observer(member, observer)?;
-        let batch = if prompt {
-            self.core.start(member, input)?
-        } else {
-            self.core.start_inbox(member, input)?
-        };
+        let batch = self.core.start_member(member, input, (prompt, &definition))?;
         if member == Member::lead() {
             self.caller = signals.parent.clone();
         }
@@ -222,6 +225,7 @@ impl Driver {
         }
         run.work = work;
         let batch = match result {
+            Ok(Receipt::Child(input)) => return self.continue_program(member, *input),
             Ok(Receipt::Summarized) => {
                 let (_, receipt) = run.work.finish_summary(self.core.maintenance(member)?, now)?;
                 let Some(receipt) = receipt else {

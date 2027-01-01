@@ -1,3 +1,4 @@
+import { deadlineTimer } from "./run-abort-scope.ts"
 import type { AgentTeamEvent, SendAgentMessageRequest, SendAgentMessageResult } from "../../agent/team/types.ts"
 import type { CallerMail, LinkedStart, LocalWakes } from "./run-team-wire.ts"
 import { stageStart, sendMail } from "./run-team-ports.ts"
@@ -194,7 +195,7 @@ function wakeTimers(state: MailState) {
       if (afterMs === null) {
         clearTimeout(pending.get(clock))
         pending.delete(clock)
-      } else pending.set(clock, setTimeout(() => elapsed(clock), afterMs))
+      } else pending.set(clock, deadlineTimer(() => elapsed(clock), afterMs))
     }
     if (state.closedSignal.aborted) stop()
     else if (pending.size) state.closedSignal.addEventListener("abort", stop, { once: true })

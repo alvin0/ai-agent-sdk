@@ -142,9 +142,10 @@ impl Team {
             definition.instructions.push_str(prompt.instructions);
         }
         let session = self.state.session(member.0)?;
+        let restricted = owner.restricted(member);
         definition
             .programs
-            .retain(|program| session.tool_catalog.contains_key(program.name()));
+            .retain_mut(|program| program.for_worker(restricted, &session.tool_catalog));
         let projection = Projection::resolve::<Error>(
             member != Member::lead(),
             || Ok(definition.mode == AgentMode::Basic),
@@ -161,6 +162,13 @@ impl Team {
             .cloned()
             .collect::<Vec<_>>();
         catalog.extend(tools);
+        if restricted {
+            crate::team::worker_launch::append_provider(
+                &mut catalog,
+                definition.programs.first().map(|p| p.name()),
+                |tool, name| Ok::<_, Error>(tool.name == name),
+            )?;
+        }
         definition.tools = catalog.into();
         Ok(())
     }

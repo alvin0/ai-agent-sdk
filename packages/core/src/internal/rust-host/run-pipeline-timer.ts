@@ -12,7 +12,7 @@ type Result<T> = { kind: "settled"; value: T } | { kind: "expired" }
 /** Hold one actual deadline across the callbacks in an admitted tool pipeline. */
 export function runPipelineTimer(
   milliseconds: number, parent: AbortSignal, toolName: string, teardownMs: number,
-  body?: { pipeline?: true },
+  body?: { pipeline?: true; unref?: true },
 ) {
   const controller = new AbortController()
   const scope = runAbortScope(controller, parent)
@@ -52,7 +52,7 @@ export function runPipelineTimer(
     signal, expired, wait: (waiting: boolean) => timer?.wait(waiting),
     read<T>(invoke: (signal: AbortSignal) => T | Promise<T>, hold?: Hold,
       stage = "execution"): Result<T> | Promise<Result<T>> {
-      timer ??= activeTimer(milliseconds, fire)
+      timer ??= activeTimer(milliseconds, fire, body?.unref)
       if (toolPolicy<string>("pipeline", { op: "read", own: expired() }) === "expire") {
         const task = hold?.(reason)
         return task === undefined ? { kind: "expired" } : finish(task, stage)

@@ -149,7 +149,20 @@ where
     result.map_err(|fault| names.fault(fault).message)
 }
 
+fn grant_name(grant: &Node) -> Result<&str> {
+    if grant.length().is_some()
+        || grant
+            .own_keys()
+            .any(|k| !matches!(k, "tool" | "allow" | "maxCalls" | "exposure" | HIDDEN | CONSTRAINTS))
+    {
+        return Err(Data("Unsupported program grant option"));
+    }
+    Ok(grant.get("tool").and_then(Value::as_str).unwrap_or_default())
+}
+
 fn programs<'a>(input: &'a Input, root: &'a Node, names: &mut Names<'a>) -> Result<Value> {
+    let restricted = input.purpose == Purpose::Programs && root.get("restricted").is_some_and(|r| r == true);
+    let provider = root.get("providerTool").and_then(Value::as_str);
     let value = root.get("experimentalPrograms");
     if value.is_none() && input.purpose != Purpose::Grants {
         return Ok(Value::Null);
@@ -163,14 +176,10 @@ fn programs<'a>(input: &'a Input, root: &'a Node, names: &mut Names<'a>) -> Resu
     let mut grants = Vec::new();
     for item in list.items() {
         let grant = input.resolve(item).ok_or(Data("program grant must be an object"))?;
-        if grant.length().is_some()
-            || grant
-                .own_keys()
-                .any(|k| !matches!(k, "tool" | "allow" | "maxCalls" | "exposure" | HIDDEN | CONSTRAINTS))
-        {
-            return Err(Data("Unsupported program grant option"));
+        let tool = grant_name(grant)?;
+        if !crate::team::worker_launch::inherited_program(restricted, provider == Some(tool)) {
+            continue;
         }
-        let tool = grant.get("tool").and_then(Value::as_str).unwrap_or_default();
         let id = names.slot(tool)?;
         admission.register(id)?;
         let (ids, allow) = selectors(input, grant.get("allow"), names)?;
@@ -202,10 +211,10 @@ fn programs<'a>(input: &'a Input, root: &'a Node, names: &mut Names<'a>) -> Resu
     if grants.is_empty() || input.purpose == Purpose::Grants {
         return Ok(Value::Null);
     }
-    Ok(project(input, root, grants))
+    Ok(project(input, root, grants, provider.filter(|_| restricted)))
 }
 
-fn project(input: &Input, root: &Node, grants: Vec<Value>) -> Value {
+fn project(input: &Input, root: &Node, grants: Vec<Value>, provider: Option<&str>) -> Value {
     let native: Vec<_> = input
         .resolve(root.get("nativeTools"))
         .into_iter()
@@ -217,8 +226,8 @@ fn project(input: &Input, root: &Node, grants: Vec<Value>) -> Value {
         .filter(|n| n.get("type").is_some_and(|v| v == "tool"))
         .and_then(|n| n.get("name"));
     let mut config = json!({"grants":grants,"native":native,"forced":forced});
-    if let (Some(object), Some(restricted)) = (config.as_object_mut(), root.get("restricted")) {
-        object.insert("restricted".into(), restricted.clone());
+    if let (Some(object), Some(name)) = (config.as_object_mut(), provider) {
+        object.insert("roleProgram".into(), json!(name));
     }
     config
 }

@@ -1,0 +1,85 @@
+{
+  "withSkill": [
+    "read",
+    "load_skill",
+    "search_skill_resources",
+    "read_skill_resource",
+    "send_input"
+  ],
+  "skills": "Error: managed worker tool inheritance requires the lead's same approvals; configure those workerSessionOptions explicitly, set inheritLeadTools: false, or supply worker tools/template/factory with its own policy",
+  "ownTools": "created",
+  "restricted": {
+    "seen": [],
+    "denial": [
+      {
+        "type": "text",
+        "text": "[PROGRAM_NOT_GRANTED] code execution is not enabled for this session"
+      }
+    ],
+    "tools": [
+      "report",
+      "read",
+      "send_input"
+    ]
+  },
+  "open": {
+    "seen": [
+      "report",
+      "read",
+      7
+    ],
+    "tools": [
+      "report",
+      "read",
+      "send_input"
+    ]
+  },
+  "managed": {
+    "seen": [
+      "report",
+      "read",
+      7
+    ],
+    "tools": [
+      "read",
+      "send_input",
+      "report"
+    ]
+  },
+  "narrowed": {
+    "seen": [
+      "report",
+      "PROGRAM_TOOL_NOT_ALLOWED"
+    ],
+    "tools": [
+      "send_input",
+      "report"
+    ]
+  },
+  "limited": {
+    "seen": [],
+    "denial": [
+      {
+        "type": "text",
+        "text": "[PROGRAM_NOT_GRANTED] code execution is not enabled for this session"
+      }
+    ],
+    "tools": [
+      "read",
+      "report",
+      "send_input"
+    ]
+  },
+  "unrestricted": {
+    "seen": [
+      "report",
+      "read",
+      7
+    ],
+    "tools": [
+      "read",
+      "report",
+      "send_input"
+    ]
+  }
+}

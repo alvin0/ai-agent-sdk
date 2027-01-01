@@ -16,35 +16,75 @@ pub struct ChildPacket {
     pub step: ProgramStep,
 }
 
+/// Exclusive access to one live program, on either a plain or a resident session.
+pub struct ProgramSession<'a>(pub(in crate::run_engine::session) &'a mut super::JsonSession);
+
 impl Session {
-    /// Take the grant for a newly started program, if the packet includes one.
+    /// Borrow the suspended tool scheduler for child calls.
+    pub fn program_session(&mut self) -> ProgramSession<'_> {
+        ProgramSession(&mut self.state)
+    }
+
+    /// Take the grant for a newly started program, if present.
     pub fn program_start(&self, packet: &mut Packet) -> Option<Result<ProgramStart, CodeModeError>> {
-        let port = self.state.active.as_ref()?.run.programs.as_ref()?;
-        let grant = packet.effects.iter_mut().find_map(|effect| match effect {
-            Effect::StartTool { action, .. } => action.program.take(),
-            _ => None,
-        })?;
-        Some(match grant {
-            Attachment::Open { id, descriptors } => port
-                .programs
-                .reader(id)
-                .map(|results| ProgramStart {
-                    owner: id,
-                    results,
-                    catalog: descriptors.into_iter().map(ProgramTool::from).collect(),
-                })
-                .map_err(|_| CodeModeError::internal()),
-            Attachment::Rejected { code, message } => Err(CodeModeError::new(code, message)),
-        })
+        grant(&self.state, packet)
+    }
+
+    /// Admit a child against its live parent's grants and budget.
+    pub fn call_child(&mut self, call: ChildCall, at: &str) -> Result<ChildPacket, Error> {
+        self.program_session().call_child(call, at)
+    }
+
+    /// Continue a child from the host's answer.
+    pub fn resume_child(
+        &mut self,
+        ticket: ChildTicket,
+        receipt: Completion,
+        at: (&str, u64),
+    ) -> Result<ChildPacket, Error> {
+        self.program_session().resume_child(ticket, receipt, at)
+    }
+
+    /// Retire a child after its parent returns.
+    pub fn end_child(
+        &mut self,
+        ticket: ChildTicket,
+        receipt: Option<Completion>,
+        at: (&str, u64),
+    ) -> Result<ChildPacket, Error> {
+        self.program_session().end_child(ticket, receipt, at)
+    }
+}
+
+fn grant(state: &super::JsonSession, packet: &mut Packet) -> Option<Result<ProgramStart, CodeModeError>> {
+    let port = state.active.as_ref()?.run.programs.as_ref()?;
+    let grant = packet.effects.iter_mut().find_map(|effect| match effect {
+        Effect::StartTool { action, .. } => action.program.take(),
+        _ => None,
+    })?;
+    Some(match grant {
+        Attachment::Open { id, descriptors } => port
+            .programs
+            .reader(id)
+            .map(|results| ProgramStart {
+                owner: id,
+                results,
+                catalog: descriptors.into_iter().map(ProgramTool::from).collect(),
+            })
+            .map_err(|_| CodeModeError::internal()),
+        Attachment::Rejected { code, message } => Err(CodeModeError::new(code, message)),
+    })
+}
+
+impl ProgramSession<'_> {
+    /// Take the grant for a program in this packet, if present.
+    pub fn program_start(&self, packet: &mut Packet) -> Option<Result<ProgramStart, CodeModeError>> {
+        grant(self.0, packet)
     }
 
     /// Admit one child against its live parent's grants, call allowance and tool budget.
     pub fn call_child(&mut self, call: ChildCall, at: &str) -> Result<ChildPacket, Error> {
-        let active = self
-            .state
-            .active
-            .as_mut()
-            .ok_or_else(|| Error::host("no active session"))?;
+        let active = self.0.active.as_mut().ok_or_else(|| Error::host("no active session"))?;
         let port = active
             .run
             .programs
@@ -89,11 +129,7 @@ impl Session {
         receipt: (Option<Completion>, bool),
         at: (&str, u64),
     ) -> Result<ChildPacket, Error> {
-        let active = self
-            .state
-            .active
-            .as_mut()
-            .ok_or_else(|| Error::host("no active session"))?;
+        let active = self.0.active.as_mut().ok_or_else(|| Error::host("no active session"))?;
         let port = active
             .run
             .programs

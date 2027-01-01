@@ -53,17 +53,55 @@ pub(super) enum SessionSource {
     Supplied(Box<SessionConfig>),
 }
 
+/// Lead application tools and generated controls belong to different live catalogs.
+#[derive(Serialize)]
+pub(super) struct SkillSelection {
+    lead: Vec<u32>,
+    worker: Vec<u32>,
+}
+
+fn inherit_tools(template: &SessionConfig, config: &mut SessionConfig) -> Option<SkillSelection> {
+    use crate::run_engine::protocol::ToolRegistration;
+    if template.managed_skill_tools.is_empty() && config.managed_skill_tools.is_empty() {
+        config.tools.clone_from(&template.tools);
+        return None;
+    }
+    let mut lead = Vec::new();
+    let mut worker = Vec::new();
+    let mut tools = Vec::new();
+    for (slot, tool) in (0u32..).zip(&template.tools) {
+        if !matches!(tool, ToolRegistration::Managed(_)) && !tool.generated_skill(&template.managed_skill_tools) {
+            lead.push(slot);
+            tools.push(tool.clone());
+        }
+    }
+    for (slot, tool) in (0u32..).zip(config.tools.drain(..)) {
+        if tool.generated_skill(&config.managed_skill_tools) {
+            worker.push(slot);
+            tools.push(tool);
+        }
+    }
+    config.tools = tools;
+    Some(SkillSelection { lead, worker })
+}
+
 impl SessionSource {
-    pub(super) fn resolve(self, template: &SessionConfig, initialized_at: String, inherit: bool) -> SessionConfig {
+    pub(super) fn resolve(
+        self,
+        template: &SessionConfig,
+        initialized_at: String,
+        inherit: bool,
+    ) -> (SessionConfig, Option<SkillSelection>) {
         match self {
-            Self::Template => template.copy_for_worker(initialized_at),
+            Self::Template => (template.copy_for_worker(initialized_at), None),
             Self::Supplied(mut config) => {
                 config.initialized_at = Some(initialized_at);
-                if inherit {
-                    config.tools.clone_from(&template.tools);
-                    config.managed_skill_tools.clone_from(&template.managed_skill_tools);
-                }
-                *config
+                let skills = if inherit {
+                    inherit_tools(template, &mut config)
+                } else {
+                    None
+                };
+                (*config, skills)
             }
         }
     }

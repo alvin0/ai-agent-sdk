@@ -2,7 +2,7 @@
 use super::super::worker_setup::continuations::Attempt;
 use super::super::{
     JsonTeamSessions,
-    worker_setup::{Outcome, Receipt, SetupId, Source},
+    worker_setup::{Outcome, Receipt, SetupId, SkillSelection, Source},
 };
 use super::{Fault, ManagedFault, MemberId, Status, WireFault, decode, worker_id};
 use crate::run_engine::session::Stamp;
@@ -93,6 +93,7 @@ struct Finished {
 struct Granted {
     agent_id: String,
     use_lead_tools: bool,
+    skill_selection: Option<SkillSelection>,
     tool_scope: Option<super::roles::Scope>,
     mail: Option<super::caller_mail::Send>,
 }
@@ -106,6 +107,8 @@ struct Ready {
     settlement: serde_json::Value,
     agent_id: String,
     use_lead_tools: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skill_selection: Option<SkillSelection>,
     worker: Box<RawValue>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_scope: Option<super::roles::Scope>,
@@ -323,6 +326,7 @@ impl JsonTeamSessions {
             settlement: crate::team::host_ports::ready_settlement(),
             agent_id: granted.agent_id,
             use_lead_tools: granted.use_lead_tools,
+            skill_selection: granted.skill_selection,
             worker,
             tool_scope: granted.tool_scope,
             mail: granted.mail,

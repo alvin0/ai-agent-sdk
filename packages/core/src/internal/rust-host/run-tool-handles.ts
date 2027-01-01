@@ -263,7 +263,8 @@ function definitionOf(run: OpenRun, { slot, call, tool, pipeline }: Action<"prep
     run.direct?.managedControl?.(call.toolName) ?? run.control(call.toolName)
   leases.retireTimer(slot)
   if (pipeline && definition !== undefined) {
-    const timer = runPipelineTimer(pipeline.milliseconds, leases.toolSignal(), definition.name, run.teardown())
+    const timer = runPipelineTimer(pipeline.milliseconds, leases.toolSignal(), definition.name, run.teardown(),
+      pipeline)
     leases.timers.set(slot, timer)
   }
   return definition

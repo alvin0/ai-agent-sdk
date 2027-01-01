@@ -88,6 +88,11 @@ impl CodeModeError {
     pub fn aborted() -> Self {
         Self::new("TOOL_ABORTED", super::cancelled().message)
     }
+    /// A program tool is visible but the session did not grant it a nested tool port.
+    /// The executor must not start without the port.
+    pub fn require_port<T>(port: Option<T>) -> Result<T, Self> {
+        port.ok_or_else(|| Self::new("PROGRAM_NOT_GRANTED", "code execution is not enabled for this session"))
+    }
     pub(crate) fn internal() -> Self {
         Self::new("PROGRAM_CLOSED", "program state unavailable")
     }

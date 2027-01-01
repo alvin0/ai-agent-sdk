@@ -1,3 +1,4 @@
+import { deadlineTimer } from "./run-abort-scope.ts"
 import { teamError } from "./run-team-error.ts"
 import { configureProgress, publishProgress } from "./run-team-ports.ts"
 import { progressView } from "./run-team-views.ts"
@@ -13,7 +14,7 @@ export const progressHost = {
     return progressView(engine.progressView(JSON.stringify([stamp, Date.parse(stamp.at)])))
   },
   armProgress(delay: number, fire: (timer: ReturnType<typeof setTimeout>) => void) {
-    const timer = setTimeout(() => fire(timer), delay)
+    const timer = deadlineTimer(() => fire(timer), delay)
     return timer
   },
   clearProgress(timer: ReturnType<typeof setTimeout>) { clearTimeout(timer) },
