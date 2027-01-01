@@ -61,6 +61,12 @@ Seen in the source and not run: a lock file of a credential store on a very slow
 | Size and start, hosts without WebAssembly | measured, a decision of the project owner, see [Size and start](#size-and-start) |
 | Upgrade guide and CHANGELOG | open |
 
+## Credential stores with versions
+
+For Antigravity and for Codex stores with versions, both 0.1.19 and the new version pass the aborted signal to `commit` when the caller cancels during a refresh.
+A store that checks the signal keeps the previous grant. Using a separate signal for the write would change that
+behaviour and needs the maintainer's approval.
+
 ## How it was checked
 
 The 31 packages of 0.1.19 were installed from npm, the new build next to them. Scripts run the same story on both and compare the outcome, the error, the events, the history, the requests to the model, the order of the callbacks, the run report and the exported events. The new build uses the native add-on; WebAssembly runs the same core and has its own test runs in the gate.
