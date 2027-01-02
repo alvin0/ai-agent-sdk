@@ -2,6 +2,7 @@ import { ChildProcess } from 'node:child_process'
 import { channel } from 'node:diagnostics_channel'
 import { readFileSync } from 'node:fs'
 import { relative } from 'node:path'
+import { BaseSequencer, type TestSpecification } from 'vitest/node'
 import type { Reporter } from 'vitest/reporters'
 import { fatalReports } from './worker-report.mts'
 
@@ -32,7 +33,7 @@ function moduleName(file: string) {
 
 // Vitest reports "Worker exited unexpectedly" without the file name. A normal
 // fork can also exit on SIGTERM after reporting. Only diagnose missing results.
-export function workerResults(): Reporter {
+export function workerResults() {
   const missing = new Set<string>()
   const exits = new Map<number, Exit>()
   const children = channel('child_process')
@@ -43,9 +44,22 @@ export function workerResults(): Reporter {
       if (child.pid !== undefined) exits.set(child.pid, { code, signal })
     })
   }
-  return {
+  function expectResults(specs: readonly TestSpecification[]) {
+    missing.clear()
+    for (const spec of specs) missing.add(spec.moduleId)
+  }
+  // onTestRunStart sees every file, before Vitest selects the shard. Record
+  // the actual selection before starting workers, even if setup never runs.
+  class WorkerSequencer extends BaseSequencer {
+    override async shard(files: TestSpecification[]) {
+      const selected = await super.shard(files)
+      expectResults(selected)
+      return selected
+    }
+  }
+  const reporter: Reporter = {
     onTestRunStart(specs) {
-      for (const spec of specs) missing.add(spec.moduleId)
+      expectResults(specs)
       children.subscribe(started)
     },
     onTestModuleEnd(module) {
@@ -72,4 +86,5 @@ export function workerResults(): Reporter {
       process.exitCode ||= 1
     },
   }
+  return { reporter, sequencer: WorkerSequencer }
 }

@@ -22,13 +22,16 @@ const alias = runtimePackages.flatMap(({ root, nodeOnly }) => {
   })
 })
 
+const workers = workerResults()
+
 export default mergeConfig(rootConfig, {
   root: workspace,
   resolve: { alias },
   test: {
     maxWorkers: 2,
+    sequence: { sequencer: workers.sequencer },
     execArgv: reportFlags(process.env.SDK_TEST_RUST_DISPATCH),
-    reporters: ['default', ...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), workerResults()],
+    reporters: ['default', ...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), workers.reporter],
     setupFiles: [
       resolve(workspace, 'scripts/rust-build/worker-entry.mts'),
       resolve(workspace, 'scripts/rust-build/vitest-setup.mts'),

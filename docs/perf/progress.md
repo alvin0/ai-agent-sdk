@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The list of lost test files respects the shards of CI (2027-01-02)
+
+- **Range:** the commit after `03931d88`. Only two scripts of the test runner change, no product code. Counts are unchanged: 42 business modules, 48 rows done, 70 partial, 0 open faults.
+- **CI of `03931d88` is red in eight jobs for this reason.** No test failed in them. The new list of files without a result compared with all four shards, so every job named the files of the other three. It was tried without shards only. Both upgrade jobs are green.
+- **Correction:** the list is taken from the selection of the shard, before a worker starts. A worker that ends before its setup is still named.
+- **Checks of the lane:** shards 1/4 and 4/4 on native and WASM end without an error. A worker that is killed on purpose inside a shard makes the run red and names only its own file.
+- **The ended worker on `bcf392a9`:** still not reproduced. The seven files that can have been lost ran 30 times with the WASM build of CI, Node 22.18.0 and four CPUs: 6,720 tests passed, no worker ended, nothing was stopped for memory.
+
 ## The last three confirmed differences from 0.1.19 are corrected (2027-01-02)
 
 - **Range:** the commit after `081b178a`. Core ABI stays 1060. Rows of the [open faults](upgrade-check-0.1.19.md#open-faults): 3 → 0. Business modules in `js_glue` stay at 42, the matrix at 48 done and 70 partial.
