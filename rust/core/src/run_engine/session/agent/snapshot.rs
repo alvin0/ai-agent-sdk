@@ -14,6 +14,8 @@ pub struct SessionSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     skills: Option<crate::skill::provider::SavedSkills>,
     agent_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory_binding_id: Option<String>,
     #[serde(alias = "conversationId", default, skip_serializing_if = "Option::is_none")]
     session_id: Option<String>,
     history: history_log::Checkpoint,
@@ -21,6 +23,11 @@ pub struct SessionSnapshot {
 }
 
 impl SessionSnapshot {
+    /// Required binding id, absent when the session has no memory store.
+    pub fn memory_binding_id(&self) -> Option<&str> {
+        self.memory_binding_id.as_deref()
+    }
+
     /// Pending or activated skills in snapshot order. None before activation.
     pub fn skills(&self) -> Option<&crate::skill::provider::SavedSkills> {
         self.skills.as_ref()
@@ -102,6 +109,7 @@ impl Session {
             skills: self.skills.as_deref().and_then(super::skills::State::saved),
             session_id: self.session_id.clone(),
             agent_id: self.agent_id.clone(),
+            memory_binding_id: self.state.memory_binding.as_ref().map(|owner| owner.id.clone()),
             history,
             memory,
         })
@@ -128,6 +136,8 @@ impl Session {
             ));
         }
         Ok(Self {
+            destination: None,
+            restored_binding: snapshot.as_mut().map(|saved| saved.memory_binding_id.take()),
             skills: super::skills::State::open(definition, snapshot.as_mut().and_then(|s| s.skills.take()))?,
             programs: definition.program_config()?.map(Box::new),
             session_id,

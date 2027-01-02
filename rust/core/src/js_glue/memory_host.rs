@@ -1,6 +1,7 @@
 mod change;
 mod config;
 mod objective;
+use crate::memory::records::prompt;
 
 use super::memory_capacity::{self, Operation};
 use super::{
@@ -88,7 +89,11 @@ impl<J: Js> Records<J> {
         }
         let config = js.object()?;
         js.spread(&config, limits)?;
-        js.set_static(&config, "maxInjectedChars", &js.number(12_000.0))?;
+        js.set_static(
+            &config,
+            "maxInjectedChars",
+            &js.number(f64::from(crate::memory::config::DEFAULT_INJECTED)),
+        )?;
         js.set_static(&config, "autoCaptureObjective", &js.boolean(false))?;
         js.record_static(&[("config", config), ("restored", snapshot), ("nextId", next)])
     }
@@ -162,7 +167,7 @@ impl<J: Js> Records<J> {
         let js = self.js;
         let copy = js.function(move |[item, _, _]| freeze(js, js.global_call("structuredClone", &[item])?))?;
         let items = freeze(js, js.call_static(&rows, "map", &[copy])?)?;
-        let output = js.record_static(&[("version", js.number(1.0)), ("items", items)])?;
+        let output = js.record_static(&[("version", js.number(f64::from(prompt::VERSION))), ("items", items)])?;
         if js.truthy(&self.get("explicit")?) {
             js.define(&output, "explicitOriginalObjective", &js.boolean(true))?;
         }
@@ -213,20 +218,18 @@ fn admit<J: Js>(js: J, api: &J::Value, snapshot: &J::Value) -> JsResult<J> {
         let result = match js.text(&kind).as_deref() {
             Some("object") => js.boolean(js.type_of(&snapshot) == Type::Object),
             Some("version") => {
-                if js.equal(&js.get_static(&snapshot, "version")?, &js.number(1.0)) {
-                    js.number(1.0)
-                } else {
-                    js.null()
-                }
+                let value = js.get_static(&snapshot, "version")?;
+                js.numeric(&value)
+                    .map_or_else(|| js.null(), |version| js.number(version))
             }
             Some("items") => js.boolean(js.is_array(&js.get_static(&snapshot, "items")?)?),
-            Some("markerValid") => js.boolean(
-                js.is_undefined(&js.get_static(&snapshot, "explicitOriginalObjective")?)
-                    || js.equal(
-                        &js.get_static(&snapshot, "explicitOriginalObjective")?,
-                        &js.boolean(true),
-                    ),
-            ),
+            Some("markerPresent") => {
+                js.boolean(!js.is_undefined(&js.get_static(&snapshot, "explicitOriginalObjective")?))
+            }
+            Some("markerTrue") => js.boolean(js.equal(
+                &js.get_static(&snapshot, "explicitOriginalObjective")?,
+                &js.boolean(true),
+            )),
             Some("marker") => js.boolean(js.truthy(&js.get_static(&snapshot, "explicitOriginalObjective")?)),
             Some("declaresObjective") => return declares_objective(js, &snapshot),
             _ => return Err(js.error("Error", "Unexpected memory snapshot effect")),
@@ -243,10 +246,10 @@ fn admit<J: Js>(js: J, api: &J::Value, snapshot: &J::Value) -> JsResult<J> {
 
 fn declares_objective<J: Js>(js: J, snapshot: &J::Value) -> JsResult<J> {
     let matched = js.function(move |[item, _, _]| {
-        Ok(js.boolean(
-            js.equal(&js.opt_get_static(&item, "id")?, &js.string("original-objective"))
-                && js.equal(&js.get_static(&item, "kind")?, &js.string("objective")),
-        ))
+        let id = js.text(&js.opt_get_static(&item, "id")?);
+        Ok(js.boolean(prompt::declares_objective(id.as_deref(), || {
+            Ok::<_, J::Error>(js.equal(&js.get_static(&item, "kind")?, &js.string("objective")))
+        })?))
     })?;
     js.call_static(&js.get_static(snapshot, "items")?, "some", &[matched])
 }

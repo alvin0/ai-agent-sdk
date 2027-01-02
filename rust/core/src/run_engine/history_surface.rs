@@ -80,10 +80,16 @@ impl Replacement {
     }
 
     pub(super) fn singleton_target(&self) -> Option<Sequence> {
-        match self.targets.as_deref() {
-            Some([target]) => Some(*target),
-            None if self.from == self.to => Some(self.from),
-            _ => None,
+        use crate::memory::records::prompt::Rewrite;
+        let Ok(mode) = Rewrite::target(
+            false,
+            || Ok::<_, std::convert::Infallible>(self.targets.as_ref().map(|items| items.len() == 1)),
+            || Ok(self.from == self.to),
+        );
+        match mode {
+            Rewrite::Single => self.targets.as_deref()?.first().copied(),
+            Rewrite::Range => Some(self.from),
+            Rewrite::None => None,
         }
     }
 

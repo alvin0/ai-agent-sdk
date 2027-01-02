@@ -14,6 +14,7 @@ pub(super) struct State {
 /// A live handle. Waiting for a result does not keep the team alive.
 #[derive(Clone)]
 pub struct Worker {
+    pub(super) warnings: Vec<String>,
     pub(super) conversation_id: Option<String>,
     pub(super) name: String,
     pub(super) member: Member,
@@ -22,6 +23,11 @@ pub struct Worker {
 }
 
 impl Worker {
+    /// File conflicts reported at admission. Empty by default.
+    pub fn warnings(&self) -> &[String] {
+        &self.warnings
+    }
+
     /// Process unread input. No new message is sent. The reason defaults to Host.
     pub async fn wake(&self) -> Result<(), Error> {
         self.wake_for(super::TeamWakeReason::Host).await

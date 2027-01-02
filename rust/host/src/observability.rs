@@ -10,6 +10,7 @@ pub use bus::{
 mod fetch;
 mod journal;
 pub use crate::core::observability::delivery::*;
+pub use crate::core::observability::pipeline::sdk::validate_capture_receipt;
 pub use fetch::{FetchObservationExporter, FetchOptions};
 pub use journal::{
     JournalItem, JournalOptions, JournalRecord, JournalRecovery, JsonlObservationExporter,

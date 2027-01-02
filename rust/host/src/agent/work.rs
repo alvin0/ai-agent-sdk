@@ -273,7 +273,7 @@ impl Work {
                 self.waiting = Some(host.save_spill(effect)?);
             }
             effect @ Effect::MemoryStore { .. } => {
-                self.waiting = Some(super::store::dispatch(&host.store, effect.store_call()?)?);
+                self.waiting = Some(super::store::dispatch(host, effect.store_call()?, cancel)?);
             }
             Effect::FinalPrompt { id, proposed } => {
                 let template = self.template.as_ref().unwrap_or(&host.requests);

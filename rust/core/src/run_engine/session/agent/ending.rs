@@ -53,9 +53,9 @@ impl Session {
         self.check_open()?;
         let mut fresh = Self::open(&template.definition, now)?;
         fresh.ensure_identity(random)?;
+        fresh.bind_destination(self.destination.clone())?;
         let pending = self.end_generation(End::Reset)?;
         template.session_id.clone_from(&fresh.session_id);
-        fresh.state.memory_binding = self.state.memory_binding.take();
         *self = fresh;
         Ok(pending)
     }

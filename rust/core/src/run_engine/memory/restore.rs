@@ -13,6 +13,22 @@ pub(in crate::run_engine) struct Restored {
 use crate::team::journal::RestoredItem;
 
 impl crate::run_engine::agent::MemorySnapshot {
+    /// Version of this snapshot. Newly saved task memory has version one.
+    pub const fn version(&self) -> u8 {
+        self.0.version
+    }
+
+    /// Whether the application supplied the original objective explicitly.
+    /// Automatic objectives can be rewritten and default to false.
+    pub const fn explicit_original_objective(&self) -> bool {
+        self.0.explicit_original_objective
+    }
+
+    /// Retained items in insertion order. A new unseeded snapshot is empty.
+    pub fn items(&self) -> impl ExactSizeIterator<Item = super::AgentMemoryItem> + '_ {
+        self.0.items.iter().cloned().map(|row| row.into_item(0))
+    }
+
     pub(crate) fn journal(items: Vec<RestoredItem>) -> Self {
         Self(Restored {
             version: super::SNAPSHOT_VERSION,
@@ -63,12 +79,7 @@ impl Memory {
         for row in snapshot.items {
             memory.add_restored(row)?;
         }
-        if snapshot.explicit_original_objective
-            && memory
-                .rows
-                .get(OBJECTIVE)
-                .is_none_or(|item| item.kind != Kind::Objective)
-        {
+        if snapshot.explicit_original_objective && !memory.rows.get(OBJECTIVE).is_some_and(declares_objective) {
             return Err(Fault::InvalidMemory);
         }
         memory.explicit_objective = snapshot.explicit_original_objective;
@@ -92,18 +103,28 @@ impl Memory {
         self.capacity
             .restore(-1.0, width, &row.id)
             .map_err(|_| Fault::InvalidMemory)?;
-        self.rows.insert(
-            row.id.clone(),
-            Item {
-                id: row.id,
-                kind: row.kind,
-                content: row.content,
-                created_at: row.created_at,
-                updated_at: row.updated_at,
-                position,
-            },
-        );
+        self.rows.insert(row.id.clone(), row.into_item(position));
         Ok(())
+    }
+}
+
+fn declares_objective(item: &Item) -> bool {
+    let Ok(yes) = crate::memory::records::prompt::declares_objective(Some(&item.id), || {
+        Ok::<_, std::convert::Infallible>(item.kind == Kind::Objective)
+    });
+    yes
+}
+
+impl RestoredItem {
+    fn into_item(self, position: u32) -> Item {
+        Item {
+            id: self.id,
+            kind: self.kind,
+            content: self.content,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            position,
+        }
     }
 }
 

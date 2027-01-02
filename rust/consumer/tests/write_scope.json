@@ -1,0 +1,10 @@
+{
+  "reject": {
+    "code": null,
+    "message": "worker 'beta' would write files another running worker writes: 'alpha' also writes src/index.ts. Add 'alpha' to dependsOn so it runs after, or narrow the scopes — or omit writes entirely if this worker only reads."
+  },
+  "warn": [
+    "'alpha' also writes src/index.ts"
+  ],
+  "off": []
+}

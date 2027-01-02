@@ -1,15 +1,24 @@
 //! Application store requests. The run owns the revision, validation and write eligibility.
-use super::super::{
-    commands,
-    runtime_memory::{Config, FailureFacts, Load, Request, Save},
-};
+use super::super::runtime_memory::{FailureFacts, Load, Request, Save};
 use super::{Error, Session};
 use crate::run_engine::{Completion, Effect, EffectId, memory::Restored};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 mod access;
+mod binding;
+pub use binding::*;
+mod standalone;
 pub use crate::run_engine::memory::AgentMemoryConfig;
+pub use standalone::{InitialMemory, MemoryErrorCode};
+
+/// Resolve optional memory settings before building an agent. None selects the default limits
+/// with automatic objective capture and no seeds.
+pub fn resolve_memory_config(input: Option<AgentMemoryConfig>) -> Result<AgentMemoryConfig, Error> {
+    let config = input.unwrap_or_default();
+    config.validate()?;
+    Ok(config)
+}
 pub use access::{AgentMemory, AgentMemoryItem, AgentMemoryKind, AgentMemorySeed};
 
 /// Options for a store with an application-owned key.
@@ -94,14 +103,14 @@ pub enum StoreFailure {
 impl Session {
     /// Attach a store before starting a conversation.
     pub fn bind_store(&mut self, options: StoreOptions) -> Result<(), Error> {
-        self.check_open()?;
-        let binding = commands::MemoryBinding {
-            config: Config::fixed(options)?,
-            agent_id: self.agent_id.clone(),
-            conversation_id: String::new(),
-        };
-        self.state.memory_binding = self.state.prepare_memory_binding(Some(binding))?;
-        Ok(())
+        self.bind_destination(Some(options.try_into()?))
+    }
+}
+
+impl StoreCall {
+    /// Child signal cancelled by the caller, with an independent per-operation deadline.
+    pub fn signal(&self, parent: &super::Cancel) -> super::Cancel {
+        parent.model_signal()
     }
 }
 

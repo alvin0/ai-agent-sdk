@@ -1,5 +1,6 @@
 use crate::io::bridge::{PolicyEffect, PolicyResult, callback_error};
 use crate::io::{AbortSignal, Host};
+use crate::run_engine::agent::MemoryErrorCode;
 use serde_json::{Value, json};
 
 pub async fn run(host: &impl Host, input: &Value, signal: &AbortSignal) -> PolicyResult {
@@ -71,33 +72,19 @@ async fn effect(host: &impl Host, signal: &AbortSignal, kind: &str, input: Value
 }
 
 pub(super) fn resume(input: &Value) -> PolicyResult {
-    let mismatch = || {
-        json!({"code": "MEMORY_BINDING_MISMATCH",
-        "message": "The supplied memory binding does not match the persisted session"})
-    };
-    let persisted = input.get("id");
+    let id = input.get("id");
     let binding = input.get("binding");
-    if input.get("accessor") == Some(&Value::Bool(true)) {
-        return Err(mismatch());
-    }
-    let Some(id) = persisted else {
-        return if binding.is_none() {
-            Ok(Value::Null)
-        } else {
-            Err(mismatch())
-        };
+    let invalid = input.get("accessor") == Some(&Value::Bool(true))
+        || id.is_some_and(|value| !value.is_string())
+        || binding.is_some_and(|value| !value.is_string());
+    let check = if invalid {
+        Err(MemoryErrorCode::BindingMismatch)
+    } else {
+        MemoryErrorCode::check(id.and_then(Value::as_str), binding.and_then(Value::as_str))
     };
-    if super::bounded_text(id, 256).is_none() {
-        return Err(mismatch());
-    }
-    let Some(binding) = binding else {
-        return Err(json!({"code": "MEMORY_BINDING_REQUIRED",
-            "message": "The persisted memory binding must be supplied to resume this session"}));
-    };
-    if binding != id {
-        return Err(mismatch());
-    }
-    Ok(Value::Null)
+    check
+        .map(|()| Value::Null)
+        .map_err(|reason| json!({"code":reason.code(),"message":reason.message()}))
 }
 
 pub(super) fn revision(host: &mut PolicyEffect<'_>, input: &Value) -> PolicyResult {

@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Task memory and its stores are complete for Rust applications (2027-01-02)
+
+- **Range:** the commit after `2e12707f`. Core ABI stays 1062. Business modules in `js_glue`: 27 → 25. Matrix: 58 → 60 done (`memory`, `store`), 60 → 58 partial. 0 open faults.
+- **Moved to the core:** whether a stored snapshot is accepted, what counts as the objective of a session, which message of a changed history takes its place, which memory text goes into a request, and how a load or a write ends in the report. `memory_host.rs` and `session_memory.rs` are counted as compatibility since this commit, they read the live objects of the caller.
+- **New for Rust applications:** a memory of its own that several sessions share (`AgentMemory`), restoring from a snapshot, error codes, stores with a name and a scope (`define_memory_store`, `MemoryBinding`), time limits and cancellation for loads and writes, and a choice for two workers that write to the same store: reject, warn or allow.
+- **Checks of the lane:** 659 tests of the Rust consumer, 349 of the CI job "Rust (default)", 839 comparisons on 0.1.19 in 200 files, 5,392 native tests in 683 files. WASM runs on GitHub.
+- **CI of `2e12707f`:** green, all 33 jobs.
+
 ## The summary of a long history is decided in the core (2027-01-02)
 
 - **Range:** the commit after `27ca0e06`. Core ABI stays 1062. Business modules in `js_glue`: 34 → 27. Matrix: 56 → 58 done (`standalone-compactor`, `optimize`), 62 → 60 partial. 0 open faults.

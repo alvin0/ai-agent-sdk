@@ -1,4 +1,5 @@
 //! Durable memory transactions. Records remain in opaque host slots while Rust orders admission.
+pub(crate) mod prompt;
 pub(crate) mod validation;
 
 use crate::{
@@ -11,7 +12,7 @@ use validation::{
     capacity, content_fault, id_fault, seed, selected_content, selected_id, selected_kind, text, timestamp,
 };
 
-const OBJECTIVE: &str = "original-objective";
+const OBJECTIVE: &str = prompt::ORIGINAL;
 const EMPTY_OBJECTIVE: &str = "[The original request contained non-text input.]";
 
 pub fn dispatch(operation: &str, limits: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
@@ -96,9 +97,9 @@ fn recheck(limits: &Value, id: &Value, width: &Value, host: &mut Effect<'_>) -> 
 
 fn snapshot_admission(host: &mut Effect<'_>) -> Result<Value, Fault> {
     if host("object", Value::Null)? != true
-        || host("version", Value::Null)?.as_u64() != Some(1)
+        || host("version", Value::Null)?.as_f64() != Some(f64::from(prompt::VERSION))
         || host("items", Value::Null)? != true
-        || host("markerValid", Value::Null)? != true
+        || (host("markerPresent", Value::Null)? == true && host("markerTrue", Value::Null)? != true)
     {
         return Err(Fault::new("TypeError", "unsupported agent memory snapshot"));
     }
@@ -122,7 +123,9 @@ fn restore(limits: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let explicit = host("marker", Value::Null)? == true;
     if explicit {
         let objective = host("lookup", json!(OBJECTIVE))?;
-        if objective.get("kind").and_then(Value::as_str) != Some("objective") {
+        if !prompt::declares_objective(Some(OBJECTIVE), || {
+            Ok::<_, Fault>(objective.get("kind").and_then(Value::as_str) == Some("objective"))
+        })? {
             return Err(explicit_fault());
         }
     }

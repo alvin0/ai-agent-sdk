@@ -123,14 +123,31 @@ fn key(host: &mut PolicyEffect<'_>) -> PolicyResult {
     let agent = identity(host, "agent")?;
     let conversation = identity(host, "conversation")?;
     let namespace = host("namespace", Value::Null)?;
-    Ok(json!(["ai-agent-sdk-memory", 1, namespace, agent, conversation]))
+    Ok(json!(record_key(namespace, agent, conversation)))
+}
+
+pub(crate) fn record_key<N, I>(namespace: N, agent: I, conversation: I) -> (&'static str, u8, N, I, I) {
+    ("ai-agent-sdk-memory", 1, namespace, agent, conversation)
+}
+
+pub(crate) const SCOPE_BYTES: usize = 8_192;
+pub(crate) const BINDING_BYTES: usize = 256;
+
+pub(crate) fn valid_identity(value: &str, bytes: usize) -> bool {
+    !value.is_empty() && bytes <= SCOPE_BYTES
 }
 
 fn identity(host: &mut PolicyEffect<'_>, kind: &str) -> PolicyResult {
     let facts = host(kind, Value::Null)?;
     let value = facts.get(0).cloned().unwrap_or_default();
-    if value.as_str().is_some_and(|id| !id.is_empty())
-        && facts.get(1).and_then(Value::as_u64).is_some_and(|bytes| bytes <= 8192)
+    let bytes = facts
+        .get(1)
+        .and_then(Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok());
+    if value
+        .as_str()
+        .zip(bytes)
+        .is_some_and(|(id, bytes)| valid_identity(id, bytes))
     {
         Ok(value)
     } else {

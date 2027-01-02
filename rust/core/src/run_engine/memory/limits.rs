@@ -13,11 +13,9 @@ use crate::{
 };
 
 impl AgentMemoryConfig {
-    /// Resolve and validate a complete memory configuration before opening a
-    /// session. Defaults enable objective capture with an empty seed list.
-    pub fn validate(&self) -> Result<(), Error> {
+    pub(in crate::run_engine) fn validate_limits(&self) -> Result<[f64; 3], Error> {
         check_injected(option_number(self.max_injected_chars), "maxInjectedChars").map_err(Error::config)?;
-        let limits = read_limits(
+        read_limits(
             |name, default| {
                 Ok(match name {
                     "maxItems" => option_number(self.max_items),
@@ -27,8 +25,13 @@ impl AgentMemoryConfig {
                 })
             },
             Error::config,
-        )?;
-        let mut budget = Budget::new(limits);
+        )
+    }
+
+    /// Validate a definition's memory limits and seeds. Unlike live upserts,
+    /// repeated seed identifiers in a definition are an error.
+    pub fn validate(&self) -> Result<(), Error> {
+        let mut budget = Budget::new(self.validate_limits()?);
         for seed in &self.seed {
             if seed.id.as_deref().is_some_and(|id| !valid_id(id)) {
                 return Err(Error::config(crate::memory::records::validation::ID));

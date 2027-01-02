@@ -235,6 +235,14 @@ impl Team {
         self.state.0.managed.as_ref()?.conversation(member.0)
     }
 
+    /// Write-scope warnings for this generation. The lead has no worker admission.
+    pub fn warnings(&self, member: Member) -> Option<&[String]> {
+        self.check(member).ok()?;
+        let id = super::coordinator::worker_id(member.0).ok()?;
+        let (_, _, warnings) = self.state.0.managed.as_ref()?.members.batch_admission_view(id).ok()?;
+        Some(warnings)
+    }
+
     /// Reserve a worker, deliver its initial task and release eligible work.
     pub fn spawn(&mut self, task: Task, now: Moment) -> Result<(Member, Batch), Error> {
         if task

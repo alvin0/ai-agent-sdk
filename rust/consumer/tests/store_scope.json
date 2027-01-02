@@ -1,0 +1,141 @@
+{
+  "fixed": {
+    "calls": [
+      [
+        "load",
+        "team",
+        false
+      ],
+      [
+        "commit",
+        "team",
+        null,
+        false,
+        1
+      ],
+      [
+        "load",
+        "team",
+        false
+      ],
+      [
+        "commit",
+        "team",
+        null,
+        false,
+        1
+      ],
+      [
+        "load",
+        "team",
+        false
+      ],
+      [
+        "commit",
+        "team",
+        null,
+        false,
+        1
+      ]
+    ],
+    "missing": [
+      "MEMORY_BINDING_REQUIRED",
+      "The persisted memory binding must be supplied to resume this session"
+    ],
+    "mismatch": [
+      "MEMORY_BINDING_MISMATCH",
+      "The supplied memory binding does not match the persisted session"
+    ],
+    "binding": "saved",
+    "id": "db",
+    "kind": "memory-store",
+    "version": 1,
+    "changed": true
+  },
+  "conversation": {
+    "calls": [
+      [
+        "load",
+        "[\"ai-agent-sdk-memory\",1,\"work\",\"a\",\"id\"]",
+        false
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-memory\",1,\"work\",\"a\",\"id\"]",
+        null,
+        false,
+        1
+      ],
+      [
+        "load",
+        "[\"ai-agent-sdk-memory\",1,\"work\",\"a\",\"id\"]",
+        false
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-memory\",1,\"work\",\"a\",\"id\"]",
+        null,
+        false,
+        1
+      ],
+      [
+        "load",
+        "[\"ai-agent-sdk-memory\",1,\"work\",\"a\",\"<fresh>\"]",
+        false
+      ],
+      [
+        "commit",
+        "[\"ai-agent-sdk-memory\",1,\"work\",\"a\",\"<fresh>\"]",
+        null,
+        false,
+        1
+      ]
+    ],
+    "missing": [
+      "MEMORY_BINDING_REQUIRED",
+      "The persisted memory binding must be supplied to resume this session"
+    ],
+    "mismatch": [
+      "MEMORY_BINDING_MISMATCH",
+      "The supplied memory binding does not match the persisted session"
+    ],
+    "binding": "saved",
+    "id": "db",
+    "kind": "memory-store",
+    "version": 1,
+    "changed": true
+  },
+  "receipts": [
+    {
+      "eventId": "e",
+      "status": "disabled",
+      "durable": false,
+      "boundary": "none"
+    },
+    [
+      null,
+      "observation receipt durable flag contradicts its boundary"
+    ],
+    [
+      null,
+      "observation receipt eventId mismatch"
+    ],
+    {
+      "eventId": "e",
+      "status": "rejected",
+      "durable": false,
+      "boundary": "none",
+      "reason": "capacity"
+    }
+  ],
+  "required": {
+    "aborted": true,
+    "committed": false,
+    "failed": true
+  },
+  "soft": {
+    "aborted": true,
+    "committed": false,
+    "failed": false
+  }
+}

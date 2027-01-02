@@ -15,12 +15,15 @@
       "removed": "Removed refusal of non-lossless attached histories. Decode projected rows with the restore path, including extension fields."
     },
     "modules": ["core/history_host/shared.rs"]},
-  {"audited": true, "auditedAt": "2027-01-01", "kind": "business", "core": "memory/config",
-    "decision": "Snapshot marker and prompt matching still use JS fields here. The engine owns memory changes between model requests and the render limit.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "memory/records/prompt",
+    "decision": "Capture live JS fields and callback identity. Core checks the objective marker and selects original and rewritten prompts, prompt injection and settlement.",
     "evidence": {
-      "items": ["memory/config.rs#render_budget", "memory/records/validation.rs#seed", "run_engine/request_projection.rs#render_memory"],
-      "fixtures": ["upgrade-memory-steps", "upgrade-wide-options"],
-      "removed": "Removed the 32-bit transfer ceiling and the second default render limit. Both stores check seeds through the same policy."
+      "items": ["memory/records.rs#snapshot_admission", "memory/records/prompt.rs#declares_objective",
+        "memory/records/prompt.rs#user_prompt", "memory/records/prompt.rs#target",
+        "memory/records/prompt.rs#producer", "memory/records/prompt.rs#select",
+        "run_engine/session/agent/store/binding.rs#check", "run_engine/session/runtime_memory.rs#capture"],
+      "fixtures": ["upgrade-memory-live", "upgrade-memory-steps", "upgrade-store-scope", "upgrade-wide-options"],
+      "removed": "Removed local snapshot marker acceptance, objective identity and rewrite selection, the prompt source and the disabled operation outcome."
     },
     "modules": ["core/memory_host.rs", "core/session_memory.rs"]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "run_engine/memory",

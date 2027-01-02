@@ -5,6 +5,8 @@ use super::{
     session::freeze,
     sync_policy::{self, at},
 };
+use crate::memory::records::prompt::{self, Rewrite};
+use crate::run_engine::AttemptStatus;
 use serde_json::{Value, json};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
@@ -153,16 +155,14 @@ impl<J: Js> Persistence<J> {
         let js = self.js;
         let ledger = self.get("ledger")?;
         let operation = self.get("operation")?;
-        let args = if js.equal(&status, &js.string("disabled")) {
-            vec![
+        let args = match prompt::Settlement::select(self.load, js.text(&status).as_deref()) {
+            prompt::Settlement::Disabled => vec![
                 operation,
-                js.string("error"),
+                js.string(AttemptStatus::turn_failure(true, false).label()),
                 js.record(&[("error", js.get_static(&self.get("result")?, "error")?)])?,
-            ]
-        } else if self.load && js.equal(&status, &js.string("success")) {
-            vec![operation, status, js.object()?]
-        } else {
-            vec![operation, status]
+            ],
+            prompt::Settlement::Loaded => vec![operation, status, js.object()?],
+            prompt::Settlement::Other => vec![operation, status],
         };
         js.call_static(&ledger, "endOperation", &args)?;
         Ok(())
@@ -194,10 +194,11 @@ fn render<J: Js>(js: J, memory: J::Value, max: J::Value, (accounting, hooks): (J
         if !js.is_undefined(&operation) {
             js.opt_call(&accounting, "endOperation", &[operation.clone(), js.string("success")])?;
         }
-        if js.equal(&js.get_static(&content, "length")?, &js.number(0.0)) {
+        let empty = js.equal(&js.get_static(&content, "length")?, &js.number(0.0));
+        let Some(producer) = prompt::producer(empty) else {
             return js.array(&[]);
-        }
-        let source = js.record(&[("kind", js.string("app")), ("producer", js.string("agent-task-memory"))])?;
+        };
+        let source = js.record(&[("kind", js.string("app")), ("producer", js.string(producer))])?;
         let block = js.record(&[("type", js.string("text")), ("text", content)])?;
         let input = js.record(&[("source", source), ("content", js.array(&[block])?)])?;
         js.array(&[js.invoke(&js.get_static(&hooks, "createUserMessage")?, &js.undefined(), &[input])?])
@@ -280,31 +281,31 @@ fn hold_message<J: Js>(js: J, messages: &J::Value, entry: &J::Value, seq: J::Val
 fn objective_prompt<J: Js>(js: J, entry: &J::Value) -> JsResult<J, bool> {
     let user = js.string("user");
     let event = js.get_static(entry, "event")?;
-    if !js.equal(&js.get_static(&event, "kind")?, &user) {
-        return Ok(false);
-    }
-    if !js.equal(
-        &js.get_static(&js.get_static(&js.get_static(entry, "event")?, "message")?, "role")?,
-        &user,
-    ) {
-        return Ok(false);
-    }
-    let message = js.get_static(&js.get_static(entry, "event")?, "message")?;
-    Ok(js.equal(&js.get_static(&js.get_static(&message, "source")?, "kind")?, &user))
+    let message = || js.get_static(&js.get_static(entry, "event")?, "message");
+    prompt::user_prompt(
+        js.equal(&js.get_static(&event, "kind")?, &user),
+        || Ok(js.equal(&js.get_static(&message()?, "role")?, &user)),
+        || Ok(js.equal(&js.get_static(&js.get_static(&message()?, "source")?, "kind")?, &user)),
+    )
 }
 
 fn replacement<J: Js>(js: J, op: &J::Value) -> JsResult<J> {
-    if !js.equal(op, &js.string("append")) {
-        if js.truthy(&js.get_static(op, "targets")?) {
-            let targets = js.get_static(op, "targets")?;
-            if js.equal(&js.get_static(&targets, "length")?, &js.number(1.0)) {
-                return js.get_static(&js.get_static(op, "targets")?, "0");
+    let selected = Rewrite::target(
+        js.equal(op, &js.string("append")),
+        || {
+            if !js.truthy(&js.get_static(op, "targets")?) {
+                return Ok::<_, J::Error>(None);
             }
-        } else if js.equal(&js.get_static(op, "from")?, &js.get_static(op, "to")?) {
-            return js.get_static(op, "from");
-        }
+            let targets = js.get_static(op, "targets")?;
+            Ok(Some(js.equal(&js.get_static(&targets, "length")?, &js.number(1.0))))
+        },
+        || Ok(js.equal(&js.get_static(op, "from")?, &js.get_static(op, "to")?)),
+    )?;
+    match selected {
+        Rewrite::Single => js.get_static(&js.get_static(op, "targets")?, "0"),
+        Rewrite::Range => js.get_static(op, "from"),
+        Rewrite::None => Ok(js.undefined()),
     }
-    Ok(js.undefined())
 }
 
 /// Preserve a published reference exactly while all four public fields agree.

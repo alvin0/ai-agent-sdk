@@ -22,15 +22,47 @@ pub(super) fn invalid(field: &str) -> Fault {
     Fault::invalid(format!("observation {field} is invalid"))
 }
 
+pub(crate) fn validate_event(matches: bool) -> Result<(), Fault> {
+    if !matches {
+        return Err(Fault::invalid("observation receipt eventId mismatch"));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_claim(
+    accepted: bool,
+    durable: bool,
+    no_boundary: bool,
+    reason: Option<&str>,
+) -> Result<(), Fault> {
+    if reason.is_some_and(|reason| {
+        !matches!(
+            reason,
+            "capacity" | "closed" | "processor-failed" | "exporter-unavailable"
+        )
+    }) {
+        return Err(invalid("receipt reason"));
+    }
+    if no_boundary == durable {
+        return Err(Fault::invalid(
+            "observation receipt durable flag contradicts its boundary",
+        ));
+    }
+    if !accepted && durable {
+        return Err(Fault::invalid(
+            "a rejected or disabled observation receipt cannot claim durability",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn receipt(input: &Value) -> Result<Value, Fault> {
     let receipt = input
         .get("receipt")
         .filter(|value| value.is_object())
         .ok_or_else(|| Fault::invalid("observation receipt must be an object"))?;
     let event_id = input.get("eventId");
-    if event_id != receipt.get("eventId") {
-        return Err(Fault::invalid("observation receipt eventId mismatch"));
-    }
+    validate_event(event_id == receipt.get("eventId"))?;
     let status = string(receipt.get("status"));
     if !matches!(status, "accepted" | "rejected" | "disabled") {
         return Err(invalid("receipt status"));
@@ -43,24 +75,12 @@ pub(super) fn receipt(input: &Value) -> Result<Value, Fault> {
     if !super::constants::EXPORTER_BOUNDARIES.contains(&boundary) {
         return Err(invalid("receipt boundary"));
     }
-    if receipt.get("reason").is_some()
-        && !matches!(
-            string(receipt.get("reason")),
-            "capacity" | "closed" | "processor-failed" | "exporter-unavailable"
-        )
-    {
-        return Err(invalid("receipt reason"));
-    }
-    if (boundary == "none") == durable {
-        return Err(Fault::invalid(
-            "observation receipt durable flag contradicts its boundary",
-        ));
-    }
-    if status != "accepted" && durable {
-        return Err(Fault::invalid(
-            "a rejected or disabled observation receipt cannot claim durability",
-        ));
-    }
+    validate_claim(
+        status == "accepted",
+        durable,
+        boundary == "none",
+        receipt.get("reason").map(|v| string(Some(v))),
+    )?;
     let mut result = json!({ "eventId": event_id, "status": status, "durable": durable, "boundary": boundary });
     if let Some(reason) = receipt.get("reason")
         && let Some(fields) = result.as_object_mut()

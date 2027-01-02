@@ -90,6 +90,25 @@ pub enum CaptureStatus {
     Accepted,
     /// The event was refused.
     Rejected,
+    /// Capture was disabled.
+    Disabled,
+}
+
+/// Validate the event id, reason and durability of a receipt from an external observer.
+/// A disabled or rejected receipt cannot claim storage.
+pub fn validate_capture_receipt(receipt: CaptureReceipt, event_id: &str) -> Result<CaptureReceipt> {
+    use crate::observation::validation::{validate_claim, validate_event};
+    validate_event(receipt.event_id == event_id)
+        .and_then(|()| {
+            validate_claim(
+                receipt.status == CaptureStatus::Accepted,
+                receipt.durable,
+                receipt.boundary == ObservationBoundary::None,
+                receipt.reason.as_deref(),
+            )
+        })
+        .map_err(|error| DeliveryError::new(error.message))?;
+    Ok(receipt)
 }
 
 /// Immediate capture status. Queue acceptance does not imply durable delivery.

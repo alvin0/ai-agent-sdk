@@ -1,0 +1,92 @@
+{
+  "edit": {
+    "version": 1,
+    "explicit": false,
+    "items": [
+      [
+        "memory-7",
+        "constraint",
+        "keep dates"
+      ],
+      [
+        "original-objective",
+        "objective",
+        "edited"
+      ]
+    ]
+  },
+  "copy": {
+    "version": 1,
+    "explicit": false,
+    "items": [
+      [
+        "memory-7",
+        "constraint",
+        "keep dates"
+      ],
+      [
+        "original-objective",
+        "objective",
+        "edited"
+      ],
+      [
+        "memory-8",
+        "decision",
+        "archive"
+      ]
+    ]
+  },
+  "kept": {
+    "version": 1,
+    "explicit": true,
+    "items": [
+      [
+        "memory-7",
+        "constraint",
+        "keep dates"
+      ],
+      [
+        "original-objective",
+        "objective",
+        "explicit"
+      ]
+    ]
+  },
+  "reset": {
+    "version": 1,
+    "explicit": false,
+    "items": []
+  },
+  "live": {
+    "version": 1,
+    "explicit": true,
+    "items": [
+      [
+        "original-objective",
+        "objective",
+        "explicit"
+      ]
+    ]
+  },
+  "restored": {
+    "version": 1,
+    "explicit": false,
+    "items": [
+      [
+        "memory-7",
+        "constraint",
+        "keep dates"
+      ],
+      [
+        "original-objective",
+        "objective",
+        "edited"
+      ]
+    ]
+  },
+  "codes": {
+    "BINDING_REQUIRED": "MEMORY_BINDING_REQUIRED",
+    "BINDING_MISMATCH": "MEMORY_BINDING_MISMATCH",
+    "INVALID_SCOPE": "MEMORY_INVALID_SCOPE"
+  }
+}

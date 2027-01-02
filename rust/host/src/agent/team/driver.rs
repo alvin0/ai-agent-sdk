@@ -140,8 +140,10 @@ impl Driver {
 
     pub(super) fn handle(&mut self, member: Member, name: String) -> Worker {
         let conversation_id = self.core.conversation_id(member).map(str::to_owned);
+        let warnings = self.core.warnings(member).unwrap_or_default().to_vec();
         let sender = self.channel(member);
         Worker {
+            warnings,
             conversation_id,
             member,
             name,

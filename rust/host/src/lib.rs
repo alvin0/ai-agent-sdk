@@ -28,10 +28,13 @@ pub use agent::approval::{
 pub use agent::{CheckpointContext, CheckpointRequest};
 pub use agent::{CompactionRequest, ContextCompactor};
 pub use agent::{InteractiveUserInputBroker, UserInputSubscription};
+pub use agent::{
+    MemoryBinding, MemoryCommitInput, MemoryCommitResult, MemoryLoadResult, MemoryStoreDefinition, MemoryStoreOptions,
+    define_memory_store, system_clock,
+};
 pub use agent::{NextDecision, ToolInterceptor};
 pub use core::memory::archive::LogInfo;
 pub use core::memory::archive::{ArchiveRequest, ContextOptimizationMetrics};
-pub use core::run_engine::agent::AgentMemoryConfig;
 pub use core::run_engine::agent::controls::{
     AGENT_CONTROL_TOOLS, AgentControlTools, AgentMode, Commentary, CompletionSubmission, TerminalRecovery,
     UserInputAnswer, UserInputChoice, UserInputDecision, UserInputQuestion, UserInputRequest, UserInputRequestId,
@@ -39,6 +42,7 @@ pub use core::run_engine::agent::controls::{
 };
 pub use core::run_engine::agent::pending::ApprovalDecision;
 pub use core::run_engine::agent::{AgentMemory, AgentMemoryItem, AgentMemoryKind, AgentMemorySeed};
+pub use core::run_engine::agent::{AgentMemoryConfig, MemoryErrorCode, resolve_memory_config};
 pub use core::run_engine::agent::{DenialSource, PermissionDecision, PermissionDenied, PermissionRequest};
 pub use core::run_engine::agent::{
     Hook, HookDecision, HookEvent, HookFailurePolicy, HookInput, HookMessageEvent, HookOutput,
@@ -50,6 +54,7 @@ pub use core::run_engine::agent::{
 pub use core::run_engine::agent::{
     HookEntry, HookEvents, HookSnapshot, TerminalRecoveryContext, TurnEndContext, TurnEndDecision,
 };
+pub use core::run_engine::agent::{MEMORY_STORE_API_VERSION, MemoryDestination, MemoryRequirement, MemoryScope};
 pub use core::run_engine::agent::{PostToolDecision, PostToolReview};
 pub use core::run_engine::{ModelStage, ToolCall};
 /// Validated settings and tool schemas shared by an agent's sessions.

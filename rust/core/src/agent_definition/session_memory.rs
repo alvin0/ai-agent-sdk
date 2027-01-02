@@ -3,6 +3,8 @@ use crate::io::{
     AbortSignal, Host,
     bridge::policy::{Effect, Fault},
 };
+use crate::memory::records::prompt::Settlement;
+use crate::run_engine::AttemptStatus;
 use serde_json::{Value, json};
 
 pub async fn persist(host: &impl Host, signal: &AbortSignal, request: &Value) -> Result<Value, Value> {
@@ -16,23 +18,20 @@ pub async fn persist(host: &impl Host, signal: &AbortSignal, request: &Value) ->
         if action == "load" && status.as_str() == Some("loaded") {
             call(host, signal, "materialize", Value::Null).await?;
         }
-        call(
-            host,
-            signal,
-            "end",
-            json!(if status.as_str() == Some("disabled") {
-                "disabled"
-            } else {
-                "success"
-            }),
-        )
-        .await
+        let end = Settlement::select(action == "load", status.as_str());
+        call(host, signal, "end", json!(end.completion())).await
     };
     match operation.await {
         Ok(value) => Ok(value),
         Err(error) => {
             let aborted = call(host, signal, "aborted", Value::Null).await? == Value::Bool(true);
-            call(host, signal, "end", json!(if aborted { "aborted" } else { "error" })).await?;
+            call(
+                host,
+                signal,
+                "end",
+                json!(AttemptStatus::turn_failure(true, aborted).label()),
+            )
+            .await?;
             Err(error)
         }
     }

@@ -45,6 +45,8 @@ pub enum Error {
     },
     /// The agent or session could not be opened.
     Config { message: String },
+    /// The supplied memory binding cannot be used for this session.
+    MemoryBinding(super::MemoryErrorCode),
     /// Provider failure with retry metadata retained.
     Model {
         code: String,
@@ -153,6 +155,7 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::MemoryBinding(code) => f.write_str(code.message()),
             Self::Team(reason) => reason.fmt(f),
             Self::HookHandler { message }
             | Self::Config { message }

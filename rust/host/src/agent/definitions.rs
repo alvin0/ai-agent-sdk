@@ -15,6 +15,7 @@ impl Agent {
             .filter_map(|schema| self.tools.get(&schema.name).cloned())
             .collect();
         AgentBuilder {
+            binding: self.binding.clone(),
             programs: self.programs.to_vec(),
             definition: self.definition.as_ref().clone(),
             tools,

@@ -79,7 +79,7 @@ impl Run {
         if required || aborted {
             self.failure = Some(failure);
         }
-        let status = if aborted { Status::Aborted } else { Status::Error };
+        let status = Status::turn_failure(true, aborted);
         run.tallies.memory.record(status);
         // An error that ends the run is told with the run.
         (status, self.failure.is_none().then_some(safe))

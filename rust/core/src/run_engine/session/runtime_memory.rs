@@ -4,6 +4,7 @@ pub(super) use failure::Failure;
 pub use failure::FailureFacts;
 
 use super::agent::{Error, MemoryWrite, StoreOptions, StoredMemory};
+use crate::memory::config::{BINDING_BYTES, SCOPE_BYTES, record_key};
 use crate::run_engine::{EffectId, Fault, memory::Restored};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,24 +12,36 @@ use serde_json::Value;
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Config {
-    binding_id: String,
-    requirement: Requirement,
-    scope: Scope,
+    pub(super) binding_id: String,
+    pub(super) requirement: Requirement,
+    pub(super) scope: Scope,
     timeout_ms: Option<u32>,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+/// Handling when the memory store is unavailable. Choose explicitly when binding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-enum Requirement {
+pub enum Requirement {
+    /// Fail the run.
     Required,
+    /// Disable persistence for the failed operation.
     BestEffort,
 }
 
-#[derive(Clone, Deserialize)]
+/// Choose whether a store key is isolated or explicitly shared across sessions.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
-enum Scope {
-    Conversation { namespace: String },
-    Fixed { key: String },
+pub enum Scope {
+    /// Separate records per agent and conversation.
+    Conversation {
+        /// Nonempty store namespace.
+        namespace: String,
+    },
+    /// Shared across sessions. Use only when this is intended.
+    Fixed {
+        /// Shared nonempty store key.
+        key: String,
+    },
 }
 
 pub(super) struct Binding {
@@ -39,36 +52,66 @@ pub(super) struct Binding {
 }
 
 impl Config {
+    pub(super) fn valid_id(id: &str) -> bool {
+        bounded(id, BINDING_BYTES)
+    }
+
+    pub(super) fn scoped(binding_id: String, scope: Scope, requirement: Requirement) -> Result<Self, Error> {
+        let config = Self {
+            binding_id,
+            scope,
+            requirement,
+            timeout_ms: None,
+        };
+        config
+            .check()
+            .map_err(|_| Error::MemoryBinding(super::agent::MemoryErrorCode::InvalidScope))?;
+        Ok(config)
+    }
+
+    pub(super) fn set_timeout(&mut self, duration: std::time::Duration) -> Result<(), Error> {
+        let ms = u32::try_from(duration.as_nanos().div_ceil(1_000_000))
+            .map_err(|_| Error::config("invalid store timeout"))?;
+        self.timeout_ms = Some(ms);
+        self.check().map_err(|_| Error::config("invalid store timeout"))
+    }
+
     pub(super) fn fixed(options: StoreOptions) -> Result<Self, Error> {
-        let timeout_ms = options
-            .timeout
-            .map(|d| {
-                u32::try_from(d.as_nanos().div_ceil(1_000_000)).map_err(|_| Error::config("invalid store timeout"))
-            })
-            .transpose()?;
-        Ok(Self {
-            binding_id: "session".into(),
-            scope: Scope::Fixed { key: options.key },
-            requirement: if options.required {
+        let mut config = Self::scoped(
+            "session".into(),
+            Scope::Fixed { key: options.key },
+            if options.required {
                 Requirement::Required
             } else {
                 Requirement::BestEffort
             },
-            timeout_ms,
-        })
+        )?;
+        if let Some(timeout) = options.timeout {
+            config.set_timeout(timeout)?;
+        }
+        Ok(config)
+    }
+
+    fn check(&self) -> Result<(), Fault> {
+        let name = match &self.scope {
+            Scope::Fixed { key } => key,
+            Scope::Conversation { namespace } => namespace,
+        };
+        if !Self::valid_id(&self.binding_id)
+            || !bounded(name, SCOPE_BYTES)
+            || self.timeout_ms.is_some_and(|ms| ms == 0 || ms > 2_147_483_647)
+        {
+            return Err(Fault::InvalidMemory);
+        }
+        Ok(())
     }
 
     pub(super) fn capture(self, agent: &str, conversation: &str) -> Result<Binding, Fault> {
-        if !bounded(&self.binding_id, 256) || self.timeout_ms.is_some_and(|ms| ms == 0 || ms > 2_147_483_647) {
-            return Err(Fault::InvalidMemory);
-        }
+        self.check()?;
         let key = match self.scope {
-            Scope::Fixed { key } if bounded(&key, 8_192) => key,
-            Scope::Conversation { namespace }
-                if bounded(&namespace, 8_192) && valid_identity(agent) && valid_identity(conversation) =>
-            {
-                serde_json::to_string(&("ai-agent-sdk-memory", 1, namespace, agent, conversation))
-                    .map_err(|_| Fault::InvalidMemory)?
+            Scope::Fixed { key } => key,
+            Scope::Conversation { namespace } if valid_identity(agent) && valid_identity(conversation) => {
+                serde_json::to_string(&record_key(namespace, agent, conversation)).map_err(|_| Fault::InvalidMemory)?
             }
             _ => return Err(Fault::InvalidMemory),
         };
@@ -83,12 +126,11 @@ impl Config {
 
 fn valid_identity(value: &str) -> bool {
     let (_, bytes) = crate::js_json_utf16::text_size(value);
-    bytes > 0 && bytes <= 8_192
+    crate::memory::config::valid_identity(value, bytes)
 }
 
 fn bounded(value: &str, limit: usize) -> bool {
-    let (_, bytes) = crate::js_json_utf16::text_size(value);
-    bytes > 0 && bytes <= limit && crate::provider_http::policy::js_trim(value) == value
+    crate::composition::string_is_bounded(value, limit)
 }
 
 #[derive(Clone, Debug, Serialize)]

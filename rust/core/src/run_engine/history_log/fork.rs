@@ -59,7 +59,12 @@ impl HistoryLog {
             let HistoryEvent::User { message } = &row.event else {
                 continue;
             };
-            if super::human_input(message) && found.is_none_or(|(seq, _)| row.surface_op.rewrites() == Some(seq)) {
+            let Ok(user) = crate::memory::records::prompt::user_prompt(
+                true,
+                || Ok::<_, std::convert::Infallible>(message.role == "user"),
+                || Ok(super::human_input(message)),
+            );
+            if user && found.is_none_or(|(seq, _)| row.surface_op.rewrites() == Some(seq)) {
                 found = Some((row.seq, message));
             }
         }

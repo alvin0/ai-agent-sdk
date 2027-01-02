@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
 
-pub(super) const SNAPSHOT_VERSION: u8 = 1;
-const OBJECTIVE: &str = "original-objective";
+pub(super) const SNAPSHOT_VERSION: u8 = crate::memory::records::prompt::VERSION;
+const OBJECTIVE: &str = crate::memory::records::prompt::ORIGINAL;
 
 use crate::team::memory::Kind;
 
@@ -239,9 +239,7 @@ impl Memory {
     }
 
     pub(super) fn prompt(id: String, text: String) -> Option<Message> {
-        if text.is_empty() {
-            return None;
-        }
+        let producer = crate::memory::records::prompt::producer(text.is_empty())?;
         Some(Message {
             role: "user".into(),
             content: vec![ContentBlock {
@@ -250,7 +248,7 @@ impl Memory {
             }],
             extra: ExtraFields::from_iter([
                 ("id".into(), json!(id)),
-                ("source".into(), json!({"kind":"app", "producer":"agent-task-memory"})),
+                ("source".into(), json!({"kind":"app", "producer":producer})),
             ]),
         })
     }

@@ -29,7 +29,7 @@ mod run;
 mod snapshot;
 mod spill;
 mod store;
-pub use store::{MemoryStore, StoreFuture};
+pub use store::*;
 pub mod team;
 mod tools;
 mod work;
@@ -46,6 +46,7 @@ type Tools = HashMap<String, Arc<dyn Tool>>;
 /// A validated, reusable agent definition and its tool implementations.
 #[derive(Clone)]
 pub struct Agent {
+    binding: Option<MemoryBinding>,
     definition: Arc<Definition>,
     tools: Arc<Tools>,
     programs: Arc<[crate::code_mode::AgentProgram]>,
@@ -55,6 +56,7 @@ impl Agent {
     /// Begin defining an agent.
     pub fn builder(id: impl Into<String>) -> AgentBuilder {
         AgentBuilder {
+            binding: None,
             definition: Definition::new(id.into()),
             tools: Vec::new(),
             programs: Vec::new(),
@@ -70,7 +72,9 @@ impl Agent {
             on_error: None,
             usage: UsagePolicy::default(),
             accounting: None,
-            store: None,
+            initial_memory: None,
+            conversation: None,
+            store: self.binding.clone().map(store::Setup::Named),
             spill: None,
             handlers: callbacks::Handlers::default(),
             options: self.definition.session_options(),
@@ -82,6 +86,7 @@ impl Agent {
 
 /// Builder for an agent and its capabilities.
 pub struct AgentBuilder {
+    binding: Option<MemoryBinding>,
     definition: Definition,
     tools: Vec<Arc<dyn Tool>>,
     programs: Vec<crate::code_mode::AgentProgram>,
@@ -152,6 +157,7 @@ impl AgentBuilder {
         let names = self.definition.tools.iter().map(|schema| schema.name.clone());
         let tools = names.zip(self.tools).collect();
         Ok(Agent {
+            binding: self.binding,
             definition: Arc::new(self.definition),
             tools: Arc::new(tools),
             programs: self.programs.into(),
@@ -167,7 +173,9 @@ pub struct SessionBuilder {
     usage: UsagePolicy,
     accounting: Option<Arc<dyn crate::RunAccountingPort>>,
     on_error: Option<retry::Handler>,
-    store: Option<(crate::StoreOptions, Arc<dyn MemoryStore>)>,
+    initial_memory: Option<agent::InitialMemory>,
+    conversation: Option<String>,
+    store: Option<store::Setup>,
     spill: Option<Arc<dyn crate::spill::SpillStore>>,
     handlers: callbacks::Handlers,
     options: agent::SessionOptions,
@@ -254,31 +262,6 @@ impl SessionBuilder {
         self.initialize(|definition, now| agent::Session::with_history(definition, now, history))
     }
 
-    fn open_with(self, snapshot: Option<agent::SessionSnapshot>) -> Result<Session, Error> {
-        self.initialize(|definition, now| match snapshot {
-            Some(saved) => agent::Session::restore(definition, now, saved),
-            None => agent::Session::open(definition, now),
-        })
-    }
-
-    fn initialize(
-        self,
-        open: impl FnOnce(&Definition, agent::Moment) -> Result<agent::Session, Error>,
-    ) -> Result<Session, Error> {
-        let Prepared {
-            mut resources,
-            definition,
-            store,
-        } = self.prepare()?;
-        let mut state = open(&definition, resources.clock.now())?;
-        if let Some(options) = store {
-            state.bind_store(options)?;
-        }
-        skills::attach(&state, &mut resources.tools);
-        state.bind_requests(&mut resources.requests, &clock::Entropy)?;
-        Ok(Session { state, resources })
-    }
-
     fn prepare(self) -> Result<Prepared, Error> {
         self.prepare_for(true)
     }
@@ -306,7 +289,7 @@ impl SessionBuilder {
         } else {
             (None, None)
         };
-        let (options, store) = self.store.unzip();
+        let (options, store) = self.store.map(store::Setup::prepare).transpose()?.unzip();
         let resources = Resources {
             accounting: self.accounting,
             programs: crate::code_mode::AgentProgram::bind(self.agent.programs, &definition.programs),
@@ -335,7 +318,7 @@ impl SessionBuilder {
 struct Prepared {
     resources: Resources,
     definition: Arc<Definition>,
-    store: Option<crate::StoreOptions>,
+    store: Option<agent::MemoryDestination>,
 }
 
 struct Resources {
@@ -343,7 +326,7 @@ struct Resources {
     estimator: Option<UsageEstimator>,
     providers: providers::Providers,
     spill: Option<Arc<dyn crate::spill::SpillStore>>,
-    store: Option<Arc<dyn MemoryStore>>,
+    store: Option<store::Port>,
     owner: Option<Arc<Gate>>,
     tools: Arc<Tools>,
     programs: Arc<[crate::code_mode::AgentProgram]>,

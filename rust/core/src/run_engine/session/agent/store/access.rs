@@ -12,8 +12,8 @@ pub type AgentMemoryKind = crate::team::memory::Kind;
 /// items are snapshots. No lock is held while a tool or model is running.
 #[derive(Clone)]
 pub struct AgentMemory {
-    data: JsonMemory,
-    clock: Arc<dyn Clock>,
+    pub(super) data: JsonMemory,
+    pub(super) clock: Arc<dyn Clock>,
 }
 
 impl Session {

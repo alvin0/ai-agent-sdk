@@ -260,6 +260,8 @@ impl Packet {
 
 /// A single-owner state machine. History survives runs and interruptions.
 pub struct Session {
+    destination: Option<MemoryDestination>,
+    restored_binding: Option<Option<String>>,
     skills: Option<Box<skills::State>>,
     programs: Option<Box<crate::run_engine::program::Config>>,
     request_settings: RequestSettings,
