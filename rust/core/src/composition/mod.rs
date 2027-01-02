@@ -1,6 +1,7 @@
 //! Portable decisions and host-effect sequences for composed runtimes.
 
 mod activation;
+pub use activation::{ComponentCloseError, ComponentCloseReport, ComponentCloseStatus};
 mod admission;
 pub mod registry;
 mod routes;
@@ -23,8 +24,12 @@ mod embedding_state;
 mod embedding_usage;
 mod exporter;
 pub(crate) mod failover;
+pub use failover::plugin as failover_plugin;
 pub mod login;
-pub use failover::{Candidate, Failover, FailoverEvent, FailoverPolicy};
+pub use failover::{
+    Candidate, Failover, FailoverEvent, FailoverMember, FailoverPolicy, default_failover_cooldown,
+    default_should_failover,
+};
 pub mod facade_constants;
 mod integration;
 pub(crate) use integration::record::IntegrationLog;
@@ -38,6 +43,7 @@ pub(crate) mod observation;
 pub mod observation_port;
 mod options;
 mod provider;
+pub use provider::ModelTarget;
 mod queue;
 mod resource;
 pub mod retry;

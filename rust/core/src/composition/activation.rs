@@ -93,7 +93,7 @@ pub(super) fn dispatch(input: &Value) -> PolicyResult {
             occupied,
             allowed,
         } => claims(routes, occupied, &allowed, replacing),
-        Step::CloseRow { id, code } => Ok(close_row(id, code)),
+        Step::CloseRow { id, code } => Ok(json!(ComponentCloseReport::provider(id, code))),
     }
 }
 
@@ -149,20 +149,73 @@ fn rollback(id: String, code: &str, aborted: bool, count: u32) -> Value {
     }})
 }
 
-fn close_row(id: String, code: Option<String>) -> Value {
-    let mut row = json!({"kind": "provider-registration", "id": id, "status": "closed"});
-    if let Some(code) = code {
-        let status = if code == "CAPABILITY_CLEANUP_TIMEOUT" {
-            "timed-out"
-        } else {
-            "failed"
+/// Terminal state of a registered component.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ComponentCloseStatus {
+    /// All cleanup hooks returned normally.
+    Closed,
+    /// At least one cleanup failed.
+    Failed,
+    /// The cleanup deadline elapsed.
+    TimedOut,
+}
+
+/// A public cleanup diagnostic. No details of private member callbacks escape.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct ComponentCloseError {
+    /// Stable SDK failure code.
+    pub code: String,
+    /// Where cleanup failed.
+    pub stage: &'static str,
+    /// Application-independent diagnostic.
+    pub message: &'static str,
+}
+
+/// Result for one public component, shared by every caller of close.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct ComponentCloseReport {
+    /// Component category, currently provider-registration.
+    pub kind: &'static str,
+    /// Opaque id in installation order, independent of the provider's private name.
+    pub id: String,
+    /// Result of releasing the registration.
+    pub status: ComponentCloseStatus,
+    /// Absent after a successful cleanup.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<ComponentCloseError>,
+}
+
+impl ComponentCloseReport {
+    fn provider(id: String, code: Option<String>) -> Self {
+        let status = match code.as_deref() {
+            None => ComponentCloseStatus::Closed,
+            Some("CAPABILITY_CLEANUP_TIMEOUT") => ComponentCloseStatus::TimedOut,
+            Some(_) => ComponentCloseStatus::Failed,
         };
-        if let Some(fields) = row.as_object_mut() {
-            fields.insert("status".into(), json!(status));
-            fields.insert("error".into(), json!({
-                "code": code, "stage": "provider-cleanup", "message": "Provider cleanup did not complete synchronously",
-            }));
+        Self {
+            kind: "provider-registration",
+            id,
+            status,
+            error: code.map(|code| ComponentCloseError {
+                code,
+                stage: "provider-cleanup",
+                message: "Provider cleanup did not complete synchronously",
+            }),
         }
     }
-    row
+
+    /// Release private registrations in reverse, retaining one result per public provider.
+    pub fn release<T, E>(groups: Vec<Vec<T>>, mut cleanup: impl FnMut(T) -> Result<(), E>) -> Vec<Self> {
+        groups
+            .into_iter()
+            .enumerate()
+            .rev()
+            .map(|(index, registrations)| {
+                let failures = super::failover::plugin::dispose(registrations, &mut cleanup);
+                let code = (!failures.is_empty()).then(|| "CAPABILITY_CLEANUP_FAILED".to_owned());
+                Self::provider(format!("provider-{index}"), code)
+            })
+            .collect()
+    }
 }

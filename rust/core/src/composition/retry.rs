@@ -1,4 +1,5 @@
 //! A retry decorator over owned model streams. Dropping an attempt closes it before notification.
+use crate::composition::registry::metadata::{ModelDiscovery, ResolvedModelInfo};
 mod policy;
 mod request;
 mod resolved;
@@ -97,6 +98,14 @@ impl Retrying {
 }
 
 impl Model for Retrying {
+    fn list_models(&self, provider: String, cancel: Cancel) -> ModelDiscovery<Vec<ResolvedModelInfo>> {
+        self.model.list_models(provider, cancel)
+    }
+
+    fn resolve_model(&self, provider: String, id: String, cancel: Cancel) -> ModelDiscovery<ResolvedModelInfo> {
+        self.model.resolve_model(provider, id, cancel)
+    }
+
     fn input_modalities(&self, model: &str) -> Option<&[crate::run_engine::agent::InputModality]> {
         self.model.input_modalities(model)
     }

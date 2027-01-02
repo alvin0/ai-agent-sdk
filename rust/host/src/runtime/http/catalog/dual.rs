@@ -52,7 +52,18 @@ impl OpenAiDualApiAdapter {
     }
 }
 
+use crate::runtime::{ModelDiscovery, ResolvedModelInfo};
 impl Model for OpenAiDualApiAdapter {
+    fn list_models(&self, provider: String, _cancel: crate::Cancel) -> ModelDiscovery<Vec<ResolvedModelInfo>> {
+        let result = ResolvedModelInfo::catalog(&provider, self.catalog(), |id| self.resolve_model(id));
+        Box::pin(async move { result })
+    }
+
+    fn resolve_model(&self, provider: String, id: String, _cancel: crate::Cancel) -> ModelDiscovery<ResolvedModelInfo> {
+        let result = self.resolve_model(&id).map(|entry| entry.on_route(provider));
+        Box::pin(async move { result })
+    }
+
     fn input_modalities(&self, id: &str) -> Option<&[crate::core::run_engine::agent::InputModality]> {
         self.adapter(id).input_modalities(id)
     }

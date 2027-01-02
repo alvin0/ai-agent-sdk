@@ -1,12 +1,11 @@
 //! Host capabilities for a migratable, single-owner session.
 use super::OutputFormat;
-use super::{Chunk, Error, Limits, Moment, ToolSchema};
+use super::{Error, Limits, Moment, ToolSchema};
 use crate::run_engine::{JsonSession, Messages, ModelStage};
-use futures_util::{Stream, StreamExt, task::AtomicWaker};
+use futures_util::task::AtomicWaker;
 use serde::Serialize;
 use std::{
     future::poll_fn,
-    pin::Pin,
     sync::{Arc, Mutex, OnceLock, Weak},
     task::Poll,
 };
@@ -302,84 +301,4 @@ impl RequestTemplate {
             cancel,
         }
     }
-}
-
-type Teardown = Pin<Box<dyn Future<Output = Result<(), Error>> + Send>>;
-
-/// A fallible model stream. A dispatch failure is its first item.
-pub struct ModelStream(
-    Pin<Box<dyn Stream<Item = Result<Chunk, Error>> + Send>>,
-    Option<Teardown>,
-);
-
-impl ModelStream {
-    /// Own a provider stream until completion, cancellation or drop.
-    pub fn new(stream: impl Stream<Item = Result<Chunk, Error>> + Send + 'static) -> Self {
-        Self(Box::pin(stream), None)
-    }
-
-    /// Add cleanup to run on early close, e.g. returning a provider lease. None by default.
-    /// A retry decorator waits for this future before retrying. Natural exhaustion and
-    /// synchronous drop discard it. The stream must release resources safely on drop.
-    pub fn with_teardown(self, closing: impl Future<Output = ()> + Send + 'static) -> Self {
-        self.with_close(async move {
-            closing.await;
-            Ok(())
-        })
-    }
-
-    pub(crate) fn with_close(mut self, closing: impl Future<Output = Result<(), Error>> + Send + 'static) -> Self {
-        self.1 = Some(Box::pin(closing));
-        self
-    }
-
-    pub(crate) fn take_teardown(&mut self) -> Option<Teardown> {
-        self.1.take()
-    }
-
-    /// Release the stream, then await optional cleanup. By default this returns immediately.
-    /// A retry decorator applies its configured teardown timeout to this wait.
-    pub async fn close(mut self) -> Result<(), Error> {
-        let pending = self.take_teardown();
-        drop(self);
-        if let Some(closing) = pending {
-            closing.await?;
-        }
-        Ok(())
-    }
-
-    /// Read one chunk without prefetching.
-    pub async fn next(&mut self) -> Option<Result<Chunk, Error>> {
-        let item = self.0.next().await;
-        if item.is_none() {
-            self.1 = None;
-        }
-        item
-    }
-}
-
-/// A model provider. Streams are owned by their individual runs.
-pub trait Model: Send + Sync {
-    /// Advertised inputs for this model. The default accepts all types.
-    fn input_modalities(&self, _model: &str) -> Option<&[super::InputModality]> {
-        None
-    }
-
-    /// Start a call, returning its independent stream.
-    fn stream(&self, request: ModelRequest) -> ModelStream;
-}
-
-impl<F, S> Model for F
-where
-    F: Fn(ModelRequest) -> S + Send + Sync,
-    S: Stream<Item = Result<Chunk, Error>> + Send + 'static,
-{
-    fn stream(&self, request: ModelRequest) -> ModelStream {
-        ModelStream::new(self(request))
-    }
-}
-
-/// Supply a finite sequence of successful model chunks, for example in a test provider.
-pub fn model_stream<const N: usize>(chunks: [Chunk; N]) -> impl Stream<Item = Result<Chunk, Error>> + Send {
-    futures_util::stream::iter(chunks.into_iter().map(Ok))
 }

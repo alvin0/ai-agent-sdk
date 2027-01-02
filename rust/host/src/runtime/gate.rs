@@ -33,12 +33,18 @@ pub(crate) struct Gate {
     state: Mutex<State>,
     drained: Notify,
     closed: watch::Sender<Option<CloseReport>>,
+    installed: super::failover::Installed,
 }
 
 impl Gate {
-    pub(super) fn new(observers: Option<Arc<Observers>>, logger: Option<crate::observability::Logger>) -> Self {
+    pub(super) fn new(
+        observers: Option<Arc<Observers>>,
+        logger: Option<crate::observability::Logger>,
+        installed: super::failover::Installed,
+    ) -> Self {
         Self {
             logger,
+            installed,
             lost: AtomicU64::default(),
             state: Mutex::new(State {
                 observers,
@@ -102,7 +108,8 @@ impl Gate {
         // Outstanding leases retain their senders until their final report.
         state.observers = None;
         if let Some(done) = state.admission.finish(false) {
-            self.closed.send_replace(Some(done));
+            drop(state);
+            self.publish(done);
             return false;
         }
         true
@@ -121,7 +128,7 @@ impl Gate {
             });
         }
         loop {
-            if let Some(done) = *receiver.borrow_and_update() {
+            if let Some(done) = receiver.borrow_and_update().clone() {
                 return done;
             }
             // The sender is held by self for the entire wait.
@@ -140,6 +147,11 @@ impl Gate {
         for token in pending.into_values() {
             token.cancel("runtime close deadline reached");
         }
+        self.publish(report);
+    }
+
+    fn publish(&self, mut report: CloseReport) {
+        report.components = self.installed.close();
         self.closed.send_replace(Some(report));
     }
 }

@@ -18,6 +18,7 @@ pub struct RouteMap {
     routes: HashMap<String, u32>,
     owners: Vec<u32>,
     defaults: Vec<u32>,
+    ids: HashMap<u32, String>,
 }
 
 impl RouteMap {
@@ -75,6 +76,19 @@ impl RouteMap {
             default_route: self.token(route),
         }
         .select(0, explicit_id)
+    }
+
+    pub(super) fn assign_default(&mut self, index: usize, route: &str, model: String) {
+        let token = self.token(Some(route));
+        if let Some(slot) = self.defaults.get_mut(index) {
+            *slot = token;
+            self.ids.insert(token, model);
+        }
+    }
+
+    pub(super) fn default_id(&self, owner: u32) -> Option<&str> {
+        let index = usize::try_from(owner.checked_sub(1)?).ok()?;
+        self.ids.get(self.defaults.get(index)?).map(String::as_str)
     }
 
     /// Find a registered provider for a named model.

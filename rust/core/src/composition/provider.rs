@@ -1,4 +1,5 @@
 mod model;
+pub use model::ModelTarget;
 
 use crate::embedding::preflight::{ProviderClaims, operation};
 use crate::io::bridge::{PolicyEffect, PolicyResult};

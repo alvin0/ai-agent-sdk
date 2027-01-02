@@ -1,0 +1,229 @@
+{
+  "cases": [
+    {
+      "state": "ok",
+      "list": [
+        {
+          "provider": "public",
+          "id": "m",
+          "name": "listed",
+          "maxOutputTokens": 32
+        }
+      ],
+      "resolved": {
+        "provider": "public",
+        "id": "alias",
+        "name": "resolved private",
+        "maxOutputTokens": 12,
+        "defaultMaxTokens": 8
+      },
+      "trace": [
+        "list a",
+        "list b",
+        "resolve a/alias",
+        "resolve b/private"
+      ]
+    },
+    {
+      "state": "empty",
+      "list": [
+        {
+          "provider": "public",
+          "id": "m",
+          "name": "listed",
+          "maxOutputTokens": 32
+        }
+      ],
+      "resolved": {
+        "provider": "public",
+        "id": "alias",
+        "name": "resolved private",
+        "maxOutputTokens": 12,
+        "defaultMaxTokens": 8
+      },
+      "trace": [
+        "list a",
+        "list b",
+        "list c",
+        "resolve a/alias",
+        "resolve b/private"
+      ]
+    },
+    {
+      "state": "error",
+      "list": [],
+      "resolved": "unknown c",
+      "trace": [
+        "list a",
+        "list b",
+        "list c",
+        "resolve a/alias",
+        "resolve b/private",
+        "resolve c/alias"
+      ]
+    },
+    {
+      "state": "cancel",
+      "list": "offline",
+      "resolved": "unknown a",
+      "trace": [
+        "list a",
+        "resolve a/alias"
+      ]
+    }
+  ],
+  "policy": {
+    "rows": [
+      [
+        "SERVER",
+        true,
+        10000
+      ],
+      [
+        "AUTH",
+        true,
+        300000
+      ],
+      [
+        "ABORTED",
+        false,
+        10000
+      ],
+      [
+        "INVALID_REQUEST",
+        false,
+        10000
+      ],
+      [
+        "RATE_LIMIT",
+        true,
+        30000
+      ],
+      [
+        "QUOTA",
+        true,
+        900000
+      ]
+    ],
+    "defaults": {
+      "authCooldownMs": 300000,
+      "quotaCooldownMs": 900000,
+      "rateLimitCooldownMs": 30000,
+      "transientCooldownMs": 10000,
+      "maxCooldownMs": 86400000
+    },
+    "provider": {
+      "id": "public",
+      "name": "Pool"
+    }
+  },
+  "metadata": [
+    {
+      "provider": "route",
+      "id": "alias",
+      "name": "resolved wire",
+      "maxOutputTokens": 12,
+      "defaultMaxTokens": 8,
+      "reasoning": {
+        "efforts": [
+          {
+            "id": "steady",
+            "name": "Steady"
+          }
+        ]
+      },
+      "context": {
+        "contextWindow": 200000
+      },
+      "inputModalities": [
+        "text",
+        "image",
+        "document"
+      ]
+    },
+    {
+      "provider": "route",
+      "id": "alias",
+      "name": "resolved wire",
+      "maxOutputTokens": 12,
+      "defaultMaxTokens": 8,
+      "reasoning": {
+        "efforts": [
+          {
+            "id": "steady",
+            "name": "Steady"
+          }
+        ]
+      },
+      "context": {
+        "contextWindow": 900
+      },
+      "inputModalities": [
+        "text",
+        "image",
+        "document"
+      ]
+    },
+    [
+      "INVALID_MODEL_INFO",
+      "route \"route\" model metadata exceeds the configured registry limit"
+    ]
+  ],
+  "plugin": {
+    "routes": [
+      "pool"
+    ],
+    "model": {
+      "provider": "pool",
+      "id": "alias"
+    },
+    "text": "ok",
+    "trace": [
+      "setup first",
+      "setup second",
+      "resolve private/alias",
+      "resolve private/pinned",
+      "stream private/pinned",
+      "drop second",
+      "drop first"
+    ]
+  },
+  "override": {
+    "trace": [
+      "resolve b/two",
+      "stream b/two",
+      "resolve a/one",
+      "stream a/one",
+      "effort steady"
+    ],
+    "runs": [
+      "ok",
+      "Route \"c\" has no configured model default; give the agent a full target { provider: \"c\", id: '<model-id>' } or set defaultModel on that route",
+      "ok"
+    ]
+  },
+  "cleanup": {
+    "trace": [
+      "b",
+      "a"
+    ],
+    "results": [
+      [
+        {
+          "kind": "provider-registration",
+          "id": "provider-0",
+          "status": "failed",
+          "error": true
+        }
+      ],
+      [
+        {
+          "kind": "provider-registration",
+          "id": "provider-0",
+          "status": "failed",
+          "error": true
+        }
+      ]
+    ]
+  }
+}

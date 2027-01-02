@@ -45,10 +45,14 @@ pub(super) fn tag(mut chunk: Chunk, owner: &Value) -> Chunk {
     chunk
 }
 
-fn source(message: &Message) -> Option<&Value> {
+pub(crate) fn source(message: &Message) -> Option<&Value> {
     let source = message.extra.get("source")?;
-    (message.role == "assistant" && source.get("kind")? == "model" && source.get("replayState").is_some())
-        .then_some(source)
+    let Ok(replay) = has_replay(
+        message.role == "assistant",
+        || Ok::<_, std::convert::Infallible>(source.get("kind").is_some_and(|kind| kind == "model")),
+        || Ok(source.get("replayState").is_some()),
+    );
+    replay.then_some(source)
 }
 
 pub(super) fn project(request: &mut ModelRequest, owner: &Value) {
@@ -73,9 +77,37 @@ pub(super) fn project(request: &mut ModelRequest, owner: &Value) {
                 }
             }
             Projection::Strip => {
-                if let Some(fields) = message.extra.get_mut("source").and_then(Value::as_object_mut) {
-                    fields.retain(|name, _| matches!(name.as_str(), "kind" | "provider" | "model"));
-                }
+                strip(message);
+            }
+        }
+    }
+}
+
+pub(crate) fn has_replay<E>(
+    assistant: bool,
+    from_model: impl FnOnce() -> Result<bool, E>,
+    replay: impl FnOnce() -> Result<bool, E>,
+) -> Result<bool, E> {
+    Ok(assistant && from_model()? && replay()?)
+}
+
+fn strip(message: &mut Message) {
+    if let Some(fields) = message.extra.get_mut("source").and_then(Value::as_object_mut) {
+        fields.retain(|name, _| matches!(name.as_str(), "kind" | "provider" | "model"));
+    }
+}
+
+impl ModelRequest {
+    /// Strip private replay state from messages produced by another adapter. Aliases of the same
+    /// adapter keep their replay state. Only the request copy is changed.
+    pub fn project_replay(&mut self, same_adapter: impl Fn(&str) -> bool) {
+        for message in self.messages.iter_mut() {
+            let Some(src) = source(message) else {
+                continue;
+            };
+            let own = src.get("provider").and_then(Value::as_str).is_some_and(&same_adapter);
+            if matches!(projection(own), Projection::Strip) {
+                strip(Arc::make_mut(message));
             }
         }
     }

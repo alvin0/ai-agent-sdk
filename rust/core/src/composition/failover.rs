@@ -1,5 +1,14 @@
 //! Stream admission for a shared failover route. Providers never run under the cooldown lock.
 mod controls;
+mod members;
+pub mod plugin;
+mod search;
+use crate::{
+    composition::registry::metadata::{ModelDiscovery, ResolvedModelInfo},
+    run_engine::agent::{Cancel, PreparedAdapterCall},
+};
+pub use controls::{default_failover_cooldown, default_should_failover};
+pub use members::FailoverMember;
 pub(crate) mod member;
 use crate::{
     routing::{FailoverRoutes, Failures},
@@ -27,7 +36,7 @@ pub struct Candidate {
 pub struct Failover(Arc<Group>);
 
 struct Group {
-    candidates: Vec<Candidate>,
+    candidates: Vec<FailoverMember>,
     now: Box<dyn Fn() -> Duration + Send + Sync>,
     policy: FailoverPolicy,
     routes: Mutex<FailoverRoutes>,
@@ -36,7 +45,11 @@ struct Group {
 impl Failover {
     /// Register candidates once. The host supplies elapsed time since an arbitrary epoch.
     pub fn new(candidates: Vec<Candidate>, now: impl Fn() -> Duration + Send + Sync + 'static) -> Result<Self, Error> {
-        Self::configured(candidates, now, FailoverPolicy::default())
+        Self::configured(
+            candidates.into_iter().map(Into::into).collect(),
+            now,
+            FailoverPolicy::default(),
+        )
     }
 
     /// Register candidates with custom switch policy and distinct member ids.
@@ -45,12 +58,13 @@ impl Failover {
         now: impl Fn() -> Duration + Send + Sync + 'static,
         policy: FailoverPolicy,
     ) -> Result<Self, Error> {
+        let candidates: Vec<_> = candidates.into_iter().map(Into::into).collect();
         policy.validate(&candidates)?;
         Self::configured(candidates, now, policy)
     }
 
     fn configured(
-        candidates: Vec<Candidate>,
+        candidates: Vec<FailoverMember>,
         now: impl Fn() -> Duration + Send + Sync + 'static,
         mut policy: FailoverPolicy,
     ) -> Result<Self, Error> {
@@ -60,7 +74,7 @@ impl Failover {
         }
         if candidates
             .iter()
-            .flat_map(|candidate| [&candidate.provider, &candidate.model])
+            .flat_map(|candidate| std::iter::once(&candidate.provider).chain(candidate.model.iter()))
             .any(|value| value.is_empty() || value.trim() != value)
         {
             return Err(Error::config("invalid failover model identifier"));
@@ -75,15 +89,42 @@ impl Failover {
 }
 
 impl Model for Failover {
-    fn input_modalities(&self, _model: &str) -> Option<&[crate::run_engine::agent::InputModality]> {
+    fn list_models(&self, provider: String, cancel: Cancel) -> ModelDiscovery<Vec<ResolvedModelInfo>> {
+        self.list(provider, cancel)
+    }
+
+    fn resolve_model(&self, provider: String, id: String, cancel: Cancel) -> ModelDiscovery<ResolvedModelInfo> {
+        self.resolve(provider, id, cancel)
+    }
+
+    fn prepare_call(
+        self: Arc<Self>,
+        provider: String,
+        id: String,
+        _cancel: Cancel,
+    ) -> ModelDiscovery<PreparedAdapterCall> {
+        // A pinned runtime route implements direct stream dispatch. Select and prepare
+        // its first physical member once, on the first read.
+        let model = ResolvedModelInfo::new(provider, id);
+        Box::pin(async move { Ok(PreparedAdapterCall::new(model, move |request| self.stream(request))) })
+    }
+
+    fn input_modalities(&self, model: &str) -> Option<&[crate::run_engine::agent::InputModality]> {
         let now = self.0.now();
         let index = self.0.routes().order(now).into_iter().next()?;
         let candidate = self.0.candidates.get(usize::try_from(index).ok()?)?;
-        candidate.client.input_modalities(&candidate.model)
+        candidate.client.input_modalities(candidate.physical(model))
     }
 
     fn stream(&self, request: ModelRequest) -> ModelStream {
+        self.begin(request, None)
+    }
+}
+
+impl Failover {
+    fn begin(&self, request: ModelRequest, prepared: Option<(u32, PreparedAdapterCall)>) -> ModelStream {
         let start = Selection::Probing(Box::new(Probe {
+            prepared,
             group: self.0.clone(),
             request,
             remaining: None,
@@ -101,6 +142,7 @@ enum Selection {
 }
 
 struct Probe {
+    prepared: Option<(u32, PreparedAdapterCall)>,
     group: Arc<Group>,
     request: ModelRequest,
     remaining: Option<std::vec::IntoIter<u32>>,
@@ -126,7 +168,7 @@ impl Selection {
 
 impl Probe {
     async fn next(mut self: Box<Self>) -> Result<(Chunk, Selection), Error> {
-        while let Some((index, generation, mut stream)) = self.candidate()? {
+        while let Some((index, generation, mut stream)) = self.candidate().await? {
             let item = stream.next().await;
             cancelled(&self.request)?;
             let failure = match item {
@@ -152,7 +194,7 @@ impl Probe {
             .unwrap_or_else(|| Error::host("missing failover route")))
     }
 
-    fn candidate(&mut self) -> Result<Option<(u32, f64, ModelStream)>, Error> {
+    async fn candidate(&mut self) -> Result<Option<(u32, f64, ModelStream)>, Error> {
         // Sample the route order on first poll, before checking cancellation.
         let remaining = self.remaining.get_or_insert_with(|| {
             let now = self.group.now();
@@ -167,7 +209,12 @@ impl Probe {
         };
         let generation = self.group.routes().generation(index);
         self.request.attempts.select_route();
-        Ok(Some((index, generation, self.group.open(index, self.request.clone())?)))
+        let prepared = self.prepared.take_if(|(slot, _)| *slot == index).map(|(_, call)| call);
+        let stream = match self.group.open(index, self.request.clone(), prepared).await {
+            Ok(stream) => stream,
+            Err(error) => ModelStream::new(stream::iter([Err(error)])),
+        };
+        Ok(Some((index, generation, stream)))
     }
 
     fn failed(&mut self, index: u32, failure: Error) -> Result<bool, Error> {
@@ -176,12 +223,12 @@ impl Probe {
         };
         let eligible = self.group.policy.eligible(code, &failure);
         if eligible {
-            crate::routing::transition(
-                self.group.policy.delay(code, &failure),
-                || Ok::<_, Error>(self.group.now()),
-                |now, delay| self.group.routes().trip(index, now, delay),
-                |delay| self.notify(index, &failure, delay),
-            )?;
+            let next = self
+                .remaining
+                .as_ref()
+                .and_then(|items| items.as_slice().first())
+                .copied();
+            self.group.switch(&self.request.provider, (index, next), &failure)?;
         }
         Ok(self.failures.record(failure, eligible))
     }
@@ -196,16 +243,29 @@ impl Group {
         self.routes.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn open(&self, index: u32, mut request: ModelRequest) -> Result<ModelStream, Error> {
-        let candidate = usize::try_from(index)
-            .ok()
-            .and_then(|slot| self.candidates.get(slot))
-            .ok_or_else(|| Error::host("missing failover route"))?;
+    async fn open(
+        &self,
+        index: u32,
+        mut request: ModelRequest,
+        prepared: Option<PreparedAdapterCall>,
+    ) -> Result<ModelStream, Error> {
+        let candidate = self.candidate(index)?;
         request.provider.clone_from(&candidate.provider);
-        request.model.clone_from(&candidate.model);
+        request.model = candidate.physical(&request.model).to_owned();
+        let call = match prepared {
+            Some(call) => call,
+            None => {
+                candidate
+                    .client
+                    .clone()
+                    .prepare_call(request.provider.clone(), request.model.clone(), request.cancel.clone())
+                    .await?
+            }
+        };
+        cancelled(&request)?;
         let owner = self.owner(index);
         member::project(&mut request, &owner);
-        let source = candidate.client.stream(request);
+        let source = call.stream(request);
         Ok(ModelStream::new(stream::unfold(
             (source, owner),
             |(mut source, owner)| async move {

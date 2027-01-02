@@ -136,6 +136,16 @@ impl<'s> Run<'s> {
         Ok(self)
     }
 
+    /// Use the runtime default for one provider, leaving the session's model unchanged.
+    /// Without a default, specify both fields with [Self::with_model].
+    pub fn with_provider(self, provider: &str) -> Result<Self, Error> {
+        let Some(runtime) = self.host.providers.runtime.as_ref() else {
+            return Err(Error::config("a provider-only override requires a runtime"));
+        };
+        let target = runtime.default_model(provider)?;
+        self.with_model(target.provider, target.id)
+    }
+
     /// Select the image fallback before reading events. Defaults to projection.
     pub fn with_image_policy(mut self, policy: crate::InputPolicy) -> Result<Self, Error> {
         if self.input.is_none() {

@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Failover between providers is planned in the core (2027-01-02)
+
+- **Range:** the commit after `47d74a03`. Core ABI stays 1061. Business modules in `js_glue`: 40 → 37. Matrix: 49 → 52 done (`failover`, `override-model`, `effort`), 69 → 66 partial. 0 open faults.
+- **Moved to the core:** which member of a failover group is asked next, whether an empty model list counts as an answer, which failure is reported at the end, which id, route and default a member gets, the order of cleanup, the defaults and the size limit of resolved model metadata, and when the replay data of another provider is removed. The binding still reads the objects of the caller, calls them and builds their errors. `composition/failover.rs` and `model_metadata.rs` are counted as compatibility and `failover/discovery.rs` as runtime since this commit.
+- **New for Rust applications:** a failover provider from several plugins (`FailoverProvider`), lists and lookups of models through a group, a run that names only a provider and gets its default model (`Run::with_provider`), and a cleanup report for each provider when a runtime closes.
+- **Checks of the lane:** 637 tests of the Rust consumer, the 349 tests of the CI job "Rust (default)", 39 comparisons on 0.1.19, native debug 4,241 of 4,243. The two others were too slow there (`image-retention`, `run-event-buffer`) and pass on the optimized build with unchanged limits. WASM runs on GitHub.
+- **CI of `47d74a03`:** all test shards, `test-static` and both upgrade jobs are green. Three Rust jobs are red with one test, whose own host did not know a renamed internal call of the retry part. That test is corrected here, its recorded results are unchanged.
+
 ## The static check of CI accepts the test runner again (2027-01-02)
 
 - **Range:** the commit after `56460f13`. One type annotation in a script of the test runner, no product code. Counts are unchanged: 40 business modules, 49 rows done, 69 partial, 0 open faults.

@@ -1,8 +1,8 @@
 //! Resolve provider catalog entries with the same context and output limits as prepared calls.
 mod windows;
 use crate::{provider_http::policy, run_engine::agent::Error};
-use serde::{Deserialize, Serialize};
-pub use windows::{ContextPolicies, ModelContextPolicy, PricingWarning};
+use serde::Serialize;
+pub use windows::{ContextPolicies, ModelContextPolicy};
 
 /// An advertised generation model. All limits are in tokens. Absent fields
 /// inherit the route defaults where available.
@@ -20,6 +20,15 @@ pub struct CatalogModel {
     /// Accepted input types. Missing means the model can read all inputs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub input_modalities: Option<Vec<crate::run_engine::agent::InputModality>>,
+    /// Output types advertised by the model. Unknown by default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_modalities: Option<Vec<crate::run_engine::agent::InputModality>>,
+    /// Names of supported provider tools, absent if unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub native_tools: Option<Vec<String>>,
+    /// Reasoning support when advertised by the catalog.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<Reasoning>,
     /// Combined input and output capacity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context_window: Option<u32>,
@@ -65,53 +74,7 @@ impl CatalogModel {
 
 pub use crate::composition::registry::catalog::ModelInfo;
 
-/// Combined input and output capacities, when known.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ContextWindow {
-    /// Effective capacity.
-    pub context_window: u32,
-    /// Normal combined capacity before overrides.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_context_window: Option<u32>,
-    /// Hard combined capacity.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_context_window: Option<u32>,
-    /// Standard input price threshold. Unknown by default.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub standard_price_input_tokens: Option<u32>,
-    /// Indicates an extended context price, absent at or below the threshold.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pricing_warning: Option<PricingWarning>,
-}
-
-/// Available thinking budgets in display order.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct Reasoning {
-    /// Choices advertised by this model.
-    pub efforts: Vec<crate::provider_anthropic::Effort>,
-}
-
-/// Named model including the computed limits used by generation.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ResolvedModel {
-    /// Reasoning controls when advertised by this dialect.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reasoning: Option<Reasoning>,
-    /// Catalog metadata, including the effective label.
-    #[serde(flatten)]
-    pub model: ModelInfo,
-    /// Resolved context capacity, if known.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub context: Option<ContextWindow>,
-    /// Model's hard output capacity, if known.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_output_tokens: Option<u32>,
-    /// Default output budget, if any.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_max_tokens: Option<u32>,
-}
+pub use crate::composition::registry::metadata::{ContextWindow, PricingWarning, Reasoning, ResolvedModel};
 
 pub(super) fn resolve(config: &super::ProviderConfig, entry: &CatalogModel) -> Result<ResolvedModel, Error> {
     let model = serde_json::to_value(entry).map_err(|e| Error::config(e.to_string()))?;
@@ -150,7 +113,7 @@ fn anthropic_reasoning() -> Result<Reasoning, Error> {
                     .join(","))
             })
             .map_err(policy::Fault::configuration)?;
-            efforts.push(effort);
+            efforts.push(effort.into());
         }
     }
     Ok(Reasoning { efforts })

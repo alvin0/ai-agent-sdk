@@ -43,7 +43,10 @@ impl Budget {
             let message = format!("route \"{route}\" resolved model \"{model}\" with {reason}");
             return Err(Error::model("INVALID_MODEL_INFO", message));
         }
-        let window = request.context_window.or(self.window).map_or(DEFAULT_WINDOW, f64::from);
+        let window = request
+            .context_window
+            .or(self.window)
+            .map_or(f64::from(DEFAULT_WINDOW), f64::from);
         let technical = number(self.technical);
         if Ceiling::Context.exceeded(window, technical) {
             return Err(rejected(request, Ceiling::Context, window, technical));

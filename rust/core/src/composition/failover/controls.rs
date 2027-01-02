@@ -1,5 +1,5 @@
 //! Switch notifications, optional user policy and callback failure handling.
-use super::{Candidate, Duration, Error, cooldown, requested};
+use super::{Duration, Error, FailoverMember, cooldown, requested};
 use crate::routing::{FailoverClassification, classify_failure};
 use std::{
     collections::HashSet,
@@ -27,6 +27,7 @@ pub struct FailoverEvent<'a> {
 /// run outside the cooldown lock. A custom predicate cannot override cancellation.
 #[derive(Default)]
 pub struct FailoverPolicy {
+    pub(super) display: Option<String>,
     pub(super) ids: Option<Vec<String>>,
     eligible: Option<Callback<bool>>,
     delay: Option<Callback<Duration>>,
@@ -38,6 +39,12 @@ impl FailoverPolicy {
     /// Default to the SDK failure classification, provider retry-after and a monotonic clock.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Set the public provider label. Defaults to the logical route.
+    pub fn display_name(mut self, name: impl Into<String>) -> Self {
+        self.display = Some(name.into());
+        self
     }
 
     /// Use one distinct name per member. Defaults to provider names.
@@ -73,7 +80,7 @@ impl FailoverPolicy {
         self
     }
 
-    pub(super) fn validate(&self, candidates: &[Candidate]) -> Result<(), Error> {
+    pub(super) fn validate(&self, candidates: &[FailoverMember]) -> Result<(), Error> {
         if let Some(ids) = &self.ids
             && ids.len() != candidates.len()
         {
@@ -95,7 +102,7 @@ impl FailoverPolicy {
 
     pub(super) fn eligible(&self, code: &str, error: &Error) -> bool {
         let Some(test) = &self.eligible else {
-            return classify_failure(code) != FailoverClassification::Ineligible;
+            return default_should_failover(code);
         };
         crate::routing::eligibility(invoke(|| test(error)))
     }
@@ -116,24 +123,48 @@ impl FailoverPolicy {
     }
 }
 
-impl super::Probe {
-    pub(super) fn notify(&self, index: u32, failure: &Error, delay: f64) {
-        let policy = &self.group.policy;
-        let Some(observer) = &policy.notify else {
-            return;
+/// Default switch predicate on an SDK model error code. Local request and cancellation errors stop.
+pub fn default_should_failover(code: &str) -> bool {
+    classify_failure(code) != FailoverClassification::Ineligible
+}
+
+/// Return the default cooldown. Quota and rate limits respect the provider delay when present.
+pub fn default_failover_cooldown(code: &str, retry_after: Option<Duration>) -> Duration {
+    let millis = retry_after.map_or(f64::NAN, |delay| delay.as_secs_f64() * 1000.0);
+    Duration::try_from_secs_f64(cooldown(code, millis) / 1000.0).unwrap_or_default()
+}
+
+impl super::Group {
+    pub(super) fn switch(
+        &self,
+        provider: &str,
+        (index, next): (u32, Option<u32>),
+        failure: &Error,
+    ) -> Result<(), Error> {
+        let Some(code) = super::model_code(failure) else {
+            return Ok(());
         };
-        let Some(from) = policy.name(&self.group, index) else {
-            return;
-        };
-        let next = self.remaining.as_ref().and_then(|items| items.as_slice().first());
-        let event = FailoverEvent {
-            provider: &self.request.provider,
-            from,
-            to: next.and_then(|id| policy.name(&self.group, *id)),
-            failure,
-            cooldown: Duration::try_from_secs_f64(delay / 1000.0).unwrap_or_default(),
-        };
-        let _ = invoke(|| observer(event));
+        crate::routing::transition(
+            self.policy.delay(code, failure),
+            || Ok(self.now()),
+            |now, delay| self.routes().trip(index, now, delay),
+            |delay| {
+                let Some(observer) = &self.policy.notify else {
+                    return;
+                };
+                let Some(from) = self.policy.name(self, index) else {
+                    return;
+                };
+                let event = FailoverEvent {
+                    provider,
+                    from,
+                    to: next.and_then(|id| self.policy.name(self, id)),
+                    failure,
+                    cooldown: Duration::try_from_secs_f64(delay / 1000.0).unwrap_or_default(),
+                };
+                let _ = invoke(|| observer(event));
+            },
+        )
     }
 }
 

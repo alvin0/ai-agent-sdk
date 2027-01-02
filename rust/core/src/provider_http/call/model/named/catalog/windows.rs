@@ -1,7 +1,7 @@
 //! Public model context policy inputs and resolution.
+use super::PricingWarning;
 use super::{CatalogModel, ContextWindow, Error};
 use crate::provider_http::policy::{Fault, catalog::window::Facts};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Technical and pricing facts for one model. Does not register a model.
@@ -24,14 +24,6 @@ pub struct ContextPolicies {
     pub models: Vec<CatalogModel>,
     /// Provider-wide context window in tokens. No override by default.
     pub provider_override: Option<u32>,
-}
-
-/// Pricing information for a context window. Absent at or below the regular threshold.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
-#[serde(rename_all = "kebab-case")]
-pub enum PricingWarning {
-    /// Selected window extends past the standard input price threshold.
-    ExtendedContextMayCostMore,
 }
 
 fn facts(model: Option<&CatalogModel>) -> Facts<u32> {

@@ -3,6 +3,7 @@ mod credential;
 mod environment;
 pub use environment::{ApiKeyRejection, EnvCredential, assert_usable_api_key, normalize_api_key};
 mod gate;
+pub use crate::core::composition::{ComponentCloseError, ComponentCloseReport, ComponentCloseStatus};
 #[cfg(any(
     feature = "wire-responses",
     feature = "wire-openai-chat-completions",
@@ -12,8 +13,19 @@ mod gate;
 pub mod http;
 mod observer;
 pub(crate) use observer::draw;
+mod failover;
 mod provider;
+pub use crate::core::composition::registry::metadata::{
+    ContextWindow, ModelDiscovery, PricingWarning, Reasoning, ReasoningEffortId, ReasoningEffortInfo, ResolvedModelInfo,
+};
+pub use crate::core::{
+    composition::{FailoverMember, default_failover_cooldown, default_should_failover},
+    routing::constants::FAILOVER_POLICY,
+    run_engine::agent::PreparedAdapterCall,
+};
+pub use failover::{FailoverModel, FailoverProvider, FailoverProviderMember};
 mod registry;
+pub use crate::core::composition::registry::normalize::ModelDefaults;
 pub use registry::{
     AdapterRegistration, CatalogLimits, CatalogSnapshot, CatalogState, ModelInfo, ModelRegistry, PluginError,
     PluginRegistration, ProviderInfo, ProviderPlugin, Refresh, Registrar, RegistryError, Staged, Subscription,
@@ -39,7 +51,7 @@ use observer::Observers;
 use provider::Providers;
 use std::{sync::Arc, time::Duration};
 
-pub use crate::core::composition::{CloseReport, FailoverEvent, FailoverPolicy, RuntimeUsage};
+pub use crate::core::composition::{CloseReport, FailoverEvent, FailoverPolicy, ModelTarget, RuntimeUsage};
 pub use crate::core::observation::{CallKind, CallSpan, RunStatus};
 pub use credential::{AccessToken, CredentialSource, Credentials};
 pub use observer::{Correlation, ObservationEvent, ObservationPhase, Observer};
@@ -53,6 +65,8 @@ pub struct RuntimeBuilder {
     models: Providers<Arc<dyn Model>>,
     embeddings: Providers<SharedEmbedding>,
     groups: Vec<provider::Group>,
+    failovers: Vec<FailoverProvider>,
+    defaults: Vec<ModelTarget>,
     observers: Vec<Box<dyn Observer>>,
     calls: bool,
     failure: Option<Error>,
@@ -135,10 +149,20 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Set the default for calls that specify this route alone. No default unless configured.
+    pub fn default_model(mut self, provider: impl Into<String>, model: impl Into<String>) -> Self {
+        self.defaults.push(ModelTarget::new(provider, model));
+        self
+    }
+
     /// Validate all routes before starting the observer workers.
     pub fn build(mut self) -> Result<Runtime, Error> {
-        if let Some(error) = self.failure {
+        if let Some(error) = self.failure.take() {
             return Err(error);
+        }
+        let mut installed = failover::Installed::default();
+        for plugin in std::mem::take(&mut self.failovers) {
+            plugin.install(&mut self, &mut installed)?;
         }
         let snapshot = self
             .registry
@@ -153,11 +177,18 @@ impl RuntimeBuilder {
         for (route, model) in groups {
             self.models.register(route, Arc::new(model))?;
         }
+        for target in self.defaults {
+            self.models.routes.set_default(&target)?;
+        }
         let inner = Inner {
             registry: self.registry,
             models: self.models,
             embeddings: self.embeddings,
-            gate: Arc::new(Gate::new(Observers::start(self.observers, self.calls)?, self.logger)),
+            gate: Arc::new(Gate::new(
+                Observers::start(self.observers, self.calls)?,
+                self.logger,
+                installed,
+            )),
         };
         Ok(Runtime { inner: Arc::new(inner) })
     }
@@ -186,6 +217,16 @@ impl Runtime {
     /// A session opened after the runtime has started closing is rejected.
     pub fn session(&self, agent: &Agent) -> SessionBuilder {
         agent.session().managed(self.inner.gate.clone(), self.clone())
+    }
+
+    /// Look up a route's configured default, or return the same error as a provider-only invocation.
+    pub fn default_model(&self, route: &str) -> Result<ModelTarget, Error> {
+        self.inner.models.routes.target(route)
+    }
+
+    /// List public model routes in registration order. Private failover members are omitted.
+    pub fn providers(&self) -> Vec<&str> {
+        self.inner.models.names()
     }
 
     pub(crate) fn model_routes(&self) -> Vec<&str> {

@@ -19,6 +19,7 @@ pub(super) type Snapshot = HashMap<String, Client>;
 struct State {
     directory: Directory,
     limits: CatalogLimits,
+    defaults: super::ModelDefaults,
     catalogs: HashMap<u32, catalog::Discover>,
     plugins: HashMap<String, plugin::Installed>,
     adapters: HashMap<u32, Client>,

@@ -61,7 +61,18 @@ impl CopilotModel {
     }
 }
 
+use crate::runtime::{ModelDiscovery, ResolvedModelInfo};
 impl Model for CopilotModel {
+    fn list_models(&self, provider: String, _cancel: crate::Cancel) -> ModelDiscovery<Vec<ResolvedModelInfo>> {
+        let result = ResolvedModelInfo::catalog(&provider, self.catalog(), |id| self.resolve_model(id));
+        Box::pin(async move { result })
+    }
+
+    fn resolve_model(&self, provider: String, id: String, _cancel: crate::Cancel) -> ModelDiscovery<ResolvedModelInfo> {
+        let result = self.resolve_model(&id).map(|entry| entry.on_route(provider));
+        Box::pin(async move { result })
+    }
+
     fn input_modalities(&self, model: &str) -> Option<&[crate::InputModality]> {
         match self.router().decide(model).endpoint {
             CopilotEndpoint::ChatCompletions => self.chat.input_modalities(model),

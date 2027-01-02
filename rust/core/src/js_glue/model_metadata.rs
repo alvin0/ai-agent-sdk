@@ -5,12 +5,14 @@ mod resolved;
 mod values;
 
 use super::{Js, JsResult};
-use std::cmp::Ordering;
-use values::nullish;
+use crate::composition::{
+    failover::member::{Projection, has_replay, projection},
+    registry::normalize::{self, INVALID_INFO},
+};
+
 pub(super) use values::{array_copy, compare, number};
 
 const INVALID_CATALOG: &str = "INVALID_CATALOG";
-const INVALID_INFO: &str = "INVALID_MODEL_INFO";
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let operation = js.text(&js.get_static(args, "0")?).unwrap_or_default();
@@ -68,7 +70,7 @@ impl<J: Js> Metadata<J> {
     fn bytes(&self, value: &J::Value, code: &str) -> JsResult<J, J::Value> {
         let js = self.js;
         let encoding = js.call(&js.global_value("JSON")?, "stringify", std::slice::from_ref(value));
-        let message = || js.string("adapter model metadata must be JSON-serializable");
+        let message = || js.string(normalize::UNSERIALIZABLE);
         let encoded = match encoding {
             Ok(encoded) if !js.is_undefined(&encoded) => encoded,
             Ok(_) => return Err(self.error(message(), code, None)?),
@@ -91,28 +93,14 @@ impl<J: Js> Metadata<J> {
             defaults
         };
         if let Some(issue) = facts::issue(js, [provider.clone(), model.clone(), info.clone()])? {
-            let message = self.message(
-                "route \"",
-                &[
-                    provider,
-                    js.string("\" resolved model \""),
-                    model,
-                    js.string("\" with "),
-                    js.string(issue),
-                ],
-            )?;
+            let parts = normalize::issue_message(provider, model, js.string(issue), |part| js.string(part));
+            let message = self.message(normalize::PREFIX, &parts)?;
             return Err(self.error(message, INVALID_INFO, None)?);
         }
         let normalized = self.defaults(info, &defaults)?;
         let bytes = self.bytes(&normalized, INVALID_INFO)?;
-        if compare(js, bytes, limit)? == Some(Ordering::Greater) {
-            let message = self.message(
-                "route \"",
-                &[
-                    provider,
-                    js.string("\" model metadata exceeds the configured registry limit"),
-                ],
-            )?;
+        if normalize::over_budget(compare(js, bytes, limit)?) {
+            let message = self.message(normalize::PREFIX, &[provider, js.string(normalize::TOO_LARGE)])?;
             return Err(self.error(message, INVALID_INFO, None)?);
         }
         Ok(normalized)
@@ -121,16 +109,20 @@ impl<J: Js> Metadata<J> {
     fn defaults(&self, info: J::Value, defaults: &J::Value) -> JsResult<J> {
         let js = self.js;
         let existing = js.opt_get_static(&js.get_static(&info, "context")?, "contextWindow")?;
-        let window = nullish(js, existing, || {
-            nullish(js, js.get_static(defaults, "contextWindow")?, || {
-                js.get(&self.hooks, "DEFAULT_CONTEXT_WINDOW")
-            })
-        })?;
-        let modalities = nullish(js, js.get_static(&info, "inputModalities")?, || {
-            nullish(js, js.get_static(defaults, "inputModalities")?, || {
-                js.get(&self.hooks, "DEFAULT_INPUT_MODALITIES")
-            })
-        })?;
+        let inherit = |value: J::Value, key, default| {
+            let present = |v| (!js.nullish(&v)).then_some(v);
+            normalize::inherited(
+                present(value),
+                || js.get_static(defaults, key).map(present),
+                || js.get(&self.hooks, default),
+            )
+        };
+        let window = inherit(existing, "contextWindow", "DEFAULT_CONTEXT_WINDOW")?;
+        let modalities = inherit(
+            js.get_static(&info, "inputModalities")?,
+            "inputModalities",
+            "DEFAULT_INPUT_MODALITIES",
+        )?;
         let object = js.global_value("Object")?;
         let record = copy_properties(js, &object, &info)?;
         let context = copy_properties(js, &object, &js.get_static(&info, "context")?)?;
@@ -168,14 +160,22 @@ impl<J: Js> Metadata<J> {
     fn project_message(&self, message: J::Value, adapter: &J::Value, lookup: &J::Value) -> JsResult<J> {
         let js = self.js;
         let source = js.get_static(&message, "source")?;
-        if !js.equal(&js.get_static(&message, "role")?, &js.string("assistant"))
-            || !js.equal(&js.get_static(&source, "kind")?, &js.string("model"))
-            || js.is_undefined(&js.get_static(&source, "replayState")?)
-            || js.equal(
-                &js.invoke(lookup, &js.undefined(), &[js.get_static(&source, "provider")?])?,
-                adapter,
-            )
-        {
+        let replay = has_replay(
+            js.equal(&js.get_static(&message, "role")?, &js.string("assistant")),
+            || {
+                js.get_static(&source, "kind")
+                    .map(|kind| js.equal(&kind, &js.string("model")))
+            },
+            || {
+                js.get_static(&source, "replayState")
+                    .map(|state| !js.is_undefined(&state))
+            },
+        )?;
+        if !replay {
+            return Ok(message);
+        }
+        let origin = js.invoke(lookup, &js.undefined(), &[js.get_static(&source, "provider")?])?;
+        if !matches!(projection(js.equal(&origin, adapter)), Projection::Strip) {
             return Ok(message);
         }
         let result = js.object()?;

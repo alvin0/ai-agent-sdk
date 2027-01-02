@@ -208,8 +208,13 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "model_limits",
     "decision": "Preserve live catalog getters and reference identity while applying the core's window and output decisions.",
     "modules": ["core/model_metadata/resolved.rs", "core/model_metadata/call.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "model_limits",
-    "decision": "Normalize modalities and trim replay metadata across adapter identities. Wrap core errors in ModelError.",
+  {"audited": true, "kind": "compatibility", "core": "composition/registry", "decision": "Observe getters and adapter identities, clone and freeze records and retain JS serialization errors.",
+    "evidence": {
+      "items": ["composition/registry/normalize.rs#inherited", "composition/registry/normalize.rs#over_budget",
+        "composition/failover/member.rs#has_replay", "composition/failover/member.rs#projection"],
+      "fixtures": ["upgrade-failover-catalog","upgrade-model-grants","upgrade-failover-settlement"],
+      "removed": "Removed registry default precedence and foreign replay admission from the binding. ResolvedModelInfo and ModelRequest apply the same decisions."
+    },
     "modules": ["core/model_metadata.rs"]},
   {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "provider_http/bounds",
     "decision": "Read JS descriptors and captured context, reject thenables, preserve exception identity and construct ModelError.",
@@ -331,10 +336,21 @@
     "modules": [
       "core/failover.rs", "core/failover/stream.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "composition", "decision": "Register routes, select models and plan failover.",
-    "modules": [
-      "core/composition/failover.rs", "core/failover/discovery.rs"
-    ]},
+  {"audited": true, "kind": "compatibility", "core": "composition/failover", "decision": "Capture private JS registrars, invoke setup and cleanup and preserve property access order.",
+    "evidence": {
+      "items": ["composition/failover/plugin.rs#first","composition/failover/plugin.rs#check_ids",
+        "composition/failover/plugin.rs#check_default","composition/failover/plugin.rs#dispose"],
+      "fixtures": ["upgrade-failover-catalog","upgrade-provider-routing"],
+      "removed": "Identity and route precedence, shorthand defaults, duplicate checks and reverse cleanup now come from the core plugin plan."
+    },
+    "modules": ["core/composition/failover.rs"]},
+  {"audited": true, "kind": "runtime", "core": "runtime", "decision": "Invoke discovery callbacks and preserve opaque results, prepared calls and JS errors.",
+    "evidence": {
+      "items": ["runtime/discover.rs#search","runtime/discover.rs#target","runtime/discover.rs#next_member","runtime/discover.rs#advertised"],
+      "fixtures": ["upgrade-failover-catalog","upgrade-runtime-failover"],
+      "removed": "The core now chooses the physical id, accepts a nonempty catalog and finds the next untried route. A single discovery loop handles cooldowns and the first or last failure."
+    },
+    "modules": ["core/failover/discovery.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "memory/optimizer_policy",
     "decision": "Bind abort signals and getters and hand projections back as frozen messages. The core orders step edits, observations, milestones and model checkpoints.",
     "modules": ["core/context_optimizer.rs"]},

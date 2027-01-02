@@ -5,8 +5,10 @@ use crate::{
 };
 
 /// Outcome of closing admission and waiting for live operations.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CloseReport {
+    /// Provider plugin cleanup results, empty when no registrations were installed.
+    pub components: Vec<super::ComponentCloseReport>,
     /// Work admitted but still running when close started.
     pub active_at_close: u64,
     /// Work that settled before the deadline.
@@ -89,6 +91,7 @@ impl Admission {
         self.gate.complete_quiescence();
         self.gate.finish_close();
         Some(CloseReport {
+            components: Vec::new(),
             active_at_close: self.at_close,
             drained: self.at_close.saturating_sub(self.active),
             aborted: self.active,
@@ -113,6 +116,7 @@ mod tests {
         assert_eq!(
             gate.finish(true),
             Some(CloseReport {
+                components: Vec::new(),
                 active_at_close: 2,
                 drained: 1,
                 aborted: 1

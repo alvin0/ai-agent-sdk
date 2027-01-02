@@ -252,3 +252,5 @@ impl Directory {
 
 pub mod catalog;
 pub mod installation;
+pub mod metadata;
+pub mod normalize;

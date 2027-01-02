@@ -1,24 +1,20 @@
 use super::session_config::{copy_defined, hook, set_defined};
+use crate::composition::failover_plugin as plan;
 use crate::js_glue::{Js, JsResult, Type, callback::callback_with, session::freeze};
 
 pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let options = js.get(args, "0")?;
     let hooks = js.get(args, "1")?;
-    if js.equal(&js.get(&js.get(&options, "members")?, "length")?, &js.number(0.0)) {
-        return Err(js.error("TypeError", "failoverProviderPlugin requires at least one member"));
-    }
+    let empty = js.equal(&js.get(&js.get(&options, "members")?, "length")?, &js.number(0.0));
+    plan::check_members(empty).map_err(|text| js.error("TypeError", text))?;
     let routes = js.get(&options, "routes")?;
-    let routes = if js.nullish(&routes) {
-        js.array(&[js.get(&options, "id")?])?
-    } else {
-        array_from(js, routes)?
-    };
+    let explicit = (!js.nullish(&routes)).then(|| array_from(js, routes)).transpose()?;
+    let routes = plan::or_id(explicit, || js.array(&[js.get(&options, "id")?]))?;
     let routes = freeze(js, routes)?;
     let default = js.get(&options, "defaultModel")?;
     let default = if js.type_of(&default) == Type::String {
-        if !js.equal(&js.get(&routes, "length")?, &js.number(1.0)) {
-            return Err(js.error("TypeError", "A string defaultModel requires exactly one failover route"));
-        }
+        let single = js.equal(&js.get(&routes, "length")?, &js.number(1.0));
+        plan::check_default(single).map_err(|text| js.error("TypeError", text))?;
         freeze(
             js,
             js.record(&[
@@ -53,34 +49,27 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 
 fn member_ids<J: Js>(js: J, members: &J::Value) -> JsResult<J> {
     let identify = js.function(move |[member, index, _]| {
-        for key in ["id", "route"] {
-            let value = js.get(&member, key)?;
-            if !js.nullish(&value) {
-                return Ok(value);
-            }
-        }
-        let id = js.get(&js.get(&member, "plugin")?, "id")?;
-        if js.nullish(&id) {
-            js.global_call("String", &[index])
-        } else {
-            Ok(id)
-        }
+        let read = |target: &J::Value, key: &str| {
+            let value = js.get(target, key)?;
+            Ok::<_, J::Error>((!js.nullish(&value)).then_some(value))
+        };
+        let id = plan::first(
+            read(&member, "id")?,
+            || read(&member, "route"),
+            || read(&js.get(&member, "plugin")?, "id"),
+        )?;
+        plan::or_id(id, || js.global_call("String", &[index]))
     })?;
     let ids = js.call(members, "map", &[identify])?;
     let unique = js.new_instance("Set", std::slice::from_ref(&ids))?;
-    if !js.equal(&js.get(&unique, "size")?, &js.get(&ids, "length")?) {
-        return Err(js.error("TypeError", "failoverProviderPlugin members need distinct ids"));
-    }
+    let distinct = js.equal(&js.get(&unique, "size")?, &js.get(&ids, "length")?);
+    plan::check_ids(distinct).map_err(|text| js.error("TypeError", text))?;
     Ok(ids)
 }
 
 fn display<J: Js>(js: J, options: &J::Value) -> JsResult<J> {
     let name = js.get(options, "displayName")?;
-    if js.nullish(&name) {
-        js.get(options, "id")
-    } else {
-        Ok(name)
-    }
+    plan::or_id((!js.nullish(&name)).then_some(name), || js.get(options, "id"))
 }
 
 fn setup<J: Js>(js: J, state: &J::Value, registrar: J::Value) -> JsResult<J> {
@@ -132,24 +121,28 @@ fn member_setup<J: Js>(js: J, data: &J::Value, member: J::Value, id: J::Value) -
         let result = js.call(&later, "then", &[clean])?;
         js.call(&result, "catch", &[js.function(move |_| Ok(js.undefined()))?])?;
         let id = member_id(js, &member)?;
-        return Err(js.error("TypeError", &format!("failover member {id} setup must be synchronous")));
+        return Err(js.error("TypeError", &plan::asynchronous(&id)));
     }
     if js.type_of(&cleanup) == Type::Function {
         js.call(&js.get(data, "cleanups")?, "push", &[cleanup])?;
     }
     let declared = js.get(&js.get(&member, "plugin")?, "routes")?;
-    let mut route = js.get(&member, "route")?;
-    if js.nullish(&route) {
-        route = js.opt_get(&declared, "0")?;
-    }
-    if js.nullish(&route) {
-        let first = js.get(&captured, "0")?;
-        route = if js.nullish(&first) {
-            js.undefined()
-        } else {
-            js.get(&js.get(&first, "routes")?, "0")?
-        };
-    }
+    let explicit = js.get(&member, "route")?;
+    let route = plan::first(
+        (!js.nullish(&explicit)).then_some(explicit),
+        || {
+            let route = js.opt_get(&declared, "0")?;
+            Ok::<_, J::Error>((!js.nullish(&route)).then_some(route))
+        },
+        || {
+            let first = js.get(&captured, "0")?;
+            if js.nullish(&first) {
+                return Ok(None);
+            }
+            js.get(&js.get(&first, "routes")?, "0").map(Some)
+        },
+    )?
+    .unwrap_or_else(|| js.undefined());
     let registration = if js.is_undefined(&route) {
         js.undefined()
     } else {
@@ -161,12 +154,8 @@ fn member_setup<J: Js>(js: J, data: &J::Value, member: J::Value, id: J::Value) -
     };
     if js.is_undefined(&registration) {
         let id = member_id(js, &member)?;
-        let route = if js.nullish(&route) { js.string("<none>") } else { route };
-        let route = stringify(js, route)?;
-        return Err(js.error(
-            "TypeError",
-            &format!("failover member {id} registered no adapter for route {route}"),
-        ));
+        let route = (!js.nullish(&route)).then(|| stringify(js, route)).transpose()?;
+        return Err(js.error("TypeError", &plan::missing(&id, route.as_deref())));
     }
     let output = js.record(&[("adapter", js.get(&registration, "adapter")?), ("provider", route)])?;
     copy_defined(js, &output, &member, &["model"])?;
@@ -209,12 +198,13 @@ fn private_registrar<J: Js>(js: J, registrar: J::Value, captured: J::Value) -> J
 }
 
 fn run_cleanups<J: Js>(js: J, cleanups: &J::Value) -> JsResult<J> {
-    let mut errors = Vec::new();
-    for cleanup in js.elements(cleanups)?.into_iter().rev() {
-        if let Err(error) = js.invoke(&cleanup, &js.undefined(), &[]) {
-            errors.push(js.caught(error)?);
-        }
-    }
+    let errors = plan::dispose(js.elements(cleanups)?, |cleanup| {
+        js.invoke(&cleanup, &js.undefined(), &[])
+            .map(|_| ())
+            .map_err(|e| js.caught(e))
+    })
+    .into_iter()
+    .collect::<Result<Vec<_>, _>>()?;
     match errors.as_slice() {
         [] => Ok(js.undefined()),
         [error] => Err(js.throw(error.clone())),

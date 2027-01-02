@@ -1,7 +1,7 @@
 //! Store the current batch, started work and partial receipts across polls of the reader.
 use super::{Resources, cancellation::Signals, retry, tools::Group};
 use crate::{
-    Cancel, Error, ModelStream, PreparedTool,
+    Cancel, Error, PreparedTool,
     core::run_engine::{
         Completion, Effect, EffectId, Messages, ModelStage, SlotId,
         agent::{CallTiming, ModelPoll, Packet, Receipts},
@@ -22,7 +22,7 @@ pub(super) struct Work {
     replies: Vec<Completion>,
     waiting: Option<Pending>,
     timer: Option<(EffectId, SlotId, Instant)>,
-    model: Option<ModelStream>,
+    model: Option<crate::core::run_engine::agent::ModelDispatch>,
     checkpoint: Option<Box<(EffectId, crate::ModelRequest)>>,
     timing: Option<CallTiming>,
     pub(super) tools: Group,
@@ -190,7 +190,14 @@ impl Work {
     ) -> Result<crate::ModelRequest, Error> {
         let template = self.template.as_ref().unwrap_or(&host.requests);
         let mut request = template.request(stage, messages, cancel);
-        template.project(&mut request, self.provider(host)?)?;
+        let adapter = self.provider(host)?;
+        template.project(&mut request, adapter)?;
+        request.project_replay(|name| {
+            host.providers
+                .resolve(name)
+                .is_some_and(|m| std::ptr::addr_eq(m.as_ref(), adapter))
+                || name == template.provider()
+        });
         Ok(request)
     }
 
@@ -201,7 +208,13 @@ impl Work {
         if let Some(record) = host.handlers.provider_retry.clone() {
             request = request.on_provider_retry(move |event| record(event));
         }
-        self.model = Some(self.provider(host)?.stream(request));
+        let provider = self
+            .selected
+            .as_ref()
+            .or(host.model.as_ref())
+            .cloned()
+            .ok_or_else(|| Error::host("model dispatch outside a model run"))?;
+        self.model = Some(crate::core::run_engine::agent::ModelDispatch::new(provider, request));
         Ok(())
     }
 

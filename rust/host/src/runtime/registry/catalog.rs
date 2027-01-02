@@ -17,9 +17,15 @@ pub(super) type Discover = Arc<dyn Fn(String, Refresh) -> Pending + Send + Sync>
 impl ModelRegistry {
     /// Start an empty registry with explicit per-response budgets.
     pub fn with_limits(limits: CatalogLimits) -> Result<Self, RegistryError> {
+        Self::with_defaults(limits, Default::default())
+    }
+
+    /// Start a registry with adapter metadata defaults and bounds. Explicit model fields win.
+    pub fn with_defaults(limits: CatalogLimits, defaults: super::super::ModelDefaults) -> Result<Self, RegistryError> {
         limits.validate()?;
         Ok(Self(Arc::new(Mutex::new(State {
             limits,
+            defaults,
             ..State::default()
         }))))
     }
@@ -54,16 +60,30 @@ impl ModelRegistry {
 
     /// Request one uncached generation. A provider without discovery advertises no models.
     pub async fn model_catalog(&self, provider: &str, refresh: Refresh) -> Result<CatalogSnapshot, RegistryError> {
-        let (info, source, limits) = {
+        let (info, source, limits, adapter) = {
             let state = self.lock();
             let missing = || RegistryError::missing(provider);
             let slot = state.directory.slot(provider).ok_or_else(missing)?;
             let info = state.directory.info(slot).ok_or_else(missing)?;
-            (info.clone(), state.catalogs.get(&slot).cloned(), state.limits)
+            (
+                info.clone(),
+                state.catalogs.get(&slot).cloned(),
+                state.limits,
+                state.adapters.get(&slot).cloned(),
+            )
         };
         let models = match source {
             Some(discover) => discover(provider.to_owned(), refresh).await?,
-            None => Vec::new(),
+            None => {
+                let adapter = adapter.ok_or_else(|| RegistryError::missing(provider))?;
+                adapter
+                    .list_models(provider.to_owned(), crate::Cancel::new())
+                    .await
+                    .map_err(|e| RegistryError::discovery(e.to_string()))?
+                    .into_iter()
+                    .map(|item| item.model)
+                    .collect()
+            }
         };
         CatalogSnapshot::uncached(info, models, SystemTime::now(), limits)
     }
@@ -83,5 +103,48 @@ impl ModelRegistry {
         };
         handle.publish(routes)?;
         Ok(handle)
+    }
+}
+
+impl ModelRegistry {
+    /// Resolve an explicit id even when it is not listed. Replacing the route during the lookup
+    /// affects the next call only. No registry lock is held across provider work.
+    pub async fn resolve_model_info(
+        &self,
+        provider: &str,
+        id: &str,
+        cancel: crate::Cancel,
+    ) -> Result<super::super::ResolvedModelInfo, crate::Error> {
+        let (adapter, defaults, bytes) = self.capture(provider)?;
+        let metadata = adapter
+            .resolve_model(provider.to_owned(), id.to_owned(), cancel)
+            .await?;
+        metadata.normalize((provider, id), &defaults, bytes)
+    }
+
+    /// Resolve once and keep the original adapter even if the registration is later replaced.
+    pub async fn prepare_call(
+        &self,
+        provider: &str,
+        id: &str,
+        cancel: crate::Cancel,
+    ) -> Result<super::super::PreparedAdapterCall, crate::Error> {
+        let (adapter, defaults, bytes) = self.capture(provider)?;
+        let mut call = adapter.prepare_call(provider.to_owned(), id.to_owned(), cancel).await?;
+        call.model = call.model.normalize((provider, id), &defaults, bytes)?;
+        Ok(call)
+    }
+
+    fn capture(&self, provider: &str) -> Result<(Client, super::super::ModelDefaults, u32), crate::Error> {
+        let state = self.lock();
+        let adapter = state
+            .directory
+            .slot(provider)
+            .and_then(|slot| state.adapters.get(&slot))
+            .ok_or_else(|| {
+                let error = RegistryError::missing(provider);
+                crate::Error::model(error.code, error.message)
+            })?;
+        Ok((adapter.clone(), state.defaults.clone(), state.limits.bytes))
     }
 }

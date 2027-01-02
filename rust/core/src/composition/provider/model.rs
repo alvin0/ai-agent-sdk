@@ -161,10 +161,7 @@ fn unknown_route(effect: &mut PolicyEffect<'_>, route: Option<&Value>, providers
 fn missing_default(effect: &mut PolicyEffect<'_>, route: Option<&Value>, providers: &[Value]) -> PolicyResult {
     let message = if route.is_some() {
         let route = quote(effect, route)?;
-        format!(
-            "Route {route} has no configured model default; give the agent a full target \
-            {{ provider: {route}, id: '<model-id>' }} or set defaultModel on that route"
-        )
+        needs_default(&route)
     } else {
         let routes = routes(effect, providers)?;
         format!(
@@ -192,4 +189,62 @@ fn ambiguous(effect: &mut PolicyEffect<'_>, providers: &[Value]) -> PolicyResult
 
 fn fault(code: &str, message: String) -> PolicyResult {
     Err(json!({"name": "AgentSdkError", "code": code, "message": message}))
+}
+/// Provider route and wire model id. Required together for an explicit target.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct ModelTarget {
+    /// Public provider route.
+    pub provider: String,
+    /// Model id on the route.
+    pub id: String,
+}
+
+impl ModelTarget {
+    /// Create a target. Registration validates both fields.
+    pub fn new(provider: impl Into<String>, id: impl Into<String>) -> Self {
+        Self {
+            provider: provider.into(),
+            id: id.into(),
+        }
+    }
+}
+
+fn needs_default(route: &str) -> String {
+    format!(
+        "Route {route} has no configured model default; give the agent a full target \
+        {{ provider: {route}, id: '<model-id>' }} or set defaultModel on that route"
+    )
+}
+
+impl RouteMap {
+    /// Associate a validated default with one registered route. No default is implied by registration.
+    pub fn set_default(&mut self, target: &ModelTarget) -> Result<(), crate::run_engine::agent::Error> {
+        use crate::run_engine::agent::{Error, RequestTemplate};
+        RequestTemplate::check_target(&target.provider, &target.id)?;
+        let route = &target.provider;
+        let owner = self
+            .slot(route)
+            .ok_or_else(|| Error::unavailable_model(route, self.ordered()))?;
+        self.assign_default(owner, route, target.id.clone());
+        Ok(())
+    }
+
+    /// Resolve an invocation specifying a route but omitting its id.
+    pub fn target(&self, route: &str) -> Result<ModelTarget, crate::run_engine::agent::Error> {
+        use crate::run_engine::agent::Error;
+        if !target_provider(route) {
+            return Err(Error::invalid_target());
+        }
+        match self.select(Some(route), false) {
+            ModelSelection::ProviderDefault { owner } => self
+                .default_id(owner)
+                .map(|id| ModelTarget::new(route, id))
+                .ok_or_else(|| Error::host("route has lost its configured default")),
+            ModelSelection::UnknownRoute => Err(Error::unavailable_model(route, self.ordered())),
+            _ => Err(Error::model(
+                MODEL_DEFAULT_MISSING,
+                needs_default(&Value::from(route).to_string()),
+            )),
+        }
+    }
 }

@@ -38,7 +38,16 @@ impl RetryModel {
     }
 }
 
+use super::{ModelDiscovery, ResolvedModelInfo};
 impl Model for RetryModel {
+    fn list_models(&self, provider: String, cancel: Cancel) -> ModelDiscovery<Vec<ResolvedModelInfo>> {
+        self.0.list_models(provider, cancel)
+    }
+
+    fn resolve_model(&self, provider: String, id: String, cancel: Cancel) -> ModelDiscovery<ResolvedModelInfo> {
+        self.0.resolve_model(provider, id, cancel)
+    }
+
     fn input_modalities(&self, model: &str) -> Option<&[crate::InputModality]> {
         self.0.input_modalities(model)
     }

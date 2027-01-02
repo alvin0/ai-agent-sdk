@@ -7,7 +7,7 @@ use crate::{
 use std::sync::Arc;
 
 pub(super) struct Providers<T> {
-    routes: RouteMap,
+    pub(super) routes: RouteMap,
     members: Vec<T>,
 }
 

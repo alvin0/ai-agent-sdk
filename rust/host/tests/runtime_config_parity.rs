@@ -79,7 +79,7 @@ fn retry_effect(
         "backoffKeys" => keys(backoff),
         "captureBackoff" => json!(backoff.is_some()),
         "captureCodes" => json!(codes.is_some()),
-        "codesEmpty" => json!(values().count() == 0),
+        "codeCount" => json!(values().count()),
         "codesInvalid" => json!(values().any(|value| value.as_str().is_none_or(str::is_empty))),
         "codesDuplicate" => {
             let mut seen = std::collections::HashSet::new();

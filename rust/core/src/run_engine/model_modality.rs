@@ -4,7 +4,7 @@ use super::{AgentRun, Effect, Fault, Phase, Step, report::Status};
 use serde::{Deserialize, Serialize};
 
 /// Input types declared by a model catalog. Missing capabilities permit all inputs.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     /// Text content.

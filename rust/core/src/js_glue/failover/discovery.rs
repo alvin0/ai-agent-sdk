@@ -2,12 +2,7 @@ use super::{Failover, Switch, index};
 use crate::js_glue::{Js, JsResult, promise};
 use std::{cell::RefCell, rc::Rc};
 
-#[derive(Clone, Copy)]
-pub(super) enum Operation {
-    List,
-    Resolve,
-    Prepare,
-}
+pub(super) use crate::runtime::Discovery as Operation;
 
 pub(super) struct Query<J: Js> {
     pub operation: Operation,
@@ -42,11 +37,7 @@ impl<J: Js> Discovery<J> {
     async fn run(self: &Rc<Self>, scope: &promise::Scope<J>) -> JsResult<J> {
         let js = self.failover.js;
         let callbacks = self.callbacks()?;
-        let kind = match self.query.operation {
-            Operation::List => "list",
-            Operation::Resolve => "resolve",
-            Operation::Prepare => "prepare",
-        };
+        let kind = self.query.operation;
         let plan = serde_json::json!({"kind": "discovery", "operation": kind, "order": self.failover.order()?});
         let task = self.failover.hook("modelStreamTask", &[js.string(&plan.to_string())])?;
         let host = self
@@ -132,13 +123,10 @@ impl<J: Js> Discovery<J> {
 
     fn next_member(&self, tried: &J::Value) -> JsResult<J, Option<u32>> {
         let js = self.failover.js;
-        for next in self.failover.order()? {
+        Operation::next_member(self.failover.order()?, |next| {
             let found = js.call(tried, "includes", &[js.number(f64::from(next))])?;
-            if !js.truthy(&found) {
-                return Ok(Some(next));
-            }
-        }
-        Ok(None)
+            Ok(js.truthy(&found))
+        })
     }
 
     fn failure(&self) -> J::Value {
@@ -163,11 +151,7 @@ impl<J: Js> Discovery<J> {
         let method = js.get(&adapter, if resolve { "resolveModel" } else { "prepareCall" })?;
         let provider = js.get(&member, "provider")?;
         let model = js.get(&member, "model")?;
-        let model = if js.nullish(&model) {
-            self.query.model.clone()
-        } else {
-            model
-        };
+        let model = Operation::target((!js.nullish(&model)).then_some(model), self.query.model.clone());
         let mut args = vec![provider, model, self.query.signal.clone()];
         if resolve {
             let result = scope.wait_result(Ok(js.invoke(&method, &adapter, &args)?)).await?;
@@ -192,10 +176,14 @@ impl<J: Js> Discovery<J> {
 
     fn rebase_catalog(&self, models: &J::Value) -> JsResult<J> {
         let js = self.failover.js;
-        if js.equal(&js.get(models, "length")?, &js.number(0.0)) {
+        if !self
+            .query
+            .operation
+            .advertised(js.equal(&js.get(models, "length")?, &js.number(0.0)))
+        {
             return Ok(js.undefined());
         }
-        let route = self.query.provider.clone();
+        let (route, _) = self.query.operation.rebase(self.query.provider.clone(), js.undefined());
         let rebase = js.function(move |[model, _, _]| {
             let result = js.object()?;
             js.spread(&result, model)?;
@@ -209,8 +197,11 @@ impl<J: Js> Discovery<J> {
         let js = self.failover.js;
         let result = js.object()?;
         js.spread(&result, model)?;
-        js.set(&result, "provider", &self.query.provider)?;
-        js.set(&result, "id", &self.query.model)?;
+        let (route, id) = self.query.operation.rebase(&self.query.provider, &self.query.model);
+        js.set(&result, "provider", route)?;
+        if let Some(id) = id {
+            js.set(&result, "id", id)?;
+        }
         Ok(result)
     }
 }
