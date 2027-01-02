@@ -265,6 +265,8 @@ impl AgentRun {
                         id: self.next_id()?,
                         context_only: false,
                         pair_if_empty: false,
+                        disable_choice: false,
+                        dispatch: None,
                     });
                     return Ok(());
                 }

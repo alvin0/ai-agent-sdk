@@ -1,4 +1,5 @@
 use super::{CodeMode, Js, JsResult, overlay};
+use crate::tool::grant::access::layers::{Bound, Layers};
 use crate::tool::grant::access::{self, ProgramExposure, Selection};
 
 impl<J: Js> CodeMode<'_, J> {
@@ -13,12 +14,15 @@ impl<J: Js> CodeMode<'_, J> {
             config
         };
         let provider = js.get(&config, "provider")?;
-        let provider = if js.nullish(&provider) { runtime } else { provider };
-        if !js.truthy(&provider) {
-            let error = js.new_instance("TypeError", &[js.string(access::MISSING_PROVIDER)])?;
-            js.set(&error, "code", &js.string("CODE_MODE_EXECUTOR_MISSING"))?;
-            return Err(js.throw(error));
-        }
+        let explicit = (!js.nullish(&provider)).then_some(provider);
+        let provider = match access::provider(explicit, runtime, |p| js.truthy(p)) {
+            Ok(value) => value,
+            Err((code, message)) => {
+                let error = js.new_instance("TypeError", &[js.string(message)])?;
+                js.set(&error, "code", &js.string(code))?;
+                return Err(js.throw(error));
+            }
+        };
         self.freeze(overlay(js, config, &[("provider", provider)])?)
     }
 
@@ -40,8 +44,10 @@ impl<J: Js> CodeMode<'_, J> {
         } else {
             name
         };
-        if js.truthy(&js.call(&js.get(&catalog, "names")?, "includes", std::slice::from_ref(&name))?) {
-            return self.named_error(access::COLLISION, name);
+        let names = js.get(&catalog, "names")?;
+        let taken = js.truthy(&js.call(&names, "includes", std::slice::from_ref(&name))?);
+        if let Err(prefix) = access::reserve(taken) {
+            return self.named_error(prefix, name);
         }
         let grant = self.narrower_grant(&name, &base, (&session, &catalog))?;
         let provider = js.get(&base, "provider")?;
@@ -95,37 +101,30 @@ impl<J: Js> CodeMode<'_, J> {
         let js = self.js;
         let defaults = js.get(catalog, "defaults")?;
         let role = js.get(catalog, "role")?;
-        let allowed = js.get(base, "allow")?;
-        let allowed = if js.nullish(&allowed) {
-            self.hook("inheritedAllow", &[defaults])?
-        } else {
-            allowed
-        };
-        let allow = js.opt_get(session, "allow")?;
-        let allow = if js.nullish(&allow) { allowed.clone() } else { allow };
-        let cap = js.get(base, "maxCalls")?;
-        let cap = if js.nullish(&cap) {
-            js.number(self.max_calls()?)
-        } else {
-            cap
-        };
-        let calls = js.opt_get(session, "maxCalls")?;
-        let calls = if js.nullish(&calls) { cap.clone() } else { calls };
-        let exposure = js.opt_get(session, "exposure")?;
-        let exposure = if js.nullish(&exposure) {
-            self.default_exposure(base)?
-        } else {
-            exposure
-        };
-        self.check_access(base, (&allow, &allowed), (&calls, &cap, &exposure))?;
+        let supplied = |value| (!js.nullish(&value)).then_some(value);
+        let allow = Bound::read(
+            supplied(js.get(base, "allow")?),
+            || self.hook("inheritedAllow", &[defaults]),
+            || js.opt_get(session, "allow").map(supplied),
+        )?;
+        let calls = Bound::read(
+            supplied(js.get(base, "maxCalls")?),
+            || self.max_calls().map(|n| js.number(n)),
+            || js.opt_get(session, "maxCalls").map(supplied),
+        )?;
+        let grant = Layers::resolve(allow, calls, supplied(js.opt_get(session, "exposure")?), || {
+            self.default_exposure(base)
+        })?;
+        let outside = self.outside(&grant.children)?;
+        grant
+            .check(outside, (|v| self.exposure(v), |v| js.numeric(v)), || {
+                self.default_exposure(base).map(|value| self.exposure(&value))
+            })?
+            .map_err(|e| self.error(e))?;
         let selected = js.truthy(&js.opt_get(session, "allow")?);
         let inherited = self.default_exposure(base)?;
-        let plan = Selection::resolve(
-            allowed,
-            (allow, selected),
-            js.truthy(&role).then_some(role),
-            self.exposure(&inherited),
-        );
+        let (plan, calls, exposure) =
+            grant.select(selected, js.truthy(&role).then_some(role), self.exposure(&inherited));
         self.capture(tool, plan, (calls, exposure))
     }
 
@@ -160,29 +159,15 @@ impl<J: Js> CodeMode<'_, J> {
         Ok(grant)
     }
 
-    fn check_access(
-        &self,
-        base: &J::Value,
-        (allow, allowed): (&J::Value, &J::Value),
-        (calls, cap, exposure): (&J::Value, &J::Value, &J::Value),
-    ) -> JsResult<J, ()> {
+    fn outside(&self, selection: &Bound<J::Value>) -> JsResult<J, bool> {
         let js = self.js;
-        let test_allow = allowed.clone();
+        let test_allow = selection.agent.clone();
         let may_narrow = js.get(self.hooks, "mayNarrow")?;
         let denied = js.function(move |[entry, _, _]| {
             let admitted = js.invoke(&may_narrow, &js.undefined(), &[entry, test_allow.clone()])?;
             Ok(js.boolean(!js.truthy(&admitted)))
         })?;
-        let outside = js.truthy(&js.call(allow, "some", &[denied])?);
-        let requested = self.exposure(exposure);
-        let inherited = if requested == ProgramExposure::Both {
-            self.exposure(&self.default_exposure(base)?)
-        } else {
-            requested
-        };
-        requested
-            .check(outside, (js.numeric(calls), js.numeric(cap)), inherited)
-            .map_err(|m| self.error(m))
+        Ok(js.truthy(&js.call(&selection.session, "some", &[denied])?))
     }
 
     fn exposure(&self, value: &J::Value) -> ProgramExposure {

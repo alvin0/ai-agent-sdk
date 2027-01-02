@@ -60,6 +60,7 @@ pub use provider::RuntimeEmbedding;
 /// A set of reusable providers and observers. Explicit routes and failover groups are fixed at build time.
 #[derive(Default)]
 pub struct RuntimeBuilder {
+    program: Option<crate::code_mode::AgentProgram>,
     logger: Option<crate::observability::Logger>,
     registry: Option<ModelRegistry>,
     models: Providers<Arc<dyn Model>>,
@@ -74,6 +75,14 @@ pub struct RuntimeBuilder {
 }
 
 impl RuntimeBuilder {
+    /// Supply the default program for agents that request code mode. No default is installed initially.
+    /// Pass a program built with [crate::code_mode::CodeModeBuilder::code_mode].
+    /// The caller retains ownership of the executor, including its shutdown.
+    pub fn code_mode(mut self, program: crate::code_mode::AgentProgram) -> Self {
+        self.program = Some(program);
+        self
+    }
+
     /// Supply the scoped logger for linked team operations. Disabled by default.
     pub fn logger(mut self, logger: crate::observability::Logger) -> Self {
         self.logger = Some(logger);
@@ -188,6 +197,7 @@ impl RuntimeBuilder {
             self.models.routes.set_default(&target)?;
         }
         let inner = Inner {
+            program: self.program,
             default_provider: self.default_provider,
             registry: self.registry,
             models: self.models,
@@ -203,6 +213,7 @@ impl RuntimeBuilder {
 }
 
 struct Inner {
+    program: Option<crate::code_mode::AgentProgram>,
     default_provider: Option<String>,
     registry: Option<ModelRegistry>,
     models: Providers<Arc<dyn Model>>,
@@ -217,6 +228,10 @@ pub struct Runtime {
 }
 
 impl Runtime {
+    pub(crate) fn program_default(&self) -> Option<&crate::code_mode::AgentProgram> {
+        self.inner.program.as_ref()
+    }
+
     /// Begin collecting providers and observers.
     pub fn builder() -> RuntimeBuilder {
         RuntimeBuilder::default()

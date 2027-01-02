@@ -24,13 +24,12 @@ impl ProgramSelector {
     pub(super) fn admit(&self) -> Result<(), Error> {
         match self {
             Self::Tool(name) if name.is_empty() => Err(Error::config("Expected a non-empty tool name")),
-            Self::Tool(name) if is_top_level_control(name) => {
-                Err(Error::config(format!("Cannot grant top-level control {name}")))
+            Self::Tool(name) => {
+                access::child(is_top_level_control(name)).map_err(|prefix| Error::config(format!("{prefix}{name}")))
             }
             Self::Source(id) => crate::leaf::capability_data::bounded_text(Some(id), f64::from(access::SOURCE_BYTES))
                 .map(|_| ())
                 .map_err(|_| Error::config("Invalid bounded composition text")),
-            _ => Ok(()),
         }
     }
 

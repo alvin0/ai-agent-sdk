@@ -350,11 +350,21 @@
       "unchanged": "223ad99fbb92eca5ab2070cfa47131758bc4b93d"
     },
     "modules": ["core/agent/nested_grant.rs"]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "tool/grant/access",
-    "decision": "Selection::resolve and ProgramExposure::check decide scope narrowing. Provider validation, collision and limit checks still branch on JS values in getter order.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "tool/grant/access/layers",
+    "decision": "Read application and session bounds in order, reject a wider grant and resolve exposure and hidden tools.",
+    "evidence": {
+      "items": ["tool/grant/access/layers.rs#Layers", "tool/grant/access/layers.rs#Bound", "tool/grant/access.rs#ProviderField", "tool/grant/access.rs#provider", "tool/grant/access.rs#reserve", "run_engine/program/sdk/policy/provider.rs#bind_default"],
+      "fixtures": ["upgrade-program-access", "upgrade-program-waits", "upgrade-program-provider", "upgrade-program-policies"],
+      "removed": "Removed grant fallback, widening checks, provider selection and collision decisions from the binding. It captures JS data fields and verifies the dynamic factory result."
+    },
     "modules": ["core/agent/code_mode/resolve.rs", "core/agent/code_mode.rs"]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "tool/grant/access",
-    "decision": "The core selects the catalog kind and checks grants. Selector expansion, live source filtering and choice lookup still branch in the binding.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "tool/grant/access/expand",
+    "decision": "Expand a grant in selector order, index each source once on demand and honor inherited restrictions.",
+    "evidence": {
+      "items": ["tool/grant/access/expand.rs#Expansion", "tool/grant/access/expand.rs#contains", "tool/grant/access/expand.rs#hidden", "tool/grant/access/expand.rs#read", "run_engine/model_catalog.rs#load_batch", "tool/grant/access.rs#permitted", "tool/grant/access.rs#child"],
+      "fixtures": ["upgrade-program-reads", "upgrade-program-choice", "upgrade-program-live", "upgrade-program-access"],
+      "removed": "Removed source grouping, literal versus source selection and hidden-scope fallback from the binding. It iterates live objects and preserves lookup order."
+    },
     "modules": ["core/agent/program_exposure.rs", "core/agent/program_grant.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "tool/waits",
     "decision": "ProgramWaits and ProgramTimer own wait transitions, live subscriber order and wall time. The host holds listener identities and arms and clears actual timers.",
@@ -974,9 +984,17 @@
       "removed": "The binding no longer chooses the envelope from UTF-8 lengths after completing the attempt."
     },
     "modules": ["core/provider/errors.rs"]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "run_engine/model_catalog",
+    "decision": "Carry the requested dispatch names and projected slots, preserve JavaScript identity and reuse frozen tool facts when the engine permits pairing.",
+    "evidence": {
+      "items": ["run_engine/model_catalog.rs#load_batch", "run_engine/context_wave/programs.rs#can_pair_catalog"],
+      "fixtures": ["upgrade-program-reads", "upgrade-program-live"],
+      "removed": "The engine requests live dispatch registrations after selection. Capturing an advertised schema no longer forces eager registration."
+    },
+    "modules": ["core/run_effects/engine/catalog.rs"]},
   {"audited": false, "kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Advance pending effects, enforce model deadlines and settle the run.",
     "modules": [
-      "core/reply_packet.rs", "core/request_facts.rs", "core/run_effects/engine/catalog.rs", "core/run_effects/engine/cursor.rs",
+      "core/reply_packet.rs", "core/request_facts.rs", "core/run_effects/engine/cursor.rs",
       "core/run_effects/engine/packet.rs", "core/run_effects/engine/ports.rs",
       "core/run_effects/engine/routing.rs", "core/run_effects/projection.rs", "core/run_effects/turn_ports.rs", "core/terminal.rs"
     ]},
@@ -1093,8 +1111,8 @@
     "modules": [
       "core/agent/answer/messages.rs", "core/agent/answer.rs"
     ]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "code_mode/quickjs",
-    "decision": "Operate Node workers, timers, borrowed callbacks and postMessage. QuickJsMode supplies guest setup and source admission.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "code_mode/quickjs",
+    "decision": "Operate Node workers, timers, borrowed callbacks and postMessage. QuickJsMode supplies the executor id, call style, guest setup and source admission.",
     "modules": ["core/quickjs/settlement.rs", "core/quickjs/timer.rs", "core/quickjs.rs"]},
   {"audited": false, "kind": "runtime", "core": "code_mode", "decision": "Run callbacks and manage handles for this core responsibility. Restrict program grants, nested calls, waits and code exposure.",
     "modules": [

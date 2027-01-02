@@ -68,7 +68,9 @@ impl Runtime {
         let target = self.agent_target(route, id).map_err(RuntimeAgentError::Definition)?;
         definition.provider = target.provider;
         definition.model = target.id;
-        builder.capture_tools();
+        builder
+            .bind_tools(self.program_default())
+            .map_err(RuntimeAgentError::Definition)?;
         builder
             .definition
             .check_identities([])

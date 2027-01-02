@@ -1,4 +1,7 @@
 import { TurnFacts as Fact } from "./run-guard-limits.ts"
+import { modelToolCatalog, modelToolSchemas } from "../../agent/tool/program-exposure.ts"
+import { resolveGrant } from "../../agent/tool/program-grant.ts"
+import { agentGlue } from "../../agent/mode/glue.ts"
 import type { ToolDefinition } from "../../agent/tool/definition.ts"
 import { ToolRegistry, type ToolCatalog } from "../../agent/tool/registry.ts"
 import { captured } from "../../agent/tool/callback-binding.ts"
@@ -14,6 +17,7 @@ type Snapshot = ReturnType<NonNullable<Catalog["captureRequestCatalog"]>>
 type Mode = Snapshot["mode"]
 type Source = ToolCatalog & { experimentalForRequest?(signal: AbortSignal): ToolCatalog | undefined }
 type Delivery = Catalog["delivery"] & {
+  lookup?: { names: boolean }
   refresh: boolean; capture: boolean; measurePinned: boolean; filter: boolean; question?: string
 }
 
@@ -94,12 +98,26 @@ function disclosure(plan: Plan, prepared: Prepared, delivery: Delivery) {
   return { limit, fixed, current }
 }
 
+// A registry or its filtered view can supply an entire snapshot without
+// invoking application lookup methods. Custom catalogs need individual reads.
+function snapshotSource(source: Source) {
+  if ("experimentalForRequest" in source) return true
+  const table = catalogIdentities.get(source)
+  if (!table || custom(source)) return false
+  if (table instanceof Map) return registryTable(source, true) !== undefined
+  if (!("source" in table) || Object.hasOwn(source, "get")) return false
+  const parent = table.source as ToolCatalog
+  return registryTable(parent, true) !== undefined && !custom(parent)
+}
+
 const grants = new Map<number, Delivery>()
-function grant(source: Options["tools"], plan: Plan, pinned: Pinned) {
+function grant(options: Options, plan: Plan, pinned: Pinned) {
+  const source = options.tools
   const { inline, exact } = plan.execution
   const mask = Number(inline) * Fact.inline | Number(exact) * Fact.exact | Number(pinned !== undefined) * Fact.pinned
     | Number(plan.programs !== undefined) * Fact.programs | Number(source != null) * Fact.source
-    | Number(plan.ask) * Fact.ask
+    | Number(plan.ask) * Fact.ask | Number(options.toolChoice === "none") * Fact.disabled
+    | Number(!pinned && plan.programs !== undefined && source != null && snapshotSource(source)) * Fact.scoped
   let result = grants.get(mask)
   if (!result) {
     result = JSON.parse(effectReceipt<string>("turnCatalog", mask)) as Delivery
@@ -108,12 +126,39 @@ function grant(source: Options["tools"], plan: Plan, pinned: Pinned) {
   return result
 }
 
-export function turnTools(source: Options["tools"], plan: Plan, prepared: Prepared): Catalog {
+function livePrograms(options: Options, lookup: NonNullable<Delivery["lookup"]>) {
+  const { tools: catalog, toolChoice, experimentalPrograms } = options
+  const visible = modelToolCatalog(catalog, experimentalPrograms, toolChoice)
+  const advertised = lookup.names && Boolean(visible?.names().length)
+  const byName = new Map(experimentalPrograms?.map(grant => [grant.tool, grant]))
+  const programs = new Set(byName.keys())
+  const mode = customMode(catalog!)
+  const get = (name: string) => catalog!.get(name)
+  function children(name: string) {
+    const entry = byName.get(name)
+    if (!entry) return []
+    return Array.from(resolveGrant(entry, catalog, programs).values()).filter(Boolean)
+  }
+  function read(context: boolean, names: readonly string[]) {
+    const tools = agentGlue<ToolDefinition[]>("programGrant", ["read", context], { names, get, children })
+    return Array.from(new Map(tools.map(tool => [tool.name, tool])).values())
+  }
+  return (context: boolean, dispatch?: string[], disabled = false) => {
+    if (context) return { mode, tools: read(true, Array.from(programs)), schemas: [] }
+    if (dispatch) return { mode, tools: read(false, dispatch), schemas: [] }
+    return { mode, tools: [], schemas: modelToolSchemas(visible, disabled ? "none" : toolChoice), advertised }
+  }
+}
+
+export function turnTools(options: Options, plan: Plan, prepared: Prepared): Catalog {
+  const source = options.tools
   const { pinned, catalog, schemas, all } = prepared
-  const delivery = grant(source, plan, pinned)
+  const delivery = grant(options, plan, pinned)
+  const live = delivery.lookup && livePrograms(options, delivery.lookup)
   const { fixed, limit, current } = disclosure(plan, prepared, delivery)
   let table = pinned
-  function capture(signal: AbortSignal) {
+  function capture(signal: AbortSignal, context = false, dispatch?: string[], disabled = false) {
+    if (live) return current(live(context, dispatch, disabled))
     if (pinned) {
       table = pinCatalog(source, prepared)
       if (table === pinned && fixed) return { tools: catalog, schemas, mode: toolEntries().classify as Mode,

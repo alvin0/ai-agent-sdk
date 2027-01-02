@@ -5,7 +5,7 @@ use crate::{
     Cancel, Error, Event, PreparedTool, ToolMode, ToolReview,
     code_mode::{AgentProgram, CodeModeError, Invocation, NestedToolResult, now},
     core::{
-        code_mode::{ChildCall, ChildPort, ProgramStart},
+        code_mode::{ChildCall, ChildPort, ProgramStart, ProgramWaitEvents},
         run_engine::{
             SlotId,
             agent::programs::{ChildPacket, ChildTicket, ProgramSession, ProgramStep},
@@ -111,6 +111,7 @@ async fn execute(
     let ms = program.policy.limits().wall_ms;
     let (clock, _) = deadline::open(std::time::Duration::from_millis(ms.into()));
     let mut port = Transport {
+        waits: ProgramWaitEvents::default(),
         sender,
         outer,
         clock,
@@ -131,6 +132,7 @@ async fn execute(
 }
 
 struct Transport {
+    waits: ProgramWaitEvents,
     sender: mpsc::Sender<Command>,
     parent: String,
     clock: deadline::Clock,
@@ -141,6 +143,7 @@ struct Transport {
 
 impl Transport {
     fn close(&self) {
+        self.waits.update(false);
         self.ended.cancel("the program has ended");
     }
 }
@@ -152,6 +155,9 @@ impl Drop for Transport {
 }
 
 impl ChildPort for Transport {
+    fn waits(&self) -> Option<ProgramWaitEvents> {
+        Some(self.waits.clone())
+    }
     fn send(&mut self, call: ChildCall) -> Pin<Box<dyn Future<Output = Reply> + Send + '_>> {
         Box::pin(async move {
             if self.pending.is_some() {
@@ -159,6 +165,7 @@ impl ChildPort for Transport {
             }
             let (reply, rx) = oneshot::channel();
             let waiter = Waiter {
+                waits: self.waits.clone(),
                 reply,
                 clock: self.clock.clone(),
                 outer: self.outer.clone(),
@@ -191,6 +198,7 @@ struct Command {
 }
 
 struct Waiter {
+    waits: ProgramWaitEvents,
     ended: Cancel,
     reply: oneshot::Sender<Reply>,
     clock: deadline::Clock,
@@ -215,6 +223,7 @@ pub(super) struct Driver {
 
 impl Waiter {
     fn update(&self, waiting: bool) {
+        self.waits.update(waiting);
         deadline::update(&self.clock, waiting);
         if let Some(clock) = &self.outer {
             deadline::update(clock, waiting)

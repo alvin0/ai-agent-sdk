@@ -1,6 +1,8 @@
 //! A single standalone invocation using the session's admission port and retained store.
 mod action;
 mod bridge;
+mod waits;
+pub use waits::{ProgramWaitEvents, WaitSubscription};
 pub(crate) mod fusion;
 mod mcp;
 pub use action::{ActionFusionStep, Fusion};
@@ -15,7 +17,7 @@ use super::{
 };
 use crate::code_mode::{CodeModeError, CodeModeLimits, CodeModeRunResult, ProgramInvocation, ProgramOutput, ToolUsage};
 use crate::run_engine::{
-    agent::{Cancel, Error, Tool, ToolContext},
+    agent::{Error, Tool, ToolContext},
     protocol::ToolId,
 };
 pub use bridge::{ChildCall, ChildPort, CodeModeBridge, ProgramStart};
@@ -25,7 +27,7 @@ pub use policy::ProgramPolicy;
 pub use scope::{ProgramExposure, ProgramScope, ProgramSelector};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, future::Future, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc};
 
 type Result<T> = std::result::Result<T, CodeModeError>;
 type Children = BTreeMap<String, (Definition, Arc<dyn Tool>, ChildAccess)>;
@@ -59,36 +61,8 @@ impl ProgramTool {
     }
 }
 
-/// A captured invocation with exactly the tools it may call.
-pub struct CodeModeRequest {
-    /// Model-supplied program.
-    pub code: String,
-    /// Optional trusted prelude.
-    pub prelude: Option<String>,
-    /// Tools in grant order.
-    pub catalog: Vec<ProgramTool>,
-    /// Host and guest limits.
-    pub limits: CodeModeLimits,
-    /// Cancellation shared with child tools.
-    pub signal: Cancel,
-}
-
-/// Supply an isolated executor. Enforce CPU and memory limits in the guest,
-/// and stop the guest when cancelled or when the returned future is dropped.
-pub trait CodeModeExecutor: Send + Sync {
-    /// How descriptors describe the guest's tool calls. Defaults to asynchronous calls.
-    fn call_style(&self) -> crate::code_mode::CallStyle {
-        crate::code_mode::CallStyle::Async
-    }
-
-    /// Execute one program. The bridge is its only tool capability.
-    fn execute(
-        &self,
-        request: CodeModeRequest,
-        bridge: &mut CodeModeBridge<'_>,
-    ) -> impl Future<Output = CodeModeRunResult> + Send;
-}
-
+mod executor;
+pub use executor::{CodeModeExecutor, CodeModeRequest};
 /// A checked immutable grant list shared by standalone program invocations.
 pub struct ProgramGrant {
     children: Children,
@@ -191,6 +165,7 @@ impl ProgramGrant {
     ) -> Result<ProgramOutput> {
         self.limits.admit(&invocation.code)?;
         let request = CodeModeRequest {
+            waits: None,
             code: invocation.code.clone(),
             catalog: self.catalog.clone(),
             limits: self.limits,

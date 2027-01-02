@@ -105,6 +105,10 @@ impl<J: Js> Run<J> {
     fn snapshot(&self, captured: &J::Value, paired: bool, (prior, facts): (&J::Value, &J::Value)) -> JsResult<J> {
         let j = self.js;
         let out = j.object()?;
+        let advertised = j.get_static(captured, "advertised")?;
+        if !j.is_undefined(&advertised) {
+            j.set_static(&out, "advertised", &advertised)?;
+        }
         if paired {
             j.set_static(&out, "paired", &j.boolean(true))?;
         }
@@ -154,11 +158,17 @@ impl<J: Js> Run<J> {
     }
     fn capture(&self, effect: &J::Value, paired: bool) -> JsResult<J, Option<J::Value>> {
         let j = self.js;
+        let context = !paired && j.equal(&j.get_static(effect, "contextOnly")?, &j.boolean(true));
         // int32y run-engine-effects.ts:230
         let captured = j.opt_call_labeled(
             &self.parent("direct")?,
             ("captureRequestCatalog", "direct?.captureRequestCatalog"),
-            &[self.get("runSignal")?],
+            &[
+                self.get("runSignal")?,
+                j.boolean(context),
+                j.get_static(effect, "dispatch")?,
+                j.get_static(effect, "disableChoice")?,
+            ],
         )?;
         if j.is_undefined(&captured) {
             return Err(j.error("Error", "Missing request catalog capability"));
@@ -179,7 +189,6 @@ impl<J: Js> Run<J> {
         }
         let prior = self.prior(&tools)?;
         let facts = self.facts(&tools, &prior)?;
-        let context = !paired && j.equal(&j.get_static(effect, "contextOnly")?, &j.boolean(true));
         let pair = j.equal(&j.get_static(effect, "pairIfEmpty")?, &j.boolean(true));
         let (id, snapshot) = if context && !j.is_undefined(&facts) {
             let test = j.function(move |[row, ..]| j.get_static(&row, "context"))?;

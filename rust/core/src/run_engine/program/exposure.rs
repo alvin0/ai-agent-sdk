@@ -1,7 +1,11 @@
 //! Resolve code-only visibility against one checked catalog snapshot.
 use crate::agent_mode::control_names::is_top_level_control;
-use crate::tool::grant::access;
+use crate::tool::grant::access::{
+    self,
+    expand::{self, Catalog, Expansion, Target},
+};
 use serde::Deserialize;
+use std::convert::Infallible;
 use std::{
     collections::{HashMap, HashSet},
     fmt,
@@ -72,12 +76,30 @@ impl Scope {
         )
     }
 
+    fn source(&self, id: &str) -> Option<bool> {
+        if self.explicit_sources.contains(id) {
+            Some(true)
+        } else {
+            self.default_sources.contains(id).then_some(false)
+        }
+    }
+
+    fn hidden(inherited: Option<Vec<Selector>>, allow: &[Selector], constraints: &[Vec<Selector>]) -> Vec<Self> {
+        expand::hidden(inherited.map(|entries| vec![Self::compile(entries)]), || {
+            std::iter::once(allow.to_vec())
+                .chain(constraints.iter().cloned())
+                .map(Self::compile)
+                .collect()
+        })
+    }
+
     fn contains(&self, name: &str, source: Option<&str>, generated: bool) -> bool {
-        self.names.contains(name)
-            || source.is_some_and(|id| {
-                self.explicit_sources.contains(id)
-                    || self.default_sources.contains(id) && access::source_selects(false, generated)
-            })
+        let Ok(included) = expand::contains(
+            self.names.contains(name),
+            || Ok::<_, Infallible>(source.and_then(|id| self.source(id))),
+            || Ok(generated),
+        );
+        included
     }
 }
 
@@ -118,6 +140,30 @@ impl fmt::Display for HiddenChoice {
     }
 }
 
+struct Pinned<'a> {
+    tools: &'a [ToolFacts],
+    index: HashMap<&'a str, &'a ToolFacts>,
+}
+
+impl<'a> Catalog for Pinned<'a> {
+    type Name = &'a str;
+    type Tool = &'a ToolFacts;
+    type Source = &'a str;
+    type Error = Infallible;
+    fn lookup(&self, name: &Self::Name) -> Result<Option<Self::Tool>, Infallible> {
+        Ok(self.index.get(name).copied())
+    }
+    fn name(&self, entry: &Self::Tool) -> Result<Self::Name, Infallible> {
+        Ok(entry.name.as_str())
+    }
+    fn source(&self, entry: &Self::Tool) -> Result<Option<Self::Source>, Infallible> {
+        Ok(entry.source.as_deref())
+    }
+    fn each(&self, visit: impl FnMut(Self::Tool) -> Result<(), Infallible>) -> Result<(), Infallible> {
+        self.tools.iter().try_for_each(visit)
+    }
+}
+
 impl Exposure {
     pub(super) fn compile(grants: Vec<Grant>, native: &[String]) -> Result<Self, ConfigFault> {
         let mut exposure = Self {
@@ -144,14 +190,9 @@ impl Exposure {
                 return Err(ConfigFault::Native(name.clone()));
             }
             if code_only {
-                let scopes = match inherited_hidden {
-                    Some(selectors) => vec![Scope::compile(selectors)],
-                    None => std::iter::once(allow.clone())
-                        .chain(constraints.iter().cloned())
-                        .map(Scope::compile)
-                        .collect(),
-                };
-                exposure.hidden.push(scopes);
+                exposure
+                    .hidden
+                    .push(Scope::hidden(inherited_hidden, &allow, &constraints));
             }
             let constraints = constraints.into_iter().map(Scope::compile).collect();
             let position =
@@ -183,7 +224,12 @@ impl Exposure {
         let program = self.programs.get(name)?;
         let mut seen = HashSet::new();
         let mut tools = Vec::new();
-        let mut admit = |name: &'a str, entry: Option<&'a ToolFacts>| {
+        let mut admit = |selector: &Selector, name: &'a str, entry: Option<&'a ToolFacts>| {
+            if let (Selector::Source { explicit, .. }, Some(fact)) = (selector, entry)
+                && !access::source_selects(*explicit, fact.generated)
+            {
+                return;
+            }
             if self.can_call(name)
                 && matches!(
                     access::permitted(
@@ -199,23 +245,17 @@ impl Exposure {
                 tools.push((name, entry));
             }
         };
-        let by_name: HashMap<_, _> = catalog.iter().map(|entry| (entry.name.as_str(), entry)).collect();
-        let mut by_source: HashMap<&str, Vec<&ToolFacts>> = HashMap::new();
-        for entry in catalog {
-            if let Some(source) = entry.source.as_deref() {
-                by_source.entry(source).or_default().push(entry);
-            }
-        }
+        let index = catalog.iter().map(|entry| (entry.name.as_str(), entry)).collect();
+        let mut selection = Expansion::new(Pinned { tools: catalog, index });
         for selector in &program.selection {
-            match selector {
-                Selector::Tool { name } => admit(name, by_name.get(name.as_str()).copied()),
-                Selector::Source { id, explicit } => by_source
-                    .get(id.as_str())
-                    .into_iter()
-                    .flatten()
-                    .filter(|tool| access::source_selects(*explicit, tool.generated))
-                    .for_each(|tool| admit(&tool.name, Some(tool))),
-            }
+            let target = match selector {
+                Selector::Tool { name } => Target::Tool(name.as_str()),
+                Selector::Source { id, .. } => Target::Source(|| Ok(id.as_str())),
+            };
+            let Ok(()) = selection.expand(target, |name, tool| {
+                admit(selector, name, tool);
+                Ok(())
+            });
         }
         Some(Granted {
             owner: program.owner,

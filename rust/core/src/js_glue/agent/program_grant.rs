@@ -1,6 +1,9 @@
 use super::{Js, JsResult, close_iterator, sync_iterator};
 use crate::js_glue::{Type, callback::bind_callback};
-use crate::tool::grant::access;
+use crate::tool::grant::access::{
+    self,
+    expand::{self, Catalog, Expansion, Target},
+};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
     let grant = Grant { js, hooks };
@@ -15,6 +18,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsRes
         Some("capture") => grant.capture(first),
         Some("narrow") => grant.narrow(&first, &js.get(args, "2")?),
         Some("resolve") => grant.resolve(&first, &js.get(args, "2")?, (js.get(args, "3")?, js.get(args, "4")?)),
+        Some("read") => read(js, hooks, first),
         Some("size") => grant.size_error(&first),
         _ => Err(js.error("TypeError", "Unknown program grant operation")),
     }
@@ -71,17 +75,16 @@ impl<J: Js> Grant<'_, J> {
     fn entry(&self, entry: J::Value) -> JsResult<J> {
         let js = self.js;
         if js.type_of(&entry) == Type::String && js.truthy(&entry) {
-            if self.top_level(&entry)? {
-                let message = js.call(&js.string("Cannot grant top-level control "), "concat", &[entry])?;
+            if let Err(prefix) = access::child(self.top_level(&entry)?) {
+                let message = js.call(&js.string(prefix), "concat", &[entry])?;
                 return Err(js.throw(js.new_instance("TypeError", &[message])?));
             }
             return Ok(entry);
         }
         let selector = self.hook("objectValue", &[entry])?;
         let keys = js.call(&js.global_value("Reflect")?, "ownKeys", std::slice::from_ref(&selector))?;
-        if !js.equal(&js.get(&keys, "length")?, &js.number(1.0)) {
-            return Err(js.error("TypeError", "Expected a single source selector in allow"));
-        }
+        access::selector(js.equal(&js.get(&keys, "length")?, &js.number(1.0)))
+            .map_err(|message| js.error("TypeError", message))?;
         let source = self.hook("ownData", &[selector.clone(), js.string("source")])?;
         let source = self.hook("boundedText", &[source, js.number(f64::from(access::SOURCE_BYTES))])?;
         let default = js.truthy(&js.call(&self.weak_set("defaultSelectors")?, "has", &[selector])?);
@@ -128,30 +131,6 @@ impl<J: Js> Grant<'_, J> {
         self.js.call(catalog, "get", std::slice::from_ref(name))
     }
 
-    fn sources(&self, catalog: &J::Value) -> JsResult<J> {
-        let js = self.js;
-        let groups = js.new_instance("Map", &[])?;
-        let names = js.opt_call(catalog, "names", &[])?;
-        if js.nullish(&names) {
-            return Ok(groups);
-        }
-        each(js, &names, |name| {
-            let tool = self.catalog_get(catalog, &name)?;
-            let source = self.source_of(&tool)?;
-            if !js.truthy(&tool) || !js.truthy(&source) {
-                return Ok(());
-            }
-            let group = js.call(&groups, "get", std::slice::from_ref(&source))?;
-            if js.truthy(&group) {
-                js.call(&group, "push", &[tool])?;
-            } else {
-                js.call(&groups, "set", &[source, js.array(&[tool])?])?;
-            }
-            Ok(())
-        })?;
-        Ok(groups)
-    }
-
     fn resolve(
         &self,
         grant: &J::Value,
@@ -177,22 +156,17 @@ impl<J: Js> Grant<'_, J> {
             resolve(candidate, tool)?;
             return Ok(result);
         }
-        let mut sources = None;
+        let mut selection = Expansion::new(Live { grant: self, catalog });
         let allow = js.get(grant, "allow")?;
         each(js, &allow, |entry| {
-            if js.type_of(&entry) == Type::String {
-                let tool = self.catalog_get(catalog, &entry)?;
-                return resolve(entry, tool);
-            }
-            if sources.is_none() {
-                sources = Some(self.sources(catalog)?);
-            }
-            let Some(groups) = &sources else { return Ok(()) };
-            let tools = js.call(groups, "get", &[js.get(&entry, "source")?])?;
-            if js.nullish(&tools) {
-                return Ok(());
-            }
-            each(js, &tools, |tool| resolve(js.get(&tool, "name")?, tool))
+            let target = if js.type_of(&entry) == Type::String {
+                Target::Tool(entry)
+            } else {
+                Target::Source(|| Ok(js.text(&js.get(&entry, "source")?).unwrap_or_default()))
+            };
+            selection.expand(target, |name, tool| {
+                resolve(name, tool.unwrap_or_else(|| js.undefined()))
+            })
         })?;
         Ok(result)
     }
@@ -256,19 +230,58 @@ impl<J: Js> Grant<'_, J> {
     }
 }
 
+struct Live<'a, J: Js> {
+    grant: &'a Grant<'a, J>,
+    catalog: &'a J::Value,
+}
+
+impl<J: Js> Catalog for Live<'_, J> {
+    type Name = J::Value;
+    type Tool = J::Value;
+    type Source = String;
+    type Error = J::Error;
+
+    fn lookup(&self, name: &J::Value) -> JsResult<J, Option<J::Value>> {
+        self.grant.catalog_get(self.catalog, name).map(Some)
+    }
+
+    fn name(&self, entry: &J::Value) -> JsResult<J> {
+        self.grant.js.get(entry, "name")
+    }
+
+    fn source(&self, entry: &J::Value) -> JsResult<J, Option<String>> {
+        let js = self.grant.js;
+        let id = self.grant.source_of(entry)?;
+        Ok(js.text(&id).filter(|s| !s.is_empty()))
+    }
+
+    fn each(&self, mut visit: impl FnMut(J::Value) -> JsResult<J, ()>) -> JsResult<J, ()> {
+        let js = self.grant.js;
+        let names = js.opt_call(self.catalog, "names", &[])?;
+        if js.nullish(&names) {
+            return Ok(());
+        }
+        each(js, &names, |name| visit(self.grant.catalog_get(self.catalog, &name)?))
+    }
+}
+
 fn match_entry<J: Js>(js: J, data: &J::Value, entry: J::Value) -> JsResult<J> {
-    if js.type_of(&entry) == Type::String {
-        return Ok(js.boolean(js.equal(&entry, &js.get(data, "name")?)));
-    }
-    if !js.equal(&js.get(&entry, "source")?, &js.get(data, "source")?) {
-        return Ok(js.boolean(false));
-    }
+    let literal = js.type_of(&entry) == Type::String;
+    let named = literal && js.equal(&entry, &js.get(data, "name")?);
     let hooks = js.get(data, "hooks")?;
     let grant = Grant { js, hooks: &hooks };
-    let is_default = js.truthy(&js.call(&grant.weak_set("defaultSelectors")?, "has", &[entry])?);
-    let tool = js.get(data, "tool")?;
-    let generated = is_default && js.truthy(&tool) && js.truthy(&grant.hook("isGeneratedControl", &[tool])?);
-    Ok(js.boolean(access::source_selects(!is_default, generated)))
+    let source = || -> JsResult<J, Option<bool>> {
+        if literal || !js.equal(&js.get(&entry, "source")?, &js.get(data, "source")?) {
+            return Ok(None);
+        }
+        let default = js.truthy(&js.call(&grant.weak_set("defaultSelectors")?, "has", &[entry])?);
+        Ok(Some(!default))
+    };
+    let generated = || {
+        let tool = js.get(data, "tool")?;
+        Ok(js.truthy(&tool) && js.truthy(&grant.hook("isGeneratedControl", &[tool])?))
+    };
+    Ok(js.boolean(expand::contains(named, source, generated)?))
 }
 
 pub(super) fn symbol_get<J: Js>(js: J, object: &J::Value, key: &J::Value) -> JsResult<J> {
@@ -289,4 +302,27 @@ fn each<J: Js>(js: J, iterable: &J::Value, mut callback: impl FnMut(J::Value) ->
             return Err(js.throw(error));
         }
     }
+}
+
+// Hooks here are a reader for one captured registry and its original receiver.
+fn read<J: Js>(js: J, host: &J::Value, context: J::Value) -> JsResult<J> {
+    let names = js.elements(&js.get(host, "names")?)?;
+    let read = |name: &J::Value| -> JsResult<J, Option<J::Value>> {
+        let value = js.call(host, "get", std::slice::from_ref(name))?;
+        Ok((!js.is_undefined(&value)).then_some(value))
+    };
+    let renderer =
+        |tool: &J::Value| -> JsResult<J, bool> { Ok(js.truthy(&js.get(tool, "experimentalProgramContext")?)) };
+    let expand = |name: J::Value| {
+        js.call(host, "children", &[name])
+            .and_then(|values| js.elements(&values))
+    };
+    let mut selected = Vec::new();
+    for name in names {
+        if let Some(tool) = expand::read(read(&name)?, js.truthy(&context), renderer)? {
+            selected.push(tool);
+            selected.extend(expand(name)?);
+        }
+    }
+    js.array(&selected)
 }

@@ -182,7 +182,7 @@ function slots(options: Options, turn: Turn, plan: Plan, ids: ReturnType<typeof 
 
 export function connect(turn: Turn, options: Options, plan: Plan, prepared: Prepared) {
   const ids = identity(options)
-  const host = turnTools(options.tools, plan, prepared)
+  const host = turnTools(options, plan, prepared)
   turn.command = command(options, plan, ids, host, prepared, turn)
   turn.stopped = host.delivery.stopped
   turn.opening = host.delivery.opening!

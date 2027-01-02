@@ -1,6 +1,6 @@
 use super::{Js, JsResult, program_grant::symbol_get};
 use crate::js_glue::{Type, callback::bind_callback};
-use crate::tool::grant::access::{self, CatalogKind, ProgramExposure};
+use crate::tool::grant::access::{self, CatalogKind, ProgramExposure, expand};
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: J::Value) -> JsResult<J> {
     let first = js.get(args, "1")?;
@@ -87,19 +87,22 @@ fn catalog<J: Js>(js: J, catalog: J::Value, grants: J::Value, (choice, hooks): (
         grants
     };
     let exposed = js.function(move |[grant, _, _]| {
-        Ok(js.boolean(js.equal(
-            &js.get(&grant, "exposure")?,
-            &js.string(ProgramExposure::CodeOnly.name()),
-        )))
+        let value = js.get(&grant, "exposure")?;
+        Ok(js.boolean(
+            js.text(&value)
+                .as_deref()
+                .and_then(ProgramExposure::parse)
+                .is_some_and(ProgramExposure::hides),
+        ))
     })?;
     let hidden_key = js.get(&hooks, "inheritedHidden")?;
     let hidden_scope = bind_callback(js, &hidden_key, move |[key, grant, _]| {
         let inherited = symbol_get(js, &grant, &key)?;
-        if js.truthy(&inherited) {
-            js.record(&[("allow", inherited)])
-        } else {
-            Ok(grant)
-        }
+        let inherited = js
+            .truthy(&inherited)
+            .then(|| js.record(&[("allow", inherited)]))
+            .transpose()?;
+        Ok(expand::hidden(inherited, || grant))
     })?;
     let selected = js.call(&grants, "filter", &[exposed])?;
     let scopes = js.call(&selected, "map", &[hidden_scope])?;

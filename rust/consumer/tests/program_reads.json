@@ -1,0 +1,39 @@
+[
+  {
+    "reads": [
+      "get read",
+      "names",
+      "get script",
+      "schemas"
+    ],
+    "tools": [
+      [
+        "t",
+        "script"
+      ]
+    ]
+  },
+  {
+    "reads": [
+      "get read",
+      "names",
+      "get t",
+      "get read",
+      "get script",
+      "names",
+      "get script",
+      "get read",
+      "names",
+      "get t",
+      "get read",
+      "get script",
+      "schemas"
+    ],
+    "tools": [
+      [
+        "t",
+        "script"
+      ]
+    ]
+  }
+]

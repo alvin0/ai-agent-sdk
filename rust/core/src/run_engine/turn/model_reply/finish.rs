@@ -55,13 +55,16 @@ impl AgentRun {
         match self.tool_surface {
             ToolSurface::Direct => true,
             ToolSurface::Catalog { native } | ToolSurface::Disabled { native } => {
-                native || !self.tool_catalog.is_empty()
+                native || self.refresh.advertised.unwrap_or_else(|| !self.tool_catalog.is_empty())
             }
         }
     }
 
     /// The scheduler also closes the calls that a spent budget refuses.
     fn start_calls(&mut self, step: &mut Step, calls: Vec<ToolCall>) -> Result<(), Fault> {
+        if self.refresh.advertised.take().is_some() {
+            return self.load_batch(step, calls);
+        }
         if self.config.use_tool_scheduler || self.usage_required || self.token_stop.is_some() {
             return self.schedule_tools(step, calls);
         }

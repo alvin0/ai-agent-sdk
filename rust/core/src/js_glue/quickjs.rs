@@ -28,6 +28,12 @@ pub(super) fn create<J: Js>(js: J, options: J::Value, effects: J::Value) -> JsRe
     )?;
     let mode = js.get(&config, "mode")?;
     let sync = js.equal(&mode, &js.string("sync"));
+    use crate::code_mode::quickjs::QuickJsMode;
+    let guest = if sync { QuickJsMode::Sync } else { QuickJsMode::Async };
+    let style = match guest.call_style() {
+        code_mode::CallStyle::Async => "await",
+        code_mode::CallStyle::Direct => "direct",
+    };
     let state = Rc::new(Executor {
         js,
         options,
@@ -41,8 +47,8 @@ pub(super) fn create<J: Js>(js: J, options: J::Value, effects: J::Value) -> JsRe
         promise(js, |scope| async move { state.execute(scope, request, bridge).await })
     })?;
     js.record(&[
-        ("id", js.string(if sync { "quickjs-sync" } else { "quickjs-async" })),
-        ("callStyle", js.string(if sync { "direct" } else { "await" })),
+        ("id", js.string(guest.id())),
+        ("callStyle", js.string(style)),
         ("execute", execute),
     ])
 }

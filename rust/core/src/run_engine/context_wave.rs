@@ -318,6 +318,8 @@ impl AgentRun {
                 id: self.next_id()?,
                 context_only: true,
                 pair_if_empty: self.can_pair_catalog(),
+                disable_choice: self.model_stage.request_change(true).disable_tools,
+                dispatch: None,
             });
             return Ok(());
         }

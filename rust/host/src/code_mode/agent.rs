@@ -12,7 +12,9 @@ use std::{pin::Pin, sync::Arc};
 pub(crate) type Result<T> = std::result::Result<T, CodeModeError>;
 type Output<'a> = Pin<Box<dyn Future<Output = Result<ProgramOutput>> + Send + 'a>>;
 
+type Close<'a> = Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
 trait Execute: Send + Sync {
+    fn shutdown(&self) -> Close<'_>;
     fn start<'a>(
         &'a self,
         start: ProgramStart,
@@ -22,6 +24,9 @@ trait Execute: Send + Sync {
 }
 
 impl<E: CodeModeExecutor> Execute for E {
+    fn shutdown(&self) -> Close<'_> {
+        Box::pin(self.close())
+    }
     fn start<'a>(
         &'a self,
         start: ProgramStart,
@@ -38,6 +43,7 @@ impl<E: CodeModeExecutor> Execute for E {
 pub struct AgentProgram {
     pub(crate) policy: ProgramPolicy,
     executor: Executor,
+    provider: Option<Arc<str>>,
 }
 
 impl<E: CodeModeExecutor + 'static> CodeModeBuilder<E> {
@@ -67,7 +73,12 @@ impl<E: CodeModeExecutor + 'static> CodeModeBuilder<E> {
         }
         let policy =
             ProgramPolicy::new(names, self.maximum, self.limits, self.prelude)?.call_style(self.executor.call_style());
+        let id = self.executor.id();
+        crate::core::tool::grant::access::ProviderField::Id
+            .check(!id.is_empty())
+            .map_err(|message| CodeModeError::new("INVALID_GRANT", message))?;
         Ok(AgentProgram {
+            provider: Some(Arc::from(id)),
             policy,
             executor: Executor::Code(Arc::new(self.executor)),
         })
@@ -95,6 +106,18 @@ impl Invocation {
 }
 
 impl AgentProgram {
+    /// Diagnostic provider identifier. Action fusion has no code executor.
+    pub fn id(&self) -> Option<&str> {
+        self.provider.as_deref()
+    }
+    /// Forward an explicit close to the shared executor. Sessions never own its lifetime.
+    pub async fn close(&self) -> Result<()> {
+        match &self.executor {
+            Executor::Code(executor) => executor.shutdown().await,
+            Executor::Actions(_) => Ok(()),
+        }
+    }
+
     /// Set the model-facing tool name. Defaults to run_code.
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.policy = self.policy.named(name);
@@ -142,6 +165,7 @@ impl AgentProgram {
                 Some(Self {
                     policy: policy.clone(),
                     executor: program.executor.clone(),
+                    provider: program.provider.clone(),
                 })
             })
             .collect()
@@ -209,6 +233,7 @@ impl ActionFusion {
     pub fn grant(&self) -> AgentProgram {
         AgentProgram {
             policy: self.0.policy().clone(),
+            provider: None,
             executor: Executor::Actions(self.0.clone()),
         }
     }

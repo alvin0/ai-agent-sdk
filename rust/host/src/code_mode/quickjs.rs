@@ -77,11 +77,12 @@ const THREAD_STACK_BYTES: usize = 2 * 1024 * 1024;
 type Response = Result<serde_json::Value, CodeModeError>;
 
 impl CodeModeExecutor for QuickJsCodeExecutor {
+    fn id(&self) -> &str {
+        self.mode.id()
+    }
+
     fn call_style(&self) -> super::CallStyle {
-        match self.mode {
-            QuickJsMode::Async => super::CallStyle::Async,
-            QuickJsMode::Sync => super::CallStyle::Direct,
-        }
+        self.mode.call_style()
     }
 
     async fn execute(&self, request: CodeModeRequest, bridge: &mut CodeModeBridge<'_>) -> CodeModeRunResult {

@@ -28,7 +28,9 @@ macro_rules! session_fields {
         $facts!(ReadFacts { active: 1, current: 2, registry: 4, failed: 8 });
         $facts!(DrainFacts { settled: 1, nested: 2, abandoned: 4 });
         $facts!(TerminalFacts { failed: 1, release: 2, close: 4, hook_aborted: 8 });
-        $host!(TurnFacts { inline: 1, exact: 2, pinned: 4, programs: 8, source: 16, ask: 32 });
+        $host!(TurnFacts {
+            inline: 1, exact: 2, pinned: 4, programs: 8, source: 16, ask: 32, scoped: 64, disabled: 128
+        });
         $host!(WaveFacts {
             listener: 1, heard: 2, hold: 4, execute: 8, commit: 16, first: 32,
             aborted: 64, cleaning: 128, late: 256, after_batch: 512, timed: 1024

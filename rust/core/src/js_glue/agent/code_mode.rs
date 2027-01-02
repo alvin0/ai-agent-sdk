@@ -3,10 +3,7 @@ mod resolve;
 use super::{Js, JsResult, overlay};
 use crate::{
     js_glue::{Type, callback::callback_with},
-    tool::{
-        definition::positive_safe_integer,
-        grant::{self, access},
-    },
+    tool::grant::access,
 };
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
@@ -96,7 +93,7 @@ impl<J: Js> CodeMode<'_, J> {
         self.object_value(input)?;
         let keys = js.call(&js.global_value("Reflect")?, "ownKeys", std::slice::from_ref(input))?;
         for key in js.elements(&keys)? {
-            if !js.text(&key).is_some_and(|key| allowed.contains(&key.as_str())) {
+            if !js.text(&key).is_some_and(|name| allowed.contains(&name.as_str())) {
                 return Err(self.error("Unsupported experimentalCodeMode option"));
             }
         }
@@ -111,9 +108,7 @@ impl<J: Js> CodeMode<'_, J> {
         let mut entries = Vec::new();
         for key in js.elements(&keys)? {
             let value = self.field(&input, key.clone(), true)?;
-            if !js.numeric(&value).is_some_and(positive_safe_integer) {
-                return Err(self.error("Invalid code mode limit"));
-            }
+            access::limit(js.numeric(&value)).map_err(|message| self.error(message))?;
             entries.push(js.array(&[key, value])?);
         }
         self.freeze(js.call(&object, "fromEntries", &[js.array(&entries)?])?)
@@ -148,7 +143,13 @@ impl<J: Js> CodeMode<'_, J> {
     fn scope(&self, input: &J::Value) -> JsResult<J> {
         let js = self.js;
         let exposure = self.optional(input, "exposure")?;
-        if !js.is_undefined(&exposure) && !js.text(&exposure).is_some_and(|value| grant::valid_exposure(&value)) {
+        if !js.is_undefined(&exposure)
+            && js
+                .text(&exposure)
+                .as_deref()
+                .and_then(access::ProgramExposure::parse)
+                .is_none()
+        {
             return Err(self.error("Invalid exposure"));
         }
         let limits = self.optional(input, "limits")?;

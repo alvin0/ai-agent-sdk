@@ -18,6 +18,22 @@ pub enum QuickJsMode {
     Sync,
 }
 impl QuickJsMode {
+    /// Diagnostic identifier for the selected mode. Defaults to quickjs-async.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Async => "quickjs-async",
+            Self::Sync => "quickjs-sync",
+        }
+    }
+
+    /// Guest invocation style. Async tools return promises by default.
+    pub fn call_style(self) -> super::CallStyle {
+        match self {
+            Self::Async => super::CallStyle::Async,
+            Self::Sync => super::CallStyle::Direct,
+        }
+    }
+
     /// One prelude for both hosts. Never interpolates tool metadata or model input.
     pub fn prelude(self) -> String {
         let (prefix, wait) = if self == Self::Sync {

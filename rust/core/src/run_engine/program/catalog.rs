@@ -209,8 +209,11 @@ impl Catalog {
         self.program_names
             .iter()
             .map(|name| {
-                let render = capabilities.iter().any(|tool| tool.name == *name && tool.context);
-                let source = if render {
+                let tool = capabilities.iter().find(|tool| tool.name == *name);
+                let Ok(renderer) = crate::tool::grant::access::expand::read(tool, true, |tool| {
+                    Ok::<_, std::convert::Infallible>(tool.context)
+                });
+                let source = if renderer.is_some() {
                     self.exposure
                         .grants(name, capabilities)
                         .map_or(super::context::Input::Absent, context_input)

@@ -25,6 +25,11 @@ impl ChildCall {
 
 /// Transport to the session that owns the parent tool.
 pub trait ChildPort: Send {
+    /// Subscribe to child waits through this port. Disabled by default.
+    fn waits(&self) -> Option<super::ProgramWaitEvents> {
+        None
+    }
+
     /// Dispatch once and wait for the child policy to settle.
     fn send(&mut self, call: ChildCall) -> Pin<Box<dyn Future<Output = Result<NestedToolResult>> + Send + '_>>;
     /// Active-time deadline, paused by human waits. Unbounded for unsupervised ports.
@@ -61,6 +66,7 @@ impl ProgramStart {
             return Err(CodeModeError::internal());
         }
         let request = CodeModeRequest {
+            waits: port.waits(),
             code: invocation.code,
             signal: invocation.signal,
             limits: policy.limits(),
@@ -95,6 +101,14 @@ enum Target<'a> {
 }
 
 impl<'a> CodeModeBridge<'a> {
+    /// Subscribe to waits on the active port. Standalone calls do not have an approval broker.
+    pub fn on_wait(&self, listener: impl Fn(bool) + Send + Sync + 'static) -> Option<super::WaitSubscription> {
+        if let Target::Session(_, port) = &self.target {
+            return port.waits().map(|events| events.listen(listener));
+        }
+        None
+    }
+
     /// Whether the agent drive supervises the active-time deadline, including human waits.
     pub fn supervised(&self) -> bool {
         matches!(self.target, Target::Session(..))

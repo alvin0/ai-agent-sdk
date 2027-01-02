@@ -27,7 +27,15 @@ pub struct Delivery {
     filter: bool,
     measure_pinned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    lookup: Option<Lookup>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     question: Option<&'static str>,
+}
+
+/// A caller's live catalog advertises schemas separately from tool implementations.
+#[derive(Serialize)]
+struct Lookup {
+    names: bool,
 }
 
 impl From<u32> for Delivery {
@@ -40,6 +48,8 @@ impl From<u32> for Delivery {
             programs,
             source,
             ask,
+            scoped,
+            disabled,
         } = TurnFacts::from_bits(mask);
         let plan = crate::run_engine::stage_request::CatalogPlan::new(programs, pinned, || pinned, || source);
         let boundary = "text-delta";
@@ -62,6 +72,7 @@ impl From<u32> for Delivery {
             refresh: plan.refresh,
             measure_pinned: plan.measure_pinned,
             filter: programs,
+            lookup: (programs && source && !pinned && !scoped).then_some(Lookup { names: !disabled }),
             question: (programs && ask).then_some(crate::agent_mode::control_names::REQUEST_USER_INPUT),
         }
     }

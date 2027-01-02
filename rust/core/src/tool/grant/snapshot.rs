@@ -105,9 +105,7 @@ fn selectors<'a>(input: &'a Input, value: Option<&'a Value>, names: &mut Names<'
                 .resolve(Some(item))
                 .filter(|n| n.length().is_none())
                 .ok_or(Data("Expected a composition data object"))?;
-            if entry.own_keys().count() != 1 {
-                return Err(Data("Expected a single source selector in allow"));
-            }
+            super::access::selector(entry.own_keys().count() == 1).map_err(Data)?;
             let source = bounded_text(
                 field(entry.get("source"))?.as_str(),
                 f64::from(super::access::SOURCE_BYTES),

@@ -47,6 +47,12 @@ pub enum Effect {
         context_only: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         pair_if_empty: bool,
+        /// The model stage suppresses the request's original tool choice.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        disable_choice: bool,
+        /// Load implementations for this batch only. Absent for schema or context reads.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        dispatch: Option<Vec<String>>,
     },
     ResolveModelInput {
         id: EffectId,

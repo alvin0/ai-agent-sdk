@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Code mode is decided in the core and complete for Rust applications (2027-01-02)
+
+- **Range:** the commit after `2cdde8ab`. Core ABI 1064 → 1065. Business modules in `js_glue`: 19 → 15. Matrix: 71 → 72 done (`code`), 47 → 46 partial. 0 open faults.
+- **Moved to the core:** which settings of code mode apply when the application and the session both give some, when a session asks for more than the application allows, which tools a program may call and which stay hidden, and when two programs collide. The modules `agent/code_mode`, `code_mode/resolve`, `program_exposure` and `program_grant` are counted as compatibility since this commit, they read the live objects and tools of the caller.
+- **Corrected:** direct calls with programs read a tool registry of the application as often and in the order of 0.1.19 again.
+- **New for Rust applications:** an executor for the whole runtime that an agent takes over (`RuntimeBuilder::code_mode`, `AgentBuilder::use_runtime_code_mode`), its id and its close, and notices when a program waits.
+- **Checks of the lane:** 678 tests of the Rust consumer, 349 of the CI job "Rust (default)", 554 comparisons on 0.1.19 in 103 files, 5,427 native tests in 673 files, 4,515 WASM tests in 358 files.
+- **CI of `2cdde8ab`:** green, all 33 jobs.
+
 ## Hooks are complete for Rust applications, two faults are corrected (2027-01-02)
 
 - **Range:** the commit after `7baf0c05`. Core ABI 1063 → 1064. Business modules in `js_glue`: 21 → 19. Matrix: 69 → 71 done (`hooks`, `lifecycle`), 49 → 47 partial.

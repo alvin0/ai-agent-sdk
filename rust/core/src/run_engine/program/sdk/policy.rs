@@ -1,5 +1,6 @@
 //! Agent-scoped grants are checked against the same catalog as program tools on the wire.
 mod discovery;
+mod provider;
 use super::{CodeModeError, CodeModeLimits, ProgramExposure, ProgramScope, ProgramSelector};
 use crate::run_engine::{
     agent::{Definition, Error, ToolChoice, ToolSchema},
@@ -171,31 +172,35 @@ impl ProgramPolicy {
         self
     }
 
-    fn narrow(&mut self, scope: ProgramScope, tools: &[ToolSchema]) -> Result<(), Error> {
-        let dynamic = self.allow.is_none() && scope.allow.is_none();
-        let allowed = self.allow.take().unwrap_or_else(|| defaults(tools));
-        let exposure = scope.exposure.unwrap_or(self.exposure);
-        let cap = scope.maximum.unwrap_or(self.maximum);
-        access::call_cap(Some(f64::from(cap))).map_err(Error::config)?;
-        let outside = scope
-            .allow
-            .as_ref()
-            .is_some_and(|items| items.iter().any(|item| !item.narrows(&allowed)));
-        exposure
-            .check(
-                outside,
-                (Some(f64::from(cap)), Some(f64::from(self.maximum))),
-                self.exposure,
-            )
+    fn narrow(&mut self, mut scope: ProgramScope, tools: &[ToolSchema]) -> Result<(), Error> {
+        use access::layers::{Bound, Layers};
+        let restrict = scope.allow.is_some();
+        let dynamic = self.allow.is_none() && !restrict;
+        let allow = Bound::read(
+            self.allow.take(),
+            || Ok::<_, Error>(defaults(tools)),
+            || Ok(scope.allow.take()),
+        )?;
+        let calls = Bound::new(self.maximum, scope.maximum);
+        let layers = Layers::resolve(allow, calls, scope.exposure, || Ok::<_, Error>(self.exposure))?;
+        access::call_cap(Some(f64::from(layers.calls.session))).map_err(Error::config)?;
+        let outside = restrict
+            && layers
+                .children
+                .session
+                .iter()
+                .any(|item| !item.narrows(&layers.children.agent));
+        layers
+            .check(outside, (|v| *v, |n| Some(f64::from(*n))), || {
+                Ok::<_, Error>(self.exposure)
+            })?
             .map_err(Error::config)?;
         self.limits = scope.limits(self.limits)?;
-        self.maximum = cap;
-        if let Some(entries) = &scope.allow {
-            check(entries)?;
+        let (selection, cap, exposure) = layers.select(restrict, None, self.exposure);
+        if restrict {
+            check(&selection.allow)?;
         }
-        let restrict = scope.allow.is_some();
-        let names = scope.allow.unwrap_or_else(|| allowed.clone());
-        let selection = access::Selection::resolve(allowed, (names, restrict), None, self.exposure);
+        self.maximum = cap;
         self.hide_base = selection.inherited_hidden.is_some();
         self.exposure = exposure;
         self.allow = (!dynamic).then_some(selection.allow);
@@ -235,7 +240,7 @@ impl ProgramPolicy {
             tool: self.name.clone(),
             allow,
             max_calls: self.maximum,
-            code_only: self.exposure == ProgramExposure::CodeOnly,
+            code_only: self.exposure.hides(),
             inherited_hidden: if self.hide_base { scope.clone() } else { None },
             constraints: scope.into_iter().collect(),
         }
@@ -289,9 +294,8 @@ impl Definition {
                 access::NameFault::Invalid(text) => Error::config(text),
                 access::NameFault::Reserved(text) => Error::config(format!("{text}{name}")),
             })?;
-            if self.tools.iter().filter(|tool| tool.name == name).count() > 1 {
-                return Err(Error::config(format!("{}{name}", access::COLLISION)));
-            }
+            let taken = self.tools.iter().filter(|tool| tool.name == name).count() > 1;
+            access::reserve(taken).map_err(|prefix| Error::config(format!("{prefix}{name}")))?;
             if let Some(allow) = program.allow.as_ref() {
                 check(allow)?;
                 self.check_program_children(allow)?;

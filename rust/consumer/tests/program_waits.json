@@ -1,0 +1,36 @@
+[
+  [
+    "quickjs-async",
+    "await"
+  ],
+  [
+    "quickjs-sync",
+    "direct"
+  ],
+  [
+    "application",
+    "application"
+  ],
+  [
+    "call",
+    [
+      "review"
+    ]
+  ],
+  "approval",
+  [
+    "wait",
+    true
+  ],
+  [
+    "wait",
+    false
+  ],
+  "approval",
+  [
+    true,
+    true
+  ],
+  "session closed",
+  "closed"
+]

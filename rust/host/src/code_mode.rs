@@ -10,7 +10,7 @@ pub use crate::core::code_mode::{
     CallStyle, ChildAccess, CodeModeBridge, CodeModeError, CodeModeExecutor, CodeModeLimits, CodeModeRequest,
     CodeModeRunResult, DEFAULT_TOOL_NAME, DroppedLogs, NestedLoadResult, NestedSchema, NestedToolResult,
     ProgramExposure, ProgramInvocation, ProgramOutput, ProgramScope, ProgramSelector, ProgramTool, Provenance,
-    RetainRefused, SchemaKind, ToolUsage, UsageKey, normalize_code, render_code_mode_types,
+    RetainRefused, SchemaKind, ToolUsage, UsageKey, WaitSubscription, normalize_code, render_code_mode_types,
 };
 use crate::{Tool, core::code_mode::ProgramGrant};
 pub(crate) use agent::Invocation;
@@ -38,6 +38,15 @@ pub struct CodeModeBuilder<E> {
 }
 
 impl<E: CodeModeExecutor> CodeModeTool<E> {
+    /// Diagnostic identifier of this executor. Defaults to "custom".
+    pub fn id(&self) -> &str {
+        self.executor.id()
+    }
+    /// Release the executor. Never called implicitly on session close.
+    pub async fn close(&self) -> Result<(), CodeModeError> {
+        self.executor.close().await
+    }
+
     /// Configure a maximum of 1–1,000 child attempts per program.
     pub fn builder(executor: E, maximum: u16) -> CodeModeBuilder<E> {
         CodeModeBuilder {

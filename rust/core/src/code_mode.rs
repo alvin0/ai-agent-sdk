@@ -101,7 +101,7 @@ fn limits(input: &Value) -> Result<Value, String> {
             if matches!(key.as_str(), "wallMs" | "cpuMs") && value.as_f64().is_some_and(|n| n > 2_147_483_647.0) {
                 return Err(format!("code mode limit {key} must be at most 2147483647 ms"));
             }
-            if integer(value, 1.0).is_none() {
+            if crate::tool::grant::access::limit(value.as_f64()).is_err() {
                 return Err(format!("code mode limit {key} must be a positive safe integer"));
             }
         }

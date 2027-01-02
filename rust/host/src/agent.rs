@@ -63,6 +63,7 @@ impl Agent {
     /// Begin defining an agent.
     pub fn builder(id: impl Into<String>) -> AgentBuilder {
         AgentBuilder {
+            runtime_code: false,
             sources: Vec::new(),
             selection: runtime_agent::Selection::Default,
             instruction_override: None,
@@ -99,6 +100,7 @@ impl Agent {
 
 /// Builder for an agent and its capabilities.
 pub struct AgentBuilder {
+    runtime_code: bool,
     sources: Vec<crate::ToolSource>,
     selection: runtime_agent::Selection,
     instruction_override: Option<String>,
@@ -144,7 +146,7 @@ impl AgentBuilder {
 
     /// Validate before opening a session.
     pub fn build(mut self) -> Result<Agent, Error> {
-        self.capture_tools();
+        self.bind_tools(None)?;
         self.finish()
     }
 

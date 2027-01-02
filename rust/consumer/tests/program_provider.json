@@ -1,0 +1,23 @@
+[
+  "default",
+  "explicit",
+  [
+    [],
+    [
+      "run_code"
+    ],
+    [
+      "run_code"
+    ],
+    [
+      "run_code"
+    ],
+    [
+      "run_code"
+    ]
+  ],
+  [
+    "CODE_MODE_EXECUTOR_MISSING",
+    "Code mode requires an executor provider"
+  ]
+]

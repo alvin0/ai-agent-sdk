@@ -15,6 +15,7 @@ impl Agent {
             .filter_map(|schema| self.tools.get(&schema.name).cloned())
             .collect();
         AgentBuilder {
+            runtime_code: false,
             sources: self.sources.to_vec(),
             selection: super::runtime_agent::Selection::Explicit,
             instruction_override: None,
@@ -29,6 +30,20 @@ impl Agent {
 }
 
 impl AgentBuilder {
+    /// Request the runtime's code mode executor. Off by default. A managed program
+    /// registered on this builder overrides the runtime's default.
+    pub fn use_runtime_code_mode(mut self) -> Self {
+        self.runtime_code = true;
+        self
+    }
+    pub(super) fn bind_tools(&mut self, provider: Option<&crate::code_mode::AgentProgram>) -> Result<(), crate::Error> {
+        crate::core::code_mode::ProgramPolicy::bind_default(self.runtime_code, &mut self.programs, provider, |p| {
+            &p.policy
+        })?;
+        self.capture_tools();
+        Ok(())
+    }
+
     /// Set the sampling temperature. Left to the provider by default.
     pub fn temperature(mut self, value: f64) -> Self {
         self.definition.sampling.temperature = Some(value);

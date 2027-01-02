@@ -1,6 +1,11 @@
 //! Selection, visibility and access checks shared by fixed and live tool catalogs.
+pub(crate) mod expand;
+pub(crate) mod layers;
 use super::{code_mode_access, valid_call_limit};
 use crate::agent_loop::program_constants::MAX_PROGRAM_CALLS;
+
+/// Diagnostic prefix for a grant reserved by the agent loop.
+pub const RESERVED_CHILD: &str = "Cannot grant top-level control ";
 
 /// Number of entries a caller can supply explicitly. An inherited catalog may contain more.
 pub const ALLOW_ENTRIES: u16 = 64;
@@ -30,6 +35,11 @@ pub enum ProgramExposure {
 }
 
 impl ProgramExposure {
+    /// Whether the granted children are removed from the model catalog.
+    pub fn hides(self) -> bool {
+        self == Self::CodeOnly
+    }
+
     /// Read the public exposure spelling. An absent option is handled by the calling scope.
     pub fn parse(name: &str) -> Option<Self> {
         match name {
@@ -227,5 +237,47 @@ impl ProviderField {
             (Self::Id, false) => Err("Invalid code mode provider id"),
             (Self::CreateTool, false) => Err("Required capability method is absent"),
         }
+    }
+}
+
+/// Dynamic limits must be valid positive safe integers before narrowing.
+pub fn limit(value: Option<f64>) -> Result<(), &'static str> {
+    if value.is_some_and(super::positive_safe_integer) {
+        Ok(())
+    } else {
+        Err("Invalid code mode limit")
+    }
+}
+
+/// Reserve a code-mode name before adding the program to the visible catalog.
+pub fn reserve(taken: bool) -> Result<(), &'static str> {
+    if taken { Err(COLLISION) } else { Ok(()) }
+}
+
+/// Prefer an explicit provider. An enabled agent must have either it or a runtime default.
+pub fn provider<T>(
+    explicit: Option<T>,
+    runtime: T,
+    available: impl FnOnce(&T) -> bool,
+) -> Result<T, (&'static str, &'static str)> {
+    let chosen = explicit.unwrap_or(runtime);
+    if available(&chosen) {
+        Ok(chosen)
+    } else {
+        Err(("CODE_MODE_EXECUTOR_MISSING", MISSING_PROVIDER))
+    }
+}
+
+/// A literal grant cannot refer to a top-level SDK control.
+pub fn child(reserved: bool) -> Result<(), &'static str> {
+    if reserved { Err(RESERVED_CHILD) } else { Ok(()) }
+}
+
+/// Source selectors have exactly one own property, the source name.
+pub fn selector(single: bool) -> Result<(), &'static str> {
+    if single {
+        Ok(())
+    } else {
+        Err("Expected a single source selector in allow")
     }
 }

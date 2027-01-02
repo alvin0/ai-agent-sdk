@@ -25,6 +25,8 @@ pub struct Snapshot {
     pub(super) catalog_ref: Option<CatalogRef>,
     #[serde(default)]
     pub(super) paired: bool,
+    // A caller's live catalog has advertised names, not execution capabilities.
+    pub(super) advertised: Option<bool>,
     pub(super) tools: Vec<ToolRegistration>,
     pub(super) program_facts: Option<std::sync::Arc<[super::program::ToolFacts]>>,
     pub(super) request_limit: Option<Limit>,
@@ -37,6 +39,7 @@ pub struct Snapshot {
 pub(super) struct Refresh {
     pub(super) request: bool,
     pub(super) dispatch: bool,
+    pub(super) advertised: Option<bool>,
 }
 
 impl Refresh {
@@ -105,6 +108,7 @@ impl AgentRun {
             return Err(Fault::CompletionKind);
         };
         self.refresh.dispatch = false;
+        self.refresh.advertised = snapshot.advertised;
         let mut snapshot = snapshot;
         let catalog = match self.request_tools(id, &mut snapshot, Some(self.model_stage)) {
             Ok(tools) => tools,
@@ -120,10 +124,11 @@ impl AgentRun {
         }
         let catalog = catalog.dispatch;
         if self.steps == 1 && self.config.structured_output && self.model_stage != ModelStage::ForcedFinal {
+            let offered = snapshot.advertised.unwrap_or_else(|| !catalog.is_empty());
             let callable = match self.tool_surface {
                 ToolSurface::Disabled { .. } => false,
-                ToolSurface::Direct => !catalog.is_empty(),
-                ToolSurface::Catalog { native } => native || !catalog.is_empty(),
+                ToolSurface::Direct => offered,
+                ToolSurface::Catalog { native } => native || offered,
             };
             self.start_stage(callable);
         }
@@ -136,5 +141,33 @@ impl AgentRun {
             (None, Some(_)) => return Err(Fault::InvalidConfig),
         };
         self.dispatch_captured_model(step, messages)
+    }
+}
+
+impl AgentRun {
+    // A model response can arrive without any tool call. Only the scheduler
+    // needs implementations, their budgets and approval modes.
+    pub(super) fn load_batch(&mut self, step: &mut Step, calls: Vec<super::ToolCall>) -> Result<(), Fault> {
+        let dispatch = Some(calls.iter().map(|call| call.tool_name.clone()).collect());
+        self.phase = Phase::Tools(calls);
+        step.effects.push(super::Effect::CaptureModelCatalog {
+            id: self.next_id()?,
+            context_only: false,
+            pair_if_empty: false,
+            disable_choice: false,
+            dispatch,
+        });
+        Ok(())
+    }
+
+    pub(super) fn batch_loaded(&mut self, step: &mut Step, replies: Vec<super::Completion>) -> Result<(), Fault> {
+        let Some(super::Completion::ModelCatalogCaptured { id, snapshot }) = replies.into_iter().next() else {
+            return Err(Fault::CompletionKind);
+        };
+        let Phase::Tools(calls) = std::mem::replace(&mut self.phase, Phase::Ready) else {
+            return Err(Fault::CompletionKind);
+        };
+        self.refresh_dispatch(id, snapshot)?;
+        self.schedule_tools(step, calls)
     }
 }

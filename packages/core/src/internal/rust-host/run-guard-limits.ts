@@ -104,6 +104,8 @@ export const TurnFacts = {
   programs: 8,
   source: 16,
   ask: 32,
+  scoped: 64,
+  disabled: 128,
 } as const
 export const WaveFacts = {
   listener: 1,

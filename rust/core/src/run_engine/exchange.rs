@@ -48,6 +48,9 @@ impl AgentRun {
         };
         self.record_hook(status, code);
         match self.phase {
+            Phase::Tools(_) if matches!(completions.as_slice(), [Completion::ModelCatalogCaptured { .. }]) => {
+                self.batch_loaded(&mut step, completions)?
+            }
             Phase::Tools(_) => self.tools(&mut step, completions)?,
             Phase::ScheduledTools(_) => self.continue_tools(&mut step, completions)?,
             _ => {

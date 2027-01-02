@@ -92,6 +92,8 @@ impl AgentRun {
                 id,
                 context_only: false,
                 pair_if_empty: false,
+                disable_choice: self.model_stage.request_change(true).disable_tools,
+                dispatch: None,
             });
             Ok(())
         } else {

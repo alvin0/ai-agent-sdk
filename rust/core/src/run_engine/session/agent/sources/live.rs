@@ -166,6 +166,7 @@ impl RequestTemplate {
             request_limit: self.request_limit()?,
             paired: false,
             program_request_width: None,
+            advertised: None,
             catalog_ref: None,
         };
         Ok(Completion::ModelCatalogCaptured { id, snapshot })
