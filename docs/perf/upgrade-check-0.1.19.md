@@ -2,14 +2,16 @@
 
 Before a release, the whole SDK was compared with the published 0.1.19: is an application that upgrades still served in the same way? This document has the areas that were checked, the faults that were found and fixed, and every difference that is left. A difference that is listed here is **not accepted yet**. That is the decision of the project owner.
 
-The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that time. On 2026-12-31 it was repeated on a release build of commit `626ca4f4`: 88 comparison scripts, the complete tests of 0.1.19 on the native add-on and on WebAssembly, exports and types, Bun, Deno, Jest, Vitest, Next.js, esbuild and worker threads. It found no difference besides five faults in the lifecycle hooks, which are fixed since then, and the rows of this document. It missed two faults of managed teams, because no script gave a worker its own conversation id or let a worker end before the lead waited for it. Both have tests now. These areas have to run again on the build that is released. The scripts also missed the [open faults](#open-faults) below.
+The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that time. On 2026-12-31 it was repeated on a release build of commit `626ca4f4`: 88 comparison scripts, the complete tests of 0.1.19 on the native add-on and on WebAssembly, exports and types, Bun, Deno, Jest, Vitest, Next.js, esbuild and worker threads. It found no difference besides five faults in the lifecycle hooks, which are fixed since then, and the rows of this document. It missed two faults of managed teams, because no script gave a worker its own conversation id or let a worker end before the lead waited for it. Both have tests now. On 2027-01-02 everything ran again on a release build of `7dcb6b26`, together with random requests and replies for all providers, MCP, the sandbox, skills, hooks and decisions. Two differences were new, they are the [open faults](#open-faults) below. These areas have to run again on the build that is released.
 
 ## Open faults
 
-**No confirmed difference is open since 2027-01-02, but the upgrade is not released as safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. Every difference of that reading and of a second pass over its notes is corrected on this branch. Nine more came up on 2027-01-02 while the migration moved the same code, they are corrected too. None of it was ever published. What is missing is the repetition of all comparisons on the build that is released, see the [state of the whole check](#state-of-the-whole-check). A new confirmed difference goes into this table and has to be fixed before a release.
+**Two confirmed differences are open, and the upgrade is not released as safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. Every difference of that reading and of a second pass over its notes is corrected on this branch. Nine more came up on 2027-01-02 while the migration moved the same code, they are corrected too. The repetition of all comparisons on a release build of `7dcb6b26` on the evening of that day found the two in this table. None of it was ever published. All comparisons have to run once more on the build that is released, see the [state of the whole check](#state-of-the-whole-check). A new confirmed difference goes into this table and has to be fixed before a release.
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
+| Order of events and callbacks | a session of a runtime agent with `onEvent`, `beforeStep` and `lifecycleHooks`: `step-end` can come before or behind the `beforeStep` of the next step, this depends on the timing | `step-end` comes first in the first step, but behind `beforeStep` from the second step on, also in runs where 0.1.19 delivers it first. Every other kind of run has `step-end` first in every step. New since `626ca4f4` |
+| Errors of `session.compact()` | a summary that is not shorter than its source gives an `Error` | a `TypeError` with the same message. New since `626ca4f4` |
 
 The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on purpose: it counts the CPU time of the worker, 0.1.19 counted the time of the wall clock. On a busy machine a program gets more time than before, on a quiet one the same, and `wallMs` still limits the whole program. Node versions without `process.threadCpuUsage` count the wall time as before. The project owner decides whether this stays. The other suspicions from the reading were run and behave as in 0.1.19, which rules out only the cases that were run.
 
@@ -17,12 +19,13 @@ The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on p
 
 | Part | State |
 |---|---|
-| Exports and types, packages outside core, unchanged tests of 0.1.19, stored data, install, mixed versions, errors and defaults | compared, last on the release build of `626ca4f4`. The later reading of the source found the rows above |
+| Exports and types, packages outside core, unchanged tests of 0.1.19, stored data in both directions, Jest, Vitest, Bun, Deno, worker threads, esbuild, Next.js, errors and defaults | compared, last on 2027-01-02 on a release build of `7dcb6b26`. This found the two rows above |
+| Install without scripts or optional packages, older Node versions, mixed versions | compared, last on the builds of December 2026. The CI checks the installed packages in every run |
 | Reading the source of 0.1.19 beside the present code, and running what it found | done for all areas |
-| Fixes | done since 2027-01-02, the table is empty |
+| Fixes | two open, see the table above |
 | All comparisons again on the build that is released, final gate | open, after the migration, because every part still changes code |
 | Size and start, hosts without WebAssembly | measured, a decision of the project owner, see [Size and start](#size-and-start) |
-| Upgrade guide and CHANGELOG | open |
+| Upgrade guide and CHANGELOG | a draft exists, [upgrading-to-rust-core.md](../upgrading-to-rust-core.md). The final numbers and the decisions of the project owner are missing |
 
 ## Credential stores with versions
 
@@ -54,7 +57,7 @@ The 31 packages of 0.1.19 were installed from npm, the new build next to them. S
 | Building blocks | approval and question brokers, spill stores, retry, failover, action fusion, context optimizer, evidence reducer, schema tools | the same |
 | Exported functions and classes | 402 functions with 74,316 calls, random call sequences on `History`, `AgentMemory`, `BlockAssembler`, `ToolRegistry` and `TextAccumulator` | the same for arguments of the documented types, after fixes |
 | End of the process | 21 programs that leave something open: a run, a stream, an approval, a runtime, a team, an error in a timer | the same exit code, output and time |
-| The tests of 0.1.19 | the test tree of the tag, unchanged, on the new build | 5,234 tests in 392 files: 5,187 pass, 44 fail, 3 are skipped. The 44 and two files that cannot be loaded read private fields, private modules, the source tree or the release script. None of them shows another behaviour. On 2026-12-31 on the native add-on 5,184 pass and 47 fail, on WebAssembly 5,185 and 46. Two more tests than before compare a hash of the declarations of `core/provider` and `provider-openai`, where only comments and the order of imports changed. The last one creates and closes 1,030 teams within 5 s, which the native add-on missed once on a busy machine (5.8 s), see [Objects without work](#objects-without-work) |
+| The tests of 0.1.19 | the test tree of the tag, unchanged, on the new build | 5,234 tests in 392 files: 5,187 pass, 44 fail, 3 are skipped. The 44 and two files that cannot be loaded read private fields, private modules, the source tree or the release script. None of them shows another behaviour. On 2026-12-31 on the native add-on 5,184 pass and 47 fail, on WebAssembly 5,185 and 46. On 2027-01-02 5,185 pass and 46 fail on both, the same ones. Two more tests than before compare a hash of the declarations of `core/provider` and `provider-openai`, where only comments and the order of imports changed. The last one creates and closes 1,030 teams within 5 s, which the native add-on missed once on a busy machine (5.8 s), see [Objects without work](#objects-without-work) |
 
 Every fix has a test that also passes on the TypeScript of 0.1.19. They are the `upgrade-*.spec.ts` files in `tests/unit/rust-host`, together with the `team-*` files.
 
@@ -222,7 +225,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 
 | Case | 0.1.19 | New version |
 |---|---|---|
-| Events and callbacks | an event that was published before a callback starts has been delivered | the same, and the order of the events is the same. In these cases an event arrives earlier than before: `step-end` before the `PreCompact` hook and before the `Notification` hook of the step limit, and in `runAgent` with an asynchronous `PreToolUse` hook `tool-call` arrives when the `before` interceptor starts, not in front of it |
+| Events and callbacks | an event that was published before a callback starts has been delivered | the same, and the order of the events is the same. In these cases an event arrives earlier than before: `step-end` before the `beforeStep` callback of the next step, before the `PreCompact` hook and before the `Notification` hook of the step limit, and in `runAgent` with an asynchronous `PreToolUse` hook `tool-call` arrives when the `before` interceptor starts, not in front of it |
 | Parallel tool calls with `maxToolDurationMs` | a call that ended in time can still read as `TOOL_TIMEOUT` because a slower sibling came first | it keeps its result |
 | Two parallel tools that both ignore an abort | both read `TOOL_TEARDOWN_TIMEOUT` | the first one does, the second reads as cancelled |
 | The history is full in the middle of a step | the part that fits is stored | the whole step is refused, so the session keeps room for the next run |
@@ -241,6 +244,7 @@ The run ends in both versions with the same kind of error, and no version loses 
 | Stop while a summary is written | the caller can get "model stream was aborted", and two more compaction events | the caller gets the own reason, and the work ends at once |
 | Stop the lead of a managed team while a worker works | the lead can start once more by itself for the report of the worker | the report waits for the next run of the lead |
 | Stop in the moment in which the wait before a retry, the next embedding batch or a reconnect to an MCP server ends | one more request can go out | the request can be left out |
+| Stop, or a connection that breaks, while a model adapter streams | pieces that had arrived already can be dropped. A reply whose last event had arrived ends with `TRANSPORT` when the connection breaks right behind it | pieces that had arrived come before the error, so a direct consumer of the adapter can see one or two more. The complete reply counts |
 | A hook that never ends and ignores the stop | the report has `HOOK_TEARDOWN_TIMEOUT` | the report has `OPERATION_FAILED`, and the hook counts as aborted |
 
 ### Only with values outside the documented types
@@ -257,7 +261,10 @@ The run ends in both versions with the same kind of error, and no version loses 
 | An invalid answer to a question | ends the whole run | the model reads a failed call |
 | A callback throws `undefined` | "runTurn ended without a turn-end event" | "undefined" |
 | Invalid limits of a hook | the run fails after its first events | it fails before them |
+| A sandbox policy entry without `access` | accepted, and the path then has no defined mode | refused with `SANDBOX_POLICY_INVALID` |
+| A tool without `description` in code mode | a `TypeError` while the program declarations are made | works, with an empty description |
 | A native search or image block of Responses or Anthropic, or a citation, with 128 levels or more | is kept | the stream ends with `MALFORMED_RESPONSE`. Text and usage that came before stay |
+| A stream event of a provider with a field of a wrong type, for example `message_start` with `message: true`, or an item id that is an object | ignored, or an internal `TypeError` that reads as `TRANSPORT` | ignored when nothing depends on it, otherwise the stream ends with `MALFORMED_RESPONSE` |
 | The first arguments of a Gemini tool call with 128 levels or more | the text is formatted again | the text can keep the spelling of the provider. The value is the same |
 
 ### Only in reports, logs and exported events
@@ -301,13 +308,13 @@ These rows concern code that replaces parts of the SDK, for example a test with 
 
 | | 0.1.19 | New version |
 |---|---|---|
-| core on npm (tarball) | 1.4 MB | 36.9 MB, and 21.4 MB for the native add-on of the platform |
-| First import, native / WebAssembly | 239 ms | 125 ms / 207 ms |
-| First run, native / WebAssembly | 43 ms | 27 ms / 88 ms |
+| core on npm (tarball) | 1.4 MB | 37.6 MB, and 21.7 MB for the native add-on of the platform |
+| First import, native / WebAssembly | 170 ms | 92 ms / 169 ms |
+| First run, native / WebAssembly | 35 ms | 22 ms / 77 ms |
 | Memory after the first run, native / WebAssembly | 71 MiB | 92 MiB / 108 MiB |
-| WebAssembly module of an edge bundle (gzip) | – | 8.9 MB |
+| WebAssembly module of an edge bundle (gzip) | – | 9.0 MB |
 
-Times and memory are medians of five starts on 2026-12-31, on a machine with other work.
+Times and memory are medians of five starts on 2027-01-02, on a machine with other work.
 
 - **Edge platforms with a small limit cannot run it.** Vercel Edge allows 1 to 4 MB after compression. Cloudflare Workers count 64 MiB without compression since 2026-09-04, so the module (about 30 MB) fits.
 - **esbuild with `format: 'iife'`** fails for the browser build, because the module uses top-level `await`. `format: 'esm'` works.
@@ -324,7 +331,7 @@ The same application ran on the published 0.1.19 and on the new version.
 | Bun 1.3 | native add-on. 11 comparison scripts and the random stories give the same result as Node |
 | Deno 2.9 | WebAssembly. 15 comparison scripts give the same result as Node |
 | Jest 30, Vitest 3 in every pool | the same test file passes in every pool. Under Jest and the `vm` pools, 0.1.19 hands out objects of another realm, the new version does not. Jest with `jsdom` fails in both |
-| Next.js 16.5, Turbopack and webpack, Node and Edge routes | builds and runs with the default configuration. 0.1.19 fails in Edge routes, because `AbortSignal.any` is missing there. A deployment that contains only traced files uses WebAssembly unless the add-on is named, the upgrade guide of the release will describe this |
+| Next.js 16.5, Turbopack and webpack, Node and Edge routes | builds and runs with the default configuration. 0.1.19 fails in Edge routes, because `AbortSignal.any` is missing there. On 2027-01-02 a webpack build loaded the add-on and a Turbopack build used WebAssembly. With `serverExternalPackages` both load the add-on. A deployment with `output: 'standalone'` uses WebAssembly unless the add-on is named. The [upgrade guide](../upgrading-to-rust-core.md#the-native-add-on-in-nextjs) has both settings |
 | One file built with esbuild | ESM, CommonJS, with the `createRequire` banner and minified: works. The file has 13 MB instead of 0.6 MB and starts in 0.6 s instead of 0.15 s |
 | Worker threads | 12 workers next to the main thread, workers that call `process.exit`, and 160 workers terminated in the middle of a run: works |
 | Cloudflare Workers with a compatibility date before 2025-05-05 | these have no `WeakRef` and no `FinalizationRegistry`. Sessions and runtimes fail in 0.1.19 (`WeakRef is not defined`) and work now, but the WebAssembly memory grows by about 1 KB per run and 4 KB per closed runtime. A later date or the flag `enable_weak_ref` avoids that |

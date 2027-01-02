@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The whole comparison with 0.1.19 on a release build, upgrade guide (2027-01-02)
+
+- **Build:** release build of `7dcb6b26`, native and WebAssembly, in folders outside the repository.
+- **Equal:** exports and types, stored data in both directions (the new version reads 0.1.19 and the reverse), the unchanged tests of 0.1.19 on both backends (5,185 pass, the 46 known failures, no new one), Jest, Vitest, Bun, Deno, worker threads, esbuild, Next.js, random requests and replies of the providers, MCP, skills, hooks, instructions, decisions and embeddings. 1,600 random runs differ in the documented cases and in the second row below only.
+- **Two new differences since `626ca4f4`,** both in [upgrade-check-0.1.19.md](upgrade-check-0.1.19.md#open-faults) and not corrected yet: `step-end` arrives behind `beforeStep` from the second step on in a session of a runtime agent with `lifecycleHooks`, and the error of a compaction that does not shrink the context is a `TypeError` instead of an `Error`. The suites did not show them, the specs of the fix have to.
+- **Missing in the list until now, unchanged since December:** malformed provider events, a connection that breaks behind the last event, pieces of a stream that arrive next to an abort, sandbox entries without `access`, tools without a description in code mode.
+- **Next.js:** Turbopack does not find the native add-on without `serverExternalPackages` and uses WebAssembly.
+- **Documents:** draft of the [upgrade guide](../upgrading-to-rust-core.md), CHANGELOG, new numbers for size and start.
+
 ## Structured output, provider options and modalities are complete for Rust applications (2027-01-02)
 
 - **Range:** the commit after `bb93c17b`. Core ABI stays 1065. Matrix: 72 → 75 done (`structured`, `provider-options`, `modalities`), 46 → 43 partial. Business modules in `js_glue`: 15, no module left the list with this commit. 0 open faults.

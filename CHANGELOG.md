@@ -4,12 +4,26 @@ All notable changes to the AI Agent SDK are documented in this file.
 
 ## Unreleased
 
+The [upgrade guide](docs/upgrading-to-rust-core.md) lists what a host has to check.
+
+### Added
+
+- Managed teams: `messageBoard` gives the members channels with posts, replies and subscriptions, and
+  `memory` gives them a shared memory. Both are off until they are set, and both can be stored with a
+  memory store. See [multi-agent.md](docs/multi-agent.md#a-message-board-for-managed-teams).
+
 ### Changed
 
-- The SDK takes its decisions in Rust now: a native add-on on Node.js, WebAssembly in browsers and on
-  edge runtimes. The TypeScript API stays the same, and both give the same results. Rare cases with
-  another result than before, such as options with a wrong type, are listed in
+- The SDK takes its decisions in Rust now: a native add-on on Node.js and Bun, WebAssembly in browsers,
+  on edge runtimes and on Deno. The TypeScript API stays the same, and both give the same results. Rare
+  cases with another result than before, such as options with a wrong type, are listed in
+  [upgrade-check-0.1.19.md](docs/perf/upgrade-check-0.1.19.md#what-is-still-different) and
   [callback-parity.md](docs/perf/callback-parity.md).
+- Eight optional packages `@alvin0/ai-agent-sdk-core-native-*` hold the add-on for macOS, Windows and
+  Linux with glibc or musl. Without them the SDK runs on WebAssembly.
+- The installation is larger: 37.6 MB for the core and 21.7 MB for the add-on to download. The module for
+  edge bundles has 9.0 MB after compression, which is more than some platforms allow. Engines without
+  WebAssembly are not supported any more.
 - Options are read once when an API is called. Getters and proxies on option objects are no longer re-read. Program turn options and grants use this entry snapshot.
 
 ## 0.1.19 - 2026-12-03
