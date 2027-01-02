@@ -56,3 +56,20 @@ pub struct OutputFormat {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(transparent)]
 pub struct ReasoningEffort(pub Value);
+
+impl ProtocolRequest {
+    /// Begin an offline request without catalog metadata or an explicit output budget.
+    pub fn new(options: GenerateOptions) -> Self {
+        Self {
+            options,
+            max_tokens: None,
+            extra: ExtraFields::new(),
+        }
+    }
+
+    /// Set the output token budget. The protocol's default applies when omitted.
+    pub fn with_max_tokens(mut self, limit: u32) -> Self {
+        self.max_tokens = Some(Value::from(limit));
+        self
+    }
+}

@@ -161,7 +161,10 @@ pub use crate::model::WireError;
 pub use binding::{
     BindingTranslator, operation_json, project_js_object, serialize_body, serialize_js_body, serialize_json,
 };
-pub use errors::{error_code, is_content_filtered, parse_body, stream_error};
+pub use errors::{
+    ParsedError, error_code, http_error, is_content_filtered, parse_body, request_id, retry_after, stream_error,
+    transport_error,
+};
 pub use request::{SlotPlan, serialize};
 pub use translate::{Completion, StreamOptions, Translation, Translator, json_answer_from_reasoning};
 
@@ -245,4 +248,22 @@ fn number_value(number: &serde_json::Number) -> f64 {
 
 fn number_text(number: f64) -> String {
     ryu_js::Buffer::new().format(number).to_owned()
+}
+
+impl Completion {
+    /// Materialize the final chunks for JSON hosts, preserving unavailable input counts as null.
+    pub fn into_chunks(self) -> Vec<Value> {
+        let mut chunks = self.chunks;
+        if self.nan_input_tokens {
+            for usage in chunks.iter_mut().filter_map(|chunk| {
+                (chunk.get("type").and_then(Value::as_str) == Some("usage"))
+                    .then(|| chunk.get_mut("usage"))
+                    .flatten()
+                    .and_then(Value::as_object_mut)
+            }) {
+                usage.insert("inputTokens".into(), Value::Null);
+            }
+        }
+        chunks
+    }
 }

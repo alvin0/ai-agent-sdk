@@ -111,13 +111,8 @@ pub struct BindingTranslator {
 
 impl BindingTranslator {
     pub fn new(display_name: String, options: &str) -> Self {
-        let inner = parse::<BindingOptions>(options).map(|input| {
-            let mut options = input.options;
-            if let Some(format) = input.output_format {
-                options.json_output = Some(format.kind == "json_schema");
-            }
-            Translator::new(display_name, options)
-        });
+        let inner = parse::<BindingOptions>(options)
+            .map(|input| Translator::new(display_name, input.options.with_format(input.output_format.as_ref())));
         Self { inner, sse: None }
     }
 

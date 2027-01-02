@@ -268,19 +268,9 @@ impl Exchange {
 }
 
 fn chunks(ticket: Ticket, values: Vec<Value>) -> Result<Action, InvalidReceipt> {
-    let chunks = values.into_iter().map(typed_chunk).collect::<Result<Vec<_>, _>>();
+    let chunks = values
+        .into_iter()
+        .map(StreamChunk::from_wire)
+        .collect::<Result<Vec<_>, _>>();
     Ok(Action::Chunks(ticket, chunks.map_err(|_| InvalidReceipt)?))
-}
-
-// A JS-compatible codec can emit 0.0 for the first block. Serde would otherwise
-// decode the entire row as an unknown extension instead of a typed text or tool chunk.
-fn typed_chunk(mut row: Value) -> serde_json::Result<StreamChunk> {
-    if let Some(index) = row.get_mut("index")
-        && index.is_f64()
-        && let Some(number) = index.as_f64()
-        && let Ok(integer) = ryu_js::Buffer::new().format(number).parse::<u32>()
-    {
-        *index = Value::from(integer);
-    }
-    serde_json::from_value(row)
 }

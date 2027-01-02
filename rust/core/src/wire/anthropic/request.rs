@@ -10,10 +10,17 @@ pub use crate::wire::protocol_constants::{ANTHROPIC_MAX_TOKENS as DEFAULT_MAX_TO
 
 pub const ENDPOINT_PATH: &str = "/v1/messages";
 
+/// Standard thinking budgets, in tokens, keyed by effort. No budget is used for off.
+pub const DEFAULT_THINKING_BUDGETS: [(&str, u32); 4] = [("off", 0), ("low", 2048), ("medium", 8192), ("high", 24576)];
+
 pub fn default_dialect() -> Value {
+    let budgets: Map<String, Value> = DEFAULT_THINKING_BUDGETS
+        .into_iter()
+        .map(|(key, value)| (key.into(), Value::from(value)))
+        .collect();
     json!({
         "reasoningFormat": "output-config",
-        "budgets": { "off": 0, "low": 2048, "medium": 8192, "high": 24576 },
+        "budgets": budgets,
         "version": VERSION,
         "beta": [],
         "promptCaching": false,

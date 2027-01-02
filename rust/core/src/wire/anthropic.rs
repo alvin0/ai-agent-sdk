@@ -44,5 +44,8 @@ mod translate;
 pub use super::codec::stringify;
 pub use binding::{BindingTranslator, headers_json, metadata_json, serialize_json};
 pub(crate) use request::encoded;
-pub use request::{DEFAULT_MAX_TOKENS, ENDPOINT_PATH, VERSION, default_dialect, headers, serialize, serialize_body};
+pub use request::{
+    DEFAULT_MAX_TOKENS, DEFAULT_THINKING_BUDGETS, ENDPOINT_PATH, VERSION, default_dialect, headers, serialize,
+    serialize_body,
+};
 pub use translate::Translator;

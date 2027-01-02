@@ -92,6 +92,12 @@ impl ProviderConfig {
         catalog::resolve(self, &CatalogModel::new(id))
     }
 
+    /// Apply typed wire overrides to a codec's defaults without opening a connection.
+    pub fn configure_wire(&self, options: &mut Value) {
+        self.dialect.configure(options);
+        self.apply_settings(options);
+    }
+
     /// Freeze a provider's public settings and validate the advertised catalog.
     pub fn prepare(self) -> Result<PreparedProvider, Error> {
         let mut options = match &self.dialect {
@@ -99,8 +105,7 @@ impl ProviderConfig {
             Dialect::Copilot(CopilotEndpoint::ChatCompletions, _) => crate::wire::chat::default_dialect(),
             dialect => dialect.protocol().defaults(),
         };
-        self.dialect.configure(&mut options);
-        self.apply_settings(&mut options);
+        self.configure_wire(&mut options);
         let headers = self.headers(&options)?;
         let models = self
             .models
@@ -200,5 +205,18 @@ impl PreparedProvider {
 
     pub(super) fn bearer(&self) -> bool {
         self.config.dialect.bearer()
+    }
+}
+
+impl crate::model::ProtocolRequest {
+    /// Set optional resolved model metadata. The default is no catalog entry.
+    pub fn with_model(mut self, model: &ResolvedModel) -> Self {
+        self.extra.insert("model".into(), json!(model));
+        self
+    }
+
+    /// Read the resolved model, if supplied. Invalid extension data is reported.
+    pub fn model(&self) -> serde_json::Result<Option<ResolvedModel>> {
+        self.extra.get("model").cloned().map(serde_json::from_value).transpose()
     }
 }

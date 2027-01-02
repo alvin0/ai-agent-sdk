@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The four model protocols are complete for Rust applications (2027-01-02)
+
+- **Range:** the commit after `bcf392a9`. Core ABI stays 1060. Matrix: 44 → 48 done (`responses`, `chat`, `anthropic-wire`, `gemini-wire`), 74 → 70 partial. Business modules in `js_glue` stay at 42. 3 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.
+- **`ai_agent_sdk::wire`:** a Rust application can build a request for each protocol and read a recorded stream without an HTTP model. The translation is the one that the HTTP models and the binding use, there is no second one. Every public type of the four TypeScript packages has a counterpart.
+- **Checks of the lane:** 620 tests of the Rust consumer, 855 comparisons on 0.1.19 in 170 files. Native on the debug build: 7,427 of 7,433 in 879 files. The six others were too slow there and pass on the optimized build with unchanged limits (59 tests in five files). WASM runs on GitHub.
+- **Open from the run before this commit:** on `bcf392a9` the job "Root tests (wasm, upgrade)" is red. 1,377 tests passed, and one worker process of Vitest ended without a result for its file. The cause is being looked for.
+- **New order of the owner since 08:02:** the red job and the three open faults first. Then retry and failover, budget and usage, context and memory, the agent run, providers, observation and protocols, and the rest.
+
 ## The layers of an HTTP request have one owner (2027-01-02)
 
 - **Range:** the commit after `ddfc94e7`. Core ABI stays 1060. Business modules in `js_glue`: 44 → 42. The matrix stays at 44 done and 74 partial. 3 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

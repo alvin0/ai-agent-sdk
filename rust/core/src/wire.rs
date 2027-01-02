@@ -19,3 +19,11 @@ pub mod responses;
     feature = "wire-responses"
 ))]
 pub(crate) mod codec;
+
+#[cfg(all(
+    feature = "wire-responses",
+    feature = "wire-openai-chat-completions",
+    feature = "wire-anthropic-messages",
+    feature = "wire-gemini-interactions"
+))]
+pub mod offline;

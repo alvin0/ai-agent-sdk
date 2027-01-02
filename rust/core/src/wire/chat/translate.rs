@@ -369,3 +369,13 @@ fn emit_text(policy: &mut ChatStreamPolicy, block: &mut Option<OpenText>, text: 
     block.content.push_str(text);
     chunks.push(json!({"type":"text-delta","index":block.index,"text":text}));
 }
+
+impl StreamOptions {
+    /// Apply the request's schema mode, retaining explicit controls when no format was requested.
+    pub fn with_format(mut self, format: Option<&crate::model::OutputFormat>) -> Self {
+        if let Some(format) = format {
+            self.json_output = Some(format.kind == "json_schema");
+        }
+        self
+    }
+}

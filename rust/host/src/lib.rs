@@ -19,6 +19,8 @@ pub use hooks::{
 };
 pub mod instructions;
 pub mod skills;
+#[cfg(feature = "provider-http-codecs")]
+pub mod wire;
 pub use agent::ContextCompactor;
 pub use agent::ContextOptimizer;
 pub use agent::approval::{

@@ -184,7 +184,7 @@ impl Translator {
             #[cfg(feature = "wire-openai-chat-completions")]
             Self::Chat(ref mut translator) => translator
                 .finish()
-                .map(chat_chunks)
+                .map(crate::wire::chat::Completion::into_chunks)
                 .map_err(|error| wire_error(error, None)),
             #[cfg(feature = "wire-anthropic-messages")]
             Self::Anthropic(ref mut translator) => translator.finish().map_err(|error| wire_error(error, None)),
@@ -192,21 +192,6 @@ impl Translator {
             Self::Gemini(ref mut translator) => translator.finish().map_err(|error| wire_error(error, None)),
         }
     }
-}
-
-#[cfg(feature = "wire-openai-chat-completions")]
-fn chat_chunks(result: crate::wire::chat::Completion) -> Vec<Value> {
-    let mut chunks = result.chunks;
-    if result.nan_input_tokens {
-        for usage in chunks.iter_mut().filter_map(|chunk| {
-            (chunk.get("type").and_then(Value::as_str) == Some("usage"))
-                .then(|| chunk.get_mut("usage"))
-                .flatten()
-        }) {
-            crate::provider_http::put(usage, "inputTokens", Value::Null);
-        }
-    }
-    chunks
 }
 
 #[cfg(any(

@@ -1,0 +1,639 @@
+{
+  "request": {
+    "options": {
+      "provider": "offline",
+      "model": "gpt-6-luna",
+      "messages": [
+        {
+          "id": "q",
+          "role": "user",
+          "source": {
+            "kind": "user"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Name it"
+            },
+            {
+              "type": "image",
+              "source": {
+                "kind": "base64",
+                "mediaType": "image/png",
+                "data": "AQID"
+              }
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "role": "assistant",
+          "source": {
+            "kind": "model",
+            "provider": "offline",
+            "model": "gpt-6-luna"
+          },
+          "content": [
+            {
+              "type": "tool-call",
+              "name": "identify",
+              "id": "c1",
+              "arguments": "{ \"key\": [3, 1] }"
+            }
+          ]
+        },
+        {
+          "id": "r",
+          "role": "user",
+          "source": {
+            "kind": "tool",
+            "callId": "c1"
+          },
+          "content": [
+            {
+              "type": "tool-result",
+              "toolCallId": "c1",
+              "isError": false,
+              "content": [
+                {
+                  "type": "text",
+                  "text": "tree"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "maxTokens": 300,
+    "model": {
+      "provider": "offline",
+      "id": "gpt-6-luna",
+      "name": "Fixture"
+    }
+  },
+  "failures": {
+    "parsed": {
+      "message": "slow down: retry",
+      "detail": "limit slow down retry"
+    },
+    "code": "RATE_LIMIT",
+    "retry": 12000,
+    "requestId": "trace",
+    "filtered": true,
+    "answer": "{\"ok\":true}",
+    "errors": [
+      [
+        "RATE_LIMIT",
+        "slow down: retry"
+      ],
+      [
+        "SERVER",
+        "bad (input)"
+      ],
+      [
+        "TRANSPORT",
+        "connection"
+      ]
+    ]
+  },
+  "responses": {
+    "id": "openai-responses",
+    "dialect": {
+      "sampling": true,
+      "maxOutputTokens": true,
+      "structuredOutputs": true,
+      "store": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "reasoningSummary": "auto"
+    },
+    "path": "/responses",
+    "headers": {},
+    "body": {
+      "model": "gpt-6-luna",
+      "input": [
+        {
+          "type": "message",
+          "role": "user",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Name it"
+            },
+            {
+              "type": "input_image",
+              "image_url": "data:image/png;base64,AQID"
+            }
+          ]
+        },
+        {
+          "type": "function_call",
+          "call_id": "c1",
+          "name": "identify",
+          "arguments": "{ \"key\": [3, 1] }"
+        },
+        {
+          "type": "function_call_output",
+          "call_id": "c1",
+          "output": "tree"
+        }
+      ],
+      "reasoning": {
+        "summary": "auto"
+      },
+      "store": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "max_output_tokens": 300,
+      "stream": true
+    },
+    "events": [
+      {
+        "event": "response.output_item.added",
+        "data": "{\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\"}}"
+      },
+      {
+        "event": "response.output_text.delta",
+        "data": "{\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"A\"}"
+      },
+      {
+        "event": "response.output_text.delta",
+        "data": "{\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"é\"}"
+      },
+      {
+        "event": "response.output_text.delta",
+        "data": "{\"type\":\"response.output_text.delta\",\"item_id\":\"i\",\"output_index\":0,\"content_index\":0,\"delta\":\"🦋\"}"
+      },
+      {
+        "event": "response.output_item.done",
+        "data": "{\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}}"
+      },
+      {
+        "event": "response.completed",
+        "data": "{\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"id\":\"i\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Aé🦋\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":2,\"total_tokens\":5}}}"
+      }
+    ],
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "outputTokens": 2,
+          "totalTokens": 5,
+          "inputTokens": 3
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  },
+  "chat": {
+    "id": "openai-chat-completions",
+    "dialect": {
+      "sampling": true,
+      "maxTokensField": "max_tokens",
+      "structuredOutputs": "json-schema",
+      "tools": true,
+      "parallelToolCalls": false,
+      "streamUsage": true,
+      "systemRole": "system",
+      "stop": true,
+      "seed": false,
+      "reasoningFormat": false,
+      "reasoningReplay": "auto",
+      "path": "/chat/completions"
+    },
+    "path": "/chat/completions",
+    "headers": {},
+    "body": {
+      "model": "gpt-6-luna",
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Name it"
+            },
+            {
+              "type": "image_url",
+              "image_url": {
+                "url": "data:image/png;base64,AQID"
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "id": "c1",
+              "type": "function",
+              "function": {
+                "name": "identify",
+                "arguments": "{ \"key\": [3, 1] }"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "c1",
+          "content": "tree"
+        }
+      ],
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "max_tokens": 300
+    },
+    "events": [
+      {
+        "data": "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"A\"}}]}"
+      },
+      {
+        "data": "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"é\"}}]}"
+      },
+      {
+        "data": "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"🦋\"}}]}"
+      },
+      {
+        "data": "{\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}"
+      },
+      {
+        "data": "{\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}"
+      },
+      {
+        "data": "[DONE]"
+      }
+    ],
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "outputTokens": 2,
+          "totalTokens": 5,
+          "inputTokens": 3
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  },
+  "anthropic": {
+    "id": "anthropic-messages",
+    "dialect": {
+      "reasoningFormat": "output-config",
+      "budgets": {
+        "off": 0,
+        "low": 2048,
+        "medium": 8192,
+        "high": 24576
+      },
+      "version": "2023-06-01",
+      "beta": [],
+      "promptCaching": false
+    },
+    "path": "/v1/messages",
+    "headers": {
+      "anthropic-version": "2023-06-01"
+    },
+    "body": {
+      "model": "gpt-6-luna",
+      "max_tokens": 300,
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Name it"
+            },
+            {
+              "type": "image",
+              "source": {
+                "type": "base64",
+                "media_type": "image/png",
+                "data": "AQID"
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "c1",
+              "name": "identify",
+              "input": {
+                "key": [
+                  3,
+                  1
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "c1",
+              "content": "tree"
+            }
+          ]
+        }
+      ],
+      "stream": true
+    },
+    "events": [
+      {
+        "event": "message_start",
+        "data": "{\"type\":\"message_start\",\"message\":{\"id\":\"i\",\"role\":\"assistant\",\"usage\":{\"input_tokens\":3,\"output_tokens\":0}}}"
+      },
+      {
+        "event": "content_block_start",
+        "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}"
+      },
+      {
+        "event": "content_block_delta",
+        "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"A\"}}"
+      },
+      {
+        "event": "content_block_delta",
+        "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"é\"}}"
+      },
+      {
+        "event": "content_block_delta",
+        "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"🦋\"}}"
+      },
+      {
+        "event": "content_block_stop",
+        "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+      },
+      {
+        "event": "message_delta",
+        "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":2}}"
+      },
+      {
+        "event": "message_stop",
+        "data": "{\"type\":\"message_stop\"}"
+      }
+    ],
+    "chunks": [
+      {
+        "type": "usage-progress",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 0,
+          "totalTokens": 3
+        }
+      },
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage-progress",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 3,
+          "outputTokens": 2,
+          "totalTokens": 5
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  },
+  "gemini": {
+    "id": "gemini-interactions",
+    "dialect": {
+      "store": false,
+      "thinkingSummaries": "auto"
+    },
+    "path": "/interactions",
+    "headers": {},
+    "body": {
+      "model": "gpt-6-luna",
+      "input": [
+        {
+          "type": "user_input",
+          "content": [
+            {
+              "type": "text",
+              "text": "Name it"
+            },
+            {
+              "type": "image",
+              "data": "AQID",
+              "mime_type": "image/png"
+            }
+          ]
+        },
+        {
+          "type": "function_call",
+          "id": "c1",
+          "name": "identify",
+          "arguments": {
+            "key": [
+              3,
+              1
+            ]
+          }
+        },
+        {
+          "type": "function_result",
+          "call_id": "c1",
+          "name": "identify",
+          "result": [
+            {
+              "type": "text",
+              "text": "tree"
+            }
+          ],
+          "is_error": false
+        }
+      ],
+      "stream": true,
+      "store": false,
+      "generation_config": {
+        "max_output_tokens": 300
+      }
+    },
+    "events": [
+      {
+        "event": "step.start",
+        "data": "{\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"model_output\"}}"
+      },
+      {
+        "event": "step.delta",
+        "data": "{\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"A\"}}"
+      },
+      {
+        "event": "step.delta",
+        "data": "{\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"é\"}}"
+      },
+      {
+        "event": "step.delta",
+        "data": "{\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"🦋\"}}"
+      },
+      {
+        "event": "step.stop",
+        "data": "{\"event_type\":\"step.stop\",\"index\":0}"
+      },
+      {
+        "event": "interaction.completed",
+        "data": "{\"event_type\":\"interaction.completed\",\"interaction\":{\"status\":\"completed\",\"usage\":{\"total_input_tokens\":3,\"total_output_tokens\":2,\"total_tokens\":5}}}"
+      }
+    ],
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "é"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "🦋"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Aé🦋"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "outputTokens": 2,
+          "totalTokens": 5,
+          "inputTokens": 3
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  }
+}

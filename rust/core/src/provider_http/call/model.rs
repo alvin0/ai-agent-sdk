@@ -213,6 +213,12 @@ impl ProviderCall {
         call
     }
 }
+impl From<&ModelRequest> for ProtocolRequest {
+    fn from(input: &ModelRequest) -> Self {
+        protocol_request(input)
+    }
+}
+
 fn protocol_request(input: &ModelRequest) -> ProtocolRequest {
     let options = GenerateOptions {
         model: input.model.clone(),

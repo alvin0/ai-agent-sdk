@@ -114,6 +114,32 @@ pub enum KnownStreamChunk {
     },
 }
 
+impl StreamChunk {
+    // JavaScript-compatible codecs may emit block index 0.0, which would turn a
+    // typed chunk into an unknown extension. Counts likewise need integer spelling
+    // for Rust consumers. Preserve malformed counters for the accounting policy.
+    pub(crate) fn from_wire(mut row: Value) -> serde_json::Result<Self> {
+        if let Some(index) = row.get_mut("index") {
+            wire_integer(index);
+        }
+        if let Some(usage) = row.get_mut("usage").and_then(Value::as_object_mut) {
+            for (_, count) in usage.iter_mut().filter(|(key, _)| key.ends_with("Tokens")) {
+                wire_integer(count);
+            }
+        }
+        serde_json::from_value(row)
+    }
+}
+
+fn wire_integer(value: &mut Value) {
+    if value.is_f64()
+        && let Some(number) = value.as_f64()
+        && let Ok(integer) = ryu_js::Buffer::new().format(number).parse::<u64>()
+    {
+        *value = Value::from(integer);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{KnownStreamChunk, StreamChunk};
