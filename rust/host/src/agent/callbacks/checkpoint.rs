@@ -89,6 +89,7 @@ impl Handlers {
         input: (Option<Arc<ProjectionInput>>, HookFrame),
     ) -> Result<Task<Completion>, Error> {
         let (projection, frame) = input;
+        step.logger.clone_from(&self.logger);
         step.snapshot = frame.snapshot.clone();
         step.finalizing = frame.finalizing;
         step.cancel = frame.cancel.clone();

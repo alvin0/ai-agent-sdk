@@ -78,6 +78,21 @@ pub(in crate::run_engine) enum Reason {
 }
 
 impl Reason {
+    pub(in crate::run_engine) fn trigger(&self) -> Option<BudgetTrigger> {
+        if let Self::BudgetExhausted { trigger, .. } = self {
+            *trigger
+        } else {
+            None
+        }
+    }
+
+    pub(in crate::run_engine) fn unreported_call(&self) -> Option<&str> {
+        if let Self::UsageUnavailable { model_call_id } = self {
+            Some(model_call_id)
+        } else {
+            None
+        }
+    }
     pub(in crate::run_engine) const fn name(&self) -> &'static str {
         match self {
             Self::Completed => "completed",

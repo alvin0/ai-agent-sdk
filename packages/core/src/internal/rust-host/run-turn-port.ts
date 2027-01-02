@@ -257,5 +257,6 @@ async function releaseTurn(turn: Turn, owner: ReturnType<typeof reader>, failure
   try { await owner.release() } catch (error) { failures.push(error) }
   try { await turn.effects.close() } catch (error) { failures.push(error) }
   try { turn.releaseInput?.() } catch (error) { failures.push(error) }
+  if (turn.options.lifecycleScope) turn.lifecycle?.close()
   try { release(turn.engine) } catch (error) { failures.push(error) }
 }

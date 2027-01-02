@@ -286,7 +286,7 @@ impl<'s> Run<'s> {
             let input = self.prepare_input(input)?;
             let host = self.host;
             let template = self.work.template.as_ref().unwrap_or(&host.requests);
-            host.handlers.deliver_hooks(self.state)?;
+            host.handlers.initial_hooks(self.state)?;
             return self.state.start_accounted(
                 input,
                 self.signals.reason(),

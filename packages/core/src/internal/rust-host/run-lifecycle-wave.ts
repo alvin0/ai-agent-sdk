@@ -63,11 +63,16 @@ export function registerHooks(sources: readonly object[]) {
   return state
 }
 
-export function captureLifecycle(config: LifecycleHooksConfig) {
-  return lifecycleInstance(registerHooks(Array.isArray(config) ? Array.from(config) : [config]))
+export interface ScopeMailbox {
+  signal: AbortSignal
+  ready: Receipt[] | undefined
 }
 
-export function lifecycleInstance({ callbacks, metadata }: Registration) {
+export function captureLifecycle(config: LifecycleHooksConfig, owner?: ScopeMailbox) {
+  return lifecycleInstance(registerHooks(Array.isArray(config) ? Array.from(config) : [config]), owner)
+}
+
+export function lifecycleInstance({ callbacks, metadata }: Registration, owner?: ScopeMailbox) {
   let ready: Receipt[] | undefined
   let controller: AbortController | undefined
   let closed = false
@@ -75,11 +80,20 @@ export function lifecycleInstance({ callbacks, metadata }: Registration) {
     callbacks, metadata,
     skills: undefined as import("./run-skill-events.ts").SkillBinding | undefined,
     get signal(): AbortSignal | undefined {
+      if (owner) return owner.signal
       if (!closed) controller ??= new AbortController()
       return controller?.signal
     },
     completeBackground(receipt: Receipt) {
+      if (owner?.signal.aborted) return
       if (!closed) (ready ??= []).push(receipt)
+      else if (owner) (owner.ready ??= []).push(receipt)
+    },
+    transferred() {
+      if (!owner) return
+      const batch = owner.ready
+      owner.ready = undefined
+      return batch
     },
     drain() {
       const batch = ready
@@ -87,6 +101,10 @@ export function lifecycleInstance({ callbacks, metadata }: Registration) {
       return batch
     },
     close() {
+      if (ready && owner && !owner.signal.aborted) {
+        const returned = owner.ready ??= []
+        for (const receipt of ready) returned.push(receipt)
+      }
       closed = true
       controller?.abort()
       ready = undefined

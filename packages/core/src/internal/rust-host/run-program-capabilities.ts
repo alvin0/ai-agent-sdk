@@ -21,7 +21,7 @@ const layout = {
   tagFunctions: true,
   elementCapture: new Map([["interceptors", methodView]]),
   opaque: new Set(["registry", "tools", "history", "approvals", "logger", "accounting", "spillStore", "signal",
-    "userInput"]),
+    "userInput", "lifecycleScope"]),
   shallow: new Set(["interceptors"]),
   receivers: new Set(["hooks", "contextSections"]),
   descriptors: new Set<PropertyKey>(["allow", grantConstraints, inheritedHidden]),

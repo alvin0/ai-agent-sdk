@@ -1,6 +1,6 @@
 //! Suspend session admission while one captured lifecycle callback wave is active.
 mod bindings;
-pub(super) use bindings::{Bindings, instruction_id};
+pub(super) use bindings::{Bindings, Identity, instruction_id};
 mod end;
 mod farewell;
 mod idle;
@@ -21,7 +21,6 @@ use crate::{
         },
     },
 };
-use serde::{Deserialize, Serialize};
 
 pub(super) struct Host {
     pub(super) worker: Option<crate::run_engine::lifecycle_hooks::session::Worker>,
@@ -42,22 +41,6 @@ pub(super) struct Host {
     farewell: Option<Box<farewell::Farewell>>,
     unheard: Option<Box<unheard::Unheard>>,
     inbox: crate::run_engine::lifecycle_hooks::work::Inbox,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Identity {
-    #[serde(skip_serializing)]
-    background: Option<crate::run_engine::lifecycle_hooks::dispatch::Background>,
-    #[serde(skip_serializing)]
-    worker: Option<crate::run_engine::lifecycle_hooks::session::Worker>,
-    conversation_id: String,
-    instructions: Option<String>,
-    #[serde(default)]
-    overlay: bool,
-    /// The session closes behind this run.
-    #[serde(default, skip_serializing)]
-    once: bool,
 }
 
 pub(super) struct Pending {
@@ -113,12 +96,12 @@ impl Host {
     ) -> Result<Pending, WireFault> {
         let mut identity = start.lifecycle.take().ok_or(WireFault::Run(Fault::InvalidConfig))?;
         self.admission = Some(rejection::AdmissionClock::open(&start));
+        self.accept_transferred(identity.transferred.take())?;
         self.begun = None;
         self.once = identity.once;
         self.state.prime_route(initial);
-        let mut preparation = self
-            .state
-            .prepare(route, (identity.instructions.clone(), identity.overlay));
+        let instructions = (identity.instructions.clone(), identity.overlay);
+        let mut preparation = self.state.prepare(route, instructions);
         if let Some(worker) = identity.worker.take() {
             self.worker = Some(worker);
         }

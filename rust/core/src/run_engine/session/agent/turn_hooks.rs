@@ -30,6 +30,14 @@ impl TurnEndContext {
     pub fn outcome(&self) -> impl serde::Serialize + '_ {
         self.candidate.as_ref()
     }
+    /// The reserve which ended normal work, if any.
+    pub fn trigger(&self) -> Option<super::BudgetTrigger> {
+        self.candidate.facts.reason.trigger()
+    }
+    /// The model call without authoritative usage that stopped this turn, if any.
+    pub fn model_call_id(&self) -> Option<&str> {
+        self.candidate.facts.reason.unreported_call()
+    }
     /// The stable identity of this turn.
     pub fn trace_id(&self) -> &str {
         &self.candidate.facts.trace_id

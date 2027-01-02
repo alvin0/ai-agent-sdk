@@ -35,6 +35,10 @@ impl Hook {
         }
     }
 
+    /// Whether this event participates in a direct call inside an existing session scope.
+    pub fn attached(&self, entry: crate::run_engine::agent::DirectEntry) -> bool {
+        self.event.attached(entry)
+    }
     /// Whether the host needs to retain validated arguments for this registration.
     pub fn uses_tool_call(&self) -> bool {
         matches!(

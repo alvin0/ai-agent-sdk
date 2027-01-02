@@ -1,0 +1,94 @@
+{
+  "changed": [
+    {
+      "log": [
+        "prompt",
+        {
+          "value": 1
+        }
+      ],
+      "text": [
+        "checked"
+      ]
+    },
+    {
+      "log": [
+        "prompt",
+        "review",
+        {
+          "value": 2
+        }
+      ],
+      "text": [
+        "checked"
+      ]
+    }
+  ],
+  "denied": [
+    {
+      "log": [
+        "prompt",
+        {
+          "value": 1
+        }
+      ],
+      "text": [
+        "checked"
+      ]
+    },
+    {
+      "log": [
+        "prompt",
+        "review"
+      ],
+      "text": [
+        "checked"
+      ]
+    }
+  ],
+  "calls": [
+    [
+      "UserPromptSubmit/trace/false",
+      "UserPromptSubmit/trace/false"
+    ],
+    [
+      "UserPromptSubmit/trace/false",
+      "PreToolUset/trace/false",
+      "PostToolUset/trace/false",
+      "PostToolBatch/trace/false",
+      "Stop/trace/false",
+      "UserPromptSubmit/trace/false",
+      "PreToolUset/trace/false",
+      "PostToolUset/trace/false",
+      "PostToolBatch/trace/false",
+      "Stop/trace/false"
+    ]
+  ],
+  "budgets": [
+    {
+      "steps": [
+        true,
+        true
+      ],
+      "reasons": [
+        {
+          "kind": "budget-exhausted",
+          "budget": "tokens",
+          "forcedFinalAnswer": true,
+          "trigger": "report-reserve"
+        }
+      ]
+    },
+    {
+      "steps": [
+        false,
+        false
+      ],
+      "reasons": [
+        {
+          "kind": "completed"
+        }
+      ]
+    }
+  ]
+}

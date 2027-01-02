@@ -22,6 +22,7 @@ pub fn run_turn(session: SessionBuilder, history: History) -> Result<DirectRun, 
 
 impl DirectRun {
     fn open(mut builder: SessionBuilder, history: History, entry: DirectEntry) -> Result<Self, Error> {
+        builder.handlers.lifecycle.for_direct(entry);
         builder.options.for_direct(&builder.agent.definition);
         Ok(Self {
             session: builder.open_with_history(history)?,

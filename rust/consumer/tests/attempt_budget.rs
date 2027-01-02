@@ -132,14 +132,27 @@ async fn run(mode: &str) -> Test<Value> {
         .model_provider("backup", adapter(&calls, mode))
         .failover("pool", [("p", MODEL), ("backup", MODEL)])
         .build()?;
+    let proposed = Arc::new(std::sync::OnceLock::new());
+    let candidate = proposed.clone();
     let mut session = runtime
         .session(&agent)
+        .on_turn_end(move |input| {
+            candidate.get_or_init(|| input.model_call_id().map(str::to_owned));
+            async { ai_agent_sdk::TurnEndDecision::End }
+        })
         .limits(limits())
         .open_with_history(history(mode)?)?;
     let answer = session.run("check").await?;
     let mut result = terminal(&answer, &calls);
     let fields = result.as_object_mut().ok_or("terminal")?;
     let first = answer.report.attempts.first().ok_or("attempt")?;
+    if matches!(answer.reason, EndReason::UsageUnavailable) {
+        assert_eq!(answer.outcome().model_call_id(), Some(first.model_call_id.as_str()));
+        assert_eq!(
+            proposed.get().and_then(Option::as_deref),
+            answer.outcome().model_call_id()
+        );
+    }
     let attempts = answer
         .report
         .attempts

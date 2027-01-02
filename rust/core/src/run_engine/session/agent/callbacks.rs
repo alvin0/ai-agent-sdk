@@ -90,6 +90,8 @@ impl Callbacks {
 
 /// Context at a model step.
 pub struct BeforeStep {
+    /// Logger supplied by the caller. Absent by default.
+    pub logger: Option<super::ToolLogger>,
     /// Notifications to deliver with the decision. Empty by default.
     pub events: super::HookEvents,
     /// Request stage, standard by default.
@@ -247,6 +249,7 @@ impl Effect {
             } => Ok(Callback::Step(
                 id,
                 BeforeStep {
+                    logger: None,
                     events: Default::default(),
                     phase: stage,
                     finalizing: false,

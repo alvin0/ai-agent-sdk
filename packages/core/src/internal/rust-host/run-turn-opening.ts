@@ -3,7 +3,7 @@ import { requireRustRuntime } from "../rust-runtime/index.ts"
 import type { AgentRunEvent } from "../../agent/mode/run-agent.ts"
 import type { TurnEngine, SessionHistoryPort } from "./run-ports.ts"
 import type { Publication, SessionRunPort } from "./run-commands.ts"
-import { captureLifecycle } from "./run-lifecycle-wave.ts"
+import { captureLifecycle, type ScopeMailbox } from "./run-lifecycle-wave.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 import { snapshotHooks } from "./run-turn-snapshot.ts"
 import { callerHistorySnapshot, sharedRunHistory } from "./run-history-handle.ts"
@@ -84,15 +84,39 @@ function release(engine: TurnEngine) {
   effectReceipt("releaseTurn", engine)
 }
 
+type Parent = NonNullable<Options["lifecycleScope"]>
+
+// Receipt slots belong to the captured event list. Keep the owner's queue across invocations of that list.
+const parents = new WeakMap<Parent, Map<string, ScopeMailbox>>()
+
+function borrow(scope: Parent, events: NonNullable<Plan["attachedEvents"]>) {
+  const key = events.join(",")
+  const lists = parents.get(scope) ?? new Map<string, ScopeMailbox>()
+  const owner = lists.get(key) ?? { signal: scope.signal, ready: undefined }
+  lists.set(key, owner)
+  parents.set(scope, lists)
+  const pairs = events.map(event => [event, scope.registry.registrations(event)])
+  return captureLifecycle(Object.fromEntries(pairs), owner)
+}
+
+function registration(options: Options, plan: Plan) {
+  const { lifecycleScope: scope } = options
+  if (scope && plan.attachedEvents) {
+    const lifecycle = borrow(scope, plan.attachedEvents)
+    return { lifecycle, identity: { conversationId: scope.identity.conversationId } }
+  }
+  const lifecycle = plan.execution.inline && options.lifecycleHooks !== undefined
+    ? captureLifecycle(options.lifecycleHooks) : undefined
+  return { lifecycle, identity: { conversationId: options.trace?.conversationId } }
+}
+
 function acquire(start: Start, plan: Plan, runtime: Runtime) {
   const { options, host } = start
   const { history, Engine } = binding(options.history, plan, runtime)
   const snapshot = callerHistorySnapshot(options.history)
   const hooks = snapshot === undefined ? options.hooks : snapshotHooks(options.hooks, snapshot)
   const { inline } = plan.execution
-  const lifecycle = inline && options.lifecycleHooks !== undefined
-    ? captureLifecycle(options.lifecycleHooks) : undefined
-  const identity = { conversationId: options.trace?.conversationId }
+  const { lifecycle, identity } = registration(options, plan)
   const controller = new AbortController()
   const scope = runAbortScope(controller, options.signal)
   const turn = { host, inline, options, scope, controller, lifecycle, identity } as Turn

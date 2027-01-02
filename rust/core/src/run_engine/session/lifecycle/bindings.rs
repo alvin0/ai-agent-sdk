@@ -1,7 +1,25 @@
 //! Re-read callback availability on admission without restarting a session's lifecycle.
 use super::{Fault, Hook, JsonSession, WireFault};
 use crate::run_engine::lifecycle_hooks::skills::{Action, Input};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::run_engine::session) struct Identity {
+    #[serde(skip_serializing)]
+    pub(super) background: Option<crate::run_engine::lifecycle_hooks::dispatch::Background>,
+    #[serde(default, skip_serializing)]
+    pub(super) transferred: Option<crate::run_engine::lifecycle_hooks::dispatch::Background>,
+    #[serde(skip_serializing)]
+    pub(super) worker: Option<crate::run_engine::lifecycle_hooks::session::Worker>,
+    pub(super) conversation_id: String,
+    pub(super) instructions: Option<String>,
+    #[serde(default)]
+    pub(super) overlay: bool,
+    /// The session closes behind this run.
+    #[serde(default, skip_serializing)]
+    pub(super) once: bool,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -16,10 +34,11 @@ pub(in crate::run_engine::session) struct Bindings {
     lifecycle: Option<Vec<Hook>>,
 }
 
-impl super::Identity {
+impl Identity {
     pub(in crate::run_engine::session) fn typed(conversation_id: String, instructions: Option<String>) -> Self {
         Self {
             background: None,
+            transferred: None,
             worker: None,
             conversation_id,
             instructions,
@@ -109,5 +128,38 @@ impl JsonSession {
             run.activations.get_or_insert_default()
         };
         host.activations.advance(&host.registry, input, delivery)
+    }
+}
+
+impl super::Host {
+    pub(super) fn accept_transferred(
+        &mut self,
+        answers: Option<crate::run_engine::lifecycle_hooks::dispatch::Background>,
+    ) -> Result<(), WireFault> {
+        let Some(batch) = answers else { return Ok(()) };
+        self.registry
+            .transfer(&batch)
+            .map_err(|_| WireFault::Run(Fault::CompletionOrder))?;
+        self.inbox.hold(batch, (None, None));
+        Ok(())
+    }
+}
+
+impl super::super::agent::Session {
+    /// Transfer finished handlers from a previous invocation of this same direct scope.
+    /// A reply for an unknown or foreground registration is rejected before projection.
+    pub fn transfer_background(
+        &mut self,
+        answers: Vec<super::super::agent::HookReply>,
+    ) -> Result<(), super::super::agent::Error> {
+        use super::super::agent::{Error, HookReply};
+        if answers.is_empty() {
+            return Ok(());
+        }
+        let Some(host) = self.state.lifecycle.as_mut() else {
+            return Err(Error::config("missing lifecycle"));
+        };
+        host.accept_transferred(Some(HookReply::background(answers)))
+            .map_err(|_| Error::config("invalid lifecycle scope reply"))
     }
 }

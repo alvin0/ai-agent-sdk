@@ -25,6 +25,14 @@ impl AgentRunOutcome {
     pub fn reason(&self) -> Result<EndReason, Error> {
         EndReason::from_engine(self.terminal_reason(), None)
     }
+    /// The reserve which ended normal work, if any.
+    pub fn trigger(&self) -> Option<super::BudgetTrigger> {
+        self.terminal_reason().trigger()
+    }
+    /// The model call without authoritative usage that stopped this turn, if any.
+    pub fn model_call_id(&self) -> Option<&str> {
+        self.terminal_reason().unreported_call()
+    }
     /// Whether a turn hook yielded its answer. None if the field was omitted.
     pub fn yielded(&self) -> Option<bool> {
         self.0.turn.facts.yielded

@@ -1,10 +1,12 @@
 //! Keep every selected handler alive across interrupted reads, and wake when all of them have returned.
+mod scope;
 use super::{
     SessionBuilder,
     agent::{HookBatch, HookReply},
     callbacks::{Handlers, Task},
 };
 use crate::{Cancel, Error, Hook, HookInput, HookOutput, core::run_engine::Completion};
+pub use scope::LifecycleScope;
 use std::{
     future::{Future, poll_fn},
     panic::{AssertUnwindSafe, catch_unwind},
@@ -16,6 +18,9 @@ type Callback = Box<dyn Fn(HookInput) -> Task<Result<HookOutput, Error>> + Send 
 
 #[derive(Default)]
 pub(super) struct Lifecycle {
+    attached: Option<LifecycleScope>,
+    borrowed: Mutex<Option<Arc<scope::Replies>>>,
+    owner: Option<scope::Owner>,
     entries: Vec<Arc<Registration>>,
     pending: Option<Inbox>,
 }
@@ -44,7 +49,11 @@ struct Retire<'a>(&'a Lifecycle);
 
 impl Drop for Retire<'_> {
     fn drop(&mut self) {
-        if let Some(queue) = &self.0.pending {
+        let detached = self.0.borrowed.lock().unwrap_or_else(|e| e.into_inner()).take();
+        drop(detached);
+        if self.0.owner.is_none()
+            && let Some(queue) = &self.0.pending
+        {
             let pending = std::mem::take(&mut *queue.0.lock().unwrap_or_else(|err| err.into_inner()));
             drop(pending);
         }
@@ -162,6 +171,11 @@ impl Handlers {
             .collect()
     }
 
+    pub(super) fn initial_hooks(&self, session: &mut super::agent::Session) -> Result<(), Error> {
+        self.lifecycle.transferred(session)?;
+        self.deliver_hooks(session)
+    }
+
     pub(super) fn deliver_hooks(&self, session: &mut super::agent::Session) -> Result<(), Error> {
         if let Some(inbox) = &self.lifecycle.pending {
             session.submit_background(inbox.drain()?);
@@ -195,7 +209,11 @@ impl Inbox {
 impl Handlers {
     pub(super) fn fire(&self, mut batch: HookBatch, inbox: Option<&Inbox>) -> Result<Task<Completion>, Error> {
         let mut tasks = Vec::with_capacity(batch.calls.len());
-        for call in batch.select(|slot, name| self.lifecycle.matches(slot, name))? {
+        for mut call in batch.select(|slot, name| self.lifecycle.matches(slot, name))? {
+            if let Some(owner) = &self.lifecycle.owner {
+                call.input.conversation_id.clone_from(&owner.conversation_id);
+                call.input.run_id = None;
+            }
             let callback = &self.lifecycle.get(call.slot)?.callback;
             let scope = Scope(call.input.cancel.clone());
             let future = catch_unwind(AssertUnwindSafe(|| callback(call.input)));

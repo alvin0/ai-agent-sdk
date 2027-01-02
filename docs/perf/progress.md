@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Direct calls run the hooks of a given scope again (2027-01-02)
+
+- **Range:** the commit after `d23fe238`. Core ABI 1062 → 1063. This is a correction, the numbers of the migration stay as they are (22 business modules, 66 done, 52 partial).
+- **The fault:** `runTurn` and `runAgent` took only hooks that were given directly (`lifecycleHooks`). A `lifecycleScope` was ignored since the direct calls moved to Rust. A `PreToolUse` hook of such a scope could not refuse a tool.
+- **The correction:** the core registers the hooks of the scope for the call. An answer of a hook in the background that comes after the call reaches the next call with the same scope, once.
+- **New for Rust applications:** a direct call can use the hooks of a session (`Session::lifecycle_scope`, `SessionBuilder::lifecycle_scope`).
+- **Open faults:** 1. The lifecycle scope is corrected. New is the event `hook-system-message` of a team worker, it lacks `agentId` and `agentType`, see the [open faults](upgrade-check-0.1.19.md#open-faults).
+- **Still to compare:** in 0.1.19 all scopes of a session share one list of late answers. Whether a late answer also passes between a direct call and the session itself is checked with the part about hooks.
+- **Checks of the lane:** 672 tests of the Rust consumer, 349 of the CI job "Rust (default)", 618 comparisons on 0.1.19 in 130 files, 3,817 native tests in 571 files, 2,967 WASM tests in 289 files.
+- **CI of `d23fe238`:** green, all 33 jobs.
+
 ## Definitions and sessions are complete for Rust applications (2027-01-02)
 
 - **Range:** the commit after `31f0c549`. Core ABI stays 1062. Business modules in `js_glue`: 24 → 22. Matrix: 64 → 66 done (`definition`, `session`), 54 → 52 partial.

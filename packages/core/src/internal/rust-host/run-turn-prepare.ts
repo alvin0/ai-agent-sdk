@@ -24,6 +24,7 @@ export type Options = RunTurnOptions & Pick<RunAgentOptions, "lifecycleHooks"> &
   userInput?: RunCapabilities["userInput"] }
 export type Pinned = Map<string, ToolDefinition> | undefined
 export interface Plan {
+  attachedEvents?: import("../../agent/hooks/types.ts").HookEventName[]
   mode: string
   programs?: SessionStart["programs"]
   ask: boolean
@@ -134,7 +135,9 @@ function command(options: Options, plan: Plan, ids: ReturnType<typeof identity>,
   return { runId, traceId, reportTraceId, spanId, usageStop, stamp: workStamp(plan.execution.measure),
     ownedSignal: options.signal === undefined || undefined, captureRequestCatalog: capture,
     programs, resolveProgramContexts: programs !== undefined || undefined,
-    lifecycle: turn.lifecycle === undefined ? undefined : { conversationId, instructions },
+    lifecycle: turn.lifecycle === undefined ? undefined : {
+      conversationId, instructions, transferred: turn.lifecycle.transferred(),
+    },
     structuredOutput: plan.structured || undefined, requestLimit: limit,
     toolsDisabled: options.toolChoice === "none" || undefined, nativeTools: !!options.nativeTools?.length || undefined,
     validateOutput: options.validateOutput !== undefined || undefined, traceDetails } as SessionStart

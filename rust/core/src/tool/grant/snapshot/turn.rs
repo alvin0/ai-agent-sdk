@@ -188,10 +188,21 @@ pub(super) fn admit(input: &Input, root: &Node) -> Result<Value, Fault> {
         .into_iter()
         .chain(limits.and_then(|n| n.get("maxToolCalls")))
         .any(|v| v != "auto");
-    Ok(
-        json!({"mode":mode,"ask":ask.is_some(),"askTimeoutMs":ask,"forced":forced,"structured":structured,
-        "execution":execution(root, limits, (mode, agent, turns))}),
-    )
+    let mut plan = json!({"mode":mode,"ask":ask.is_some(),"askTimeoutMs":ask,"forced":forced,"structured":structured,
+        "execution":execution(root, limits, (mode, agent, turns))});
+    if optional(root, "lifecycleScope").is_some()
+        && let Some(fields) = plan.as_object_mut()
+    {
+        use crate::run_engine::agent::{DirectEntry, HookEvent};
+        let entry = if agent { DirectEntry::Agent } else { DirectEntry::Turn };
+        let events = HookEvent::all()
+            .iter()
+            .filter(|e| e.attached(entry))
+            .map(|e| e.name())
+            .collect::<Vec<_>>();
+        fields.insert("attachedEvents".into(), json!(events));
+    }
+    Ok(plan)
 }
 
 /// The direct run has no persistent session profile. Return the resolved

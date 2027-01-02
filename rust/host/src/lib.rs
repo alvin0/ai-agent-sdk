@@ -11,6 +11,7 @@ pub use core::code_mode::ActionFusionStep;
 pub mod hooks;
 pub use agent::context;
 pub use agent::execution;
+pub use agent::lifecycle::LifecycleScope;
 pub use core::run_engine::agent::sources::ToolSourceSnapshot;
 pub use core::run_engine::agent::{DEFAULT_HOOK_TIMEOUT_MS, DEFAULT_STOP_HOOK_CONTINUATION_LIMIT};
 pub use hooks::{

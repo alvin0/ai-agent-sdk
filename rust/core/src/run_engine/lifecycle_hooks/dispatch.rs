@@ -295,13 +295,7 @@ impl Registry {
         }
         let outcome = super::resolve(wave.event, &self.registrations, &selected, reply.receipts)
             .map_err(|_| Fault::InvalidReceipt)?;
-        if !reply.background.is_empty() {
-            let mut counts = self.pending.lock().map_err(|_| Fault::InvalidReceipt)?;
-            for id in &reply.background {
-                let count = counts.entry(*id).or_default();
-                *count = count.checked_add(1).ok_or(Fault::InvalidReceipt)?;
-            }
-        }
+        self.remember(&reply.background)?;
         Ok((outcome, reply.background))
     }
 }
@@ -333,25 +327,7 @@ fn output_fields(event: Event) -> Vec<&'static str> {
 #[serde(transparent)]
 pub(in crate::run_engine) struct Background(pub(super) Vec<Receipt>);
 
-impl Registry {
-    pub(super) fn deliver(&self, batch: Background, delivery: &mut super::admission::Delivery) -> Result<(), Fault> {
-        if batch.0.is_empty() {
-            return Ok(());
-        }
-        let mut counts = self.pending.lock().map_err(|_| Fault::InvalidReceipt)?;
-        for receipt in batch.0 {
-            let id = receipt.id;
-            let count = counts.get_mut(&id).ok_or(Fault::UnknownReceipt)?;
-            *count = count.checked_sub(1).ok_or(Fault::UnknownReceipt)?;
-            let index = usize::try_from(id.0).map_err(|_| Fault::UnknownReceipt)?;
-            let event = self.registrations.get(index).ok_or(Fault::UnknownReceipt)?.event;
-            let output =
-                super::resolve(event, &self.registrations, &[id], vec![receipt]).map_err(|_| Fault::InvalidReceipt)?;
-            delivery.append(event, output);
-        }
-        Ok(())
-    }
-}
+mod background;
 
 #[cfg(test)]
 mod capture_tests {

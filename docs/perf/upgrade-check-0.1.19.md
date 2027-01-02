@@ -6,11 +6,11 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 ## Open faults
 
-**The upgrade is not safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. Every difference of that reading and of a second pass over its notes is corrected on this branch. Six more came up on 2027-01-02 while the migration moved the same code. Five are corrected, the row below is open. None of it was ever published. Each row has to be fixed before a release. What is missing after that is the repetition of all comparisons on the build that is released, see the [state of the whole check](#state-of-the-whole-check).
+**The upgrade is not safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. Every difference of that reading and of a second pass over its notes is corrected on this branch. Seven more came up on 2027-01-02 while the migration moved the same code. Six are corrected, the row below is open. None of it was ever published. Each row has to be fixed before a release. What is missing after that is the repetition of all comparisons on the build that is released, see the [state of the whole check](#state-of-the-whole-check).
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
-| `runTurn` or `runAgent` with a `lifecycleScope`, for example from the lifecycle of a session | the hooks of that scope run. `runTurn` calls `UserPromptSubmit`, `runAgent` also calls `PreToolUse`, `PostToolUse`, `PostToolBatch` and `Stop` | the scope is ignored and none of its hooks run. A tool that such a hook would refuse is executed. Hooks given directly with `lifecycleHooks` run |
+| The event `hook-system-message` in the stream of a team worker | names the worker with `agentId` and `agentType` | both fields are missing. The hook itself gets them, and the text, the name, the step and the turn of the event are right |
 
 The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on purpose: it counts the CPU time of the worker, 0.1.19 counted the time of the wall clock. On a busy machine a program gets more time than before, on a quiet one the same, and `wallMs` still limits the whole program. Node versions without `process.threadCpuUsage` count the wall time as before. The project owner decides whether this stays. The other suspicions from the reading were run and behave as in 0.1.19, which rules out only the cases that were run.
 
@@ -176,6 +176,7 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - Two warnings about a budget in one step: when a `Notification` hook asked to stop at the first, the second one was not delivered. Both arrive before the stop again.
 - A request exactly as large as `maxModelRequestBytes` was refused, because its abort signal counted with 12 bytes. It is sent again.
 - An application that records costs itself (`RunAccountingPort`): a stop that its `usageStop` already asked for was ignored and the model was called. The run ends with `USAGE_REQUIRED` before the first call again.
+- `runTurn` and `runAgent` ignored a given `lifecycleScope`, none of its hooks ran and a tool that such a hook refuses was executed. The hooks run again, and the answer of a hook in the background reaches the next call with the same scope.
 - With such a recording, a successful `onTurnEnd` hook was recorded as failed when the recording stopped the turn, and an approval of a tool was not recorded as an operation. Both are recorded as in 0.1.19 again.
 - When `modelIdleTimeoutMs` ended a model stream, the report lacked the second error for the model call. `OPERATION_TERMINAL_MISSING` or `MODEL_TEARDOWN_TIMEOUT` is there again.
 - A message that an `afterToolBatch` interceptor sent with `inject()` came before a message that the interceptor added itself. The order is that of 0.1.19 again, in the history and in the next request.

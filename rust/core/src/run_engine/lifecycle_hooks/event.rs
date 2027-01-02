@@ -50,6 +50,20 @@ pub enum Event {
 }
 
 impl Event {
+    pub(crate) fn attached(self, entry: crate::run_engine::agent::DirectEntry) -> bool {
+        use crate::run_engine::agent::DirectEntry;
+        match entry {
+            DirectEntry::Turn => self == Self::UserPromptSubmit,
+            DirectEntry::Agent => !matches!(
+                self,
+                Self::SessionStart
+                    | Self::SessionEnd
+                    | Self::InstructionsLoaded
+                    | Self::PreModelSwitch
+                    | Self::PostModelSwitch
+            ),
+        }
+    }
     /// Lifecycle points in file registration order.
     pub const fn all() -> &'static [Self] {
         &[
