@@ -119,12 +119,13 @@ pub(crate) fn shrink_error(selected: f64, checkpoint: f64) -> String {
     format!("compaction summary did not shrink selected context ({checkpoint} >= {selected} estimated tokens)")
 }
 
+// An indeterminate estimate cannot establish that a prompt fits.
+pub(crate) fn below_pressure(total: f64, threshold: Option<f64>, missing: bool) -> bool {
+    threshold.map_or(missing, |limit| total < limit)
+}
+
 fn below(trigger: &str, budget: &Value, total: f64, missing: bool) -> bool {
-    trigger == "pressure"
-        && budget
-            .get("thresholdTokens")
-            .and_then(Value::as_f64)
-            .map_or(missing, |threshold| total < threshold)
+    trigger == "pressure" && below_pressure(total, budget.get("thresholdTokens").and_then(Value::as_f64), missing)
 }
 
 async fn execute<H: Host>(callbacks: &Callbacks<'_, H>, trigger: &str, id: &Value, plan: &Plan) -> Outcome {

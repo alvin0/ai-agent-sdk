@@ -6,13 +6,10 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 ## Open faults
 
-**The upgrade is not safe yet.** Since 2026-12-31 the source of 0.1.19 is read beside the present code, area by area, because the scripts below had missed faults. All rows of the first list are corrected. The rows below come from a second pass over the notes of that reading, because some points in them had never been run. Each row was run on both versions on 2027-01-01, this branch as a debug build. All of it exists on this branch only and was never published. Each row has to be fixed before a release.
+**No confirmed difference is open since 2027-01-02, but the upgrade is not released as safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. That reading and a second pass over its notes are finished, and every difference they confirmed is corrected on this branch. None of it was ever published. What is missing is the repetition of all comparisons on the build that is released, see the [state of the whole check](#state-of-the-whole-check). A new confirmed difference goes into this table and has to be fixed before a release.
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
-| Two warnings about a budget in one step, and the `Notification` hook asks to stop at the first | both warnings arrive before the stop | only the first one arrives |
-| An `afterToolBatch` interceptor calls `inject()` and then adds a message itself | the own message comes first, in the history and in the next request | the injected message comes first |
-| An image with an unknown `detail` in a large history | the history is summarized first | the summary is skipped |
 
 The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on purpose: it counts the CPU time of the worker, 0.1.19 counted the time of the wall clock. On a busy machine a program gets more time than before, on a quiet one the same, and `wallMs` still limits the whole program. Node versions without `process.threadCpuUsage` count the wall time as before. The project owner decides whether this stays. The other suspicions from the reading were run and behave as in 0.1.19, which rules out only the cases that were run.
 
@@ -22,8 +19,8 @@ The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on p
 |---|---|
 | Exports and types, packages outside core, unchanged tests of 0.1.19, stored data, install, mixed versions, errors and defaults | compared, last on the release build of `626ca4f4`. The later reading of the source found the rows above |
 | Reading the source of 0.1.19 beside the present code, and running what it found | done for all areas |
-| Fixes | open, see the table |
-| All comparisons again on the build that is released, final gate | open, after the fixes |
+| Fixes | done since 2027-01-02, the table is empty |
+| All comparisons again on the build that is released, final gate | open, after the migration, because every part still changes code |
 | Size and start, hosts without WebAssembly | measured, a decision of the project owner, see [Size and start](#size-and-start) |
 | Upgrade guide and CHANGELOG | open |
 
@@ -175,6 +172,9 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - The tool `spawn_agent` of a managed team had no deadline of its own. With a worker factory that hangs, the lead could get `TOOL_FAILED` instead of `TOOL_TIMEOUT` (8 of 200 runs). The deadline starts before the factory now, as in 0.1.19.
 - The same for `spawn_agents`, `close_agent` and `wait_agents`: each has the time limit of 0.1.19 again. No wrong result was seen here, the limits were missing in the source.
 - A reply of a service with an unused field that is nested very deeply or holds half of a surrogate pair was refused or read as empty. This concerned the logins of Copilot, Codex and Antigravity, the refresh and the claims of a Codex token, the lists of models, embeddings, decisions and the stream of Antigravity. Earlier tool arguments with 130 levels or more stopped a run on Gemini. All of them are read and sent as in 0.1.19 again.
+- Two warnings about a budget in one step: when a `Notification` hook asked to stop at the first, the second one was not delivered. Both arrive before the stop again.
+- A message that an `afterToolBatch` interceptor sent with `inject()` came before a message that the interceptor added itself. The order is that of 0.1.19 again, in the history and in the next request.
+- An image with an unknown `detail` in a large history switched off the summary. The history is summarized first again, also in a standalone compactor in Rust.
 - The error about the lock of the Codex credentials came before a lock file that opened late was closed and removed. It comes after that again.
 - A script that ended without `dispose()` stayed alive until the time limit of a team message, a linked agent, `closeWorker`, a progress interval or a tool was over. These timers no longer hold the process, the ones that 0.1.19 keeps are unchanged.
 - `team.maxMembers`, the slot of a worker that is woken again, the counts `busy` and `preparing`, the order of the members, and the status of the lead or a closed worker were wrong in some states.

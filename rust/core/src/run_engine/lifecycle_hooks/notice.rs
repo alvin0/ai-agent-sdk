@@ -345,9 +345,21 @@ impl AgentRun {
     }
 
     fn begin_behind_notice(&mut self, step: &mut Step, stop: Option<String>) -> Result<(), Fault> {
-        let Some(message) = stop else {
+        // A stop is sticky, but the before-step hook checks it only after all
+        // reminders visible at this boundary have been delivered.
+        if let Some(message) = stop {
+            self.lifecycle
+                .as_mut()
+                .ok_or(Fault::CompletionOrder)?
+                .stopped
+                .get_or_insert(message);
+        }
+        let Some(message) = self.lifecycle_stopped() else {
             return self.dispatch_before_step(step);
         };
+        if self.announce_reminder(step)? {
+            return Ok(());
+        }
         // The hook of the step counts when it starts the request.
         self.imply_hook(Hook::BeforeStep);
         self.stop_inside_hook(step, message);

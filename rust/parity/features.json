@@ -235,13 +235,14 @@
      "ContextCompactor::before_step", "ContextCompactor::on_request_error",
      "CompactionEvent", "CompactionStep", "CompactionStatus",
      "COMPACTION_INSTRUCTION", "select_compactable_prefix"],
-   "tests": ["consumer/standalone::pins_are_included_in_the_cost_and_summary_but_never_shadowed",
+   "tests": ["consumer/step_settlement::unknown_image_estimate_still_checks_pressure",
+     "consumer/standalone::pins_are_included_in_the_cost_and_summary_but_never_shadowed",
      "consumer/standalone::an_unstarted_summary_never_mutates_the_journal",
      "consumer/standalone::drop_and_timeout_return_the_journal_and_cancel_the_summary",
      "consumer/standalone::a_post_hook_error_leaves_the_checkpoint_committed",
      "consumer/pressure::pressure_cooldown_and_per_turn_overflow_retries_match_the_reference",
      "consumer/pressure::failed_and_stalled_observers_do_not_undo_the_summary"],
-   "fixtures": ["upgrade-standalone-compactor", "upgrade-standalone-pressure"],
+   "fixtures": ["upgrade-step-settlement", "upgrade-standalone-compactor", "upgrade-standalone-pressure"],
    "exports": {"core/agent core/memory core": "COMPACTION_INSTRUCTION ContextCompactor ContextCompactorOptions selectCompactablePrefix"},
    "fields": {
       "core/agent:ContextCompactorOptions core/memory:ContextCompactorOptions core:ContextCompactorOptions": "config history lifecycle pinnedMessages policy registry system tools",
@@ -670,7 +671,7 @@
      "consumer/message_media::text_model_projects_nested_tool_payloads_only_on_its_request",
      "consumer/message_media::standalone_inspection_and_placeholders_follow_the_recorded_sources",
      "consumer/message_media::direct_model_request_applies_policies_and_retains_shared_messages"],
-   "fixtures": ["upgrade-http-content", "upgrade-message-media"],
+   "fixtures": ["upgrade-step-settlement", "upgrade-http-content", "upgrade-message-media"],
    "exports": {"core": "ImageBlock ImageDetail ImageMediaType ImageSource contentHasImage projectImagesForTextModel textOnlyImageText"},
    "fields": {
       "core/agent:AgentInvocationOptions core/agent:BasicAgentOptions core/agent:DeepAgentOptions core/agent:HumanInLoopAgentOptions core/agent:RunAgentOptions core/agent:RunTurnOptions core/agent:RuntimeAgentInvocationOptions core/provider:GenerateOptions core:GenerateOptions core:RuntimeAgentInvocationOptions": "imagePolicy",
@@ -1136,7 +1137,7 @@
      "consumer/turn_hook_controls::a_team_lead_gets_the_same_step_deadline_and_snapshot",
      "consumer/team_hook_input::worker_and_batch_expose_the_same_identity_even_after_unknown_tools",
      "consumer/turn_hook_controls::turn_hooks_observe_the_candidate_turn_and_preserve_checkpoint_failures"],
-   "fixtures": ["upgrade-team-board-api", "upgrade-team-wiring", "upgrade-skill-session", "upgrade-hook-team-input", "upgrade-hook-duration", "upgrade-compact-hooks", "upgrade-lifecycle-end", "upgrade-tool-hooks", "upgrade-rust-callbacks", "upgrade-turn-decisions", "upgrade-turn-hook-controls"],
+   "fixtures": ["upgrade-step-settlement", "upgrade-team-board-api", "upgrade-team-wiring", "upgrade-skill-session", "upgrade-hook-team-input", "upgrade-hook-duration", "upgrade-compact-hooks", "upgrade-lifecycle-end", "upgrade-tool-hooks", "upgrade-rust-callbacks", "upgrade-turn-decisions", "upgrade-turn-hook-controls"],
    "exports": {"core/agent": "BeforeStepContext HooksConfig StepDecision TurnEndContext TurnEndDecision TurnEndReason TurnHooks"},
    "fields": {
       "core/agent:AgentResumeSessionOptions core/agent:AgentSessionOptions core/agent:RuntimeAgentSessionOptions core:RuntimeAgentSessionOptions": "hooks",
@@ -1214,7 +1215,8 @@
    },
    "rust": ["HookInput::activated_skill", "Session::close", "Session::reset", "SessionBuilder::hook_message_events", "HookMessageEvent",
      "HookData", "Hook", "HookEvent", "HookInput", "HookOutput", "HookFailurePolicy", "Hook::background", "SessionBuilder"],
-   "tests": ["consumer/team_factory::factories_receive_resolved_requests_and_hooks_control_the_worker",
+   "tests": ["consumer/step_settlement::notification_stop_waits_for_each_visible_reminder",
+     "consumer/team_factory::factories_receive_resolved_requests_and_hooks_control_the_worker",
       "consumer/team_board_api::independently_read_and_revise_tasks_as_lead_and_worker",
       "consumer/skill_session::tools_load_once_per_hook_and_resume_before_the_first_request",
       "consumer/tool_admission::only_matching_foreground_rules_can_force_exclusion",
@@ -1233,7 +1235,7 @@
      "consumer/team_hook_input::worker_and_batch_expose_the_same_identity_even_after_unknown_tools",
      "consumer/hook_transports::matched_background_answer_arrives_once_and_cannot_stop_a_run",
      "consumer/tool_notices::lifecycle_permission_decides_whether_to_notify_before_interceptors"],
-   "fixtures": ["upgrade-team-board-api", "upgrade-team-wiring", "upgrade-skill-session", "upgrade-tool-admission", "upgrade-queued-turns", "upgrade-prompt-row-turns", "upgrade-hook-activation", "upgrade-hook-team-input", "upgrade-hook-duration", "upgrade-compact-hooks", "upgrade-hook-skill", "upgrade-hook-errors", "upgrade-lifecycle-end", "upgrade-tool-hooks", "upgrade-hook-events", "upgrade-lifecycle-admission", "upgrade-hook-unix", "upgrade-tool-notices"],
+   "fixtures": ["upgrade-step-settlement", "upgrade-team-board-api", "upgrade-team-wiring", "upgrade-skill-session", "upgrade-tool-admission", "upgrade-queued-turns", "upgrade-prompt-row-turns", "upgrade-hook-activation", "upgrade-hook-team-input", "upgrade-hook-duration", "upgrade-compact-hooks", "upgrade-hook-skill", "upgrade-hook-errors", "upgrade-lifecycle-end", "upgrade-tool-hooks", "upgrade-hook-events", "upgrade-lifecycle-admission", "upgrade-hook-unix", "upgrade-tool-notices"],
    "exports": {
       "core/agent": "CheckpointContext DEFAULT_HOOK_TIMEOUT_MS DEFAULT_STOP_HOOK_CONTINUATION_LIMIT HOOK_EVENT_NAMES HOOK_MATCH_FIELD HookBaseInput HookCommonOutput HookErrorInfo HookEventInputMap HookEventName HookEventOutputMap HookFailurePolicy HookHandler HookInput HookMessageEvent HookOutput HookRegistration LifecycleHooksConfig defineHooks",
       "core": "LifecycleHooksConfig"

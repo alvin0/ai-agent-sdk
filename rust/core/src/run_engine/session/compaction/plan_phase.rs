@@ -40,7 +40,7 @@ impl Estimate {
             let margin = threshold.filter(|_| valid).map(|limit| limit - fixed - memory);
             state.pressure_window.remember(margin);
         }
-        threshold.is_some_and(|limit| self.total >= limit)
+        !crate::memory::compactor::below_pressure(self.total, threshold, true)
     }
 
     /// What a summary of this plan reads.

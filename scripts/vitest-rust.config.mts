@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { mergeConfig } from 'vitest/config'
+import { reportFlags } from './rust-build/worker-report.mts'
+import { workerResults } from './rust-build/worker-results.mts'
 import rootConfig from '../vitest.config.ts'
 import { runtimePackages, workspace } from './rust-build/common.mts'
 
@@ -25,7 +27,12 @@ export default mergeConfig(rootConfig, {
   resolve: { alias },
   test: {
     maxWorkers: 2,
-    setupFiles: [resolve(workspace, 'scripts/rust-build/vitest-setup.mts')],
+    execArgv: reportFlags(process.env.SDK_TEST_RUST_DISPATCH),
+    reporters: ['default', ...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), workerResults()],
+    setupFiles: [
+      resolve(workspace, 'scripts/rust-build/worker-entry.mts'),
+      resolve(workspace, 'scripts/rust-build/vitest-setup.mts'),
+    ],
     server: { deps: { inline: [/@alvin0\/ai-agent-sdk/] } },
   },
 })

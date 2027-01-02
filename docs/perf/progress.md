@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The last three confirmed differences from 0.1.19 are corrected (2027-01-02)
+
+- **Range:** the commit after `081b178a`. Core ABI stays 1060. Rows of the [open faults](upgrade-check-0.1.19.md#open-faults): 3 → 0. Business modules in `js_glue` stay at 42, the matrix at 48 done and 70 partial.
+- **Budget warnings (F03):** when two warnings belong to one step and a `Notification` hook asks to stop at the first, the second one is delivered before the stop.
+- **`afterToolBatch` (F04):** a message from `inject()` waits until the interceptor is finished. What the interceptor adds to the history itself comes first.
+- **Images with an unknown `detail` (F05):** their size is unknown, and that no longer counts as "fits". The history is summarized first. The automatic summary and the standalone compactor use one rule.
+- **The red job of `bcf392a9`:** not explained. The complete set passes on a new WASM build with Node 22.18.0 and 24.13.0 (1,403 tests in 381 files each), no worker ended and nothing was stopped for memory. It is the only run of about 27 with an ended worker. From now on the job names every file without a result, with the signal and the fatal report of Node, and stays red.
+- **Checks of the lane:** 622 tests of the Rust consumer, 193 comparisons on 0.1.19 in 24 files, 1,537 native tests in 398 files.
+
 ## The four model protocols are complete for Rust applications (2027-01-02)
 
 - **Range:** the commit after `bcf392a9`. Core ABI stays 1060. Matrix: 44 → 48 done (`responses`, `chat`, `anthropic-wire`, `gemini-wire`), 74 → 70 partial. Business modules in `js_glue` stay at 42. 3 rows of the [open faults](upgrade-check-0.1.19.md#open-faults) are left.

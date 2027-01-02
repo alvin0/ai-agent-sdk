@@ -1,0 +1,42 @@
+{
+  "warnings": [
+    [
+      [
+        "budget-warning",
+        "one"
+      ],
+      [
+        "budget-warning",
+        "two"
+      ]
+    ],
+    "LIFECYCLE_HOOK_STOP",
+    "stop",
+    0
+  ],
+  "ordered": {
+    "result": "result",
+    "saved": [
+      "appended",
+      "injected"
+    ],
+    "request": [
+      "appended",
+      "injected"
+    ]
+  },
+  "bad": [
+    [
+      "summary",
+      "gpt-6-luna"
+    ],
+    "ok"
+  ],
+  "low": [
+    [
+      "summary",
+      "gpt-6-luna"
+    ],
+    "ok"
+  ]
+}

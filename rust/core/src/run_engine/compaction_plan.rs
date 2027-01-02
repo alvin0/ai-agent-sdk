@@ -73,7 +73,7 @@ impl Plan {
         rows: &[Row<'_>],
         budget: CompactionBudgetInput,
     ) -> Result<Option<Self>, Fault> {
-        if rows.iter().any(|row| !valid(row.input_tokens)) || !valid(budget.total_tokens) {
+        if rows.iter().any(|row| !valid_estimate(row.input_tokens)) || !valid_estimate(budget.total_tokens) {
             return Err(Fault::InvalidEstimate);
         }
         if rows.len() < 2 {
@@ -81,7 +81,9 @@ impl Plan {
         }
         let resolved = resolve_compaction_budget(budget);
         let threshold = resolved.map(|[threshold, _]| threshold);
-        if trigger == Trigger::Pressure && threshold.is_none_or(|threshold| budget.total_tokens < threshold) {
+        if trigger == Trigger::Pressure
+            && crate::memory::compactor::below_pressure(budget.total_tokens, threshold, true)
+        {
             return Ok(None);
         }
         let last = (trigger == Trigger::ContextOverflow).then(|| rows.last().map_or(1., |row| row.input_tokens));
@@ -171,6 +173,12 @@ fn tool_words(rows: &[Row<'_>]) -> Result<Vec<u32>, Fault> {
         }
     }
     Ok(words)
+}
+
+// Unknown input image details make the aggregate indeterminate. The
+// checkpoint itself is text and still requires a finite token count.
+fn valid_estimate(value: f64) -> bool {
+    value.is_nan() || valid(value)
 }
 
 fn valid(value: f64) -> bool {

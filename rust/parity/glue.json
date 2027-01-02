@@ -728,7 +728,7 @@
       "core/model_metadata/values.rs", "core/model_registry.rs", "core/registry_routes.rs",
       "core/runtime_selection.rs"
     ]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "memory/token_cost",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "memory/token_cost",
     "decision": "Measure JavaScript strings and JSON values, preserve custom reducers and capture indexed array lengths.",
     "modules": ["core/context_estimator.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "tool_output/reduction",

@@ -274,7 +274,7 @@ impl<J: Js> Capture<J> {
             }
             Some("image") => {
                 let detail = js.get_static(block, "detail")?;
-                let tag = token_cost::image_detail(js.text(&detail).as_deref(), js.nullish(&detail)).unwrap_or(-1.0);
+                let tag = token_cost::image_detail(js.text(&detail).as_deref(), js.nullish(&detail));
                 words.extend([5.0, tag]);
             }
             Some("document") => {

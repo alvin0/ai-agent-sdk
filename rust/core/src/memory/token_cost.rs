@@ -11,13 +11,15 @@ pub(crate) fn add_schema(total: f64, length: f64) -> f64 {
     total + text_tokens(length) + 8.0
 }
 
-pub(crate) fn image_detail(detail: Option<&str>, omitted: bool) -> Option<f64> {
+// The estimator propagates an unknown image size as NaN. Keep an explicit
+// operand for that case, distinct from the default for an omitted detail.
+pub(crate) fn image_detail(detail: Option<&str>, omitted: bool) -> f64 {
     match detail {
-        Some("low") => Some(0.0),
-        Some("auto" | "high") => Some(1.0),
-        Some("original") => Some(2.0),
-        _ if omitted => Some(1.0),
-        _ => None,
+        Some("low") => 0.0,
+        Some("auto" | "high") => 1.0,
+        Some("original") => 2.0,
+        _ if omitted => 1.0,
+        _ => -1.0,
     }
 }
 

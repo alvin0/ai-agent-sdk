@@ -68,7 +68,7 @@ fn block_words<const WIRE: bool>(
             text("text")?,
             fields.get("providerState").map_or(Ok(0.0), json_width::<WIRE>)?,
         ]),
-        "image" => words.extend([5.0, image_detail(fields.get("detail"))?]),
+        "image" => words.extend([5.0, image_detail(fields.get("detail"))]),
         "document" => words.extend([6.0, fields.get("pages").and_then(Value::as_f64).unwrap_or(0.0)]),
         "tool-call" => words.extend([7.0, text("name")?, text("arguments")?]),
         "tool-result" => nested_words::<WIRE>(fields, words)?,
@@ -93,9 +93,8 @@ fn nested_words<const WIRE: bool>(fields: &ExtraFields, words: &mut Vec<f64>) ->
     Ok(())
 }
 
-fn image_detail(value: Option<&Value>) -> Result<f64, Fault> {
+fn image_detail(value: Option<&Value>) -> f64 {
     crate::memory::token_cost::image_detail(value.and_then(Value::as_str), value.is_none_or(Value::is_null))
-        .ok_or(Fault::InvalidBlock)
 }
 
 fn count(length: usize) -> Result<f64, Fault> {

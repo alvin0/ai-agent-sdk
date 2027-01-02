@@ -107,6 +107,8 @@ impl AgentRun {
                 | Phase::Listening(_)
                 | Phase::Tools(_)
                 | Phase::ScheduledTools(_)
+                // Direct history writes inside the hook precede the next drain of queued inputs.
+                | Phase::AfterToolBatch(_)
         )
     }
 
