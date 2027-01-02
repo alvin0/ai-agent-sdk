@@ -25,6 +25,10 @@ impl AgentRunOutcome {
     pub fn reason(&self) -> Result<EndReason, Error> {
         EndReason::from_engine(self.terminal_reason(), None)
     }
+    /// Provider failure details, absent unless the model reported a failure.
+    pub fn failure(&self) -> Option<&crate::run_engine::ModelFailure> {
+        self.terminal_reason().failure()
+    }
     /// The reserve which ended normal work, if any.
     pub fn trigger(&self) -> Option<super::BudgetTrigger> {
         self.terminal_reason().trigger()

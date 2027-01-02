@@ -161,8 +161,13 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/session/usage_policy",
     "decision": "Invoke the estimator, monitor the signal and clear timers for a promise result.",
     "modules": ["core/run_effects/estimate.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/publication",
-    "decision": "Order publication effects and reconstitute hook, admission and abort errors around the shared receipt scope.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "run_engine/host_plan/publication",
+    "decision": "Select the refusal, observation or estimate and the accounting lease. Both session delivery and the callback host use the core order.",
+    "evidence": {
+      "items": ["run_engine/host_plan/publication.rs#classify", "run_engine/host_plan/publication.rs#delivery", "run_engine/host_plan/publication.rs#prepare"],
+      "fixtures": ["upgrade-hook-fields", "upgrade-lifecycle-admission", "upgrade-direct-handoff", "upgrade-attempt-budget"],
+      "removed": "Removed the binding loop over completion names, its precedence flags and local admission failure decision. JS still retains thrown objects and calls registered effects."
+    },
     "modules": ["core/run_effects/engine/publication.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "dead", "core": "run_engine/session/usage_policy",
     "decision": "Legacy ledger estimator superseded by the session continuation and its post-response deadline.",
@@ -1008,12 +1013,12 @@
     "modules": [
       "core/testkit_copilot.rs", "core/testkit_embedding_suite.rs", "core/testkit_report.rs"
     ]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "tool/errors",
-    "decision": "Read the iterator and error fields in order, freeze the callback input, invoke the renderer and preserve unchanged results by identity. The sharing check found no standalone caller of validate_rendering. Review with batch 4.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "tool/errors",
+    "decision": "Use the same renderer selection and fallback on direct calls, typed sessions and standalone tool helpers.",
     "evidence": {
-      "items": ["tool/errors.rs#render_plan", "tool/errors.rs#rendering", "tool/errors.rs#validate_rendering"],
-      "fixtures": ["upgrade-tool-values"],
-      "removed": "Moved eligibility for rendering, the renderer option check and the decision to use default text after a failed or blank reply to the core."
+      "items": ["tool/errors.rs#capture", "tool/errors.rs#render_plan", "tool/errors.rs#invoke", "run_engine/tool_result/rendering.rs#render_tool_error"],
+      "fixtures": ["upgrade-tool-values", "upgrade-spill-flow"],
+      "removed": "Removed renderer selection and type validation in the adapter and the duplicate renderer enum and dispatch in rust/host. Only callback invocation and JS identity remain."
     },
     "modules": ["core/agent/tool_errors.rs"]},
   {"audited": false, "kind": "compatibility", "core": "tool", "decision": "Map JavaScript values and identity for the core operation. Select tools, validate schema and handle execution results.",

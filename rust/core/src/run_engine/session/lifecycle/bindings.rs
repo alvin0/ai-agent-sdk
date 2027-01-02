@@ -9,7 +9,7 @@ pub(in crate::run_engine::session) struct Identity {
     #[serde(skip_serializing)]
     pub(super) background: Option<crate::run_engine::lifecycle_hooks::dispatch::Background>,
     #[serde(default, skip_serializing)]
-    pub(super) transferred: Option<crate::run_engine::lifecycle_hooks::dispatch::Background>,
+    pub(super) transferred: Option<Vec<Transfer>>,
     #[serde(skip_serializing)]
     pub(super) worker: Option<crate::run_engine::lifecycle_hooks::session::Worker>,
     pub(super) conversation_id: String,
@@ -131,8 +131,29 @@ impl JsonSession {
     }
 }
 
+/// A completed wave keeps its original event list. The receiving scope may expose a different subset of hooks.
+#[derive(Deserialize)]
+pub(super) struct Transfer {
+    entries: Vec<Hook>,
+    answers: crate::run_engine::lifecycle_hooks::dispatch::Background,
+}
+
 impl super::Host {
-    pub(super) fn accept_transferred(
+    pub(super) fn accept_transferred(&mut self, groups: Option<Vec<Transfer>>) -> Result<(), WireFault> {
+        use crate::run_engine::lifecycle_hooks::{admission::Delivery, dispatch::Registry};
+        let mut delivery = Delivery::default();
+        let Some(groups) = groups else { return Ok(()) };
+        for group in groups {
+            let registry = Registry::capture(group.entries).map_err(|_| WireFault::Run(Fault::InvalidConfig))?;
+            registry
+                .import(group.answers, &mut delivery)
+                .map_err(|_| WireFault::Run(Fault::CompletionOrder))?;
+        }
+        self.inbox.borrow(delivery);
+        Ok(())
+    }
+
+    fn accept_local(
         &mut self,
         answers: Option<crate::run_engine::lifecycle_hooks::dispatch::Background>,
     ) -> Result<(), WireFault> {
@@ -146,6 +167,28 @@ impl super::Host {
 }
 
 impl super::super::agent::Session {
+    /// Deliver completed work from a different scope in this session. No new handler is invoked.
+    /// Supply the original hook order. Invalid slots and foreground receipts are rejected.
+    pub fn import_background(
+        &mut self,
+        hooks: &[super::super::agent::Hook],
+        replies: Vec<super::super::agent::HookReply>,
+    ) -> Result<(), super::super::agent::Error> {
+        use super::super::agent::{Error, HookReply};
+        if replies.is_empty() {
+            return Ok(());
+        }
+        let host = self
+            .state
+            .lifecycle
+            .as_mut()
+            .ok_or_else(|| Error::config("missing lifecycle"))?;
+        let entries = super::super::agent::Hook::registry(hooks)?;
+        let answers = HookReply::background(replies);
+        host.accept_transferred(Some(vec![Transfer { entries, answers }]))
+            .map_err(|_| Error::config("invalid lifecycle scope reply"))
+    }
+
     /// Transfer finished handlers from a previous invocation of this same direct scope.
     /// A reply for an unknown or foreground registration is rejected before projection.
     pub fn transfer_background(
@@ -159,7 +202,7 @@ impl super::super::agent::Session {
         let Some(host) = self.state.lifecycle.as_mut() else {
             return Err(Error::config("missing lifecycle"));
         };
-        host.accept_transferred(Some(HookReply::background(answers)))
+        host.accept_local(Some(HookReply::background(answers)))
             .map_err(|_| Error::config("invalid lifecycle scope reply"))
     }
 }

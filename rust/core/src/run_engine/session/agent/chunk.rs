@@ -87,6 +87,8 @@ pub enum Chunk {
     Usage(Usage),
     /// Cumulative provisional usage for the current attempt.
     UsageProgress(Usage),
+    /// Model failure preserving status, retry delay and the provider request id.
+    Failure(crate::run_engine::ModelFailure),
     /// The provider stopped generating.
     Finish(Finish),
     /// Successful response with adapter metadata. Use [Self::Finish] when none was supplied.
@@ -166,7 +168,7 @@ impl Chunk {
             | Self::RawToolCall { .. } => "block-end",
             Self::Usage(_) => "usage",
             Self::UsageProgress(_) => "usage-progress",
-            Self::Finish(_) | Self::FinishWithReplay { .. } => "finish",
+            Self::Failure(_) | Self::Finish(_) | Self::FinishWithReplay { .. } => "finish",
         }
     }
 
@@ -225,11 +227,21 @@ impl Chunk {
                 usage: Box::new(usage.into()),
                 extra,
             },
+            Self::Failure(failure) => failure_chunk(json!(failure)),
             Self::Finish(reason) => KnownStreamChunk::Finish {
                 reason: FinishReason::new(reason.kind()),
                 extra,
             },
         }
+    }
+}
+
+fn failure_chunk(failure: Value) -> KnownStreamChunk {
+    let mut reason = FinishReason::new("error");
+    reason.fields.insert("failure".into(), failure);
+    KnownStreamChunk::Finish {
+        reason,
+        extra: ExtraFields::new(),
     }
 }
 
@@ -260,15 +272,7 @@ fn model_failure(error: Error) -> Value {
 pub(super) fn read(item: Result<Chunk, Error>) -> StreamChunk {
     StreamChunk::Known(match item {
         Ok(chunk) => chunk.engine(),
-        Err(error) => {
-            let mut reason = FinishReason::new("error");
-            let failure = model_failure(error);
-            reason.fields.insert("failure".into(), failure);
-            KnownStreamChunk::Finish {
-                reason,
-                extra: ExtraFields::new(),
-            }
-        }
+        Err(error) => failure_chunk(model_failure(error)),
     })
 }
 

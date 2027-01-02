@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     model::{ContentBlock, ExtraFields},
-    run_engine::{AgentRun, Effect, Event, Fault, HistoryEvent, Phase, Reason, Step},
+    run_engine::{AgentRun, Effect, Fault, HistoryEvent, Phase, Reason, Step},
 };
 use serde_json::{Value, json};
 
@@ -180,14 +180,12 @@ impl AgentRun {
         let run = self.lifecycle.as_mut().ok_or(Fault::CompletionOrder)?;
         run.stop_continuations = run.stop_continuations.checked_add(1).ok_or(Fault::IdExhausted)?;
         if self.config.emit_events && !reason.is_empty() {
-            step.events.push(Event::HookSystemMessage {
-                run_id,
-                conversation_id,
-                hook_event_name: event.name(),
-                message: reason.clone(),
-                turn: Some(self.config.turn),
-                step: Some(self.steps),
-            });
+            step.events.push(crate::run_engine::Event::notice(
+                (&run_id, &conversation_id),
+                run.registry.member.get(),
+                (event.name(), reason.clone()),
+                (Some(self.config.turn), Some(self.steps)),
+            ));
         }
         let content = ContentBlock {
             kind: "text".into(),

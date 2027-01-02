@@ -78,6 +78,8 @@ pub(in crate::run_engine) fn admission(events: &[Event], closing: bool, detailed
 fn message_event(event: &Event, detailed: bool) -> agent::Event {
     if detailed
         && let Event::HookSystemMessage {
+            agent_id,
+            agent_type,
             hook_event_name,
             message,
             run_id,
@@ -90,6 +92,8 @@ fn message_event(event: &Event, detailed: bool) -> agent::Event {
             .find(|name| name.name() == *hook_event_name)
     {
         return agent::Event::HookMessage(Box::new(agent::HookMessageEvent {
+            agent_id: agent_id.clone(),
+            agent_type: agent_type.clone(),
             hook_event_name: *name,
             message: message.clone(),
             run_id: run_id.clone(),

@@ -124,6 +124,13 @@ pub enum StepAction {
     Reject(String),
     /// Replace the messages of this request.
     Replace(Vec<Arc<Message>>),
+    /// Replace the request messages, then prefix them. Neither list changes the journal.
+    Project {
+        /// Content before the replacement. Empty by default.
+        prepend: Vec<Arc<Message>>,
+        /// Replacement projection. An empty list drops all projected messages.
+        messages: Vec<Arc<Message>>,
+    },
 }
 
 /// A completed call in a batch.
@@ -349,6 +356,10 @@ impl Completion {
                 prepend: messages.into(),
             }),
             StepAction::Reject(reason) => Some(StepDecision::Reject { reason }),
+            StepAction::Project { messages, prepend } => Some(StepDecision::Proceed {
+                messages: Some(messages),
+                prepend: prepend.into(),
+            }),
             StepAction::Replace(messages) => Some(StepDecision::Proceed {
                 messages: Some(messages),
                 prepend: Default::default(),

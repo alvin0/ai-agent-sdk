@@ -1,7 +1,7 @@
 use super::{Js, JsResult, overlay, sync_iterator};
 use crate::{
     js_glue::Type,
-    tool::errors::{self, ErrorContent, RenderPlan, ToolRendering},
+    tool::errors::{self, ErrorContent, RenderPlan, Renderer},
 };
 
 pub(super) fn dispatch<J: Js>(js: J, operation: &str, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
@@ -10,12 +10,9 @@ pub(super) fn dispatch<J: Js>(js: J, operation: &str, args: &J::Value, hooks: &J
         "toolErrorCode" if js.is_undefined(&value) => Ok(js.string(errors::TOOL_ERROR_CODES.failed)),
         "toolErrorCode" => Ok(value),
         "toolErrorRendering" => {
-            errors::validate_rendering(
-                js.is_undefined(&value),
-                js.equal(&value, &js.boolean(false)),
-                js.type_of(&value) == Type::Function,
-            )
-            .map_err(|message| js.error("TypeError", message))?;
+            capture(js, &value)
+                .checked(|function| js.type_of(function) == Type::Function)
+                .map_err(|message| js.error("TypeError", message))?;
             Ok(value)
         }
         "renderToolError" => render(js, value, js.get(args, "1")?),
@@ -68,17 +65,19 @@ fn original<J: Js>(js: J, result: &J::Value, block: &J::Value) -> JsResult<J, bo
     Ok(js.equal(&text, &expected))
 }
 
+fn capture<J: Js>(js: J, rendering: &J::Value) -> Renderer<&J::Value> {
+    let disabled = js.equal(rendering, &js.boolean(false));
+    Renderer::capture(
+        (!disabled && !js.is_undefined(rendering)).then_some(rendering),
+        disabled,
+    )
+}
+
 fn render<J: Js>(js: J, result: J::Value, rendering: J::Value) -> JsResult<J> {
     let failure = js.truthy(&js.get(&result, "isError")?);
-    let mode = if js.is_undefined(&rendering) {
-        ToolRendering::Standard
-    } else if js.equal(&rendering, &js.boolean(false)) {
-        ToolRendering::Legacy
-    } else {
-        ToolRendering::Custom
-    };
+    let renderer = capture(js, &rendering);
     let plan = errors::render_plan(
-        mode,
+        renderer.mode(),
         failure,
         || single(js, &result),
         |block, fact| match fact {
@@ -104,17 +103,15 @@ fn render<J: Js>(js: J, result: J::Value, rendering: J::Value) -> JsResult<J> {
             ],
         )
     };
-    let rendered = if plan == RenderPlan::Standard {
-        None
-    } else {
-        match js.invoke(&rendering, &js.undefined(), std::slice::from_ref(&view)) {
-            Ok(text) => Some(text),
+    let rendered = renderer.invoke(|callback| -> JsResult<J, Option<J::Value>> {
+        match js.invoke(callback, &js.undefined(), std::slice::from_ref(&view)) {
+            Ok(text) => Ok(Some(text)),
             Err(error) => {
                 js.caught(error)?;
-                None
+                Ok(None)
             }
         }
-    };
+    })?;
     let text = errors::rendering(
         rendered,
         |text| js.text(text).is_some_and(|value| errors::usable_rendering(&value)),

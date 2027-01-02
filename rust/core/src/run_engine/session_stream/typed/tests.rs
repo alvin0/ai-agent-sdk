@@ -35,6 +35,8 @@ fn controls() -> Result<Vec<Event>, String> {
     .map_err(|e| e.to_string())?;
     Ok(vec![
         Event::HookSystemMessage {
+            agent_id: None,
+            agent_type: None,
             run_id: "run".into(),
             conversation_id: "c".into(),
             hook_event_name: "SessionStart",

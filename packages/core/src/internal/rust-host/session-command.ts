@@ -25,7 +25,7 @@ function startLifecycle(drive: Prepared) {
   const background = state.lifecycle.drain()
   const worker = profile.worker ? { ...profile.worker, task: inputs.team?.lifecycleTask } : undefined
   return {
-    background, once: !!state.lifecycleRun?.oneShot, worker,
+    background, transferred: state.lifecycle.transferred(), once: !!state.lifecycleRun?.oneShot, worker,
     conversationId: owner.conversationId, instructions: profile.instructionId ?? undefined,
     overlay: instructions !== undefined,
   }

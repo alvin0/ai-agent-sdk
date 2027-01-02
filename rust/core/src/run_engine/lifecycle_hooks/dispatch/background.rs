@@ -33,6 +33,11 @@ impl Registry {
     }
 }
 impl Registry {
+    pub(in crate::run_engine) fn import(self, batch: Background, delivery: &mut Delivery) -> Result<(), Fault> {
+        self.transfer(&batch)?;
+        self.deliver(batch, delivery)
+    }
+
     pub(in crate::run_engine::lifecycle_hooks) fn deliver(
         &self,
         batch: Background,

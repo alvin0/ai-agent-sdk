@@ -3,7 +3,7 @@ import { requireRustRuntime } from "../rust-runtime/index.ts"
 import type { AgentRunEvent } from "../../agent/mode/run-agent.ts"
 import type { TurnEngine, SessionHistoryPort } from "./run-ports.ts"
 import type { Publication, SessionRunPort } from "./run-commands.ts"
-import { captureLifecycle, type ScopeMailbox } from "./run-lifecycle-wave.ts"
+import { captureLifecycle, lifecycleMailbox } from "./run-lifecycle-wave.ts"
 import { effectReceipt } from "./run-effect-binding.ts"
 import { snapshotHooks } from "./run-turn-snapshot.ts"
 import { callerHistorySnapshot, sharedRunHistory } from "./run-history-handle.ts"
@@ -86,15 +86,8 @@ function release(engine: TurnEngine) {
 
 type Parent = NonNullable<Options["lifecycleScope"]>
 
-// Receipt slots belong to the captured event list. Keep the owner's queue across invocations of that list.
-const parents = new WeakMap<Parent, Map<string, ScopeMailbox>>()
-
 function borrow(scope: Parent, events: NonNullable<Plan["attachedEvents"]>) {
-  const key = events.join(",")
-  const lists = parents.get(scope) ?? new Map<string, ScopeMailbox>()
-  const owner = lists.get(key) ?? { signal: scope.signal, ready: undefined }
-  lists.set(key, owner)
-  parents.set(scope, lists)
+  const owner = lifecycleMailbox(scope.registry)
   const pairs = events.map(event => [event, scope.registry.registrations(event)])
   return captureLifecycle(Object.fromEntries(pairs), owner)
 }

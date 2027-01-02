@@ -124,6 +124,10 @@ impl CallEnd {
 #[serde(tag = "type", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub enum Event {
     HookSystemMessage {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        agent_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        agent_type: Option<String>,
         run_id: String,
         conversation_id: String,
         hook_event_name: &'static str,

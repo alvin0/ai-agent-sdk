@@ -6,7 +6,7 @@ import { registryTable } from "./run-catalog-capabilities.ts"
 import { sessionProfile, hostError, sessionDiagnostics } from "./session-bindings.ts"
 import { callerMemory } from "./run-engine-memory.ts"
 import { sessionConfig } from "./run-configuration.ts"
-import { captureLifecycle } from "./run-lifecycle-wave.ts"
+import { captureLifecycle, lifecycleMailbox } from "./run-lifecycle-wave.ts"
 import { capturedInputs } from "./run-engine.ts"
 import { flow, type CapturedState } from "./run-engine-session.ts"
 
@@ -86,7 +86,8 @@ export function captureWorkerSession(owner: AgentSession, restored?: CapturedSta
   const tools = defer ? [] : registeredTools(owner)
   const inputs = capturedInputs(owner.options)
   const { lifecycleHooks } = inputs
-  const lifecycle = lifecycleHooks === undefined ? undefined : captureLifecycle(lifecycleHooks)
+  const lifecycle = lifecycleHooks === undefined ? undefined
+    : captureLifecycle(lifecycleHooks, lifecycleMailbox(owner.lifecycle?.registry, true))
   const state = { lifecycle, ...restored ?? { memory: capturedMemory(owner) } }
   const configuration = sessionConfig(owner, tools, ownedSessionBroker, maintenanceConfig, managedSkills, state)
   const status = inputs.supported

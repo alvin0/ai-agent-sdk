@@ -93,16 +93,7 @@ impl Resume {
     }
 
     pub(super) fn final_read(replies: &[Completion]) -> bool {
-        match replies {
-            [Completion::ModelClosed { .. }] => true,
-            [Completion::Model { eof: true, chunks, .. }] => matches!(
-                chunks.as_slice(),
-                [] | [crate::model::StreamChunk::Known(
-                    crate::model::KnownStreamChunk::Finish { .. }
-                )]
-            ),
-            _ => false,
-        }
+        crate::run_engine::host_plan::publication::final_read(replies)
     }
 
     // The final read or close may carry timing instead of a registry report. Build the

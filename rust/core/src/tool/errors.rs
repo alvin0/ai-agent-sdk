@@ -117,12 +117,54 @@ impl ToolOutputOverflowPolicy {
     }
 }
 
-/// Check a dynamically supplied renderer. Omission selects the default.
-pub fn validate_rendering(omitted: bool, disabled: bool, callable: bool) -> Result<(), &'static str> {
-    if omitted || disabled || callable {
-        Ok(())
-    } else {
-        Err("toolErrorRendering must be false or a function")
+/// Model-facing tool failure text. Default includes the error code and safe message.
+#[derive(Clone, Default)]
+pub enum Renderer<T> {
+    /// Use the SDK's default rendering.
+    #[default]
+    Standard,
+    /// Keep the original error prefix without adding a code.
+    Legacy,
+    /// Render only default failure blocks. Blank text or an error selects standard rendering.
+    Custom(T),
+}
+
+impl<T> Renderer<T> {
+    /// Capture the host option once. Omission selects standard formatting, false preserves the original.
+    pub fn capture(callback: Option<T>, disabled: bool) -> Self {
+        match callback {
+            Some(render) => Self::Custom(render),
+            None if disabled => Self::Legacy,
+            None => Self::Standard,
+        }
+    }
+
+    /// Verify that a captured custom callback is callable before installing it.
+    pub fn checked(self, callable: impl FnOnce(&T) -> bool) -> Result<Self, &'static str> {
+        if let Self::Custom(ref value) = self
+            && !callable(value)
+        {
+            return Err("toolErrorRendering must be false or a function");
+        }
+        Ok(self)
+    }
+
+    /// Ask the callback only on a custom path. Errors select the standard text.
+    pub fn invoke<S, E>(&self, call: impl FnOnce(&T) -> Result<Option<S>, E>) -> Result<Option<S>, E> {
+        if let Self::Custom(handler) = self {
+            call(handler)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Select the eligible rendering path before any callback.
+    pub fn mode(&self) -> ToolRendering {
+        match self {
+            Self::Standard => ToolRendering::Standard,
+            Self::Legacy => ToolRendering::Legacy,
+            Self::Custom(_) => ToolRendering::Custom,
+        }
     }
 }
 

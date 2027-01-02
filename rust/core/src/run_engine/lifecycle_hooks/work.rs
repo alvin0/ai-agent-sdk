@@ -52,12 +52,21 @@ type Place = (Option<u32>, Option<u32>);
 pub(in crate::run_engine) struct Inbox {
     pub(in crate::run_engine) context: Vec<String>,
     /// The answers of background hooks, with the place in the run where they came.
-    held: Vec<(Background, Place)>,
+    held: Vec<(Held, Place)>,
+}
+
+enum Held {
+    Local(Background),
+    Borrowed(Box<Delivery>),
 }
 
 impl Inbox {
+    pub(in crate::run_engine) fn borrow(&mut self, delivery: Delivery) {
+        self.held.push((Held::Borrowed(Box::new(delivery)), (None, None)));
+    }
+
     pub(in crate::run_engine) fn hold(&mut self, batch: Background, position: Place) {
-        self.held.push((batch, position));
+        self.held.push((Held::Local(batch), position));
     }
 }
 
@@ -155,10 +164,16 @@ impl AgentRun {
         let (registry, run_id) = (Arc::clone(&run.registry), run.run_id.clone());
         let conversation_id = run.conversation_id.clone();
         for (batch, position) in held {
-            let mut delivery = Delivery::default();
-            registry
-                .deliver(batch, &mut delivery)
-                .map_err(|_| Fault::CompletionOrder)?;
+            let mut delivery = match batch {
+                Held::Local(batch) => {
+                    let mut delivery = Delivery::default();
+                    registry
+                        .deliver(batch, &mut delivery)
+                        .map_err(|_| Fault::CompletionOrder)?;
+                    delivery
+                }
+                Held::Borrowed(delivery) => *delivery,
+            };
             delivery.conversation_id.clone_from(&conversation_id);
             step.events.extend(accept_delivery(self, delivery, &run_id, position));
         }
@@ -334,13 +349,13 @@ pub(in crate::run_engine) fn accept_delivery(
     delivery
         .system_messages
         .into_iter()
-        .map(|(event, message)| Event::HookSystemMessage {
-            run_id: run_id.into(),
-            conversation_id: delivery.conversation_id.clone(),
-            hook_event_name: event.name(),
-            message,
-            turn,
-            step,
+        .map(|(event, message)| {
+            crate::run_engine::Event::notice(
+                (run_id, &delivery.conversation_id),
+                run.lifecycle.as_ref().and_then(|state| state.registry.member.get()),
+                (event.name(), message),
+                (turn, step),
+            )
         })
         .collect()
 }
@@ -353,4 +368,25 @@ pub(in crate::run_engine) fn accept_start_context(
     delivery.map_or_else(Vec::new, |delivery| {
         accept_delivery(run, delivery, run_id, (None, None))
     })
+}
+
+impl Event {
+    /// Use the identity attached to the hook registry. A worker's task never appears in the message.
+    pub(in crate::run_engine) fn notice(
+        (run_id, conversation_id): (&str, &str),
+        member: Option<&super::dispatch::Member>,
+        (hook_event_name, message): (&'static str, String),
+        (turn, step): (Option<u32>, Option<u32>),
+    ) -> Self {
+        Self::HookSystemMessage {
+            run_id: run_id.to_owned(),
+            conversation_id: conversation_id.to_owned(),
+            agent_id: member.map(|m| m.agent_id.clone()),
+            agent_type: member.map(|m| m.agent_type.clone()),
+            hook_event_name,
+            message,
+            turn,
+            step,
+        }
+    }
 }

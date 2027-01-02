@@ -94,7 +94,9 @@ mod tool_policy_driver;
 mod tool_post;
 mod tool_result;
 pub use protocol::ToolFailure as ToolErrorModelInput;
-pub use tool_result::rendering::{ToolError, ToolRendering, tool_error_disposition, tool_failure};
+pub use tool_result::rendering::{
+    ToolError, ToolErrorRendering, ToolRendering, render_tool_error, tool_error_disposition, tool_failure,
+};
 mod trace;
 mod turn;
 mod usage;
@@ -111,12 +113,13 @@ pub use deep::tool_schema as deep_tool_schema;
 pub use deep::{clarification::tool_schema as user_input_tool_schema, question::control_arguments};
 pub use event_queue::RunEvents;
 pub use failure_span::Diagnostic as FailureDiagnostic;
+pub use protocol::ModelFailure;
 pub use protocol::{
     BatchCall, CallEnd, CompactionBackoff, CompactionStatus, CompactionTrigger, Completion, Config, Effect, EffectId,
     EndRecord, Event, Fault, HistoryEvent, ModelEnd, Outcome, ReasoningKind, Step, StepDecision, SummaryRecord,
     TextPhase, ToolCall, ToolId, ToolOutcome, ToolPreparation, ToolResult, ToolSettlement,
 };
-use protocol::{BrokeOff, ModelFailure, Pending, Reason};
+use protocol::{BrokeOff, Pending, Reason};
 pub use session::{
     ControlTicket, JsonHistory, JsonMemory, JsonSession, JsonTeamSessions, ManagedFault, MemberSession, SharedTeam,
 };

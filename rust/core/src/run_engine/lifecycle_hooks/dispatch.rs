@@ -25,7 +25,15 @@ pub(in crate::run_engine) enum Hook {
         Option<u32>,
         Option<String>,
     ),
-    Capture(Event, Option<super::OnFailure>, bool, Option<String>, bool, Option<u32>),
+    Capture(
+        Event,
+        Option<super::OnFailure>,
+        bool,
+        Option<String>,
+        bool,
+        Option<u32>,
+        #[serde(skip)] Option<String>,
+    ),
     /// Explicit IDs are accepted from the typed Cargo protocol and checked
     /// against the same ordinal as a live host capture.
     Registered {
@@ -50,11 +58,11 @@ impl Hook {
                     matcher.as_str().map(str::to_owned),
                     regex,
                     timeout,
+                    label,
                 );
-                let (row, matcher, timeout) = hook.admit(index)?;
-                return Ok((Registration { label, ..row }, matcher, timeout));
+                return hook.admit(index);
             }
-            Self::Capture(event, on_failure, background, pattern, regex, timeout) => {
+            Self::Capture(event, on_failure, background, pattern, regex, timeout, label) => {
                 let matcher = match (pattern.as_deref(), regex) {
                     (None, true) => Matcher::HostRegex,
                     (Some(_), true) => return Err(Fault::InvalidRegistration),
@@ -68,7 +76,7 @@ impl Hook {
                         event,
                         background,
                         on_failure,
-                        label: None,
+                        label,
                     },
                     matcher,
                     timeout,
@@ -92,7 +100,7 @@ impl Hook {
 pub(in crate::run_engine) struct Registry {
     pub(super) child_deliveries: std::sync::Mutex<Vec<super::admission::Delivery>>,
     pub(super) catalog: std::sync::OnceLock<()>,
-    member: std::sync::OnceLock<Member>,
+    pub(in crate::run_engine) member: std::sync::OnceLock<Member>,
     registrations: Vec<Registration>,
     pending: std::sync::Arc<std::sync::Mutex<BTreeMap<HookId, u32>>>,
     entries: BTreeMap<Event, Vec<Entry>>,
@@ -159,9 +167,9 @@ impl Reply {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Member {
-    pub(super) agent_id: String,
-    pub(super) agent_type: String,
+pub(in crate::run_engine) struct Member {
+    pub(in crate::run_engine) agent_id: String,
+    pub(in crate::run_engine) agent_type: String,
 }
 
 impl Wave {
@@ -360,7 +368,7 @@ mod capture_tests {
 
     #[test]
     fn invalid_capture_cannot_steal_another_slot() {
-        let hook = Hook::Capture(Event::Stop, None, false, Some("*".into()), true, None);
+        let hook = Hook::Capture(Event::Stop, None, false, Some("*".into()), true, None, None);
         assert!(matches!(Registry::capture(vec![hook]), Err(Fault::InvalidRegistration)));
     }
 }

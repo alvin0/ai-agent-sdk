@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Hooks are complete for Rust applications, two faults are corrected (2027-01-02)
+
+- **Range:** the commit after `7baf0c05`. Core ABI 1063 → 1064. Business modules in `js_glue`: 21 → 19. Matrix: 69 → 71 done (`hooks`, `lifecycle`), 49 → 47 partial.
+- **Corrected:** a late answer of a hook in the background reaches the next call of the same session, no matter if that is a run or a direct call. The event `hook-system-message` of a team worker names the worker again.
+- **Moved to the core:** the order in which the results of a step are published, when a run is refused and with which kind of error, how long the accounting stays open, and which text a failed tool gets. `run_effects/engine/publication.rs` and `agent/tool_errors.rs` are counted as compatibility since this commit, they hold the thrown objects of the caller.
+- **New for Rust applications:** ids for hooks, the worker behind a hook message, the failure of a model in `on_turn_end`, and hooks for tasks and sub-agents.
+- **Open faults:** 2 → 1. New is a small one: direct calls with programs read a tool registry of the application more often and in another order than 0.1.19, the model sees the same tools. It is corrected with the part about code mode, see the [open faults](upgrade-check-0.1.19.md#open-faults).
+- **Checks of the lane:** 676 tests of the Rust consumer, 349 of the CI job "Rust (default)", 721 comparisons on 0.1.19 in 145 files, 4,146 native tests in 589 files, 3,391 WASM tests in 316 files.
+- **CI of `dd9fe160`:** green, all 33 jobs.
+
 ## Direct calls and the tool catalog are complete for Rust applications (2027-01-02)
 
 - **Range:** the commit after `dd9fe160`. Core ABI stays 1063. Business modules in `js_glue`: 22 → 21. Matrix: 66 → 69 done (`direct`, `tools-choice`, `catalog`), 52 → 49 partial.

@@ -87,29 +87,36 @@ impl Publication<'_> {
         if self.response.is_some() || self.turn_exit.is_some() || self.admission_failure.is_some() {
             return None;
         }
-        Some(if !self.observations.is_empty() {
-            Dispatch::Observe
-        } else if self.estimate_usage.is_some() {
-            Dispatch::Estimate
-        } else if self.hook_timing.is_some()
-            || matches!(self.step.plan, Some(Plan::Commit | Plan::Cleanup | Plan::Late))
-            || self.heard.is_some()
-        {
-            Dispatch::Resume
-        } else if matches!(
-            self.step.effects,
-            [Effect::Model { .. }
-                | Effect::Pull { .. }
-                | Effect::DispatchModel { .. }
-                | Effect::CloseModel { .. }
-                | Effect::CheckpointModel { .. }
-                | Effect::BeforeStep { .. }
-                | Effect::Listen { .. }]
-        ) {
-            Dispatch::Capability
-        } else {
-            Dispatch::Apply
-        })
+        use crate::run_engine::host_plan::publication::{Delivery, delivery};
+        let Ok(first) = delivery(!self.observations.is_empty(), || {
+            Ok::<_, std::convert::Infallible>(self.estimate_usage.is_some())
+        });
+        match first {
+            Delivery::Observe => return Some(Dispatch::Observe),
+            Delivery::Estimate => return Some(Dispatch::Estimate),
+            Delivery::Proceed => {}
+        }
+        Some(
+            if self.hook_timing.is_some()
+                || matches!(self.step.plan, Some(Plan::Commit | Plan::Cleanup | Plan::Late))
+                || self.heard.is_some()
+            {
+                Dispatch::Resume
+            } else if matches!(
+                self.step.effects,
+                [Effect::Model { .. }
+                    | Effect::Pull { .. }
+                    | Effect::DispatchModel { .. }
+                    | Effect::CloseModel { .. }
+                    | Effect::CheckpointModel { .. }
+                    | Effect::BeforeStep { .. }
+                    | Effect::Listen { .. }]
+            ) {
+                Dispatch::Capability
+            } else {
+                Dispatch::Apply
+            },
+        )
     }
 }
 

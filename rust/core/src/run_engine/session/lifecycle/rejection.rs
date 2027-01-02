@@ -5,7 +5,7 @@ use super::{
     unheard::Rejected,
 };
 use crate::run_engine::{
-    Event, ModelFailure, Reason,
+    ModelFailure, Reason,
     event_queue::Delivery as Events,
     lifecycle_hooks::{admission::Delivery as HookDelivery, handled::Warning},
     observation::record::Record,
@@ -30,6 +30,7 @@ pub(super) struct AdmissionClock {
 /// What the hooks did before one of them refused the run.
 #[derive(Default)]
 struct Refused {
+    member: Option<crate::run_engine::lifecycle_hooks::dispatch::Member>,
     delivery: HookDelivery,
     queue: Option<RunEvents>,
     prompted: bool,
@@ -66,6 +67,7 @@ impl AdmissionClock {
         let (mut delivery, prompted) = pending.machine.close(registry);
         delivery.conversation_id = pending.identity.conversation_id;
         self.refused = Refused {
+            member: pending.member,
             delivery,
             queue: pending.queue,
             prompted,
@@ -121,13 +123,13 @@ impl AdmissionClock {
         let events: Vec<_> = delivery
             .system_messages
             .iter()
-            .map(|(event, message)| Event::HookSystemMessage {
-                run_id: self.run_id.clone(),
-                conversation_id: delivery.conversation_id.clone(),
-                hook_event_name: event.name(),
-                message: message.clone(),
-                turn: None,
-                step: None,
+            .map(|(event, message)| {
+                crate::run_engine::Event::notice(
+                    (&self.run_id, &delivery.conversation_id),
+                    self.refused.member.as_ref(),
+                    (event.name(), message.clone()),
+                    (None, None),
+                )
             })
             .collect();
         if self.typed {

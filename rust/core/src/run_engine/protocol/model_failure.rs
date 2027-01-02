@@ -1,16 +1,21 @@
 use serde::{Deserialize, Serialize};
 
+/// A terminal failure reported by a model. Status, retry delay and request id are optional.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelFailure {
-    pub(in crate::run_engine) message: String,
-    pub(in crate::run_engine) code: String,
+    /// Provider diagnostic.
+    pub message: String,
+    /// Model error code.
+    pub code: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    status: Option<u16>,
+    /// HTTP status, absent by default.
+    pub status: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider_retry_after_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    request_id: Option<String>,
+    /// Provider request id, absent by default.
+    pub request_id: Option<String>,
     /// What else the adapter told about its failure. Readers of the outcome see it.
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
@@ -199,15 +204,28 @@ impl From<ModelFailure> for crate::run_engine::agent::Error {
 }
 
 impl ModelFailure {
+    /// Construct a failure without transport details.
+    pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::local(&code.into(), message.into())
+    }
+    /// Suggested retry delay. Absent for an unreported or invalid value.
+    pub fn provider_retry_after(&self) -> Option<std::time::Duration> {
+        self.provider_retry_after_ms
+            .and_then(|ms| std::time::Duration::try_from_secs_f64(ms / 1000.0).ok())
+    }
+    /// Set a server-supplied retry delay. Does not make this failure retryable.
+    pub fn with_retry_after(mut self, delay: std::time::Duration) -> Self {
+        self.provider_retry_after_ms = Some(delay.as_secs_f64() * 1000.0);
+        self
+    }
+
     pub(in crate::run_engine) fn to_error(&self) -> crate::run_engine::agent::Error {
         use crate::run_engine::agent::Error;
         Error::Model {
             code: self.code.clone(),
             message: self.message.clone(),
             status: self.status,
-            retry_after: self
-                .provider_retry_after_ms
-                .and_then(|ms| std::time::Duration::try_from_secs_f64(ms / 1000.0).ok()),
+            retry_after: self.provider_retry_after(),
             retryable: self
                 .extra
                 .get("retryable")

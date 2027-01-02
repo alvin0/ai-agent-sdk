@@ -14,6 +14,7 @@ use serde::Serialize;
 /// One lifecycle registration. Defaults to foreground execution, all subjects and ignored failures.
 #[derive(Clone, Debug)]
 pub struct Hook {
+    label: Option<String>,
     event: HookEvent,
     matcher: Option<String>,
     pattern: Option<String>,
@@ -27,12 +28,19 @@ impl Hook {
     pub fn new(event: HookEvent) -> Self {
         Self {
             event,
+            label: None,
             matcher: None,
             pattern: None,
             background: false,
             timeout: None,
             failure: None,
         }
+    }
+
+    /// Identify this callback in diagnostics and failure messages. Defaults to the event and registration index.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.label = Some(id.into());
+        self
     }
 
     /// Whether this event participates in a direct call inside an existing session scope.
@@ -112,6 +120,7 @@ impl Hook {
             self.matcher.clone(),
             self.pattern.is_some(),
             timeout,
+            self.label.clone(),
         ))
     }
 }

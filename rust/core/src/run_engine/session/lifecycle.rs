@@ -44,6 +44,7 @@ pub(super) struct Host {
 }
 
 pub(super) struct Pending {
+    member: Option<crate::run_engine::lifecycle_hooks::dispatch::Member>,
     machine: Admission,
     start: Start,
     queue: Option<RunEvents>,
@@ -114,6 +115,7 @@ impl Host {
             self.inbox.hold(batch, (None, None));
         }
         Ok(Pending {
+            member: self.registry.member.get().cloned(),
             machine,
             start,
             queue,

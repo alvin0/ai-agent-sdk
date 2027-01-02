@@ -47,13 +47,13 @@ impl super::Pending {
             .machine
             .take_messages()
             .into_iter()
-            .map(|(event, message)| crate::run_engine::Event::HookSystemMessage {
-                run_id: self.start.run_id.clone(),
-                conversation_id: self.identity.conversation_id.clone(),
-                hook_event_name: event.name(),
-                message,
-                turn: None,
-                step: None,
+            .map(|(event, message)| {
+                crate::run_engine::Event::notice(
+                    (&self.start.run_id, &self.identity.conversation_id),
+                    self.member.as_ref(),
+                    (event.name(), message),
+                    (None, None),
+                )
             })
             .collect();
         if self.start.trace_details.typed {

@@ -1,5 +1,6 @@
 //! Shared renderer for ordinary sessions, custom execution, and tool helpers.
 use super::{ToolFailure, ToolResult, text_block};
+use crate::run_engine::ToolErrorModelInput;
 use crate::run_engine::{
     ToolOutcome,
     agent::{Error, local_outcome},
@@ -8,7 +9,29 @@ use crate::run_engine::{
 };
 use crate::tool::errors::{self, DEFAULT_CONTENT_PREFIX, TOOL_ERROR_CODES, ToolErrorDisposition};
 use serde_json::Value;
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::Arc};
+type Render = dyn Fn(&ToolErrorModelInput) -> Result<String, Error> + Send + Sync;
+
+/// Model-facing tool failure text. Standard formatting includes the code and safe message.
+pub type ToolErrorRendering = errors::Renderer<Arc<Render>>;
+impl ToolErrorRendering {
+    /// Bind an application renderer. The callback receives just the public code and message.
+    pub fn custom(render: impl Fn(&ToolErrorModelInput) -> Result<String, Error> + Send + Sync + 'static) -> Self {
+        Self::capture(Some(Arc::new(render)), false)
+    }
+
+    /// Invoke the registered renderer for a candidate failure. Missing and failed callbacks select the default.
+    pub fn render(&self, input: &ToolErrorModelInput) -> Option<String> {
+        let Ok(text) = self.invoke(|render| Ok::<_, std::convert::Infallible>(render(input).ok()));
+        text
+    }
+}
+
+/// Render a default failure as the model will see it. Borrow successes and unchanged results.
+pub fn render_tool_error<'a>(result: &'a ToolResult, rendering: &ToolErrorRendering) -> Cow<'a, ToolResult> {
+    result.rendered(rendering.mode(), |failure| rendering.render(failure))
+}
+
 use std::convert::Infallible;
 
 pub use errors::ToolRendering;

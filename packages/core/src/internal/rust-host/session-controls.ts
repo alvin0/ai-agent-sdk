@@ -1,3 +1,4 @@
+import { retireMailbox } from "./run-lifecycle-wave.ts"
 import type { AgentSession } from "../../agent/define/session.ts"
 import type { AgentInput, AgentSessionSnapshot } from "../../agent/define/session-contract.ts"
 import { History } from "../../agent/history/history.ts"
@@ -39,7 +40,9 @@ function end(host: Receiver, reason: "reset" | "close") {
   const { lifecycle } = host.owner
   const scope = lifecycle.registry === undefined ? undefined
     : lifecycle.createScope(new AbortController().signal, observeLifecycle.bind(host))
-  return lifecycle.end(reason, scope)
+  const pending = lifecycle.end(reason, scope)
+  retireMailbox(lifecycle.registry, pending)
+  return pending
 }
 
 // Read the inputs in capture order. The legacy input state also includes queued messages.

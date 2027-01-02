@@ -70,6 +70,7 @@ pub use agent::{EvidenceReducer, reduce_evidence};
 pub use core::accounting::budget::AttemptDispatch;
 pub use core::composition::{IntegrationOperation, IntegrationStatus, InvalidIntegrationEvidence, OperationEvidence};
 pub use core::memory::compaction_text::COMPACTION_INSTRUCTION;
+pub use core::run_engine::ModelFailure;
 pub use core::run_engine::agent::{CompactionDecision, resolve_compaction_config, select_compactable_prefix};
 pub use core::run_engine::agent::{CompactionEvent, CompactionStep};
 pub use core::run_engine::{AttemptStatus, CompactionStatus};
@@ -157,17 +158,16 @@ pub use core::run_engine::retention::{
     ImagePersistence, ImageRetention, ImageRetentionInfo, ImageRetentionMetrics, ImageRetentionSnapshot,
 };
 pub use core::run_engine::{CompactionBackoff, CompactionTrigger, ToolMode, ToolResult};
-pub use core::run_engine::{ToolError, ToolErrorModelInput, tool_error_disposition, tool_failure};
-pub use core::tool::errors::{TOOL_ERROR_CODES, ToolErrorCodes, ToolErrorDisposition, ToolOutputOverflowPolicy};
-mod tool_output;
 pub use core::run_engine::{
     History, HistorySnapshot, HistoryWrite, normalize_tool_pairing, project_history_surface, project_messages,
 };
 pub use core::run_engine::{
     HistoryAppend, HistoryEntry, HistoryReplacement, HistorySequence, HistorySurfaceNode, SurfaceOp,
 };
+pub use core::run_engine::{ToolError, ToolErrorModelInput, tool_error_disposition, tool_failure};
+pub use core::run_engine::{ToolErrorRendering, render_tool_error};
+pub use core::tool::errors::{TOOL_ERROR_CODES, ToolErrorCodes, ToolErrorDisposition, ToolOutputOverflowPolicy};
 pub use runtime::{Observer, Runtime};
-pub use tool_output::{ToolErrorRendering, render_tool_error};
 
 pub mod decision;
 pub mod embedding;

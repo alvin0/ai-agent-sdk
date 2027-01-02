@@ -228,17 +228,8 @@ pub fn instruction_sections([team, overlay]: [bool; 2]) -> &'static str {
     }
 }
 
-/// A final model receipt always publishes accounting, even alongside a
-/// failure. Maintenance and failure alone drain the provider sequence once.
-pub fn receipt_scope([model, drain, closed, eof, maintenance, failed]: [bool; 6]) -> &'static str {
-    if model || closed || eof {
-        "model"
-    } else if drain || maintenance || failed {
-        "sequence"
-    } else {
-        "retain"
-    }
-}
+/// Publication order, refusals and accounting leases for host packets.
+pub mod publication;
 
 #[cfg(test)]
 mod tests {

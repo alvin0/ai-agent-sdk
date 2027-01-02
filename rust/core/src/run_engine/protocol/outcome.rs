@@ -78,6 +78,13 @@ pub(in crate::run_engine) enum Reason {
 }
 
 impl Reason {
+    pub(in crate::run_engine) fn failure(&self) -> Option<&ModelFailure> {
+        if let Self::Error { failure } = self {
+            Some(failure)
+        } else {
+            None
+        }
+    }
     pub(in crate::run_engine) fn trigger(&self) -> Option<BudgetTrigger> {
         if let Self::BudgetExhausted { trigger, .. } = self {
             *trigger

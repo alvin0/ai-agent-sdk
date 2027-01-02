@@ -63,9 +63,52 @@ export function registerHooks(sources: readonly object[]) {
   return state
 }
 
-export interface ScopeMailbox {
-  signal: AbortSignal
-  ready: Receipt[] | undefined
+type Transfer = { entries: HookCapture[]; answers: Receipt[] }
+
+// Receipts use indexes in their sender's registration list. Retain the list of facts without retaining callbacks.
+class ScopeMailbox {
+  readonly controller = new AbortController()
+  readonly batches = new Map<object, Transfer>()
+  session = false
+
+  collect(current: object) {
+    let result: Transfer[] | undefined
+    for (const [sender, batch] of this.batches) {
+      if (current === sender) continue
+      this.batches.delete(sender)
+      ;(result ??= []).push(batch)
+    }
+    return result
+  }
+
+  discard() {
+    this.controller.abort()
+    this.batches.clear()
+  }
+}
+
+const inboxes = new WeakMap<object, ScopeMailbox>()
+
+export function lifecycleMailbox(registry: object | undefined, session = false) {
+  if (!registry) return
+  let inbox = inboxes.get(registry)
+  if (!inbox) {
+    inbox = new ScopeMailbox()
+    inboxes.set(registry, inbox)
+  }
+  if (session) inbox.session = true
+  return inbox
+}
+
+// Session cleanup may still be using the callbacks until SessionEnd settles. A direct-only scope has no cleanup.
+export function retireMailbox(registry: object | undefined, ending: Promise<void>) {
+  if (!registry) return
+  const inbox = inboxes.get(registry)
+  if (!inbox) return
+  inboxes.delete(registry)
+  if (!inbox.session) return inbox.discard()
+  const discard = () => inbox.discard()
+  void ending.then(discard, discard)
 }
 
 export function captureLifecycle(config: LifecycleHooksConfig, owner?: ScopeMailbox) {
@@ -73,43 +116,42 @@ export function captureLifecycle(config: LifecycleHooksConfig, owner?: ScopeMail
 }
 
 export function lifecycleInstance({ callbacks, metadata }: Registration, owner?: ScopeMailbox) {
-  let ready: Receipt[] | undefined
+  const sender = {}
+  const batches = owner?.batches ?? new Map<object, Transfer>()
   let controller: AbortController | undefined
   let closed = false
-  return {
+  const state = {
     callbacks, metadata,
     skills: undefined as import("./run-skill-events.ts").SkillBinding | undefined,
     get signal(): AbortSignal | undefined {
-      if (owner) return owner.signal
+      if (owner) return owner.controller.signal
       if (!closed) controller ??= new AbortController()
       return controller?.signal
     },
     completeBackground(receipt: Receipt) {
-      if (owner?.signal.aborted) return
-      if (!closed) (ready ??= []).push(receipt)
-      else if (owner) (owner.ready ??= []).push(receipt)
+      if (owner?.controller.signal.aborted || (closed && !owner)) return
+      let batch = batches.get(sender)
+      if (!batch) {
+        batch = { entries: state.metadata, answers: [] }
+        batches.set(sender, batch)
+      }
+      batch.answers.push(receipt)
     },
     transferred() {
-      if (!owner) return
-      const batch = owner.ready
-      owner.ready = undefined
-      return batch
+      return owner?.collect(sender)
     },
     drain() {
-      const batch = ready
-      ready = undefined
-      return batch
+      const batch = batches.get(sender)
+      batches.delete(sender)
+      return batch?.answers
     },
     close() {
-      if (ready && owner && !owner.signal.aborted) {
-        const returned = owner.ready ??= []
-        for (const receipt of ready) returned.push(receipt)
-      }
       closed = true
       controller?.abort()
-      ready = undefined
+      if (!owner) batches.clear()
     },
   }
+  return state
 }
 
 type Ticket = { index: number; parent: "foreground" | "background"; race: "signal" | "timeout"

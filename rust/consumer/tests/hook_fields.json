@@ -1,0 +1,68 @@
+{
+  "projection": [
+    [
+      "prefix",
+      "replacement"
+    ]
+  ],
+  "failures": [
+    "hook UserPromptSubmit#0 failed",
+    "hook guard failed"
+  ],
+  "notices": [
+    {
+      "type": "hook-system-message",
+      "message": "notice",
+      "runId": true,
+      "conversationId": "review",
+      "agentId": "author",
+      "agentType": "reviewer",
+      "hookEventName": "SubagentStart"
+    },
+    {
+      "type": "hook-system-message",
+      "message": "notice",
+      "runId": true,
+      "conversationId": "review",
+      "agentId": "author",
+      "agentType": "reviewer",
+      "hookEventName": "UserPromptSubmit"
+    },
+    {
+      "type": "hook-system-message",
+      "message": "notice",
+      "runId": true,
+      "conversationId": "review",
+      "agentId": "author",
+      "agentType": "reviewer",
+      "turn": 1,
+      "step": 1,
+      "hookEventName": "Stop"
+    },
+    {
+      "type": "hook-system-message",
+      "message": "notice",
+      "runId": true,
+      "conversationId": "review",
+      "agentId": "author",
+      "agentType": "reviewer",
+      "turn": 1,
+      "step": 1,
+      "hookEventName": "SubagentStop"
+    }
+  ],
+  "terminal": {
+    "failures": [
+      {
+        "kind": "error",
+        "failure": {
+          "message": "unavailable",
+          "code": "SERVER",
+          "status": 503,
+          "providerRetryAfterMs": 400,
+          "requestId": "req"
+        }
+      }
+    ]
+  }
+}

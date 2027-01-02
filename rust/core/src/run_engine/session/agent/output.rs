@@ -161,6 +161,10 @@ impl End {
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct HookMessageEvent {
+    /// Agent definition id for a worker. Absent outside a worker.
+    pub agent_id: Option<String>,
+    /// Assigned worker type. Absent outside a worker.
+    pub agent_type: Option<String>,
     /// Event whose handler returned the message.
     pub hook_event_name: super::HookEvent,
     /// Text reported by the handler.

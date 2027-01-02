@@ -30,6 +30,14 @@ impl TurnEndContext {
     pub fn outcome(&self) -> impl serde::Serialize + '_ {
         self.candidate.as_ref()
     }
+    /// Stable name of the candidate termination reason, including error and aborted.
+    pub fn reason_kind(&self) -> &'static str {
+        self.candidate.facts.reason.name()
+    }
+    /// Provider failure details, absent unless the model reported a failure.
+    pub fn failure(&self) -> Option<&crate::run_engine::ModelFailure> {
+        self.candidate.facts.reason.failure()
+    }
     /// The reserve which ended normal work, if any.
     pub fn trigger(&self) -> Option<super::BudgetTrigger> {
         self.candidate.facts.reason.trigger()
