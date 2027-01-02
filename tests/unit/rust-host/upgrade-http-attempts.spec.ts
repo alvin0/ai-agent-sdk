@@ -13,6 +13,7 @@ interface Case {
   reported: object
   authoritative: boolean
   attempts: object[]
+  details: object[]
 }
 
 const parity = process.env.RUST_AGENT_FIXTURE ?? "rust/consumer/tests/parity.json"
@@ -39,7 +40,7 @@ it.each(rows)("accounts for a $name HTTP stream by physical attempt", async row 
   let calls = 0
   const peer = createServer((request, response) => {
     request.resume()
-    response.writeHead(200, { "content-type": "text/event-stream", connection: "close" })
+    response.writeHead(200, { "content-type": "text/event-stream", connection: "close", "x-request-id": "sample" })
     response.write(row.tape[calls++] ?? "")
     if (row.name !== "timeout") response.end()
   })
@@ -59,6 +60,15 @@ it.each(rows)("accounts for a $name HTTP stream by physical attempt", async row 
     const attempts = report.modelCalls.flatMap(call => call.attempts.map(({ coverage, reported }) =>
       ({ coverage, reported })))
     expect(attempts).toEqual(row.attempts)
+    const details = report.modelCalls.flatMap(call => call.attempts.map(attempt => ({
+      id: !!attempt.attemptId, span: !!attempt.spanId, number: attempt.attemptNumber,
+      status: attempt.status, start: !!attempt.startedAt, end: !!attempt.endedAt,
+      duration: attempt.durationMs >= 0, first: attempt.firstOutputMs !== undefined,
+      dispatch: attempt.dispatchState, origin: attempt.origin === 'https://api.anthropic.com',
+      statusCode: attempt.httpStatus, request: attempt.providerRequestId, error: attempt.error,
+      estimated: attempt.estimated,
+    })))
+    expect(details).toEqual(row.details)
   } finally {
     await session.close()
     peer.closeAllConnections()

@@ -89,7 +89,7 @@ use std::sync::Arc;
 pub use crate::run_engine::protocol::RetryDecision;
 pub use crate::run_engine::report::{
     Coverage,
-    transport::{AttemptLog, AttemptUsage},
+    transport::{AttemptLog, AttemptUsage, ReportError},
 };
 pub use crate::run_engine::step_budget::{Budget, ToolBudgetPolicy};
 /// Loop guard thresholds. By default warnings do not stop the turn.
@@ -170,6 +170,7 @@ impl CallTiming {
             _ => {}
         }
         if self.first_output_ms.is_none() && crate::runtime::policy::call_output(chunk.kind()) {
+            self.attempts.output(now);
             let start = self.started.elapsed_ms;
             self.first_output_ms = Some(crate::runtime::policy::call_first_output_ms(start, now, now - start));
         }

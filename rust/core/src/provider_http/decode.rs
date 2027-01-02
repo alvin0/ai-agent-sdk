@@ -6,6 +6,7 @@ pub(super) use codec::Codec;
 use crate::{
     http::{SseEvent, SseStream, sse_response},
     io::{AbortSignal, ByteStream, Host, HostError, HttpResponse},
+    run_engine::AttemptStatus,
 };
 use serde_json::{Value, json};
 
@@ -43,14 +44,14 @@ pub(super) async fn json_response<H: Host>(
     });
     crate::provider_http::put(&mut payload, field, parsed);
     if session.portable {
-        session.evidence.status = "success";
+        session.evidence.status = AttemptStatus::Success;
         return Ok(payload);
     }
     let result = signal
         .race(session.host.call("decodeJson", payload, signal))
         .await
         .map_err(|error| failure::host_failure(error, fallback()))?;
-    session.evidence.status = "success";
+    session.evidence.status = AttemptStatus::Success;
     if let Some(usage) = result.get("reported") {
         session.evidence.reported = Some(usage.clone());
         session.evidence.usage_final = result
@@ -83,10 +84,10 @@ pub(super) async fn raw_response(
         }
         if let Some(status) = reply.get("status").and_then(Value::as_str) {
             session.evidence.status = match status {
-                "success" => "success",
-                "aborted" => "aborted",
-                "error" => "error",
-                _ => "unknown",
+                "success" => AttemptStatus::Success,
+                "aborted" => AttemptStatus::Aborted,
+                "error" => AttemptStatus::Error,
+                _ => AttemptStatus::Unknown,
             };
         }
         if let Some(error) = reply.get("failure") {
@@ -384,9 +385,9 @@ where
         })?;
         if let Some(reason) = finish.get("reason") {
             session.evidence.status = match reason.get("kind").and_then(Value::as_str) {
-                Some("error") => "error",
-                Some("aborted") => "aborted",
-                _ => "success",
+                Some("error") => AttemptStatus::Error,
+                Some("aborted") => AttemptStatus::Aborted,
+                _ => AttemptStatus::Success,
             };
             if let Some(failure) = reason.get("failure") {
                 session.evidence.failure(failure);

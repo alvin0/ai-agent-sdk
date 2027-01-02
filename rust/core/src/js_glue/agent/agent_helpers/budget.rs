@@ -3,6 +3,7 @@
 
 use super::super::super::{Js, JsResult, Type};
 use super::{arithmetic, hook, number_of, undefined_or};
+use crate::memory::{CompactionBudgetInput, resolve_compaction_budget};
 use crate::{js_glue::sync_policy, js_json_utf16, skill::provider::validate};
 
 pub(super) fn dispatch<J: Js>(js: J, action: &str, args: &J::Value, hooks: &J::Value) -> JsResult<J> {
@@ -16,14 +17,15 @@ pub(super) fn dispatch<J: Js>(js: J, action: &str, args: &J::Value, hooks: &J::V
         "resolveBudget" => resolve_budget(js, hooks, (&first, &at("2")?), at("3")?),
         "estimate" => estimate(js, hooks, &first),
         "estimateBlocks" => {
-            let mut total = 0.0;
-            for block in js.elements(&first)? {
-                if js.equal(&js.get(&block, "type")?, &js.string("text")) {
-                    total += js
-                        .numeric(&estimate(js, hooks, &js.get(&block, "text")?)?)
-                        .unwrap_or(f64::NAN);
-                }
-            }
+            let total = crate::run_engine::estimate::text_blocks(
+                js.elements(&first)?,
+                |block| Ok::<_, J::Error>(js.text(&js.get(block, "type")?).unwrap_or_default()),
+                |block| {
+                    Ok(js
+                        .numeric(&estimate(js, hooks, &js.get(block, "text")?)?)
+                        .unwrap_or(f64::NAN))
+                },
+            )?;
             Ok(js.number(total))
         }
         "truncate" => truncate(js, hooks, first, at("2")?),
@@ -39,11 +41,9 @@ fn diagnostic<J: Js>(js: J, hooks: &J::Value, [observer, provider, candidate, re
         return Ok(js.undefined());
     }
     let provider = bounded_identifier(js, hooks, &provider)?;
-    let provider = if js.is_undefined(&provider) {
-        js.string(validate::FALLBACK)
-    } else {
-        provider
-    };
+    let provider = validate::diagnostic_provider((!js.is_undefined(&provider)).then_some(provider), |fallback| {
+        js.string(fallback)
+    });
     let candidate = candidate_identifier(js, hooks, &candidate)?;
     let mut fields = vec![
         ("type", js.string(validate::EVENT)),
@@ -99,13 +99,12 @@ fn bounded_identifier<J: Js>(js: J, _hooks: &J::Value, value: &J::Value) -> JsRe
 
 /// The model's context window and output reserve, with call configuration taking precedence.
 fn model_budget<J: Js>(js: J, hooks: &J::Value, config: &J::Value, info: &J::Value) -> JsResult<J> {
-    let mut window = js.get(config, "contextWindow")?;
-    if js.nullish(&window) {
-        window = js.opt_get(&js.get(info, "context")?, "contextWindow")?;
-    }
-    if js.is_undefined(&window) {
-        return Ok(js.null());
-    }
+    let configured = js.get(config, "contextWindow")?;
+    let window = crate::model_limits::selected_window((!js.nullish(&configured)).then_some(configured), || {
+        let found = js.opt_get(&js.get(info, "context")?, "contextWindow")?;
+        Ok::<_, J::Error>((!js.is_undefined(&found)).then_some(found))
+    })?;
+    let Some(window) = window else { return Ok(js.null()) };
     let requested = js.get(config, "maxTokens")?;
     let reserve = crate::model_limits::output_reserve(
         (!js.nullish(&requested)).then_some(requested),
@@ -134,7 +133,7 @@ fn resolve_budget<J: Js>(
     (policy, budget): (&J::Value, &J::Value),
     total: J::Value,
 ) -> JsResult<J> {
-    let runtime = hook(js, hooks, "requireRustRuntime", &[])?;
+    hook(js, hooks, "requireRustRuntime", &[])?;
     let window = js.opt_get(budget, "contextWindow")?;
     let windowless = js.is_undefined(&window);
     let reserve = if windowless {
@@ -148,7 +147,7 @@ fn resolve_budget<J: Js>(
         js.get(policy, "thresholdRatio")?
     };
     let max_input = js.get(policy, "maxInputTokens")?;
-    if windowless && js.is_undefined(&max_input) {
+    if !CompactionBudgetInput::bounded(!windowless, !js.is_undefined(&max_input)) {
         return Ok(js.null());
     }
     let threshold_ratio = if windowless {
@@ -158,34 +157,46 @@ fn resolve_budget<J: Js>(
     };
     let retain = js.get(policy, "retainTokens")?;
     let retain_ratio = if js.nullish(&retain) {
-        undefined_or(js, js.get(policy, "retainRatio")?, js.number(0.2))
+        undefined_or(
+            js,
+            js.get(policy, "retainRatio")?,
+            js.number(crate::compaction_config::RETAIN_RATIO),
+        )
     } else {
         js.number(0.0)
     };
-    let presence = [&window, &max_input, &retain]
-        .iter()
-        .zip([1.0, 2.0, 4.0])
-        .filter(|(value, _)| !js.is_undefined(value))
-        .map(|(_, bit)| bit)
-        .sum::<f64>();
-    let zero = || js.number(0.0);
+    let maximum = !js.is_undefined(&max_input);
+    let fixed = !js.is_undefined(&retain);
+    // Float64Array applies the caller's numeric coercions in their original order.
     let values = [
-        undefined_or(js, window, zero()),
+        undefined_or(js, window, js.number(0.0)),
         reserve,
-        undefined_or(js, max_input, zero()),
+        undefined_or(js, max_input, js.number(0.0)),
         threshold_ratio,
-        undefined_or(js, retain, zero()),
+        undefined_or(js, retain, js.number(0.0)),
         retain_ratio,
         total,
     ];
     let values = js.call(&js.global_value("Float64Array")?, "of", &values)?;
-    let resolved = js.call(&runtime, "resolveCompactionBudget", &[js.number(presence), values])?;
-    if js.numeric(&js.get(&resolved, "length")?) == Some(0.0) {
+    projected_budget(js, &values, (!windowless, maximum, fixed))
+}
+
+fn projected_budget<J: Js>(js: J, values: &J::Value, (has_window, maximum, fixed): (bool, bool, bool)) -> JsResult<J> {
+    let number = |key| Ok::<_, J::Error>(js.numeric(&js.get_static(values, key)?).unwrap_or(f64::NAN));
+    let input = CompactionBudgetInput {
+        context: has_window.then_some((number("0")?, number("1")?)),
+        max_input_tokens: maximum.then_some(number("2")?),
+        threshold_ratio: number("3")?,
+        retain_tokens: fixed.then_some(number("4")?),
+        retain_ratio: number("5")?,
+        total_tokens: number("6")?,
+    };
+    let Some([threshold, retained]) = resolve_compaction_budget(input) else {
         return Ok(js.null());
-    }
+    };
     js.record(&[
-        ("thresholdTokens", js.get(&resolved, "0")?),
-        ("retainTokens", js.get(&resolved, "1")?),
+        ("thresholdTokens", js.number(threshold)),
+        ("retainTokens", js.number(retained)),
     ])
 }
 

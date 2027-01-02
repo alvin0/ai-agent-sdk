@@ -1,7 +1,7 @@
 //! Inactive-exporter HTTP accounting. The adapter owns dispatch and retries.
 //! A physical attempt ends synchronously, then the model step merges all rows.
 mod native;
-pub use native::{AttemptLog, AttemptUsage};
+pub use native::{AttemptLog, AttemptUsage, ReportError};
 mod tally;
 use super::{AttemptRecord, Coverage, DispatchState, ModelRecord, Status};
 use crate::{
@@ -102,6 +102,34 @@ struct Terminal {
     error: Option<Value>,
 }
 
+#[derive(Default)]
+struct Details {
+    origin: Option<String>,
+    first: Option<f64>,
+    http_status: Option<u16>,
+    request_id: Option<String>,
+    error: Option<Value>,
+}
+
+impl Details {
+    fn fields(self, start: f64, duration: f64) -> serde_json::Map<String, Value> {
+        [
+            ("origin", self.origin.map(Value::String)),
+            (
+                "firstOutputMs",
+                self.first
+                    .map(|first| json!(call_first_output_ms(start, first, duration))),
+            ),
+            ("httpStatus", self.http_status.map(Value::from)),
+            ("providerRequestId", self.request_id.map(Value::String)),
+            ("error", self.error),
+        ]
+        .into_iter()
+        .filter_map(|(key, item)| item.map(|item| (key.to_owned(), item)))
+        .collect()
+    }
+}
+
 fn coverage(unsent: bool, complete: bool, counters: Counters) -> Coverage {
     match terminal_attempt_coverage(unsent, complete, counters != Counters::default()) {
         AttemptCoverage::Complete => Coverage::Complete,
@@ -121,21 +149,14 @@ pub fn transport_attempt(packet: &str) -> serde_json::Result<String> {
         evidence.complete && terminal.usage_final != Some(false),
         evidence.counters,
     );
-    let extra = [
-        ("origin", Some(json!(input.origin))),
-        (
-            "firstOutputMs",
-            input
-                .first
-                .map(|first| json!(call_first_output_ms(input.started.monotonic_ms, first, duration_ms))),
-        ),
-        ("httpStatus", terminal.http_status.map(Value::from)),
-        ("providerRequestId", terminal.provider_request_id.map(Value::String)),
-        ("error", terminal.error),
-    ]
-    .into_iter()
-    .filter_map(|(key, item)| item.map(|item| (key.to_owned(), item)))
-    .collect();
+    let details = Details {
+        origin: Some(input.origin),
+        first: input.first,
+        http_status: terminal.http_status,
+        request_id: terminal.provider_request_id,
+        error: terminal.error,
+    };
+    let extra = details.fields(input.started.monotonic_ms, duration_ms);
     let row = AttemptRecord {
         attempt_id: input.attempt_id,
         span_id: input.span_id,

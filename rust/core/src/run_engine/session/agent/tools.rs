@@ -230,6 +230,13 @@ impl FunctionTool {
         self
     }
 
+    /// Exclude this tool from the call budget and from reuse of successful repeats.
+    /// Defaults to false. A repeated exempt call still runs the tool.
+    pub fn budget_exempt(mut self, exempt: bool) -> Self {
+        self.budget.exempt = exempt;
+        self
+    }
+
     /// Decide whether this invocation may overlap other safe calls. Defaults to exclusive.
     /// This replaces an earlier classification, including a blanket parallel declaration.
     pub fn is_concurrency_safe(mut self, classify: impl Fn(&Value) -> bool + Send + Sync + 'static) -> Self {

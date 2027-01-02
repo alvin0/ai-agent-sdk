@@ -5,6 +5,14 @@ pub mod metadata;
 pub mod reservation;
 pub mod window;
 
+/// Call configuration takes precedence over an adapter's advertised context window.
+pub(crate) fn selected_window<T, E>(
+    configured: Option<T>,
+    advertised: impl FnOnce() -> Result<Option<T>, E>,
+) -> Result<Option<T>, E> {
+    configured.map_or_else(advertised, |window| Ok(Some(window)))
+}
+
 /// Reserve output before measuring pressure. Read defaults only when needed, then fall back
 /// to at most half the context window. Bindings keep their original explicit values.
 pub(crate) fn output_reserve<T, E>(

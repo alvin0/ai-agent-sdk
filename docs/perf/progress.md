@@ -2,6 +2,13 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Usage, the reserve for the final answer and context budgets are counted in the core (2027-01-02)
+
+- **Range:** the commit after `9c6de748`. Core ABI stays 1061. Business modules in `js_glue`: 37 → 34. Matrix: 52 → 54 done (`usage`, `repetition`), 66 → 64 partial. 2 open faults, both belong to the next part (limits).
+- **Moved to the core:** the most expensive request so far and the reserve for a final answer, whether an error makes the usage of a run unusable, the sum over text blocks, which context window and output reserve count, when a context budget has no limit, and the name of a skill source in a diagnostic. The copies in the binding are removed. `report_budget.rs`, `ledger_usage.rs` and `agent_helpers/budget.rs` are counted as compatibility since this commit, they read the objects of the caller.
+- **New for Rust applications:** each attempt of a model call has its id, times, state, HTTP status, request id of the provider, first output and a cleaned error. Totals can be built from such records (`UsageSummary::aggregate`). A tool can be exempt from the budget, and a reused tool result names the call it came from.
+- **Checks of the lane:** 639 tests of the Rust consumer, the 349 tests of the CI job "Rust (default)", 380 comparisons on 0.1.19, native debug 3,247 of 3,249. The two others were too slow there (`decision-adversarial`, `final-review-money-edges`) and pass on the optimized build with unchanged limits. WASM runs on GitHub.
+
 ## Two new differences from 0.1.19 and a green CI run (2027-01-02)
 
 - **CI:** run 53242889714 on `6395450f` is green, all 33 jobs. It covers the corrections of the test runner, the retry part and the failover part.

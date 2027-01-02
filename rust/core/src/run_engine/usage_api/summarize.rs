@@ -49,7 +49,10 @@ impl AttemptEvidence {
 
 impl From<&AttemptUsage> for AttemptEvidence {
     fn from(record: &AttemptUsage) -> Self {
-        Self::new(record.dispatch_state, record.coverage, record.usage)
+        Self {
+            estimated: record.estimated,
+            ..Self::new(record.dispatch_state, record.coverage, record.usage)
+        }
     }
 }
 
@@ -213,7 +216,7 @@ impl UsageSummary {
     }
 }
 
-struct Calls<'a>(&'a [CallUsage]);
+struct Calls<'a>(&'a [CallUsage], bool);
 
 impl Evidence for Calls<'_> {
     type Error = InvalidUsage;
@@ -237,27 +240,39 @@ impl Evidence for Calls<'_> {
         Ok(())
     }
     fn exact(&mut self) -> Result<bool, InvalidUsage> {
-        Ok(self.0.iter().all(|call| call.authoritative))
+        Ok(self.0.iter().all(|call| call.authoritative) && !self.1)
     }
 }
 
 /// Summarize validated logical calls with their attempts. Empty input produces a zero bill.
 /// Invalid or inconsistent counters return InvalidUsage before any total is published.
 pub fn summarize_model_call_usage(calls: &[CallUsage]) -> Result<UsageSummary, InvalidUsage> {
-    let mut coverage = UsageCoverageSummary::default();
-    for call in calls {
-        coverage.record(
-            call.coverage,
-            call.attempts.len(),
-            possibly_billed_attempts_without_usage(&call.attempts),
+    UsageSummary::aggregate(calls, [])
+}
+
+impl UsageSummary {
+    /// Summarize a ledger with its earlier diagnostic codes, typically from Report::error_codes.
+    /// Use an empty iterator when there were no errors. An idle ledger always reports exact zero.
+    pub fn aggregate<'a>(calls: &[CallUsage], errors: impl IntoIterator<Item = &'a str>) -> Result<Self, InvalidUsage> {
+        let Ok(invalid) = crate::accounting::usage::invalid_evidence(
+            errors.into_iter().map(Ok::<_, std::convert::Infallible>),
+            |code, invalid| Ok(*code == invalid),
         );
+        let mut coverage = UsageCoverageSummary::default();
+        for call in calls {
+            coverage.record(
+                call.coverage,
+                call.attempts.len(),
+                possibly_billed_attempts_without_usage(&call.attempts),
+            );
+        }
+        let totals = summary::summarize(&mut Calls(calls, invalid), calls.is_empty())?;
+        Ok(UsageSummary {
+            coverage,
+            reported: converted(totals.reported),
+            estimated: totals.estimated.map(converted),
+            authoritative: totals.authoritative,
+            budget_tokens: count(totals.budget),
+        })
     }
-    let totals = summary::summarize(&mut Calls(calls), calls.is_empty())?;
-    Ok(UsageSummary {
-        coverage,
-        reported: converted(totals.reported),
-        estimated: totals.estimated.map(converted),
-        authoritative: totals.authoritative,
-        budget_tokens: count(totals.budget),
-    })
 }

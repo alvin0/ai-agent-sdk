@@ -21,6 +21,13 @@ impl fmt::Display for InvalidCompactionBudget {
 
 impl std::error::Error for InvalidCompactionBudget {}
 
+impl CompactionBudgetInput {
+    /// An unbounded context cannot trigger automatic compaction.
+    pub(crate) fn bounded(window: bool, maximum: bool) -> bool {
+        window || maximum
+    }
+}
+
 /// Return the compaction threshold and retained token count.
 pub fn resolve_compaction_budget(input: CompactionBudgetInput) -> Option<[f64; 2]> {
     let input_window = input.context.map(|(context, reserve)| js_max(1.0, context - reserve));

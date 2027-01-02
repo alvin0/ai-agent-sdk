@@ -114,6 +114,8 @@ impl Request {
         policy: &crate::run_engine::agent::Compaction,
         window: Option<u32>,
     ) -> Self {
+        let Ok(window) =
+            crate::model_limits::selected_window(window, || Ok::<_, std::convert::Infallible>(model.context_window));
         let context = window.map(|n| main_context(n, model.max_tokens));
         let summary_window = window.filter(|_| policy.summarization_model.is_none());
         if let Some(provider) = &policy.summarization_provider {

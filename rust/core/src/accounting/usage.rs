@@ -147,6 +147,20 @@ pub fn invalidates<E>(mut matches: impl FnMut(&'static str) -> Result<bool, E>) 
     Ok(matches(OVERFLOW)? || matches("USAGE_INVALID")?)
 }
 
+/// Diagnostics on the run can invalidate a complete-looking series of model calls.
+pub(crate) fn invalid_evidence<T, E>(
+    errors: impl IntoIterator<Item = Result<T, E>>,
+    mut matches: impl FnMut(&T, &'static str) -> Result<bool, E>,
+) -> Result<bool, E> {
+    for error in errors {
+        let error = error?;
+        if invalidates(|code| matches(&error, code))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn warning(title: &str) -> (String, &'static str) {
     (format!("{title} saturated at Number.MAX_SAFE_INTEGER"), OVERFLOW)
 }

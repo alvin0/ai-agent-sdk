@@ -3,7 +3,7 @@ mod estimate;
 use super::{Js, JsResult, Type, composition::to_host, ledger_support::policy, session::freeze};
 use crate::accounting::{
     terminal::COUNTERS,
-    usage::{TOTAL_FIELDS, aggregation_warning, invalidates},
+    usage::{TOTAL_FIELDS, aggregation_warning, invalid_evidence},
 };
 use serde_json::{Map, Value, json};
 
@@ -49,14 +49,9 @@ pub(super) fn totals<J: Js>(js: J, report: &J::Value) -> JsResult<J> {
 }
 
 fn aggregate<J: Js>(js: J, reports: &J::Value, errors: &J::Value, hooks: &J::Value) -> JsResult<J> {
-    let mut invalid = false;
-    for error in array_items(js, errors)? {
-        let error = error?;
-        if invalidates(|name| Ok::<_, J::Error>(js.equal(&js.get_static(&error, "code")?, &js.string(name))))? {
-            invalid = true;
-            break;
-        }
-    }
+    let invalid = invalid_evidence(array_items(js, errors)?, |error, name| {
+        Ok(js.equal(&js.get_static(error, "code")?, &js.string(name)))
+    })?;
     let result = policy(js, "usageAggregate", json!({"invalidEvidence": invalid}), |effect| {
         usage_fact(js, reports, effect)
     })?;

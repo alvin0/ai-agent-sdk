@@ -84,7 +84,7 @@ mod terminal_gate;
 mod terminal_packet;
 mod text;
 mod thrown;
-mod token_budget;
+pub(crate) mod token_budget;
 mod tool_after;
 mod tool_around;
 mod tool_batch;

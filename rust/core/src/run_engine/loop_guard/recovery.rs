@@ -27,6 +27,17 @@ pub(in crate::run_engine) fn is_reused(meta: Option<&Value>) -> bool {
     meta.is_some_and(|meta| meta.get("recovered") == Some(&Value::Bool(true)) && meta.get(PRIOR).is_some())
 }
 
+impl ToolResult {
+    /// The source call for an identical successful repeat. Absent for a fresh execution.
+    pub fn duplicate_of_call_id(&self) -> Option<&str> {
+        let meta = self.meta.as_ref()?;
+        if !is_reused(Some(meta)) {
+            return None;
+        }
+        meta.get(PRIOR)?.as_str()
+    }
+}
+
 impl Recovery {
     pub(super) fn record(&mut self, call: &ToolCall, tool: Option<ToolId>, result: &ToolResult) {
         let reusable = !result.is_error

@@ -347,7 +347,11 @@ impl Definition {
             self.compaction
                 .as_ref()
                 .map(|policy| crate::run_engine::maintenance_rounds::Config {
-                    auto: policy.auto && (self.context_window.is_some() || policy.max_input_tokens.is_some()),
+                    auto: policy.auto
+                        && crate::memory::CompactionBudgetInput::bounded(
+                            self.context_window.is_some(),
+                            policy.max_input_tokens.is_some(),
+                        ),
                     pressure_retries: policy.compaction_retries,
                     overflow_retries: policy.max_overflow_retries,
                 });

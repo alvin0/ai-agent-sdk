@@ -111,9 +111,9 @@ pub use core::run_engine::ReasoningKind;
 pub use core::run_engine::agent::{
     Approval, ApprovalAnswer, AttemptUsage, BatchItem, BeforeStep, Budget, Cancel, Chunk, Clock, Compacted, Compaction,
     Content, Coverage, EndReason, Error, Event, Finish, FunctionTool, Limits, MemorySnapshot, MemoryWrite, Model,
-    ModelRequest, ModelStream, Moment, OutputFormat, PreparedTool, Random, Report, Response, RetryDecision, Role,
-    SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool, ToolBudget, ToolChoice, ToolContext, ToolDecision,
-    ToolReview, ToolSchema, Usage, model_stream, tool,
+    ModelRequest, ModelStream, Moment, OutputFormat, PreparedTool, Random, Report, ReportError, Response,
+    RetryDecision, Role, SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool, ToolBudget, ToolChoice,
+    ToolContext, ToolDecision, ToolReview, ToolSchema, Usage, model_stream, tool,
 };
 pub use core::run_engine::agent::{BudgetTrigger, GuardLimits, LedgerLimits, ToolBudgetPolicy};
 pub use core::run_engine::agent::{

@@ -65,6 +65,34 @@ pub(super) struct Shortage {
     pub(super) next_request: bool,
 }
 
+/// The largest settled charge predicts the cost of another request.
+#[derive(Default)]
+pub(crate) struct PeakCharge(f64);
+
+impl PeakCharge {
+    pub(crate) fn record(&mut self, tokens: Option<f64>) {
+        if let Some(amount) = tokens {
+            self.0 = if self.0.is_nan() || amount.is_nan() {
+                f64::NAN
+            } else {
+                self.0.max(amount)
+            };
+        }
+    }
+
+    pub(crate) fn tokens(&self) -> f64 {
+        self.0
+    }
+
+    /// Leave room for up to two more requests, subject to the caller's explicit floor.
+    pub(crate) fn reserve(&self, configured: f64, total: f64) -> f64 {
+        if configured.is_nan() || self.0.is_nan() || total.is_nan() {
+            return f64::NAN;
+        }
+        configured.max((2.0 * self.0).min((total / 2.0).floor()))
+    }
+}
+
 pub(super) struct TokenBudget {
     maximum: Limit,
     policy: MissingUsage,
@@ -72,7 +100,7 @@ pub(super) struct TokenBudget {
     stopped: Option<Stop>,
     reminded: f64,
     reserve: Option<Reserve>,
-    costliest: f64,
+    costliest: PeakCharge,
     stream: Option<String>,
 }
 
@@ -85,7 +113,7 @@ impl TokenBudget {
             stopped: None,
             reminded: 0.0,
             reserve: None,
-            costliest: 0.0,
+            costliest: PeakCharge::default(),
             stream: None,
         }
     }
@@ -98,16 +126,14 @@ impl TokenBudget {
     pub(super) fn shortage(&self) -> Shortage {
         Shortage {
             report: self.reserve_reached(),
-            next_request: self.total > MISSING && self.total + self.costliest > self.maximum.0,
+            next_request: self.total > MISSING && self.total + self.costliest.tokens() > self.maximum.0,
         }
     }
 
     fn reserve_reached(&self) -> bool {
         self.stopped.is_none()
             && self.reserve.is_some_and(|configured| {
-                let reserve = configured
-                    .0
-                    .max((2.0 * self.costliest).min((self.maximum.0 / 2.0).floor()));
+                let reserve = self.costliest.reserve(configured.0, self.maximum.0);
                 self.total >= self.maximum.0 - reserve
             })
     }
@@ -149,7 +175,7 @@ impl TokenBudget {
 
     fn add(&mut self, budget: Option<f64>, unavailable: Option<&str>) {
         if let Some(tokens) = budget {
-            self.costliest = self.costliest.max(tokens);
+            self.costliest.record(Some(tokens));
             self.total = fold_usage_budget(self.total.max(0.0), MISSING, tokens);
         }
         if self.stopped.is_none() {

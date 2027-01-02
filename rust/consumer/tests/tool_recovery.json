@@ -1,0 +1,6 @@
+[
+{"exempt":false,"safe":false,"same":true,"runs":["a"],"results":[[1,null,null],[1,"a",null]]},
+{"exempt":false,"safe":true,"same":true,"runs":["a"],"results":[[1,null,null],[1,"a",null]]},
+{"exempt":true,"safe":false,"same":true,"runs":["a","b"],"results":[[1,null,null],[2,null,null]]},
+{"exempt":false,"safe":false,"same":false,"runs":["a","b"],"results":[[1,null,null],[2,null,null]]}
+]

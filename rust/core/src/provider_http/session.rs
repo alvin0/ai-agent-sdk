@@ -1,4 +1,5 @@
 use crate::io::{AbortController, AbortSignal, Host, HostError, HttpRequest, HttpResponse};
+use crate::run_engine::AttemptStatus;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -33,7 +34,7 @@ impl PreparedBody {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Evidence {
-    pub(super) status: &'static str,
+    pub(super) status: AttemptStatus,
     dispatch_state: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) http_status: Option<u16>,
@@ -50,7 +51,11 @@ pub(super) struct Evidence {
 impl Evidence {
     pub(super) fn fail(&mut self, error: &Value) {
         if let Some(code) = error.get("code").and_then(Value::as_str) {
-            self.status = if code == "ABORTED" { "aborted" } else { "error" };
+            self.status = if code == "ABORTED" {
+                AttemptStatus::Aborted
+            } else {
+                AttemptStatus::Error
+            };
             self.failure(error);
         }
     }
@@ -81,7 +86,7 @@ impl<'a, H: Host> Session<'a, H> {
             host,
             request: request.into(),
             evidence: Evidence {
-                status: "unknown",
+                status: AttemptStatus::Unknown,
                 dispatch_state: "not-sent",
                 http_status: None,
                 provider_request_id: None,
@@ -195,15 +200,13 @@ impl<'a, H: Host> Session<'a, H> {
         }
         if let Err(error) = &mut result {
             super::policy::failure::normalize_attempt(error);
+            self.evidence.fail(error);
         }
         if self.admitted {
-            if let Err(error) = &result {
-                self.evidence.fail(error);
-            }
             let _ = self.host.call("endAttempt", json!(self.evidence), &cleanup).await;
         }
         if self.evidence.dispatch_state != "not-sent" {
-            self.attempts.finish(result.is_ok());
+            self.attempts.finish(self.evidence.status, self.evidence.error.take());
         }
         if self.evidence.dispatch_state != "not-sent"
             && let Err(error) = &mut result
@@ -221,7 +224,7 @@ impl<'a, H: Host> Session<'a, H> {
     ) -> Result<Value, Value> {
         let (endpoint, body) = self.prepare(signal).await?;
         self.admit(&endpoint.origin, signal).await?;
-        self.attempts.begin();
+        self.attempts.begin(&endpoint.origin);
         self.evidence.dispatch_state = "unknown";
         let response = self.dispatch(&endpoint, body, signal).await?;
         if !(200..300).contains(&response.status) {
@@ -344,6 +347,8 @@ impl<'a, H: Host> Session<'a, H> {
         let response = signal.race(fetch).await.map_err(|error| {
             if let HostError::Redirect(status) = &error {
                 self.evidence.http_status = *status;
+                self.attempts
+                    .headers(*status, self.evidence.provider_request_id.as_deref());
                 self.evidence.dispatch_state = "sent";
             }
             failure::host_failure(
@@ -354,6 +359,8 @@ impl<'a, H: Host> Session<'a, H> {
         self.evidence.http_status = Some(response.status);
         self.evidence.dispatch_state = "sent";
         self.evidence.provider_request_id = failure::request_id(&response.headers).map(str::to_owned);
+        self.attempts
+            .headers(self.evidence.http_status, self.evidence.provider_request_id.as_deref());
         if failure::redirect_status(response.status) {
             return Err(failure::host_failure(
                 HostError::Redirect(Some(response.status)),

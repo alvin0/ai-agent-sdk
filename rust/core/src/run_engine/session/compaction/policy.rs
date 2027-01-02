@@ -78,7 +78,7 @@ pub(super) fn admit(encoded: &str) -> Result<Request, WireFault> {
             max_input_tokens: policy.max_input_tokens,
             threshold_ratio: policy.threshold_ratio,
             retain_tokens: policy.retain_tokens,
-            retain_ratio: policy.retain_ratio.unwrap_or(0.2),
+            retain_ratio: policy.retain_ratio.unwrap_or(crate::compaction_config::RETAIN_RATIO),
         },
         max_summary_input_chars: policy.max_summary_input_chars,
         max_summary_request_bytes: policy.max_summary_request_bytes,

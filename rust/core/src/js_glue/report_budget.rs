@@ -2,22 +2,7 @@
 
 use super::{Js, JsResult};
 
-/// `Math.max`/`Math.min` semantics: a NaN operand wins.
-fn js_max(left: f64, right: f64) -> f64 {
-    if left.is_nan() || right.is_nan() {
-        f64::NAN
-    } else {
-        left.max(right)
-    }
-}
-
-fn js_min(left: f64, right: f64) -> f64 {
-    if left.is_nan() || right.is_nan() {
-        f64::NAN
-    } else {
-        left.min(right)
-    }
-}
+use crate::run_engine::token_budget::PeakCharge;
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let operation = js.text(&js.get_static(args, "0")?).unwrap_or_default();
@@ -25,12 +10,11 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let reports = js.get_static(args, "2")?;
     match operation.as_str() {
         "tokens" => turn_tokens(js, &hooks, &reports),
-        "costliest" => Ok(js.number(costliest(js, &hooks, &reports)?)),
+        "costliest" => Ok(js.number(costliest(js, &hooks, &reports)?.tokens())),
         "reserve" => {
             let configured = js.numeric(&js.get_static(args, "3")?).unwrap_or(f64::NAN);
             let total = js.numeric(&js.get_static(args, "4")?).unwrap_or(f64::NAN);
-            let likely = 2.0 * costliest(js, &hooks, &reports)?;
-            Ok(js.number(js_max(configured, js_min(likely, (total / 2.0).floor()))))
+            Ok(js.number(costliest(js, &hooks, &reports)?.reserve(configured, total)))
         }
         _ => Err(js.error("TypeError", "Unknown report budget operation")),
     }
@@ -42,16 +26,11 @@ fn budget<J: Js>(js: J, hooks: &J::Value, reports: J::Value) -> JsResult<J> {
 }
 
 /// Budget tokens of the costliest single request so far: what the next one will likely cost.
-fn costliest<J: Js>(js: J, hooks: &J::Value, reports: &J::Value) -> JsResult<J, f64> {
-    let mut costliest = 0.0;
+fn costliest<J: Js>(js: J, hooks: &J::Value, reports: &J::Value) -> JsResult<J, PeakCharge> {
+    let mut costliest = PeakCharge::default();
     for report in js.elements(reports)? {
         let tokens = budget(js, hooks, js.array(&[report])?)?;
-        let tokens = if js.nullish(&tokens) {
-            0.0
-        } else {
-            js.numeric(&tokens).unwrap_or(f64::NAN)
-        };
-        costliest = js_max(costliest, tokens);
+        costliest.record((!js.nullish(&tokens)).then(|| js.numeric(&tokens).unwrap_or(f64::NAN)));
     }
     Ok(costliest)
 }

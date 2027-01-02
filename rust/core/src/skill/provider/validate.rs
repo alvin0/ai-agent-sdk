@@ -20,6 +20,11 @@ pub(crate) fn identifier(units: impl Iterator<Item = u16>) -> Vec<u16> {
 pub(crate) const EVENT: &str = "skill-candidate-rejected";
 pub(crate) const FALLBACK: &str = "unknown";
 
+/// An absent or empty diagnostic identifier never exposes the unbounded source.
+pub(crate) fn diagnostic_provider<T>(id: Option<T>, fallback: impl FnOnce(&'static str) -> T) -> T {
+    id.unwrap_or_else(|| fallback(FALLBACK))
+}
+
 impl SkillCatalogDiagnostic {
     pub(super) fn new(provider: &str, id: &str, reason: SkillCandidateRejectionReason) -> Self {
         let bound = |text: &str| {
@@ -29,7 +34,7 @@ impl SkillCatalogDiagnostic {
         Self {
             kind: EVENT,
             code: SKILL_CANDIDATE_DIAGNOSTIC_CODE,
-            provider_id: bound(provider).unwrap_or_else(|| FALLBACK.into()),
+            provider_id: diagnostic_provider(bound(provider), String::from),
             candidate_id: bound(id),
             reason,
         }

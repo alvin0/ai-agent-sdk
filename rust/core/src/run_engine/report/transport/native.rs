@@ -1,6 +1,6 @@
 //! The HTTP decoder publishes cumulative usage here before yielding a chunk.
 //! Dropping a reader or expiring its timer can therefore still settle its bill.
-use super::{AttemptRecord, Coverage, DispatchState, ModelRecord, Status, Transport, projected};
+use super::{AttemptRecord, Coverage, Details, DispatchState, ModelRecord, Status, Transport, projected};
 use crate::{
     accounting::UsageValidation,
     run_engine::{
@@ -8,7 +8,28 @@ use crate::{
         session::Stamp,
     },
 };
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::sync::{Arc, Mutex};
+
+/// A terminal record never carries the provider's original message or credentials.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ReportError {
+    /// The sanitized error type, normally `Error`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Public description, independent of the provider's response body.
+    pub message: String,
+    /// Stable failure code, defaulting to `OPERATION_FAILED`.
+    pub code: String,
+    /// HTTP status if available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<u16>,
+    /// Adapter retry hint, absent if the adapter provided no hint.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retryable: Option<bool>,
+}
 
 /// The billed evidence for one physical provider attempt, in call and dispatch order.
 #[derive(Clone, Debug)]
@@ -16,6 +37,30 @@ use std::sync::{Arc, Mutex};
 pub struct AttemptUsage {
     /// Identity of the logical model invocation.
     pub model_call_id: String,
+    /// Identity of the individual send.
+    pub attempt_id: String,
+    /// Trace span of the individual send.
+    pub span_id: String,
+    /// Whether the attempt succeeded, failed, or was interrupted.
+    pub status: Status,
+    /// Wall clock time when this attempt started.
+    pub started_at: String,
+    /// Terminal time, defaulting to call end for unfinished attempts.
+    pub ended_at: String,
+    /// Elapsed time on the monotonic clock.
+    pub duration_ms: f64,
+    /// Time until the first output, absent if none was observed.
+    pub first_output_ms: Option<f64>,
+    /// HTTP origin without path, query or credentials, absent for local models.
+    pub origin: Option<String>,
+    /// Status from the HTTP response, absent before headers.
+    pub http_status: Option<u16>,
+    /// Request identifier, if supplied by the provider.
+    pub provider_request_id: Option<String>,
+    /// Public diagnostic, absent without a reported failure.
+    pub error: Option<ReportError>,
+    /// Estimate if supplied, separate from provider counters.
+    pub estimated: Option<Usage>,
     /// One-based index within that invocation.
     pub number: u32,
     /// Whether this send reached the provider. Unknown sends can incur charges.
@@ -30,6 +75,28 @@ impl ModelRecord {
     pub(in crate::run_engine) fn bills(&self) -> impl Iterator<Item = AttemptUsage> {
         self.attempts.iter().map(|row| AttemptUsage {
             model_call_id: self.model_call_id.clone(),
+            attempt_id: row.attempt_id.clone(),
+            span_id: row.span_id.clone(),
+            status: row.status,
+            started_at: row.started_at.clone(),
+            ended_at: row.ended_at.clone(),
+            duration_ms: row.duration_ms,
+            first_output_ms: row.extra.get("firstOutputMs").and_then(Value::as_f64),
+            origin: row.extra.get("origin").and_then(Value::as_str).map(str::to_owned),
+            http_status: row
+                .extra
+                .get("httpStatus")
+                .and_then(|v| u16::try_from(v.as_u64()?).ok()),
+            provider_request_id: row
+                .extra
+                .get("providerRequestId")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            error: row.extra.get("error").and_then(|v| ReportError::deserialize(v).ok()),
+            estimated: row
+                .extra
+                .get("estimated")
+                .map(|v| Usage::from(&projected(crate::accounting::usage::read_counters(v)))),
             number: row.attempt_number,
             dispatch_state: row.dispatch_state,
             usage: Usage::from(&row.reported),
@@ -39,6 +106,7 @@ impl ModelRecord {
 }
 
 struct Attempt {
+    details: Details,
     dispatch: DispatchState,
     from_stream: bool,
     started: Moment,
@@ -73,6 +141,7 @@ impl ModelRequest {
             status,
             final_usage: status == Status::Success,
             from_stream: false,
+            details: Details::default(),
         });
     }
 
@@ -125,11 +194,15 @@ impl AttemptLog {
         }
     }
 
-    pub(crate) fn begin(&self) {
+    pub(crate) fn begin(&self, origin: &str) {
         if let Some(log) = &self.0 {
             let started = log.clock.now();
             log.push(Attempt {
-                dispatch: DispatchState::Sent,
+                details: Details {
+                    origin: Some(origin.to_owned()),
+                    ..Details::default()
+                },
+                dispatch: DispatchState::Unknown,
                 from_stream: false,
                 started,
                 ended: None,
@@ -150,12 +223,31 @@ impl AttemptLog {
         }
     }
 
-    pub(crate) fn finish(&self, success: bool) {
+    pub(crate) fn headers(&self, status: Option<u16>, request_id: Option<&str>) {
+        let Some(log) = &self.0 else { return };
+        let mut rows = log.rows.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(last) = rows.last_mut() {
+            last.dispatch = DispatchState::Sent;
+            last.details.http_status = status;
+            last.details.request_id = request_id.map(str::to_owned);
+        }
+    }
+
+    pub(in crate::run_engine) fn output(&self, now: f64) {
+        let Some(log) = &self.0 else { return };
+        let mut rows = log.rows.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(last) = rows.last_mut() {
+            last.details.first.get_or_insert(now);
+        }
+    }
+
+    pub(crate) fn finish(&self, status: Status, error: Option<Value>) {
         let Some(log) = &self.0 else { return };
         let ended = log.clock.now();
         let mut rows = log.rows.lock().unwrap_or_else(|error| error.into_inner());
         if let Some(last) = rows.last_mut() {
-            last.status = if success { Status::Success } else { Status::Error };
+            last.status = status;
+            last.details.error = error;
             last.ended = Some(ended);
         }
     }
@@ -185,6 +277,7 @@ impl AttemptLog {
 impl Attempt {
     fn stream(started: Moment) -> Self {
         Self {
+            details: Details::default(),
             from_stream: true,
             dispatch: DispatchState::Sent,
             started,
@@ -199,6 +292,7 @@ impl Attempt {
         let ended = self.ended.map(Stamp::from);
         let ended = ended.as_ref().unwrap_or(end);
         let complete = self.final_usage && self.usage.complete && self.status == Status::Success;
+        let duration_ms = (ended.monotonic_ms - self.started.elapsed_ms).max(0.);
         AttemptRecord {
             attempt_id: format!("{id}-{number}"),
             span_id: format!("{id}-{number}"),
@@ -206,11 +300,11 @@ impl Attempt {
             status: self.status,
             started_at: self.started.at,
             ended_at: ended.at.clone(),
-            duration_ms: (ended.monotonic_ms - self.started.elapsed_ms).max(0.),
+            duration_ms,
             dispatch_state: self.dispatch,
             coverage: super::coverage(self.dispatch == DispatchState::NotSent, complete, self.usage.counters),
             reported: projected(self.usage.counters),
-            extra: Default::default(),
+            extra: self.details.fields(self.started.elapsed_ms, duration_ms),
         }
     }
 }

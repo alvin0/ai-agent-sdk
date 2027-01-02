@@ -130,3 +130,19 @@ fn a_logical_estimate_and_physical_retries_contribute_to_the_right_totals() -> T
     assert_eq!(json!(rows), expected("summary")?);
     Ok(())
 }
+
+#[test]
+fn ledger_diagnostics_override_apparently_complete_bills() -> Test {
+    use ai_agent_sdk::usage::UsageSummary;
+    let bill = Usage::new(3, 2);
+    let receipt = AttemptEvidence::new(AttemptDispatch::Sent, Coverage::Complete, bill);
+    let calls = [CallUsage::new(vec![receipt], bill, None)];
+    assert!(UsageSummary::aggregate(&calls, ["SERVER"])?.authoritative);
+    for code in ["USAGE_INVALID", "USAGE_COUNTER_OVERFLOW"] {
+        let summary = UsageSummary::aggregate(&calls, ["SERVER", code])?;
+        assert!(!summary.authoritative);
+        assert_eq!(summary.budget_tokens, Some(5));
+        assert!(UsageSummary::aggregate(&[], [code])?.authoritative);
+    }
+    Ok(())
+}

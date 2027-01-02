@@ -48,12 +48,37 @@ pub fn estimate_text_tokens(text: &str) -> usize {
 
 /// Estimate just the text blocks of a tool result. Each text block rounds up independently.
 pub fn estimate_text_block_tokens(blocks: &[ContentBlock]) -> usize {
-    blocks
-        .iter()
-        .filter(|block| block.kind == "text")
-        .filter_map(|block| block.fields.get("text")?.as_str())
-        .map(estimate_text_tokens)
-        .sum()
+    let Ok(total) = text_blocks(
+        blocks,
+        |block| Ok::<_, std::convert::Infallible>(block.kind.as_str()),
+        |block| {
+            Ok(block
+                .fields
+                .get("text")
+                .and_then(|text| text.as_str())
+                .map_or(0, estimate_text_tokens))
+        },
+    );
+    total
+}
+
+/// Count each text block separately. Non-text blocks never require a read of the payload.
+pub(crate) fn text_blocks<B, T, K, E>(
+    blocks: impl IntoIterator<Item = B>,
+    kind: impl Fn(&B) -> Result<K, E>,
+    measure: impl Fn(&B) -> Result<T, E>,
+) -> Result<T, E>
+where
+    T: Default + std::ops::AddAssign,
+    K: AsRef<str>,
+{
+    let mut total = T::default();
+    for block in blocks {
+        if kind(&block)?.as_ref() == "text" {
+            total += measure(&block)?;
+        }
+    }
+    Ok(total)
 }
 
 /// An output preview and the estimated size before inserting any omission marker.

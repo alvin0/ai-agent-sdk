@@ -273,10 +273,14 @@
     "modules": [
       "core/a2a_executor/execution.rs", "core/a2a_executor/linked/surface_server.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "accounting", "decision": "Accumulate usage, commit ledger records and enforce report budgets.",
-    "modules": [
-      "core/report_budget.rs"
-    ]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "run_engine/token_budget",
+    "decision": "Read caller-owned report rows and preserve inherited-property and cache behavior.",
+    "evidence": {
+      "items": ["run_engine/token_budget.rs#record","run_engine/token_budget.rs#reserve","run_engine/token_budget.rs#reserve_reached"],
+      "fixtures": ["upgrade-budgets","upgrade-run-limits","upgrade-attempt-budget"],
+      "removed": "Deleted the binding's costliest-request fold and final-answer reserve calculation. PeakCharge serves TokenBudget and the turn report helpers."
+    },
+    "modules": ["core/report_budget.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "node/hooks",
     "decision": "Drive Node child processes, fetch, file reads, registry objects and diagnostics. Shared wire, bounds and setting rules include node/hooks::http_failure for masking transport errors.",
     "modules": ["core/hook_command/child.rs", "core/hook_command.rs", "core/hook_http.rs", "core/hook_settings.rs"]},
@@ -692,12 +696,12 @@
       "removed": "Removed counter presence, rejection of invalid addition, mask interpretation, prior error classification and the overflow warning from the glue."
     },
     "modules": ["core/usage.rs"]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "business", "core": "accounting/usage",
-    "decision": "Capture counters in property order, retain thrown values and freeze the selected report. The sharing check found no standalone caller of invalidates. Review with batch 4.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "accounting/usage",
+    "decision": "Read counters and codes in getter order, preserve thrown values and freeze public results.",
     "evidence": {
-      "items": ["accounting/classification.rs#has", "accounting/classification.rs#push", "accounting/classification.rs#classify", "accounting/usage/summary.rs#summarize", "accounting/usage.rs#invalidates"],
-      "fixtures": ["upgrade-usage-values", "upgrade-attempt-budget"],
-      "removed": "Removed counter presence, rejection of invalid addition, mask interpretation, prior error classification and the overflow warning from the glue."
+      "items": ["accounting/usage.rs#invalid_evidence","accounting/usage.rs#invalidates","accounting/usage/summary.rs#summarize","run_engine/usage_api/summarize.rs#aggregate"],
+      "fixtures": ["upgrade-usage-values","upgrade-attempt-usage","upgrade-attempt-budget"],
+      "removed": "The prior diagnostic scan and its stop condition are shared with UsageSummary::aggregate. The host only reads the requested codes."
     },
     "modules": ["core/ledger_usage.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "memory/optimizer_policy",
@@ -799,8 +803,13 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "image_retention",
     "decision": "Perform the projection plan on retained JavaScript events and publish replacement objects and counters.",
     "modules": ["core/history_host/images.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "history/prefix",
-    "decision": "Core selects the history prefix and output reserve. Skill diagnostic identifiers are still bounded here.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "model_limits",
+    "decision": "Read JS descriptors and context settings in order, preserve UTF-16 values, typed array coercion and caller exceptions.",
+    "evidence": {
+      "items": ["skill/provider/validate.rs#identifier","skill/provider/validate.rs#diagnostic_provider","run_engine/estimate.rs#text_blocks","model_limits.rs#selected_window","model_limits.rs#output_reserve","memory/budget.rs#bounded","memory/budget.rs#resolve_compaction_budget","history/prefix.rs#finish_row"],
+      "fixtures": ["upgrade-skill-sources","upgrade-context-estimates","upgrade-compaction","upgrade-compaction-config"],
+      "removed": "Removed diagnostic fallback, text-only summation, context-window precedence, unbounded pressure selection, packed budget flags and the callback to re-enter Rust."
+    },
     "modules": ["core/agent/agent_helpers/budget.rs"]},
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "history/replacement",
     "decision": "Observe snapshot shape and sparse JS arrays in order. Forward lengths, target membership and byte counts to core checks.",
