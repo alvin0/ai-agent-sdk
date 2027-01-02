@@ -1,6 +1,6 @@
 import type { GenerateOptions } from '../contract/generate-options.ts'
 import { normalizeModelFailure, type ModelFailure } from '../errors/failure.ts'
-import { MODEL_ERROR_CODES, ModelError } from '../errors/model-error.ts'
+import { ModelError } from '../errors/model-error.ts'
 import type { StreamChunk } from '../stream/chunk.ts'
 import type { WithRetryOptions } from './with-retry.ts'
 
@@ -110,7 +110,7 @@ export class RetryAttemptRunner {
   }
 
   private close(iterator: AsyncIterator<StreamChunk>): Promise<void> {
-    return closeIterator(iterator, this.options.teardownTimeoutMs ?? 30_000)
+    return closeIterator(iterator, this.options.teardownTimeoutMs)
   }
 
   private forward(
@@ -120,7 +120,7 @@ export class RetryAttemptRunner {
   ): AttemptResult {
     return {
       kind: 'forward',
-      chunks: resume(held, chunk, iterator, this.options.teardownTimeoutMs ?? 30_000),
+      chunks: resume(held, chunk, iterator, this.options.teardownTimeoutMs),
     }
   }
 
@@ -175,7 +175,7 @@ async function* resume(
   held: readonly StreamChunk[],
   first: StreamChunk | undefined,
   iterator: AsyncIterator<StreamChunk>,
-  teardownTimeoutMs: number,
+  teardownTimeoutMs: number | undefined,
 ): AsyncGenerator<StreamChunk> {
   let exhausted = false
   try {
@@ -194,20 +194,22 @@ async function* resume(
   }
 }
 
-function closeIterator(iterator: AsyncIterator<StreamChunk>, timeoutMs: number): Promise<void> {
+function closeIterator(iterator: AsyncIterator<StreamChunk>, timeoutMs: number | undefined): Promise<void> {
   const closing = iterator.return?.()
   if (closing === undefined) return Promise.resolve()
   const pending = Promise.resolve(closing)
-  const delay = positiveFinite(timeoutMs, 'withRetry teardownTimeoutMs')
+  const delay = timeoutMs === undefined
+    ? leafPolicy<number>('retryTeardown', null)
+    : positiveFinite(timeoutMs, 'withRetry teardownTimeoutMs')
   return new Promise<void>((resolve, reject) => {
     const settled = (): void => {
       clearTimeout(timer)
       resolve()
     }
-    const timer = setTimeout(() => reject(new ModelError(
-      `retry attempt teardown exceeded ${timeoutMs}ms`,
-      MODEL_ERROR_CODES.TEARDOWN_TIMEOUT,
-    )), delay)
+    const timer = setTimeout(() => {
+      const failure = leafPolicy<ModelFailure>('retryTimeout', delay)
+      reject(new ModelError(failure.message, failure.code))
+    }, delay)
     pending.then(settled, settled)
   })
 }

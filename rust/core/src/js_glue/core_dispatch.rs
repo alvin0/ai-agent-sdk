@@ -135,7 +135,6 @@ fn runtime_glue<J: Js>(js: J, method: &str, args: &J::Value) -> JsResult<J> {
         "isNativeToolSchema" => return super::tool_schema::is_native(js, js.get_static(args, "0")?),
         "capabilityIdentity" => super::identity_error::dispatch,
         "waitForSettlement" => super::settlement::wait,
-        "streamAdmission" => super::stream_admission::create,
         "idleTimer" => super::idle_timer::create,
         "projectBlockKinds" => super::block_projection::project,
         "observationExporter" => super::observation_exporter::create,

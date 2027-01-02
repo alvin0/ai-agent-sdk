@@ -15,15 +15,18 @@ pub(crate) struct Schedule {
 }
 
 impl Schedule {
-    pub(crate) fn admission(&self, code: &str, aborted: bool, retries: f64) -> RetryAdmission {
-        self.check(code, aborted || code == "ABORTED", retries)
+    pub(crate) fn step(&self, (code, requested): (&str, f64), aborted: bool, retries: f64) -> super::schedule::Step {
+        let facts = self.facts(code, aborted, retries);
+        let Ok(step) =
+            super::schedule::schedule(facts, code, || Ok::<_, std::convert::Infallible>(self.delay(requested)));
+        step
     }
 
     pub(super) fn eligible(&self, code: &str, retries: f64) -> bool {
-        self.check(code, false, retries) == RetryAdmission::Retry
+        self.facts(code, false, retries).admission() == RetryAdmission::Retry
     }
 
-    fn check(&self, code: &str, aborted: bool, retries: f64) -> RetryAdmission {
+    fn facts(&self, code: &str, aborted: bool, retries: f64) -> RetryFacts {
         RetryFacts {
             aborted,
             always: self.always,
@@ -31,7 +34,6 @@ impl Schedule {
             retries,
             max_retries: self.max_retries,
         }
-        .admission()
     }
 
     pub(crate) fn delay(&self, requested: f64) -> ProviderRetryDelay {
@@ -108,7 +110,11 @@ impl RetryPolicy {
         let codes = &self.schedule.retryable_codes;
         if !self.schedule.always {
             let mut seen = HashSet::new();
-            if codes.is_empty() || codes.iter().any(|code| code.is_empty() || !seen.insert(code)) {
+            if codes.is_empty()
+                || codes
+                    .iter()
+                    .any(|code| config::invalid_code(Some(code.len())) || !seen.insert(code))
+            {
                 return Err(Error::config("retryable codes must be distinct, non-empty strings"));
             }
         }
@@ -117,6 +123,10 @@ impl RetryPolicy {
             .map_err(|error| Error::config(format!("retry.backoff.{error}")))?;
         Ok(())
     }
+}
+
+pub(super) fn duration(ms: f64) -> Result<Duration, Error> {
+    Duration::try_from_secs_f64(ms / 1000.0).map_err(|error| Error::host(error.to_string()))
 }
 
 pub(super) fn ms(duration: Duration) -> f64 {

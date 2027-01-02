@@ -165,7 +165,8 @@ fn retry_after_ms<E>(text: &str, date: impl FnOnce(&str) -> Result<f64, E>) -> R
     Ok((amount.is_finite() && amount > 0.0).then_some(amount))
 }
 
-/// Parse a positive HTTP Retry-After duration or IMF-fixdate. Expired or malformed values have no delay.
+/// Parse a Retry-After duration or HTTP date, including obsolete forms and ISO timestamps.
+/// Dates without offsets use UTC. Expired or malformed values have no delay.
 pub fn retry_after(text: &str, now: std::time::SystemTime) -> Option<std::time::Duration> {
     let amount = retry_after_ms(text, |text| {
         let raw = crate::provider_http::call::http_date_ms(text).ok_or(())?;

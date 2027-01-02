@@ -2,7 +2,6 @@ import { ModelAdapter, type PreparedAdapterCall } from '../contract/adapter.ts'
 import type { GenerateOptions } from '../contract/generate-options.ts'
 import type { ModelInfo, ResolvedModelInfo } from '../contract/model-info.ts'
 import {
-  retryDelayMs,
   resolveRetryPolicy,
   type ResolvedRetryPolicy,
 } from '../contract/retry-policy.ts'
@@ -32,23 +31,29 @@ function cancellableDelay(delayMs: number, signal?: AbortSignal): Promise<boolea
   })
 }
 
+interface RetryWait {
+  attempt: number
+  nextAttemptNumber: number
+  delayMs: number
+}
+
 function retryDecision(input: {
   policy: ResolvedRetryPolicy
   options: GenerateOptions
   failure: ModelFailure
   retries: number
   random: () => number
-}): Extract<StreamChunk, { type: 'finish' }> | { type: 'retry'; delayMs: number } {
+}): Extract<StreamChunk, { type: 'finish' }> | ({ type: 'retry' } & RetryWait) {
   const { policy, options, failure, retries, random } = input
-  const aborted = options.signal?.aborted === true || failure.code === MODEL_ERROR_CODES.ABORTED
-  const mode = policy.mode === 'always' ? 2 : Number(policy.retryableCodes.includes(failure.code)) * 4
-  const max = policy.mode === 'always' ? 0 : policy.maxRetries
-  const verdict = requireRustRuntime().retryAdmission(Number(aborted) | mode, retries, max)
-  if (verdict === 0) return { type: 'finish', reason: { kind: 'aborted', failure } }
-  if (verdict === 1) return { type: 'finish', reason: { kind: 'error', failure } }
-  const delayMs = retryDelayMs(policy, failure, retries + 1, random)
-  if (delayMs === 'give-up') return { type: 'finish', reason: { kind: 'error', failure } }
-  return { type: 'retry', delayMs }
+  const aborted = options.signal?.aborted === true
+  const always = policy.mode === 'always'
+  const matches = !always && policy.retryableCodes.includes(failure.code)
+  const verdict = requireRustRuntime().coreJsGlue('retryPolicy', [
+    'schedule', policy, failure, retries, aborted, always, matches,
+    policy.mode === 'always' ? 0 : policy.maxRetries, random,
+  ]) as 'error' | 'aborted' | RetryWait
+  if (typeof verdict === 'string') return { type: 'finish', reason: { kind: verdict, failure } }
+  return { type: 'retry', ...verdict }
 }
 
 class RetryingAdapter extends ModelAdapter {
@@ -143,8 +148,8 @@ class RetryingAdapter extends ModelAdapter {
         const decision = retryDecision({ policy, options, failure, retries, random })
         if (decision.type === 'finish') return { kind: 'finish', chunk: decision }
         const { delayMs } = decision
-        retries += 1
-        this.observeRetry({ options, context, policy, attempt: retries, failure, delayMs })
+        retries = decision.attempt
+        this.observeRetry({ options, context, policy, failure, wait: decision })
         return { kind: 'wait', ready: cancellableDelay(delayMs, options.signal) }
       })
       if (attempt.kind === 'forward') {
@@ -175,13 +180,13 @@ class RetryingAdapter extends ModelAdapter {
     options: GenerateOptions
     context: ModelInvocationContext | undefined
     policy: ResolvedRetryPolicy
-    attempt: number
     failure: ModelFailure
-    delayMs: number
+    wait: RetryWait
   }): void {
-    const { options, context, policy, attempt, failure, delayMs } = input
+    const { options, context, policy, failure, wait } = input
+    const { attempt, nextAttemptNumber, delayMs } = wait
     context?.recordProviderRetry?.({
-      nextAttemptNumber: attempt + 1,
+      nextAttemptNumber,
       delayMs,
       failureCode: failure.code,
     })

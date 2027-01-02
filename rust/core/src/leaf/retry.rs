@@ -1,5 +1,6 @@
 use crate::{
-    execution::retry::{RetryAdmission, RetryFacts, js_min, retry_power},
+    composition::retry::schedule,
+    execution::retry::{ProviderRetryDelay, RetryAdmission, RetryFacts, js_min, provider_delay_with, retry_power},
     io::bridge::policy::{Effect, Fault},
 };
 use serde_json::{Value, json};
@@ -24,19 +25,12 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) ->
         "retryEmpty" => {
             Ok(json!({"code":crate::retry_stream::EMPTY_CODE,"message":crate::retry_stream::EMPTY_MESSAGE}))
         }
+        "retryTeardown" => Ok(json!(schedule::DEFAULT_TEARDOWN_MS)),
+        "retryTimeout" => Ok(json!({
+            "code": schedule::TIMEOUT_CODE, "message": schedule::timeout_message(read_number(input))
+        })),
         "retryBackoff" => backoff(read_number(input), host).map(number_fact),
-        "retryRequestedDelay" => {
-            let requested = read_number(input);
-            if !requested.is_finite() || requested <= 0.0 {
-                return Ok(Value::Null);
-            }
-            let maximum = get_number(host, "maxDelay")?;
-            if requested <= maximum {
-                return Ok(number_fact(requested));
-            }
-            let always = host("mode", Value::Null)? == "always";
-            Ok(if always { Value::Null } else { json!("give-up") })
-        }
+        "retryRequestedDelay" => requested_delay(read_number(input), host),
         "retryAllowed" => {
             let always = host("mode", Value::Null)? == "always";
             let allowed = always || host("matchesCode", input.clone())? == Value::Bool(true);
@@ -59,6 +53,20 @@ pub(super) fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) ->
         }
         _ => Err(Fault::new("TypeError", "Unknown Core retry operation")),
     }
+}
+
+fn requested_delay(requested: f64, host: &mut Effect<'_>) -> Result<Value, Fault> {
+    let effects = std::cell::RefCell::new(host);
+    let suggested = provider_delay_with(
+        requested,
+        || get_number(*effects.borrow_mut(), "maxDelay"),
+        || Ok(effects.borrow_mut()("mode", Value::Null)? == "always"),
+    )?;
+    Ok(match suggested {
+        ProviderRetryDelay::Requested(value) => number_fact(value),
+        ProviderRetryDelay::GiveUp => json!("give-up"),
+        ProviderRetryDelay::Local => Value::Null,
+    })
 }
 
 fn backoff(attempt: f64, host: &mut Effect<'_>) -> Result<f64, Fault> {

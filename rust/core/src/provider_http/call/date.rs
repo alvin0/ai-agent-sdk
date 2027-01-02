@@ -1,28 +1,98 @@
-//! Retry-After dates in HTTP's fixed IMF-fixdate format.
+//! Host-independent Retry-After timestamps. Unzoned HTTP dates denote UTC.
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
 
-/// Convert a valid IMF-fixdate to Unix milliseconds without using a local time zone.
+/// Convert IMF-fixdate, legacy HTTP dates, numeric offsets and ISO timestamps to Unix milliseconds.
 pub fn http_date_ms(value: &str) -> Option<i64> {
-    if value.len() != 29 {
-        return None;
+    if value.as_bytes().get(4) == Some(&b'-') {
+        return iso(value);
     }
-    let parts: [&str; 6] = value.split(' ').collect::<Vec<_>>().try_into().ok()?;
-    let [weekday, day, month, year, time, "GMT"] = parts else {
-        return None;
+    let fields: Vec<_> = value.split_ascii_whitespace().collect();
+    let (days, clock, zone) = match fields.as_slice() {
+        [weekday, day, month, year, clock, zone] => {
+            let days = epoch_days(decimal(year, 4)?, month, day_of_month(day)?)?;
+            let weekdays = ["Thu,", "Fri,", "Sat,", "Sun,", "Mon,", "Tue,", "Wed,"];
+            let index = usize::try_from(days.rem_euclid(7)).ok()?;
+            if weekdays.get(index) != Some(weekday) {
+                return None;
+            }
+            (days, clock, *zone)
+        }
+        [weekday, date, clock, zone] if weekday.ends_with(',') => {
+            let [day, month, year] = parts(date, '-')?;
+            let year = decimal(year, 2)?;
+            let year = if year < 50 { 2000 + year } else { 1900 + year };
+            (epoch_days(year, month, decimal(day, 2)?)?, clock, *zone)
+        }
+        [weekday, month, day, clock, year] if weekday.len() == 3 => {
+            (epoch_days(decimal(year, 4)?, month, day_of_month(day)?)?, clock, "GMT")
+        }
+        _ => return None,
     };
-    let [hour, minute, second]: [&str; 3] = time.split(':').collect::<Vec<_>>().try_into().ok()?;
-    let days = epoch_days(decimal(year, 4)?, month, decimal(day, 2)?)?;
-    let weekdays = ["Thu,", "Fri,", "Sat,", "Sun,", "Mon,", "Tue,", "Wed,"];
-    let index = usize::try_from(days.rem_euclid(7)).ok()?;
-    if weekdays.get(index).copied() != Some(weekday) {
+    timestamp(days, clock, zone)
+}
+
+fn parts<const N: usize>(input: &str, separator: char) -> Option<[&str; N]> {
+    input.split(separator).collect::<Vec<_>>().try_into().ok()
+}
+
+fn day_of_month(day: &str) -> Option<i64> {
+    decimal(day, 2).or_else(|| decimal(day, 1))
+}
+
+fn iso(input: &str) -> Option<i64> {
+    let (date, time) = input.split_once(['T', 't', ' ']).unwrap_or((input, "00:00:00Z"));
+    let [year, month, day] = parts(date, '-')?;
+    let month = usize::try_from(decimal(month, 2)?).ok()?.checked_sub(1)?;
+    let days = epoch_days(decimal(year, 4)?, MONTHS.get(month)?, decimal(day, 2)?)?;
+    let cut = time.find(['+', '-', 'Z', 'z']).unwrap_or(time.len());
+    timestamp(days, time.get(..cut)?, time.get(cut..)?)
+}
+
+fn timestamp(days: i64, clock: &str, zone: &str) -> Option<i64> {
+    let (clock, ms) = match clock.split_once('.') {
+        Some((clock, fraction)) => (clock, fraction_ms(fraction)?),
+        None => (clock, 0),
+    };
+    let (hour, rest) = clock.split_once(':')?;
+    let (minute, second) = rest.split_once(':').unwrap_or((rest, "00"));
+    let minutes = minutes(hour, minute)? - offset(zone)?;
+    let seconds = decimal(second, 2)?;
+    if seconds >= 60 {
         return None;
     }
+    Some(((days * 1440 + minutes) * 60 + seconds) * 1000 + ms)
+}
+
+fn fraction_ms(value: &str) -> Option<i64> {
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let mut digits = value.bytes().chain(std::iter::repeat(b'0'));
+    Some(
+        digits
+            .by_ref()
+            .take(3)
+            .fold(0, |sum, digit| 10 * sum + i64::from(digit - b'0')),
+    )
+}
+
+fn minutes(hour: &str, minute: &str) -> Option<i64> {
     let hour = decimal(hour, 2)?;
     let minute = decimal(minute, 2)?;
-    let second = decimal(second, 2)?;
-    if hour > 23 || minute > 59 || second > 59 {
-        return None;
-    }
-    Some((((days * 24 + hour) * 60 + minute) * 60 + second) * 1000)
+    (hour < 24 && minute < 60).then_some(hour * 60 + minute)
+}
+
+fn offset(zone: &str) -> Option<i64> {
+    let sign = match zone {
+        "Z" | "z" | "" | "GMT" | "UTC" => return Some(0),
+        _ if zone.starts_with('+') => 1,
+        _ if zone.starts_with('-') => -1,
+        _ => return None,
+    };
+    let rest = zone.get(3..)?;
+    Some(sign * minutes(zone.get(1..3)?, rest.strip_prefix(':').unwrap_or(rest))?)
 }
 
 fn decimal(value: &str, width: usize) -> Option<i64> {
@@ -41,13 +111,10 @@ fn epoch_days(year: i64, month: &str, day: i64) -> Option<i64> {
     if year < 1 || day < 1 {
         return None;
     }
-    let months = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
     let february = start(year + 1) - start(year) - 337;
     let lengths = [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     let mut days = start(year) - start(1970);
-    for (name, length) in months.into_iter().zip(lengths) {
+    for (name, length) in MONTHS.into_iter().zip(lengths) {
         if name == month {
             return (day <= length).then_some(days + day - 1);
         }

@@ -1,8 +1,11 @@
 //! A retry decorator over owned model streams. Dropping an attempt closes it before notification.
 mod policy;
 mod request;
+mod resolved;
+mod teardown;
+use teardown::Teardown;
+pub(crate) mod schedule;
 use crate::{
-    execution::retry::{ProviderRetryDelay, RetryAdmission},
     run_engine::agent::{Cancel, Chunk, Error, Model, ModelRequest, ModelStream},
     runtime::timer_delay,
 };
@@ -10,6 +13,8 @@ use futures_util::stream;
 pub use policy::RetryPolicy;
 pub(crate) use policy::Schedule;
 pub use request::{RequestPolicy, RetryCounts};
+pub use resolved::{ResolvedRetryBackoff, ResolvedRetryPolicy};
+pub use schedule::ProviderRetryScheduledInput;
 use std::{
     collections::VecDeque,
     panic::{AssertUnwindSafe, catch_unwind},
@@ -44,6 +49,7 @@ pub struct Retrying {
     policy: Arc<RetryPolicy>,
     random: Arc<dyn Fn() -> Result<f64, Error> + Send + Sync>,
     notify: Option<Arc<Notify>>,
+    teardown_timeout: Duration,
     sleep: fn(Cancel, Duration) -> Wait,
 }
 
@@ -61,8 +67,20 @@ impl Retrying {
             policy: Arc::new(policy),
             random: Arc::new(random),
             notify: None,
+            teardown_timeout: Duration::from_millis(schedule::DEFAULT_TEARDOWN_MS),
             sleep,
         })
+    }
+
+    /// Bound asynchronous cleanup of each failed attempt. Defaults to 30 seconds.
+    pub fn teardown_timeout(mut self, timeout: Duration) -> Result<Self, Error> {
+        if timeout.is_zero() {
+            return Err(Error::config(
+                "withRetry teardownTimeoutMs must be a positive finite number",
+            ));
+        }
+        self.teardown_timeout = timeout;
+        Ok(self)
     }
 
     /// Replace the local jitter sampler.
@@ -84,27 +102,31 @@ impl Model for Retrying {
     }
 
     fn stream(&self, request: ModelRequest) -> ModelStream {
+        let closing = Arc::new(Teardown::new(self, request.cancel.clone()));
         let probe = Probe {
+            closing: closing.clone(),
             owner: self.clone(),
             request,
-            retries: 0,
+            retries: 0.0,
             current: None,
             held: VecDeque::new(),
             prefix: prefix(self.policy.reasoning),
         };
         ModelStream::new(stream::unfold(State::Open(Box::new(probe)), State::next))
+            .with_close(async move { closing.finish().await })
     }
 }
 
 enum State {
     Open(Box<Probe>),
-    Forward(Option<ModelStream>, VecDeque<Chunk>),
+    Forward(Option<ModelStream>, VecDeque<Chunk>, Arc<Teardown>),
     Done,
 }
 struct Probe {
+    closing: Arc<Teardown>,
     owner: Retrying,
     request: ModelRequest,
-    retries: u32,
+    retries: f64,
     current: Option<ModelStream>,
     held: VecDeque<Chunk>,
     prefix: Option<ReasoningPrefix>,
@@ -145,13 +167,17 @@ impl State {
     async fn next(self) -> Option<(Result<Chunk, Error>, Self)> {
         match self {
             Self::Done => None,
-            Self::Forward(mut stream, mut held) => {
+            Self::Forward(mut stream, mut held, closing) => {
                 let item = if let Some(chunk) = held.pop_front() {
                     Ok(chunk)
                 } else {
                     stream.as_mut()?.next().await?
                 };
-                Some((item, Self::Forward(stream, held)))
+                if let Err(error) = item {
+                    drop(stream);
+                    return Some((Err(closing.finish().await.err().unwrap_or(error)), Self::Done));
+                }
+                Some((item, Self::Forward(stream, held, closing)))
             }
             Self::Open(probe) => match probe.next().await {
                 Ok(value) => value,
@@ -173,17 +199,21 @@ impl Probe {
 
     fn release(mut self, stream: Option<ModelStream>) -> Option<(Result<Chunk, Error>, State)> {
         let first = self.held.pop_front()?;
-        Some((Ok(first), State::Forward(stream, self.held)))
+        Some((Ok(first), State::Forward(stream, self.held, self.closing)))
     }
 
     async fn next(mut self: Box<Self>) -> Result<Option<(Result<Chunk, Error>, State)>, Error> {
         loop {
             self.check()?;
-            let mut stream = self
-                .current
-                .take()
-                .unwrap_or_else(|| self.owner.model.stream(self.request.clone()));
+            let mut stream = self.current.take().unwrap_or_else(|| {
+                let mut stream = self.owner.model.stream(self.request.clone());
+                self.closing.attach(&mut stream);
+                stream
+            });
             let item = stream.next().await;
+            if item.is_none() {
+                self.closing.exhausted();
+            }
             self.check()?;
             let error = match item {
                 Some(Ok(chunk @ Chunk::UsageProgress(_))) => {
@@ -204,6 +234,8 @@ impl Probe {
                 None => return Ok(self.release(None)),
             };
             drop(stream);
+            self.closing.finish().await?;
+            self.check()?;
             self.held.clear();
             let Some(delay) = self.plan(&error)? else {
                 return Err(error);
@@ -219,24 +251,30 @@ impl Probe {
             return Ok(None);
         };
         let policy = &self.owner.policy;
-        let schedule = &policy.schedule;
-        if schedule.admission(code, false, f64::from(self.retries)) != RetryAdmission::Retry {
+        let suggested = retry_after.map_or(0.0, policy::ms);
+        let plan = policy.schedule.step((code, suggested), false, self.retries);
+        let schedule::Step::Retry { attempt, next, delay } = plan else {
             return Ok(None);
-        }
-        self.retries = self.retries.saturating_add(1);
-        let delay = match schedule.delay(retry_after.map_or(0.0, policy::ms)) {
-            ProviderRetryDelay::GiveUp => return Ok(None),
-            ProviderRetryDelay::Requested(delay) => delay,
-            ProviderRetryDelay::Local => schedule
+        };
+        let delay = match delay {
+            Some(ms) => ms,
+            None => policy
+                .schedule
                 .backoff
-                .delay(f64::from(self.retries), (self.owner.random)()?)
+                .delay(attempt, (self.owner.random)()?)
                 .map_err(|error| Error::host(error.to_string()))?,
         };
-        let duration = Duration::try_from_secs_f64(delay / 1000.0).map_err(|error| Error::host(error.to_string()))?;
+        self.retries = attempt;
+        let duration = policy::duration(delay)?;
+        self.request.record_provider_retry(ProviderRetryScheduledInput {
+            next_attempt_number: ordinal(next),
+            delay: duration,
+            failure_code: code,
+        });
         if let Some(notify) = &self.owner.notify {
             let event = RetryAttempt {
                 provider: &self.request.provider,
-                attempt: self.retries,
+                attempt: ordinal(attempt),
                 max_retries: policy.limit,
                 failure: error,
                 delay: duration,
@@ -245,4 +283,8 @@ impl Probe {
         }
         Ok(Some(Duration::from_millis(timer_delay(delay))))
     }
+}
+
+fn ordinal(value: f64) -> u32 {
+    u32::try_from(super::common::counter(value, 0.0)).unwrap_or(u32::MAX)
 }

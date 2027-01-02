@@ -19,7 +19,10 @@ pub use registry::{
     PluginRegistration, ProviderInfo, ProviderPlugin, Refresh, Registrar, RegistryError, Staged, Subscription,
 };
 mod retry;
-pub use retry::{RequestRetryHook, RetryAttempt, RetryCounts, RetryModel, RetryPolicy};
+pub use retry::{
+    ProviderRetryScheduledInput, RequestRetryHook, ResolvedRetryBackoff, ResolvedRetryPolicy, RetryAttempt,
+    RetryCounts, RetryModel, RetryPolicy,
+};
 pub(crate) mod slot;
 /// OpenAI Responses model and its transport settings.
 #[cfg(feature = "wire-responses")]

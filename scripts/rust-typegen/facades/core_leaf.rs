@@ -60,7 +60,6 @@ pub(super) const OUTPUTS: Registry = &[
     ("packages/core/src/capability/common/data.ts", capability_data::data),
     ("packages/core/src/observability/exporters.ts", exporters::emit),
     ("packages/core/src/observability/bus-queue.ts", bus_queue::emit),
-    ("packages/core/src/stream/admission.ts", stream::admission),
     ("packages/core/src/stream/idle-timer.ts", stream::idle_timer),
     ("packages/core/src/stream/block-projection.ts", stream::block_projection),
     ("packages/core/src/errors/diagnostic-code.ts", diagnostics::code),

@@ -1,0 +1,92 @@
+{
+  "closed": [
+    "close",
+    "MODEL_TEARDOWN_TIMEOUT",
+    "retry attempt teardown exceeded 12ms"
+  ],
+  "resolved": {
+    "mode": "normal",
+    "maxRetries": 2,
+    "retryableCodes": [
+      "SERVER"
+    ],
+    "initialDelayMs": 2,
+    "maxDelayMs": 8,
+    "jitterRatio": 0
+  },
+  "eligible": [
+    true,
+    true,
+    false
+  ],
+  "waits": [
+    2,
+    4,
+    8,
+    8
+  ],
+  "dates": [
+    [
+      "Sunday, 06-Nov-94 08:49:37 GMT",
+      7000
+    ],
+    [
+      "Sun Nov  6 08:49:37 1994",
+      7000
+    ],
+    [
+      "1994-11-06T08:49:37.125Z",
+      7125
+    ],
+    [
+      "Sun, 06 Nov 1994 10:49:37 +0200",
+      7000
+    ],
+    [
+      "1994-11-06T04:49:37-04:00",
+      7000
+    ],
+    [
+      "today",
+      null
+    ]
+  ],
+  "trace": [
+    "open",
+    "close",
+    {
+      "nextAttemptNumber": 2,
+      "delayMs": 2,
+      "failureCode": "SERVER"
+    },
+    [
+      "retry",
+      1
+    ],
+    "open",
+    "close",
+    {
+      "nextAttemptNumber": 3,
+      "delayMs": 4,
+      "failureCode": "SERVER"
+    },
+    [
+      "retry",
+      2
+    ],
+    "open",
+    "close",
+    [
+      "SERVER",
+      "retry"
+    ]
+  ],
+  "hung": [
+    "open",
+    "close",
+    [
+      "MODEL_TEARDOWN_TIMEOUT",
+      "retry attempt teardown exceeded 12ms"
+    ]
+  ]
+}

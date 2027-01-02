@@ -1,6 +1,8 @@
 //! Apply a reusable retry policy to any model without buffering visible output.
 mod hook;
-pub use crate::core::composition::retry::{RetryAttempt, RetryPolicy};
+pub use crate::core::composition::retry::{
+    ProviderRetryScheduledInput, ResolvedRetryBackoff, ResolvedRetryPolicy, RetryAttempt, RetryPolicy,
+};
 use crate::{
     Cancel, Error, Model, ModelRequest, ModelStream,
     core::composition::retry::{Retrying, Wait},
@@ -17,6 +19,12 @@ impl RetryModel {
     /// Install a validated policy using OS randomness and a cancellable Tokio timer.
     pub fn new(provider: impl Model + 'static, policy: RetryPolicy) -> Result<Self, Error> {
         Retrying::new(provider, policy, random, sleep).map(Self)
+    }
+
+    /// Wait for an unsuccessful attempt's async teardown for at most this long.
+    /// Defaults to 30 seconds. Zero is invalid. Cancellation also interrupts the wait.
+    pub fn teardown_timeout(self, timeout: Duration) -> Result<Self, Error> {
+        self.0.teardown_timeout(timeout).map(Self)
     }
 
     /// Supply local jitter samples in [0, 1) instead of OS randomness.

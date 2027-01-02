@@ -198,6 +198,9 @@ impl Work {
         self.timing = Some(host.timing(&mut request)?);
         self.start_read(id, host)?;
         self.estimation.capture(host, &request);
+        if let Some(record) = host.handlers.provider_retry.clone() {
+            request = request.on_provider_retry(move |event| record(event));
+        }
         self.model = Some(self.provider(host)?.stream(request));
         Ok(())
     }
@@ -257,7 +260,7 @@ impl Work {
             Effect::Pull { id } => self.start_read(id, host)?,
             failure @ Effect::RequestError { .. } => {
                 let frame = self.tools.requests.take_frame();
-                self.waiting = Some(retry::review(host.on_error.as_ref(), failure, frame)?);
+                self.waiting = Some(retry::review(host, failure, frame)?);
             }
             Effect::CloseModel { id, .. } => {
                 self.model = None;

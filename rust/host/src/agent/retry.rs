@@ -10,6 +10,8 @@ pub(super) type Handler = Box<dyn Fn(RequestError) -> Review + Send + Sync>;
 /// The failure and the counters at a request retry boundary.
 #[non_exhaustive]
 pub struct RequestError {
+    /// Runtime logger, absent if this session has none.
+    pub logger: Option<crate::observability::Logger>,
     /// Notifications to publish with the decision. Empty by default.
     pub events: crate::HookEvents,
     /// History committed before the failing request.
@@ -28,8 +30,11 @@ pub struct RequestError {
     pub cancel: Cancel,
 }
 
-pub(super) fn review(handler: Option<&Handler>, effect: Effect, frame: HookFrame) -> Result<Pending, Error> {
-    let handler = handler.ok_or_else(|| Error::host("missing request error handler"))?;
+pub(super) fn review(host: &super::Resources, effect: Effect, frame: HookFrame) -> Result<Pending, Error> {
+    let handler = host
+        .on_error
+        .as_ref()
+        .ok_or_else(|| Error::host("missing request error handler"))?;
     let Effect::RequestError {
         id,
         step,
@@ -43,6 +48,7 @@ pub(super) fn review(handler: Option<&Handler>, effect: Effect, frame: HookFrame
     };
     let events = crate::HookEvents::default();
     let reply = handler(RequestError {
+        logger: host.owner.as_ref().and_then(|gate| gate.logger.clone()),
         events: events.clone(),
         step,
         turn,
@@ -67,6 +73,16 @@ pub(super) fn review(handler: Option<&Handler>, effect: Effect, frame: HookFrame
 }
 
 impl SessionBuilder {
+    /// Observe provider waits before the retry decorator calls its on-retry hook.
+    /// By default no observer is installed. Each model invocation starts at attempt one.
+    pub fn on_provider_retry(
+        mut self,
+        record: impl Fn(crate::runtime::ProviderRetryScheduledInput<'_>) + Send + Sync + 'static,
+    ) -> Self {
+        self.handlers.provider_retry = Some(std::sync::Arc::new(record));
+        self
+    }
+
     /// Decide whether to retry a failed model request. Without a handler it fails.
     /// The handler can await a delay. Run cancellation and time limits interrupt that wait.
     /// A retry is a new request and the report includes usage from the failed one.

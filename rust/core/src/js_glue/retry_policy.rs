@@ -1,5 +1,7 @@
 use super::{Js, JsResult, leaf_effect as effect};
 use crate::{
+    composition::retry::schedule::{self, Step},
+    execution::retry::{ProviderRetryDelay, RetryFacts, provider_delay_with},
     io::bridge::policy::{Fault, policy_fault},
     leaf::retry::{number_fact, read_number},
 };
@@ -12,24 +14,12 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     match action.as_str() {
         "resolve" => resolve(js, &config, argument, &js.get(args, "3")?),
         "backoff" => backoff(js, &config, &argument, &js.get(args, "3")?),
-        "delay" => {
-            let requested = js.get_static(&argument, "providerRetryAfterMs")?;
-            let result = effect::leaf(js, "retryRequestedDelay", &fact(js, &requested), |kind, _| {
-                let value = js.get(&config, if kind == "mode" { "mode" } else { "maxDelayMs" })?;
-                Ok(if kind == "mode" {
-                    json!(js.text(&value))
-                } else {
-                    fact(js, &value)
-                })
-            })?;
-            if result.is_null() {
-                backoff(js, &config, &js.get(args, "3")?, &js.get(args, "4")?)
-            } else if result == "give-up" {
-                Ok(js.string("give-up"))
-            } else {
-                Ok(js.number(read_number(&result)))
-            }
-        }
+        "schedule" => stream(js, &config, &argument, args),
+        "delay" => match suggested(js, &config, &argument)? {
+            ProviderRetryDelay::Local => backoff(js, &config, &js.get(args, "3")?, &js.get(args, "4")?),
+            ProviderRetryDelay::GiveUp => Ok(js.string("give-up")),
+            ProviderRetryDelay::Requested(value) => Ok(js.number(value)),
+        },
         "allowed" => {
             let result = effect::leaf(js, "retryAllowed", &Value::Null, |kind, _| {
                 Ok(match kind {
@@ -46,6 +36,43 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
             effect::decode(js, &result)
         }
         _ => Err(js.error("TypeError", "Unknown Core retry operation")),
+    }
+}
+
+fn suggested<J: Js>(js: J, policy: &J::Value, failure: &J::Value) -> JsResult<J, ProviderRetryDelay> {
+    let requested = js
+        .numeric(&js.get_static(failure, "providerRetryAfterMs")?)
+        .unwrap_or(f64::NAN);
+    provider_delay_with(
+        requested,
+        || Ok(js.numeric(&js.get_static(policy, "maxDelayMs")?).unwrap_or(f64::NAN)),
+        || Ok(js.text(&js.get_static(policy, "mode")?).as_deref() == Some("always")),
+    )
+}
+
+fn stream<J: Js>(js: J, policy: &J::Value, failure: &J::Value, args: &J::Value) -> JsResult<J> {
+    let facts = RetryFacts {
+        retries: js.numeric(&js.get(args, "3")?).unwrap_or_default(),
+        aborted: js.truthy(&js.get(args, "4")?),
+        always: js.truthy(&js.get(args, "5")?),
+        allowed_code: js.truthy(&js.get(args, "6")?),
+        max_retries: js.numeric(&js.get(args, "7")?).unwrap_or_default(),
+    };
+    let code = js.text(&js.get_static(failure, "code")?).unwrap_or_default();
+    match schedule::schedule(facts, &code, || suggested(js, policy, failure))? {
+        Step::Aborted => Ok(js.string("aborted")),
+        Step::Failed => Ok(js.string("error")),
+        Step::Retry { attempt, next, delay } => {
+            let delay = match delay {
+                Some(delay) => js.number(delay),
+                None => backoff(js, policy, &js.number(attempt), &js.get(args, "8")?)?,
+            };
+            js.record(&[
+                ("attempt", js.number(attempt)),
+                ("nextAttemptNumber", js.number(next)),
+                ("delayMs", delay),
+            ])
+        }
     }
 }
 
@@ -135,11 +162,11 @@ impl<J: Js> Config<'_, J> {
                 self.codes = js.get_static(self.input, "retryableCodes")?;
                 json!(!js.nullish(&self.codes))
             }
-            "codesEmpty" => json!(js.numeric(&js.get_static(&self.codes, "length")?) == Some(0.0)),
+            "codeCount" => fact(js, &js.get_static(&self.codes, "length")?),
             "codesInvalid" => {
                 // Keep the caller's Array#some receiver and its sparse-array semantics.
                 let predicate = js.function(move |[value, _, _]| {
-                    Ok(js.boolean(js.string_units(&value).is_none_or(|length| length == 0.0)))
+                    Ok(js.boolean(crate::runtime::config::invalid_code(js.string_units(&value))))
                 })?;
                 json!(js.truthy(&js.call_static(&self.codes, "some", &[predicate])?))
             }
@@ -189,7 +216,7 @@ impl<J: Js> Config<'_, J> {
         let js = self.js;
         let mode = result.get("mode").and_then(Value::as_str).unwrap_or_default();
         let policy = js.record(&[("mode", js.string(mode))])?;
-        if mode == "normal" {
+        if result.get("maxRetries").is_some() {
             let retries = if self.negative_retries {
                 js.number(-0.0)
             } else {

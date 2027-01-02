@@ -122,6 +122,7 @@ impl Serialize for ToolChoice {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct ModelRequest {
+    pub(crate) retry_observer: Option<crate::composition::retry::schedule::Record>,
     pub(crate) attempts: super::AttemptLog,
     /// Stable conversation identity. Absent for a direct request outside a session.
     pub session_id: Option<String>,
@@ -164,6 +165,7 @@ impl ModelRequest {
             model: model.into(),
             session_id: None,
             attempts: Default::default(),
+            retry_observer: None,
             context_window: None,
             max_tokens: None,
             reasoning_effort: None,
@@ -277,6 +279,7 @@ impl RequestTemplate {
             max_tokens,
             reasoning_effort,
             attempts: Default::default(),
+            retry_observer: None,
             session_id: self.session_id.clone(),
             provider: self.provider().to_owned(),
             model: self.model().to_owned(),
@@ -301,18 +304,57 @@ impl RequestTemplate {
     }
 }
 
+type Teardown = Pin<Box<dyn Future<Output = Result<(), Error>> + Send>>;
+
 /// A fallible model stream. A dispatch failure is its first item.
-pub struct ModelStream(Pin<Box<dyn Stream<Item = Result<Chunk, Error>> + Send>>);
+pub struct ModelStream(
+    Pin<Box<dyn Stream<Item = Result<Chunk, Error>> + Send>>,
+    Option<Teardown>,
+);
 
 impl ModelStream {
     /// Own a provider stream until completion, cancellation or drop.
     pub fn new(stream: impl Stream<Item = Result<Chunk, Error>> + Send + 'static) -> Self {
-        Self(Box::pin(stream))
+        Self(Box::pin(stream), None)
+    }
+
+    /// Add cleanup to run on early close, e.g. returning a provider lease. None by default.
+    /// A retry decorator waits for this future before retrying. Natural exhaustion and
+    /// synchronous drop discard it. The stream must release resources safely on drop.
+    pub fn with_teardown(self, closing: impl Future<Output = ()> + Send + 'static) -> Self {
+        self.with_close(async move {
+            closing.await;
+            Ok(())
+        })
+    }
+
+    pub(crate) fn with_close(mut self, closing: impl Future<Output = Result<(), Error>> + Send + 'static) -> Self {
+        self.1 = Some(Box::pin(closing));
+        self
+    }
+
+    pub(crate) fn take_teardown(&mut self) -> Option<Teardown> {
+        self.1.take()
+    }
+
+    /// Release the stream, then await optional cleanup. By default this returns immediately.
+    /// A retry decorator applies its configured teardown timeout to this wait.
+    pub async fn close(mut self) -> Result<(), Error> {
+        let pending = self.take_teardown();
+        drop(self);
+        if let Some(closing) = pending {
+            closing.await?;
+        }
+        Ok(())
     }
 
     /// Read one chunk without prefetching.
     pub async fn next(&mut self) -> Option<Result<Chunk, Error>> {
-        self.0.next().await
+        let item = self.0.next().await;
+        if item.is_none() {
+            self.1 = None;
+        }
+        item
     }
 }
 

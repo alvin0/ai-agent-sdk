@@ -4,7 +4,7 @@ import { AwaitedEventQueue } from '../../packages/core/src/agent/loop/queue.ts'
 import { RunLedger } from '../../packages/core/src/agent/accounting/ledger.ts'
 import { resolveBounds } from '../../packages/core/src/agent/loop/turn/config.ts'
 import { resolveRuntimeLimits } from '../../packages/core/src/agent/define/session/config.ts'
-import { Admission, StreamAdmission } from '../../packages/core/src/stream/admission.ts'
+import { requireRustRuntime } from '../../packages/core/src/internal/rust-runtime/index.ts'
 import { runTurn } from '@alvin0/ai-agent-sdk-core/agent'
 import type { AgentEvent } from '@alvin0/ai-agent-sdk-core/agent'
 import { createApprovalBroker, fixedApprovalBroker } from '@alvin0/ai-agent-sdk-core/agent'
@@ -2098,12 +2098,12 @@ describe('runTurn', () => {
   })
 
   it('retains scalar checks for direct callers with fractional limits', () => {
-    const admission = new StreamAdmission(1.5, 100_000)
+    const admission = new (requireRustRuntime().StreamAdmission)(1.5, 100_000)
     try {
-      expect(admission.check(1)).toBe(Admission.Publish)
-      expect(admission.check(1)).toBe(Admission.EventLimit)
+      expect(admission.check(1)).toBe(0) // Publish
+      expect(admission.check(1)).toBe(2) // EventLimit
     } finally {
-      admission.dispose()
+      admission.free?.()
     }
   })
 

@@ -51,15 +51,29 @@ pub enum ProviderRetryDelay {
 }
 
 pub fn provider_retry_delay(always: bool, requested: f64, max_delay: f64) -> ProviderRetryDelay {
-    if !requested.is_finite() || requested <= 0.0 {
+    let Ok(delay) = provider_delay_with(
+        requested,
+        || Ok::<_, std::convert::Infallible>(max_delay),
+        || Ok(always),
+    );
+    delay
+}
+
+/// Ask for the ceiling only on a positive suggestion and consult the mode only above it.
+pub(crate) fn provider_delay_with<E>(
+    requested: f64,
+    maximum: impl FnOnce() -> Result<f64, E>,
+    always: impl FnOnce() -> Result<bool, E>,
+) -> Result<ProviderRetryDelay, E> {
+    Ok(if !requested.is_finite() || requested <= 0.0 {
         ProviderRetryDelay::Local
-    } else if requested <= max_delay {
+    } else if requested <= maximum()? {
         ProviderRetryDelay::Requested(requested)
-    } else if always {
+    } else if always()? {
         ProviderRetryDelay::Local
     } else {
         ProviderRetryDelay::GiveUp
-    }
+    })
 }
 
 /// Positive values are provider delays, zero requests local jitter, and -1

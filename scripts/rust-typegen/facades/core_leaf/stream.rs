@@ -194,64 +194,6 @@ pub(super) fn block_projection(module: &mut Module) {
     .emit(module);
 }
 
-#[path = "../../../../rust/core/src/protocol/admission_codes.rs"]
-mod admission_codes;
-
-pub(super) fn admission(module: &mut Module) {
-    use super::super::constants_shape::{self, Value as Constant};
-    use admission_codes::{AFTER_FINISH, BYTE_LIMIT, EVENT_LIMIT, PUBLISH, SUPPRESS};
-    link(
-        module,
-        false,
-        &[Value("requireRustRuntime")],
-        "../internal/rust-runtime/index.ts",
-    );
-    let codes = [
-        ("Publish", PUBLISH),
-        ("Suppress", SUPPRESS),
-        ("EventLimit", EVENT_LIMIT),
-        ("ByteLimit", BYTE_LIMIT),
-        ("AfterFinish", AFTER_FINISH),
-    ];
-    constants_shape::emit(
-        module,
-        true,
-        "Admission",
-        None,
-        Constant::Record(
-            codes
-                .into_iter()
-                .map(|(key, value)| (key, Constant::reference(value.to_string())))
-                .collect(),
-        )
-        .narrow(),
-    );
-    BoundClass {
-        name: "StreamAdmission",
-        generic: vec![],
-        constructor: Some(vec![required("maxEvents", "number"), required("maxBytes", "number")]),
-        readonly_param: None,
-        constructor_defaults: vec![],
-        binding: binding(vec![
-            ("operation", named("string"), false),
-            ("value", named("unknown"), true),
-        ]),
-        operation: "streamAdmission",
-        slots: vec![Ref("maxEvents"), Ref("maxBytes")],
-        packet: false,
-        interfaces: vec![],
-        fields: vec![],
-        methods: vec![
-            Method::new("check", vec![required("bytes", "number")], named("number")),
-            Method::new("isClosed", vec![required("index", "unknown")], named("boolean")),
-            Method::new("close", vec![required("index", "unknown")], named("void")),
-            Method::new("finish", vec![], named("void")),
-            Method::new("dispose", vec![], named("void")),
-        ],
-    }
-    .emit(module);
-}
-
 pub(super) fn idle_timer(module: &mut Module) {
     use super::super::Parameter;
     use super::forward::{Slot::HostMethod, callback};

@@ -28,10 +28,12 @@ use std::{collections::BTreeMap, future::Future, pin::Pin};
 
 pub(super) type Task<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 type Handler<I, O> = Box<dyn Fn(I) -> Task<O> + Send + Sync>;
+type RetryObserver = std::sync::Arc<dyn Fn(crate::runtime::ProviderRetryScheduledInput<'_>) + Send + Sync>;
 type FallibleHandler<I, O> = Handler<I, Result<O, Error>>;
 
 #[derive(Default)]
 pub(super) struct Handlers {
+    pub(super) provider_retry: Option<RetryObserver>,
     pub(super) renderer: crate::ToolErrorRendering,
     pub(super) logger: Option<crate::core::run_engine::agent::ToolLogger>,
     pub(super) hook_message_events: bool,

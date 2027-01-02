@@ -30,6 +30,10 @@ pub(super) fn retry(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult 
     Ok(policy)
 }
 
+pub(crate) fn invalid_code<T: From<u8> + PartialEq>(length: Option<T>) -> bool {
+    length.is_none_or(|value| value == T::from(0))
+}
+
 fn normal(path: &str, host: &mut PolicyEffect<'_>) -> PolicyResult {
     keys(host, "keys", &["mode", "maxRetries", "retryableCodes", "backoff"], path)?;
     let max = host("maxRetries", json!(DEFAULT_RETRIES))?;
@@ -41,8 +45,10 @@ fn normal(path: &str, host: &mut PolicyEffect<'_>) -> PolicyResult {
         return Err(error(format!("{path}.maxRetries must be a non-negative safe integer")));
     };
     let codes = if codes_present {
+        if host("codeCount", Value::Null)?.as_f64() == Some(0.0) {
+            return Err(error(format!("{path}.retryableCodes must not be empty")));
+        }
         for (effect, message) in [
-            ("codesEmpty", "must not be empty"),
             ("codesInvalid", "must contain only non-empty strings"),
             ("codesDuplicate", "must not contain duplicates"),
         ] {

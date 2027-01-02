@@ -1,6 +1,7 @@
 use crate::{
     composition::retry::Schedule,
-    execution::retry::{ProviderRetryDelay, RetryAdmission, RetryBackoff},
+    composition::retry::schedule::Step,
+    execution::retry::RetryBackoff,
     io::{AbortSignal, Host, Value, bridge::callback_error},
     retry_stream::{PrefixFacts, ReasoningPrefix},
 };
@@ -221,14 +222,16 @@ impl<H: Host> Effects<'_, H> {
                 Attempt::Forward(ids) => return emit(json!({ "kind": "forward", "ids": ids })).await,
                 Attempt::Failed(failure) => failure,
             };
-            match config.admission(&failure.code, failure.aborted, retries) {
-                RetryAdmission::Aborted => return emit(terminal("aborted", Some(failure.id))).await,
-                RetryAdmission::GiveUp => return emit(terminal("error", Some(failure.id))).await,
-                RetryAdmission::Retry => {}
-            }
-            retries += 1.0;
-            let Some(delay) = self.retry_delay(&config, &failure, retries).await? else {
-                return emit(terminal("error", Some(failure.id))).await;
+            let requested = failure.provider_retry_after_ms.unwrap_or(0.0);
+            let (attempt, suggested) = match config.step((&failure.code, requested), failure.aborted, retries) {
+                Step::Aborted => return emit(terminal("aborted", Some(failure.id))).await,
+                Step::Failed => return emit(terminal("error", Some(failure.id))).await,
+                Step::Retry { attempt, delay, .. } => (attempt, delay),
+            };
+            retries = attempt;
+            let delay = match suggested {
+                Some(ms) => ms,
+                None => self.retry_delay(&config, retries).await?,
             };
             self.call(
                 "retry",
@@ -246,19 +249,12 @@ impl<H: Host> Effects<'_, H> {
         }
     }
 
-    async fn retry_delay(&self, config: &Schedule, failure: &Failure, retry: f64) -> Result<Option<f64>, Value> {
-        match config.delay(failure.provider_retry_after_ms.unwrap_or(0.0)) {
-            ProviderRetryDelay::GiveUp => Ok(None),
-            ProviderRetryDelay::Requested(delay) => Ok(Some(delay)),
-            ProviderRetryDelay::Local => {
-                let sample: Option<f64> = self.read("random", Value::Null).await?;
-                config
-                    .backoff
-                    .delay(retry, sample.unwrap_or(f64::NAN))
-                    .map(Some)
-                    .map_err(|error| json!({ "message": error.to_string() }))
-            }
-        }
+    async fn retry_delay(&self, config: &Schedule, retry: f64) -> Result<f64, Value> {
+        let sample: Option<f64> = self.read("random", Value::Null).await?;
+        config
+            .backoff
+            .delay(retry, sample.unwrap_or(f64::NAN))
+            .map_err(|error| json!({ "message": error.to_string() }))
     }
 }
 

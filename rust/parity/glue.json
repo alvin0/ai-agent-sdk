@@ -345,10 +345,17 @@
     "modules": [
       "core/decision/runtime/evaluate.rs", "core/decision/runtime.rs"
     ]},
-  {"audited": false, "kind": "business", "core": "execution", "decision": "Classify retryable attempts and resolve delays.",
-    "modules": [
-      "core/retry_policy.rs"
-    ]},
+  {"audited": true, "kind": "compatibility", "core": "execution", "decision": "Read JS policy fields, retain Array and Set behavior, sample caller randomness and freeze the result.",
+    "evidence": {
+      "deleted": ["core/stream_admission.rs"],
+      "items": ["protocol.rs#StreamAdmission","protocol/window.rs#WindowedAdmission",
+        "composition/retry/schedule.rs#schedule","execution/retry.rs#provider_delay_with",
+        "runtime/config.rs#invalid_code","composition/retry/policy.rs#Schedule"],
+      "fixtures": ["upgrade-retry-scheduling","upgrade-request-policy","upgrade-retry-policy-model",
+        "upgrade-model-calls","upgrade-small-request"],
+      "removed": "Removed code validation and provider delay classification from the adapter. The core chooses terminal state, attempt numbers, provider or local delay and retry notification fields. Deleted the test-only stream admission facade and its separate tracker. Binding tests now use the protocol admission tracker directly."
+    },
+    "modules": ["core/retry_policy.rs"]},
   {"audited": false, "kind": "business", "core": "history", "decision": "Decide append, replay, cursor recovery and checkpoint ordering.",
     "modules": [
       "core/journal/batch.rs", "core/journal/capture.rs", "core/journal/delivery.rs", "core/journal/disk.rs", "core/journal/retention.rs",
@@ -476,10 +483,6 @@
       "removed": "Removed auth normalization and non-object base selection. Native and opaque patches share route, model and agent precedence, deletion, nested update and replacement."
     },
     "modules": ["core/provider/http_surface_merge.rs"]},
-  {"audited": false, "kind": "business", "core": "run_engine", "decision": "Advance pending effects, enforce model deadlines and settle the run.",
-    "modules": [
-      "core/stream_admission.rs"
-    ]},
   {"audited": false, "kind": "business", "core": "run_engine", "decision": "Select session options, grant admission and release session resources.",
     "modules": [
       "core/composition/session_config.rs"

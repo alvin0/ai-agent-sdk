@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## When a failed model call is tried again is decided in the core (2027-01-02)
+
+- **Range:** the commit after `71188ff3`. Core ABI 1060 → 1061. Business modules in `js_glue`: 42 → 40. Matrix: 48 → 49 done (`retry`), 70 → 69 partial. 0 open faults.
+- **Moved to the core:** whether a call ends as aborted or failed or is tried again, the number of the next attempt, and whether the wait comes from the provider or from the own backoff (`composition/retry/schedule.rs`, `execution/retry.rs`). The binding still reads the policy object of the caller, asks its random source and waits. `retry_policy.rs` is counted as compatibility since this commit.
+- **Removed:** `stream_admission.rs` with its generated class. It was used by tests only, not by the SDK, and was never exported. The tests use the tracker of the core now.
+- **New for Rust applications:** a validated policy can be read (`RetryPolicy::resolve`), a wait can be observed before the `on_retry` callback (`on_provider_retry`), cleanup of a failed attempt has a time limit of 30 seconds that can be changed (`teardown_timeout`), a model stream can bring its own cleanup, and the old date forms of `Retry-After` are read.
+- **Checks of the lane:** 630 tests of the Rust consumer, 161 comparisons on 0.1.19 in 23 files, 2,835 native and 1,532 WASM tests of the upgrade and protocol suites. The complete suites run on GitHub.
+
 ## The list of lost test files respects the shards of CI (2027-01-02)
 
 - **Range:** the commit after `03931d88`. Only two scripts of the test runner change, no product code. Counts are unchanged: 42 business modules, 48 rows done, 70 partial, 0 open faults.

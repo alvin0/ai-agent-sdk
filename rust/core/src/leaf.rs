@@ -73,6 +73,8 @@ pub fn dispatch(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result
         | "retryBuffer"
         | "retrySignal"
         | "retryEmpty"
+        | "retryTeardown"
+        | "retryTimeout"
         | "retryBackoff"
         | "retryRequestedDelay"
         | "retryAllowed" => retry::dispatch(operation, input, host),
