@@ -37,8 +37,17 @@ impl Teardown {
     }
 
     pub(super) async fn finish(&self) -> Result<(), Error> {
+        self.wait(self.cancel.clone()).await
+    }
+
+    pub(super) async fn close(&self) -> Result<(), Error> {
+        // The operation is already cancelled. Cleanup gets its own timer.
+        self.wait(Cancel::new()).await
+    }
+
+    async fn wait(&self, cancel: Cancel) -> Result<(), Error> {
         let Some(closing) = self.take() else { return Ok(()) };
-        let timer = (self.sleep)(self.cancel.clone(), self.timeout);
+        let timer = (self.sleep)(cancel, self.timeout);
         match select(closing, timer).await {
             Either::Left((result, _)) => result,
             Either::Right((result, _)) => {

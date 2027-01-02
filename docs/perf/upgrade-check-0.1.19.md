@@ -10,8 +10,8 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
-| `maxModelRequestBytes` set exactly to the size of the request | the request is sent, its abort signal does not count (808 bytes in the test) | the request is refused, the signal counts with 12 bytes |
-| `modelIdleTimeoutMs` ends a model stream | the report names a second error for the model call, `OPERATION_TERMINAL_MISSING`, or `MODEL_TEARDOWN_TIMEOUT` when the stream does not close in time | the second error is missing, the error of the turn is there in both |
+| An application records costs itself (`RunAccountingPort`) and its `usageStop` already asks to stop because usage is missing | the run ends with `USAGE_REQUIRED` and calls no model | the request to stop is ignored, the model is called and the run completes |
+| Such a recording asks to stop after a model call, and an `onTurnEnd` hook succeeds | the hook is recorded as successful, the turn as failed | the hook is recorded as failed, too |
 
 The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on purpose: it counts the CPU time of the worker, 0.1.19 counted the time of the wall clock. On a busy machine a program gets more time than before, on a quiet one the same, and `wallMs` still limits the whole program. Node versions without `process.threadCpuUsage` count the wall time as before. The project owner decides whether this stays. The other suspicions from the reading were run and behave as in 0.1.19, which rules out only the cases that were run.
 
@@ -175,6 +175,8 @@ These faults were in the Rust versions int32y to int59. None of them was ever pu
 - The same for `spawn_agents`, `close_agent` and `wait_agents`: each has the time limit of 0.1.19 again. No wrong result was seen here, the limits were missing in the source.
 - A reply of a service with an unused field that is nested very deeply or holds half of a surrogate pair was refused or read as empty. This concerned the logins of Copilot, Codex and Antigravity, the refresh and the claims of a Codex token, the lists of models, embeddings, decisions and the stream of Antigravity. Earlier tool arguments with 130 levels or more stopped a run on Gemini. All of them are read and sent as in 0.1.19 again.
 - Two warnings about a budget in one step: when a `Notification` hook asked to stop at the first, the second one was not delivered. Both arrive before the stop again.
+- A request exactly as large as `maxModelRequestBytes` was refused, because its abort signal counted with 12 bytes. It is sent again.
+- When `modelIdleTimeoutMs` ended a model stream, the report lacked the second error for the model call. `OPERATION_TERMINAL_MISSING` or `MODEL_TEARDOWN_TIMEOUT` is there again.
 - A message that an `afterToolBatch` interceptor sent with `inject()` came before a message that the interceptor added itself. The order is that of 0.1.19 again, in the history and in the next request.
 - An image with an unknown `detail` in a large history switched off the summary. The history is summarized first again, also in a standalone compactor in Rust.
 - The error about the lock of the Codex credentials came before a lock file that opened late was closed and removed. It comes after that again.

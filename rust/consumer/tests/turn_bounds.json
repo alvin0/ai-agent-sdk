@@ -1,0 +1,99 @@
+{
+  "reviews": [
+    {
+      "dispatched": [
+        true,
+        true
+      ],
+      "mode": "accept",
+      "prompts": [
+        {
+          "text": "draft",
+          "reason": {
+            "kind": "budget-exhausted",
+            "budget": "steps",
+            "forcedFinalAnswer": true
+          }
+        }
+      ],
+      "checks": 1,
+      "text": "final",
+      "steps": 4,
+      "toolCalls": 1
+    },
+    {
+      "dispatched": [
+        true,
+        false
+      ],
+      "mode": "exclude",
+      "prompts": [
+        {
+          "text": "draft",
+          "reason": {
+            "kind": "budget-exhausted",
+            "budget": "steps",
+            "forcedFinalAnswer": true
+          }
+        }
+      ],
+      "checks": 1,
+      "text": "final",
+      "steps": 4,
+      "toolCalls": 1
+    },
+    {
+      "dispatched": [
+        true
+      ],
+      "mode": "skip",
+      "prompts": [
+        {
+          "text": "draft",
+          "reason": {
+            "kind": "budget-exhausted",
+            "budget": "steps",
+            "forcedFinalAnswer": true
+          }
+        }
+      ],
+      "checks": 0,
+      "text": "draft",
+      "steps": 2,
+      "toolCalls": 1
+    },
+    {
+      "dispatched": [
+        true,
+        true
+      ],
+      "mode": "reject",
+      "prompts": [
+        {
+          "text": "draft",
+          "reason": {
+            "kind": "budget-exhausted",
+            "budget": "steps",
+            "forcedFinalAnswer": true
+          }
+        }
+      ],
+      "checks": 1,
+      "text": "draft",
+      "steps": 4,
+      "toolCalls": 1
+    }
+  ],
+  "custom": [
+    [],
+    [],
+    [
+      "Tool budget: 2 of 4 calls remain in this turn. Stop broad exploration, make the necessary edits, and reserve calls for verification. When the budget runs out no further work call will run, so finish with what you can still verify."
+    ]
+  ],
+  "quiet": [
+    [],
+    [],
+    []
+  ]
+}

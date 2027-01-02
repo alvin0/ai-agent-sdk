@@ -1,6 +1,6 @@
 //! Typed command construction and terminal history projection shared by agents and teams.
 use super::super::{Input, TraceDetails, commands::CutOff};
-use super::{AbortStep, Arc, CallTiming, Message, Moment, Packet, Stamp, Start};
+use super::{AbortStep, Arc, CallTiming, Error, Message, Moment, Packet, Stamp, Start};
 
 impl super::Session {
     /// True when injected or committed input still needs an answer.
@@ -84,7 +84,11 @@ impl AbortStep {
         (model, performed): (Option<CallTiming>, bool),
     ) -> Self {
         let stamp: Stamp = now.into();
+        use crate::run_engine::turn::{ModelClose, StreamTail};
+        let cleanup = model.as_ref().and_then(|call| call.cleanup.as_ref());
         Self {
+            teardown_expired: matches!(cleanup, Some(ModelClose::TeardownTimedOut { .. })),
+            tail: matches!(cleanup, Some(ModelClose::Closed)).then(StreamTail::ended),
             model_timing: model.map(|call| call.end(stamp.clone())),
             stamp,
             message: Some(reason),
@@ -99,5 +103,55 @@ impl Packet {
         if let Some(Ok(response)) = self.end.as_mut().map(|end| &mut end.result) {
             response.messages = history.iter().skip(boundary).cloned().collect();
         }
+    }
+}
+
+impl super::Session {
+    /// Preserve a cancellation that happened before dispatch.
+    pub fn start_with_signal(&mut self, input: RunInput, reason: Option<&str>) -> Result<Packet, Error> {
+        self.start_configured(input, reason, (self.request_settings, None))
+    }
+
+    /// Admit a request using the template's output format and an optional host validator.
+    pub fn start_request(
+        &mut self,
+        input: RunInput,
+        reason: Option<&str>,
+        output: (&super::RequestTemplate, bool),
+    ) -> Result<Packet, Error> {
+        let mut settings = self.request_settings;
+        settings.structured = output.0.structured();
+        settings.validate = output.1;
+        settings.strict = output.0.strict();
+        self.start_configured(input, reason, (settings, Some(output.0)))
+    }
+
+    fn start_configured(
+        &mut self,
+        input: RunInput,
+        reason: Option<&str>,
+        (settings, template): (super::RequestSettings, Option<&super::RequestTemplate>),
+    ) -> Result<Packet, Error> {
+        self.check_open()?;
+        self.boundary = self.state.history.len();
+        let queue = input.stream.then(super::RunEvents::typed);
+        let mut command = Start::typed(input, reason, settings);
+        if let Some(template) = template {
+            command.route = template.target.clone();
+            command.request_limit = template.request_limit()?;
+        }
+        command.programs = self.programs.as_deref().cloned();
+        command.trace_details.hook_message_events = self.hook_message_events;
+        if self.state.lifecycle.is_some() {
+            let id = self.lifecycle_id();
+            let source =
+                super::super::lifecycle::instruction_id(&self.agent_id, self.instruction_units).map(str::to_owned);
+            command.lifecycle = Some(super::super::lifecycle::Identity::typed(id.to_owned(), source));
+        }
+        let mut packet = self.state.start_run(command, queue, super::publication::owned)?;
+        if let Some(reason) = reason {
+            packet.cancelled(reason.to_owned());
+        }
+        Ok(self.attach_history(packet))
     }
 }

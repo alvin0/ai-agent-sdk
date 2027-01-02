@@ -122,7 +122,7 @@ impl Model for Retrying {
             prefix: prefix(self.policy.reasoning),
         };
         ModelStream::new(stream::unfold(State::Open(Box::new(probe)), State::next))
-            .with_close(async move { closing.finish().await })
+            .with_close(async move { closing.close().await })
     }
 }
 

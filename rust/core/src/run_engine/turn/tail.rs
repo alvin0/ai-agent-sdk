@@ -22,6 +22,13 @@ pub(in crate::run_engine) struct StreamTail {
 }
 
 impl StreamTail {
+    pub(in crate::run_engine) fn ended() -> Self {
+        Self {
+            ended: true,
+            ..Self::default()
+        }
+    }
+
     /// A direct cursor can read ahead of the consumer. Only one additional read can be in
     /// flight in the adapter loop. It contributes accounting evidence but no events.
     pub(in crate::run_engine) fn at_delivery(mut self, event: Option<Delivered>, run: &AgentRun) -> Self {

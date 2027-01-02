@@ -115,6 +115,7 @@ pub use core::run_engine::agent::{
     RetryDecision, Role, SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool, ToolBudget, ToolChoice,
     ToolContext, ToolDecision, ToolReview, ToolSchema, Usage, model_stream, tool,
 };
+pub use core::run_engine::agent::{AutoLimit, FinalAnswer, FinalPrompt, TurnFinalize};
 pub use core::run_engine::agent::{BudgetTrigger, GuardLimits, LedgerLimits, ToolBudgetPolicy};
 pub use core::run_engine::agent::{
     Document, DocumentSource, Image, ImageDetail, ImageSource, InputModality, InputPolicy, MessageSource, UserInput,

@@ -60,14 +60,7 @@ impl Team {
         (prompt, base): (bool, &Definition),
     ) -> Result<Batch, Error> {
         self.check(member)?;
-        let programs = if base.programs.is_empty() {
-            None
-        } else {
-            let mut definition = base.clone();
-            self.project(member, &mut definition, Vec::new())?;
-            definition.program_config()?
-        };
-        self.open_turn(member, input, (prompt, programs))
+        self.open_turn(member, input, (prompt, Some(base)))
     }
 
     /// Borrow the selected member's maintenance continuation without transferring its inbox.
@@ -178,9 +171,10 @@ impl Team {
         &mut self,
         member: Member,
         input: RunInput,
-        (prompt, programs): (bool, Option<crate::run_engine::program::Config>),
+        (prompt, base): (bool, Option<&Definition>),
     ) -> Result<Batch, Error> {
         self.check(member)?;
+        let projection = self.turn_projection(member, base)?;
         let session = self.state.session(member.0)?;
         session.check_admission()?;
         let has_lifecycle = session.lifecycle.is_some();
@@ -221,7 +215,8 @@ impl Team {
         };
         let mut start = Start::typed(input, None, settings);
         start.lifecycle = lifecycle;
-        start.programs = programs;
+        start.programs = projection.programs;
+        start.request_limit = projection.request_limit;
         if member == Member::lead() && self.join.wake.is_none() {
             self.state.reserve_lead()?;
         }

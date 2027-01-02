@@ -19,6 +19,7 @@ impl ModelStream {
     }
 
     /// Add cleanup to run on early close, e.g. returning a provider lease. None by default.
+    /// Runs await it before reporting a cancellation, timeout or rejected response.
     /// A retry decorator waits for this future before retrying. Natural exhaustion and
     /// synchronous drop discard it. The stream must release resources safely on drop.
     pub fn with_teardown(self, closing: impl Future<Output = ()> + Send + 'static) -> Self {
@@ -141,12 +142,19 @@ impl PreparedAdapterCall {
 /// The pending future stays owned across interrupted reads.
 pub struct ModelDispatch {
     pending: Option<ModelDiscovery<ModelStream>>,
+    signal: Cancel,
+    timeout: std::time::Duration,
     stream: Option<ModelStream>,
 }
 
 impl ModelDispatch {
     /// Prepare on the first read. No background work runs after drop.
-    pub fn new(model: std::sync::Arc<dyn Model>, request: ModelRequest) -> Self {
+    pub fn new(model: std::sync::Arc<dyn Model>, mut request: ModelRequest) -> Self {
+        request.cancel = request.cancel.model_signal();
+        let signal = request.cancel.clone();
+        let timeout = request.limits.teardown_timeout.unwrap_or_else(|| {
+            std::time::Duration::from_millis(crate::composition::retry::schedule::DEFAULT_TEARDOWN_MS)
+        });
         let pending = Box::pin(async move {
             let prepared = model
                 .prepare_call(request.provider.clone(), request.model.clone(), request.cancel.clone())
@@ -154,9 +162,21 @@ impl ModelDispatch {
             Ok(prepared.stream(request))
         });
         Self {
+            signal,
+            timeout,
             pending: Some(pending),
             stream: None,
         }
+    }
+
+    /// Cancel just this call, release the stream, then return any outstanding cleanup.
+    pub fn stop(mut self, reason: &str) -> Option<ModelCleanup> {
+        self.signal.cancel(reason);
+        let pending = self.stream.as_mut()?.take_teardown()?;
+        Some(ModelCleanup {
+            pending,
+            timeout: self.timeout,
+        })
     }
 
     /// Read one item, including a preparation failure as the first and only item.
@@ -170,5 +190,48 @@ impl ModelDispatch {
             }
         }
         self.stream.as_mut()?.next().await
+    }
+}
+
+/// An early close in progress. A host must keep the original deadline across polls.
+pub struct ModelCleanup {
+    pending: Teardown,
+    timeout: std::time::Duration,
+}
+
+impl ModelCleanup {
+    /// Maximum wait from the start of close. Defaults to 30 seconds.
+    pub fn timeout(&self) -> std::time::Duration {
+        self.timeout
+    }
+
+    /// Race cleanup against the host timer. Return whether the wait expired.
+    pub async fn expired(&mut self, elapsed: impl Future<Output = ()>) -> bool {
+        use futures_util::future::{Either, select};
+        match select(self.pending.as_mut(), std::pin::pin!(elapsed)).await {
+            Either::Left((result, _)) => matches!(result, Err(Error::Model {code,..})
+                if code == crate::composition::retry::schedule::TIMEOUT_CODE),
+            Either::Right(_) => true,
+        }
+    }
+
+    /// Outcome of the bounded wait, shared by interrupted and refused calls.
+    pub fn outcome(&self, expired: bool) -> crate::run_engine::turn::ModelClose {
+        use crate::run_engine::turn::ModelClose;
+        if expired {
+            ModelClose::TeardownTimedOut {
+                milliseconds: self.timeout.as_secs_f64() * 1000.0,
+            }
+        } else {
+            ModelClose::Closed
+        }
+    }
+
+    /// Settle a rejected response after the deadline or provider cleanup.
+    pub fn receipt(&self, id: crate::run_engine::EffectId, expired: bool) -> crate::run_engine::Completion {
+        crate::run_engine::Completion::ModelClosed {
+            id,
+            close: self.outcome(expired),
+        }
     }
 }

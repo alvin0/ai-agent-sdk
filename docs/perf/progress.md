@@ -2,6 +2,16 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## All limits of a run work in Rust, two differences are corrected (2027-01-02)
+
+- **Range:** the commit after `a84e961c`. Core ABI stays 1061. Matrix: 54 → 55 done (`limits`, 89 names), 64 → 63 partial. Business modules in `js_glue` stay at 34.
+- **Corrected:** the two rows of this morning, the size limit of a request and the second error after an idle model stream.
+- **Open faults: 2, both new** and both for applications that bring their own cost recording (`RunAccountingPort`). A stop that the recording asked for before the run is ignored, and a successful `onTurnEnd` hook is recorded as failed when the recording stops the turn. They were run on 0.1.19 and on this branch and are corrected with the next part (reports).
+- **New for Rust applications:** a limit for the bytes of a request, removal of a single inherited limit (`automatic_limit`), a review of the final answer with chosen tools (`finalize`), reminders before the tool budget ends, and a wait for the cleanup of a model stream that is ended early (30 seconds, can be changed).
+- **Deliberate difference of the Rust API:** there is no time limit for the cleanup of a stopped tool. Rust drops the tool before the result is published, so nothing is left to wait for. Tests show it for a time limit and for a cancelled run.
+- **Checks of the lane:** 645 tests of the Rust consumer, 349 tests of the CI job "Rust (default)", 416 comparisons on 0.1.19, native debug 3,013 of 3,016. The failures are in two files that were too slow there (`image-retention`, `multi-agent-bench`), both pass on the optimized build with unchanged limits. WASM runs on GitHub.
+- **CI of `a84e961c`:** green, all 33 jobs.
+
 ## Usage, the reserve for the final answer and context budgets are counted in the core (2027-01-02)
 
 - **Range:** the commit after `9c6de748`. Core ABI stays 1061. Business modules in `js_glue`: 37 → 34. Matrix: 52 → 54 done (`usage`, `repetition`), 66 → 64 partial. 2 open faults, both belong to the next part (limits).

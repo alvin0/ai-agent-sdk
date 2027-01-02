@@ -62,8 +62,15 @@ impl Round {
 
     /// The engine has closed the stream that it refused.
     pub(super) fn call_end(&self) -> Result<CallEnd, Fault> {
-        if self.admission.failure().is_some() {
-            return super::tail::closed_call(self.refused.finish.as_ref().or(self.finish.as_ref()));
+        if let Some(failure) = self.admission.failure() {
+            let finish = self.refused.finish.as_ref().or(self.finish.as_ref());
+            // A timer wins against a pending read. It cannot supply a terminal
+            // receipt for the provider. A refused chunk instead closes between reads.
+            return match failure.code.as_str() {
+                "MODEL_TEARDOWN_TIMEOUT" => Ok(CallEnd::Stuck),
+                "MODEL_TIMEOUT" if finish.is_none() => Ok(CallEnd::Silent),
+                _ => super::tail::closed_call(finish),
+            };
         }
         Ok(if self.finish.is_some() {
             CallEnd::Finished

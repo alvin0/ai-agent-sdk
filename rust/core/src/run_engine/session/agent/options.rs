@@ -188,12 +188,14 @@ impl Limits {
             total_tokens: self.total_tokens.or(defaults.total_tokens),
             model_timeout: self.model_timeout.or(defaults.model_timeout),
             model_idle: self.model_idle.or(defaults.model_idle),
+            teardown_timeout: self.teardown_timeout.or(defaults.teardown_timeout),
             timeout: self.timeout.or(defaults.timeout),
             final_report_reserve_tokens: self
                 .final_report_reserve_tokens
                 .or(defaults.final_report_reserve_tokens),
             finalize_steps: self.finalize_steps.or(defaults.finalize_steps),
             turn_duration: self.turn_duration.or(defaults.turn_duration),
+            model_request_bytes: self.model_request_bytes.or(defaults.model_request_bytes),
             model_response_bytes: self.model_response_bytes.or(defaults.model_response_bytes),
             model_stream_events: self.model_stream_events.or(defaults.model_stream_events),
             tool_result_bytes: self.tool_result_bytes.or(defaults.tool_result_bytes),

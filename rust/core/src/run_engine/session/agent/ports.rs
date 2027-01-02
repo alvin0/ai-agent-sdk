@@ -26,6 +26,7 @@ pub trait Random: Send + Sync {
 struct Signal {
     reason: OnceLock<String>,
     waiters: Mutex<Vec<Weak<AtomicWaker>>>,
+    children: Mutex<Vec<Weak<Signal>>>,
 }
 
 /// Cooperative cancellation. All clones observe the first reason.
@@ -38,10 +39,28 @@ impl Cancel {
         Self::default()
     }
 
+    // The call can close without cancelling the run. A team close must reach
+    // the provider immediately even while another member is being drained.
+    pub(super) fn model_signal(&self) -> Self {
+        let child = Self::new();
+        let mut children = self.0.children.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(reason) = self.reason() {
+            child.cancel(reason);
+        } else {
+            children.retain(|child| child.strong_count() != 0);
+            children.push(Arc::downgrade(&child.0));
+        }
+        child
+    }
+
     /// Cancel once, waking every waiting task.
     pub fn cancel(&self, reason: impl Into<String>) {
         if self.0.reason.set(reason.into()).is_err() {
             return;
+        }
+        let children = std::mem::take(&mut *self.0.children.lock().unwrap_or_else(|e| e.into_inner()));
+        for child in children.into_iter().filter_map(|child| child.upgrade()) {
+            Cancel(child).cancel(self.reason().unwrap_or_default());
         }
         let waiters = std::mem::take(&mut *self.0.waiters.lock().unwrap_or_else(|e| e.into_inner()));
         for waiter in waiters.into_iter().filter_map(|w| w.upgrade()) {

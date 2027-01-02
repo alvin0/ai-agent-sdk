@@ -23,6 +23,7 @@ mod providers;
 pub use evidence::{EvidenceReducer, reduce_evidence};
 mod standalone;
 pub use standalone::ContextCompactor;
+mod bounds;
 mod retry;
 mod run;
 mod snapshot;

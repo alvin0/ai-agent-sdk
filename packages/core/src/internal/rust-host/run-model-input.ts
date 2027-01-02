@@ -82,9 +82,12 @@ function cachedEncoder() {
 
 function measure(bytes: number, base: Base, forcedSystem?: string) {
   const codec = cachedEncoder()
+  // Admission precedes attachment of the host's AbortSignal.
+  const { signal: _signal, ...descriptor } = base
   const limit = { bytes } as Limit
   for (const plan of stages()) {
-    limit[plan.label] = codec.encode(JSON.stringify(project({ ...base, messages: [] }, plan, forcedSystem))).byteLength
+    const input = project({ ...descriptor, messages: [] }, plan, forcedSystem)
+    limit[plan.label] = codec.encode(JSON.stringify(input)).byteLength
   }
   return limit
 }

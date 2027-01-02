@@ -173,3 +173,42 @@ impl Team {
         Ok(())
     }
 }
+
+#[derive(Default)]
+pub(super) struct TurnProjection {
+    pub(super) programs: Option<crate::run_engine::program::Config>,
+    pub(super) request_limit: Option<crate::run_engine::model_request_limit::Limit>,
+}
+
+impl Team {
+    pub(super) fn turn_projection(&self, member: Member, base: Option<&Definition>) -> Result<TurnProjection, Error> {
+        let Some(base) = base else {
+            return Ok(TurnProjection::default());
+        };
+        let programs = if base.programs.is_empty() {
+            None
+        } else {
+            let mut definition = base.clone();
+            self.project(member, &mut definition, Vec::new())?;
+            definition.program_config()?
+        };
+
+        let request_limit = if base.limits.model_request_bytes.is_some() {
+            let tools = self
+                .state
+                .0
+                .managed
+                .iter()
+                .flat_map(|owner| owner.model_tools(member.0))
+                .map(ToolSchema::from)
+                .collect();
+            self.template(member, base, tools)?.request_limit()?
+        } else {
+            None
+        };
+        Ok(TurnProjection {
+            programs,
+            request_limit,
+        })
+    }
+}

@@ -1,0 +1,92 @@
+{
+  "rows": [
+    {
+      "mode": "timeout",
+      "call": "unknown",
+      "released": true,
+      "status": "error",
+      "codes": [
+        "USAGE_MISSING",
+        "OPERATION_TERMINAL_MISSING",
+        "MODEL_TIMEOUT"
+      ]
+    },
+    {
+      "mode": "timeout-stuck",
+      "call": "unknown",
+      "released": false,
+      "status": "error",
+      "codes": [
+        "USAGE_MISSING",
+        "MODEL_TEARDOWN_TIMEOUT",
+        "MODEL_TEARDOWN_TIMEOUT"
+      ]
+    },
+    {
+      "mode": "total",
+      "call": "unknown",
+      "released": true,
+      "status": "error",
+      "codes": [
+        "USAGE_MISSING",
+        "OPERATION_TERMINAL_MISSING",
+        "MODEL_TIMEOUT"
+      ]
+    },
+    {
+      "mode": "total-stuck",
+      "call": "unknown",
+      "released": false,
+      "status": "error",
+      "codes": [
+        "USAGE_MISSING",
+        "MODEL_TEARDOWN_TIMEOUT",
+        "MODEL_TEARDOWN_TIMEOUT"
+      ]
+    },
+    {
+      "mode": "cancel",
+      "call": "unknown",
+      "released": true,
+      "status": "aborted",
+      "codes": [
+        "USAGE_MISSING",
+        "OPERATION_TERMINAL_MISSING",
+        "OPERATION_FAILED"
+      ]
+    },
+    {
+      "mode": "cancel-stuck",
+      "call": "unknown",
+      "released": false,
+      "status": "aborted",
+      "codes": [
+        "USAGE_MISSING",
+        "MODEL_TEARDOWN_TIMEOUT",
+        "OPERATION_FAILED"
+      ]
+    },
+    {
+      "mode": "limit",
+      "call": "aborted",
+      "released": true,
+      "status": "error",
+      "codes": [
+        "USAGE_MISSING",
+        "MODEL_RESPONSE_TOO_LARGE"
+      ]
+    },
+    {
+      "mode": "limit-stuck",
+      "call": "unknown",
+      "released": false,
+      "status": "error",
+      "codes": [
+        "USAGE_MISSING",
+        "MODEL_TEARDOWN_TIMEOUT",
+        "MODEL_TEARDOWN_TIMEOUT"
+      ]
+    }
+  ],
+  "tool": "TOOL_TIMEOUT"
+}

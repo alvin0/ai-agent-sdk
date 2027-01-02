@@ -58,6 +58,16 @@ impl CatalogWidth {
 }
 
 impl Limit {
+    pub(super) fn measure<E>(maximum: u32, width: impl Fn(ModelStage) -> Result<u64, E>) -> Result<Self, E> {
+        Ok(Self {
+            bytes: Some(maximum.into()),
+            standard: width(ModelStage::Standard)?,
+            process: width(ModelStage::Process)?,
+            final_answer: width(ModelStage::Final)?,
+            forced_final: width(ModelStage::ForcedFinal)?,
+        })
+    }
+
     fn add_bytes(self, bytes: u64) -> Result<Self, Fault> {
         let add = |size: u64| size.checked_add(bytes).ok_or(Fault::InvalidConfig);
         let output = Self {

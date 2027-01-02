@@ -53,6 +53,8 @@ pub struct Limits {
     pub total_tokens: Option<u32>,
     /// Maximum elapsed time of a model call.
     pub model_timeout: Option<Duration>,
+    /// Time to await an interrupted model stream's cleanup. Defaults to 30 seconds.
+    pub teardown_timeout: Option<Duration>,
     /// Maximum interval between chunks.
     pub model_idle: Option<Duration>,
     /// Maximum elapsed time of a run.
@@ -63,6 +65,9 @@ pub struct Limits {
     pub finalize_steps: Option<u8>,
     /// Elapsed work time before requesting the final answer. Unbounded by default.
     pub turn_duration: Option<Duration>,
+    /// Maximum serialized request bytes, including the system, tools and projected history.
+    /// By default the session inherits its agent's request limit.
+    pub model_request_bytes: Option<u32>,
     /// Bytes accepted from a model response. Defaults to 32 MiB.
     pub model_response_bytes: Option<u32>,
     /// Stream events per response. Defaults to the engine limit.
@@ -132,18 +137,26 @@ impl Limits {
             self.total_tokens,
             self.tool_result_bytes,
             self.tool_result_tokens,
+            self.model_request_bytes,
             self.model_response_bytes,
             self.model_stream_events,
         ];
         let times = [
             self.model_timeout,
             self.model_idle,
+            self.teardown_timeout,
             self.timeout,
             self.turn_duration,
             self.tool_duration,
         ];
         if counts.contains(&Some(0)) || times.into_iter().flatten().any(|d| d.is_zero()) {
             return Err(Error::config("limits must be positive"));
+        }
+        if self
+            .teardown_timeout
+            .is_some_and(|duration| duration > Duration::from_millis(u64::from(u32::MAX)))
+        {
+            return Err(Error::config("model teardown outside the supported range"));
         }
         self.model_limits().map(drop)
     }
@@ -160,6 +173,10 @@ impl Limits {
 /// Immutable agent settings. A session receives its own copy before applying overrides.
 #[derive(Clone, Debug, Default)]
 pub struct Definition {
+    /// Optional callbacks for reviewing a final answer. No custom review by default.
+    pub finalize: Option<super::TurnFinalize>,
+    /// Remaining calls that trigger a reminder. Omission selects the built-in schedule.
+    pub tool_budget_remind_at: Option<Vec<u32>>,
     /// Source ids and revisions in registration order. Empty for agents using only fixed tools.
     pub source_revisions: Vec<(String, String)>,
     /// Output schemas by tool name. Omitted entries are unchecked.
@@ -343,6 +360,7 @@ impl Definition {
             ..SessionConfig::default()
         };
         self.limits.apply(&mut config)?;
+        self.configure_review(&mut config)?;
         config.automatic_compaction =
             self.compaction
                 .as_ref()

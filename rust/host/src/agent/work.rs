@@ -4,7 +4,7 @@ use crate::{
     Cancel, Error, PreparedTool,
     core::run_engine::{
         Completion, Effect, EffectId, Messages, ModelStage, SlotId,
-        agent::{CallTiming, ModelPoll, Packet, Receipts},
+        agent::{CallTiming, ModelCleanup, ModelPoll, Packet, Receipts},
     },
 };
 use std::{collections::VecDeque, time::Duration};
@@ -23,6 +23,7 @@ pub(super) struct Work {
     waiting: Option<Pending>,
     timer: Option<(EffectId, SlotId, Instant)>,
     model: Option<crate::core::run_engine::agent::ModelDispatch>,
+    cleanup: Option<(Instant, ModelCleanup)>,
     checkpoint: Option<Box<(EffectId, crate::ModelRequest)>>,
     timing: Option<CallTiming>,
     pub(super) tools: Group,
@@ -37,6 +38,7 @@ pub(super) enum Pending {
     Broker(EffectId, super::callbacks::Task<Result<crate::ApprovalAnswer, Error>>),
     Post(Box<super::callbacks::AfterTool>),
     Callback(std::pin::Pin<Box<dyn Future<Output = Completion> + Send>>),
+    Close(EffectId),
     Read(EffectId, f64, Option<Instant>),
     Execute(EffectId, (PreparedTool, Option<crate::ToolCompletion>)),
     Started(EffectId),
@@ -56,6 +58,27 @@ impl Work {
         match self.effects.front()? {
             Effect::Maintain { id, .. } => Some(*id),
             _ => None,
+        }
+    }
+
+    pub(super) fn close_stream(&mut self, reason: &str) {
+        if let Some(model) = self.model.take()
+            && let Some(cleanup) = model.stop(reason)
+        {
+            self.cleanup = Some((Instant::now(), cleanup));
+        }
+    }
+
+    pub(super) async fn stop_model(&mut self, reason: &str) {
+        self.close_stream(reason);
+        if let Some((start, cleanup)) = self.cleanup.as_mut() {
+            let expired = cleanup
+                .expired(tokio::time::sleep_until(*start + cleanup.timeout()))
+                .await;
+            if let Some(timing) = self.timing.as_mut() {
+                timing.cleanup = Some(cleanup.outcome(expired));
+            }
+            self.cleanup = None;
         }
     }
 
@@ -119,6 +142,18 @@ impl Work {
                 .as_mut()
                 .ok_or_else(|| Error::host("no pending operation"))?
             {
+                Pending::Close(id) => {
+                    let (start, cleanup) = self
+                        .cleanup
+                        .as_mut()
+                        .ok_or_else(|| Error::host("missing model cleanup"))?;
+                    let expired = cleanup
+                        .expired(tokio::time::sleep_until(*start + cleanup.timeout()))
+                        .await;
+                    let receipt = cleanup.receipt(*id, expired);
+                    self.cleanup = None;
+                    receipt
+                }
                 Pending::Read(id, opened, deadline) => {
                     let read = (*id, *opened, *deadline);
                     self.read(read, host).await?
@@ -229,6 +264,54 @@ impl Work {
     fn dispatch(&mut self, effect: Effect, host: &Resources, cancel: Cancel) -> Result<(), Error> {
         match effect {
             Effect::TerminalRecovery { id, context } => self.replies.push(host.handlers.recover(id, &context)),
+            Effect::RenderToolError { id, failure } => {
+                let text = host.handlers.renderer.render(&failure);
+                self.replies.push(Completion::ToolErrorRendered { id, text });
+            }
+            effect @ Effect::SpillToolOutput { .. } => {
+                self.waiting = Some(host.save_spill(effect)?);
+            }
+            effect @ Effect::MemoryStore { .. } => {
+                self.waiting = Some(super::store::dispatch(&host.store, effect.store_call()?)?);
+            }
+            Effect::FinalPrompt { id, proposed } => {
+                let template = self.template.as_ref().unwrap_or(&host.requests);
+                self.replies
+                    .push(template.final_prompt(id, proposed, || host.identity::<16>())?);
+            }
+            Effect::FinalConfirmed { id } => {
+                let template = self.template.as_ref().unwrap_or(&host.requests);
+                self.replies.push(template.final_confirmed(id)?);
+            }
+            Effect::ValidateOutput { id, text } => self.validate_output(id, &text)?,
+            Effect::ResolveContext { id, request } => {
+                let template = self.template.as_ref().unwrap_or(&host.requests);
+                self.waiting = Some(
+                    host.handlers
+                        .sections
+                        .dispatch(template.context_call(id, request, cancel))?,
+                );
+            }
+            Effect::Pull { id } => self.start_read(id, host)?,
+            failure @ Effect::RequestError { .. } => {
+                let frame = self.tools.requests.take_frame();
+                self.waiting = Some(retry::review(host, failure, frame)?);
+            }
+            Effect::CloseModel { id, abort_message, .. } => {
+                self.close_stream(&abort_message);
+                if self.cleanup.is_some() {
+                    self.waiting = Some(Pending::Close(id));
+                } else {
+                    self.replies.push(Completion::closed(id));
+                }
+            }
+            other => self.dispatch_model(other, host, cancel)?,
+        }
+        Ok(())
+    }
+
+    fn dispatch_model(&mut self, effect: Effect, host: &Resources, cancel: Cancel) -> Result<(), Error> {
+        match effect {
             Effect::ResolveModelInput { id } => {
                 let template = self.template.as_ref().unwrap_or(&host.requests);
                 self.replies.push(template.resolve_input(id, self.provider(host)?));
@@ -250,34 +333,6 @@ impl Work {
             Effect::DispatchModel { id, request, .. } => {
                 let saved = self.take_checkpoint(request)?;
                 self.model(id, saved, host)?;
-            }
-            Effect::RenderToolError { id, failure } => {
-                let text = host.handlers.renderer.render(&failure);
-                self.replies.push(Completion::ToolErrorRendered { id, text });
-            }
-            effect @ Effect::SpillToolOutput { .. } => {
-                self.waiting = Some(host.save_spill(effect)?);
-            }
-            effect @ Effect::MemoryStore { .. } => {
-                self.waiting = Some(super::store::dispatch(&host.store, effect.store_call()?)?);
-            }
-            Effect::ValidateOutput { id, text } => self.validate_output(id, &text)?,
-            Effect::ResolveContext { id, request } => {
-                let template = self.template.as_ref().unwrap_or(&host.requests);
-                self.waiting = Some(
-                    host.handlers
-                        .sections
-                        .dispatch(template.context_call(id, request, cancel))?,
-                );
-            }
-            Effect::Pull { id } => self.start_read(id, host)?,
-            failure @ Effect::RequestError { .. } => {
-                let frame = self.tools.requests.take_frame();
-                self.waiting = Some(retry::review(host, failure, frame)?);
-            }
-            Effect::CloseModel { id, .. } => {
-                self.model = None;
-                self.replies.push(Completion::closed(id));
             }
             effect => self.waiting = self.tools.dispatch(host, effect, (cancel, &mut self.replies))?,
         }
@@ -332,6 +387,7 @@ impl Work {
 impl Resources {
     pub(super) fn timing(&self, request: &mut crate::ModelRequest) -> Result<CallTiming, Error> {
         Ok(CallTiming {
+            cleanup: None,
             attempts: request.track_attempts(self.clock.clone()),
             id: self.identity::<16>()?,
             span_id: self.identity::<8>()?,

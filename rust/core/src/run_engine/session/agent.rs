@@ -1,6 +1,8 @@
 //! Typed resident session. The host performs each packet's effects, then returns receipts.
 //! Construction and transitions use the same functions as the wire carrier.
+mod bounds;
 mod budgets;
+pub use bounds::{AutoLimit, FinalAnswer, FinalPrompt, TurnFinalize};
 mod skills;
 pub use skills::DiscoverSkills;
 pub mod controls;
@@ -32,6 +34,7 @@ mod document;
 mod inputs;
 mod projection;
 mod user;
+mod width;
 pub use super::compaction::{CompactionEvent, CompactionStep};
 pub use document::{Document, DocumentSource};
 pub use projection::*;
@@ -97,7 +100,7 @@ pub type GuardLimits = crate::run_engine::loop_guard::Limits;
 pub use crate::run_engine::protocol::BudgetTrigger;
 pub use crate::run_engine::report::LedgerLimits;
 pub use chunk::{Chunk, Finish, ModelPoll};
-pub use client::{Model, ModelDispatch, ModelStream, PreparedAdapterCall, model_stream};
+pub use client::{Model, ModelCleanup, ModelDispatch, ModelStream, PreparedAdapterCall, model_stream};
 pub(in crate::run_engine) use definition::DEFAULT_PARALLEL;
 pub use definition::{Definition, Limits, ToolSchema};
 pub use error::{Error, TeamError};
@@ -137,6 +140,8 @@ pub use inputs::RunInput;
 
 /// Host timing for a terminal model receipt.
 pub struct CallTiming {
+    /// How the interrupted provider settled. Absent unless the adapter returned cleanup.
+    pub cleanup: Option<crate::run_engine::turn::ModelClose>,
     /// Provider observations attached at dispatch.
     pub attempts: AttemptLog,
     /// Call identity local to the host.
@@ -283,50 +288,6 @@ impl Session {
     /// Begin a run after the preceding one has settled.
     pub fn start(&mut self, input: RunInput) -> Result<Packet, Error> {
         self.start_with_signal(input, None)
-    }
-
-    /// Preserve a cancellation that happened before dispatch.
-    pub fn start_with_signal(&mut self, input: RunInput, reason: Option<&str>) -> Result<Packet, Error> {
-        self.start_configured(input, reason, (self.request_settings, None))
-    }
-
-    /// Admit a request using the template's output format and an optional host validator.
-    pub fn start_request(
-        &mut self,
-        input: RunInput,
-        reason: Option<&str>,
-        output: (&RequestTemplate, bool),
-    ) -> Result<Packet, Error> {
-        let mut settings = self.request_settings;
-        settings.structured = output.0.structured();
-        settings.validate = output.1;
-        settings.strict = output.0.strict();
-        self.start_configured(input, reason, (settings, output.0.target.clone()))
-    }
-
-    fn start_configured(
-        &mut self,
-        input: RunInput,
-        reason: Option<&str>,
-        (settings, route): (RequestSettings, Option<super::commands::Route>),
-    ) -> Result<Packet, Error> {
-        self.check_open()?;
-        self.boundary = self.state.history.len();
-        let queue = input.stream.then(RunEvents::typed);
-        let mut command = Start::typed(input, reason, settings);
-        command.route = route;
-        command.programs = self.programs.as_deref().cloned();
-        command.trace_details.hook_message_events = self.hook_message_events;
-        if self.state.lifecycle.is_some() {
-            let id = self.lifecycle_id();
-            let source = super::lifecycle::instruction_id(&self.agent_id, self.instruction_units).map(str::to_owned);
-            command.lifecycle = Some(super::lifecycle::Identity::typed(id.to_owned(), source));
-        }
-        let mut packet = self.state.start_run(command, queue, publication::owned)?;
-        if let Some(reason) = reason {
-            packet.cancelled(reason.to_owned());
-        }
-        Ok(self.attach_history(packet))
     }
 
     /// Advance with exactly the receipts requested by the previous packet.

@@ -187,3 +187,29 @@ impl Driver {
         Ok(endings)
     }
 }
+
+impl Driver {
+    pub(super) async fn stopped(
+        &mut self,
+        member: Member,
+    ) -> Result<(Option<crate::core::run_engine::agent::CallTiming>, bool), Error> {
+        let run = self
+            .active
+            .get_mut(&member)
+            .ok_or_else(|| Error::host("no active member"))?;
+        if let Some(task) = run.pending.take() {
+            let deadline = self.core.worker_deadline();
+            let limit = tokio::time::sleep(deadline.duration());
+            if let Some(ready) = deadline.wait(task.stop(&run.signals.local), limit).await? {
+                run.work = ready?;
+            }
+        }
+        if let Some(summary) = run.work.summary.take() {
+            return Ok(summary.stop(self.core.maintenance(member)?, "member stopped"));
+        }
+        run.work
+            .stop_model(run.signals.reason().unwrap_or("worker stopped"))
+            .await;
+        Ok(run.work.stopped())
+    }
+}
