@@ -163,11 +163,9 @@ fn failure<J: Js>(js: J, hooks: &J::Value, (value, report, code): (J::Value, J::
         value.clone()
     };
     let cause = cause(js, hooks, candidate)?;
-    let message = if js.is_instance(&nested, &js.get(hooks, "LifecycleHookStop")?)? {
-        js.get(&nested, "message")?
-    } else {
-        js.string(crate::composition::RUN_FAILED)
-    };
+    let stopped = js.is_instance(&nested, &js.get(hooks, "LifecycleHookStop")?)?;
+    let stop = stopped.then(|| js.get(&nested, "message")).transpose()?;
+    let message = crate::composition::run_failure_message(stop, |text| js.string(text));
     let options = if js.is_undefined(&cause) {
         cause
     } else {

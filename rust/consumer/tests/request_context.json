@@ -1,0 +1,122 @@
+{
+  "direct": [
+    {
+      "requests": [
+        [
+          {
+            "type": "json_schema",
+            "name": "answer",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "done": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "done"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "headers": {
+              "x-app": "desk"
+            },
+            "body": {
+              "mode": "active",
+              "unset": null
+            }
+          }
+        ]
+      ],
+      "parsed": [
+        {
+          "done": true
+        }
+      ],
+      "text": "{\"done\":true}"
+    },
+    {
+      "requests": [
+        [
+          {
+            "type": "json_schema",
+            "name": "answer",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "done": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "done"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "headers": {
+              "x-app": "desk"
+            },
+            "body": {
+              "mode": "active",
+              "unset": null
+            }
+          }
+        ]
+      ],
+      "parsed": [
+        {
+          "done": true
+        }
+      ],
+      "text": "{\"done\":true}"
+    }
+  ],
+  "bound": {
+    "requests": [
+      [
+        {
+          "type": "json_schema",
+          "name": "answer",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "done": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "done"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "headers": {
+            "x-app": "desk"
+          },
+          "body": {
+            "mode": "active",
+            "unset": null
+          }
+        }
+      ]
+    ],
+    "parsed": [
+      {
+        "done": true
+      }
+    ],
+    "text": "{\"done\":true}",
+    "output": {
+      "result": 42
+    }
+  },
+  "invalid": {
+    "code": "MALFORMED_RESPONSE",
+    "message": "Agent run did not complete"
+  }
+}

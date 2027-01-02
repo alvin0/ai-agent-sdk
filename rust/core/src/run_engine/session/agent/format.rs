@@ -21,6 +21,13 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
+    /// Format tag used in model requests.
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::JsonSchema { .. } => "json_schema",
+        }
+    }
     /// Request a named JSON Schema. The agent or invocation checks the name and schema before use.
     pub fn json_schema(name: impl Into<String>, schema: Value) -> Self {
         Self::JsonSchema {
@@ -48,18 +55,18 @@ impl OutputFormat {
         feature = "wire-gemini-interactions"
     ))]
     pub(crate) fn wire(&self) -> crate::model::OutputFormat {
-        let (kind, fields) = match self {
-            Self::Text => ("text", Default::default()),
+        let fields = match self {
+            Self::Text => Default::default(),
             Self::JsonSchema { name, schema } => {
                 let parts = [
                     ("name".into(), Value::String(name.clone())),
                     ("schema".into(), schema.as_ref().clone()),
                 ];
-                ("json_schema", parts.into_iter().collect())
+                parts.into_iter().collect()
             }
         };
         crate::model::OutputFormat {
-            kind: kind.into(),
+            kind: self.kind().into(),
             fields,
         }
     }

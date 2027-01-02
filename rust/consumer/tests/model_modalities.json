@@ -1,0 +1,48 @@
+{
+  "discovery": [
+    [
+      [
+        "text",
+        "image",
+        "document"
+      ],
+      "absent"
+    ],
+    [
+      [
+        "document",
+        "text"
+      ],
+      [
+        "audio",
+        "text",
+        "video"
+      ]
+    ],
+    [
+      [
+        "document",
+        "text"
+      ],
+      []
+    ],
+    [
+      "INVALID_MODEL_INFO",
+      "route \"p\" resolved model \"duplicate\" with invalid output modalities"
+    ],
+    [
+      "INVALID_MODEL_INFO",
+      "route \"p\" resolved model \"invalid\" with invalid output modalities"
+    ]
+  ],
+  "requests": [
+    [
+      "image",
+      "text"
+    ],
+    [
+      "image",
+      "text"
+    ]
+  ]
+}

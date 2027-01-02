@@ -173,7 +173,11 @@ impl<J: Js> Facts<J> {
         let Some(values) = self.capabilities.as_ref().and_then(|values| values.get(index)) else {
             return Ok(false);
         };
-        Ok(!self.js.is_undefined(values) && (self.duplicates(values)? || self.invalid_entries(values, false)?))
+        crate::model_limits::metadata::invalid_capability(
+            !self.js.is_undefined(values),
+            || self.duplicates(values),
+            || self.invalid_entries(values, false),
+        )
     }
 
     fn invalid_entries(&self, values: &J::Value, reasoning: bool) -> JsResult<J, bool> {

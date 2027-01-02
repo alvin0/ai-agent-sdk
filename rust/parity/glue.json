@@ -1,4 +1,28 @@
 [
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "model_limits/metadata",
+    "decision": "Observe JS coercion, getter order, presence, Set size and entry shapes. Core orders checks and rejects invalid capabilities.",
+    "evidence": {
+      "items": ["model_limits/metadata.rs#invalid_capability", "model_limits/metadata.rs#validate", "composition/registry/normalize.rs#invalid_capability"],
+      "fixtures": ["upgrade-model-modalities"],
+      "removed": "Removed the local combination of presence, duplicates and invalid entry checks on each capability list."
+    },
+    "modules": ["core/model_metadata/facts.rs"]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "composition",
+    "decision": "Project terminal promises, recovered message identity, nested JS causes and diagnostic codes into AgentRunError. Core owns run message disclosure.",
+    "evidence": {
+      "items": ["composition/mod.rs#run_failure_message", "run_engine/session/agent/error.rs#run_message"],
+      "fixtures": ["upgrade-request-context"],
+      "removed": "Removed the local message choice for parser failures and lifecycle stops."
+    },
+    "modules": ["core/composition/session_results.rs"]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "run_engine/structured_output",
+    "decision": "Invoke the synchronous JS parser, check its JS value shape and detach it. Core admits the result and settles validation.",
+    "evidence": {
+      "items": ["run_engine/structured_output.rs#parser_result", "run_engine/structured_output.rs#failure", "run_engine/session/agent/parser.rs#structured"],
+      "fixtures": ["upgrade-request-context"],
+      "removed": "Removed the binding-specific rejection branch and its parser error text."
+    },
+    "modules": ["core/composition/session/run.rs"]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "agent_loop/program",
     "decision": "Run application callbacks on legacy tool handles. The shared program limits govern the descriptor snapshot.",
     "evidence": {
@@ -812,7 +836,6 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "composition", "decision": "Map JavaScript values and identity for the core operation. Register routes, select models and plan failover.",
     "modules": [
-      "core/model_metadata/facts.rs",
       "core/model_metadata/values.rs", "core/model_registry.rs", "core/registry_routes.rs",
       "core/runtime_selection.rs"
     ]},
@@ -1000,7 +1023,7 @@
     ]},
   {"audited": false, "kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Select session options, grant admission and release session resources.",
     "modules": [
-      "core/agent/session_support/common.rs", "core/composition/session_events/projection.rs", "core/composition/session_results.rs",
+      "core/agent/session_support/common.rs", "core/composition/session_events/projection.rs",
       "core/session/construction.rs", "core/session/flow.rs",
       "core/session/options/snapshot.rs", "core/session/setup.rs"
     ]},
@@ -1363,7 +1386,7 @@
   {"audited": false, "kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Select session options, grant admission and release session resources.",
     "modules": [
       "core/agent/session_support/input.rs", "core/agent/session_support.rs",
-      "core/composition/session/consumer.rs", "core/composition/session/lifecycle.rs", "core/composition/session/run.rs",
+      "core/composition/session/consumer.rs", "core/composition/session/lifecycle.rs",
       "core/composition/session_events.rs", "core/session/flow/admission.rs", "core/session/flow/failure.rs",
       "core/session/lifecycle.rs"
     ]},

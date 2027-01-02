@@ -52,6 +52,16 @@ fn number(value: Option<u32>) -> f64 {
     value.map_or(f64::NEG_INFINITY, f64::from)
 }
 
+fn invalid_capability<T: AsRef<str>>(list: Option<&[T]>) -> bool {
+    let entries = list.unwrap_or_default();
+    let Ok(invalid) = crate::model_limits::metadata::invalid_capability(
+        list.is_some(),
+        || Ok::<_, std::convert::Infallible>(duplicated(entries.iter().map(AsRef::as_ref))),
+        || Ok(entries.iter().any(|entry| entry.as_ref().is_empty())),
+    );
+    invalid
+}
+
 impl ResolvedModelInfo {
     /// Check the requested identity and capacities before filling defaults.
     /// Enforce the configured byte limit on the normalized result, not the adapter input.
@@ -128,12 +138,9 @@ impl ResolvedModelInfo {
             Fact::ReasoningIsEmpty => efforts.is_empty(),
             Fact::ReasoningDuplicates => duplicated(efforts.iter().map(|e| &e.id)),
             Fact::ReasoningHasInvalidEntry => efforts.iter().any(|e| e.id.is_empty() || e.name.is_empty()),
-            Fact::InvalidInputModalities => duplicated(self.input_modalities.iter().flatten()),
-            Fact::InvalidOutputModalities => duplicated(self.output_modalities.iter().flatten()),
-            Fact::InvalidNativeTools => self
-                .native_tools
-                .as_ref()
-                .is_some_and(|tools| duplicated(tools.iter()) || tools.iter().any(String::is_empty)),
+            Fact::InvalidInputModalities => invalid_capability(self.input_modalities.as_deref()),
+            Fact::InvalidOutputModalities => invalid_capability(self.output_modalities.as_deref()),
+            Fact::InvalidNativeTools => invalid_capability(self.native_tools.as_deref()),
         };
         f64::from(yes)
     }

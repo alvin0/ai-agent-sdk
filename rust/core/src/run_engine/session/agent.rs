@@ -65,11 +65,13 @@ pub use callbacks::{
 pub use callbacks::{InterceptorProfile, NextReview, PostToolDecision, PostToolReview, ResultReview};
 mod definition;
 mod format;
+mod parser;
+pub use parser::{OutputCheck, RuntimeSchema};
 pub mod registry;
 pub mod sources;
 pub use format::OutputFormat;
 /// The decoding bound for validated answers and Response::output.
-pub use serde::de::DeserializeOwned;
+pub use serde::{Serialize, de::DeserializeOwned};
 mod generation;
 mod image;
 pub use image::{Image, ImageDetail, ImageMediaType, ImageSource};

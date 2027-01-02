@@ -3,6 +3,9 @@
 #[doc(hidden)]
 pub use ai_agent_sdk_core as core;
 
+/// Catalog input or output type. Provider extensions are preserved with [ModelModality::from].
+pub type ModelModality = InputModality;
+
 mod agent;
 pub mod code_mode;
 pub use code_mode::ActionFusion;
@@ -131,8 +134,8 @@ pub use core::run_engine::agent::{
     AgentRunOutcome, Approval, ApprovalAnswer, AttemptUsage, BatchItem, BeforeStep, Budget, Cancel, Chunk, Clock,
     Compacted, Compaction, CompactionOptions, Content, Coverage, EndReason, Error, Event, Finish, FunctionTool, Limits,
     MemorySnapshot, MemoryWrite, Model, ModelRequest, ModelStream, Moment, OutputFormat, PreparedTool, Random, Report,
-    ReportError, Response, RetryDecision, Role, SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool,
-    ToolBudget, ToolChoice, ToolContext, ToolDecision, ToolReview, ToolSchema, Usage, model_stream, tool,
+    ReportError, Response, RetryDecision, Role, RuntimeSchema, SessionSnapshot, StepAction, StoreOptions, StoredMemory,
+    Tool, ToolBudget, ToolChoice, ToolContext, ToolDecision, ToolReview, ToolSchema, Usage, model_stream, tool,
 };
 pub use core::run_engine::agent::{AutoLimit, FinalAnswer, FinalPrompt, TurnFinalize};
 pub use core::run_engine::agent::{BudgetTrigger, GuardLimits, LedgerLimits, ToolBudgetPolicy};

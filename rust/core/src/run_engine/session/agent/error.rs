@@ -80,6 +80,17 @@ pub enum Error {
 }
 
 impl Error {
+    /// Safe message for the runtime run result. Internal diagnostics stay on the original error.
+    pub fn run_message(&self) -> &str {
+        let stop = match self {
+            Self::Hook { code, message } if code == crate::run_engine::ModelFailure::HOOK_STOP => {
+                Some(message.as_str())
+            }
+            _ => None,
+        };
+        crate::composition::run_failure_message(stop, |message| message)
+    }
+
     /// Members still running at the team deadline, empty for all other errors.
     pub fn unresponsive_members(&self) -> &[String] {
         match self {

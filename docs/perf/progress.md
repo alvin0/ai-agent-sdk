@@ -2,6 +2,13 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Structured output, provider options and modalities are complete for Rust applications (2027-01-02)
+
+- **Range:** the commit after `bb93c17b`. Core ABI stays 1065. Matrix: 72 → 75 done (`structured`, `provider-options`, `modalities`), 46 → 43 partial. Business modules in `js_glue`: 15, no module left the list with this commit. 0 open faults.
+- **Shared with the core now:** the error of a parser that does not return plain JSON, the message of a run that failed or was stopped by a hook, and the order of the checks of a list of capabilities. These modules were not counted as business before.
+- **New for Rust applications:** structured output with a schema and a parser of its own, for a session, for `run_turn` and for `run_agent` (`RuntimeSchema`), names of modalities that the SDK does not know and that a provider declares, and the options of a provider in the context of an observer.
+- **Checks of the lane:** 680 tests of the Rust consumer, 349 of the CI job "Rust (default)", 235 comparisons on 0.1.19 in 31 files, 3,147 native tests in 530 files. WASM runs on GitHub.
+
 ## Code mode is decided in the core and complete for Rust applications (2027-01-02)
 
 - **Range:** the commit after `2cdde8ab`. Core ABI 1064 → 1065. Business modules in `js_glue`: 19 → 15. Matrix: 71 → 72 done (`code`), 47 → 46 partial. 0 open faults.

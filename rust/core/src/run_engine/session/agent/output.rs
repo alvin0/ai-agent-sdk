@@ -77,6 +77,7 @@ impl EndReason {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Response {
+    pub(super) structured_output: Option<super::parser::Parsed>,
     pub(super) outcome: super::AgentRunOutcome,
     /// Early budget boundary, absent for ordinary completion or a hard cap.
     pub budget_trigger: Option<super::BudgetTrigger>,
@@ -135,6 +136,7 @@ impl End {
         };
         let captured = super::AgentRunOutcome(Arc::new(response.outcome.capture()));
         let result = reason.map(|reason| Response {
+            structured_output: None,
             outcome: captured.clone(),
             budget_trigger: match &outcome.reason {
                 Reason::BudgetExhausted { trigger, .. } => *trigger,

@@ -173,10 +173,25 @@ impl<'s> Run<'s> {
         if self.input.is_none() {
             return Err(Error::config("cannot change validateOutput after a run has started"));
         }
-        self.work.validator = Some(Box::new(move |text| {
-            serde_json::from_str::<T>(text).is_ok_and(|value| validate(&value))
-        }));
+        self.work.validator = Some(agent::OutputCheck::validate(validate));
         Ok(self)
+    }
+
+    /// Advertise a JSON Schema and retain the typed result alongside the original text.
+    /// The parser result must round-trip through JSON. No parser is installed by default.
+    /// Configure before reading the first event.
+    pub fn with_structured_output<
+        I: agent::DeserializeOwned + 'static,
+        T: agent::Serialize + agent::DeserializeOwned + PartialEq + Send + Sync + 'static,
+    >(
+        self,
+        name: impl Into<String>,
+        schema: crate::RuntimeSchema<I, T>,
+    ) -> Result<Self, Error> {
+        let (format, check) = agent::OutputCheck::structured(name.into(), schema);
+        let mut run = self.with_output_format(format)?;
+        run.work.validator = Some(check);
+        Ok(run)
     }
 
     /// Set a positive output ceiling before polling. By default every step inherits the agent's ceiling.

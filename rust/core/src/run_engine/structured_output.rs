@@ -20,6 +20,11 @@ pub enum ModelStage {
 }
 
 impl ModelStage {
+    /// A parser must produce a synchronous, lossless value before it can be published.
+    pub(crate) fn parser_result<T>(checked: Option<T>) -> Result<T, &'static str> {
+        checked.ok_or("structured output parser must return lossless JSON synchronously")
+    }
+
     pub(super) const fn new(structured: bool, callable_tools: bool) -> Self {
         if !structured {
             Self::Standard

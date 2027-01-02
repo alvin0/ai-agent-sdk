@@ -52,9 +52,11 @@ impl CallerOperations {
 
     /// Apply provider defaults before the request is dispatched.
     pub fn configure(port: &dyn RunAccountingPort, request: &mut ModelRequest) {
-        let invocation = port.model_invocation();
+        let mut invocation = port.model_invocation();
         if let Some(options) = &invocation.provider_options {
             request.provider_options = Some(options.clone());
+        } else {
+            invocation.provider_options = request.provider_options.clone();
         }
         request.invocation = Some(Arc::new(invocation));
     }

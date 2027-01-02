@@ -318,7 +318,13 @@ impl RequestTemplate {
             reasoning_effort,
             attempts: Default::default(),
             retry_observer: None,
-            invocation: None,
+            invocation: self.definition.provider_options.as_ref().map(|options| {
+                Arc::new(super::ModelInvocationContext {
+                    provider_options: Some(options.clone()),
+                    agent_id: Some(self.definition.id.clone()),
+                    ..Default::default()
+                })
+            }),
             session_id: self.session_id.clone(),
             provider: self.provider().to_owned(),
             model: self.model().to_owned(),

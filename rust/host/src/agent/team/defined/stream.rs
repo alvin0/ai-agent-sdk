@@ -1,7 +1,7 @@
 //! A pull-driven session handle. No background reader owns the session or prefetches the next event.
 use super::super::progress::{RunDelivery, RunListener};
 use super::{AgentTeamSession, Error, Response, Session, Shared, UserInput, resident};
-use crate::{Cancel, Event, Run};
+use crate::{Cancel, Event, Run, core::run_engine::agent};
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use tokio::sync::{OwnedMutexGuard, mpsc, watch};
 
@@ -107,6 +107,19 @@ impl AgentTeamRun {
     /// Override the output format for one run. Inherits the agent format by default.
     pub fn with_output_format(self, format: crate::OutputFormat) -> Result<Self, Error> {
         self.edit(Box::new(move |r| r.with_output_format(format)))
+    }
+
+    /// Request a named JSON Schema with a synchronous parser. By default only model text is returned.
+    pub fn with_structured_output<
+        I: agent::DeserializeOwned + 'static,
+        T: agent::Serialize + agent::DeserializeOwned + PartialEq + Send + Sync + 'static,
+    >(
+        self,
+        name: impl Into<String>,
+        schema: crate::RuntimeSchema<I, T>,
+    ) -> Result<Self, Error> {
+        let name = name.into();
+        self.edit(Box::new(move |run| run.with_structured_output(name, schema)))
     }
 
     /// Override the agent's image policy. Defaults to projection for a text-only model.

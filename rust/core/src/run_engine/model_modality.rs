@@ -3,9 +3,9 @@ use super::Messages;
 use super::{AgentRun, Effect, Fault, Phase, Step, report::Status};
 use serde::{Deserialize, Serialize};
 
-/// Input types declared by a model catalog. Missing capabilities permit all inputs.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
+/// Input or output vocabulary declared by a model. Missing capabilities permit all inputs.
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase", from = "String")]
 pub enum Kind {
     /// Text content.
     Text,
@@ -14,8 +14,45 @@ pub enum Kind {
     /// A document or a provider document reference.
     Document,
     /// A modality that does not affect image or document support.
-    #[serde(other)]
     Other,
+    /// A provider extension, retained verbatim. Construct with [Kind::from].
+    #[serde(untagged)]
+    Extended(Extension),
+}
+
+/// An extension that is distinct from every built-in modality.
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize)]
+#[serde(transparent)]
+pub struct Extension(std::sync::Arc<str>);
+
+impl From<&str> for Kind {
+    fn from(name: &str) -> Self {
+        match name {
+            "text" => Self::Text,
+            "image" => Self::Image,
+            "document" => Self::Document,
+            "other" => Self::Other,
+            _ => Self::Extended(Extension(name.into())),
+        }
+    }
+}
+
+impl From<String> for Kind {
+    fn from(name: String) -> Self {
+        Self::from(name.as_str())
+    }
+}
+
+impl AsRef<str> for Kind {
+    fn as_ref(&self) -> &str {
+        match self {
+            Self::Text => "text",
+            Self::Image => "image",
+            Self::Document => "document",
+            Self::Other => "other",
+            Self::Extended(value) => &value.0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]

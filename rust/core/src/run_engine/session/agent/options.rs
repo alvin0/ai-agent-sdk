@@ -40,7 +40,7 @@ impl super::Definition {
         if let Some(items) = &self.input_modalities
             && crate::agent_mode::definition::invalid_modalities(items.is_empty(), || {
                 let mut seen = std::collections::HashSet::new();
-                Ok::<_, Error>(items.iter().any(|item| !seen.insert(*item)))
+                Ok::<_, Error>(items.iter().any(|item| !seen.insert(item)))
             })?
         {
             return Err(Error::config(crate::agent_definition::definition::MODALITIES_ERROR));

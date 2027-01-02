@@ -1,5 +1,14 @@
 //! Validation order for adapter-resolved model metadata.
 
+/// Missing metadata is valid. For a declared list check uniqueness before reading its entries.
+pub fn invalid_capability<E>(
+    present: bool,
+    duplicates: impl FnOnce() -> Result<bool, E>,
+    invalid: impl FnOnce() -> Result<bool, E>,
+) -> Result<bool, E> {
+    Ok(present && (duplicates()? || invalid()?))
+}
+
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
 #[derive(Clone, Copy)]

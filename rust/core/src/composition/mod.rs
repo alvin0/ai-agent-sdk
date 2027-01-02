@@ -50,6 +50,11 @@ pub mod retry;
 mod runtime;
 mod session;
 pub(crate) const RUN_FAILED: &str = "Agent run did not complete";
+/// Only the message of an explicit lifecycle stop may replace the public failure text.
+pub(crate) fn run_failure_message<T>(stop: Option<T>, render: impl FnOnce(&'static str) -> T) -> T {
+    stop.unwrap_or_else(|| render(RUN_FAILED))
+}
+
 mod session_events;
 mod structured_output;
 pub(crate) mod tool_source;

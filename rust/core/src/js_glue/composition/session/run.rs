@@ -138,12 +138,9 @@ impl<J: Js> Session<J> {
         let validate = bind_callback(js, &captures, move |[captures, value, _]| {
             let parsed = js.call(&js.get(&captures, "schema")?, "parse", &[value])?;
             let is_json = js.get(&captures, "isJson")?;
-            if !js.truthy(&js.invoke(&is_json, &js.undefined(), std::slice::from_ref(&parsed))?) {
-                return Err(js.error(
-                    "TypeError",
-                    "structured output parser must return lossless JSON synchronously",
-                ));
-            }
+            let valid = js.truthy(&js.invoke(&is_json, &js.undefined(), std::slice::from_ref(&parsed))?);
+            let parsed = crate::run_engine::ModelStage::parser_result(valid.then_some(parsed))
+                .map_err(|message| js.error("TypeError", message))?;
             let detach = js.get(&captures, "detach")?;
             let detached = js.invoke(&detach, &js.undefined(), &[parsed])?;
             js.set_static(&js.get(&captures, "output")?, "value", &detached)?;

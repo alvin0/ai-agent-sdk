@@ -11,7 +11,7 @@ use std::{collections::VecDeque, time::Duration};
 use tokio::time::Instant;
 
 mod output;
-type Validator = Box<dyn Fn(&str) -> bool + Send + Sync>;
+type Validator = crate::core::run_engine::agent::OutputCheck;
 #[derive(Default)]
 pub(super) struct Work {
     pub(super) estimation: super::estimation::Estimation,
@@ -48,6 +48,9 @@ pub(super) enum Pending {
 
 impl Work {
     pub(super) fn accept(&mut self, packet: &mut Packet) {
+        if let Some(check) = self.validator.as_mut() {
+            check.publish(packet)
+        }
         self.performed = false;
         self.wait_ms = packet.model_wait_ms;
         self.estimation.due = packet.estimate_usage.take();
