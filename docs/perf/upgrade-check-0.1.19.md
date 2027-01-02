@@ -6,12 +6,13 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 ## Open faults
 
-**Two confirmed differences are open, and the upgrade is not released as safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. Every difference of that reading and of a second pass over its notes is corrected on this branch. Nine more came up on 2027-01-02 while the migration moved the same code, they are corrected too. The repetition of all comparisons on a release build of `7dcb6b26` on the evening of that day found the two in this table. None of it was ever published. All comparisons have to run once more on the build that is released, see the [state of the whole check](#state-of-the-whole-check). A new confirmed difference goes into this table and has to be fixed before a release.
+**Three confirmed differences are open, and the upgrade is not released as safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. Every difference of that reading and of a second pass over its notes is corrected on this branch. Nine more came up on 2027-01-02 while the migration moved the same code, they are corrected too. The repetition of all comparisons on a release build of `7dcb6b26` on the evening of that day found the two in this table. None of it was ever published. All comparisons have to run once more on the build that is released, see the [state of the whole check](#state-of-the-whole-check). A new confirmed difference goes into this table and has to be fixed before a release.
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
 | Order of events and callbacks | a session of a runtime agent with `onEvent`, `beforeStep` and `lifecycleHooks`: `step-end` can come before or behind the `beforeStep` of the next step, this depends on the timing | `step-end` comes first in the first step, but behind `beforeStep` from the second step on, also in runs where 0.1.19 delivers it first. Every other kind of run has `step-end` first in every step. New since `626ca4f4` |
 | Errors of `session.compact()` | a summary that is not shorter than its source gives an `Error` | a `TypeError` with the same message. New since `626ca4f4` |
+| Numbers beyond the range of a double in the arguments of an earlier tool call (`1e999`), Anthropic and Gemini | the next request sends `null` | the native add-on sends `null` as well, WebAssembly sends the number as the model wrote it. The builds of December were wrong there too, in another way |
 
 The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on purpose: it counts the CPU time of the worker, 0.1.19 counted the time of the wall clock. On a busy machine a program gets more time than before, on a quiet one the same, and `wallMs` still limits the whole program. Node versions without `process.threadCpuUsage` count the wall time as before. The project owner decides whether this stays. The other suspicions from the reading were run and behave as in 0.1.19, which rules out only the cases that were run.
 
@@ -20,10 +21,11 @@ The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on p
 | Part | State |
 |---|---|
 | Exports and types, packages outside core, unchanged tests of 0.1.19, stored data in both directions, Jest, Vitest, Bun, Deno, worker threads, esbuild, Next.js, errors and defaults | compared, last on 2027-01-02 on a release build of `7dcb6b26`. This found the two rows above |
+| All comparison scripts and random comparisons on WebAssembly | run on 2027-01-02 on the same build. 87 of 89 scripts give the numbers of the native add-on. One more case differs in the other two: the first run of a process takes longer with WebAssembly (77 ms instead of 35 ms), and, in two of eight runs, a hook that leaves while the first step starts. The random comparisons found the third row above |
 | The new core with the published companions of 0.1.19, Node 22.18 | compared on 2027-01-02 on the same build, equal. The companions of 0.1.19 show fewer differences on the new core than the new ones |
 | Install without scripts or optional packages, Node 22.12, unsupported platforms, `vm`, read-only paths | compared, last on the builds of December 2026. The CI checks the installed packages in every run |
 | Reading the source of 0.1.19 beside the present code, and running what it found | done for all areas |
-| Fixes | two open, see the table above |
+| Fixes | three open, see the table above |
 | All comparisons again on the build that is released, final gate | open, after the migration, because every part still changes code |
 | Size and start, hosts without WebAssembly | measured, a decision of the project owner, see [Size and start](#size-and-start) |
 | Upgrade guide and CHANGELOG | a draft exists, [upgrading-to-rust-core.md](../upgrading-to-rust-core.md). The final numbers and the decisions of the project owner are missing |
