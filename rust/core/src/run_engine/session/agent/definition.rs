@@ -310,16 +310,19 @@ impl Definition {
             .map_err(|fault| Error::config(fault.message))?;
         self.check_skills()?;
         self.limits.check()?;
+        self.check_selection(self.schema_names(&self.tools)?)
+    }
+
+    pub(super) fn schema_names<'a>(&self, tools: &'a [ToolSchema]) -> Result<HashSet<&'a str>, Error> {
         let mut names = HashSet::new();
-        for schema in self.tools.iter() {
+        for schema in tools {
             schema.check(self.budget(schema))?;
             if !names.insert(schema.name.as_str()) {
                 return Err(Error::config(format!("duplicate tool: {}", schema.name)));
             }
         }
-        self.check_selection(names)
+        Ok(names)
     }
-
     pub(super) fn create(
         &self,
         at: String,

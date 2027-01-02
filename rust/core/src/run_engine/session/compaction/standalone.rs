@@ -41,6 +41,10 @@ pub enum CompactionDecision {
 }
 
 impl CompactionDecision {
+    pub(crate) fn idle(awaiting_hook: bool, active: bool) -> bool {
+        !awaiting_hook && !active
+    }
+
     // Read the caller signal and error code only when they can change deadline attribution.
     pub(crate) fn local_timeout<E>(
         expired: bool,
@@ -75,6 +79,7 @@ pub struct JournalLoan<'a> {
     history: &'a mut History,
     saved: Messages,
     candidate: Option<Candidate>,
+    pub(super) context: Option<[f64; 2]>,
 }
 
 impl Session {
@@ -89,6 +94,7 @@ impl Session {
             history,
             saved,
             candidate: None,
+            context: None,
             progress: Default::default(),
         })
     }
@@ -102,7 +108,7 @@ impl JournalLoan<'_> {
         clock: (String, Moment, CompactionTrigger),
         pinned: &[Arc<Message>],
     ) -> Result<Option<CompactionTrigger>, Error> {
-        self.candidate = self.state.candidate(template, clock, Some(pinned))?;
+        self.candidate = self.state.candidate(template, clock, Some((pinned, self.context)))?;
         Ok(self.candidate.as_ref().map(|pending| pending.request.trigger))
     }
 
@@ -119,7 +125,7 @@ impl JournalLoan<'_> {
         let Some((model, _)) = self.state.prepare_candidate(candidate, instructions)? else {
             return Ok(None);
         };
-        let (model, mut pending) = self.state.manual_stream(model, start)?;
+        let mut pending = self.state.pending_stream(&model, start);
         pending.report_to(&mut self.progress);
         Ok(Some((model, pending)))
     }

@@ -5,6 +5,7 @@ use super::{
 };
 use crate::{
     compaction_config,
+    memory::summary_policy::{self, target},
     model::ToolDefinition,
     run_engine::{
         EffectId, ModelStage,
@@ -79,16 +80,7 @@ struct Payload<'a> {
     messages: &'a crate::run_engine::Messages,
 }
 
-fn main_context(window: u32, requested: Option<u32>) -> [f64; 2] {
-    let window = f64::from(window);
-    let Ok(reserve) = crate::model_limits::output_reserve(
-        requested.map(f64::from),
-        || Ok::<_, std::convert::Infallible>(None),
-        || Ok((window, 0.0)),
-        std::convert::identity,
-    );
-    [window, reserve]
-}
+type StandaloneInput<'a> = (&'a [std::sync::Arc<crate::model::Message>], Option<[f64; 2]>);
 
 impl Request {
     pub(super) fn payload_size(
@@ -103,7 +95,7 @@ impl Request {
             reasoning_effort: model.reasoning_effort.as_deref(),
             system: self.system.as_deref().filter(|s| !s.is_empty()),
             tools: &self.tools,
-            tool_choice: "none",
+            tool_choice: summary_policy::TOOL_CHOICE,
             messages,
         })
     }
@@ -112,18 +104,13 @@ impl Request {
         (id, stamp, trigger): (String, Stamp, CompactionTrigger),
         model: &mut ModelRequest,
         policy: &crate::run_engine::agent::Compaction,
-        window: Option<u32>,
+        context: Option<[f64; 2]>,
     ) -> Self {
-        let Ok(window) =
-            crate::model_limits::selected_window(window, || Ok::<_, std::convert::Infallible>(model.context_window));
-        let context = window.map(|n| main_context(n, model.max_tokens));
-        let summary_window = window.filter(|_| policy.summarization_model.is_none());
-        if let Some(provider) = &policy.summarization_provider {
-            model.provider.clone_from(provider);
-        }
-        if let Some(name) = &policy.summarization_model {
-            model.model.clone_from(name);
-        }
+        let summary_window = model.context_window.filter(|_| policy.summarization_model.is_none());
+        model.provider = target(policy.summarization_provider.clone(), || {
+            std::mem::take(&mut model.provider)
+        });
+        model.model = target(policy.summarization_model.clone(), || std::mem::take(&mut model.model));
         let limit = super::selection::SummaryLimits::new(policy.max_summary_tokens, None, summary_window);
         model.max_tokens = Some(limit.maximum());
         model.reasoning_effort.clone_from(&policy.summarization_effort);
@@ -186,7 +173,9 @@ impl JsonSession {
         let Some((model, _)) = self.resident_summary(template, (id, stamp, CompactionTrigger::Manual))? else {
             return Ok(None);
         };
-        self.manual_stream(model, start).map(Some)
+        let pending = self.pending_stream(&model, start);
+        pending.check_size()?;
+        Ok(Some((model, pending)))
     }
 
     pub(super) fn resident_summary(
@@ -204,7 +193,7 @@ impl JsonSession {
         &mut self,
         template: &RequestTemplate,
         (id, stamp, trigger): (String, Moment, CompactionTrigger),
-        standalone: Option<&[std::sync::Arc<crate::model::Message>]>,
+        standalone: Option<StandaloneInput<'_>>,
     ) -> Result<Option<Candidate>, Error> {
         if !self.can_compact() {
             return Ok(None);
@@ -217,13 +206,12 @@ impl JsonSession {
         let Some(policy) = template.definition.compaction.as_ref() else {
             return Ok(None);
         };
-        let mut request = Request::resident(
-            (id, stamp.into(), trigger),
-            &mut model,
-            policy,
-            template.definition.context_window,
-        );
-        request.pins = standalone.unwrap_or_default().to_vec();
+        let context = match standalone {
+            Some((_, context)) => context,
+            None => super::catalog::context(model.context_window, model.max_tokens, None),
+        };
+        let mut request = Request::resident((id, stamp.into(), trigger), &mut model, policy, context);
+        request.pins = standalone.map(|(pins, _)| pins).unwrap_or_default().to_vec();
         let estimate = self.request_estimate(&request)?;
         if !estimate.triggered(&request, self) {
             return Ok(None);
@@ -259,24 +247,14 @@ impl JsonSession {
         Ok(Some((model, notice)))
     }
 
-    pub(super) fn manual_stream(
-        &mut self,
-        model: ModelRequest,
-        start: String,
-    ) -> Result<(ModelRequest, Summarizing<'_>), Error> {
-        let pending = Summarizing {
+    pub(super) fn pending_stream(&mut self, model: &ModelRequest, start: String) -> Summarizing<'_> {
+        Summarizing {
             session: self,
             start,
             cancel: model.cancel.clone(),
             attempts: Default::default(),
             progress: None,
-        };
-        if let Some(work) = &pending.session.compaction
-            && let Some(error) = work.request_error(work.request_bytes)?
-        {
-            return Err(Error::model(error.code, error.message));
         }
-        Ok((model, pending))
     }
 }
 

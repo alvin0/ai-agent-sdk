@@ -250,3 +250,36 @@ async fn discovery_deadline_interrupts_an_unresponsive_listing() -> Test {
     assert!(requests.try_recv()?.reason().is_some());
     Ok(())
 }
+
+#[tokio::test]
+async fn discovers_skills_before_each_manual_checkpoint() -> Test {
+    let calls = Log::default();
+    let agent = Agent::builder("desk")
+        .model("p", "test")
+        .instructions("Policy.")
+        .skill_plugin(Registry(calls.clone()))
+        .compaction(Some(ai_agent_sdk::Compaction {
+            auto: false,
+            ..Default::default()
+        }))
+        .build()?;
+    let mut session = agent
+        .session()
+        .skill_cwd("/project")
+        .model_provider("p", |_: ModelRequest| {
+            ai_agent_sdk::model_stream([Chunk::Finish(Finish::Stop)])
+        })
+        .open()?;
+    let mut results = Vec::new();
+    for _ in 0..2 {
+        results.push(
+            session
+                .compact(std::time::Duration::from_secs(5))
+                .await?
+                .map(|item| item.summary),
+        );
+    }
+    let expected: Value = serde_json::from_str(include_str!("skill_compaction.json"))?;
+    assert_eq!(json!({"log":calls.rows(), "results":results}), expected);
+    Ok(())
+}

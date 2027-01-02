@@ -114,7 +114,8 @@ impl Session {
         let Some((model, _)) = self.state.prepare_candidate(candidate, instructions)? else {
             return Ok(None);
         };
-        self.state.manual_stream(model, start).map(Some)
+        let pending = self.state.pending_stream(&model, start);
+        Ok(Some((model, pending)))
     }
 
     /// Deliver a committed checkpoint to PostCompact. A stop cannot undo that commit.

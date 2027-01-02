@@ -1,5 +1,5 @@
 //! Foreground summaries over caller-owned journals.
-use super::{Resources, Session, SessionBuilder, cancellation::Signals, compact};
+use super::{RequestTemplate, Resources, Session, SessionBuilder, cancellation::Signals, compact};
 use crate::{Compacted, CompactionDecision, CompactionTrigger, Error, History, Message};
 use crate::{
     CompactionEvent, CompactionStep,
@@ -19,6 +19,7 @@ pub struct ContextCompactor {
 
 #[derive(Default)]
 struct Hooks {
+    catalog: crate::core::run_engine::agent::CompactionCatalog,
     observe: Option<Box<dyn Fn(CompactionEvent) -> Reply<()> + Send + Sync>>,
     before: Option<Before>,
     after: Option<After>,
@@ -67,15 +68,69 @@ impl ContextCompactor {
         self
     }
 
-    /// Check pressure before a work step. With no known input limit this sends no request.
+    /// Supply fresh request settings for a single manual or automatic attempt.
+    /// Settings are discarded on success, failure or cancellation.
+    pub fn request(&mut self, options: crate::CompactionOptions) -> Result<CompactionRequest<'_>, Error> {
+        let template = self.session.resources.requests.for_compaction(options)?;
+        Ok(CompactionRequest {
+            template: Some(template),
+            ..self.original()
+        })
+    }
+
+    fn original(&mut self) -> CompactionRequest<'_> {
+        CompactionRequest {
+            state: &mut self.session.state,
+            host: &self.session.resources,
+            hooks: &mut self.hooks,
+            template: None,
+        }
+    }
+
+    /// Check pressure using the session defaults. No provider call without a known limit.
     pub async fn before_step(&mut self, history: &mut History, step: CompactionStep) -> Result<(), Error> {
+        self.original().before_step(history, step).await
+    }
+
+    /// Attempt recovery with the original request settings. False means no retry.
+    pub async fn on_request_error(
+        &mut self,
+        history: &mut History,
+        step: CompactionStep,
+        error: &Error,
+    ) -> Result<bool, Error> {
+        self.original().on_request_error(history, step, error).await
+    }
+
+    /// Compact an eligible prefix with the original settings. Pass an empty slice for no pins.
+    pub async fn compact_now(
+        &mut self,
+        history: &mut History,
+        pinned: &[Arc<Message>],
+        timeout: Duration,
+    ) -> Result<Option<Compacted>, Error> {
+        self.original().compact_now(history, pinned, timeout).await
+    }
+}
+
+/// One operation borrowing its compactor exclusively. Dropping it preserves the original settings.
+pub struct CompactionRequest<'a> {
+    state: &'a mut crate::core::run_engine::agent::Session,
+    host: &'a Resources,
+    hooks: &'a mut Hooks,
+    template: Option<RequestTemplate>,
+}
+
+impl CompactionRequest<'_> {
+    /// Check pressure before a work step. With no known input limit this sends no request.
+    pub async fn before_step(self, history: &mut History, step: CompactionStep) -> Result<(), Error> {
         self.automatic(history, step, None).await.map(|_| ())
     }
 
     /// Return true to retry a context overflow after a successful checkpoint.
     /// Other failures, pre-cancelled steps and exhausted retry limits return false.
     pub async fn on_request_error(
-        &mut self,
+        self,
         history: &mut History,
         step: CompactionStep,
         error: &Error,
@@ -84,20 +139,20 @@ impl ContextCompactor {
     }
 
     async fn automatic(
-        &mut self,
+        self,
         history: &mut History,
         step: CompactionStep,
         error: Option<&Error>,
     ) -> Result<bool, Error> {
-        let host = &self.session.resources;
-        let mut loan = self.session.state.borrow_journal(history)?;
+        let host = self.host;
+        let mut loan = self.state.borrow_journal(history)?;
         let mut action = loan.maintain(&step, error);
         while let CompactionAction::Compact(trigger) = action {
             let result = tokio::select! {
                 biased;
                 reason=step.cancel.cancelled()=>Err(Error::Cancelled { reason: reason.into() }),
                 result=self.hooks.perform(host,&mut loan,Operation {
-                    trigger,pinned:&step.pinned_messages,timeout:step.timeout,
+                    template:self.template.as_ref(),trigger,pinned:&step.pinned_messages,timeout:step.timeout,
                 })=>result,
             };
             action = loan.advance(result, &step.cancel)?;
@@ -108,22 +163,24 @@ impl ContextCompactor {
     /// Compact an eligible prefix without a pressure check. Pass an empty slice for no pins.
     /// The deadline covers both callbacks and the provider. Dropping the future returns the journal.
     pub async fn compact_now(
-        &mut self,
+        self,
         history: &mut History,
         pinned: &[Arc<Message>],
         timeout: Duration,
     ) -> Result<Option<Compacted>, Error> {
-        let mut loan = self.session.state.borrow_journal(history)?;
+        let mut loan = self.state.borrow_journal(history)?;
         let op = Operation {
+            template: self.template.as_ref(),
             trigger: CompactionTrigger::Manual,
             pinned,
             timeout,
         };
-        self.hooks.perform(&self.session.resources, &mut loan, op).await
+        self.hooks.perform(self.host, &mut loan, op).await
     }
 }
 
 struct Operation<'a> {
+    template: Option<&'a RequestTemplate>,
     trigger: CompactionTrigger,
     pinned: &'a [Arc<Message>],
     timeout: Duration,
@@ -131,7 +188,7 @@ struct Operation<'a> {
 
 impl Hooks {
     async fn perform(
-        &self,
+        &mut self,
         host: &Resources,
         loan: &mut JournalLoan<'_>,
         op: Operation<'_>,
@@ -159,13 +216,27 @@ impl Hooks {
     }
 
     async fn request(
-        &self,
+        &mut self,
         host: &Resources,
         loan: &mut JournalLoan<'_>,
         (signals, op): (&mut Signals, Operation<'_>),
     ) -> Result<Option<Compacted>, Error> {
+        let template = op.template.unwrap_or(&host.requests);
+        let scope = Discovery(crate::Cancel::new());
+        let lookup = loan.discover(template, &mut self.catalog, |provider, id| {
+            let Some(client) = host.providers.resolve(&provider) else {
+                let error = Error::config(format!("unknown provider {provider}"));
+                return Box::pin(std::future::ready(Err(error)));
+            };
+            client.resolve_model(provider, id, scope.0.clone())
+        });
+        tokio::select! {
+            biased;
+            error = signals.interrupted() => return Err(host.requests.summary_interruption(error, Some(op.timeout))),
+            () = lookup => {}
+        }
         let facts = (host.identity::<16>()?, host.clock.now(), op.trigger);
-        let Some(trigger) = loan.select(&host.requests, facts, op.pinned)? else {
+        let Some(trigger) = loan.select(template, facts, op.pinned)? else {
             return Ok(None);
         };
         let answer = match &self.before {
@@ -180,6 +251,14 @@ impl Hooks {
             self.emit(host, event).await;
         }
         compact::drive(host, signals, op.timeout, prepared).await.map(Some)
+    }
+}
+
+struct Discovery(crate::Cancel);
+
+impl Drop for Discovery {
+    fn drop(&mut self) {
+        self.0.cancel("compaction lookup ended");
     }
 }
 

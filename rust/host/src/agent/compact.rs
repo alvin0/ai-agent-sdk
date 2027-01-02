@@ -4,6 +4,18 @@ use crate::{Compacted, Error};
 use std::time::Duration;
 
 impl Resources {
+    fn summary_client(&self, route: &str) -> Result<std::sync::Arc<dyn crate::Model>, Error> {
+        if self.requests.summary_route() == route {
+            return self
+                .summary
+                .clone()
+                .ok_or_else(|| Error::host("summary outside a model run"));
+        }
+        self.providers
+            .resolve(route)
+            .ok_or_else(|| Error::config(format!("no model provider registered for {route}")))
+    }
+
     fn summary_model(&self) -> Result<&dyn crate::Model, Error> {
         self.summary
             .as_deref()
@@ -22,10 +34,22 @@ impl Session {
         signals.start(Some(host.requests.summary_timeout(timeout)))?;
         signals.parent = permit.as_ref().map(|permit| permit.signal());
         signals.check()?;
+        let discovered = if let Some(request) = self.state.compaction_skills() {
+            let template = tokio::select! {
+                biased;
+                error = signals.interrupted() => return Err(error),
+                reply = super::skills::discover(request, host.requests.clone()) => reply?,
+            };
+            self.state.skills_prepared();
+            Some(template)
+        } else {
+            None
+        };
+        let template = discovered.as_ref().unwrap_or(&host.requests);
         let result = {
             let prepared = self
                 .state
-                .prepare_manual(&host.requests, (host.identity::<16>()?, host.clock.now()), |batch| {
+                .prepare_manual(template, (host.identity::<16>()?, host.clock.now()), |batch| {
                     fire(host, &signals, batch)
                 })
                 .await?;
@@ -60,6 +84,14 @@ pub(super) async fn drive(
     let previous = std::mem::replace(&mut signals.local, request.cancel.clone());
     let result = async {
         signals.check()?;
+        let client = host.summary_client(&request.provider)?;
+        let lookup = client.resolve_model(request.provider.clone(), request.model.clone(), request.cancel.clone());
+        let metadata = tokio::select! {
+            biased;
+            error = signals.interrupted() => return Err(host.requests.summary_interruption(error, Some(timeout))),
+            info = lookup => info?,
+        };
+        pending.admit_model(&mut request, &metadata)?;
         let mut estimate = Estimation::default();
         let mut timing = if host.owner.is_some() {
             estimate.capture(host, &request);
@@ -68,7 +100,7 @@ pub(super) async fn drive(
             pending.track_attempts(&mut request, host.clock.clone());
             None
         };
-        let mut stream = host.summary_model()?.stream(request);
+        let mut stream = client.stream(request);
         loop {
             let item = tokio::select! {
                 biased;

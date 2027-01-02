@@ -65,14 +65,7 @@ impl Run<'_> {
             return;
         };
         let template = self.work.template.as_ref().unwrap_or(&self.host.requests).clone();
-        driver.discovery = Some(Box::pin(async move {
-            let timeout = request.timeout();
-            let task = request.perform(template);
-            match timeout {
-                Some(limit) => tokio::time::timeout(limit, task).await.map_err(|_| Error::deadline())?,
-                None => task.await,
-            }
-        }));
+        driver.discovery = Some(Box::pin(crate::agent::skills::discover(request, template)));
     }
 
     pub(super) async fn wait_for_skills(&mut self) -> Result<Option<Packet>, Error> {

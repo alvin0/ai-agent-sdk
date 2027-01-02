@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The summary of a long history is decided in the core (2027-01-02)
+
+- **Range:** the commit after `27ca0e06`. Core ABI stays 1062. Business modules in `js_glue`: 34 → 27. Matrix: 56 → 58 done (`standalone-compactor`, `optimize`), 62 → 60 partial. 0 open faults.
+- **Moved to the core:** what goes into a summary request and where long text is cut, which model writes the summary and with which instruction, when a summary counts as failed, when a context budget is asked again, when skills are discovered before a summary, and the error after a time limit. The binding still reads the live objects of the caller and cuts JavaScript strings at the places that the core gives.
+- **The seven modules:** `compaction_errors`, `compaction_windows` with `content` and `prune` are counted as compatibility, `compactor`, `compaction_summary` and `session/flow/compaction` as runtime since this commit.
+- **New for Rust applications:** a single summary with another provider, model, system text, tools or output reserve (`ContextCompactor::request`), and an optimizer that can be used again after a session is restored.
+- **Checks of the lane:** 654 tests of the Rust consumer, 349 of the CI job "Rust (default)", 421 comparisons on 0.1.19, 3,278 native tests in 573 files. WASM runs on GitHub.
+- **CI of `27ca0e06`:** green, all 33 jobs.
+
 ## Reports and an own cost recording work in Rust, the area budget and usage is done (2027-01-02)
 
 - **Range:** the commit after `85c31ef9`. Core ABI 1061 → 1062. Matrix: 55 → 56 done (`reports`, 90 names), 63 → 62 partial. Business modules in `js_glue` stay at 34. 0 open faults.

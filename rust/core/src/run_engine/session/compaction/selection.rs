@@ -22,12 +22,7 @@ where
     }
 
     pub(super) fn maximum(&self) -> T {
-        let one = T::from(1);
-        let available = self.context.map(|n| if n > one { n - one } else { one });
-        [self.output, available]
-            .into_iter()
-            .flatten()
-            .fold(self.requested, |n, cap| if n > cap { cap } else { n })
+        crate::memory::summary_policy::maximum(self.requested, self.output, self.context)
     }
 }
 

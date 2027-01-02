@@ -1,4 +1,5 @@
 //! Drive a compaction model call while the host retains its request and stream objects.
+use super::summary_policy::{self, Ending};
 use crate::{
     io::{AbortSignal, Host, bridge::callback_error},
     protocol::{Admission, ChunkKind, StreamAdmission},
@@ -20,12 +21,9 @@ pub struct SummaryLimits {
 pub async fn run(host: &impl Host, limits: SummaryLimits, signal: &AbortSignal) -> Result<Value, Value> {
     check_usage_admission(host, signal).await?;
     let info = effect(host, "summary.resolveModel", Value::Null, signal).await?;
-    let output = info.get("maxOutputTokens").and_then(Value::as_f64).unwrap_or(f64::MAX);
-    let context = info
-        .get("contextWindow")
-        .and_then(Value::as_f64)
-        .map_or(f64::MAX, |value| (value - 1.0).max(1.0));
-    let tokens = limits.max_summary_tokens.min(output).min(context);
+    let output = info.get("maxOutputTokens").and_then(Value::as_f64);
+    let context = info.get("contextWindow").and_then(Value::as_f64);
+    let tokens = summary_policy::maximum(limits.max_summary_tokens, output, context);
     let bytes = effect(host, "summary.prepareRequest", json!(tokens), signal).await?;
     if bytes
         .as_f64()
@@ -147,31 +145,23 @@ async fn close(host: &impl Host, ms: u64, signal: &AbortSignal) -> bool {
 
 fn finish(result: Value) -> Result<Value, Value> {
     let kind = result.get("kind").and_then(Value::as_str);
-    match kind {
-        Some("aborted" | "error") => {
+    match summary_policy::ending(kind.unwrap_or_default()) {
+        Ending::Failed => {
             let failure = result.get("failure").unwrap_or(&Value::Null);
             return Err(json!({
                 "name": "Error", "message": failure.get("message"), "code": failure.get("code"),
             }));
         }
-        Some("max-tokens") => return Err(error("compaction summary was truncated at maxSummaryTokens")),
-        Some("tool-calls") => return Err(error("compaction summarizer attempted a tool call")),
-        _ => {}
+        Ending::Rejected(message) => return Err(error(message)),
+        Ending::Answer => {}
     }
     let text = result
         .get("text")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(Value::as_str)
-        .collect::<Vec<_>>()
-        .join("\n");
-    let summary =
-        text.trim_matches(|ch: char| u16::try_from(u32::from(ch)).is_ok_and(crate::js_text::is_js_whitespace));
-    if summary.is_empty() {
-        return Err(error("compaction summarizer produced no text"));
-    }
-    Ok(json!(summary))
+        .filter_map(Value::as_str);
+    Ok(json!(summary_policy::summary(text).map_err(error)?))
 }
 
 fn error(message: impl Into<String>) -> Value {

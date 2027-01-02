@@ -78,3 +78,17 @@ it('discovers, orders activation between batch hooks and resumes saved reference
   const report = [await scenario(false), await scenario(true)]
   expect(report).toEqual(JSON.parse(readFileSync(join(file, 'skill_session.json'), 'utf8')))
 })
+
+it("discovers skills for each manual checkpoint before looking for an eligible prefix", async () => {
+  const log: unknown[] = []
+  const registry = new ModelRegistry()
+  registry.registerAdapter(["p"], new Script([]))
+  const agent = defineAgent({
+    id: "desk", instructions: "Policy.", provider: "p", model: "test",
+    skills: [catalog(log) as unknown as SkillSource], compaction: { auto: false },
+  })
+  const session = agent.createSession({ registry, skillCwd: "/project" })
+  onTestFinished(() => session.close())
+  const results = [await session.compact(), await session.compact()]
+  expect({ log, results }).toEqual(JSON.parse(readFileSync(join(file, "skill_compaction.json"), "utf8")))
+})

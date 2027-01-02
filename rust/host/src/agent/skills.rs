@@ -5,6 +5,20 @@ use crate::skills::{
 };
 use std::sync::Arc;
 
+pub(super) async fn discover(
+    request: agent::DiscoverSkills,
+    template: agent::RequestTemplate,
+) -> Result<agent::RequestTemplate, crate::Error> {
+    let timeout = request.timeout();
+    let task = request.perform(template);
+    match timeout {
+        Some(limit) => tokio::time::timeout(limit, task)
+            .await
+            .map_err(|_| crate::Error::deadline())?,
+        None => task.await,
+    }
+}
+
 impl AgentBuilder {
     fn skills(&mut self) -> &mut AgentSkills {
         self.definition.skills.get_or_insert_default()

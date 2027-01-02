@@ -1,0 +1,18 @@
+{
+  "archives": 1,
+  "projections": [
+    3,
+    3,
+    "Context optimizer belongs to a different history; create a fresh controller after reset/resume.",
+    "Context optimizer belongs to a different history; create a fresh controller after reset/resume.",
+    3
+  ],
+  "metrics": {
+    "packedObservations": 0,
+    "verifiedReductions": 0,
+    "rejectedReductions": 0,
+    "compactedMilestones": 1,
+    "skippedMilestones": 0,
+    "estimatedTokensSaved": 2232
+  }
+}

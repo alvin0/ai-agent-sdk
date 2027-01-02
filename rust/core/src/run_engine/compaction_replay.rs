@@ -1,14 +1,79 @@
 //! Construct the bounded summary replay from checked message blocks.
 use crate::{
     js_json_utf16,
-    memory::plan_compaction_replay,
+    memory::compaction_windows::{Cut, normalized, replay_window},
     model::{ContentBlock, ExtraFields, Message},
     run_engine::{Fault, wire::WireFault},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
 
-const TRUNCATED: &str = "\n…[truncated for compaction]…\n";
+/// Content that can be replayed as-is, recursed into, or replaced by a description.
+pub(crate) enum Projection {
+    Text,
+    Reasoning,
+    Image,
+    Document,
+    Arguments,
+    Children,
+    Native,
+    Unsupported,
+}
+
+impl Projection {
+    pub(crate) fn for_block(kind: &str) -> Self {
+        match kind {
+            "text" => Self::Text,
+            "reasoning" => Self::Reasoning,
+            "image" => Self::Image,
+            "document" => Self::Document,
+            "tool-call" => Self::Arguments,
+            "tool-result" => Self::Children,
+            "native-tool-call" => Self::Native,
+            _ => Self::Unsupported,
+        }
+    }
+
+    pub(crate) fn reasoning<T>(empty: bool, read: impl FnOnce() -> T) -> Option<T> {
+        (!empty).then(read)
+    }
+
+    pub(crate) fn document<T>(filename: Option<T>, source: impl FnOnce() -> T) -> T {
+        filename.unwrap_or_else(source)
+    }
+
+    pub(crate) fn strip_source(kind: &str) -> bool {
+        kind == "model"
+    }
+}
+
+/// Text fragments stay in the caller's string representation until concatenation.
+pub(crate) enum Description<T> {
+    Reasoning(T),
+    Image(T),
+    Document(T),
+    Native(T, Option<T>, Option<T>),
+    Unsupported(T),
+}
+
+impl<T> Description<T> {
+    pub(crate) fn parts(self, text: impl Fn(&str) -> T) -> Vec<T> {
+        match self {
+            Self::Reasoning(value) => vec![text("[Reasoning summary] "), value],
+            Self::Image(kind) => vec![text("[Image input: "), kind, text("]")],
+            Self::Document(label) => vec![text("[Document input: "), label, text("]")],
+            Self::Native(name, status, args) => vec![
+                text("[Native tool "),
+                name,
+                text(" ("),
+                status.unwrap_or_else(|| text("unknown")),
+                text(")] "),
+                args.unwrap_or_else(|| text("{}")),
+            ],
+            Self::Unsupported(json) => vec![text("[Unsupported content block: "), json, text("]")],
+        }
+    }
+}
 
 pub(super) struct Replay {
     max: f64,
@@ -18,7 +83,7 @@ pub(super) struct Replay {
 impl Replay {
     pub(super) fn new(max: u64, remaining: u64) -> Self {
         Self {
-            max: super::option_number(max),
+            max: normalized(super::option_number(max)),
             remaining: super::option_number(remaining),
         }
     }
@@ -34,39 +99,40 @@ impl Replay {
     fn block(&mut self, block: &ContentBlock) -> Result<Option<ContentBlock>, WireFault> {
         let fields = &block.fields;
         let label = |key| fields.get(key).and_then(Value::as_str).unwrap_or_default();
-        let text = match block.kind.as_str() {
-            "text" => label("text").to_owned(),
-            "reasoning" if label("text").is_empty() => return Ok(None),
-            "reasoning" => format!("[Reasoning summary] {}", label("text")),
-            "image" => format!("[Image input: {}]", media_kind(fields)),
-            "document" => format!(
-                "[Document input: {}]",
-                fields
-                    .get("filename")
-                    .and_then(Value::as_str)
-                    .unwrap_or_else(|| media_kind(fields)),
-            ),
-            "tool-call" => {
+        let describe = |item: Description<String>| item.parts(str::to_owned).concat();
+        let text = match Projection::for_block(&block.kind) {
+            Projection::Text => label("text").to_owned(),
+            Projection::Reasoning => {
+                let Some(text) = Projection::reasoning(label("text").is_empty(), || label("text").to_owned()) else {
+                    return Ok(None);
+                };
+                describe(Description::Reasoning(text))
+            }
+            Projection::Image => describe(Description::Image(media_kind(fields).to_owned())),
+            Projection::Document => {
+                let filename = fields.get("filename").and_then(Value::as_str);
+                describe(Description::Document(
+                    Projection::document(filename, || media_kind(fields)).to_owned(),
+                ))
+            }
+            Projection::Arguments => {
                 let mut output = block.clone();
                 output
                     .fields
                     .insert("arguments".into(), json!(self.window(1.0, label("arguments"))?));
                 return Ok(Some(output));
             }
-            "tool-result" => return self.tool_result(block).map(Some),
-            "native-tool-call" => format!(
-                "[Native tool {} ({})] {}",
-                label("name"),
-                fields.get("status").and_then(Value::as_str).unwrap_or("unknown"),
-                embedded_json(
-                    &fields
-                        .get("arguments")
-                        .filter(|value| !value.is_null())
-                        .cloned()
-                        .unwrap_or_else(|| json!({}))
-                )?,
-            ),
-            _ => format!("[Unsupported content block: {}]", embedded_json(block)?),
+            Projection::Children => return self.tool_result(block).map(Some),
+            Projection::Native => describe(Description::Native(
+                label("name").to_owned(),
+                fields.get("status").and_then(Value::as_str).map(str::to_owned),
+                fields
+                    .get("arguments")
+                    .filter(|v| !v.is_null())
+                    .map(embedded_json)
+                    .transpose()?,
+            )),
+            Projection::Unsupported => describe(Description::Unsupported(embedded_json(block)?)),
         };
         self.window(0.0, &text).map(text_block).map(Some)
     }
@@ -95,27 +161,21 @@ impl Replay {
     fn window(&mut self, kind: f64, text: &str) -> Result<String, WireFault> {
         let length = js_json_utf16::text_size(text).0;
         let length = f64::from(u32::try_from(length).map_err(|_| invalid())?);
-        let plan = plan_compaction_replay(self.max, self.remaining, &[kind, length]).map_err(|_| invalid())?;
-        let &[remaining, tag, head, tail] = plan.as_slice() else {
-            return Err(invalid());
-        };
-        self.remaining = remaining;
-        match tag {
-            0.0 => Ok(text.to_owned()),
-            1.0 => Ok(js_json_utf16::truncate(text, width(head)?)),
-            2.0 => {
-                let units = js_json_utf16::units(text);
-                let suffix = width(tail)?;
-                let end = units.get(units.len().saturating_sub(suffix)..).ok_or(invalid())?;
-                Ok(format!(
-                    "{}{TRUNCATED}{}",
-                    js_json_utf16::truncate(text, width(head)?),
-                    js_json_utf16::from_units(end.iter().copied())
-                ))
+        let window = replay_window(self.max, self.remaining, kind, length).map_err(|_| invalid())?;
+        self.remaining -= window.debit().unwrap_or_default();
+        match window.cut() {
+            Cut::Keep => Ok(text.to_owned()),
+            Cut::Replace(value) => Ok(value.to_owned()),
+            Cut::Slice { head, suffix } => {
+                let mut result = js_json_utf16::truncate(text, width(head)?);
+                if let Some((marker, tail)) = suffix {
+                    let units = js_json_utf16::units(text);
+                    let end = units.get(units.len().saturating_sub(width(tail)?)..).ok_or(invalid())?;
+                    result.push_str(marker);
+                    result.push_str(&js_json_utf16::from_units(end.iter().copied()));
+                }
+                Ok(result)
             }
-            3.0 => Ok(r#"{"_compacted":true}"#.into()),
-            4.0 => Ok("{}".into()),
-            _ => Err(invalid()),
         }
     }
 }

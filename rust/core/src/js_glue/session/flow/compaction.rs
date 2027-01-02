@@ -1,6 +1,7 @@
 use super::{Flow, Js, JsResult};
 use crate::js_glue::Type;
 use crate::js_glue::run_effects::compact::Compaction;
+use crate::run_engine::agent::Preparation;
 
 impl<J: Js> Flow<J> {
     fn failure(&self, owner: &J::Value, entry: &J::Value) -> JsResult<J, Option<J::Value>> {
@@ -113,12 +114,15 @@ impl<J: Js> Flow<J> {
     }
     fn compact_start(&self, d: &J::Value, _: &[J::Value]) -> JsResult<J> {
         let js = self.js;
-        if self.flag(&js.get_static(&js.get_static(d, "grant")?, "run")?, "discovery")? {
+        let discovery = self.flag(&js.get_static(&js.get_static(d, "grant")?, "run")?, "discovery")?;
+        let accounting = !js.is_undefined(&js.get_static(d, "configuration")?);
+        let preparation = Preparation::manual(discovery, accounting);
+        if !matches!(preparation, Preparation::Ready) {
             let ready = self.bind(d, |f, d, args| {
                 f.discovered(&f.js.get_static(d, "state")?)?;
                 f.compact_ready(d, args)
             })?;
-            if js.is_undefined(&js.get_static(d, "configuration")?) {
+            if matches!(preparation, Preparation::Discover) {
                 return self.h("follow", &[self.bind(d, Self::discover)?, ready]);
             }
             // The run of a runtime reports the failure.

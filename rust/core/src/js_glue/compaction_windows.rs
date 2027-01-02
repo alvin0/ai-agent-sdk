@@ -4,10 +4,9 @@ pub(super) use prune::plan as prune;
 mod prune;
 
 use super::{Js, JsResult, Type};
-use crate::memory::plan_compaction_replay;
+use crate::memory::compaction_windows::{Cut, Window, normalized, replay_window};
 
 type Leaves<J> = Vec<(<J as Js>::Value, f64, f64)>;
-const MARKER: &str = "\n…[truncated for compaction]…\n";
 
 pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let method = js.text(&js.get_static(args, "0")?).unwrap_or_default();
@@ -67,15 +66,13 @@ impl<J: Js> Replay<J> {
         }
         let js = self.js;
         let remaining = number(js, &js.get_static(&self.budget, "remaining")?);
-        let facts: Vec<_> = self
-            .leaves
-            .iter()
-            .flat_map(|(_, kind, length)| [*kind, *length])
-            .collect();
-        let (remaining, windows) = replay_plan(js, number(js, &self.max), remaining, &facts)?;
-        for ((leaf, kind, _), window) in self.leaves.drain(..).zip(windows) {
+        let mut remaining = remaining;
+        for (leaf, kind, length) in self.leaves.drain(..) {
+            let window = replay_window(number(js, &self.max), remaining, kind, length)
+                .map_err(|error| js.error("Error", &error.to_string()))?;
+            remaining -= window.debit().unwrap_or_default();
             let key = field(kind);
-            if window.kind != 0.0 {
+            if !matches!(window.cut(), Cut::Keep) {
                 let value = apply(js, js.get_static(&leaf, key)?, window)?;
                 js.set(&leaf, key, &value)?;
             }
@@ -92,62 +89,29 @@ fn single<J: Js>(js: J, kind: f64, value: J::Value, (max, budget): (&J::Value, &
     let length = number(js, &js.get_static(&value, "length")?);
     let raw = number(js, &js.get_static(budget, "remaining")?);
     let remaining = normalized(raw);
-    let (next, plan) = replay_plan(js, normalized(number(js, max)), remaining, &[kind, length])?;
-    let window = plan
-        .first()
-        .copied()
-        .ok_or_else(|| js.error("Error", "Missing compaction window"))?;
-    if window.kind != 4.0 {
+    let window = replay_window(normalized(number(js, max)), remaining, kind, length)
+        .map_err(|error| js.error("Error", &error.to_string()))?;
+    if let Some(charge) = window.debit() {
         let previous = number(js, &js.get_static(budget, "remaining")?);
-        js.set(budget, "remaining", &js.number(previous - (remaining - next)))?;
+        js.set(budget, "remaining", &js.number(previous - charge))?;
     }
     apply(js, value, window)
 }
 
-fn normalized(value: f64) -> f64 {
-    if value.is_nan() { value } else { value.trunc().max(0.0) }
-}
-
-#[derive(Clone, Copy)]
-struct Window {
-    kind: f64,
-    head: f64,
-    tail: f64,
-}
-
-fn replay_plan<J: Js>(js: J, max: f64, remaining: f64, facts: &[f64]) -> JsResult<J, (f64, Vec<Window>)> {
-    let plan = plan_compaction_replay(max, remaining, facts).map_err(|error| js.error("Error", &error.to_string()))?;
-    let (remaining, rest) = plan
-        .split_first()
-        .ok_or_else(|| js.error("Error", "Missing compaction budget"))?;
-    Ok((*remaining, windows(rest)))
-}
-
-fn windows(data: &[f64]) -> Vec<Window> {
-    data.as_chunks::<3>()
-        .0
-        .iter()
-        .map(|&[kind, head, tail]| Window { kind, head, tail })
-        .collect()
-}
-
 fn apply<J: Js>(js: J, value: J::Value, window: Window) -> JsResult<J> {
-    match window.kind {
-        1.0 | 2.0 => slice(js, &value, window, MARKER),
-        3.0 => Ok(js.string("{\"_compacted\":true}")),
-        4.0 => Ok(js.string("{}")),
-        _ => Ok(value),
+    match window.cut() {
+        Cut::Keep => Ok(value),
+        Cut::Replace(text) => Ok(js.string(text)),
+        Cut::Slice { head, suffix } => {
+            let prefix = js.call_static(&value, "slice", &[js.number(0.0), js.number(head)])?;
+            let Some((marker, tail)) = suffix else {
+                return Ok(prefix);
+            };
+            let length = number(js, &js.get_static(&value, "length")?);
+            let tail = js.call_static(&value, "slice", &[js.number(length - tail)])?;
+            js.call_static(&prefix, "concat", &[js.string(marker), tail])
+        }
     }
-}
-
-fn slice<J: Js>(js: J, text: &J::Value, window: Window, marker: &str) -> JsResult<J> {
-    let prefix = js.call_static(text, "slice", &[js.number(0.0), js.number(window.head)])?;
-    if window.kind == 1.0 {
-        return Ok(prefix);
-    }
-    let length = number(js, &js.get_static(text, "length")?);
-    let tail = js.call_static(text, "slice", &[js.number(length - window.tail)])?;
-    js.call_static(&prefix, "concat", &[js.string(marker), tail])
 }
 
 fn number<J: Js>(js: J, value: &J::Value) -> f64 {

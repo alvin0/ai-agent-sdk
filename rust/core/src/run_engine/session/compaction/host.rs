@@ -6,10 +6,10 @@ use super::{
 use crate::run_engine::message_id::message_id;
 use crate::{
     js_json_utf16,
-    memory::compaction_text::COMPACTION_INSTRUCTION,
+    memory::summary_policy::{self, target},
     model::ContentBlock,
     run_engine::{
-        compaction_replay::{Replay, text_block},
+        compaction_replay::{Projection, Replay, text_block},
         history_pairing,
         wire::encoded_bytes,
     },
@@ -102,7 +102,11 @@ impl SummaryRequest {
         let mut items = Vec::with_capacity(normalized.len() + 1);
         for (index, message) in normalized.iter().enumerate() {
             let source = message.extra.get("source").ok_or_else(invalid_plan)?;
-            let source = if source.get("kind").and_then(Value::as_str) == Some("model") {
+            let source = if source
+                .get("kind")
+                .and_then(Value::as_str)
+                .is_some_and(Projection::strip_source)
+            {
                 Cow::Owned(json!({"kind":"model","provider":source.get("provider"),"model":source.get("model")}))
             } else {
                 Cow::Borrowed(source)
@@ -115,12 +119,15 @@ impl SummaryRequest {
             });
         }
         items.push(Item::Instruction {
-            source: json!({"kind":"app","producer":"agent-compaction"}),
-            content: [text_block(if instructions.is_empty() {
-                COMPACTION_INSTRUCTION.to_owned()
-            } else {
-                format!("{COMPACTION_INSTRUCTION}\n\n{instructions}")
-            })],
+            source: json!({"kind":"app","producer":summary_policy::PRODUCER}),
+            content: [text_block(
+                summary_policy::handoff(
+                    crate::memory::compaction_text::COMPACTION_INSTRUCTION.to_owned(),
+                    (!instructions.is_empty()).then_some(instructions),
+                    str::to_owned,
+                )
+                .concat(),
+            )],
             role: "user",
             id: message_id(&request.id, "instructions"),
         });
@@ -142,7 +149,7 @@ impl SummaryRequest {
                 system: request.system.clone().filter(|s| !s.is_empty()),
             },
             include_tools: !request.tools.is_empty(),
-            tool_choice: "none",
+            tool_choice: summary_policy::TOOL_CHOICE,
         })
     }
     pub(super) fn width(&self) -> usize {
@@ -209,8 +216,13 @@ pub(super) struct Late {
     limit: String,
 }
 
-pub(super) fn timeout_message(limit: impl std::fmt::Display) -> String {
-    format!("compaction model operation exceeded {limit}ms")
+impl super::CompactionDecision {
+    pub(crate) fn model_timeout(limit: impl std::fmt::Display) -> (&'static str, String) {
+        (
+            "MODEL_TIMEOUT",
+            format!("compaction model operation exceeded {limit}ms"),
+        )
+    }
 }
 
 impl Late {
@@ -222,15 +234,15 @@ impl Late {
         )? {
             return Ok(String::from("null"));
         }
-        let message = timeout_message(&self.limit);
-        encode(&serde_json::json!({"message":message,"code":"MODEL_TIMEOUT"}))
+        let (code, message) = super::CompactionDecision::model_timeout(&self.limit);
+        encode(&serde_json::json!({"message":message,"code":code}))
     }
 }
 
 impl Routing {
     pub(super) fn resolve(self, seed: &str) -> Result<String, WireFault> {
-        let provider = self.summarization_provider.as_ref().unwrap_or(&self.provider);
-        let model = self.summarization_model.as_ref().unwrap_or(&self.model);
+        let provider = target(self.summarization_provider.as_ref(), || &self.provider);
+        let model = target(self.summarization_model.as_ref(), || &self.model);
         encode(&Route {
             // Through the first refused chunk. Reading further can commit usage before cancellation.
             window: Window {
@@ -241,7 +253,7 @@ impl Routing {
             id: crate::run_engine::trace::compaction_id(seed),
             // No known budget means no pressure threshold, unless the caller supplied a limit.
             skip: self.missing && !self.limited && self.trigger == CompactionTrigger::Pressure,
-            remember: self.missing && self.limited,
+            remember: self.missing && super::CompactionDecision::remember_budget(self.missing, self.limited),
             provider,
             model,
             reasoning_effort: self.summarization_effort,

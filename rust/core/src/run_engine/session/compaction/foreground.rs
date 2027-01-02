@@ -87,6 +87,12 @@ impl<'a> Summarizing<'a> {
     }
 }
 
+impl CompactionTrigger {
+    pub(crate) fn context_overflow(code: Option<&str>) -> bool {
+        code == Some(crate::leaf::CONTEXT_WINDOW_EXCEEDED_CODE)
+    }
+}
+
 impl JournalLoan<'_> {
     /// Begin pressure maintenance or recover the supplied request error. Only a window error is retried.
     pub fn maintain(&mut self, step: &CompactionStep, failure: Option<&Error>) -> Next {
@@ -98,7 +104,7 @@ impl JournalLoan<'_> {
         };
         match failure {
             None => rounds.pressure(step.turn),
-            Some(Error::Model { code, .. }) if code == crate::leaf::CONTEXT_WINDOW_EXCEEDED_CODE => {
+            Some(Error::Model { code, .. }) if CompactionTrigger::context_overflow(Some(code)) => {
                 rounds.overflow(step.turn)
             }
             _ => Next::Dispatch,

@@ -1,4 +1,5 @@
 mod transaction;
+use crate::run_engine::{CompactionTrigger, agent::CompactionDecision};
 
 use super::{
     Js, JsResult,
@@ -22,14 +23,18 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     ])?;
     let data = js.record(&[("state", state), ("api", api)])?;
     let output = js.object()?;
-    for method in ["beforeStep", "onRequestError", "compactNow"] {
+    for (method, trigger) in [
+        ("beforeStep", CompactionTrigger::Pressure),
+        ("onRequestError", CompactionTrigger::ContextOverflow),
+        ("compactNow", CompactionTrigger::Manual),
+    ] {
         let callback = callback_with(js, &data, move |js, data, args| {
             let host = Compactor {
                 js,
                 state: js.get(&data, "state")?,
                 api: js.get(&data, "api")?,
             };
-            host.method(method, args.first().cloned().unwrap_or_else(|| js.undefined()))
+            host.method(trigger, args.first().cloned().unwrap_or_else(|| js.undefined()))
         })?;
         js.set(&output, method, &callback)?;
     }
@@ -37,28 +42,23 @@ pub(super) fn create<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
 }
 
 impl<J: Js> Compactor<J> {
-    fn method(&self, name: &str, value: J::Value) -> JsResult<J> {
+    fn method(&self, trigger: CompactionTrigger, value: J::Value) -> JsResult<J> {
         let js = self.js;
-        if name == "compactNow" {
+        if trigger == CompactionTrigger::Manual {
             let signal = if js.is_undefined(&value) {
                 fresh_signal(js)?
             } else {
                 value
             };
-            return self.compact(js.string("manual"), signal, js.undefined());
+            return self.compact(js.string(trigger.kind()), signal, js.undefined());
         }
-        let trigger = if name == "beforeStep" {
-            "pressure"
+        let pressure = trigger == CompactionTrigger::Pressure;
+        let code = if pressure {
+            None
         } else {
-            "context-overflow"
+            js.text(&js.get(&js.get(&value, "failure")?, "code")?)
         };
-        let code = if name == "beforeStep" {
-            js.undefined()
-        } else {
-            js.get(&js.get(&value, "failure")?, "code")?
-        };
-        let maintained = self.maintain(trigger, value, code)?;
-        let pressure = trigger == "pressure";
+        let maintained = self.maintain(trigger.kind(), value, code.as_deref())?;
         let result = js.function(move |[value, _, _]| {
             Ok(if pressure || js.nullish(&value) {
                 js.undefined()
@@ -88,16 +88,13 @@ impl<J: Js> Compactor<J> {
         )
     }
 
-    fn maintain(&self, trigger: &str, context: J::Value, code: J::Value) -> JsResult<J> {
+    fn maintain(&self, trigger: &str, context: J::Value, code: Option<&str>) -> JsResult<J> {
         let js = self.js;
         let policy = self.policy()?;
         let input = js.record(&[
             ("trigger", js.string(trigger)),
             ("auto", js.get(&policy, "auto")?),
-            (
-                "contextOverflow",
-                js.boolean(js.equal(&code, &js.string(crate::leaf::CONTEXT_WINDOW_EXCEEDED_CODE))),
-            ),
+            ("contextOverflow", js.boolean(CompactionTrigger::context_overflow(code))),
             ("retries", js.get(&policy, "compactionRetries")?),
             ("overflowLimit", js.get(&policy, "maxOverflowRetries")?),
         ])?;
@@ -162,7 +159,7 @@ impl<J: Js> Compactor<J> {
         let js = self.js;
         let host = self.clone();
         promise(js, |job| async move {
-            if js.truthy(&js.get(&host.state, "active")?) {
+            if !CompactionDecision::idle(false, js.truthy(&js.get(&host.state, "active")?)) {
                 return Ok(js.null());
             }
             let policy = host.policy()?;
@@ -225,7 +222,8 @@ impl<J: Js> Compactor<J> {
             Ok(value) => Ok(Some(value)),
             Err(error) => {
                 js.caught(error)?;
-                Ok((!js.is_undefined(&js.get(policy, "maxInputTokens")?)).then(|| js.null()))
+                let limited = !js.is_undefined(&js.get(policy, "maxInputTokens")?);
+                Ok(CompactionDecision::remember_budget(true, limited).then(|| js.null()))
             }
         }
     }
@@ -235,12 +233,12 @@ impl<J: Js> Compactor<J> {
         let provider = js.global_call("String", &[js.get(config, "provider")?])?;
         let model = js.get(config, "model")?;
         let tokens = js.get(config, "maxTokens")?;
-        let tokens = if js.nullish(&tokens) {
-            js.string("")
-        } else {
-            js.global_call("String", &[tokens])?
-        };
-        js.call(&provider, "concat", &[js.string("\0"), model, js.string("\0"), tokens])
+        let reserve = (!js.nullish(&tokens))
+            .then(|| js.global_call("String", &[tokens]))
+            .transpose()?;
+        let [provider, a, model, b, reserve] =
+            CompactionDecision::budget_key(provider, model, reserve, |s| js.string(s));
+        js.call(&provider, "concat", &[a, model, b, reserve])
     }
 
     async fn model_budget(

@@ -1,11 +1,9 @@
-use super::{Js, JsResult, Type, Window, number, slice, windows};
+use super::{Js, JsResult, Type, number};
 use crate::{
     js_glue::{iterable, sync_policy},
-    memory::plan_compaction_prune,
+    run_engine::compaction_prune::{Plan, point_count},
 };
 use std::cell::Cell;
-
-const MARKER: &str = "\n…[tool result pruned for context]…\n";
 
 pub(in crate::js_glue) fn plan<J: Js>(js: J, blocks: &J::Value, max: &J::Value) -> JsResult<J> {
     let max = number(js, max);
@@ -26,52 +24,30 @@ pub(in crate::js_glue) fn plan<J: Js>(js: J, blocks: &J::Value, max: &J::Value) 
         return Ok(js.null());
     }
     let lengths = texts
-        .iter()
+        .into_iter()
         .map(|text| {
-            let count = points(js, text)?.count();
-            u32::try_from(count).map_err(|_| js.error("RangeError", "Tool result text is too large"))
+            let encoded = sync_policy::encode(js, text)?;
+            point_count(encoded.as_str().unwrap_or_default())
+                .map_err(|_| js.error("RangeError", "Tool result text is too large"))
         })
         .collect::<JsResult<J, Vec<_>>>()?;
-    let plan = plan_compaction_prune(max, &lengths).map_err(|error| js.error("Error", &error.to_string()))?;
-    let [before, after, rest @ ..] = plan.as_slice() else {
+    let Some(plan) = Plan::new(max, &lengths).map_err(|_| js.error("Error", "invalid compaction window metadata"))?
+    else {
         return Ok(js.null());
     };
-    let windows = windows(rest);
+    let (before, after) = (plan.before, plan.after);
     let cursor = Cell::new(0);
     let cut = js.function(move |[text, _, _]| {
         let index = cursor.get();
         cursor.set(index + 1);
-        let Some(window) = windows.get(index) else {
-            return Ok(text);
-        };
-        if window.kind == 0.0 {
-            return Ok(text);
+        let encoded = sync_policy::encode(js, text.clone())?;
+        let replacement = plan
+            .cut(index, encoded.as_str().unwrap_or_default())
+            .map_err(|_| js.error("RangeError", "Tool result text is too large"))?;
+        match replacement {
+            None => Ok(text),
+            Some(value) => sync_policy::decode(js, serde_json::Value::String(value)),
         }
-        let (head, tail) = offsets(js, &text, *window)?;
-        slice(js, &text, Window { head, tail, ..*window }, MARKER)
     })?;
-    js.record(&[
-        ("before", js.number(*before)),
-        ("after", js.number(*after)),
-        ("cut", cut),
-    ])
-}
-
-fn points<J: Js>(js: J, text: &J::Value) -> JsResult<J, impl Iterator<Item = usize>> {
-    let value = sync_policy::encode(js, text.clone())?;
-    let units = crate::js_json_utf16::units(value.as_str().unwrap_or_default());
-    Ok(char::decode_utf16(units).map(|point| point.map_or(1, char::len_utf16)))
-}
-
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "validated code-point window"
-)]
-fn offsets<J: Js>(js: J, text: &J::Value, window: Window) -> JsResult<J, (f64, f64)> {
-    let widths: Vec<_> = points(js, text)?.collect();
-    let width = |value: usize| f64::from(u32::try_from(value).unwrap_or(u32::MAX));
-    let head = widths.iter().take(window.head as usize).sum();
-    let tail = widths.iter().rev().take(window.tail as usize).sum();
-    Ok((width(head), width(tail)))
+    js.record(&[("before", js.number(before)), ("after", js.number(after)), ("cut", cut)])
 }

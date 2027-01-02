@@ -21,7 +21,8 @@ impl RequestTemplate {
             && outer.is_none_or(|other| limit <= other)
             && error == Error::deadline()
         {
-            return Error::model("MODEL_TIMEOUT", super::host::timeout_message(limit.as_millis()));
+            let (code, message) = super::CompactionDecision::model_timeout(limit.as_millis());
+            return Error::model(code, message);
         }
         error
     }

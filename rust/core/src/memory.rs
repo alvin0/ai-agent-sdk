@@ -4,7 +4,7 @@ mod capacity;
 mod compaction;
 mod compaction_state;
 pub mod compaction_text;
-mod compaction_windows;
+pub(crate) mod compaction_windows;
 pub mod compactor;
 pub(crate) mod config;
 pub mod milestones;
@@ -15,6 +15,7 @@ mod projection;
 pub mod records;
 mod render;
 pub mod summarizer;
+pub(crate) mod summary_policy;
 pub(crate) mod token_cost;
 mod tool_pairing;
 

@@ -4,6 +4,7 @@ use super::{
     callback::CallbackScope,
     promise::{Scope, promise},
 };
+use crate::memory::summary_policy::{self, Ending};
 
 pub(super) fn run<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let state = js.object()?;
@@ -57,14 +58,10 @@ impl<J: Js> Summary<J> {
         let active = js.call_static(&input, "config", &[])?;
         for (key, option) in [("provider", "summarizationProvider"), ("model", "summarizationModel")] {
             let value = js.get_static(&policy, option)?;
-            self.set(
-                key,
-                if js.nullish(&value) {
-                    js.get_static(&active, key)?
-                } else {
-                    value
-                },
-            )?;
+            let chosen = summary_policy::target((!js.nullish(&value)).then_some(Ok(value)), || {
+                js.get_static(&active, key)
+            })?;
+            self.set(key, chosen)?;
         }
         self.set("accounting", self.hook("compactionAccounting", &[self.get("owner")?])?)?;
         let mut lifetime = CallbackScope::new(js);
@@ -227,7 +224,7 @@ impl<J: Js> Summary<J> {
                 js.set(&payload, key, &value)?;
             }
         }
-        js.set(&payload, "toolChoice", &js.string("none"))?;
+        js.set(&payload, "toolChoice", &js.string(summary_policy::TOOL_CHOICE))?;
         self.set("request", overlay(js, payload.clone(), &[("signal", signal)])?)?;
         super::compaction_errors::serialized_bytes(js, payload)
     }
@@ -252,13 +249,13 @@ impl<J: Js> Summary<J> {
         }
         let base = js.get_static(&self.get("hooks")?, "COMPACTION_INSTRUCTION")?;
         let custom = self.get("custom")?;
-        let text = if js.truthy(&custom) {
-            js.call_static(&base, "concat", &[js.string("\n\n"), custom])?
-        } else {
-            base
-        };
+        let parts = summary_policy::handoff(base, js.truthy(&custom).then_some(custom), |s| js.string(s));
+        let text = js.call_static(&js.string(""), "concat", &parts)?;
         let block = js.record(&[("type", js.string("text")), ("text", text)])?;
-        let source = js.record(&[("kind", js.string("app")), ("producer", js.string("agent-compaction"))])?;
+        let source = js.record(&[
+            ("kind", js.string("app")),
+            ("producer", js.string(summary_policy::PRODUCER)),
+        ])?;
         replay.push(self.hook(
             "createUserMessage",
             &[js.record(&[("source", source), ("content", js.array(&[block])?)])?],
@@ -272,7 +269,10 @@ impl<J: Js> Summary<J> {
         let finish = js.get_static(&assembler, "finish")?;
         let kind = js.get_static(&finish, "kind")?;
         let output = js.record(&[("kind", kind.clone())])?;
-        if matches!(js.text(&kind).as_deref(), Some("error" | "aborted")) {
+        if matches!(
+            summary_policy::ending(&js.text(&kind).unwrap_or_default()),
+            Ending::Failed
+        ) {
             let failure = js.get_static(&finish, "failure")?;
             js.define(
                 &output,
@@ -292,7 +292,7 @@ impl<J: Js> Summary<J> {
 fn summary_text<J: Js>(js: J, assembler: &J::Value) -> JsResult<J> {
     let mut text = Vec::new();
     for block in js.elements(&js.call_static(assembler, "blocks", &[])?)? {
-        if js.equal(&js.get_static(&block, "type")?, &js.string("text")) {
+        if summary_policy::contributes(&js.text(&js.get_static(&block, "type")?).unwrap_or_default()) {
             text.push(js.get_static(&block, "text")?);
         }
     }

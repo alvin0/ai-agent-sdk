@@ -25,20 +25,13 @@ pub(super) fn prune(
     else {
         return Ok(None);
     };
-    let widths = words(message)
-        .map(|points| count(points.len()))
-        .collect::<Result<Vec<_>, _>>()?;
-    let windows = plan_compaction_prune(crate::run_engine::option_number(max), &widths)
-        .map_err(|_| Fault::InvalidHistorySnapshot)?;
-    let [before, after, plan @ ..] = windows.as_slice() else {
+    let widths = words(message).map(point_count).collect::<Result<Vec<_>, _>>()?;
+    let Some(plan) = Plan::new(crate::run_engine::option_number(max), &widths)? else {
         return Ok(None);
-    };
-    let (windows, []) = plan.as_chunks::<3>() else {
-        return Err(Fault::InvalidHistorySnapshot);
     };
     let mut message = message.clone();
     let body = std::sync::Arc::make_mut(&mut message);
-    rewrite(body, windows)?;
+    rewrite(body, &plan)?;
     body.extra.insert(
         "id".into(),
         Value::String(message_id(compaction_id, &format!("pruned:{}", sequence.value()))),
@@ -48,8 +41,8 @@ pub(super) fn prune(
             event: HistoryEvent::CompactionPrune {
                 call_id: call_id.clone(),
                 original_seq: sequence.value(),
-                chars_before: checked(*before)?,
-                chars_after: checked(*after)?,
+                chars_before: checked(plan.before)?,
+                chars_after: checked(plan.after)?,
             },
             surface_op: Operation::default(),
         },
@@ -67,40 +60,35 @@ pub(super) fn prune(
     ]))
 }
 
-fn words(message: &Message) -> impl Iterator<Item = Vec<usize>> + '_ {
-    message
-        .content
-        .iter()
-        .filter(|block| block.kind == "tool-result")
-        .filter_map(|block| block.fields.get("content").and_then(Value::as_array))
-        .flatten()
-        .filter_map(Value::as_object)
-        .filter(|block| block.get("type").and_then(Value::as_str) == Some("text"))
-        .filter_map(|item| item.get("text").and_then(Value::as_str))
-        .map(point_widths)
+pub(crate) struct Plan {
+    pub(crate) before: f64,
+    pub(crate) after: f64,
+    windows: Vec<[f64; 3]>,
 }
 
-fn point_widths(text: &str) -> Vec<usize> {
-    char::decode_utf16(js_json_utf16::units(text))
-        .map(|unit| unit.map_or(1, char::len_utf16))
-        .collect()
-}
+impl Plan {
+    pub(crate) fn new(max: f64, widths: &[u32]) -> Result<Option<Self>, Fault> {
+        let windows = plan_compaction_prune(max, widths).map_err(|_| Fault::InvalidHistorySnapshot)?;
+        let [before, after, rest @ ..] = windows.as_slice() else {
+            return Ok(None);
+        };
+        let (items, []) = rest.as_chunks::<3>() else {
+            return Err(Fault::InvalidHistorySnapshot);
+        };
+        Ok(Some(Self {
+            before: *before,
+            after: *after,
+            windows: items.to_vec(),
+        }))
+    }
 
-fn rewrite(message: &mut Message, windows: &[[f64; 3]]) -> Result<(), Fault> {
-    let fields = message
-        .content
-        .iter_mut()
-        .filter(|block| block.kind == "tool-result")
-        .filter_map(|block| block.fields.get_mut("content").and_then(Value::as_array_mut))
-        .flatten()
-        .filter_map(Value::as_object_mut)
-        .filter(|block| block.get("type").and_then(Value::as_str) == Some("text"))
-        .filter_map(|block| block.get_mut("text"));
-    for (value, &[kind, head, tail]) in fields.zip(windows) {
+    pub(crate) fn cut(&self, index: usize, text: &str) -> Result<Option<String>, Fault> {
+        let Some(&[kind, head, tail]) = self.windows.get(index) else {
+            return Ok(None);
+        };
         if kind == 0.0 {
-            continue;
+            return Ok(None);
         }
-        let text = value.as_str().ok_or(Fault::InvalidHistorySnapshot)?;
         let points = point_widths(text);
         let head_units = points
             .iter()
@@ -108,8 +96,7 @@ fn rewrite(message: &mut Message, windows: &[[f64; 3]]) -> Result<(), Fault> {
             .sum();
         let taken = js_json_utf16::truncate(text, head_units);
         if kind == 1.0 {
-            *value = Value::String(taken);
-            continue;
+            return Ok(Some(taken));
         }
         let tail_units: usize = points
             .iter()
@@ -120,10 +107,50 @@ fn rewrite(message: &mut Message, windows: &[[f64; 3]]) -> Result<(), Fault> {
         let tail = units
             .get(units.len().saturating_sub(tail_units)..)
             .ok_or(Fault::InvalidHistorySnapshot)?;
-        *value = Value::String(format!(
+        Ok(Some(format!(
             "{taken}{MARKER}{}",
             js_json_utf16::from_units(tail.iter().copied())
-        ));
+        )))
+    }
+}
+
+pub(crate) fn point_count(text: &str) -> Result<u32, Fault> {
+    count(char::decode_utf16(js_json_utf16::units(text)).count())
+}
+
+fn words(message: &Message) -> impl Iterator<Item = &str> {
+    message
+        .content
+        .iter()
+        .filter(|block| block.kind == "tool-result")
+        .filter_map(|block| block.fields.get("content").and_then(Value::as_array))
+        .flatten()
+        .filter_map(Value::as_object)
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some("text"))
+        .filter_map(|item| item.get("text").and_then(Value::as_str))
+}
+
+fn point_widths(text: &str) -> Vec<usize> {
+    char::decode_utf16(js_json_utf16::units(text))
+        .map(|unit| unit.map_or(1, char::len_utf16))
+        .collect()
+}
+
+fn rewrite(message: &mut Message, plan: &Plan) -> Result<(), Fault> {
+    let fields = message
+        .content
+        .iter_mut()
+        .filter(|block| block.kind == "tool-result")
+        .filter_map(|block| block.fields.get_mut("content").and_then(Value::as_array_mut))
+        .flatten()
+        .filter_map(Value::as_object_mut)
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some("text"))
+        .filter_map(|block| block.get_mut("text"));
+    for (index, value) in fields.enumerate() {
+        let text = value.as_str().ok_or(Fault::InvalidHistorySnapshot)?;
+        if let Some(cut) = plan.cut(index, text)? {
+            *value = Value::String(cut);
+        }
     }
     Ok(())
 }

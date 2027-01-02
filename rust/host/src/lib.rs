@@ -21,12 +21,12 @@ pub mod instructions;
 pub mod skills;
 #[cfg(feature = "provider-http-codecs")]
 pub mod wire;
-pub use agent::ContextCompactor;
 pub use agent::ContextOptimizer;
 pub use agent::approval::{
     ApprovalBroker, ApprovalRequest, ApprovalStateStore, ApprovalSubscription, InteractiveApprovalBroker,
 };
 pub use agent::{CheckpointContext, CheckpointRequest};
+pub use agent::{CompactionRequest, ContextCompactor};
 pub use agent::{InteractiveUserInputBroker, UserInputSubscription};
 pub use agent::{NextDecision, ToolInterceptor};
 pub use core::memory::archive::LogInfo;
@@ -115,10 +115,10 @@ pub use core::run_engine::agent::{
 };
 pub use core::run_engine::agent::{
     Approval, ApprovalAnswer, AttemptUsage, BatchItem, BeforeStep, Budget, Cancel, Chunk, Clock, Compacted, Compaction,
-    Content, Coverage, EndReason, Error, Event, Finish, FunctionTool, Limits, MemorySnapshot, MemoryWrite, Model,
-    ModelRequest, ModelStream, Moment, OutputFormat, PreparedTool, Random, Report, ReportError, Response,
-    RetryDecision, Role, SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool, ToolBudget, ToolChoice,
-    ToolContext, ToolDecision, ToolReview, ToolSchema, Usage, model_stream, tool,
+    CompactionOptions, Content, Coverage, EndReason, Error, Event, Finish, FunctionTool, Limits, MemorySnapshot,
+    MemoryWrite, Model, ModelRequest, ModelStream, Moment, OutputFormat, PreparedTool, Random, Report, ReportError,
+    Response, RetryDecision, Role, SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool, ToolBudget,
+    ToolChoice, ToolContext, ToolDecision, ToolReview, ToolSchema, Usage, model_stream, tool,
 };
 pub use core::run_engine::agent::{AutoLimit, FinalAnswer, FinalPrompt, TurnFinalize};
 pub use core::run_engine::agent::{BudgetTrigger, GuardLimits, LedgerLimits, ToolBudgetPolicy};

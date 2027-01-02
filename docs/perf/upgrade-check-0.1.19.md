@@ -6,7 +6,7 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 ## Open faults
 
-**The upgrade is not safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. Every difference of that reading and of a second pass over its notes is corrected on this branch. The rows below came up later, while the migration moved the same code. None of it was ever published. Each row has to be fixed before a release. What is missing after that is the repetition of all comparisons on the build that is released, see the [state of the whole check](#state-of-the-whole-check).
+**No confirmed difference is open since 2027-01-02, but the upgrade is not released as safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. Every difference of that reading and of a second pass over its notes is corrected on this branch. Five more came up on 2027-01-02 while the migration moved the same code, they are corrected too. None of it was ever published. What is missing is the repetition of all comparisons on the build that is released, see the [state of the whole check](#state-of-the-whole-check). A new confirmed difference goes into this table and has to be fixed before a release.
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
@@ -19,7 +19,7 @@ The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on p
 |---|---|
 | Exports and types, packages outside core, unchanged tests of 0.1.19, stored data, install, mixed versions, errors and defaults | compared, last on the release build of `626ca4f4`. The later reading of the source found the rows above |
 | Reading the source of 0.1.19 beside the present code, and running what it found | done for all areas |
-| Fixes | open, two rows since 2027-01-02, see the table |
+| Fixes | done since 2027-01-02, the table is empty |
 | All comparisons again on the build that is released, final gate | open, after the migration, because every part still changes code |
 | Size and start, hosts without WebAssembly | measured, a decision of the project owner, see [Size and start](#size-and-start) |
 | Upgrade guide and CHANGELOG | open |

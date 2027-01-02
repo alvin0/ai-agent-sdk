@@ -1,0 +1,105 @@
+{
+  "overrides": {
+    "summaries": [
+      {
+        "trigger": "manual",
+        "summary": "done",
+        "shadowedSeqs": [
+          1
+        ],
+        "estimatedTokensBefore": 914,
+        "estimatedTokensAfter": 280,
+        "thresholdTokens": 25600,
+        "estimatedNonCompactableTokens": 208,
+        "provider": "p",
+        "model": "original",
+        "usage": {
+          "inputTokens": 5,
+          "outputTokens": 2
+        }
+      },
+      {
+        "trigger": "manual",
+        "summary": "done",
+        "shadowedSeqs": [
+          1
+        ],
+        "estimatedTokensBefore": 939,
+        "estimatedTokensAfter": 305,
+        "thresholdTokens": 2000,
+        "estimatedNonCompactableTokens": 233,
+        "provider": "q",
+        "model": "alternative",
+        "usage": {
+          "inputTokens": 5,
+          "outputTokens": 2
+        }
+      },
+      {
+        "trigger": "manual",
+        "summary": "done",
+        "shadowedSeqs": [
+          1
+        ],
+        "estimatedTokensBefore": 914,
+        "estimatedTokensAfter": 280,
+        "thresholdTokens": 25600,
+        "estimatedNonCompactableTokens": 208,
+        "provider": "p",
+        "model": "original",
+        "usage": {
+          "inputTokens": 5,
+          "outputTokens": 2
+        }
+      }
+    ],
+    "calls": [
+      [
+        {
+          "provider": "p",
+          "model": "original",
+          "system": "Original instructions",
+          "maxTokens": 4096
+        },
+        {
+          "provider": "p",
+          "model": "original",
+          "system": "Original instructions",
+          "maxTokens": 4096
+        }
+      ],
+      [
+        {
+          "provider": "q",
+          "model": "alternative",
+          "system": "Alternate instructions",
+          "tools": [
+            {
+              "name": "clock",
+              "description": "time",
+              "parameters": {
+                "type": "object"
+              }
+            }
+          ],
+          "maxTokens": 4096
+        }
+      ]
+    ]
+  },
+  "budgets": {
+    "thresholds": [
+      25600,
+      25600,
+      2000,
+      25600
+    ],
+    "lookups": 3,
+    "limits": [
+      17,
+      17,
+      17,
+      17
+    ]
+  }
+}

@@ -116,7 +116,33 @@ impl DiscoverSkills {
     }
 }
 
+/// Preparation required before a manual summary can check its prefix.
+pub(crate) enum Preparation {
+    Ready,
+    Discover,
+    DiscoverAndReport,
+}
+
+impl Preparation {
+    pub(crate) fn manual(discovery: bool, accounting: bool) -> Self {
+        match (discovery, accounting) {
+            (false, _) => Self::Ready,
+            (true, false) => Self::Discover,
+            (true, true) => Self::DiscoverAndReport,
+        }
+    }
+}
+
 impl Session {
+    /// Resolve current and restored skills before manual compaction, even on an empty journal.
+    /// No discovery is needed without a configured source or pending activations.
+    pub fn compaction_skills(&self) -> Option<DiscoverSkills> {
+        match Preparation::manual(self.has_skills(), false) {
+            Preparation::Ready => None,
+            Preparation::Discover | Preparation::DiscoverAndReport => self.discovery(),
+        }
+    }
+
     /// Bind executable controls for this generation, or none when no sources were configured.
     pub fn skill_tools(&self) -> Option<[SkillTool; 3]> {
         let state = self.skills.as_ref()?;
@@ -125,10 +151,11 @@ impl Session {
 
     /// Discover once per run after session-start handlers and before prompt submission.
     pub fn discover_skills(&self) -> Option<DiscoverSkills> {
+        self.state.ready_for_skills().then(|| self.discovery()).flatten()
+    }
+
+    fn discovery(&self) -> Option<DiscoverSkills> {
         let state = self.skills.as_ref()?;
-        if !self.state.ready_for_skills() {
-            return None;
-        }
         let cancel = Cancel::new();
         Some(DiscoverSkills {
             catalog: state.catalog.clone().map(|c| c.with_cancel(cancel.clone())),

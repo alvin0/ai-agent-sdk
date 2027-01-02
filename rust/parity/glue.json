@@ -228,8 +228,13 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/session/compaction",
     "decision": "Forward the engine, model memo, signal and live context to the summary stream performer.",
     "modules": ["core/run_effects/compact.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "run_engine/session/compaction",
-    "decision": "Order skill discovery before a manual summary and route a refused discovery through the runtime when attached.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "run_engine/session/agent/skills",
+    "decision": "Bind the discovery promise, preserve rejected objects and release the active scope.",
+    "evidence": {
+      "items": ["run_engine/session/agent/skills.rs#manual", "run_engine/session/agent/skills.rs#compaction_skills"],
+      "fixtures": ["upgrade-skill-session", "upgrade-compact-hooks"],
+      "removed": "Preparation::manual orders discovery before prefix selection and routes runtime refusals to accounting."
+    },
     "modules": ["core/session/flow/compaction.rs"]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "runtime", "core": "team/worker_launch",
     "decision": "Apply the launch plan to host prompt, observer, tool and session references.",
@@ -402,9 +407,32 @@
     "modules": ["core/mcp/surface_tools.rs"]},
   {"audited": false, "kind": "business", "core": "mcp", "decision": "Route authorization callbacks and their outcomes.",
     "modules": ["core/mcp/surface_auth.rs"]},
-  {"audited": false, "kind": "business", "core": "memory", "decision": "Choose compaction windows, summary limits, retry and checkpoint publication.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "run_engine/session/compaction",
+    "decision": "Measure JSON.stringify output and create the JS error with its original cause.",
+    "evidence": {
+      "items": ["run_engine/session/compaction/host.rs#model_timeout"],
+      "fixtures": ["upgrade-summary-lookup"],
+      "removed": "CompactionDecision::model_timeout supplies the code and text for resident and standalone summaries."
+    },
+    "modules": ["core/compaction_errors.rs"]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "run_engine/compaction_prune",
+    "decision": "Read live strings, skip conversion when the UTF-16 upper bound fits, and retain the JS cut cursor.",
+    "evidence": {
+      "items": ["run_engine/compaction_prune.rs#point_count", "run_engine/compaction_prune.rs#cut"],
+      "fixtures": ["upgrade-compaction-prune-width"],
+      "removed": "Removed the duplicate code point conversion, prefix and tail cuts, and marker from the JS path."
+    },
+    "modules": ["core/compaction_windows/prune.rs"]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "run_engine/compaction_replay",
+    "decision": "Retain live JS values, original property access, string slicing and mutable character budgets.",
+    "evidence": {
+      "items": ["run_engine/compaction_replay.rs#Projection", "run_engine/compaction_replay.rs#parts",
+        "memory/compaction_windows.rs#replay_window", "memory/compaction_windows.rs#cut"],
+      "fixtures": ["upgrade-standalone-compactor", "upgrade-compaction-prune-width"],
+      "removed": "Removed independent content classification, source filtering, tool placeholders and truncation markers."
+    },
     "modules": [
-      "core/compaction_errors.rs", "core/compaction_windows/content.rs", "core/compaction_windows/prune.rs",
+      "core/compaction_windows/content.rs",
       "core/compaction_windows.rs"
     ]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "memory/capacity",
@@ -1166,8 +1194,15 @@
       "core/mcp_server/capture.rs", "core/mcp_server/request.rs", "core/mcp_server/response.rs", "core/mcp_server/surface.rs",
       "core/mcp_server.rs", "core/mcp_stdio_client.rs", "core/mcp_stdio_transport.rs"
     ]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "memory/compactor",
-    "decision": "Resolve the registry context budget and cache model metadata. Route summary calls and replay instructions.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "run_engine/session/compaction",
+    "decision": "Bind registry calls, preserve caller signals and references, run streams and expose summary receipts.",
+    "evidence": {
+      "items": ["run_engine/session/compaction/catalog.rs#budget_key", "run_engine/session/compaction/catalog.rs#remember_budget",
+        "memory/summary_policy.rs#target", "memory/summary_policy.rs#handoff", "memory/summary_policy.rs#ending",
+        "memory/summary_policy.rs#maximum"],
+      "fixtures": ["upgrade-standalone-overrides", "upgrade-standalone-pressure", "upgrade-summary-lookup"],
+      "removed": "Removed the local budget key, fallback policy, summary route, instruction assembly and terminal classification."
+    },
     "modules": ["core/compactor.rs", "core/compaction_summary.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "run_engine/session/compaction",
     "decision": "Drive lifecycle, history and observer calls. CompactionDecision::from_hook and local_timeout select blocking and deadline attribution.",

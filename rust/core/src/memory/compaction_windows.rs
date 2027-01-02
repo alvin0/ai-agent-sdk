@@ -16,6 +16,7 @@ impl fmt::Display for InvalidCompactionWindow {
 
 impl std::error::Error for InvalidCompactionWindow {}
 
+#[derive(Clone, Copy)]
 enum WindowKind {
     Keep,
     Prefix,
@@ -36,14 +37,44 @@ impl WindowKind {
     }
 }
 
-struct Window {
+#[derive(Clone, Copy)]
+pub(crate) struct Window {
     kind: WindowKind,
     head: f64,
     tail: f64,
     charge: f64,
 }
 
+pub(crate) enum Cut {
+    Keep,
+    Replace(&'static str),
+    Slice {
+        head: f64,
+        suffix: Option<(&'static str, f64)>,
+    },
+}
+
 impl Window {
+    pub(crate) fn cut(self) -> Cut {
+        match self.kind {
+            WindowKind::Keep => Cut::Keep,
+            WindowKind::EmptyObject => Cut::Replace("{}"),
+            WindowKind::Placeholder => Cut::Replace(r#"{"_compacted":true}"#),
+            WindowKind::Prefix => Cut::Slice {
+                head: self.head,
+                suffix: None,
+            },
+            WindowKind::Middle => Cut::Slice {
+                head: self.head,
+                suffix: Some(("\n…[truncated for compaction]…\n", self.tail)),
+            },
+        }
+    }
+
+    pub(crate) fn debit(self) -> Option<f64> {
+        (!matches!(self.kind, WindowKind::EmptyObject)).then_some(self.charge)
+    }
+
     fn single(kind: WindowKind, size: f64, charge: f64) -> Self {
         Self {
             kind,
@@ -97,6 +128,27 @@ pub fn plan_compaction_prune(max_chars: f64, lengths: &[u32]) -> Result<Vec<f64>
     Ok(output)
 }
 
+pub(crate) fn normalized(value: f64) -> f64 {
+    if value.is_nan() { value } else { value.trunc().max(0.0) }
+}
+
+pub(crate) fn replay_window(
+    max: f64,
+    remaining: f64,
+    kind: f64,
+    length: f64,
+) -> Result<Window, InvalidCompactionWindow> {
+    if !is_count(max) || !is_count(remaining) || !is_count(length) {
+        return Err(InvalidCompactionWindow);
+    }
+    let allowed = max.min(remaining);
+    match kind {
+        0.0 => Ok(text_window(length, allowed, REPLAY_MARKER)),
+        1.0 => Ok(argument_window(length, allowed)),
+        _ => Err(InvalidCompactionWindow),
+    }
+}
+
 /// Consumes ordered [kind, length] leaf pairs (0=text, 1=tool arguments).
 /// Returns [remaining] followed by [kind, head, tail] per leaf in UTF-16 units.
 pub fn plan_compaction_replay(
@@ -110,15 +162,7 @@ pub fn plan_compaction_replay(
     }
     let mut output = vec![0.0];
     for &[kind, length] in leaves {
-        if !is_count(length) {
-            return Err(InvalidCompactionWindow);
-        }
-        let allowed = max_chars.min(remaining);
-        let window = match kind {
-            0.0 => text_window(length, allowed, REPLAY_MARKER),
-            1.0 => argument_window(length, allowed),
-            _ => return Err(InvalidCompactionWindow),
-        };
+        let window = replay_window(max_chars, remaining, kind, length)?;
         remaining -= window.charge;
         window.write(&mut output);
     }
@@ -136,7 +180,7 @@ fn argument_window(length: f64, allowed: f64) -> Window {
     }
 }
 
-fn is_count(value: f64) -> bool {
+pub(crate) fn is_count(value: f64) -> bool {
     (0.0..=MAX_COUNT).contains(&value) && value.fract() == 0.0
 }
 

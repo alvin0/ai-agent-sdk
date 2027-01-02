@@ -1,5 +1,6 @@
 //! Model summary projection for compaction.
 use super::{Fault, FinishMode, Round, Step, model_reply::model_finish};
+use crate::memory::summary_policy::{self, Ending};
 use crate::{
     model::{StreamChunk, UsageCounters},
     run_engine::ModelFailure,
@@ -50,17 +51,10 @@ impl Round {
         if let Some(failure) = failure {
             return Err(failure.into());
         }
-        match finish.kind.as_str() {
-            "max-tokens" => {
-                return Err(
-                    ModelFailure::summary_failure("compaction summary was truncated at maxSummaryTokens").into(),
-                );
-            }
-            "tool-calls" => {
-                return Err(ModelFailure::summary_failure("compaction summarizer attempted a tool call").into());
-            }
-            "aborted" | "error" => return Err(ModelFailure::summary_failure("compaction summarizer failed").into()),
-            _ => {}
+        match summary_policy::ending(&finish.kind) {
+            Ending::Rejected(message) => return Err(ModelFailure::summary_failure(message).into()),
+            Ending::Failed => return Err(ModelFailure::summary_failure("compaction summarizer failed").into()),
+            Ending::Answer => {}
         }
         if let Some(kind) = self.blocks.unfinished_extension() {
             let message = format!("cannot assemble incomplete block of type \"{kind}\"");
@@ -73,15 +67,11 @@ impl Round {
         let text = assembled
             .blocks
             .iter()
-            .filter(|block| block.kind == "text")
-            .filter_map(|block| block.fields.get("text").and_then(Value::as_str))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let summary =
-            text.trim_matches(|ch: char| u16::try_from(u32::from(ch)).is_ok_and(crate::js_text::is_js_whitespace));
-        if summary.is_empty() {
-            return Err(ModelFailure::summary_failure("compaction summarizer produced no text").into());
-        }
-        Ok((summary.to_owned(), self.usage))
+            .filter(|block| summary_policy::contributes(&block.kind))
+            .filter_map(|block| block.fields.get("text").and_then(Value::as_str));
+        Ok((
+            summary_policy::summary(text).map_err(ModelFailure::summary_failure)?,
+            self.usage,
+        ))
     }
 }

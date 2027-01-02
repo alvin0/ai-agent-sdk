@@ -1,5 +1,7 @@
 //! A summary receipt can update only the transcript that selected its plan.
 mod accounting;
+mod catalog;
+pub use catalog::CompactionCatalog;
 mod automatic;
 mod review;
 pub use automatic::{Maintenance, SummaryAction, SummaryHook, SummaryRead};
@@ -127,7 +129,9 @@ impl JsonSession {
             .active
             .as_ref()
             .is_none_or(|active| active.run.maintenance_trigger().is_some());
-        available && self.compact_hook.is_none() && self.compaction.is_none() && self.log.surface().nth(1).is_some()
+        available
+            && CompactionDecision::idle(self.compact_hook.is_some(), self.compaction.is_some())
+            && self.log.surface().nth(1).is_some()
     }
 
     pub fn select_compaction(&mut self, encoded: &str) -> Result<String, WireFault> {

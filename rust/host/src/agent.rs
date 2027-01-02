@@ -22,7 +22,7 @@ mod program;
 mod providers;
 pub use evidence::{EvidenceReducer, reduce_evidence};
 mod standalone;
-pub use standalone::ContextCompactor;
+pub use standalone::{CompactionRequest, ContextCompactor};
 mod bounds;
 mod retry;
 mod run;

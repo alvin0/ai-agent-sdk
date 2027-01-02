@@ -25,11 +25,7 @@ pub(in crate::run_engine::session) struct PendingHook {
 
 impl JsonSession {
     pub(super) fn compact_wave(&self, trigger: CompactionTrigger, completed: bool) -> Option<Hook> {
-        let subject = match trigger {
-            CompactionTrigger::Pressure => "pressure",
-            CompactionTrigger::ContextOverflow => "context-overflow",
-            CompactionTrigger::Manual => "manual",
-        };
+        let subject = trigger.kind();
         let wave = self.lifecycle.as_ref()?.registry.compact_wave(subject, completed)?;
         let run = self.active.as_ref().map(|active| &active.run);
         Some(Hook {

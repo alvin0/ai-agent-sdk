@@ -261,6 +261,10 @@ impl RequestTemplate {
         self.format.as_ref().is_some_and(OutputFormat::structured)
     }
 
+    pub(in crate::run_engine::session) fn output_limit(&self) -> Option<u32> {
+        crate::run_engine::call_config::generation(&self.definition, self.requested_tokens, self.target.is_none()).0
+    }
+
     /// Override the output ceiling for one invocation. Unset templates inherit the agent's limit.
     pub fn with_max_tokens(&self, tokens: u32) -> Result<Self, Error> {
         crate::agent_mode::definition::invocation_output(Some(tokens.into())).map_err(Error::config)?;
