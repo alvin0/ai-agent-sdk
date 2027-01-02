@@ -20,7 +20,8 @@ The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on p
 | Part | State |
 |---|---|
 | Exports and types, packages outside core, unchanged tests of 0.1.19, stored data in both directions, Jest, Vitest, Bun, Deno, worker threads, esbuild, Next.js, errors and defaults | compared, last on 2027-01-02 on a release build of `7dcb6b26`. This found the two rows above |
-| Install without scripts or optional packages, older Node versions, mixed versions | compared, last on the builds of December 2026. The CI checks the installed packages in every run |
+| The new core with the published companions of 0.1.19, Node 22.18 | compared on 2027-01-02 on the same build, equal. The companions of 0.1.19 show fewer differences on the new core than the new ones |
+| Install without scripts or optional packages, Node 22.12, unsupported platforms, `vm`, read-only paths | compared, last on the builds of December 2026. The CI checks the installed packages in every run |
 | Reading the source of 0.1.19 beside the present code, and running what it found | done for all areas |
 | Fixes | two open, see the table above |
 | All comparisons again on the build that is released, final gate | open, after the migration, because every part still changes code |
@@ -243,6 +244,7 @@ The run ends in both versions with the same kind of error, and no version loses 
 | `session.history`, `inject()` and `hasUnansweredInput()` in the listener of a `tool-result` or an `assistant-text` event | show the state at that event | the results that came together, or the next exclusive call, can already be stored. `inject()` then returns a higher number; the order of the entries is the same |
 | Stop while a summary is written | the caller can get "model stream was aborted", and two more compaction events | the caller gets the own reason, and the work ends at once |
 | Stop the lead of a managed team while a worker works | the lead can start once more by itself for the report of the worker | the report waits for the next run of the lead |
+| Two embedding batches that run in parallel fail in different ways | the error of one of them | can be the error of the other one (3 of 2,750 generated calls) |
 | Stop in the moment in which the wait before a retry, the next embedding batch or a reconnect to an MCP server ends | one more request can go out | the request can be left out |
 | Stop, or a connection that breaks, while a model adapter streams | pieces that had arrived already can be dropped. A reply whose last event had arrived ends with `TRANSPORT` when the connection breaks right behind it | pieces that had arrived come before the error, so a direct consumer of the adapter can see one or two more. The complete reply counts |
 | A hook that never ends and ignores the stop | the report has `HOOK_TEARDOWN_TIMEOUT` | the report has `OPERATION_FAILED`, and the hook counts as aborted |
