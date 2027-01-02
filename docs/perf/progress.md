@@ -2,6 +2,12 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## The static check of CI accepts the test runner again (2027-01-02)
+
+- **Range:** the commit after `56460f13`. One type annotation in a script of the test runner, no product code. Counts are unchanged: 40 business modules, 49 rows done, 69 partial, 0 open faults.
+- **CI of `71188ff3`:** the job `test-static` is red, TypeScript needs a named type for the exported sequencer. That run was replaced by the next push before its test shards had finished.
+- **Rule since today:** a change of a script, a test or a workflow is checked with the commands of `test-static` as they stand in `ci.yml`. Both red runs of this morning came from a check that was narrower than the job.
+
 ## When a failed model call is tried again is decided in the core (2027-01-02)
 
 - **Range:** the commit after `71188ff3`. Core ABI 1060 → 1061. Business modules in `js_glue`: 42 → 40. Matrix: 48 → 49 done (`retry`), 70 → 69 partial. 0 open faults.

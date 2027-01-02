@@ -33,7 +33,7 @@ function moduleName(file: string) {
 
 // Vitest reports "Worker exited unexpectedly" without the file name. A normal
 // fork can also exit on SIGTERM after reporting. Only diagnose missing results.
-export function workerResults() {
+export function workerResults(): { reporter: Reporter, sequencer: typeof BaseSequencer } {
   const missing = new Set<string>()
   const exits = new Map<number, Exit>()
   const children = channel('child_process')
