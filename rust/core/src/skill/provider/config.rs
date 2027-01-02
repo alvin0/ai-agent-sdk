@@ -139,6 +139,30 @@ impl Definition {
 use crate::agent_definition::capabilities::{self, CapabilityIdentityConflict, Scope};
 
 impl Definition {
+    pub(crate) fn lead_layout(
+        &self,
+        tools: &[crate::run_engine::agent::ToolSchema],
+        eager: bool,
+    ) -> crate::run_engine::stage_request::LeadLayout {
+        use crate::skill::tool_names::SKILL_TOOL_NAMES;
+        let leading = if self.skills.as_ref().is_some_and(|config| config.installed) {
+            tools.iter().position(|s| SKILL_TOOL_NAMES.contains(&s.name.as_str()))
+        } else {
+            None
+        };
+        let before = leading.unwrap_or(tools.len());
+        let skills = tools
+            .iter()
+            .skip(before)
+            .take_while(|s| SKILL_TOOL_NAMES.contains(&s.name.as_str()))
+            .count();
+        crate::run_engine::stage_request::LeadLayout {
+            after: tools.len().saturating_sub(before).saturating_sub(skills),
+            skills,
+            eager,
+        }
+    }
+
     /// Check executable names before runtime binding. Additional names follow local and native tools.
     /// The skill controls are reserved only when this session can activate skills.
     pub fn check_identities<'a>(

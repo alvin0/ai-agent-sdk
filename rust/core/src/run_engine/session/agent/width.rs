@@ -6,6 +6,8 @@ use serde::Serialize;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Descriptor<'a> {
+    #[serde(flatten)]
+    sampling: &'a super::Sampling,
     provider: &'a str,
     model: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,6 +54,7 @@ impl RequestTemplate {
         let request = self.request(stage, Messages::default(), Cancel::new());
         let tools = !request.tools.is_empty() || !request.native_tools.is_empty();
         let descriptor = Descriptor {
+            sampling: &request.sampling,
             provider: &request.provider,
             model: &request.model,
             context_window: request.context_window,

@@ -12,8 +12,13 @@ pub mod hooks;
 pub use agent::context;
 pub use agent::execution;
 pub use agent::lifecycle::LifecycleScope;
-pub use core::run_engine::agent::sources::ToolSourceSnapshot;
+pub use agent::sources::{ToolSource, ToolSourceSnapshotOptions};
+pub use core::run_engine::agent::Sampling;
+pub use core::run_engine::agent::registry::{ToolCatalog, ToolFilter, ToolRegistrationHandle, ToolRegistry};
+pub use core::run_engine::agent::sources::{TOOL_SOURCE_API_VERSION, ToolCatalogSnapshot, ToolSourceSnapshot};
 pub use core::run_engine::agent::{DEFAULT_HOOK_TIMEOUT_MS, DEFAULT_STOP_HOOK_CONTINUATION_LIMIT};
+pub use core::team::{ToolDepth, filter_tools_by_depth};
+pub use core::tool::registry::{TOOL_REGISTRY_ERROR_CODES, ToolRegistryErrorCodes};
 pub use hooks::{
     CommandHook, HookDiagnostic, HookRegistration, HooksSettings, HttpHook, LoadHooksSettingsOptions,
     load_hooks_settings,

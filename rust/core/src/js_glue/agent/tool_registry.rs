@@ -75,26 +75,30 @@ impl<J: Js> Registry<J> {
 
     fn validate(&self, definition: &J::Value) -> JsResult<J, ()> {
         let js = self.js;
-        for field in ["name", "description", "parameters", "execute", "timeoutMs"] {
-            let value = js.get(definition, field)?;
-            let valid = match field {
-                "name" | "description" => js.type_of(&value) == Type::String && js.truthy(&js.get(definition, field)?),
-                "parameters" => {
-                    matches!(js.type_of(&value), Type::Object | Type::Null)
-                        && js.type_of(&js.get(definition, field)?) != Type::Null
-                }
-                "execute" => js.type_of(&value) == Type::Function,
-                _ => {
-                    js.is_undefined(&value)
-                        || (js.numeric(&js.get(definition, field)?).is_some_and(f64::is_finite)
-                            && js.numeric(&js.get(definition, field)?).is_some_and(|value| value > 0.0))
-                }
-            };
-            if !valid {
-                return self.invalid_field(definition, field);
-            }
-        }
-        Ok(())
+        use registry::Field;
+        registry::validate(
+            |key| {
+                let field = key.key();
+                let value = js.get(definition, field)?;
+                let valid = match key {
+                    Field::Name | Field::Description => {
+                        js.type_of(&value) == Type::String && js.truthy(&js.get(definition, field)?)
+                    }
+                    Field::Parameters => {
+                        matches!(js.type_of(&value), Type::Object | Type::Null)
+                            && js.type_of(&js.get(definition, field)?) != Type::Null
+                    }
+                    Field::Execute => js.type_of(&value) == Type::Function,
+                    Field::Timeout => {
+                        js.is_undefined(&value)
+                            || (js.numeric(&js.get(definition, field)?).is_some_and(f64::is_finite)
+                                && js.numeric(&js.get(definition, field)?).is_some_and(|value| value > 0.0))
+                    }
+                };
+                Ok(valid)
+            },
+            |field| self.invalid_field(definition, field),
+        )
     }
 
     fn invalid_field(&self, definition: &J::Value, field: &str) -> JsResult<J, ()> {
@@ -126,11 +130,11 @@ impl<J: Js> Registry<J> {
         let js = self.js;
         let allow = spread_entries(js, js.get(filter, "allow")?)?;
         let deny = spread_entries(js, js.get(filter, "deny")?)?;
-        for name in allow.into_iter().chain(deny) {
-            if !js.truthy(&js.call(state, "has", std::slice::from_ref(&name))?) {
-                return Err(self.named_error(registry::RegistryError::UnknownFilter, name));
-            }
-        }
+        registry::check_filter(
+            allow.into_iter().chain(deny),
+            |name| Ok(js.truthy(&js.call(state, "has", std::slice::from_ref(name))?)),
+            |error, name| self.named_error(error, name),
+        )?;
         let allow = if js.is_undefined(&js.get(filter, "allow")?) {
             js.undefined()
         } else {

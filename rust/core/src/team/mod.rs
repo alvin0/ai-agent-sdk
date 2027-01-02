@@ -76,4 +76,5 @@ pub use surface::TeamSurface;
 pub(crate) use surface_model::{
     Dependency, check_batch_payload, dependency_page_text, dependency_summary, owned_batch_payload,
 };
+pub use surface_model::{ToolDepth, filter_tools_by_depth};
 pub(crate) use surface_model::{missing_worker_guards, worker_access_name};

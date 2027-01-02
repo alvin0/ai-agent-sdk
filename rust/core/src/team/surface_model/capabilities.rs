@@ -48,8 +48,50 @@ pub(crate) fn missing_worker_guards(interceptors: bool, approvals: bool, hooks: 
     ))
 }
 
-fn spawn(name: &Value) -> bool {
-    name == "spawn_agent" || name == "spawn_agents"
+/// Delegation depth, starting at zero with one child generation by default.
+#[derive(Clone, Copy, Debug)]
+pub struct ToolDepth {
+    /// Depth of the current agent.
+    pub depth: u64,
+    /// First depth without spawn access.
+    pub max_depth: u64,
+}
+
+impl Default for ToolDepth {
+    fn default() -> Self {
+        Self { depth: 0, max_depth: 1 }
+    }
+}
+
+impl ToolDepth {
+    pub(crate) fn restricted(self, child: bool) -> bool {
+        self.depth.saturating_add(u64::from(child)) >= self.max_depth
+    }
+
+    fn from_wire(value: &Value) -> Self {
+        let fallback = Self::default();
+        Self {
+            depth: value.get("depth").and_then(Value::as_u64).unwrap_or(fallback.depth),
+            max_depth: value
+                .get("maxDepth")
+                .and_then(Value::as_u64)
+                .unwrap_or(fallback.max_depth),
+        }
+    }
+}
+
+fn spawn(name: &str) -> bool {
+    matches!(name, "spawn_agent" | "spawn_agents")
+}
+
+/// Remove spawn controls at the depth limit. Set child to true for the next generation.
+pub fn filter_tools_by_depth(
+    tools: impl IntoIterator<Item = crate::run_engine::agent::ToolSchema>,
+    options: ToolDepth,
+    child: bool,
+) -> Vec<crate::run_engine::agent::ToolSchema> {
+    let limit = options.restricted(child);
+    tools.into_iter().filter(|t| !limit || !spawn(&t.name)).collect()
 }
 
 pub(super) fn call(op: &str, input: &Value, host: &mut Effect<'_>) -> Reply {
@@ -59,7 +101,7 @@ pub(super) fn call(op: &str, input: &Value, host: &mut Effect<'_>) -> Reply {
             if op == "cap.depth" {
                 return Ok(depth);
             }
-            let limit = number(&depth, "depth") + f64::from(yes(input, "child")) >= number(&depth, "maxDepth");
+            let limit = ToolDepth::from_wire(&depth).restricted(yes(input, "child"));
             if op == "cap.limit" {
                 return Ok(json!(limit));
             }
@@ -68,7 +110,7 @@ pub(super) fn call(op: &str, input: &Value, host: &mut Effect<'_>) -> Reply {
                     array(&host("names", NIL)?)
                         .iter()
                         .enumerate()
-                        .filter_map(|(index, name)| (!spawn(name)).then_some(index))
+                        .filter_map(|(index, name)| (!name.as_str().is_some_and(spawn)).then_some(index))
                         .collect::<Vec<_>>()
                 )
             } else {
@@ -141,7 +183,7 @@ fn worker(op: &str, input: &Value, host: &mut Effect<'_>) -> Reply {
         return Ok(NIL);
     }
     let depth = super::super::prompt::depth(input)?;
-    let limit = number(&depth, "depth") + 1.0 >= number(&depth, "maxDepth");
+    let limit = ToolDepth::from_wire(&depth).restricted(true);
     let mut unique = Map::new();
     for (index, name) in array(&candidates).iter().enumerate() {
         unique.insert(name.as_str().unwrap_or_default().into(), json!(index));
@@ -150,7 +192,7 @@ fn worker(op: &str, input: &Value, host: &mut Effect<'_>) -> Reply {
     Ok(json!(
         unique
             .into_iter()
-            .filter_map(|(name, index)| (!(limit && spawn(&json!(name)))
+            .filter_map(|(name, index)| (!(limit && spawn(&name))
                 && allowed.is_none_or(|values| values.contains(&json!(name))))
             .then_some(index))
             .collect::<Vec<_>>()

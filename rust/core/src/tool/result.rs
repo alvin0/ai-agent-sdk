@@ -178,18 +178,22 @@ pub fn registry_field(input: &Value) -> Value {
         return Value::Null;
     }
     let name = field(input, "name").as_str().unwrap_or_default();
+    registry_message(field(input, "field").as_str().unwrap_or_default(), name).map_or(Value::Null, Value::String)
+}
+
+pub(crate) fn registry_message(field: &str, name: &str) -> Option<String> {
     let name = format!("tool \"{name}\"");
-    let message = match field(input, "field").as_str() {
-        Some("name") => "a tool must have a non-empty name".into(),
-        Some("description") => {
+    let message = match field {
+        "name" => "a tool must have a non-empty name".into(),
+        "description" => {
             format!("{name} must have a non-empty description; it is what the model reads to decide when to call it")
         }
-        Some("parameters") => format!("{name} must declare a JSON Schema object for its parameters"),
-        Some("execute") => format!("{name} must implement execute()"),
-        Some("timeoutMs") => format!("{name} declared a non-positive timeoutMs"),
-        _ => return Value::Null,
+        "parameters" => format!("{name} must declare a JSON Schema object for its parameters"),
+        "execute" => format!("{name} must implement execute()"),
+        "timeoutMs" => format!("{name} declared a non-positive timeoutMs"),
+        _ => return None,
     };
-    json!(message)
+    Some(message)
 }
 
 fn field<'a>(input: &'a Value, key: &str) -> &'a Value {

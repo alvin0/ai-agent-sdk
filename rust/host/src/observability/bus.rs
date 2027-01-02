@@ -138,7 +138,7 @@ impl ObservationBus {
     /// Create an independent scoped logger with no initial fields.
     pub fn logger(&self) -> Logger {
         Logger {
-            bus: self.clone(),
+            bus: Some(self.clone()),
             fields: Map::new(),
         }
     }
@@ -160,8 +160,10 @@ impl ObservationBus {
 }
 
 /// A scoped logger. Cloning before adding a field preserves the parent scope.
+/// The default logger discards records without allocating an observation bus.
+#[derive(Default)]
 pub struct Logger {
-    bus: ObservationBus,
+    bus: Option<ObservationBus>,
     fields: Map<String, Value>,
 }
 impl Clone for Logger {
@@ -182,18 +184,19 @@ impl Logger {
 
     /// Capture one log message. Filtered messages produce no receipt and consume no sequence.
     pub fn log(&self, level: LogLevel, message: &str) -> Result<Option<CaptureReceipt>> {
-        let receipt = lock(&self.bus.0.queue)?.log(level, message, || {
+        let Some(bus) = &self.bus else { return Ok(None) };
+        let receipt = lock(&bus.0.queue)?.log(level, message, || {
             Ok(LogPoint {
-                moment: self.bus.0.clock.now(),
+                moment: bus.0.clock.now(),
                 id: id::<16>()?,
-                sequence: self.bus.0.sequence.fetch_add(1, Ordering::Relaxed),
+                sequence: bus.0.sequence.fetch_add(1, Ordering::Relaxed),
                 trace_id: id::<16>()?,
                 span_id: id::<8>()?,
                 fields: self.fields.clone(),
             })
         })?;
         if receipt.is_some() {
-            self.bus.0.request()?;
+            bus.0.request()?;
         }
         Ok(receipt)
     }

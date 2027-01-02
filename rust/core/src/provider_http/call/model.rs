@@ -220,7 +220,7 @@ impl From<&ModelRequest> for ProtocolRequest {
 }
 
 fn protocol_request(input: &ModelRequest) -> ProtocolRequest {
-    let options = GenerateOptions {
+    let mut options = GenerateOptions {
         model: input.model.clone(),
         messages: input.messages.iter().map(|row| row.as_ref().clone()).collect(),
         system: Some(json!(input.system)),
@@ -240,6 +240,7 @@ fn protocol_request(input: &ModelRequest) -> ProtocolRequest {
             .map(|s| crate::model::ReasoningEffort(json!(s))),
         extra: Default::default(),
     };
+    input.sampling.apply_to(&mut options);
     ProtocolRequest {
         options,
         max_tokens: input.max_tokens.map(Value::from),

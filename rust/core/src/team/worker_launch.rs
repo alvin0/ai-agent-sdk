@@ -92,7 +92,7 @@ pub(crate) fn role_children<T>(
 pub(crate) fn append_provider<T, E>(
     catalog: &mut [T],
     provider: Option<&str>,
-    matches: impl Fn(&T, &str) -> Result<bool, E>,
+    mut matches: impl FnMut(&T, &str) -> Result<bool, E>,
 ) -> Result<(), E> {
     let Some(provider) = provider else { return Ok(()) };
     for (index, item) in catalog.iter().enumerate() {

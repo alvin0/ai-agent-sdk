@@ -8,6 +8,12 @@ use super::{
 use crate::run_engine::session::agent::{Definition, Error, Moment};
 use crate::team::factory::{Access, Source, access};
 
+impl super::super::Coordinator {
+    pub(in crate::run_engine::session::team_sessions) fn eager(&self) -> bool {
+        self.catalog.eager()
+    }
+}
+
 impl TeamRun {
     pub(in crate::run_engine::session::team_sessions) fn open_resident(
         &mut self,

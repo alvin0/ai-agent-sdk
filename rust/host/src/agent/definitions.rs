@@ -15,6 +15,7 @@ impl Agent {
             .filter_map(|schema| self.tools.get(&schema.name).cloned())
             .collect();
         AgentBuilder {
+            sources: self.sources.to_vec(),
             selection: super::runtime_agent::Selection::Explicit,
             instruction_override: None,
             hooks: self.hooks.to_vec(),
@@ -28,6 +29,24 @@ impl Agent {
 }
 
 impl AgentBuilder {
+    /// Set the sampling temperature. Left to the provider by default.
+    pub fn temperature(mut self, value: f64) -> Self {
+        self.definition.sampling.temperature = Some(value);
+        self
+    }
+
+    /// Set the nucleus sampling probability. Left to the provider by default.
+    pub fn top_p(mut self, value: f64) -> Self {
+        self.definition.sampling.top_p = Some(value);
+        self
+    }
+
+    /// Replace the stop sequences. Left to the provider by default.
+    pub fn stop(mut self, values: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.definition.sampling.stop = Some(values.into_iter().map(Into::into).collect());
+        self
+    }
+
     /// Set the final answer format. No constraint by default.
     pub fn output_format(mut self, format: crate::OutputFormat) -> Self {
         self.definition.output_format = Some(format);

@@ -10,9 +10,9 @@ use std::collections::HashSet;
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Snapshot {
-    tools: Vec<ToolRegistration>,
-    references: Vec<Reference>,
-    request_limit: Option<crate::run_engine::model_request_limit::Limit>,
+    pub(super) tools: Vec<ToolRegistration>,
+    pub(super) references: Vec<Reference>,
+    pub(super) request_limit: Option<crate::run_engine::model_request_limit::Limit>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

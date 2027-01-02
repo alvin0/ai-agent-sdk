@@ -6,10 +6,11 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 ## Open faults
 
-**The upgrade is not safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. Every difference of that reading and of a second pass over its notes is corrected on this branch. Seven more came up on 2027-01-02 while the migration moved the same code. Six are corrected, the row below is open. None of it was ever published. Each row has to be fixed before a release. What is missing after that is the repetition of all comparisons on the build that is released, see the [state of the whole check](#state-of-the-whole-check).
+**The upgrade is not safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. Every difference of that reading and of a second pass over its notes is corrected on this branch. Eight more came up on 2027-01-02 while the migration moved the same code. Six are corrected, the two rows below are open. None of it was ever published. Each row has to be fixed before a release. What is missing after that is the repetition of all comparisons on the build that is released, see the [state of the whole check](#state-of-the-whole-check).
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
+| A hook in the background of a session answers late, and the next call is another one of the same session: a direct call with its `lifecycleScope` after a run of the session, a run after such a direct call, or a direct call with a second scope | the next call gets the answer, all scopes of a session share one list | the answer is lost, it only reaches a call with the same scope. A `reset` in between drops the answer in both, but the signal of the running hook is aborted in other cases than in 0.1.19 |
 | The event `hook-system-message` in the stream of a team worker | names the worker with `agentId` and `agentType` | both fields are missing. The hook itself gets them, and the text, the name, the step and the turn of the event are right |
 
 The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on purpose: it counts the CPU time of the worker, 0.1.19 counted the time of the wall clock. On a busy machine a program gets more time than before, on a quiet one the same, and `wallMs` still limits the whole program. Node versions without `process.threadCpuUsage` count the wall time as before. The project owner decides whether this stays. The other suspicions from the reading were run and behave as in 0.1.19, which rules out only the cases that were run.
@@ -20,7 +21,7 @@ The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on p
 |---|---|
 | Exports and types, packages outside core, unchanged tests of 0.1.19, stored data, install, mixed versions, errors and defaults | compared, last on the release build of `626ca4f4`. The later reading of the source found the rows above |
 | Reading the source of 0.1.19 beside the present code, and running what it found | done for all areas |
-| Fixes | open, one row since 2027-01-02, see the table |
+| Fixes | open, two rows since 2027-01-02, see the table |
 | All comparisons again on the build that is released, final gate | open, after the migration, because every part still changes code |
 | Size and start, hosts without WebAssembly | measured, a decision of the project owner, see [Size and start](#size-and-start) |
 | Upgrade guide and CHANGELOG | open |

@@ -102,6 +102,7 @@ impl Run<'_> {
 
     pub(super) fn finish_receipts(&mut self, receipts: agent::Receipts) -> Result<Packet, Error> {
         self.host.handlers.deliver_hooks(self.state)?;
-        self.state.resume(receipts)
+        self.state
+            .resume_request(receipts, self.work.template.as_ref().unwrap_or(&self.host.requests))
     }
 }

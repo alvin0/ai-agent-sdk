@@ -155,20 +155,15 @@ impl Team {
         if matches!(projection, Projection::Callable) && tools.is_empty() && definition.tools.iter().all(granted) {
             return Ok(());
         }
-        let mut catalog = definition
+        let fixed = definition
             .tools
             .iter()
             .filter(|tool| granted(tool))
             .cloned()
             .collect::<Vec<_>>();
-        catalog.extend(tools);
-        if restricted {
-            crate::team::worker_launch::append_provider(
-                &mut catalog,
-                definition.programs.first().map(|p| p.name()),
-                |tool, name| Ok::<_, Error>(tool.name == name),
-            )?;
-        }
+        let provider = definition.programs.first().filter(|_| restricted).map(|p| p.name());
+        let layout = definition.lead_layout(&fixed, owner.eager());
+        let catalog = layout.project((fixed, tools), provider, |tool| Ok::<_, Error>(Some(tool.name.clone())))?;
         definition.tools = catalog.into();
         Ok(())
     }

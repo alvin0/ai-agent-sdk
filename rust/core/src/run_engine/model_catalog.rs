@@ -25,10 +25,10 @@ pub struct Snapshot {
     pub(super) catalog_ref: Option<CatalogRef>,
     #[serde(default)]
     pub(super) paired: bool,
-    tools: Vec<ToolRegistration>,
+    pub(super) tools: Vec<ToolRegistration>,
     pub(super) program_facts: Option<std::sync::Arc<[super::program::ToolFacts]>>,
-    request_limit: Option<Limit>,
-    program_request_width: Option<CatalogWidth>,
+    pub(super) request_limit: Option<Limit>,
+    pub(super) program_request_width: Option<CatalogWidth>,
 }
 
 /// Requests may already capture every time. A registry edit additionally

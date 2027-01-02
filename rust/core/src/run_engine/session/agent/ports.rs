@@ -154,6 +154,8 @@ pub struct ModelRequest {
     pub input_modalities: Option<Arc<[super::InputModality]>>,
     /// Combined token window selected by the caller. The provider supplies the default.
     pub context_window: Option<u32>,
+    /// Sampling and stop controls. Omitted fields request the provider defaults.
+    pub sampling: super::Sampling,
     /// Generation ceiling, absent for the provider default.
     pub max_tokens: Option<u32>,
     /// Provider-specific reasoning effort, absent by default.
@@ -191,6 +193,7 @@ impl ModelRequest {
             invocation: None,
             input_modalities: None,
             context_window: None,
+            sampling: Default::default(),
             max_tokens: None,
             reasoning_effort: None,
             system: Arc::default(),
@@ -209,6 +212,7 @@ impl ModelRequest {
 /// Stable parts of an agent's requests. Resolution does not touch the host.
 #[derive(Clone)]
 pub struct RequestTemplate {
+    pub(super) binding: Option<Box<super::sources::Binding>>,
     pub(super) tools: Arc<[ToolSchema]>,
     pub(in crate::run_engine::session) definition: Arc<super::Definition>,
     system: Arc<str>,
@@ -240,6 +244,7 @@ impl RequestTemplate {
     pub fn new(definition: Arc<super::Definition>) -> Result<Self, Error> {
         let system = Self::system_for(&definition, None)?;
         Ok(Self {
+            binding: None,
             tools: definition.model_tools()?,
             format: definition.output_format.clone(),
             definition,
@@ -308,6 +313,7 @@ impl RequestTemplate {
         ModelRequest {
             input_modalities: self.definition.input_modalities.clone(),
             context_window: self.definition.context_window,
+            sampling: self.definition.sampling.clone(),
             max_tokens,
             reasoning_effort,
             attempts: Default::default(),

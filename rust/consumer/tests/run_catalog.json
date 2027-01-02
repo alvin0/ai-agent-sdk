@@ -1,0 +1,95 @@
+{
+  "calls": [
+    "r1/false/true",
+    "local",
+    "r1",
+    "r2/false/true",
+    "local",
+    "r2"
+  ],
+  "requests": [
+    [
+      "update",
+      "read"
+    ],
+    [
+      "update",
+      "read"
+    ],
+    [
+      "update",
+      "read"
+    ],
+    [
+      "update",
+      "read"
+    ]
+  ],
+  "identity": [
+    "tool-source",
+    1,
+    "remote"
+  ],
+  "references": [
+    [
+      {
+        "sourceId": "remote",
+        "revision": "r1"
+      },
+      {
+        "sourceId": "session",
+        "revision": "current"
+      }
+    ],
+    [
+      {
+        "sourceId": "remote",
+        "revision": "r2"
+      },
+      {
+        "sourceId": "session",
+        "revision": "current"
+      }
+    ]
+  ],
+  "leads": [
+    [
+      "read",
+      "spawn_agent",
+      "spawn_agents",
+      "load_skill",
+      "search_skill_resources",
+      "read_skill_resource"
+    ],
+    [
+      "read",
+      "spawn_agent",
+      "spawn_agents",
+      "close_agent",
+      "load_skill",
+      "search_skill_resources",
+      "read_skill_resource",
+      "send_input",
+      "wait_agents",
+      "get_agent_result"
+    ]
+  ],
+  "failures": [
+    [
+      "TOOL_SOURCE_ID_CONFLICT",
+      "Capability identity conflicts in this scope"
+    ],
+    [
+      "TOOL_SOURCE_SNAPSHOT_FAILED",
+      "Agent run did not complete"
+    ],
+    [
+      "TOOL_SOURCE_SNAPSHOT_INVALID",
+      "Agent run did not complete"
+    ],
+    [
+      "TOOL_NAME_CONFLICT",
+      "Agent run did not complete"
+    ]
+  ]
+}

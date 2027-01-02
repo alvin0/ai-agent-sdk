@@ -123,6 +123,14 @@ impl End {
             (Some(response::TerminalFault::HostFailure { .. }), Some(diagnostic)) if diagnostic.name == "ToolError" => {
                 Err(Error::from_tool_diagnostic(diagnostic))
             }
+            (Some(response::TerminalFault::HostFailure { .. }), Some(diagnostic))
+                if diagnostic.name == "ToolSourceError" =>
+            {
+                Err(Error::Tool {
+                    code: diagnostic.code().unwrap_or("AGENT_RUN_FAILED").into(),
+                    message: crate::composition::RUN_FAILED.into(),
+                })
+            }
             _ => EndReason::from_engine(&outcome.reason, fault),
         };
         let captured = super::AgentRunOutcome(Arc::new(response.outcome.capture()));

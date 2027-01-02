@@ -166,7 +166,7 @@ fn failure<J: Js>(js: J, hooks: &J::Value, (value, report, code): (J::Value, J::
     let message = if js.is_instance(&nested, &js.get(hooks, "LifecycleHookStop")?)? {
         js.get(&nested, "message")?
     } else {
-        js.string("Agent run did not complete")
+        js.string(crate::composition::RUN_FAILED)
     };
     let options = if js.is_undefined(&cause) {
         cause

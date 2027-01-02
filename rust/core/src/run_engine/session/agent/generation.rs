@@ -4,6 +4,36 @@ use serde::{Serialize, Serializer};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
+/// Optional sampling controls forwarded without substituting provider defaults.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sampling {
+    /// Sampling temperature. Omitted by default. Zero is an explicit request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f64>,
+    /// Nucleus sampling probability. Omitted by default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_p: Option<f64>,
+    /// Stop sequences in caller order. None leaves the provider default in effect.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop: Option<std::sync::Arc<[String]>>,
+}
+
+impl Sampling {
+    /// Write supplied controls into the offline or HTTP request without changing omitted fields.
+    pub fn apply_to(&self, options: &mut crate::model::GenerateOptions) {
+        if let Some(value) = self.temperature {
+            options.extra.insert("temperature".into(), json!(value));
+        }
+        if let Some(value) = self.top_p {
+            options.extra.insert("topP".into(), json!(value));
+        }
+        if let Some(value) = &self.stop {
+            options.extra.insert("stop".into(), json!(value));
+        }
+    }
+}
+
 /// Provider-specific HTTP extensions. Empty by default.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct ProviderOptions {

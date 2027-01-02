@@ -65,6 +65,7 @@ pub use callbacks::{
 pub use callbacks::{InterceptorProfile, NextReview, PostToolDecision, PostToolReview, ResultReview};
 mod definition;
 mod format;
+pub mod registry;
 pub mod sources;
 pub use format::OutputFormat;
 /// The decoding bound for validated answers and Response::output.
@@ -122,7 +123,7 @@ pub use error::{Error, TeamError};
 pub(in crate::run_engine::session) use generation::RequestSettings;
 pub use generation::{
     ImageBackground, ImageFormat, ImageGeneration, ImageQuality, ImageSize, NativeTool, NativeToolName,
-    ProviderOptions, SearchContent, SearchSize, WebSearch, WebSearchLocation,
+    ProviderOptions, Sampling, SearchContent, SearchSize, WebSearch, WebSearchLocation,
 };
 pub use options::SessionOptions;
 pub use output::{End, EndReason, Event, HookMessageEvent, PublicTerminal, Report, Response, TerminalRecord};

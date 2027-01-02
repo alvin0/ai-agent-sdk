@@ -174,6 +174,7 @@ impl super::Session {
         let queue = input.stream.then(super::RunEvents::typed);
         let mut command = Start::typed(input, reason, settings);
         if let Some(template) = template {
+            template.plan_catalog(&mut command);
             command.route = template.target.clone();
             command.request_limit = template.request_limit()?;
         }

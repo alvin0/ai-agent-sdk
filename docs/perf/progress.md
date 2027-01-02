@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Direct calls and the tool catalog are complete for Rust applications (2027-01-02)
+
+- **Range:** the commit after `dd9fe160`. Core ABI stays 1063. Business modules in `js_glue`: 22 → 21. Matrix: 66 → 69 done (`direct`, `tools-choice`, `catalog`), 52 → 49 partial.
+- **Moved to the core:** the order of tools, skills, controls and provider programs in the request of a team lead, for both hosts from one place. Also the order of the checks of a tool definition, the check of a filter for unknown names, and the codes of a failed tool source. `run_effects/engine/input.rs` is counted as compatibility since this commit, it reads the schemas.
+- **New for Rust applications:** a tool registry that changes while the application runs (`ToolRegistry`), filtered views, tool sources with a snapshot for each run (`ToolSource`), and the same tool selection and steering in `run_turn` and `run_agent`.
+- **Open faults:** 1 → 2. New is the late answer of a hook in the background: in 0.1.19 all calls of a session share it, here it only reaches a call with the same scope. It was found by reading the correction before it, and confirmed by runs on both versions. Both rows are corrected with the part about hooks, see the [open faults](upgrade-check-0.1.19.md#open-faults).
+- **Checks of the lane:** 674 tests of the Rust consumer, 349 of the CI job "Rust (default)", 368 comparisons on 0.1.19 in 72 files, 3,800 native tests in 548 files. WASM runs on GitHub.
+
 ## Direct calls run the hooks of a given scope again (2027-01-02)
 
 - **Range:** the commit after `d23fe238`. Core ABI 1062 → 1063. This is a correction, the numbers of the migration stay as they are (22 business modules, 66 done, 52 partial).

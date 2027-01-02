@@ -325,7 +325,7 @@ impl Definition {
         Ok(())
     }
 
-    fn program_facts(&self, tools: &[ToolSchema]) -> Arc<[ToolFacts]> {
+    pub(in crate::run_engine) fn program_facts(&self, tools: &[ToolSchema]) -> Arc<[ToolFacts]> {
         tools
             .iter()
             .filter(|tool| tool.name != crate::run_engine::deep::SUBMIT)

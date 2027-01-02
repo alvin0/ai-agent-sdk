@@ -9,6 +9,45 @@ use crate::{
 };
 use std::{collections::HashMap, sync::Arc};
 
+/// Read a synchronous tool snapshot unless cancellation already won. A callback error is public only by code.
+pub fn acquire_snapshot<T>(cancel: &super::Cancel, read: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
+    use crate::composition::tool_source::SnapshotFailure;
+    let stopped = || cancel.reason().is_some();
+    SnapshotFailure::before(stopped())
+        .and_then(|()| read().map_err(|_| SnapshotFailure::callback(stopped())))
+        .map_err(|failure| Error::Tool {
+            code: failure.code().into(),
+            message: failure.message().into(),
+        })
+}
+
+mod live;
+pub use crate::composition::tool_source::{TOOL_SOURCE_API_VERSION, TOOL_SOURCE_KIND};
+pub(super) use live::Binding;
+pub use live::ToolCatalogSnapshot;
+
+/// Check the source name before accepting a snapshot callback.
+pub fn validate_source_id(name: &str) -> Result<(), Error> {
+    if !string_is_bounded(name, 256) {
+        return Err(Error::Tool {
+            code: "TOOL_SOURCE_SNAPSHOT_INVALID".into(),
+            message: "Tool source definition is invalid".into(),
+        });
+    }
+    Ok(())
+}
+
+/// Check the agent and session sources together before invoking any callbacks.
+pub fn validate_source_names<'a>(names: impl ExactSizeIterator<Item = &'a str>) -> Result<(), Error> {
+    if names.len() > MAX_SOURCES {
+        return Err(Error::config(INVALID));
+    }
+    crate::composition::tool_source::source_names(names.map(Some)).map_err(|_| Error::Tool {
+        code: "TOOL_SOURCE_ID_CONFLICT".into(),
+        message: CONFLICT.into(),
+    })
+}
+
 mod team;
 pub use team::TeamCatalog;
 
@@ -124,7 +163,10 @@ impl Update {
             let schema = tool.schema();
             let name = schema.name.clone();
             if self.tools.iter().any(|t| t.name == name) {
-                return Err(Error::config(CONFLICT));
+                return Err(Error::Tool {
+                    code: crate::agent_definition::capabilities::TOOL_CONFLICT.into(),
+                    message: CONFLICT.into(),
+                });
             }
             self.definition.tool_sources.insert(name.clone(), id.clone());
             if let Some(output) = tool.output_schema() {

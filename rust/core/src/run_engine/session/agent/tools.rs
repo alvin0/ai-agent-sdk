@@ -1,5 +1,6 @@
 //! Two-phase tool port. Preparing a call validates arguments without starting its body.
 use super::{Cancel, Error, ToolSchema};
+mod mode;
 mod receipts;
 use crate::run_engine::{
     ToolCall, ToolMode, ToolOutcome,
@@ -76,6 +77,11 @@ impl PreparedTool {
 /// Bodies are polled on the task driving the run. Use Tokio's spawn_blocking for blocking work.
 /// Work spawned by the tool can outlive cancellation and needs its own shutdown mechanism.
 pub trait Tool: Send + Sync {
+    /// Classify concurrency without preparing work. Tools are exclusive by default.
+    fn execution_mode(&self, _args: &Value) -> ToolMode {
+        ToolMode::Exclusive
+    }
+
     /// Bind UI metadata to the authorized argument snapshot. No callback by default.
     fn metadata(&self, _args: &Value) -> Option<ToolMetadata> {
         None
@@ -121,26 +127,6 @@ fn invalid_arguments(error: serde_json::Error) -> Error {
     Error::Tool {
         code: "INVALID_ARGUMENTS".into(),
         message: format!("invalid arguments: {error}"),
-    }
-}
-
-impl Mode<'_> {
-    fn prepare<A: DeserializeOwned>(self, args: Value) -> Result<(A, ToolMode), Error> {
-        let Some(check) = self.classify else {
-            let parsed = serde_json::from_value(args).map_err(invalid_arguments)?;
-            let mode = if self.rewrites.is_some_and(|check| check()) {
-                ToolMode::Exclusive
-            } else {
-                self.declared
-            };
-            return Ok((parsed, mode));
-        };
-        let parsed = A::deserialize(&args).map_err(invalid_arguments)?;
-        if self.rewrites.is_some_and(|check| check()) {
-            return Ok((parsed, ToolMode::Exclusive));
-        }
-        let safe = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&args))).ok();
-        Ok((parsed, crate::run_engine::execution::execution_mode_of(safe)))
     }
 }
 
@@ -258,6 +244,12 @@ impl FunctionTool {
 }
 
 impl Tool for FunctionTool {
+    fn execution_mode(&self, args: &Value) -> ToolMode {
+        self.classify
+            .as_ref()
+            .map_or(self.mode, |check| mode::classify(check, args))
+    }
+
     fn metadata(&self, args: &Value) -> Option<ToolMetadata> {
         self.metadata
             .as_ref()

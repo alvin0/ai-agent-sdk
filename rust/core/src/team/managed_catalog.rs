@@ -215,6 +215,10 @@ impl Catalog {
         })
     }
 
+    pub(crate) fn eager(&self) -> bool {
+        !self.progressive
+    }
+
     pub(crate) fn enable_memory(&mut self) {
         use serde_json::json;
         for (tool, schema) in &mut self.lead {

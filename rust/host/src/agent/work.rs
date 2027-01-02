@@ -10,6 +10,7 @@ use crate::{
 use std::{collections::VecDeque, time::Duration};
 use tokio::time::Instant;
 
+mod output;
 type Validator = Box<dyn Fn(&str) -> bool + Send + Sync>;
 #[derive(Default)]
 pub(super) struct Work {
@@ -198,18 +199,6 @@ impl Work {
         })
     }
 
-    fn validate_output(&mut self, id: EffectId, text: &str) -> Result<(), Error> {
-        let validate = self
-            .validator
-            .as_ref()
-            .ok_or_else(|| Error::host("missing output validator"))?;
-        self.replies.push(Completion::OutputValidated {
-            id,
-            valid: validate(text),
-        });
-        Ok(())
-    }
-
     fn provider<'a>(&'a self, host: &'a Resources) -> Result<&'a dyn crate::Model, Error> {
         self.selected
             .as_deref()
@@ -313,6 +302,10 @@ impl Work {
 
     fn dispatch_model(&mut self, effect: Effect, host: &Resources, cancel: Cancel) -> Result<(), Error> {
         match effect {
+            effect @ (Effect::CaptureModelCatalog { .. } | Effect::PrepareToolSources { .. }) => {
+                let reply = self.capture(host, effect, cancel)?;
+                self.replies.push(reply);
+            }
             Effect::ResolveModelInput { id } => {
                 let template = self.template.as_ref().unwrap_or(&host.requests);
                 self.replies.push(template.resolve_input(id, self.provider(host)?));

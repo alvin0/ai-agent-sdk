@@ -1,4 +1,5 @@
 use super::{capture_effects_with, from_host, scalar, session_config::hook, to_host};
+use crate::composition::tool_source::SnapshotFailure;
 use crate::js_glue::{Js, JsResult, session::freeze};
 use serde_json::{Value, json};
 use std::slice::from_ref;
@@ -94,9 +95,9 @@ impl<J: Js> Capture<J> {
 
     fn acquire(&self, operation: &J::Value, logger: J::Value) -> JsResult<J> {
         let js = self.js;
-        if self.aborted()? {
+        if let Err(failure) = SnapshotFailure::before(self.aborted()?) {
             js.call(operation, "abort", &[])?;
-            return Err(js.throw(self.error("Tool source snapshot was aborted", "ABORTED", js.undefined())?));
+            return Err(js.throw(self.exception(failure.message(), js.string(failure.code()), js.undefined())?));
         }
         let args = js.record(&[("signal", self.signal.clone()), ("logger", logger)])?;
         let raw = js
@@ -125,12 +126,8 @@ impl<J: Js> Capture<J> {
         } else {
             js.call(operation, "fail", from_ref(&error))?;
         }
-        let (message, code) = if self.aborted()? {
-            ("Tool source snapshot was aborted", "ABORTED")
-        } else {
-            ("Tool source snapshot failed", "SNAPSHOT_FAILED")
-        };
-        Err(js.throw(self.error(message, code, error)?))
+        let failure = SnapshotFailure::callback(self.aborted()?);
+        Err(js.throw(self.exception(failure.message(), js.string(failure.code()), error)?))
     }
 
     fn accept(&mut self, revision: J::Value) -> JsResult<J, Value> {
@@ -185,8 +182,12 @@ impl<J: Js> Capture<J> {
 
     fn error(&self, message: &str, code: &str, cause: J::Value) -> JsResult<J> {
         let js = self.js;
-        let ctor = js.get(&self.hooks, "AgentSdkError")?;
         let value = js.get(&js.get(&self.hooks, "TOOL_SOURCE_ERROR_CODES")?, code)?;
+        self.exception(message, value, cause)
+    }
+    fn exception(&self, message: &str, value: J::Value, cause: J::Value) -> JsResult<J> {
+        let js = self.js;
+        let ctor = js.get(&self.hooks, "AgentSdkError")?;
         let mut args = vec![js.string(message), value];
         if !js.is_undefined(&cause) {
             args.push(js.record(&[("cause", cause)])?);

@@ -1,0 +1,249 @@
+{
+  "steering": [
+    {
+      "prompts": [
+        [
+          "hi"
+        ],
+        [
+          "hi",
+          "late"
+        ]
+      ],
+      "text": "settled"
+    },
+    {
+      "prompts": [
+        [
+          "hi"
+        ],
+        [
+          "hi",
+          "late"
+        ]
+      ],
+      "text": "settled"
+    }
+  ],
+  "registry": {
+    "before": [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "a"
+      ],
+      [
+        "a"
+      ]
+    ],
+    "live": [
+      [
+        "a",
+        "d"
+      ],
+      [
+        "a"
+      ]
+    ],
+    "modes": [
+      [
+        "parallel",
+        "parallel"
+      ],
+      [
+        "exclusive",
+        "exclusive"
+      ],
+      [
+        "exclusive",
+        "exclusive"
+      ]
+    ],
+    "after": [
+      "d",
+      "a"
+    ],
+    "filtered": [
+      "d",
+      "a"
+    ],
+    "duplicate": [
+      "DUPLICATE_TOOL",
+      "a tool named \"a\" is already registered"
+    ],
+    "unknown": [
+      "UNKNOWN_TOOL_FILTER",
+      "tool filter names \"c\", which is not registered"
+    ],
+    "depth": [
+      [
+        "spawn_agent",
+        "d",
+        "spawn_agents",
+        "close_agent"
+      ],
+      [
+        "d",
+        "close_agent"
+      ]
+    ]
+  },
+  "runs": [
+    {
+      "calls": [
+        "load",
+        "replacement"
+      ],
+      "requests": [
+        [
+          "next",
+          "load"
+        ],
+        [
+          "load",
+          "next"
+        ],
+        [
+          "load",
+          "next"
+        ]
+      ]
+    },
+    {
+      "calls": [
+        "load",
+        "replacement"
+      ],
+      "requests": [
+        [
+          "next",
+          "load"
+        ],
+        [
+          "load",
+          "next"
+        ],
+        [
+          "load",
+          "next"
+        ]
+      ]
+    }
+  ],
+  "grouped": [
+    {
+      "calls": [
+        "load",
+        "replacement"
+      ],
+      "requests": [
+        [
+          "next",
+          "load"
+        ],
+        [
+          "load",
+          "next"
+        ]
+      ]
+    },
+    {
+      "calls": [
+        "load",
+        "replacement"
+      ],
+      "requests": [
+        [
+          "next",
+          "load"
+        ],
+        [
+          "load",
+          "next"
+        ]
+      ]
+    }
+  ],
+  "sampling": [
+    {
+      "temperature": "0",
+      "topP": 0.75,
+      "stop": [
+        "first",
+        "last"
+      ],
+      "maxTokens": 32
+    },
+    {
+      "temperature": "0",
+      "topP": 0.75,
+      "stop": [
+        "first",
+        "last"
+      ],
+      "maxTokens": 32
+    }
+  ],
+  "selection": [
+    [
+      {
+        "choice": "none",
+        "tools": [
+          "t"
+        ]
+      },
+      {
+        "choice": "auto",
+        "tools": [
+          "t"
+        ]
+      },
+      {
+        "choice": "required",
+        "tools": [
+          "t"
+        ]
+      },
+      {
+        "choice": {
+          "type": "tool",
+          "name": "t"
+        },
+        "tools": [
+          "t"
+        ]
+      }
+    ],
+    [
+      {
+        "choice": "none",
+        "tools": [
+          "t"
+        ]
+      },
+      {
+        "choice": "auto",
+        "tools": [
+          "t"
+        ]
+      },
+      {
+        "choice": "required",
+        "tools": [
+          "t"
+        ]
+      },
+      {
+        "choice": {
+          "type": "tool",
+          "name": "t"
+        },
+        "tools": [
+          "t"
+        ]
+      }
+    ]
+  ]
+}

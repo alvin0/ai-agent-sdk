@@ -97,7 +97,12 @@ pub(in crate::run_engine::session::team_sessions) struct Config {
 
 impl Config {
     fn depth_restricted(&self, child: bool) -> bool {
-        self.depth.unwrap_or_default().saturating_add(u64::from(child)) >= self.max_depth.unwrap_or(1)
+        let fallback = crate::team::ToolDepth::default();
+        crate::team::ToolDepth {
+            depth: self.depth.unwrap_or(fallback.depth),
+            max_depth: self.max_depth.unwrap_or(fallback.max_depth),
+        }
+        .restricted(child)
     }
 
     fn valid_depth(&self) -> bool {

@@ -17,13 +17,10 @@ impl<J: Js> Run<J> {
             skills: count(&skills),
             eager: j.truthy(&eager),
         };
-        let mut fixed = layout.merge(fixed, tools, |tool| {
+        let provider = j.text(&provider);
+        let schemas = layout.project((fixed, tools), provider.as_deref(), |tool| {
             j.get_static(tool, "name").map(|name| j.text(&name))
         })?;
-        crate::team::worker_launch::append_provider(&mut fixed, j.text(&provider).as_deref(), |tool, name| {
-            j.get_static(tool, "name")
-                .map(|key| j.text(&key).as_deref() == Some(name))
-        })?;
-        j.array(&fixed)
+        j.array(&schemas)
     }
 }

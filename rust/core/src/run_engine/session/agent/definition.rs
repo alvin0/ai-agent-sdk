@@ -201,6 +201,8 @@ pub struct Definition {
     pub provider: String,
     /// Requested model ID.
     pub model: String,
+    /// Sampling and stop controls. Defaults to no overrides.
+    pub sampling: super::Sampling,
     /// Provider-defined reasoning effort. Absent by default.
     pub effort: Option<String>,
     /// Output ceiling for each model step. None leaves it to the provider.

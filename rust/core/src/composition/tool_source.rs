@@ -2,9 +2,40 @@ use crate::io::bridge::{PolicyEffect, PolicyResult};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
+/// Marker for version-one tool source callbacks.
+pub const TOOL_SOURCE_API_VERSION: u32 = 1;
+/// Discriminator of a callable tool source.
+pub const TOOL_SOURCE_KIND: &str = "tool-source";
 pub(crate) const MAX_SOURCES: usize = 128;
 pub(crate) const INVALID: &str = "Tool source snapshot is invalid";
 pub(crate) use crate::agent_definition::capabilities::CONFLICT_MESSAGE as CONFLICT;
+
+#[derive(Clone, Copy)]
+pub(crate) enum SnapshotFailure {
+    Aborted,
+    Failed,
+}
+
+impl SnapshotFailure {
+    pub(crate) fn before(aborted: bool) -> Result<(), Self> {
+        if aborted { Err(Self::Aborted) } else { Ok(()) }
+    }
+    pub(crate) fn callback(aborted: bool) -> Self {
+        Self::before(aborted).err().unwrap_or(Self::Failed)
+    }
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::Aborted => "TOOL_SOURCE_SNAPSHOT_ABORTED",
+            Self::Failed => "TOOL_SOURCE_SNAPSHOT_FAILED",
+        }
+    }
+    pub(crate) fn message(self) -> &'static str {
+        match self {
+            Self::Aborted => "Tool source snapshot was aborted",
+            Self::Failed => "Tool source snapshot failed",
+        }
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct CatalogBudget {
@@ -35,10 +66,10 @@ impl CatalogBudget {
 
 pub(super) fn validate(input: &Value, host: &mut PolicyEffect<'_>) -> PolicyResult {
     if input == true {
-        if host("kind", Value::Null)? != "tool-source" {
+        if host("kind", Value::Null)? != TOOL_SOURCE_KIND {
             return Err(fault("TOOL_SOURCE_KIND_MISMATCH", "Tool source kind is unsupported"));
         }
-        if host("apiVersion", Value::Null)?.as_f64() != Some(1.0) {
+        if host("apiVersion", Value::Null)?.as_f64() != Some(f64::from(TOOL_SOURCE_API_VERSION)) {
             return Err(fault(
                 "TOOL_SOURCE_API_UNSUPPORTED",
                 "Tool source API version is unsupported",
@@ -76,14 +107,20 @@ pub(super) fn sources(host: &mut PolicyEffect<'_>) -> PolicyResult {
     for index in 0..count {
         identities.push(host("capture", json!(index))?);
     }
+    source_names(identities.iter().map(Value::as_str))
+        .map_err(|(first, index)| conflict("TOOL_SOURCE_ID_CONFLICT", "tool-source-id", first, index))?;
+    Ok(Value::Null)
+}
+
+pub(crate) fn source_names<'a>(ids: impl Iterator<Item = Option<&'a str>>) -> Result<(), (usize, usize)> {
     let mut seen = HashMap::new();
-    for (index, id) in identities.into_iter().enumerate() {
-        let Some(id) = id.as_str() else { continue };
-        if let Some(first) = seen.insert(id.to_owned(), index) {
-            return Err(conflict("TOOL_SOURCE_ID_CONFLICT", "tool-source-id", first, index));
+    for (index, id) in ids.enumerate() {
+        let Some(id) = id else { continue };
+        if let Some(first) = seen.insert(id, index) {
+            return Err((first, index));
         }
     }
-    Ok(Value::Null)
+    Ok(())
 }
 
 fn conflict(code: &str, namespace: &str, first: usize, index: usize) -> Value {

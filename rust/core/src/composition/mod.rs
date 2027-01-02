@@ -49,6 +49,7 @@ mod resource;
 pub mod retry;
 mod runtime;
 mod session;
+pub(crate) const RUN_FAILED: &str = "Agent run did not complete";
 mod session_events;
 mod structured_output;
 pub(crate) mod tool_source;

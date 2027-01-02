@@ -8,6 +8,7 @@ pub(super) mod batch;
 pub(crate) use batch::{check_batch_payload, owned_payload as owned_batch_payload};
 mod batch_limits;
 mod capabilities;
+pub use capabilities::{ToolDepth, filter_tools_by_depth};
 pub(crate) use capabilities::{missing_worker_guards, worker_access_name, worker_code_access};
 mod coverage;
 mod lazy;

@@ -33,6 +33,7 @@ mod snapshot;
 mod spill;
 mod store;
 pub use store::*;
+pub mod sources;
 pub mod team;
 mod tools;
 mod work;
@@ -49,6 +50,7 @@ type Tools = HashMap<String, Arc<dyn Tool>>;
 /// A validated, reusable agent definition and its tool implementations.
 #[derive(Clone)]
 pub struct Agent {
+    sources: Arc<[crate::ToolSource]>,
     hooks: Arc<[Arc<lifecycle::Registration>]>,
     sections: Arc<[context::Resolver]>,
     binding: Option<MemoryBinding>,
@@ -61,6 +63,7 @@ impl Agent {
     /// Begin defining an agent.
     pub fn builder(id: impl Into<String>) -> AgentBuilder {
         AgentBuilder {
+            sources: Vec::new(),
             selection: runtime_agent::Selection::Default,
             instruction_override: None,
             hooks: Vec::new(),
@@ -75,6 +78,7 @@ impl Agent {
     /// Configure a new conversation with independent history.
     pub fn session(&self) -> SessionBuilder {
         SessionBuilder {
+            catalog: None,
             agent: self.clone(),
             providers: providers::Providers::default(),
             owner: None,
@@ -95,6 +99,7 @@ impl Agent {
 
 /// Builder for an agent and its capabilities.
 pub struct AgentBuilder {
+    sources: Vec<crate::ToolSource>,
     selection: runtime_agent::Selection,
     instruction_override: Option<String>,
     hooks: Vec<Arc<lifecycle::Registration>>,
@@ -158,11 +163,13 @@ impl AgentBuilder {
         if let Some(text) = self.instruction_override {
             self.definition.set_instructions(text)?;
         }
+        sources::validate(&self.sources)?;
         self.definition.check_programs()?;
         self.definition.validate()?;
         let names = self.definition.tools.iter().map(|schema| schema.name.clone());
         let tools = names.zip(self.tools).collect();
         Ok(Agent {
+            sources: self.sources.into(),
             hooks: self.hooks.into(),
             sections: self.sections.into(),
             binding: self.binding,
@@ -175,6 +182,7 @@ impl AgentBuilder {
 
 /// A set of host resources for one session.
 pub struct SessionBuilder {
+    catalog: Option<crate::ToolCatalog>,
     owner: Option<Arc<Gate>>,
     agent: Agent,
     providers: providers::Providers,
@@ -299,6 +307,7 @@ impl SessionBuilder {
             (None, None)
         };
         let (options, store) = self.store.map(store::Setup::prepare).transpose()?.unzip();
+        sources::validate(&self.agent.sources)?;
         let resources = Resources {
             accounting: self.accounting,
             programs: crate::code_mode::AgentProgram::bind(self.agent.programs, &definition.programs),
@@ -314,7 +323,9 @@ impl SessionBuilder {
             summary,
             on_error: self.on_error,
             handlers: self.handlers,
-            requests: RequestTemplate::new(definition.clone())?,
+            requests: RequestTemplate::new(definition.clone())?
+                .with_catalog(self.catalog, !self.agent.sources.is_empty()),
+            sources: self.agent.sources,
         };
         Ok(Prepared {
             resources,
@@ -331,6 +342,7 @@ struct Prepared {
 }
 
 struct Resources {
+    sources: Arc<[crate::ToolSource]>,
     accounting: Option<Arc<dyn crate::RunAccountingPort>>,
     estimator: Option<UsageEstimator>,
     providers: providers::Providers,

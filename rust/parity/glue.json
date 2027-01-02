@@ -257,12 +257,12 @@
       "removed": "Removed independent observer fallback, skill, prompt, callable projection and caller control precedence rules. Delivery, Prompt and Projection now resolve launch facts for both hosts."
     },
     "modules": ["core/session/flow/member.rs", "core/session/flow/member/callbacks.rs"]},
-  {"audited": true, "auditedAt": "2027-01-01", "kind": "business", "core": "team/worker_launch",
-    "decision": "Pass schema handles and the resolved provider name to LeadLayout and append_provider. The sharing check found no standalone caller of LeadLayout. Review with batch 4.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "run_engine/stage_request",
+    "decision": "Read schema handles and the resolved provider name. The same LeadLayout projects resident tools, skills, controls and inherited provider programs for both hosts.",
     "evidence": {
-      "items": ["run_engine/stage_request.rs#LeadLayout", "team/worker_launch.rs#append_provider"],
-      "fixtures": ["upgrade-managed-role-grants"],
-      "removed": "Removed reliance on registry order for the model position of an inherited program."
+      "items": ["run_engine/stage_request.rs#project", "team/worker_launch.rs#append_provider", "skill/provider/config.rs#lead_layout"],
+      "fixtures": ["upgrade-run-catalog", "upgrade-managed-role-grants"],
+      "removed": "Removed separate provider placement from the binding and replaced the independent resident schema concatenation with LeadLayout projection."
     },
     "modules": ["core/run_effects/engine/input.rs"]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "run_engine/session/team_sessions/roles",

@@ -60,6 +60,20 @@ pub struct LeadLayout {
 }
 
 impl LeadLayout {
+    /// Apply the same control positions and final provider slot to a native or host-supplied schema.
+    pub fn project<T, E>(
+        self,
+        (fixed, controls): (Vec<T>, Vec<T>),
+        provider: Option<&str>,
+        mut name: impl FnMut(&T) -> Result<Option<String>, E>,
+    ) -> Result<Vec<T>, E> {
+        let mut projected = self.merge(fixed, controls, &mut name)?;
+        crate::team::worker_launch::append_provider(&mut projected, provider, |tool, expected| {
+            Ok(name(tool)?.as_deref() == Some(expected))
+        })?;
+        Ok(projected)
+    }
+
     /// Keep the initial spawn controls before the skills, with other dynamic tools after them.
     pub fn merge<T, E>(
         self,
