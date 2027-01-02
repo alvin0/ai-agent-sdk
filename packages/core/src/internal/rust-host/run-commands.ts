@@ -55,6 +55,7 @@ export interface SessionStart {
   validateOutput?: true | undefined
   route?: { provider: string; model: string } | undefined
   encodedHistory?: boolean | undefined
+  usageStop?: { usageRequired: boolean; usageUnavailable: boolean; modelCallId: string } | undefined
   requestLimit?: ReturnType<typeof import('./run-model-input.ts').modelRequestLimit>
   observation?: ObservationStart | undefined
   spanId?: SpanId | undefined

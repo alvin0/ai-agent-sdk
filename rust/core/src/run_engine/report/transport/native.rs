@@ -32,10 +32,12 @@ pub struct ReportError {
 }
 
 /// The billed evidence for one physical provider attempt, in call and dispatch order.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct AttemptUsage {
     /// Identity of the logical model invocation.
+    #[serde(skip)]
     pub model_call_id: String,
     /// Identity of the individual send.
     pub attempt_id: String,
@@ -50,22 +52,30 @@ pub struct AttemptUsage {
     /// Elapsed time on the monotonic clock.
     pub duration_ms: f64,
     /// Time until the first output, absent if none was observed.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub first_output_ms: Option<f64>,
     /// HTTP origin without path, query or credentials, absent for local models.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
     /// Status from the HTTP response, absent before headers.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub http_status: Option<u16>,
     /// Request identifier, if supplied by the provider.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_request_id: Option<String>,
     /// Public diagnostic, absent without a reported failure.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<ReportError>,
     /// Estimate if supplied, separate from provider counters.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub estimated: Option<Usage>,
     /// One-based index within that invocation.
+    #[serde(rename = "attemptNumber")]
     pub number: u32,
     /// Whether this send reached the provider. Unknown sends can incur charges.
     pub dispatch_state: DispatchState,
     /// The last counters reported for this attempt.
+    #[serde(rename = "reported")]
     pub usage: Usage,
     /// Whether the attempt provided a complete final usage report.
     pub coverage: Coverage,

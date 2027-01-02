@@ -1,5 +1,7 @@
 //! Admission between host effects. Capabilities are observations of JS
 //! identity and presence. Only the plan decides what the host may do next.
+/// Operation boundaries in caller-owned ledgers.
+pub mod accounting;
 /// Open the model and tool effect ports.
 pub mod binding;
 pub(crate) mod codes;

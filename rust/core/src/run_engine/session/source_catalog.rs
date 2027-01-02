@@ -15,11 +15,14 @@ pub struct Snapshot {
     request_limit: Option<crate::run_engine::model_request_limit::Limit>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(in crate::run_engine) struct Reference {
-    source_id: String,
-    revision: String,
+/// Source revision pinned while this run was active.
+pub struct Reference {
+    /// Identifier of the registered source.
+    pub source_id: String,
+    /// Revision in effect when the turn began.
+    pub revision: String,
 }
 
 impl Snapshot {

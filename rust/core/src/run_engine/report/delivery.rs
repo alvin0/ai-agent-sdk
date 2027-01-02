@@ -5,32 +5,48 @@ use serde_json::{Map, Value};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(in crate::run_engine) enum DeliveryMode {
+/// Reporting policy applied to critical observations.
+pub enum DeliveryMode {
     #[default]
+    /// Best effort, the default.
     Operational,
+    /// Require local durability.
     Reliable,
+    /// Require acknowledgement by the destination.
     Audit,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(in crate::run_engine) enum DeliveryBoundary {
+/// Strongest established delivery guarantee.
+pub enum DeliveryBoundary {
     #[default]
+    /// No durable receipt, the default.
     None,
+    /// Persisted by the local delivery service.
     LocalDurable,
+    /// Accepted by the remote destination.
     RemoteAcknowledged,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(in crate::run_engine) struct Delivery {
-    mode: DeliveryMode,
-    required_boundary: DeliveryBoundary,
-    reached_boundary: DeliveryBoundary,
-    complete: bool,
-    accepted_critical: u64,
-    rejected_critical: u64,
-    pending_critical: u64,
+/// A receipt for delivery of critical events.
+pub struct Delivery {
+    /// Selected delivery mode.
+    pub mode: DeliveryMode,
+    /// Required guarantee for this run.
+    pub required_boundary: DeliveryBoundary,
+    /// Guarantee established so far.
+    pub reached_boundary: DeliveryBoundary,
+    /// Whether all required receipts arrived.
+    pub complete: bool,
+    /// Accepted observations.
+    pub accepted_critical: u64,
+    /// Rejected observations.
+    pub rejected_critical: u64,
+    /// Outstanding observations.
+    pub pending_critical: u64,
     #[serde(flatten)]
     extra: Map<String, Value>,
 }
@@ -56,6 +72,12 @@ impl From<DeliveryBoundary> for Boundary {
 }
 
 impl Delivery {
+    /// Last sanitized delivery failure. Absent when no failure was recorded.
+    pub fn last_failure(&self) -> Option<crate::run_engine::agent::ReportError> {
+        self.extra
+            .get("lastFailure")
+            .and_then(|error| Deserialize::deserialize(error).ok())
+    }
     pub(in crate::run_engine) fn observed(mode: DeliveryMode) -> Self {
         let mut delivery = Self {
             mode,

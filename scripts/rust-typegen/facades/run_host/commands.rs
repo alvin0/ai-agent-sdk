@@ -74,6 +74,10 @@ const RECORDS: &[(&str, Fields)] = &[
             ("route?", "{ provider: string; model: string } | undefined"),
             ("encodedHistory?", "boolean | undefined"),
             (
+                "usageStop?",
+                "{ usageRequired: boolean; usageUnavailable: boolean; modelCallId: string } | undefined",
+            ),
+            (
                 "requestLimit?",
                 "ReturnType<typeof import('./run-model-input.ts').modelRequestLimit>",
             ),

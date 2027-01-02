@@ -425,8 +425,11 @@
     "modules": [
       "core/observation_lifecycle.rs"
     ]},
-  {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "permission",
-    "decision": "Invoke JS policies and brokers. Grant::consider and settle_broker decide revision, veto and fallback.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "run_engine",
+    "decision": "Dispatch the selected effect by its JS command name.",
+    "modules": ["core/run_effects.rs"]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "permission",
+    "decision": "Invoke JS policies and brokers. Grant::consider and settle_broker decide revision, veto and fallback. AttemptStatus::approval settles the operation.",
     "modules": ["core/agent/tool_pipeline/authorization.rs","core/agent/tool_pipeline/authorization/broker.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "runtime", "core": "permission",
     "decision": "Invoke live classifiers and parsers. rewrites_arguments and execution_mode_of determine dispatch.",
@@ -923,7 +926,7 @@
     "modules": [
       "core/reply_packet.rs", "core/request_facts.rs", "core/run_effects/engine/catalog.rs", "core/run_effects/engine/cursor.rs",
       "core/run_effects/engine/packet.rs", "core/run_effects/engine/ports.rs",
-      "core/run_effects/engine/routing.rs", "core/run_effects/projection.rs", "core/run_effects/turn_ports.rs", "core/run_effects.rs", "core/terminal.rs"
+      "core/run_effects/engine/routing.rs", "core/run_effects/projection.rs", "core/run_effects/turn_ports.rs", "core/terminal.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "run_engine", "decision": "Map JavaScript values and identity for the core operation. Select session options, grant admission and release session resources.",
     "modules": [
@@ -1258,9 +1261,18 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "runtime", "core": "run_engine/turn",
     "decision": "Read inherited chunk properties including replay state and handle JS iterator closure, promises and errors. Core assembly aligns retained blocks.",
     "modules": ["core/run_effects/model.rs"]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "runtime", "core": "run_engine/host_plan/accounting",
+    "decision": "Retain caller operation IDs and invoke the selected callbacks with their original JS objects.",
+    "evidence": {
+      "items": ["run_engine/host_plan/accounting.rs#select", "run_engine/host_plan/accounting.rs#complete",
+        "run_engine/host_plan/accounting.rs#turn_failure", "run_engine/host_plan/accounting.rs#approval"],
+      "fixtures": ["upgrade-caller-accounting","upgrade-bill-port"],
+      "removed": "Removed the callback selection, deferred tool checkpoint, implicit completion check and status choices."
+    },
+    "modules": ["core/run_effects/accounting.rs"]},
   {"audited": false, "kind": "runtime", "core": "run_engine", "decision": "Run callbacks and manage handles for this core responsibility. Advance pending effects, enforce model deadlines and settle the run.",
     "modules": [
-      "core/agent/stream_validation.rs", "core/event_buffer.rs", "core/run_effects/accounting.rs", "core/run_effects/control.rs", "core/run_effects/engine/effects.rs", "core/run_effects/engine/followup.rs", "core/run_effects/engine/lingering.rs",
+      "core/agent/stream_validation.rs", "core/event_buffer.rs", "core/run_effects/control.rs", "core/run_effects/engine/effects.rs", "core/run_effects/engine/followup.rs", "core/run_effects/engine/lingering.rs",
       "core/run_effects/engine/logger.rs", "core/run_effects/engine/model.rs", "core/run_effects/engine/permits.rs",
       "core/run_effects/engine.rs", "core/run_effects/live.rs",
       "core/run_effects/model/close.rs", "core/run_effects/observation.rs", "core/run_effects/receipts.rs",

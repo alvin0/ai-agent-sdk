@@ -1,5 +1,11 @@
 //! Typed resident session. The host performs each packet's effects, then returns receipts.
 //! Construction and transitions use the same functions as the wire carrier.
+mod operations;
+mod port;
+mod settlement;
+pub use operations::{ApprovalOperation, CallerOperations};
+pub use port::*;
+pub use settlement::{AccountingStep, Settlement};
 mod bounds;
 mod budgets;
 pub use bounds::{AutoLimit, FinalAnswer, FinalPrompt, TurnFinalize};
@@ -89,9 +95,11 @@ use crate::{
 };
 use std::sync::Arc;
 
+pub use super::SourceReference;
 pub use crate::run_engine::protocol::RetryDecision;
 pub use crate::run_engine::report::{
-    Coverage,
+    CallAttempts, Coverage, CoverageCounts, Delivery, DeliveryBoundary, DeliveryMode, ModelCallReport, OperationCounts,
+    OperationStatus, OperationTally, SupportSafeError, TrackedOperationKind,
     transport::{AttemptLog, AttemptUsage, ReportError},
 };
 pub use crate::run_engine::step_budget::{Budget, ToolBudgetPolicy};
@@ -110,7 +118,7 @@ pub use generation::{
     ProviderOptions, SearchContent, SearchSize, WebSearch, WebSearchLocation,
 };
 pub use options::SessionOptions;
-pub use output::{End, EndReason, Event, HookMessageEvent, Report, Response};
+pub use output::{End, EndReason, Event, HookMessageEvent, PublicTerminal, Report, Response, TerminalRecord};
 pub use ports::{Cancel, Clock, ModelRequest, Random, RequestTemplate, ToolChoice};
 pub use snapshot::SessionSnapshot;
 pub use tokens::Usage;
@@ -298,6 +306,10 @@ impl Session {
             return Ok(packet);
         }
         let input = self.state.typed_input(receipts)?;
+        self.resume_input(input)
+    }
+
+    fn resume_input(&mut self, input: Resume) -> Result<Packet, Error> {
         let mut packet = self
             .state
             .advance(input, false, |packet, _| publication::owned(packet))?;
@@ -324,11 +336,24 @@ impl Session {
         reason: String,
         (model, performed): (Option<CallTiming>, bool),
     ) -> Result<Packet, Error> {
+        self.stop_inner(now, reason, ((model, performed), None))
+    }
+
+    fn stop_inner(
+        &mut self,
+        now: Moment,
+        reason: String,
+        ((model, performed), report): (
+            (Option<CallTiming>, bool),
+            Option<crate::run_engine::report::ModelRecord>,
+        ),
+    ) -> Result<Packet, Error> {
         if let Some(skills) = self.skills.as_mut() {
             skills.cancel_batch();
         }
         let (events, timing) = self.state.interrupt_summary(model, &now, &reason)?;
-        let input = AbortStep::typed(now, reason.clone(), (timing, performed));
+        let mut input = AbortStep::typed(now, reason.clone(), (timing, performed));
+        input.model_report = report;
         let mut packet = self.state.interrupt(input, publication::owned)?;
         packet.events.splice(..0, events);
         packet.cancelled(reason);

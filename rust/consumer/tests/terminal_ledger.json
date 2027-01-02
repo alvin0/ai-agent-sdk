@@ -1,0 +1,885 @@
+[
+  {
+    "name": "success",
+    "report": {
+      "kind": "run-terminal-record",
+      "runId": true,
+      "traceId": true,
+      "startedAt": true,
+      "endedAt": true,
+      "durationMs": true,
+      "status": "success",
+      "usage": {
+        "reported": {
+          "inputTokens": 5,
+          "outputTokens": 2,
+          "totalTokens": 7
+        },
+        "budgetTokens": 7,
+        "coverage": {
+          "logicalCalls": 1,
+          "attempts": 0,
+          "complete": 1,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "authoritative": true
+      },
+      "modelCalls": [
+        {
+          "runId": true,
+          "traceId": true,
+          "modelCallId": true,
+          "spanId": true,
+          "provider": "p",
+          "model": "test",
+          "status": "success",
+          "firstOutputMs": true,
+          "finishReason": "stop",
+          "dispatchState": "unknown",
+          "coverage": "complete",
+          "reported": {
+            "inputTokens": 5,
+            "outputTokens": 2,
+            "totalTokens": 7
+          },
+          "attempts": [],
+          "possiblyBilledAttemptsWithoutUsage": 0,
+          "authoritative": true,
+          "delivery": {
+            "mode": "operational",
+            "requiredBoundary": "none",
+            "reachedBoundary": "none",
+            "complete": true,
+            "acceptedCritical": 0,
+            "rejectedCritical": 0,
+            "pendingCritical": 0
+          },
+          "start": true,
+          "end": true,
+          "duration": true
+        }
+      ],
+      "operationCounts": {
+        "turn": {
+          "total": 1,
+          "success": 1,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "model-call": {
+          "total": 1,
+          "success": 1,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "provider-attempt": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "tool": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "compaction": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "hook": {
+          "total": 1,
+          "success": 1,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "user-input": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "skill": {
+          "total": 1,
+          "success": 1,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "memory": {
+          "total": 2,
+          "success": 2,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "credential": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "integration": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        }
+      },
+      "toolSourceSnapshots": [],
+      "errors": [],
+      "delivery": {
+        "mode": "operational",
+        "requiredBoundary": "none",
+        "reachedBoundary": "none",
+        "complete": true,
+        "acceptedCritical": 0,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      }
+    }
+  },
+  {
+    "name": "failure",
+    "report": {
+      "kind": "run-terminal-record",
+      "runId": true,
+      "traceId": true,
+      "startedAt": true,
+      "endedAt": true,
+      "durationMs": true,
+      "status": "error",
+      "usage": {
+        "reported": {},
+        "coverage": {
+          "logicalCalls": 1,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 1,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        "authoritative": false
+      },
+      "modelCalls": [
+        {
+          "runId": true,
+          "traceId": true,
+          "modelCallId": true,
+          "spanId": true,
+          "provider": "p",
+          "model": "test",
+          "status": "error",
+          "finishReason": "error",
+          "dispatchState": "unknown",
+          "coverage": "missing",
+          "reported": {},
+          "attempts": [],
+          "possiblyBilledAttemptsWithoutUsage": 1,
+          "authoritative": false,
+          "delivery": {
+            "mode": "operational",
+            "requiredBoundary": "none",
+            "reachedBoundary": "none",
+            "complete": true,
+            "acceptedCritical": 0,
+            "rejectedCritical": 0,
+            "pendingCritical": 0
+          },
+          "error": {
+            "type": "Error",
+            "message": "Agent operation failed",
+            "code": "SERVER",
+            "retryable": true
+          },
+          "start": true,
+          "end": true,
+          "duration": true,
+          "firstOutputMs": false
+        }
+      ],
+      "operationCounts": {
+        "turn": {
+          "total": 1,
+          "success": 0,
+          "error": 1,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "model-call": {
+          "total": 1,
+          "success": 0,
+          "error": 1,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "provider-attempt": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "tool": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "compaction": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "hook": {
+          "total": 2,
+          "success": 2,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "user-input": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "skill": {
+          "total": 1,
+          "success": 1,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "memory": {
+          "total": 2,
+          "success": 2,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "credential": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "integration": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        }
+      },
+      "toolSourceSnapshots": [],
+      "errors": [
+        {
+          "code": "USAGE_MISSING",
+          "stage": "agent-run",
+          "message": "Agent operation failed",
+          "usageCoverage": {
+            "logicalCalls": 1,
+            "attempts": 0,
+            "complete": 0,
+            "partial": 0,
+            "estimated": 0,
+            "missing": 1,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 1
+          },
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        {
+          "code": "SERVER",
+          "stage": "model-call",
+          "message": "Provider operation failed",
+          "provider": "p",
+          "route": "p",
+          "retryable": true,
+          "dispatchState": "unknown",
+          "usageCoverage": {
+            "logicalCalls": 1,
+            "attempts": 0,
+            "complete": 0,
+            "partial": 0,
+            "estimated": 0,
+            "missing": 1,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 1
+          },
+          "possiblyBilledAttemptsWithoutUsage": 1
+        },
+        {
+          "code": "SERVER",
+          "stage": "agent-run",
+          "message": "Agent operation failed",
+          "retryable": false,
+          "usageCoverage": {
+            "logicalCalls": 1,
+            "attempts": 0,
+            "complete": 0,
+            "partial": 0,
+            "estimated": 0,
+            "missing": 1,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 1
+          },
+          "possiblyBilledAttemptsWithoutUsage": 1
+        }
+      ],
+      "delivery": {
+        "mode": "operational",
+        "requiredBoundary": "none",
+        "reachedBoundary": "none",
+        "complete": true,
+        "acceptedCritical": 0,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      }
+    }
+  },
+  {
+    "name": "tool",
+    "report": {
+      "kind": "run-terminal-record",
+      "runId": true,
+      "traceId": true,
+      "startedAt": true,
+      "endedAt": true,
+      "durationMs": true,
+      "status": "success",
+      "usage": {
+        "reported": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        },
+        "budgetTokens": 14,
+        "coverage": {
+          "logicalCalls": 2,
+          "attempts": 0,
+          "complete": 2,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "authoritative": true
+      },
+      "modelCalls": [
+        {
+          "runId": true,
+          "traceId": true,
+          "modelCallId": true,
+          "spanId": true,
+          "provider": "p",
+          "model": "test",
+          "status": "success",
+          "firstOutputMs": true,
+          "finishReason": "tool-calls",
+          "dispatchState": "unknown",
+          "coverage": "complete",
+          "reported": {
+            "inputTokens": 5,
+            "outputTokens": 2,
+            "totalTokens": 7
+          },
+          "attempts": [],
+          "possiblyBilledAttemptsWithoutUsage": 0,
+          "authoritative": true,
+          "delivery": {
+            "mode": "operational",
+            "requiredBoundary": "none",
+            "reachedBoundary": "none",
+            "complete": true,
+            "acceptedCritical": 0,
+            "rejectedCritical": 0,
+            "pendingCritical": 0
+          },
+          "start": true,
+          "end": true,
+          "duration": true
+        },
+        {
+          "runId": true,
+          "traceId": true,
+          "modelCallId": true,
+          "spanId": true,
+          "provider": "p",
+          "model": "test",
+          "status": "success",
+          "firstOutputMs": true,
+          "finishReason": "stop",
+          "dispatchState": "unknown",
+          "coverage": "complete",
+          "reported": {
+            "inputTokens": 5,
+            "outputTokens": 2,
+            "totalTokens": 7
+          },
+          "attempts": [],
+          "possiblyBilledAttemptsWithoutUsage": 0,
+          "authoritative": true,
+          "delivery": {
+            "mode": "operational",
+            "requiredBoundary": "none",
+            "reachedBoundary": "none",
+            "complete": true,
+            "acceptedCritical": 0,
+            "rejectedCritical": 0,
+            "pendingCritical": 0
+          },
+          "start": true,
+          "end": true,
+          "duration": true
+        }
+      ],
+      "operationCounts": {
+        "turn": {
+          "total": 1,
+          "success": 1,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "model-call": {
+          "total": 2,
+          "success": 2,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "provider-attempt": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "tool": {
+          "total": 1,
+          "success": 1,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "compaction": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "hook": {
+          "total": 2,
+          "success": 2,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "user-input": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "skill": {
+          "total": 1,
+          "success": 1,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "memory": {
+          "total": 3,
+          "success": 3,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "credential": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "integration": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        }
+      },
+      "toolSourceSnapshots": [],
+      "errors": [],
+      "delivery": {
+        "mode": "operational",
+        "requiredBoundary": "none",
+        "reachedBoundary": "none",
+        "complete": true,
+        "acceptedCritical": 0,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      }
+    }
+  },
+  {
+    "name": "limit",
+    "report": {
+      "kind": "run-terminal-record",
+      "runId": true,
+      "traceId": true,
+      "startedAt": true,
+      "endedAt": true,
+      "durationMs": true,
+      "status": "error",
+      "usage": {
+        "reported": {
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "coverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "authoritative": true
+      },
+      "modelCalls": [],
+      "operationCounts": {
+        "turn": {
+          "total": 1,
+          "success": 0,
+          "error": 1,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "model-call": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "provider-attempt": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "tool": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "compaction": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "hook": {
+          "total": 2,
+          "success": 2,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "user-input": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "skill": {
+          "total": 1,
+          "success": 1,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "memory": {
+          "total": 2,
+          "success": 2,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "credential": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "integration": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        }
+      },
+      "toolSourceSnapshots": [],
+      "errors": [
+        {
+          "code": "MODEL_REQUEST_TOO_LARGE",
+          "stage": "agent-run",
+          "message": "Agent operation failed",
+          "usageCoverage": {
+            "logicalCalls": 0,
+            "attempts": 0,
+            "complete": 0,
+            "partial": 0,
+            "estimated": 0,
+            "missing": 0,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 0
+          },
+          "possiblyBilledAttemptsWithoutUsage": 0
+        }
+      ],
+      "delivery": {
+        "mode": "operational",
+        "requiredBoundary": "none",
+        "reachedBoundary": "none",
+        "complete": true,
+        "acceptedCritical": 0,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      }
+    }
+  },
+  {
+    "name": "cancel",
+    "report": {
+      "kind": "run-terminal-record",
+      "runId": true,
+      "traceId": true,
+      "startedAt": true,
+      "endedAt": true,
+      "durationMs": true,
+      "status": "aborted",
+      "usage": {
+        "reported": {
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "coverage": {
+          "logicalCalls": 0,
+          "attempts": 0,
+          "complete": 0,
+          "partial": 0,
+          "estimated": 0,
+          "missing": 0,
+          "notApplicable": 0,
+          "possiblyBilledAttemptsWithoutUsage": 0
+        },
+        "authoritative": true
+      },
+      "modelCalls": [],
+      "operationCounts": {
+        "turn": {
+          "total": 1,
+          "success": 0,
+          "error": 0,
+          "aborted": 1,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "model-call": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "provider-attempt": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "tool": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "compaction": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "hook": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "user-input": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "skill": {
+          "total": 1,
+          "success": 1,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "memory": {
+          "total": 1,
+          "success": 1,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "credential": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        },
+        "integration": {
+          "total": 0,
+          "success": 0,
+          "error": 0,
+          "aborted": 0,
+          "rejected": 0,
+          "unknown": 0
+        }
+      },
+      "toolSourceSnapshots": [],
+      "errors": [
+        {
+          "code": "OPERATION_FAILED",
+          "stage": "agent-run",
+          "message": "Agent operation failed",
+          "usageCoverage": {
+            "logicalCalls": 0,
+            "attempts": 0,
+            "complete": 0,
+            "partial": 0,
+            "estimated": 0,
+            "missing": 0,
+            "notApplicable": 0,
+            "possiblyBilledAttemptsWithoutUsage": 0
+          },
+          "possiblyBilledAttemptsWithoutUsage": 0
+        }
+      ],
+      "delivery": {
+        "mode": "operational",
+        "requiredBoundary": "none",
+        "reachedBoundary": "none",
+        "complete": true,
+        "acceptedCritical": 0,
+        "rejectedCritical": 0,
+        "pendingCritical": 0
+      }
+    }
+  }
+]

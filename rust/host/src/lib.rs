@@ -109,6 +109,11 @@ pub use core::memory::archive::{ContextMilestone, ContextOptimizerOptions};
 pub use core::model::{ContentBlock, Message};
 pub use core::run_engine::ReasoningKind;
 pub use core::run_engine::agent::{
+    AGENT_ACCOUNTING_ERROR_CODES, AccountingErrorCodes, AccountingFuture, EndRunOperationInput,
+    ModelCallPolicyDecision, ModelInvocationContext, PublicTerminal, RunAccountingPort, StartRunOperationInput,
+    TerminalRecord,
+};
+pub use core::run_engine::agent::{
     Approval, ApprovalAnswer, AttemptUsage, BatchItem, BeforeStep, Budget, Cancel, Chunk, Clock, Compacted, Compaction,
     Content, Coverage, EndReason, Error, Event, Finish, FunctionTool, Limits, MemorySnapshot, MemoryWrite, Model,
     ModelRequest, ModelStream, Moment, OutputFormat, PreparedTool, Random, Report, ReportError, Response,
@@ -117,6 +122,10 @@ pub use core::run_engine::agent::{
 };
 pub use core::run_engine::agent::{AutoLimit, FinalAnswer, FinalPrompt, TurnFinalize};
 pub use core::run_engine::agent::{BudgetTrigger, GuardLimits, LedgerLimits, ToolBudgetPolicy};
+pub use core::run_engine::agent::{
+    CallAttempts, CoverageCounts, Delivery, DeliveryBoundary, DeliveryMode, ModelCallReport, OperationCounts,
+    OperationStatus, OperationTally, SourceReference, SupportSafeError, TrackedOperationKind,
+};
 pub use core::run_engine::agent::{
     Document, DocumentSource, Image, ImageDetail, ImageSource, InputModality, InputPolicy, MessageSource, UserInput,
     UserMessage,

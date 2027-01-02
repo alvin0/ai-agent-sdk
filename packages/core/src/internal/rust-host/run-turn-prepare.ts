@@ -117,6 +117,12 @@ function identity(options: Options) {
     conversationId: trace?.conversationId ?? ids.runId, agentId: trace?.agentId ?? "agent" }
 }
 
+function priorUsage(options: Options) {
+  const stop = options.accounting?.usageStop
+  return stop && { usageRequired: !!stop.usageRequired, usageUnavailable: !!stop.usageUnavailable,
+    modelCallId: stop.report.modelCallId }
+}
+
 function command(options: Options, plan: Plan, ids: ReturnType<typeof identity>, catalog: Catalog,
   prepared: Prepared, turn: Turn) {
   const { runId, traceId, reportTraceId, spanId, conversationId } = ids
@@ -124,7 +130,8 @@ function command(options: Options, plan: Plan, ids: ReturnType<typeof identity>,
   const { capture, limit, delivery } = catalog
   const traceDetails = turnTrace(options, system, forcedSystem, prepared.schemas, delivery.surface,
     ids.agentId)
-  return { runId, traceId, reportTraceId, spanId, stamp: workStamp(plan.execution.measure),
+  const usageStop = priorUsage(options)
+  return { runId, traceId, reportTraceId, spanId, usageStop, stamp: workStamp(plan.execution.measure),
     ownedSignal: options.signal === undefined || undefined, captureRequestCatalog: capture,
     programs, resolveProgramContexts: programs !== undefined || undefined,
     lifecycle: turn.lifecycle === undefined ? undefined : { conversationId, instructions },
@@ -142,7 +149,8 @@ function reporting(options: Options, turn: Turn) {
     }
     turn.ledger = turnAccounting(accounting, options.config.model, record)
   }
-  return { runId: accounting?.runId, logger: logger === undefined ? undefined : () => logger,
+  return { runId: accounting?.runId, approvalLedger: accounting,
+    logger: logger === undefined ? undefined : () => logger,
     modelTeardownMs: options.teardownTimeoutMs, toolTeardownMs: options.bounds?.toolTeardownTimeoutMs }
 }
 

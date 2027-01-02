@@ -113,6 +113,9 @@ impl State {
 
 impl AgentRun {
     pub(super) fn next_model(&mut self, step: &mut Step) -> Result<(), Fault> {
+        if self.usage_required && self.steps == 0 {
+            return self.stop_for_usage(step);
+        }
         if let Some(stop) = self.token_stop.take() {
             return self.stop_for_token_ceiling(step, stop);
         }

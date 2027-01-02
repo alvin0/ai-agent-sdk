@@ -3,7 +3,7 @@ use super::super::{
     model_call::model_call,
     usage_policy::{Reply, Request},
 };
-use super::{Coverage, Error, JsonSession, Moment, Receipts, Resume, Usage};
+use super::{Error, JsonSession, Moment, Receipts, Resume, Usage};
 use crate::run_engine::{
     Completion, Fault, Phase,
     usage_policy::{Config, Estimate, Mode},
@@ -37,24 +37,7 @@ impl UsageSettings {
 }
 
 /// Evidence for one usage callback before any estimates are merged.
-#[derive(Clone, Debug)]
-#[non_exhaustive]
-pub struct UsageEstimationReport {
-    /// Identifier of the current run.
-    pub run_id: String,
-    /// Logical model call, including all its physical attempts.
-    pub model_call_id: String,
-    /// Route of the caller's request, or None if the request never reached a provider.
-    pub provider: Option<String>,
-    /// Resolved model, when known.
-    pub model: Option<String>,
-    /// Completeness of the bill.
-    pub coverage: Coverage,
-    /// Counters reported by the provider. Unknown counters remain absent.
-    pub reported: Usage,
-    /// Physical attempts in dispatch order. Empty for models without transport instrumentation.
-    pub attempts: Vec<super::AttemptUsage>,
-}
+pub type UsageEstimationReport = super::ModelCallReport;
 
 /// The engine needs an estimate before releasing the pending model receipt.
 pub struct EstimateUsage {
@@ -68,15 +51,7 @@ impl Request<'_> {
     pub(in crate::run_engine::session) fn owned(self) -> Box<EstimateUsage> {
         let call = self.report;
         Box::new(EstimateUsage {
-            report: UsageEstimationReport {
-                run_id: call.run_id.clone(),
-                model_call_id: call.model_call_id.clone(),
-                provider: call.provider.clone(),
-                model: call.model.clone(),
-                coverage: call.coverage,
-                reported: Usage::from(&call.reported),
-                attempts: call.bills().collect(),
-            },
+            report: call.owned_call(),
             timeout: Duration::from_millis(u64::from(self.milliseconds)),
         })
     }
@@ -114,9 +89,18 @@ pub(super) fn estimated((model_call_id, result): (String, Option<Usage>)) -> Rep
 
 impl Resume {
     pub(in crate::run_engine::session) fn ready_to_bill(&self) -> bool {
-        match self.replies.as_slice() {
+        Self::final_read(&self.replies)
+    }
+
+    pub(super) fn final_read(replies: &[Completion]) -> bool {
+        match replies {
             [Completion::ModelClosed { .. }] => true,
-            [Completion::Model { eof: true, chunks, .. }] => chunks.is_empty(),
+            [Completion::Model { eof: true, chunks, .. }] => matches!(
+                chunks.as_slice(),
+                [] | [crate::model::StreamChunk::Known(
+                    crate::model::KnownStreamChunk::Finish { .. }
+                )]
+            ),
             _ => false,
         }
     }
@@ -131,6 +115,19 @@ impl Resume {
             return Ok(());
         };
         active.run.validate(&self.replies).map_err(WireFault::Run)?;
+        // A typed provider error carries its terminal chunk and EOF together. Apply
+        // this non-emitting chunk once so the ledger can see it before dispatch.
+        if let [Completion::Model { chunks, sizes, .. }] = self.replies.as_mut_slice()
+            && !chunks.is_empty()
+        {
+            active
+                .run
+                .retain_model_batch(
+                    &mut crate::run_engine::Step::default(),
+                    (std::mem::take(chunks), std::mem::take(sizes)),
+                )
+                .map_err(WireFault::Run)?;
+        }
         let Phase::Model(round) = &mut active.run.phase else {
             return Err(WireFault::Run(Fault::CompletionKind));
         };

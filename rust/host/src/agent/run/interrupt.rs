@@ -7,6 +7,10 @@ impl Run<'_> {
             return;
         }
         self.skills = None;
+
+        if let Some(scope) = self.caller.as_mut() {
+            scope.interrupt(&crate::Error::Cancelled { reason: reason.clone() });
+        }
         self.signals.local.cancel(reason.clone());
         self.work.close_stream(&reason);
         let now = self.host.clock.now();
@@ -14,7 +18,10 @@ impl Run<'_> {
             Some(summary) => summary.stop(self.state.maintenance(), &reason),
             None => self.work.stopped(),
         };
-        let mut stopped = self.state.stop(now, reason.clone(), stopped);
+        let mut stopped = match self.settlement.take() {
+            Some(pending) => self.state.stop_accounting(now, reason.clone(), pending),
+            None => self.state.stop(now, reason.clone(), stopped),
+        };
         while let Ok(mut packet) = stopped {
             self.events.extend(packet.events);
             let Some(effect) = packet.effects.pop() else { break };

@@ -10,9 +10,32 @@ pub(super) struct Route {
     pub(super) model: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct PriorUsage {
+    pub(super) usage_required: bool,
+    pub(super) usage_unavailable: bool,
+    pub(super) model_call_id: String,
+}
+
+impl PriorUsage {
+    pub(super) fn apply(self, run: &mut engine::AgentRun) {
+        match AccountingStop::select(self.usage_required, self.usage_unavailable) {
+            Some(AccountingStop::Required) => run.usage_required = true,
+            Some(AccountingStop::Unavailable) => {
+                run.token_stop = Some(engine::token_budget::Stop::Unavailable {
+                    model_call_id: self.model_call_id,
+                })
+            }
+            None => {}
+        }
+    }
+}
+
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Start {
+    pub(super) usage_stop: Option<PriorUsage>,
     #[serde(skip)]
     pub(super) direct_program: Option<Box<super::agent::programs::Direct>>,
     pub(super) caller_tools: Option<Vec<CallerTool>>,
@@ -97,12 +120,7 @@ pub(super) struct Resume {
     pub(super) model_timing: Option<ModelTiming>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) enum AccountingStop {
-    Required,
-    Unavailable,
-}
+pub(super) use engine::host_plan::read::AccountingStop;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

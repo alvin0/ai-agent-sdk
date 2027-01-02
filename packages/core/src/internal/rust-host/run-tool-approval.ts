@@ -1,3 +1,5 @@
+import type { ApprovalRequest, ApprovalDecision } from "../../agent/tool/approval.ts"
+import { effectReceipt } from "./run-effect-binding.ts"
 import type { PreToolDecision, ToolInterceptor } from "../../agent/tool/pipeline-contract.ts"
 import { ToolError } from "../../agent/tool/errors.ts"
 import type { ToolCapabilities } from "./run-tool-policy.ts"
@@ -16,6 +18,7 @@ type Port = {
   mailbox: RunReadyMailbox<PolicyReceipt>
   watch(task: Promise<unknown>): void
   track(task: Promise<unknown>): void
+  settle?: (() => void) | undefined
   asked: PreToolDecision | undefined
   answer: Promise<PolicyReceipt> | undefined
   replacing: Permission | undefined
@@ -32,17 +35,40 @@ function refusal(port: Port) {
   return value === undefined ? {} : { reason: value }
 }
 
+function account(port: Port, request: ApprovalRequest, signal: AbortSignal) {
+  const ledger = port.cap.approvalLedger
+  if (!ledger) return
+  const { callId: toolCallId, toolName } = request
+  const id = ledger.startOperation("user-input", { toolCallId, data: { action: "approval", toolName } })
+  if (id === undefined) return
+  return (answer: ApprovalDecision | undefined, failed: boolean, error?: unknown) => {
+    port.settle = () => {
+      const status = effectReceipt<"success" | "error" | "aborted">(
+        "turnApprovalStatus", answer, failed, signal.aborted)
+      ledger.endOperation(id, status, error === undefined ? {} : { error })
+    }
+  }
+}
+
 function broker(port: Port, effect: Action<"broker">) {
   const { cap } = port
   const approve = port.answer === undefined ? cap.approve : undefined
   if (approve === undefined) missing("broker")
-  const { request, pending } = approve.call(cap, cap.context(effect.args),
+  const context = cap.context(effect.args)
+  const { request, pending } = approve.call(cap, context,
     reason(port, effect.reason) === undefined ? undefined : reason(port, effect.reason))
+  // A caller-owned operation can fail before the broker settles.
+  if (cap.approvalLedger) void pending.catch(() => undefined)
+  const record = account(port, request, context.signal)
   port.answer = Promise.resolve(pending).then(answer => {
+    record?.(answer, false)
     const receipt = brokerReceipt(answer)
     if (answer === "deny") Object.assign(receipt, refusal(port))
     return receipt
-  }).catch(error => ({ ...cap.fault(error), kind: "failure" as const }))
+  }).catch(error => {
+    record?.(undefined, true, error)
+    return { ...cap.fault(error), kind: "failure" as const }
+  })
   port.watch(port.answer)
   port.mailbox.post({ kind: "brokerStarted", request })
 }
@@ -51,7 +77,16 @@ function awaitBroker(port: Port) {
   const pending = port.answer
   if (pending === undefined) missing("pending")
   port.answer = undefined
-  void pending.then(receipt => port.mailbox.post(receipt))
+  void pending.then(receipt => {
+    const settle = port.settle
+    port.settle = undefined
+    try {
+      settle?.()
+      port.mailbox.post(receipt)
+    } catch (error) {
+      port.mailbox.post({ ...port.cap.fault(error), kind: "failure" })
+    }
+  })
 }
 
 function confirmation(reply: Permission): PolicyReceipt {

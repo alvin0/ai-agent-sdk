@@ -6,7 +6,8 @@ use crate::{
     run_engine::{Reason, ToolResult, session::response},
 };
 
-use crate::run_engine::report::OwnedUsageReport as RunUsageReport;
+mod report;
+pub use report::{PublicTerminal, Report, TerminalRecord};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -72,37 +73,6 @@ impl EndReason {
     }
 }
 
-/// The engine's terminal accounting summary.
-#[derive(Clone, Debug)]
-#[non_exhaustive]
-pub struct Report {
-    usage_report: RunUsageReport,
-    /// Unique ID of this run.
-    pub run_id: String,
-    /// Correlation for this run's events.
-    pub trace_id: String,
-    /// Elapsed time measured by the host.
-    pub duration_ms: f64,
-    /// Number of model calls in the report.
-    pub model_calls: usize,
-    /// Only contributions supplied by the estimator. Absent by default.
-    pub estimated: Option<Usage>,
-    /// Token subtotal used for budgeting, including estimates. Absent if unknown.
-    pub budget_tokens: Option<u64>,
-    /// Ordered error codes in this report, including accounting diagnostics. Empty by default.
-    pub error_codes: Vec<String>,
-    /// Physical provider attempts, in model-call and dispatch order.
-    pub attempts: Vec<super::AttemptUsage>,
-    /// Whether the engine has complete usage information.
-    pub authoritative: bool,
-    /// All reported tokens, including interrupted calls.
-    pub usage: Usage,
-    /// Number of steps attempted.
-    pub steps: u32,
-    /// Number of tool calls charged.
-    pub tool_calls: u32,
-}
-
 /// Answer and the committed messages of this invocation.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
@@ -141,36 +111,6 @@ pub struct End {
     pub result: Result<Response, Error>,
     /// Accounting shared with the session.
     pub report: Arc<Report>,
-}
-
-impl Report {
-    /// Full bill including coverage and estimates. Absent counters remain absent.
-    pub fn usage_report(&self) -> &RunUsageReport {
-        &self.usage_report
-    }
-
-    pub(in crate::run_engine::session) fn capture(
-        report: &crate::run_engine::report::RunReport<'_>,
-        steps: u32,
-        tool_calls: u32,
-    ) -> Arc<Self> {
-        let usage_report = report.usage.to_team_report();
-        Arc::new(Report {
-            run_id: report.run_id.into(),
-            trace_id: report.trace_id.into(),
-            duration_ms: report.duration_ms,
-            model_calls: report.model_calls.len(),
-            estimated: usage_report.estimated(),
-            budget_tokens: usage_report.budget_tokens(),
-            error_codes: report.error_codes(),
-            attempts: report.model_calls.iter().flat_map(|call| call.bills()).collect(),
-            authoritative: usage_report.authoritative(),
-            steps,
-            tool_calls,
-            usage: usage_report.reported(),
-            usage_report,
-        })
-    }
 }
 
 impl End {

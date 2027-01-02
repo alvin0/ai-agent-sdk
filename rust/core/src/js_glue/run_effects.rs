@@ -28,6 +28,7 @@ pub(super) fn dispatch<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
         Some("releaseTurn") => turn_ports::release(js, args),
         Some("constructRegistry") => projection::registry(js, args),
         Some("observationStart") => observation::start(js, args),
+        Some("turnApprovalStatus") => accounting::approval_status(js, args),
         Some("turnEvents") => accounting::publish(js, args),
         Some("turnFailure") => accounting::fail(js, args),
         Some("section") => receipts::section(js, args),

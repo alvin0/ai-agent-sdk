@@ -237,6 +237,7 @@ impl Work {
     }
 
     fn model(&mut self, id: EffectId, mut request: crate::ModelRequest, host: &Resources) -> Result<(), Error> {
+        host.configure_account(&mut request);
         self.timing = Some(host.timing(&mut request)?);
         self.start_read(id, host)?;
         self.estimation.capture(host, &request);

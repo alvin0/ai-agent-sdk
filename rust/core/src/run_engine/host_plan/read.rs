@@ -31,13 +31,30 @@ impl End {
     }
 }
 
+/// Policy returned by a caller-owned accounting operation.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::run_engine) enum AccountingStop {
+    Required,
+    Unavailable,
+}
+
+impl AccountingStop {
+    pub(in crate::run_engine) fn select(required: bool, unavailable: bool) -> Option<Self> {
+        match (required, unavailable) {
+            (true, _) => Some(Self::Required),
+            (_, true) => Some(Self::Unavailable),
+            _ => None,
+        }
+    }
+}
+
 /// The accounting hook can require a stop even for a successful read.
 pub fn accounting(required: bool, unavailable: bool) -> Option<&'static str> {
-    match (required, unavailable) {
-        (true, _) => Some("required"),
-        (_, true) => Some("unavailable"),
-        _ => None,
-    }
+    AccountingStop::select(required, unavailable).map(|stop| match stop {
+        AccountingStop::Required => "required",
+        AccountingStop::Unavailable => "unavailable",
+    })
 }
 
 #[cfg(test)]

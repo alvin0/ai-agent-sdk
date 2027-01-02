@@ -27,6 +27,10 @@ const OPTIONAL: Fields = &[
     ("lifecycleIdentity", "{ conversationId: string | undefined }"),
     ("policies", "readonly ToolInterceptor[]"),
     ("approvals", "ApprovalBroker"),
+    (
+        "approvalLedger",
+        "import('../../agent/accounting/contracts.ts').RunAccountingPort",
+    ),
     ("logger", "(correlation: CorrelationContext) => SdkLogger"),
     ("memoryStore", "Pick<MemoryStore, 'load' | 'commit'>"),
     ("inlineStream", "boolean"),

@@ -140,6 +140,8 @@ impl Serialize for ToolChoice {
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct ModelRequest {
+    /// Caller metadata supplied by an accounting port. Absent for independent requests.
+    pub invocation: Option<Arc<super::ModelInvocationContext>>,
     pub(crate) retry_observer: Option<crate::composition::retry::schedule::Record>,
     pub(crate) attempts: super::AttemptLog,
     /// Stable conversation identity. Absent for a direct request outside a session.
@@ -184,6 +186,7 @@ impl ModelRequest {
             session_id: None,
             attempts: Default::default(),
             retry_observer: None,
+            invocation: None,
             context_window: None,
             max_tokens: None,
             reasoning_effort: None,
@@ -298,6 +301,7 @@ impl RequestTemplate {
             reasoning_effort,
             attempts: Default::default(),
             retry_observer: None,
+            invocation: None,
             session_id: self.session_id.clone(),
             provider: self.provider().to_owned(),
             model: self.model().to_owned(),

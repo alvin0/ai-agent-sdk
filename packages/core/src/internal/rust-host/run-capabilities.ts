@@ -50,6 +50,7 @@ export interface RunCapabilities extends ModelCapabilities {
   lifecycleIdentity?: ({ conversationId: string | undefined }) | undefined
   policies?: (readonly ToolInterceptor[]) | undefined
   approvals?: (ApprovalBroker) | undefined
+  approvalLedger?: (import('../../agent/accounting/contracts.ts').RunAccountingPort) | undefined
   logger?: ((correlation: CorrelationContext) => SdkLogger) | undefined
   memoryStore?: (Pick<MemoryStore, 'load' | 'commit'>) | undefined
   inlineStream?: (boolean) | undefined

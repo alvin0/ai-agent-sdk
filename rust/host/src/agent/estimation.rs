@@ -94,13 +94,13 @@ type Estimate = Pin<Box<dyn Future<Output = (String, Option<Usage>)> + Send>>;
 #[derive(Default)]
 pub(super) struct Estimation {
     pending: Option<Estimate>,
-    request: Option<Box<ModelRequest>>,
+    pub(super) request: Option<Box<ModelRequest>>,
     pub(super) due: Option<Box<agent::EstimateUsage>>,
 }
 
 impl Estimation {
     pub(super) fn capture(&mut self, host: &Resources, request: &ModelRequest) {
-        if host.estimator.is_some() {
+        if host.estimator.is_some() || host.accounting.is_some() {
             self.request = Some(Box::new(request.clone()));
         }
     }

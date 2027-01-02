@@ -133,14 +133,8 @@ impl<J: Js> Pipeline<J> {
             return Ok(());
         }
         let aborted = aborted_by_broker || self.aborted(&js.get(&js.get(prepared, "context")?, "signal")?)?;
-        let status = if aborted {
-            "aborted"
-        } else if error.is_some() {
-            "error"
-        } else {
-            "success"
-        };
-        let mut args = vec![js.string(status)];
+        let status = crate::run_engine::AttemptStatus::approval(error.is_some(), aborted_by_broker, aborted);
+        let mut args = vec![js.string(status.label())];
         args.extend(error);
         js.invoke(&callback, &options, &args)?;
         Ok(())

@@ -235,7 +235,22 @@ impl Requests {
             reason,
         };
         let request = Completion::requested(id, &approval);
-        self.brokers.insert(slot, call(&host.handlers.approve, approval)?);
+        let scope = host
+            .accounting
+            .as_ref()
+            .map(|port| super::agent::ApprovalOperation::prepare(port.clone(), &approval));
+        let reply = call(&host.handlers.approve, approval)?;
+        let scope = scope.map(|open| open());
+        self.brokers.insert(
+            slot,
+            Box::pin(async move {
+                let result = reply.await;
+                if let Some(scope) = scope {
+                    scope.finish(&result);
+                }
+                result
+            }),
+        );
         Ok(Box::pin(async move { request }))
     }
 

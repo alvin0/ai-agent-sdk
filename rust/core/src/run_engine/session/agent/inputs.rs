@@ -109,7 +109,7 @@ impl Packet {
 impl super::Session {
     /// Preserve a cancellation that happened before dispatch.
     pub fn start_with_signal(&mut self, input: RunInput, reason: Option<&str>) -> Result<Packet, Error> {
-        self.start_configured(input, reason, (self.request_settings, None))
+        self.start_configured(input, reason, (self.request_settings, None, None))
     }
 
     /// Admit a request using the template's output format and an optional host validator.
@@ -119,18 +119,40 @@ impl super::Session {
         reason: Option<&str>,
         output: (&super::RequestTemplate, bool),
     ) -> Result<Packet, Error> {
+        self.start_accounted(input, reason, (output.0, output.1, None))
+    }
+
+    /// Admit a request with the caller's prior usage policy. No port means no prior stop.
+    pub fn start_accounted(
+        &mut self,
+        input: RunInput,
+        reason: Option<&str>,
+        output: (&super::RequestTemplate, bool, Option<&dyn super::RunAccountingPort>),
+    ) -> Result<Packet, Error> {
         let mut settings = self.request_settings;
         settings.structured = output.0.structured();
         settings.validate = output.1;
         settings.strict = output.0.strict();
-        self.start_configured(input, reason, (settings, Some(output.0)))
+        let prior = output
+            .2
+            .and_then(|p| p.usage_stop())
+            .map(|p| super::super::commands::PriorUsage {
+                usage_required: p.usage_required,
+                usage_unavailable: p.usage_unavailable,
+                model_call_id: p.report.model_call_id,
+            });
+        self.start_configured(input, reason, (settings, Some(output.0), prior))
     }
 
     fn start_configured(
         &mut self,
         input: RunInput,
         reason: Option<&str>,
-        (settings, template): (super::RequestSettings, Option<&super::RequestTemplate>),
+        (settings, template, prior): (
+            super::RequestSettings,
+            Option<&super::RequestTemplate>,
+            Option<super::super::commands::PriorUsage>,
+        ),
     ) -> Result<Packet, Error> {
         self.check_open()?;
         self.boundary = self.state.history.len();
@@ -140,6 +162,7 @@ impl super::Session {
             command.route = template.target.clone();
             command.request_limit = template.request_limit()?;
         }
+        command.usage_stop = prior;
         command.programs = self.programs.as_deref().cloned();
         command.trace_details.hook_message_events = self.hook_message_events;
         if self.state.lifecycle.is_some() {

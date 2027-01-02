@@ -69,6 +69,7 @@ impl Agent {
             owner: None,
             on_error: None,
             usage: UsagePolicy::default(),
+            accounting: None,
             store: None,
             spill: None,
             handlers: callbacks::Handlers::default(),
@@ -164,6 +165,7 @@ pub struct SessionBuilder {
     agent: Agent,
     providers: providers::Providers,
     usage: UsagePolicy,
+    accounting: Option<Arc<dyn crate::RunAccountingPort>>,
     on_error: Option<retry::Handler>,
     store: Option<(crate::StoreOptions, Arc<dyn MemoryStore>)>,
     spill: Option<Arc<dyn crate::spill::SpillStore>>,
@@ -306,6 +308,7 @@ impl SessionBuilder {
         };
         let (options, store) = self.store.unzip();
         let resources = Resources {
+            accounting: self.accounting,
             programs: crate::code_mode::AgentProgram::bind(self.agent.programs, &definition.programs),
             estimator,
             providers: self.providers,
@@ -336,6 +339,7 @@ struct Prepared {
 }
 
 struct Resources {
+    accounting: Option<Arc<dyn crate::RunAccountingPort>>,
     estimator: Option<UsageEstimator>,
     providers: providers::Providers,
     spill: Option<Arc<dyn crate::spill::SpillStore>>,

@@ -125,6 +125,9 @@ impl JsonSession {
             (&input.stamp, &input.run_id),
         )?;
         run.ledger = Ledger::new(self.config.ledger_limits);
+        if let Some(stop) = input.usage_stop.take() {
+            stop.apply(&mut run);
+        }
         if let Some(host) = &mut input.model_host {
             host.projected = self.config.project_inputs || self.replays_elsewhere(&run.config.provider);
         }

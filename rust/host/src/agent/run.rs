@@ -6,6 +6,7 @@ use crate::{
 };
 use crate::{core::observation::RunStatus, runtime::Permit};
 use std::collections::VecDeque;
+mod accounting;
 mod host;
 mod interrupt;
 mod observer;
@@ -49,6 +50,8 @@ impl Session {
 
 /// One lazy invocation. Delivery is paced by calls to next or finish.
 pub struct Run<'s> {
+    caller: Option<Box<agent::CallerOperations>>,
+    settlement: Option<Box<agent::Settlement>>,
     state: &'s mut agent::Session,
     host: &'s Resources,
     input: Option<crate::UserInput>,
@@ -78,6 +81,11 @@ impl<'s> Run<'s> {
         let mut work = Work::default();
         let program = super::program::Driver::open(host, &mut work);
         Self {
+            caller: host
+                .accounting
+                .as_ref()
+                .map(|port| Box::new(host.requests.caller_operations(port.clone()))),
+            settlement: None,
             program,
             state,
             host,
@@ -210,6 +218,7 @@ impl<'s> Run<'s> {
             match self.advance().await {
                 Ok(packet) => self.accept(packet),
                 Err(error) => {
+                    self.interrupt_account(&error);
                     let reason = error.to_string();
                     self.signals.local.cancel(reason.clone());
                     self.work.stop_model(&reason).await;
@@ -232,6 +241,9 @@ impl<'s> Run<'s> {
     }
 
     fn accept(&mut self, mut packet: Packet) {
+        if let Some(scope) = self.caller.as_mut() {
+            scope.publish(&packet);
+        }
         if let Some(permit) = &mut self.permit {
             permit.dispatch(&packet);
         }
@@ -251,7 +263,7 @@ impl<'s> Run<'s> {
         let host = self.host;
         self.state.require_open()?;
         self.permit = host.owner.as_ref().map(|owner| owner.acquire()).transpose()?;
-        let input = RunInput {
+        let mut input = RunInput {
             input,
             run_id: host.identity::<16>()?,
             trace_id: host.identity::<16>()?,
@@ -260,6 +272,9 @@ impl<'s> Run<'s> {
             started: host.clock.now(),
             stream: self.streaming,
         };
+        if let Some(scope) = self.caller.as_ref() {
+            scope.prepare(&mut input);
+        }
         if host.handlers.approve.is_some() || host.handlers.lifecycle_enabled() {
             self.work.tools.requests.run_id = Some(input.run_id.clone());
         }
@@ -283,12 +298,17 @@ impl<'s> Run<'s> {
             let host = self.host;
             let template = self.work.template.as_ref().unwrap_or(&host.requests);
             host.handlers.deliver_hooks(self.state)?;
-            return self
-                .state
-                .start_request(input, self.signals.reason(), (template, self.work.validator.is_some()));
+            return self.state.start_accounted(
+                input,
+                self.signals.reason(),
+                (template, self.work.validator.is_some(), host.accounting.as_deref()),
+            );
         }
         let host = self.host;
         self.signals.check()?;
+        if self.settlement.is_some() {
+            return self.settle_call().await;
+        }
         if self.skills.is_some()
             && let Some(packet) = self.wait_for_skills().await?
         {
@@ -313,6 +333,20 @@ impl<'s> Run<'s> {
         if let Some(permit) = &mut self.permit {
             permit.complete(&receipts);
         }
+        let receipts = if let Some(port) = host.accounting.as_ref() {
+            match self
+                .state
+                .accounting_step(receipts, port.as_ref(), &mut self.work.estimation.request)?
+            {
+                agent::AccountingStep::Forward(receipts) => receipts,
+                agent::AccountingStep::Record(pending) => {
+                    self.settlement = Some(pending);
+                    return self.settle_call().await;
+                }
+            }
+        } else {
+            receipts
+        };
         if self.skills.is_some() {
             return self.complete_step(receipts).await;
         }

@@ -23,6 +23,7 @@ export type { PolicyEffect, PolicyReceipt } from "./run-interceptors.ts"
 export interface ToolCapabilities {
   lifecycle?: { registration: AdmissionCallbacks; runId?: string | undefined
     conversationId: string | undefined } | undefined
+  approvalLedger?: RunCapabilities["approvalLedger"]
   approve?: ((call: ToolCallContext, reason?: string) => { request: ApprovalRequest;
     pending: Promise<ApprovalDecision> }) | undefined
   context(id: number): ToolCallContext
@@ -121,11 +122,9 @@ export function closePolicy(run: OpenRun) {
 function openPolicy(run: OpenRun, slot: number) {
   if (run.policy) closePolicy(run)
   const { direct, leases, host, fault } = run
-  const registration = direct?.lifecycle
-  const identity = direct?.lifecycleIdentity ?? { conversationId: direct?.conversationId, runId: direct?.runId }
   const port = host.toolPolicyPort(direct?.policies ?? [], {
-    lifecycle: registration === undefined ? undefined : { registration, ...identity },
-    approve: approvalBinding(direct), fault,
+    lifecycle: lifecycleBinding(direct),
+    approve: approvalBinding(direct), approvalLedger: direct?.approvalLedger, fault,
     context(id) { return leases.capability(id).context },
     getError(id) { return run.errors[id] },
     replace(id, input) {
@@ -137,6 +136,12 @@ function openPolicy(run: OpenRun, slot: number) {
   run.issueCapability = run.perform
   run.policy = { slot, port }
   return port
+}
+
+function lifecycleBinding(direct: RunCapabilities | undefined) {
+  if (direct?.lifecycle === undefined) return undefined
+  const identity = direct.lifecycleIdentity ?? { conversationId: direct.conversationId, runId: direct.runId }
+  return { registration: direct.lifecycle, ...identity }
 }
 
 function approvalBinding(direct: RunCapabilities | undefined) {

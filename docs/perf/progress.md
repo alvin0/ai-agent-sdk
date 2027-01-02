@@ -2,6 +2,15 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Reports and an own cost recording work in Rust, the area budget and usage is done (2027-01-02)
+
+- **Range:** the commit after `85c31ef9`. Core ABI 1061 → 1062. Matrix: 55 → 56 done (`reports`, 90 names), 63 → 62 partial. Business modules in `js_glue` stay at 34. 0 open faults.
+- **Corrected:** the two rows about `RunAccountingPort`, and a third difference of the same area: the approval of a tool was not recorded as an operation.
+- **Moved to the core:** which callback of an application counts as a hook of the run, whether a failed turn makes its hook fail, and how an approval ends in the record (`run_engine/host_plan/accounting.rs`).
+- **New for Rust applications:** `RunAccountingPort` as a trait, complete records of a run, a model call and its operations, the terminal record, and the state of its delivery. Events for the public carry a usage bill or a public error and never the report, so `withoutRunReport` has no counterpart.
+- **Checks of the lane:** 649 tests of the Rust consumer, 349 of the CI job "Rust (default)", 565 comparisons on 0.1.19, 4,137 native tests in 594 files on the optimized build, 3,255 of 3,256 WASM tests. The remaining WASM test loaded an add-on with the previous ABI and passes with the new one.
+- **CI of `85c31ef9`:** green, all 33 jobs.
+
 ## All limits of a run work in Rust, two differences are corrected (2027-01-02)
 
 - **Range:** the commit after `a84e961c`. Core ABI stays 1061. Matrix: 54 → 55 done (`limits`, 89 names), 64 → 63 partial. Business modules in `js_glue` stay at 34.

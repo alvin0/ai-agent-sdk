@@ -4,11 +4,14 @@ mod external;
 mod ledger;
 pub use ledger::LedgerLimits;
 mod operations;
+mod records;
+pub use records::*;
 mod projection;
 pub(super) mod transport;
-pub(super) use delivery::{Delivery, DeliveryBoundary, DeliveryMode};
+pub use delivery::{Delivery, DeliveryBoundary, DeliveryMode};
 pub(super) use ledger::{Caps, Failure, Ledger, ToolCap};
-pub(super) use operations::{Opened, OperationCounts, OperationTally, Tallies};
+pub(super) use operations::{Opened, Tallies};
+pub use operations::{OperationCounts, OperationTally};
 pub(in crate::run_engine) use projection::call_budget;
 use projection::{budget, estimated_totals};
 
@@ -103,7 +106,7 @@ impl ModelRecord {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 /// Accounting coverage across runs. Counts start at zero.
 pub struct CoverageCounts {

@@ -4,13 +4,20 @@ use serde::Serialize;
 
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(in crate::run_engine) struct OperationTally {
-    total: u64,
-    success: u64,
-    error: u64,
-    aborted: u64,
-    rejected: u64,
-    unknown: u64,
+/// Settled operations in one category. All counters start at zero.
+pub struct OperationTally {
+    /// Operations opened.
+    pub total: u64,
+    /// Successful completions.
+    pub success: u64,
+    /// Failed operations.
+    pub error: u64,
+    /// Cancellations.
+    pub aborted: u64,
+    /// Refused operations.
+    pub rejected: u64,
+    /// No known terminal status.
+    pub unknown: u64,
 }
 
 impl OperationTally {
@@ -78,20 +85,21 @@ pub(in crate::run_engine) struct Tallies {
     pub(in crate::run_engine) reached: crate::run_engine::hook_count::Reached,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(in crate::run_engine) struct OperationCounts {
-    turn: OperationTally,
-    model_call: OperationTally,
-    provider_attempt: OperationTally,
+/// Per-category totals at the end of the run.
+pub struct OperationCounts {
+    pub(super) turn: OperationTally,
+    pub(super) model_call: OperationTally,
+    pub(super) provider_attempt: OperationTally,
     pub(in crate::run_engine) tool: OperationTally,
-    compaction: OperationTally,
-    hook: OperationTally,
-    user_input: OperationTally,
-    skill: OperationTally,
-    memory: OperationTally,
-    credential: OperationTally,
-    integration: OperationTally,
+    pub(super) compaction: OperationTally,
+    pub(super) hook: OperationTally,
+    pub(super) user_input: OperationTally,
+    pub(super) skill: OperationTally,
+    pub(super) memory: OperationTally,
+    pub(super) credential: OperationTally,
+    pub(super) integration: OperationTally,
 }
 
 /// How far a run came before its first step.
