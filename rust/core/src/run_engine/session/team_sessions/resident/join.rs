@@ -25,7 +25,7 @@ impl Lead {
     fn remember(&mut self, end: &Dispatch) {
         if let Some(reply) = end.packet.as_ref().ok().and_then(|p| p.end.as_ref())
             && let Ok(response) = &reply.result
-            && (self.previous.pending() || response.outcome.completed)
+            && (self.previous.pending() || response.completed())
         {
             self.previous.record(false, Some(Box::new(response.clone())));
         }

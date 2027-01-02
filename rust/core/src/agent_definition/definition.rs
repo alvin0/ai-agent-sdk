@@ -14,12 +14,15 @@ pub(crate) const MAX_TOKENS_ERROR: &str = "agent maxTokens must be a positive sa
 
 pub(crate) const MODALITIES_ERROR: &str = "agent inputModalities must be non-empty and unique";
 
+pub(crate) const MAX_TURNS_ERROR: &str = "agent maxTurns must be a positive safe integer or 'auto'";
+pub(crate) const CONTEXT_ERROR: &str = "agent contextWindow must be a positive safe integer";
+pub(crate) const MAX_CALLS_ERROR: &str = "agent maxToolCalls must be a positive integer or 'auto'";
 const LIMIT_ERRORS: [&str; 5] = [
-    "agent maxTurns must be a positive safe integer or 'auto'",
+    MAX_TURNS_ERROR,
     MAX_TOKENS_ERROR,
-    "agent contextWindow must be a positive safe integer",
+    CONTEXT_ERROR,
     MODALITIES_ERROR,
-    "agent maxToolCalls must be a positive integer or 'auto'",
+    MAX_CALLS_ERROR,
 ];
 
 const MERGE_FIRST: &[&str] = &[
@@ -124,12 +127,16 @@ pub(crate) fn invalid_label(key: &str) -> String {
     format!("agent {key} must be a non-empty string")
 }
 
+pub(crate) const INVALID_ID: &str = "agent id must start with a letter and contain only letters, numbers, _ or -";
+
+pub(crate) fn duplicate_tool(label: &str, name: &str) -> String {
+    format!("agent has duplicate {label} '{name}'")
+}
+
 fn validate_identity(host: &mut Effect<'_>) -> Result<(), Fault> {
     let id = read(host, "id")?;
     if !yes(&id) && !agent_mode::definition::valid_text(&units(text(&id)), true) {
-        return Err(invalid(
-            "agent id must start with a letter and contain only letters, numbers, _ or -",
-        ));
+        return Err(invalid(INVALID_ID));
     }
     let fields = host("identity", Value::Null)?;
     for (index, name) in ["name", "description", "provider", "model", "effort"]
@@ -145,7 +152,7 @@ fn validate_identity(host: &mut Effect<'_>) -> Result<(), Fault> {
     }
     let instructions = read(host, "instructions")?;
     if !yes(&instructions) && !nonempty(&instructions) {
-        return Err(invalid("agent instructions must be a non-empty string"));
+        return Err(invalid(invalid_label("instructions")));
     }
     Ok(())
 }
@@ -164,7 +171,7 @@ fn validate_tools(host: &mut Effect<'_>) -> Result<(), Fault> {
             }
             let name = host("member", json!("name"))?;
             if !names.insert(text(&name).to_owned()) {
-                return Err(invalid(format!("agent has duplicate {label} '{}'", text(&name))));
+                return Err(invalid(duplicate_tool(label, text(&name))));
             }
         }
     }

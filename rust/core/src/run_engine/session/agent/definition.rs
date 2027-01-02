@@ -1,6 +1,8 @@
 //! Validated inputs shared by resident sessions and host builders.
 use super::{Error, JsonSession, SessionConfig, ToolRegistration};
-use crate::tool::definition::admit_tool;
+use crate::{
+    agent_definition::definition as validation, agent_mode::definition::valid_units, tool::definition::admit_tool,
+};
 use serde::Serialize;
 use serde_json::Value;
 use std::{collections::HashSet, sync::Arc, time::Duration};
@@ -262,34 +264,35 @@ impl Definition {
         }
     }
 
+    fn validate_identity(&self) -> Result<(), Error> {
+        if !valid_units(self.id.encode_utf16(), true) {
+            return Err(Error::config(validation::INVALID_ID));
+        }
+        for (key, text) in [
+            ("name", self.name.as_ref()),
+            ("description", self.description.as_ref()),
+            ("provider", Some(&self.provider)),
+            ("model", Some(&self.model)),
+            ("effort", self.effort.as_ref()),
+            (
+                "instructions",
+                (!self.instructions.is_empty()).then_some(&self.instructions),
+            ),
+        ] {
+            if text.is_some_and(|text| !valid_units(text.encode_utf16(), false)) {
+                return Err(Error::config(validation::invalid_label(key)));
+            }
+        }
+        Ok(())
+    }
+
     /// Validate before registering any model or opening a session.
     pub fn validate(&self) -> Result<(), Error> {
         Self::check_context(&self.context_sections)?;
         if let Some(memory) = &self.memory_config {
             memory.validate()?;
         }
-        for (field, value) in [
-            ("agent", &self.id),
-            ("provider", &self.provider),
-            ("model", &self.model),
-        ] {
-            if value.is_empty() || value.trim() != value {
-                return Err(Error::config(format!("invalid {field} identifier")));
-            }
-        }
-        for (key, label) in [("name", &self.name), ("description", &self.description)] {
-            if label
-                .as_ref()
-                .is_some_and(|text| !crate::agent_mode::definition::valid_units(text.encode_utf16(), false))
-            {
-                return Err(Error::config(crate::agent_definition::definition::invalid_label(key)));
-            }
-        }
-        if let Some(effort) = &self.effort
-            && !crate::agent_mode::definition::valid_units(effort.encode_utf16(), false)
-        {
-            return Err(Error::config("agent effort must be a non-empty string"));
-        }
+        self.validate_identity()?;
         self.validate_model_options()?;
         if let Some(policy) = &self.compaction {
             policy.validate()?;
@@ -310,7 +313,7 @@ impl Definition {
         for schema in tools {
             schema.check(self.budget(schema))?;
             if !names.insert(schema.name.as_str()) {
-                return Err(Error::config(format!("duplicate tool: {}", schema.name)));
+                return Err(Error::config(validation::duplicate_tool("host tool", &schema.name)));
             }
         }
         Ok(names)

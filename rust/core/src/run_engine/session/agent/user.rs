@@ -1,4 +1,4 @@
-//! Typed prompts for a run. The session owns id assignment and history admission.
+//! Typed prompts with optional caller-assigned identities. The session owns history admission.
 use super::{Image, document::Document};
 use crate::model::{ContentBlock, ExtraFields, Message};
 use serde::{Deserialize, Serialize};
@@ -55,9 +55,10 @@ pub enum MessageSource {
     },
 }
 
-/// Ordered input for an agent. Each run creates a fresh message ID.
+/// Ordered user input. The host assigns a fresh identity unless one is supplied.
 #[derive(Clone, Debug, Default)]
 pub struct UserMessage {
+    id: Option<String>,
     content: Vec<ContentBlock>,
     source: MessageSource,
 }
@@ -72,6 +73,13 @@ impl UserMessage {
     /// Begin an empty prompt from the user. Add content before running.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Preserve a caller-assigned message id. Each new input gets a fresh id by default.
+    /// Duplicate ids are rejected by the history when admitting the message.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
     }
 
     /// Supply provenance instead of the default user.
@@ -101,13 +109,18 @@ impl UserMessage {
         self
     }
 
+    pub(super) fn needs_identity(&self) -> bool {
+        self.id.is_none()
+    }
+
     /// Build an identified message for use with a history store.
+    /// The supplied id is the fallback if the message has no caller-assigned identity.
     pub fn into_message(self, id: impl Into<String>) -> Message {
         Message {
             role: "user".into(),
             content: self.content,
             extra: ExtraFields::from_iter([
-                ("id".into(), Value::String(id.into())),
+                ("id".into(), Value::String(self.id.unwrap_or_else(|| id.into()))),
                 ("source".into(), json!(self.source)),
             ]),
         }

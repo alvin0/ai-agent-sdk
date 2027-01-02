@@ -3,11 +3,13 @@
 mod operations;
 mod port;
 mod settlement;
+pub use crate::agent_definition::capabilities::CapabilityIdentityConflict;
 pub use operations::{ApprovalOperation, CallerOperations};
 pub use port::*;
 pub use settlement::{AccountingStep, Settlement};
 mod bounds;
 mod budgets;
+mod catalog;
 pub use bounds::{AutoLimit, FinalAnswer, FinalPrompt, TurnFinalize};
 mod skills;
 pub use skills::DiscoverSkills;
@@ -75,7 +77,9 @@ mod estimation;
 pub use estimation::{EstimateUsage, UsageEstimationReport, UsageSettings};
 mod client;
 pub(crate) mod options;
+mod outcome;
 mod output;
+pub use outcome::AgentRunOutcome;
 mod ports;
 mod replay;
 pub use replay::{ReasoningBlock, ReplayBlock, ReplayState};
@@ -270,6 +274,7 @@ pub struct Session {
     pub(in crate::run_engine::session) state: JsonSession,
     pub(in crate::run_engine::session) boundary: usize,
     last_report: Option<Arc<Report>>,
+    last_outcome: Option<AgentRunOutcome>,
     closed: bool,
     instruction_units: usize,
     hook_message_events: bool,
@@ -373,6 +378,9 @@ impl Session {
     fn attach_history(&mut self, mut packet: Packet) -> Packet {
         if let Some(end) = &packet.end {
             self.last_report = Some(end.report.clone());
+            if let Some(outcome) = &end.published {
+                self.last_outcome = Some(outcome.clone());
+            }
         }
         packet.attach_projection(&self.state);
         packet.attach_messages(self.history(), self.boundary);

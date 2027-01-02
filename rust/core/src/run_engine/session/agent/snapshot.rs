@@ -146,6 +146,7 @@ impl Session {
             state: definition.create(now.at, snapshot, history)?,
             boundary: 0,
             last_report: None,
+            last_outcome: None,
             closed: false,
             instruction_units: definition.instructions.len(),
             hook_message_events: definition.callbacks.hook_message_events,

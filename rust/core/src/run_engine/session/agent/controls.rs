@@ -26,12 +26,12 @@ pub const AGENT_CONTROL_TOOLS: AgentControlTools = AgentControlTools {
 impl super::Response {
     /// Whether the agent completed its task. In deep mode this requires a current accepted self-check.
     pub fn completed(&self) -> bool {
-        self.outcome.completed
+        self.outcome.completed()
     }
 
     /// Current completion submission. Absent in basic mode or after invalidation.
     pub fn completion(&self) -> Option<&CompletionSubmission> {
-        self.outcome.completion.as_ref()
+        self.outcome.completion()
     }
 }
 use std::{sync::Arc, time::Duration};

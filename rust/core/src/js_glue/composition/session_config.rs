@@ -10,7 +10,3 @@ pub(super) fn set_defined<J: Js>(js: J, target: &J::Value, key: &str, value: J::
     }
     Ok(())
 }
-
-pub(super) fn copy_defined<J: Js>(js: J, target: &J::Value, source: &J::Value, keys: &[&str]) -> JsResult<J, ()> {
-    js.copy_defined(target, source, keys)
-}

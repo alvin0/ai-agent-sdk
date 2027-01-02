@@ -53,7 +53,12 @@ pub(crate) fn missing_broker(id: &str) -> Fault {
 
 /// A non-empty allowlist requires catalog validation even with no sources.
 pub(crate) fn needs_skills(sources: u64, allowed: Option<u64>) -> bool {
-    allowed != Some(0) && (sources > 0 || allowed.is_some())
+    let Ok(active) = crate::agent_definition::capabilities::enabled::<_, std::convert::Infallible>(
+        allowed,
+        || Ok(sources),
+        || Ok(allowed.unwrap_or_default()),
+    );
+    active
 }
 
 /// No projection without a base catalog. Do not inspect an optional filter on the empty path.

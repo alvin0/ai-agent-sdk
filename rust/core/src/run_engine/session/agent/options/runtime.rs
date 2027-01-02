@@ -18,9 +18,9 @@ pub(in crate::run_engine) struct Runtime {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::run_engine) struct Configuration {
-    identity: bool,
+    pub(super) identity: bool,
     resume: bool,
-    memory: MemorySelection,
+    pub(super) memory: MemorySelection,
     overrides: [WorkLimit; 2],
     sources: bool,
     lifecycle: bool,

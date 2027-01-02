@@ -8,6 +8,13 @@ use crate::{
 };
 
 impl JsonSession {
+    pub(super) fn append_overlay(base: &mut String, overlay: Option<&str>) {
+        if let Some(extra) = overlay {
+            base.push_str("\n\n");
+            base.push_str(extra);
+        }
+    }
+
     pub fn admits_mode([deep, interactive, basic]: [bool; 3], [user_input, deep_tools]: [bool; 2]) -> bool {
         basic || (deep_tools && (deep || (interactive && user_input)))
     }
@@ -20,10 +27,7 @@ impl JsonSession {
         commentary: &str,
         overlay: Option<&str>,
     ) -> Result<String, WireFault> {
-        if let Some(extra) = overlay {
-            base.push_str("\n\n");
-            base.push_str(extra);
-        }
+        Self::append_overlay(&mut base, overlay);
         if !base.is_empty() {
             base.push_str("\n\n");
         }

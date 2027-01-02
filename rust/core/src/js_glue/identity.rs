@@ -13,21 +13,25 @@ pub(super) fn conflict<J: Js>(js: J, identities: &J::Value) -> JsResult<J> {
         return Ok(js.null());
     }
     let seen = js.new_instance("Map", &[])?;
-    let mut index = 0.0;
-    while index < len {
+    let positions = std::iter::successors(Some(0.0), |n| Some(n + 1.0)).take_while(|i| *i < len);
+    let conflict = crate::leaf::errors::first_repeat(positions.map(|i| (i, ())), |(), index| -> JsResult<J, _> {
         let key = js.get(&js.call(&keys, "next", &[])?, "value")?;
         // The handle table gave each negative zero its own identity.
-        if !js
+        if js
             .numeric(&key)
             .is_some_and(|value| value == 0.0 && value.is_sign_negative())
         {
-            let first = js.call(&seen, "get", std::slice::from_ref(&key))?;
-            if !js.is_undefined(&first) {
-                return js.array(&[first, js.number(index)]);
-            }
-            js.call(&seen, "set", &[key, js.number(index)])?;
+            return Ok(None);
         }
-        index += 1.0;
+        let first = js.call(&seen, "get", std::slice::from_ref(&key))?;
+        if !js.is_undefined(&first) {
+            return Ok(Some(first));
+        }
+        js.call(&seen, "set", &[key, js.number(index)])?;
+        Ok(None)
+    })?;
+    match conflict {
+        Some((first, index)) => js.array(&[first, js.number(index)]),
+        None => Ok(js.null()),
     }
-    Ok(js.null())
 }

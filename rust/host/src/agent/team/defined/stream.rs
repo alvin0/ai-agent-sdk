@@ -27,16 +27,7 @@ impl Start {
 impl AgentTeamSession {
     /// Start a lazy event reader. Dropping it interrupts only this direct run.
     pub fn stream(&self, input: impl Into<UserInput>) -> AgentTeamRun {
-        let (tx, rx) = mpsc::channel(1);
-        let mut start = Start::new(input.into());
-        start.output = Some(tx);
-        AgentTeamRun {
-            port: self.clone(),
-            start: Some(start),
-            events: rx,
-            running: None,
-            result: None,
-        }
+        AgentTeamRun::reader(Owner::Team(self.clone()), input.into())
     }
 
     fn access(&self) -> Result<OwnedMutexGuard<Session>, Error> {
@@ -86,8 +77,7 @@ impl AgentTeamSession {
 
 /// One invocation. Polling consumes one event at a time. No task is spawned for this stream.
 pub struct AgentTeamRun {
-    port: AgentTeamSession,
-    start: Option<Start>,
+    start: Option<(Owner, Start)>,
     events: mpsc::Receiver<Event>,
     running: Option<Pending>,
     result: Option<Result<Response, Error>>,
@@ -95,7 +85,7 @@ pub struct AgentTeamRun {
 
 impl AgentTeamRun {
     fn edit(mut self, edit: Configure) -> Result<Self, Error> {
-        let start = self
+        let (_, start) = self
             .start
             .as_mut()
             .ok_or_else(|| Error::config("cannot change an active run"))?;
@@ -136,11 +126,8 @@ impl AgentTeamRun {
 
     /// Pull the next event. A terminal error is returned once and retained by [Self::finish].
     pub async fn next(&mut self) -> Option<Result<Event, Error>> {
-        if let Some(start) = self.start.take() {
-            let port = self.port.clone();
-            self.running = Some(Box::pin(async move {
-                port.team.0.shared.turn(port.slot, Some(start)).await
-            }));
+        if let Some((owner, start)) = self.start.take() {
+            self.running = Some(owner.start(start));
         }
         let running = self.running.as_mut()?;
         let reply = tokio::select! {
@@ -158,6 +145,69 @@ impl AgentTeamRun {
     pub async fn finish(mut self) -> Result<Response, Error> {
         while self.next().await.is_some() {}
         self.result.take().ok_or_else(|| Error::host("missing team response"))?
+    }
+}
+
+enum Owner {
+    Team(AgentTeamSession),
+    Runtime(Box<Session>),
+}
+
+impl Owner {
+    fn start(self, start: Start) -> Pending {
+        match self {
+            Self::Team(port) => Box::pin(async move { port.team.0.shared.turn(port.slot, Some(start)).await }),
+            Self::Runtime(mut session) => Box::pin(async move {
+                let reply = start.once(&mut session).await;
+                let closed = session.close().await;
+                let reply = reply?;
+                closed?;
+                Ok(reply)
+            }),
+        }
+    }
+}
+
+impl Start {
+    async fn once(self, session: &mut Session) -> Result<Response, Error> {
+        let mut run = session.stream(self.input);
+        for edit in self.edits {
+            run = edit(run)?;
+        }
+        let Some(output) = self.output else {
+            return run.finish().await;
+        };
+        loop {
+            let permit = output.reserve().await.map_err(|_| Error::host("stream closed"))?;
+            let Some(event) = run.next().await else {
+                return run.finish().await;
+            };
+            permit.send(event?);
+        }
+    }
+}
+
+impl AgentTeamRun {
+    pub(in crate::agent) fn one_shot(session: Session, input: UserInput) -> Self {
+        Self::reader(Owner::Runtime(Box::new(session)), input)
+    }
+
+    fn reader(port: Owner, input: UserInput) -> Self {
+        let (tx, rx) = mpsc::channel(1);
+        let mut start = Start::new(input);
+        start.output = Some(tx);
+        Self {
+            start: Some((port, start)),
+            events: rx,
+            running: None,
+            result: None,
+        }
+    }
+
+    /// Append invocation instructions after the base prompt. Nothing is appended by default.
+    pub fn with_additional_instructions(self, text: impl Into<String>) -> Result<Self, Error> {
+        let text = text.into();
+        self.edit(Box::new(move |run| run.with_additional_instructions(text)))
     }
 }
 

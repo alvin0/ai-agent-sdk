@@ -30,7 +30,7 @@ pub(super) struct Response<'a> {
 pub(in crate::run_engine) struct Answer<T, S> {
     #[serde(flatten)]
     pub(in crate::run_engine) turn: T,
-    mode: &'static str,
+    pub(super) mode: &'static str,
     pub(super) completed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) completion: Option<S>,

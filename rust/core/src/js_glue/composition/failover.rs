@@ -1,4 +1,4 @@
-use super::session_config::{copy_defined, hook, set_defined};
+use super::session_config::{hook, set_defined};
 use crate::composition::failover_plugin as plan;
 use crate::js_glue::{Js, JsResult, Type, callback::callback_with, session::freeze};
 
@@ -90,7 +90,7 @@ fn setup<J: Js>(js: J, state: &J::Value, registrar: J::Value) -> JsResult<J> {
         let models = js.call(&js.get(state, "members")?, "map", &[collect])?;
         let options = js.get(state, "options")?;
         let config = js.record(&[("displayName", display(js, &options)?)])?;
-        copy_defined(js, &config, &options, &["shouldFailover", "cooldownMs", "onFailover"])?;
+        js.copy_defined(&config, &options, &["shouldFailover", "cooldownMs", "onFailover"])?;
         let adapter = hook(js, &js.get(state, "hooks")?, "withFailover", &[models, config])?;
         js.call(&registrar, "registerAdapter", &[adapter])
     })();
@@ -158,7 +158,7 @@ fn member_setup<J: Js>(js: J, data: &J::Value, member: J::Value, id: J::Value) -
         return Err(js.error("TypeError", &plan::missing(&id, route.as_deref())));
     }
     let output = js.record(&[("adapter", js.get(&registration, "adapter")?), ("provider", route)])?;
-    copy_defined(js, &output, &member, &["model"])?;
+    js.copy_defined(&output, &member, &["model"])?;
     js.define(&output, "id", &id)?;
     Ok(output)
 }

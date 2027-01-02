@@ -50,6 +50,14 @@ impl AgentSkills {
         self.sources = edit(std::mem::replace(&mut self.sources, SkillCatalog::builder()));
     }
 
+    pub(crate) fn counts(&self) -> (u32, Option<u32>) {
+        let count = |n| u32::try_from(n).unwrap_or(u32::MAX);
+        (
+            count(self.sources.sources.len()),
+            self.sources.allowed.as_ref().map(|ids| count(ids.len())),
+        )
+    }
+
     fn enabled(&self) -> bool {
         let count = |n| u64::try_from(n).unwrap_or(u64::MAX);
         creation::needs_skills(
@@ -125,5 +133,41 @@ impl Definition {
             config.installed = true;
         }
         Ok(())
+    }
+}
+
+use crate::agent_definition::capabilities::{self, CapabilityIdentityConflict, Scope};
+
+impl Definition {
+    /// Check executable names before runtime binding. Additional names follow local and native tools.
+    /// The skill controls are reserved only when this session can activate skills.
+    pub fn check_identities<'a>(
+        &'a self,
+        additional: impl IntoIterator<Item = &'a str>,
+    ) -> Result<(), CapabilityIdentityConflict> {
+        let extra = Vec::from_iter(additional);
+        if !self.session_options().check_names(!extra.is_empty()) {
+            return Ok(());
+        }
+        let settings = self.skills.as_deref();
+        let enabled = settings.is_some_and(|config| !config.installed && config.enabled());
+        let tools = self.tools.iter().map(|tool| tool.name.as_str()).collect();
+        let native = self.native_tools.iter().map(|tool| tool.name().name()).collect();
+        capabilities::validate(
+            [tools, native, extra],
+            capabilities::reservations(enabled),
+            |scope| {
+                Ok(settings
+                    .into_iter()
+                    .flat_map(|config| &config.sources.sources)
+                    .filter_map(|source| match (source, scope) {
+                        (Source::Inline(skill), Scope::Skill) => Some(skill.summary.id.as_str()),
+                        (_, Scope::Provider) => source.id(),
+                        _ => None,
+                    })
+                    .collect())
+            },
+            capabilities::unique,
+        )
     }
 }

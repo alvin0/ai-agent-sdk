@@ -34,7 +34,7 @@ fn tools<J: Js>(js: J, hooks: &J::Value, input: J::Value) -> JsResult<J> {
         .map(|row| {
             let clone = invoke(js, hooks, "cloneJsonObject", &[row])?;
             let value = validate(js, hooks, "nativeToolConfig", &from_host(js, clone.clone())?)?;
-            super::session_config::copy_defined(js, &value, &clone, &["maxUses", "partialImages"])?;
+            js.copy_defined(&value, &clone, &["maxUses", "partialImages"])?;
             invoke(js, hooks, "deepFreeze", &[value])
         })
         .collect::<JsResult<J, Vec<_>>>()?;

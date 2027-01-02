@@ -7,7 +7,9 @@ use crate::{
 use crate::{core::observation::RunStatus, runtime::Permit};
 use std::collections::VecDeque;
 mod accounting;
+mod handle;
 mod host;
+pub use handle::RunHandle;
 mod interrupt;
 mod observer;
 mod skills;
@@ -20,33 +22,7 @@ pub struct Session {
     pub(super) resources: Resources,
 }
 
-impl Session {
-    /// Append a pending message. Text defaults to user provenance. Returns the history entry count.
-    /// Pass [crate::UserInput::Pending] to [Self::run] to answer without appending another message.
-    pub fn inject(&mut self, input: impl Into<crate::UserMessage>) -> Result<u32, Error> {
-        self.state.require_open()?;
-        self.state.inject(input.into(), &self.resources.identity::<16>()?)
-    }
-
-    /// Run to completion. Dropping the future interrupts active work.
-    pub async fn run(&mut self, input: impl Into<crate::UserInput>) -> Result<Response, Error> {
-        Run::new(self, input.into(), false).finish().await
-    }
-
-    /// Run to completion or until the supplied signal is cancelled.
-    pub async fn run_with_cancel(
-        &mut self,
-        input: impl Into<crate::UserInput>,
-        cancel: Cancel,
-    ) -> Result<Response, Error> {
-        Run::new(self, input.into(), false).with_cancel(cancel).finish().await
-    }
-
-    /// Start a lazy event reader. Dropping it interrupts the run.
-    pub fn stream(&mut self, input: impl Into<crate::UserInput>) -> Run<'_> {
-        Run::new(self, input.into(), true)
-    }
-}
+mod start;
 
 /// One lazy invocation. Delivery is paced by calls to next or finish.
 pub struct Run<'s> {
@@ -57,6 +33,7 @@ pub struct Run<'s> {
     input: Option<crate::UserInput>,
     streaming: bool,
     active: bool,
+    inbox: Option<std::sync::Arc<handle::Inbox>>,
     signals: Signals,
     events: VecDeque<Event>,
     result: Option<Result<Response, Error>>,
@@ -92,6 +69,7 @@ impl<'s> Run<'s> {
             input,
             streaming,
             active: false,
+            inbox: None,
             signals: Signals::default(),
             events: VecDeque::new(),
             result: None,
@@ -116,8 +94,7 @@ impl<'s> Run<'s> {
     /// Send a message between events. Returns the entry count including queued input.
     /// Text defaults to user provenance. An active request keeps its original prompt.
     pub fn inject(&mut self, input: impl Into<crate::UserMessage>) -> Result<u32, Error> {
-        self.state.require_open()?;
-        self.state.inject(input.into(), &self.host.identity::<16>()?)
+        self.state.inject_with(input.into(), || self.host.identity::<16>())
     }
 
     /// Attach a cancellation signal before polling the invocation.
@@ -227,7 +204,7 @@ impl<'s> Run<'s> {
                 self.delivered = true;
                 return result.as_ref().err().cloned().map(Err);
             }
-            match self.advance().await {
+            match self.drive().await {
                 Ok(packet) => self.accept(packet),
                 Err(error) => {
                     self.interrupt_account(&error);
@@ -382,6 +359,7 @@ impl<'s> Run<'s> {
     }
 
     fn settle(&mut self) {
+        self.inbox = None;
         let Some(permit) = self.permit.take() else { return };
         let status = run_status(self.result.as_ref());
         permit.finish_run(self.state.last_report(), status, self.host.clock.as_ref());

@@ -8,7 +8,22 @@ impl super::Session {
         self.state.has_unanswered_input()
     }
 
-    /// Admit a user message under a fresh host identity. Append immediately unless a request is in flight.
+    /// Ask the host for a fresh identity only for a message without one.
+    pub fn inject_with(
+        &mut self,
+        input: super::UserMessage,
+        identity: impl FnOnce() -> Result<String, Error>,
+    ) -> Result<u32, Error> {
+        self.require_open()?;
+        let id = if input.needs_identity() {
+            identity()?
+        } else {
+            String::new()
+        };
+        self.inject(input, &id)
+    }
+
+    /// Admit a user message with the supplied fallback identity. Queue it if a request is in flight.
     /// The returned entry count includes queued messages. The next request sees them in arrival order.
     pub fn inject(&mut self, input: super::UserMessage, id: &str) -> Result<u32, super::Error> {
         self.require_open()?;

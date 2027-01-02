@@ -1,0 +1,46 @@
+{
+  "counts": [
+    2,
+    3
+  ],
+  "waiting": [
+    false,
+    false,
+    false
+  ],
+  "requests": [
+    [
+      0
+    ],
+    [
+      0,
+      1,
+      2
+    ],
+    [
+      0,
+      1,
+      2
+    ]
+  ],
+  "duplicate": "duplicate message id 'first-id'",
+  "text": [
+    "second",
+    "ok"
+  ],
+  "observed": {
+    "previous": "second",
+    "text": "ok",
+    "mode": "basic",
+    "reason": {
+      "kind": "completed"
+    },
+    "steps": 1,
+    "calls": 0,
+    "completed": true,
+    "submission": false,
+    "yielded": null,
+    "trace": true,
+    "reset": true
+  }
+}

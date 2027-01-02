@@ -199,9 +199,14 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "agent_definition",
     "decision": "Capture own tool fields, preserve caller exceptions and attach conflict descriptions to host errors.",
     "modules": ["core/composition/native_tools.rs", "core/identity_error.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "agent_definition",
-    "decision": "Combine identifiers from enabled skills, native tools, tools and additional names for conflict checks.",
-    "modules": ["core/composition_helpers/identity.rs"]},
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "agent_definition/capabilities",
+    "decision": "Capture getter order, preserve JavaScript identity and attach the conflict to the caller error. Core selects active controls and claims the namespaces.",
+    "evidence": {
+      "items": ["leaf/errors.rs#first_repeat", "agent_definition/capabilities.rs#enabled", "agent_definition/capabilities.rs#reservations", "agent_definition/capabilities.rs#validate", "skill/provider/config.rs#check_identities"],
+      "fixtures": ["upgrade-runtime-admission", "upgrade-runtime-session-options"],
+      "removed": "Removed local skill activation, reserved name selection, check order, duplicate position selection and conflict code and namespace strings."
+    },
+    "modules": ["core/composition_helpers/identity.rs", "core/identity.rs"]},
   {"audited": true, "auditedAt": "2027-01-01", "kind": "compatibility", "core": "agent_definition",
     "decision": "Read invocation and definition fields in host order and project live tool schemas from the admitted layout.",
     "evidence": {
@@ -542,7 +547,13 @@
       "removed": "Removed auth normalization and non-object base selection. Native and opaque patches share route, model and agent precedence, deletion, nested update and replacement."
     },
     "modules": ["core/provider/http_surface_merge.rs"]},
-  {"audited": false, "kind": "business", "core": "run_engine", "decision": "Select session options, grant admission and release session resources.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "run_engine/session/agent/options/runtime",
+    "decision": "Only opaque hook invocation and defined JavaScript property creation remain. The core session configuration selects the settings and checks whether to collect identities.",
+    "evidence": {
+      "items": ["run_engine/session/agent/options/runtime.rs#configuration", "run_engine/session/agent/options.rs#resolve_options", "run_engine/session/agent/options.rs#check_names"],
+      "fixtures": ["upgrade-agent-admission", "upgrade-runtime-session-options", "upgrade-runtime-admission"],
+      "removed": "f142e4d3 removed the session option driver. Removed the duplicate copy helper and shared configuration with typed memory resolution and runtime identity checks."
+    },
     "modules": [
       "core/composition/session_config.rs"
     ]},
@@ -876,7 +887,7 @@
       "core/descriptor_graph.rs", "core/host_helpers/definition.rs", "core/host_helpers/facts.rs",
       "core/host_helpers/inspect.rs", "core/host_helpers/integration.rs", "core/host_helpers/program_sections.rs",
       "core/host_helpers/registry.rs", "core/host_helpers/schema.rs", "core/host_helpers/team_arguments.rs",
-      "core/host_helpers/validation.rs", "core/host_helpers.rs", "core/identity.rs", "core/internal.rs", "core/leaf_effect.rs",
+      "core/host_helpers/validation.rs", "core/host_helpers.rs", "core/internal.rs", "core/leaf_effect.rs",
       "core/numeric_capabilities.rs", "core/primitives.rs", "core/sdk_dispatch.rs", "core/sync_policy.rs", "core/text_units.rs"
     ]},
   {"audited": false, "kind": "compatibility", "core": "mcp", "decision": "Map JavaScript values and identity for the core operation. Negotiate MCP transport, guard requests and govern client shutdown.",

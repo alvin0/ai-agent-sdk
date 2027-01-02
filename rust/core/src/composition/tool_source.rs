@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 pub(crate) const MAX_SOURCES: usize = 128;
 pub(crate) const INVALID: &str = "Tool source snapshot is invalid";
-pub(crate) const CONFLICT: &str = "Capability identity conflicts in this scope";
+pub(crate) use crate::agent_definition::capabilities::CONFLICT_MESSAGE as CONFLICT;
 
 #[derive(Default)]
 pub(crate) struct CatalogBudget {

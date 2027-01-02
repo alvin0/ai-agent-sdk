@@ -86,14 +86,15 @@ pub mod runtime;
 #[cfg(feature = "companion-sandbox")]
 pub mod sandbox;
 pub mod spill;
-pub use agent::{Agent, AgentBuilder, MemoryStore, RequestError, Run, Session, SessionBuilder, StoreFuture};
-pub use agent::{DirectRun, run_agent, run_turn};
+pub use agent::{Agent, AgentBuilder, MemoryStore, RequestError, Run, RunHandle, Session, SessionBuilder, StoreFuture};
+pub use agent::{DirectRun, RuntimeAgent, RuntimeAgentError, RuntimeAgentRun, run_agent, run_turn};
 pub use agent::{UsageEstimationInput, UsageEstimator, UsagePolicy};
 pub use core::history::image_constants::{
     DEFAULT_IMAGE_RETENTION_PLACEHOLDER, MAX_IMAGE_RETENTION_KEEP_LATEST, MAX_IMAGE_RETENTION_PLACEHOLDER_CHARS,
 };
 pub use core::history::storage::HistoryLimits;
 pub use core::run_engine::agent::UsageEstimationReport;
+pub use core::run_engine::agent::{Callbacks, CapabilityIdentityConflict};
 pub use core::run_engine::agent::{
     DirectEntry, ImageMediaType, content_has_document, content_has_image, project_documents_for_text_model,
     project_images_for_text_model, text_only_document_text, text_only_image_text,
@@ -113,17 +114,18 @@ pub use core::leaf::{CONTEXT_WINDOW_EXCEEDED_CODE, estimate_embedding_tokens, is
 pub use core::memory::archive::{ContextMilestone, ContextOptimizerOptions};
 pub use core::model::{ContentBlock, Message};
 pub use core::run_engine::ReasoningKind;
+pub use core::run_engine::agent::RequestTemplate as SessionCallConfig;
 pub use core::run_engine::agent::{
     AGENT_ACCOUNTING_ERROR_CODES, AccountingErrorCodes, AccountingFuture, EndRunOperationInput,
     ModelCallPolicyDecision, ModelInvocationContext, PublicTerminal, RunAccountingPort, StartRunOperationInput,
     TerminalRecord,
 };
 pub use core::run_engine::agent::{
-    Approval, ApprovalAnswer, AttemptUsage, BatchItem, BeforeStep, Budget, Cancel, Chunk, Clock, Compacted, Compaction,
-    CompactionOptions, Content, Coverage, EndReason, Error, Event, Finish, FunctionTool, Limits, MemorySnapshot,
-    MemoryWrite, Model, ModelRequest, ModelStream, Moment, OutputFormat, PreparedTool, Random, Report, ReportError,
-    Response, RetryDecision, Role, SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool, ToolBudget,
-    ToolChoice, ToolContext, ToolDecision, ToolReview, ToolSchema, Usage, model_stream, tool,
+    AgentRunOutcome, Approval, ApprovalAnswer, AttemptUsage, BatchItem, BeforeStep, Budget, Cancel, Chunk, Clock,
+    Compacted, Compaction, CompactionOptions, Content, Coverage, EndReason, Error, Event, Finish, FunctionTool, Limits,
+    MemorySnapshot, MemoryWrite, Model, ModelRequest, ModelStream, Moment, OutputFormat, PreparedTool, Random, Report,
+    ReportError, Response, RetryDecision, Role, SessionSnapshot, StepAction, StoreOptions, StoredMemory, Tool,
+    ToolBudget, ToolChoice, ToolContext, ToolDecision, ToolReview, ToolSchema, Usage, model_stream, tool,
 };
 pub use core::run_engine::agent::{AutoLimit, FinalAnswer, FinalPrompt, TurnFinalize};
 pub use core::run_engine::agent::{BudgetTrigger, GuardLimits, LedgerLimits, ToolBudgetPolicy};

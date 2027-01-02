@@ -6,7 +6,25 @@ use super::{Error, Limits};
 use serde::Deserialize;
 
 impl super::Definition {
+    /// Set an explicit instruction string. An omitted prompt remains permitted for low-level turns.
+    pub fn set_instructions(&mut self, text: String) -> Result<(), Error> {
+        if !crate::agent_mode::definition::valid_units(text.encode_utf16(), false) {
+            return Err(Error::config(crate::agent_definition::definition::invalid_label(
+                "instructions",
+            )));
+        }
+        self.instructions = text;
+        Ok(())
+    }
+
     pub(super) fn validate_model_options(&self) -> Result<(), Error> {
+        use crate::agent_definition::definition;
+        if self.limits.steps == Some(0) {
+            return Err(Error::config(definition::MAX_TURNS_ERROR));
+        }
+        if self.limits.tool_calls == Some(0) {
+            return Err(Error::config(definition::MAX_CALLS_ERROR));
+        }
         if self
             .max_tokens
             .is_some_and(|n| !crate::tool::definition::positive_safe_integer(n.into()))
@@ -17,7 +35,7 @@ impl super::Definition {
             format.validate()?;
         }
         if self.context_window == Some(0) {
-            return Err(Error::config("context window must be positive"));
+            return Err(Error::config(definition::CONTEXT_ERROR));
         }
         if let Some(items) = &self.input_modalities
             && crate::agent_mode::definition::invalid_modalities(items.is_empty(), || {
@@ -47,7 +65,7 @@ impl super::Definition {
         let mut resolved = Self {
             image_retention: options.image_retention.clone(),
             history_limits: options.history_limits.clone(),
-            memory: options.selected_memory().enabled(self.memory),
+            memory: options.configuration().memory.enabled(self.memory),
             limits: options.limits.resolve(self.limits),
             ledger_limits: options.ledger_limits.or(self.ledger_limits),
             ..self.clone()
@@ -58,10 +76,13 @@ impl super::Definition {
 
     /// Begin a session with the resources declared by this definition.
     pub fn session_options(&self) -> super::SessionOptions {
+        let (skills, allowed) = self.skills.as_deref().map(|source| source.counts()).unwrap_or_default();
         super::SessionOptions {
+            skills,
+            allowed,
             id: self.id.clone(),
             mode: self.mode.name().to_owned(),
-            tools: !self.tools.is_empty(),
+            tools: !self.tools.is_empty() || !self.native_tools.is_empty(),
             ..Default::default()
         }
     }
@@ -113,6 +134,11 @@ pub struct SessionOptions {
 }
 
 impl SessionOptions {
+    pub(crate) fn check_names(mut self, additional: bool) -> bool {
+        self.extra_tools = additional;
+        self.configuration().identity
+    }
+
     /// Apply direct-entry defaults before opening the journal. Task memory is opt-in on a direct invocation.
     pub fn for_direct(&mut self, definition: &super::Definition) {
         self.memory = self.memory.or(definition.memory).or(Some(false));

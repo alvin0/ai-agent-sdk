@@ -216,7 +216,7 @@ pub struct RequestTemplate {
     pub(super) image_policy: super::InputPolicy,
     pub(super) document_policy: super::InputPolicy,
     pub(super) target: Option<super::super::commands::Route>,
-    requested_tokens: Option<u32>,
+    pub(super) requested_tokens: Option<u32>,
     format: Option<OutputFormat>,
     pub(in crate::run_engine::session) session_id: Option<String>,
 }
@@ -266,7 +266,8 @@ impl RequestTemplate {
         self.format.as_ref().is_some_and(OutputFormat::structured)
     }
 
-    pub(in crate::run_engine::session) fn output_limit(&self) -> Option<u32> {
+    /// Effective output cap. No explicit cap by default.
+    pub fn max_tokens(&self) -> Option<u32> {
         crate::run_engine::call_config::generation(&self.definition, self.requested_tokens, self.target.is_none()).0
     }
 

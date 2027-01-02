@@ -2,6 +2,17 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Definitions and sessions are complete for Rust applications (2027-01-02)
+
+- **Range:** the commit after `31f0c549`. Core ABI stays 1062. Business modules in `js_glue`: 24 → 22. Matrix: 64 → 66 done (`definition`, `session`), 54 → 52 partial.
+- **Moved to the core:** when the skill tools are reserved, which names count together in a check for duplicates, in which order the checks run, and the code and the position of a conflict. `composition_helpers/identity.rs` is counted as compatibility since this commit, it reads the live objects in the order of 0.1.19.
+- **Not moved in this commit:** the other module that leaves the list, `composition/session_config.rs`. Its decisions went to the core earlier (`f142e4d3`). What was left were three helpers that call a hook or copy properties, one of them is deleted now.
+- **New for Rust applications:** an agent bound to a runtime (`RuntimeAgent`), sending a message into a run from another task (`RunHandle::inject`), own message ids, the last outcome of a session, answering waiting messages (`run_pending`), and reading the active settings of a session.
+- **Two names stay without a Rust counterpart, with a test each:** the role of an input (always the user) and `observeRoundBoundary` (the run does this itself while it advances).
+- **Open faults:** 0 → 1. `runTurn` and `runAgent` ignore a given `lifecycleScope`, so its hooks do not run, see the [open faults](upgrade-check-0.1.19.md#open-faults). No earlier comparison used this option. The fix is the next part.
+- **Checks of the lane:** 669 tests of the Rust consumer, 349 of the CI job "Rust (default)", 803 comparisons on 0.1.19 in 165 files, 3,820 native tests in 580 files. WASM runs on GitHub.
+- **CI of `31f0c549`:** green, all 33 jobs.
+
 ## Context, instructions, estimation and changed copies are complete for Rust applications (2027-01-02)
 
 - **Range:** the commit after `f67514f8`. Core ABI stays 1062. Business modules in `js_glue`: 25 → 24. Matrix: 60 → 64 done (`context`, `instructions`, `estimation`, `copy`), 58 → 54 partial. 0 open faults. Area 3 of the order of 2027-01-02 is complete.

@@ -69,7 +69,7 @@ impl JournalLoan<'_> {
         }
         let provider = template.provider().to_owned();
         let model = template.model().to_owned();
-        let reserve = template.output_limit();
+        let reserve = template.max_tokens();
         let key = CompactionDecision::budget_key(
             provider.clone(),
             model.clone(),

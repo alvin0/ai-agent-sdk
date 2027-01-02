@@ -1,0 +1,30 @@
+{
+  "errors": [
+    "agent id must start with a letter and contain only letters, numbers, _ or -",
+    "agent id must start with a letter and contain only letters, numbers, _ or -",
+    "agent instructions must be a non-empty string",
+    "agent instructions must be a non-empty string",
+    "agent name must be a non-empty string",
+    "agent description must be a non-empty string",
+    "agent provider must be a non-empty string",
+    "agent model must be a non-empty string",
+    "agent effort must be a non-empty string",
+    "agent maxTurns must be a positive safe integer or 'auto'",
+    "agent maxToolCalls must be a positive integer or 'auto'",
+    "agent maxTokens must be a positive safe integer",
+    "agent contextWindow must be a positive safe integer",
+    "agent has duplicate host tool 't'",
+    "agent conversationId must be a non-empty string of at most 256 characters",
+    "agent conversationId must be a non-empty string of at most 256 characters"
+  ],
+  "identity": " desk A ",
+  "system": "Explain.\n\nCurrent context",
+  "restored": " desk A ",
+  "rotated": true,
+  "call": {
+    "provider": "p",
+    "model": "gpt-6-luna",
+    "reasoningEffort": "high",
+    "maxTokens": 128
+  }
+}

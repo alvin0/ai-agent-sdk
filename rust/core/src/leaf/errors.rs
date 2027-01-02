@@ -189,16 +189,27 @@ fn diagnostic(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     Ok(Value::Null)
 }
 
+/// Return the earliest repeated identity. Each host supplies its native key equality operation.
+pub(crate) fn first_repeat<I: Copy, T, F, E>(
+    entries: impl IntoIterator<Item = (I, T)>,
+    mut remember: impl FnMut(T, I) -> Result<Option<F>, E>,
+) -> Result<Option<(F, I)>, E> {
+    for (index, item) in entries {
+        if let Some(first) = remember(item, index)? {
+            return Ok(Some((first, index)));
+        }
+    }
+    Ok(None)
+}
+
 fn identity_conflict(input: &Value, host: &mut Effect<'_>) -> Result<Value, Fault> {
     let mut seen = HashMap::new();
     let count = input.as_u64().unwrap_or_default();
-    for index in 0..count {
+    let conflict = first_repeat((0..count).map(|i| (i, ())), |(), index| {
         let key = host("identity", json!(index))?.as_u64().unwrap_or_default();
-        if let Some(first) = seen.insert(key, index) {
-            return Ok(json!([first, index]));
-        }
-    }
-    Ok(Value::Null)
+        Ok::<_, Fault>(seen.insert(key, index))
+    })?;
+    Ok(json!(conflict))
 }
 
 struct ErrorFrame {

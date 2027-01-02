@@ -157,6 +157,7 @@ pub(in crate::run_engine::session) fn owned(
             agent::Error::model(failure.code, failure.message)
         };
         Some(agent::End {
+            published: None,
             report,
             result: Err(error),
         })

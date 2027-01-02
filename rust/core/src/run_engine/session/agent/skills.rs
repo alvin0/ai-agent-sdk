@@ -17,7 +17,20 @@ pub(super) struct State {
     options: AgentSkillOptions,
 }
 
+fn render(options: &AgentSkillOptions, catalog: &RuntimeSkillCatalog, base: &str) -> Result<String, Error> {
+    options
+        .render_catalog(base, &catalog.summaries())
+        .map_err(|err| Error::host(err.to_string()))
+}
+
 impl State {
+    pub(super) fn render(&self, base: &str) -> Result<String, Error> {
+        match &self.catalog {
+            Some(catalog) => render(&self.options, catalog, base),
+            None => Ok(base.into()),
+        }
+    }
+
     pub(super) fn open(definition: &Definition, pending: Option<SavedSkills>) -> Result<Option<Box<Self>>, Error> {
         let settings = definition.skills.as_deref();
         let catalog = settings.map(|sources| sources.open()).transpose()?.flatten();
@@ -100,10 +113,7 @@ impl DiscoverSkills {
         let Some(catalog) = &self.catalog else {
             return Ok(template);
         };
-        let text = self
-            .options
-            .render_catalog(&definition.instructions, &catalog.summaries())
-            .map_err(|err| Error::host(err.to_string()))?;
+        let text = render(&self.options, catalog, &definition.instructions)?;
         let prompt = JsonSession::compose_system(
             text,
             (definition.mode.name(), definition.can_ask()),

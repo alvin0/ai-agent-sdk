@@ -164,10 +164,7 @@ fn missing_default(effect: &mut PolicyEffect<'_>, route: Option<&Value>, provide
         needs_default(&route)
     } else {
         let routes = routes(effect, providers)?;
-        format!(
-            "Agent model requires an explicit target or default; give the agent {{ provider, id }} \
-            or set defaultModel on one of the configured routes: {routes}"
-        )
+        needs_target(&routes)
     };
     fault(MODEL_DEFAULT_MISSING, message)
 }
@@ -178,13 +175,23 @@ fn ambiguous(effect: &mut PolicyEffect<'_>, providers: &[Value]) -> PolicyResult
         .filter_map(|provider| provider.pointer("/defaultModel/provider"))
         .map(|route| quote(effect, Some(route)))
         .collect::<Result<_, _>>()?;
-    let message = format!(
+    fault(MODEL_DEFAULT_AMBIGUOUS, ambiguous_defaults(&routes))
+}
+
+fn needs_target(routes: &str) -> String {
+    format!(
+        "Agent model requires an explicit target or default; give the agent {{ provider, id }} \
+        or set defaultModel on one of the configured routes: {routes}"
+    )
+}
+
+fn ambiguous_defaults(routes: &[String]) -> String {
+    format!(
         "Agent model defaults are ambiguous: {} each configure a defaultModel. \
         Resolve it explicitly: set `defaultProvider` on the runtime options to pick one route, \
         or give the agent a {{ provider, id }} model target",
         routes.join(", ")
-    );
-    fault(MODEL_DEFAULT_AMBIGUOUS, message)
+    )
 }
 
 fn fault(code: &str, message: String) -> PolicyResult {
@@ -225,26 +232,57 @@ impl RouteMap {
         let owner = self
             .slot(route)
             .ok_or_else(|| Error::unavailable_model(route, self.ordered()))?;
-        self.assign_default(owner, route, target.id.clone());
+        self.assign_default(owner, target);
         Ok(())
     }
 
     /// Resolve an invocation specifying a route but omitting its id.
     pub fn target(&self, route: &str) -> Result<ModelTarget, crate::run_engine::agent::Error> {
+        self.agent_target(Some(route), None, false)
+    }
+
+    /// Resolve a full target, a provider-only request or a single configured default.
+    /// A live registry can supply an explicit route without configuring any defaults.
+    pub fn agent_target(
+        &self,
+        route: Option<&str>,
+        id: Option<&str>,
+        registered: bool,
+    ) -> Result<ModelTarget, crate::run_engine::agent::Error> {
         use crate::run_engine::agent::Error;
-        if !target_provider(route) {
+        if route.is_some_and(|name| !target_provider(name)) || id.is_some_and(|model| !target_id(model)) {
             return Err(Error::invalid_target());
         }
-        match self.select(Some(route), false) {
+        match self.select(route, id.is_some()) {
+            ModelSelection::Explicit => Ok(ModelTarget::new(route.unwrap_or_default(), id.unwrap_or_default())),
+            ModelSelection::UnknownRoute if registered && id.is_some() => {
+                Ok(ModelTarget::new(route.unwrap_or_default(), id.unwrap_or_default()))
+            }
             ModelSelection::ProviderDefault { owner } => self
-                .default_id(owner)
-                .map(|id| ModelTarget::new(route, id))
+                .default_target(owner)
+                .cloned()
                 .ok_or_else(|| Error::host("route has lost its configured default")),
-            ModelSelection::UnknownRoute => Err(Error::unavailable_model(route, self.ordered())),
-            _ => Err(Error::model(
-                MODEL_DEFAULT_MISSING,
-                needs_default(&Value::from(route).to_string()),
-            )),
+            ModelSelection::UnknownRoute => Err(Error::unavailable_model(route.unwrap_or_default(), self.ordered())),
+            ModelSelection::MissingDefault => Err(Error::model(MODEL_DEFAULT_MISSING, self.missing(route))),
+            ModelSelection::Ambiguous => Err(Error::model(MODEL_DEFAULT_AMBIGUOUS, self.ambiguous())),
         }
+    }
+
+    fn missing(&self, route: Option<&str>) -> String {
+        if let Some(route) = route {
+            return needs_default(&Value::from(route).to_string());
+        }
+        let names: Vec<_> = self.ordered().into_iter().map(|s| Value::from(s).to_string()).collect();
+        needs_target(&route_list(&names))
+    }
+
+    fn ambiguous(&self) -> String {
+        let names: Vec<_> = self
+            .ordered()
+            .into_iter()
+            .filter(|route| matches!(self.select(Some(route), false), ModelSelection::ProviderDefault { .. }))
+            .map(|name| Value::from(name).to_string())
+            .collect();
+        ambiguous_defaults(&names)
     }
 }

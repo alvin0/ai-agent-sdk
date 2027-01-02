@@ -16,7 +16,7 @@ type Callback = Box<dyn Fn(HookInput) -> Task<Result<HookOutput, Error>> + Send 
 
 #[derive(Default)]
 pub(super) struct Lifecycle {
-    entries: Vec<Registration>,
+    entries: Vec<Arc<Registration>>,
     pending: Option<Inbox>,
 }
 
@@ -79,15 +79,7 @@ impl SessionBuilder {
         F: Fn(HookInput) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<HookOutput, Error>> + Send + 'static,
     {
-        let lifecycle = &mut self.handlers.lifecycle;
-        if hook.is_background() {
-            lifecycle.pending.get_or_insert_with(Default::default);
-        }
-        lifecycle.entries.push(Registration {
-            regex: hook.pattern().map(compile_hook_regex),
-            hook,
-            callback: Box::new(move |input| Box::pin(callback(input))),
-        });
+        self.handlers.lifecycle.add(register(hook, callback));
         self
     }
 }
@@ -114,7 +106,7 @@ pub(crate) fn compile_hook_regex(pattern: &str) -> Result<regress::Regex, String
         .map_err(|error| format!("Invalid regular expression: /{pattern}/: {error}"))
 }
 
-struct Registration {
+pub(super) struct Registration {
     hook: Hook,
     regex: Option<Result<regress::Regex, String>>,
     callback: Callback,
@@ -124,6 +116,7 @@ impl Lifecycle {
     fn get(&self, slot: usize) -> Result<&Registration, Error> {
         self.entries
             .get(slot)
+            .map(Arc::as_ref)
             .ok_or_else(|| Error::host("unknown lifecycle hook"))
     }
 
@@ -289,4 +282,66 @@ async fn guarded(task: std::thread::Result<Task<Result<HookOutput, Error>>>) -> 
 async fn timestamped(task: Task<HookReply>) -> Answer {
     let reply = task.await;
     (std::time::Instant::now(), reply)
+}
+
+fn register<F, Fut>(hook: Hook, callback: F) -> Arc<Registration>
+where
+    F: Fn(HookInput) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<HookOutput, Error>> + Send + 'static,
+{
+    Arc::new(Registration {
+        regex: hook.pattern().map(compile_hook_regex),
+        hook,
+        callback: Box::new(move |input| Box::pin(callback(input))),
+    })
+}
+
+impl Lifecycle {
+    fn add(&mut self, entry: Arc<Registration>) {
+        if entry.hook.is_background() {
+            self.pending.get_or_insert_with(Default::default);
+        }
+        self.entries.push(entry);
+    }
+}
+
+impl Handlers {
+    pub(super) fn from_hooks(common: &[Arc<Registration>]) -> Self {
+        let mut handlers = Self::default();
+        for entry in common {
+            handlers.lifecycle.add(entry.clone());
+        }
+        handlers
+    }
+}
+
+impl super::AgentBuilder {
+    /// Add an agent-wide handler, before session-local handlers. No handlers are installed by default.
+    /// The callback is shared across conversations. Every session owns its own pending deliveries.
+    pub fn lifecycle_hook<F, Fut>(mut self, hook: Hook, callback: F) -> Self
+    where
+        F: Fn(HookInput) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<HookOutput, Error>> + Send + 'static,
+    {
+        self.definition.lifecycle.push(hook.clone());
+        self.hooks.push(register(hook, callback));
+        self
+    }
+}
+
+impl super::Session {
+    /// Inspect the active turn hooks. The engine invokes this combination automatically when driving a run.
+    pub fn combined_hooks(&self) -> crate::Callbacks {
+        self.resources.handlers.profile()
+    }
+
+    /// Inspect agent and session lifecycle registrations together, in dispatch order.
+    pub fn lifecycle_hooks(&self) -> impl Iterator<Item = &Hook> {
+        self.resources
+            .handlers
+            .lifecycle
+            .entries
+            .iter()
+            .map(|entry| &entry.hook)
+    }
 }

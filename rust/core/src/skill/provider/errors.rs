@@ -34,27 +34,29 @@ pub struct SkillIdentityConflict {
     pub second: u32,
 }
 
+use crate::agent_definition::capabilities::Scope;
+
 impl SkillIdentityConflict {
     pub(crate) fn provider(first: u32, second: u32) -> Self {
         Self {
-            namespace: "skill-provider-id",
+            namespace: Scope::Provider.name(),
             first,
             second,
         }
     }
     pub(crate) fn skill(first: u32, second: u32) -> Self {
         Self {
-            namespace: "skill-id",
+            namespace: Scope::Skill.name(),
             first,
             second,
         }
     }
     /// Error code for the conflicting namespace.
     pub fn code(&self) -> &'static str {
-        if self.namespace == "skill-provider-id" {
-            "SKILL_PROVIDER_ID_CONFLICT"
+        if self.namespace == Scope::Provider.name() {
+            Scope::Provider.code()
         } else {
-            "SKILL_ID_CONFLICT"
+            Scope::Skill.code()
         }
     }
 }

@@ -66,6 +66,7 @@ pub struct RuntimeBuilder {
     embeddings: Providers<SharedEmbedding>,
     groups: Vec<provider::Group>,
     failovers: Vec<FailoverProvider>,
+    default_provider: Option<String>,
     defaults: Vec<ModelTarget>,
     observers: Vec<Box<dyn Observer>>,
     calls: bool,
@@ -149,6 +150,12 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Select the route used when an agent omits its model. By default a single default model wins.
+    pub fn default_provider(mut self, route: impl Into<String>) -> Self {
+        self.default_provider = Some(route.into());
+        self
+    }
+
     /// Set the default for calls that specify this route alone. No default unless configured.
     pub fn default_model(mut self, provider: impl Into<String>, model: impl Into<String>) -> Self {
         self.defaults.push(ModelTarget::new(provider, model));
@@ -181,6 +188,7 @@ impl RuntimeBuilder {
             self.models.routes.set_default(&target)?;
         }
         let inner = Inner {
+            default_provider: self.default_provider,
             registry: self.registry,
             models: self.models,
             embeddings: self.embeddings,
@@ -195,6 +203,7 @@ impl RuntimeBuilder {
 }
 
 struct Inner {
+    default_provider: Option<String>,
     registry: Option<ModelRegistry>,
     models: Providers<Arc<dyn Model>>,
     embeddings: Providers<SharedEmbedding>,
@@ -222,6 +231,14 @@ impl Runtime {
     /// Look up a route's configured default, or return the same error as a provider-only invocation.
     pub fn default_model(&self, route: &str) -> Result<ModelTarget, Error> {
         self.inner.models.routes.target(route)
+    }
+
+    pub(crate) fn agent_target(&self, route: Option<&str>, id: Option<&str>) -> Result<ModelTarget, Error> {
+        let route = route.or(self.inner.default_provider.as_deref());
+        let registered = route
+            .and_then(|name| self.inner.registry.as_ref()?.resolve(name))
+            .is_some();
+        self.inner.models.routes.agent_target(route, id, registered)
     }
 
     /// List public model routes in registration order. Private failover members are omitted.

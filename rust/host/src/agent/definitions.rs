@@ -15,6 +15,9 @@ impl Agent {
             .filter_map(|schema| self.tools.get(&schema.name).cloned())
             .collect();
         AgentBuilder {
+            selection: super::runtime_agent::Selection::Explicit,
+            instruction_override: None,
+            hooks: self.hooks.to_vec(),
             sections: self.sections.to_vec(),
             binding: self.binding.clone(),
             programs: self.programs.to_vec(),
@@ -25,8 +28,27 @@ impl Agent {
 }
 
 impl AgentBuilder {
+    /// Set the final answer format. No constraint by default.
+    pub fn output_format(mut self, format: crate::OutputFormat) -> Self {
+        self.definition.output_format = Some(format);
+        self
+    }
+
+    /// Add provider-executed tools such as web search. Empty by default.
+    pub fn native_tools(mut self, tools: impl Into<Arc<[crate::NativeTool]>>) -> Self {
+        self.definition.native_tools = tools.into();
+        self
+    }
+
+    /// Restrict model tool selection. By default let the provider decide.
+    pub fn tool_choice(mut self, choice: crate::ToolChoice) -> Self {
+        self.definition.tool_choice = Some(choice);
+        self
+    }
+
     /// Select the provider and model for this agent.
     pub fn model(mut self, provider: impl Into<String>, model: impl Into<String>) -> Self {
+        self.selection = super::runtime_agent::Selection::Explicit;
         self.definition.provider = provider.into();
         self.definition.model = model.into();
         self
@@ -41,7 +63,7 @@ impl AgentBuilder {
 
     /// Set the application instructions.
     pub fn instructions(mut self, instructions: impl Into<String>) -> Self {
-        self.definition.instructions = instructions.into();
+        self.instruction_override = Some(instructions.into());
         self
     }
 

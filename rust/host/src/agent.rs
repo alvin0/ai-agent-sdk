@@ -8,6 +8,7 @@ pub use callbacks::{CheckpointContext, CheckpointRequest, NextDecision, ToolInte
 mod estimation;
 pub(crate) mod lifecycle;
 pub use estimation::{UsageEstimationInput, UsageEstimator, UsagePolicy};
+mod calls;
 mod cancellation;
 pub(crate) mod clock;
 mod compact;
@@ -15,7 +16,9 @@ mod optimizer;
 pub use optimizer::ContextOptimizer;
 pub mod context;
 mod direct;
+mod runtime_agent;
 pub use direct::{DirectRun, run_agent, run_turn};
+pub use runtime_agent::{RuntimeAgent, RuntimeAgentError, RuntimeAgentRun};
 mod definitions;
 mod evidence;
 mod program;
@@ -39,13 +42,14 @@ use crate::{Clock, Error, Limits, Message, Model, Random, Report, Tool, runtime:
 use std::{collections::HashMap, sync::Arc};
 
 pub use retry::RequestError;
-pub use run::{ProgramHost, Run, Session};
+pub use run::{ProgramHost, Run, RunHandle, Session};
 
 type Tools = HashMap<String, Arc<dyn Tool>>;
 
 /// A validated, reusable agent definition and its tool implementations.
 #[derive(Clone)]
 pub struct Agent {
+    hooks: Arc<[Arc<lifecycle::Registration>]>,
     sections: Arc<[context::Resolver]>,
     binding: Option<MemoryBinding>,
     definition: Arc<Definition>,
@@ -57,6 +61,9 @@ impl Agent {
     /// Begin defining an agent.
     pub fn builder(id: impl Into<String>) -> AgentBuilder {
         AgentBuilder {
+            selection: runtime_agent::Selection::Default,
+            instruction_override: None,
+            hooks: Vec::new(),
             sections: Vec::new(),
             binding: None,
             definition: Definition::new(id.into()),
@@ -78,7 +85,7 @@ impl Agent {
             conversation: None,
             store: self.binding.clone().map(store::Setup::Named),
             spill: None,
-            handlers: callbacks::Handlers::default(),
+            handlers: callbacks::Handlers::from_hooks(&self.hooks),
             options: self.definition.session_options(),
             clock: Arc::new(clock::System::default()),
             random: Arc::new(clock::Entropy),
@@ -88,6 +95,9 @@ impl Agent {
 
 /// Builder for an agent and its capabilities.
 pub struct AgentBuilder {
+    selection: runtime_agent::Selection,
+    instruction_override: Option<String>,
+    hooks: Vec<Arc<lifecycle::Registration>>,
     sections: Vec<context::Resolver>,
     binding: Option<MemoryBinding>,
     definition: Definition,
@@ -96,24 +106,6 @@ pub struct AgentBuilder {
 }
 
 impl AgentBuilder {
-    /// Set the final answer format. No constraint by default.
-    pub fn output_format(mut self, format: crate::OutputFormat) -> Self {
-        self.definition.output_format = Some(format);
-        self
-    }
-
-    /// Add provider-executed tools such as web search. Empty by default.
-    pub fn native_tools(mut self, tools: impl Into<Arc<[crate::NativeTool]>>) -> Self {
-        self.definition.native_tools = tools.into();
-        self
-    }
-
-    /// Restrict model tool selection. By default let the provider decide.
-    pub fn tool_choice(mut self, choice: crate::ToolChoice) -> Self {
-        self.definition.tool_choice = Some(choice);
-        self
-    }
-
     /// Supply public HTTP headers and JSON body overrides. No extensions by default.
     pub fn provider_options(mut self, options: crate::ProviderOptions) -> Self {
         self.definition.provider_options = Some(Arc::new(options));
@@ -147,6 +139,11 @@ impl AgentBuilder {
 
     /// Validate before opening a session.
     pub fn build(mut self) -> Result<Agent, Error> {
+        self.capture_tools();
+        self.finish()
+    }
+
+    fn capture_tools(&mut self) {
         self.definition.programs = self.programs.iter().map(|p| p.policy.clone()).collect();
         let programs = self
             .programs
@@ -155,11 +152,18 @@ impl AgentBuilder {
         let tools = self.tools.iter().map(|tool| (tool.schema(), tool.budget()));
         self.definition.catalog(tools.chain(programs));
         self.capture_outputs();
+    }
+
+    fn finish(mut self) -> Result<Agent, Error> {
+        if let Some(text) = self.instruction_override {
+            self.definition.set_instructions(text)?;
+        }
         self.definition.check_programs()?;
         self.definition.validate()?;
         let names = self.definition.tools.iter().map(|schema| schema.name.clone());
         let tools = names.zip(self.tools).collect();
         Ok(Agent {
+            hooks: self.hooks.into(),
             sections: self.sections.into(),
             binding: self.binding,
             definition: Arc::new(self.definition),

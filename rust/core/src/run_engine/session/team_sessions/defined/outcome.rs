@@ -13,19 +13,19 @@ impl WakeAnswer for &Response {
     type Error = std::convert::Infallible;
 
     fn yielded(&self) -> Result<bool, Self::Error> {
-        Ok(self.outcome.turn.facts.yielded == Some(true))
+        Ok(self.outcome().yielded() == Some(true))
     }
     fn reason(&self) -> Result<Self::Reason, Self::Error> {
-        Ok(self.outcome.turn.facts.reason.name())
+        Ok(self.outcome().terminal_reason().name())
     }
     fn incomplete(&self) -> Result<bool, Self::Error> {
-        Ok(!self.outcome.completed)
+        Ok(!self.completed())
     }
     fn is(&self, reason: &Self::Reason, kind: &str) -> Result<bool, Self::Error> {
         Ok(*reason == kind)
     }
     fn failure(&self) -> Result<Option<Self::Text>, Self::Error> {
-        Ok(match &self.outcome.turn.facts.reason {
+        Ok(match self.outcome().terminal_reason() {
             Reason::Error { failure } => Some(failure.message.clone()),
             _ => None,
         })
@@ -45,11 +45,7 @@ impl HostOutcome {
         let Ok(failure) = wake_error(response);
         let text = (failure.is_none() || !response.text.is_empty()).then(|| response.text.clone().into());
         let mut outcome = Self::remote(failure.is_none(), text, failure);
-        outcome.structured = response
-            .outcome
-            .completion
-            .as_ref()
-            .map(|value| serde_json::json!(value));
+        outcome.structured = response.completion().map(|value| serde_json::json!(value));
         outcome
     }
 }

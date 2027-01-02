@@ -27,7 +27,7 @@ struct Inquiry {
 impl Inquiry {
     fn answer(self, state: &mut agent::Session, host: &crate::agent::Resources) {
         let result = match self.message {
-            Some(message) => host.identity::<16>().and_then(|id| state.inject(message, &id)),
+            Some(message) => state.inject_with(message, || host.identity::<16>()),
             None => Ok(0),
         };
         let _ = self.sender.send(result.map(|count| Receipt {

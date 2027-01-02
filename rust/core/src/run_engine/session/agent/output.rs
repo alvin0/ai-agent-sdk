@@ -77,7 +77,7 @@ impl EndReason {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Response {
-    pub(in crate::run_engine::session) outcome: Arc<response::Captured>,
+    pub(super) outcome: super::AgentRunOutcome,
     /// Early budget boundary, absent for ordinary completion or a hard cap.
     pub budget_trigger: Option<super::BudgetTrigger>,
     /// Text projected by the engine.
@@ -96,17 +96,10 @@ pub struct Response {
     pub messages: Vec<Arc<Message>>,
 }
 
-impl Response {
-    /// Borrow the serializable session outcome, including the turn trace and usage coverage.
-    /// Completion is omitted when the mode supplied none.
-    pub fn outcome(&self) -> impl serde::Serialize + '_ {
-        self.outcome.as_ref()
-    }
-}
-
 /// Terminal accounting is present even if no answer was produced.
 #[derive(Debug)]
 pub struct End {
+    pub(in crate::run_engine::session) published: Option<super::AgentRunOutcome>,
     /// Answer or reason for failure.
     pub result: Result<Response, Error>,
     /// Accounting shared with the session.
@@ -132,8 +125,9 @@ impl End {
             }
             _ => EndReason::from_engine(&outcome.reason, fault),
         };
+        let captured = super::AgentRunOutcome(Arc::new(response.outcome.capture()));
         let result = reason.map(|reason| Response {
-            outcome: Arc::new(response.outcome.capture()),
+            outcome: captured.clone(),
             budget_trigger: match &outcome.reason {
                 Reason::BudgetExhausted { trigger, .. } => *trigger,
                 _ => None,
@@ -146,7 +140,12 @@ impl End {
             report: report.clone(),
             messages: Vec::new(),
         });
-        Self { result, report }
+        let published = crate::run_engine::session_stream::tells_end(outcome).then_some(captured);
+        Self {
+            result,
+            report,
+            published,
+        }
     }
 }
 

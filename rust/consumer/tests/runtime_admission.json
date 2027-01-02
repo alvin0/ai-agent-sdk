@@ -1,0 +1,47 @@
+{
+  "defaults": [
+    {
+      "provider": "p",
+      "id": "gpt-6-luna"
+    },
+    {
+      "provider": "p",
+      "id": "gpt-6-luna"
+    }
+  ],
+  "calls": [
+    "start",
+    "end",
+    "start",
+    "end"
+  ],
+  "duplicate": {
+    "message": "Capability identity conflicts in this scope",
+    "code": "TOOL_NAME_CONFLICT",
+    "conflict": {
+      "namespace": "tool-name",
+      "key": "[redacted]",
+      "firstIndex": 0,
+      "secondIndex": 2
+    }
+  },
+  "taken": {
+    "message": "Capability identity conflicts in this scope",
+    "code": "TOOL_NAME_CONFLICT",
+    "conflict": {
+      "namespace": "tool-name",
+      "key": "[redacted]",
+      "firstIndex": 0,
+      "secondIndex": 1
+    }
+  },
+  "model": {
+    "provider": "p",
+    "id": "gpt-6-luna"
+  },
+  "answers": [
+    "first",
+    "second"
+  ],
+  "reason": "completed"
+}
