@@ -1,7 +1,6 @@
 use crate::io::bridge::policy::{Effect, Fault};
 use crate::run_engine::agent::options::creation::{needs_skills, team_access};
 use serde_json::{Value, json};
-use std::collections::HashMap;
 
 pub fn policy(operation: &str, host: &mut Effect<'_>) -> Result<Value, Fault> {
     match operation {
@@ -22,21 +21,15 @@ fn list_values(list: &Value) -> impl Iterator<Item = &Value> {
 fn context_sections(host: &mut Effect<'_>) -> Result<Value, Fault> {
     let overrides = host("overrides", Value::Null)?;
     let base = host("base", Value::Null)?;
-    let mut positions: HashMap<_, _> = list_values(&overrides)
-        .filter_map(|row| Some((row.get("id")?.as_str()?, row.get("handle")?.as_u64()?)))
-        .collect();
-    let mut handles = Vec::new();
-    for row in list_values(&base) {
-        let id = row.get("id").and_then(Value::as_str).unwrap_or_default();
-        let fallback = row.get("handle").and_then(Value::as_u64).unwrap_or_default();
-        handles.push(positions.remove(id).unwrap_or(fallback));
-    }
-    for row in list_values(&overrides) {
-        let id = row.get("id").and_then(Value::as_str).unwrap_or_default();
-        if let Some(handle) = positions.remove(id) {
-            handles.push(handle);
-        }
-    }
+    let overrides =
+        list_values(&overrides).filter_map(|row| Some((row.get("id")?.as_str()?, row.get("handle")?.as_u64()?)));
+    let base = list_values(&base).map(|row| {
+        (
+            row.get("id").and_then(Value::as_str).unwrap_or_default(),
+            row.get("handle").and_then(Value::as_u64).unwrap_or_default(),
+        )
+    });
+    let handles = super::section::select(base, overrides);
     Ok(if handles.is_empty() {
         Value::Null
     } else {

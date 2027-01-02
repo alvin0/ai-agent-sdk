@@ -1,4 +1,7 @@
-use super::{field, instructions_defaults::*, put};
+pub use super::instructions_defaults::*;
+use super::{field, put};
+pub mod format;
+use format::dedupe;
 mod discovery;
 pub mod project;
 
@@ -10,8 +13,7 @@ use crate::{
     js_text::is_js_whitespace,
 };
 use serde_json::json;
-use sha2::{Digest, Sha256};
-use std::{cmp::Ordering, collections::HashSet};
+use std::cmp::Ordering;
 
 pub use discovery::run;
 
@@ -94,87 +96,35 @@ fn options(input: &Value) -> PolicyResult {
 }
 
 fn touch(input: &Value) -> Value {
-    if field(input, "failed").as_bool() == Some(true) {
-        return Value::Null;
+    json!(touch_path(
+        field(input, "failed").as_bool() == Some(true),
+        text(input, "rawArguments")
+    ))
+}
+
+/// Default path detection for successful non-skill file calls.
+pub fn touch_path(failed: bool, raw_arguments: &str) -> Option<String> {
+    if failed {
+        return None;
     }
-    let args: Value = serde_json::from_str(text(input, "rawArguments")).unwrap_or_default();
+    let args: Value = serde_json::from_str(raw_arguments).ok()?;
     if field(&args, "skillId").is_string() {
-        return Value::Null;
+        return None;
     }
     ["file_path", "filePath", "path"]
         .iter()
         .map(|key| trim(text(&args, key)))
         .find(|path| !path.is_empty())
-        .map_or(Value::Null, Value::from)
-}
-
-fn dedupe(files: &[Value]) -> Vec<usize> {
-    let (mut paths, mut contents) = (HashSet::new(), HashSet::new());
-    files
-        .iter()
-        .enumerate()
-        .filter_map(|(index, file)| {
-            (paths.insert(text(file, "absolutePath")) && contents.insert(trim(text(file, "content")))).then_some(index)
-        })
-        .collect()
-}
-
-fn block(file: &Value) -> String {
-    format!(
-        "Instructions from: {}\n\n{}",
-        text(file, "displayPath"),
-        trim(text(file, "content"))
-    )
+        .map(str::to_owned)
 }
 
 fn render(files: &[Value], config: &Value) -> Value {
-    let intro = text(config, "intro");
     let limit = field(config, "maxBytes").as_u64().unwrap_or_default();
-    let mut used = intro.len() as u64;
-    let mut included = Vec::new();
-    let mut omitted = Vec::new();
-    let mut output = intro.to_owned();
-    let mut paths = Vec::new();
-    for (index, file) in files.iter().enumerate() {
-        let block = block(file);
-        let next = used.saturating_add(block.len() as u64 + 2);
-        if next > limit {
-            omitted.push(index);
-            paths.push(text(file, "displayPath"));
-        } else {
-            included.push(index);
-            used = next;
-            output.push_str("\n\n");
-            output.push_str(&block);
-        }
-    }
-    if included.is_empty() {
-        return Value::Null;
-    }
-    if !omitted.is_empty() {
-        let notice = format!(
-            "\n\nOmitted for the {limit}-byte instruction budget: {}.",
-            paths.join(", ")
-        );
-        let remaining = limit - used;
-        if notice.len() as u64 <= remaining {
-            output.push_str(&notice);
-        } else {
-            let count = omitted.len();
-            let noun = if count == 1 { "file" } else { "files" };
-            let brief = format!("\n\nOmitted {count} instruction {noun}.");
-            if brief.len() as u64 <= remaining {
-                output.push_str(&brief);
-            }
-        }
-    }
-    json!({
-        "revision": format!("{:x}", Sha256::digest(output.as_bytes())),
-        "text": output, "included": included, "omitted": omitted,
-    })
+    json!(format::plan(files, text(config, "intro"), limit))
 }
 
-fn compare(left: &str, right: &str, separator: &str) -> Ordering {
+/// Order nested paths by depth and then by UTF-16 path units.
+pub fn compare(left: &str, right: &str, separator: &str) -> Ordering {
     left.split(separator)
         .count()
         .cmp(&right.split(separator).count())

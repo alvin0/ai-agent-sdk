@@ -1,10 +1,10 @@
 mod output;
 pub(crate) mod skill_names;
-use super::instruction_constants::{RUN_ADDITIONAL_INSTRUCTIONS_INVALID, RUN_ADDITIONAL_INSTRUCTIONS_MAX_BYTES};
+use super::instruction_constants::RUN_ADDITIONAL_INSTRUCTIONS_INVALID;
 use crate::{
     agent_mode,
     io::bridge::policy::{Effect, Fault},
-    js_json_utf16::{text_size, units},
+    js_json_utf16::units,
 };
 pub(crate) use output::output_name;
 use serde_json::{Value, json};
@@ -12,11 +12,13 @@ use std::collections::HashSet;
 
 pub(crate) const MAX_TOKENS_ERROR: &str = "agent maxTokens must be a positive safe integer";
 
+pub(crate) const MODALITIES_ERROR: &str = "agent inputModalities must be non-empty and unique";
+
 const LIMIT_ERRORS: [&str; 5] = [
     "agent maxTurns must be a positive safe integer or 'auto'",
     MAX_TOKENS_ERROR,
     "agent contextWindow must be a positive safe integer",
-    "agent inputModalities must be non-empty and unique",
+    MODALITIES_ERROR,
     "agent maxToolCalls must be a positive integer or 'auto'",
 ];
 
@@ -31,7 +33,7 @@ const MERGE_FIRST: &[&str] = &[
     "providerOptions",
 ];
 
-const COMPACTION_FIELDS: &[&str] = &[
+pub(super) const COMPACTION_FIELDS: &[&str] = &[
     "auto",
     "maxInputTokens",
     "thresholdRatio",
@@ -97,7 +99,7 @@ fn additional_instructions(input: &Value) -> Result<Value, Fault> {
         return Ok(Value::Null);
     }
     let value = input.get("text").unwrap_or(&Value::Null);
-    if !nonempty(value) || text_size(text(value)).1 > RUN_ADDITIONAL_INSTRUCTIONS_MAX_BYTES as usize {
+    if !super::section::valid_overlay(text(value)) {
         return Err(Fault::new(
             RUN_ADDITIONAL_INSTRUCTIONS_INVALID,
             "Run additional instructions are invalid",

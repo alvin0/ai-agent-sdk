@@ -15,6 +15,7 @@ impl Agent {
             .filter_map(|schema| self.tools.get(&schema.name).cloned())
             .collect();
         AgentBuilder {
+            sections: self.sections.to_vec(),
             binding: self.binding.clone(),
             programs: self.programs.to_vec(),
             definition: self.definition.as_ref().clone(),
@@ -28,6 +29,13 @@ impl AgentBuilder {
     pub fn model(mut self, provider: impl Into<String>, model: impl Into<String>) -> Self {
         self.definition.provider = provider.into();
         self.definition.model = model.into();
+        self
+    }
+
+    /// Set a nonempty, unique list of input modalities. By default the adapter describes the model.
+    /// This list is kept across model switches. Strict preflight still checks the selected provider.
+    pub fn input_modalities(mut self, items: impl Into<Arc<[crate::InputModality]>>) -> Self {
+        self.definition.input_modalities = Some(items.into());
         self
     }
 
@@ -66,6 +74,26 @@ impl AgentBuilder {
 }
 
 impl AgentBuilder {
+    /// Replace all application tools, including on a copied builder. By default copies inherit them.
+    /// An empty list clears the tools. Use tool to append a tool of a different type.
+    pub fn tools(mut self, tools: impl IntoIterator<Item = impl Tool + 'static>) -> Self {
+        self.tools.clear();
+        self.definition.tool_sources.clear();
+        tools.into_iter().fold(self, Self::tool)
+    }
+
+    /// Replace code mode programs on a copy. By default copies keep their original grants.
+    pub fn programs(mut self, programs: impl IntoIterator<Item = crate::code_mode::AgentProgram>) -> Self {
+        self.programs = programs.into_iter().collect();
+        self
+    }
+
+    /// Override the tool call budget. A copied agent inherits its original budget by default.
+    pub fn max_tool_calls(mut self, calls: u32) -> Self {
+        self.definition.limits.tool_calls = Some(calls);
+        self
+    }
+
     /// Register a tool in model catalog order.
     pub fn tool(mut self, tool: impl Tool + 'static) -> Self {
         self.tools.push(Arc::new(tool));

@@ -21,6 +21,10 @@ pub enum Read {
     Duplicates,
 }
 
+pub(crate) fn invalid_modalities<E>(empty: bool, duplicate: impl FnOnce() -> Result<bool, E>) -> Result<bool, E> {
+    if empty { Ok(true) } else { duplicate() }
+}
+
 /// Validate the scalar options in their public read order. A callback for a
 /// single fact may observe a getter or JavaScript's relational coercion.
 pub fn first_invalid<E>(mut read: impl FnMut(Field, Read) -> Result<f64, E>) -> Result<u32, E> {
@@ -35,7 +39,9 @@ pub fn first_invalid<E>(mut read: impl FnMut(Field, Read) -> Result<f64, E>) -> 
             continue;
         }
         let invalid = if field == Field::InputModalities {
-            read(field, Read::Empty)? != 0.0 || read(field, Read::Duplicates)? != 0.0
+            invalid_modalities(read(field, Read::Empty)? != 0.0, || {
+                read(field, Read::Duplicates).map(|v| v != 0.0)
+            })?
         } else {
             !valid_limit(field, &mut read)?
         };

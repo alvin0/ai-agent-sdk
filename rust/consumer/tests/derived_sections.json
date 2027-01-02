@@ -1,0 +1,61 @@
+{
+  "trace": [
+    "beta",
+    "alpha"
+  ],
+  "variants": [
+    {
+      "id": "peer",
+      "name": "desk",
+      "compact": false,
+      "accepts": [
+        "text",
+        "image"
+      ],
+      "turns": 4,
+      "calls": 2,
+      "tools": [
+        "beta",
+        "load_skill",
+        "search_skill_resources",
+        "read_skill_resource"
+      ],
+      "system": "Think.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: beta\n  name: beta\n  description: Apply.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+    },
+    {
+      "id": "peer",
+      "name": "desk",
+      "compact": false,
+      "accepts": [
+        "text",
+        "image"
+      ],
+      "turns": 4,
+      "calls": 2,
+      "tools": [],
+      "system": "Think.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+    },
+    {
+      "id": "desk",
+      "name": "desk",
+      "compact": false,
+      "accepts": [
+        "text"
+      ],
+      "turns": 4,
+      "calls": 12,
+      "tools": [
+        "alpha",
+        "load_skill",
+        "search_skill_resources",
+        "read_skill_resource"
+      ],
+      "system": "Think.\n\n<available_skills>\nSkills contain instructions not loaded yet. When a request matches one, call load_skill before acting. Only the ids below are valid.\n- id: alpha\n  name: alpha\n  description: Apply.\n</available_skills>\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+    }
+  ],
+  "invalid": [
+    "agent tool 'load_skill' collides with the skill runtime",
+    "agent inputModalities must be non-empty and unique",
+    "agent inputModalities must be non-empty and unique"
+  ]
+}

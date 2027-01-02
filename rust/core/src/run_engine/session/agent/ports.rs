@@ -150,6 +150,8 @@ pub struct ModelRequest {
     pub provider: String,
     /// Model identity.
     pub model: String,
+    /// Explicit input modalities from the agent or raw request. Defaults to adapter capabilities.
+    pub input_modalities: Option<Arc<[super::InputModality]>>,
     /// Combined token window selected by the caller. The provider supplies the default.
     pub context_window: Option<u32>,
     /// Generation ceiling, absent for the provider default.
@@ -187,6 +189,7 @@ impl ModelRequest {
             attempts: Default::default(),
             retry_observer: None,
             invocation: None,
+            input_modalities: None,
             context_window: None,
             max_tokens: None,
             reasoning_effort: None,
@@ -209,6 +212,7 @@ pub struct RequestTemplate {
     pub(super) tools: Arc<[ToolSchema]>,
     pub(in crate::run_engine::session) definition: Arc<super::Definition>,
     system: Arc<str>,
+    pub(super) overlay: Option<Arc<str>>,
     pub(super) image_policy: super::InputPolicy,
     pub(super) document_policy: super::InputPolicy,
     pub(super) target: Option<super::super::commands::Route>,
@@ -218,12 +222,12 @@ pub struct RequestTemplate {
 }
 
 impl RequestTemplate {
-    pub(super) fn system_for(definition: &super::Definition) -> Result<Arc<str>, Error> {
+    pub(super) fn system_for(definition: &super::Definition, overlay: Option<&str>) -> Result<Arc<str>, Error> {
         Ok(JsonSession::compose_system(
             definition.instructions.clone(),
             (definition.mode.name(), definition.can_ask()),
             definition.commentary.name(),
-            None,
+            overlay,
         )?
         .into())
     }
@@ -234,12 +238,13 @@ impl RequestTemplate {
 
     /// Prepare fixed instructions once.
     pub fn new(definition: Arc<super::Definition>) -> Result<Self, Error> {
-        let system = Self::system_for(&definition)?;
+        let system = Self::system_for(&definition, None)?;
         Ok(Self {
             tools: definition.model_tools()?,
             format: definition.output_format.clone(),
             definition,
             system,
+            overlay: None,
             image_policy: Default::default(),
             document_policy: Default::default(),
             target: None,
@@ -300,6 +305,7 @@ impl RequestTemplate {
         let (max_tokens, reasoning_effort) =
             crate::run_engine::call_config::generation(&self.definition, self.requested_tokens, self.target.is_none());
         ModelRequest {
+            input_modalities: self.definition.input_modalities.clone(),
             context_window: self.definition.context_window,
             max_tokens,
             reasoning_effort,

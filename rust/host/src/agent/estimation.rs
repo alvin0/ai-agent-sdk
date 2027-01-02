@@ -28,6 +28,28 @@ pub struct UsageEstimationInput {
     pub cancel: Cancel,
 }
 
+impl UsageEstimationInput {
+    /// Run that owns this estimate.
+    pub fn run_id(&self) -> &str {
+        &self.report.run_id
+    }
+
+    /// Logical call id shared by all attempts.
+    pub fn model_call_id(&self) -> &str {
+        &self.report.model_call_id
+    }
+
+    /// Provider recorded for the estimated call. Absent before route selection.
+    pub fn provider(&self) -> Option<&str> {
+        self.report.provider.as_deref()
+    }
+
+    /// Model recorded for the estimated call. Absent before model selection.
+    pub fn model(&self) -> Option<&str> {
+        self.report.model.as_deref()
+    }
+}
+
 /// A named asynchronous estimator. Estimates are never billed as provider counters.
 pub struct UsageEstimator {
     id: String,
@@ -49,6 +71,20 @@ impl UsageEstimator {
         }
     }
 
+    /// Stable estimator name reported with estimated usage.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Invoke the callback directly, for instance when composing two estimators.
+    /// A session supplies cancellation and applies the policy deadline.
+    pub fn estimate(
+        &self,
+        input: UsageEstimationInput,
+    ) -> impl Future<Output = Result<Usage, Error>> + Send + 'static + use<> {
+        (self.call)(input)
+    }
+
     /// Change the separate post-response deadline. Defaults to 30 seconds.
     pub fn timeout(mut self, duration: Duration) -> Self {
         self.timeout = Some(duration);
@@ -65,6 +101,15 @@ impl SessionBuilder {
 }
 
 impl UsagePolicy {
+    /// The installed callback, absent when missing counters are accepted or refused.
+    pub fn estimator(&self) -> Option<&UsageEstimator> {
+        if let Self::Estimate(estimator) = self {
+            Some(estimator)
+        } else {
+            None
+        }
+    }
+
     pub(super) fn bind(self, settings: &mut agent::Definition) -> Result<Option<UsageEstimator>, Error> {
         let callback = match self {
             Self::Warn => None,
@@ -138,7 +183,7 @@ impl Estimation {
         let id = due.report.model_call_id.clone();
         let timeout = due.timeout;
         let scope = Scope(Cancel::new());
-        let task = (estimator.call)(UsageEstimationInput {
+        let task = estimator.estimate(UsageEstimationInput {
             request: *request,
             report: due.report,
             cancel: scope.0.clone(),

@@ -46,6 +46,7 @@ type Tools = HashMap<String, Arc<dyn Tool>>;
 /// A validated, reusable agent definition and its tool implementations.
 #[derive(Clone)]
 pub struct Agent {
+    sections: Arc<[context::Resolver]>,
     binding: Option<MemoryBinding>,
     definition: Arc<Definition>,
     tools: Arc<Tools>,
@@ -56,6 +57,7 @@ impl Agent {
     /// Begin defining an agent.
     pub fn builder(id: impl Into<String>) -> AgentBuilder {
         AgentBuilder {
+            sections: Vec::new(),
             binding: None,
             definition: Definition::new(id.into()),
             tools: Vec::new(),
@@ -86,6 +88,7 @@ impl Agent {
 
 /// Builder for an agent and its capabilities.
 pub struct AgentBuilder {
+    sections: Vec<context::Resolver>,
     binding: Option<MemoryBinding>,
     definition: Definition,
     tools: Vec<Arc<dyn Tool>>,
@@ -157,6 +160,7 @@ impl AgentBuilder {
         let names = self.definition.tools.iter().map(|schema| schema.name.clone());
         let tools = names.zip(self.tools).collect();
         Ok(Agent {
+            sections: self.sections.into(),
             binding: self.binding,
             definition: Arc::new(self.definition),
             tools: Arc::new(tools),
@@ -266,12 +270,13 @@ impl SessionBuilder {
         self.prepare_for(true)
     }
 
-    fn prepare_for(self, with_models: bool) -> Result<Prepared, Error> {
+    fn prepare_for(mut self, with_models: bool) -> Result<Prepared, Error> {
         if let Some(owner) = &self.owner {
             owner.check()?;
         }
         let options = self.options.with_user_input(self.handlers.ask.is_some());
         let mut settings = self.agent.definition.resolve_options(options)?;
+        self.handlers.sections.bind(&mut settings, &self.agent.sections)?;
         settings.callbacks = self.handlers.profile();
         settings.lifecycle = self.handlers.registrations()?;
         settings.on_request_error = self.on_error.is_some();

@@ -1,0 +1,87 @@
+{
+  "trace": [
+    [
+      "a",
+      "alpha",
+      "a",
+      "one",
+      0,
+      false
+    ],
+    [
+      "b",
+      "after",
+      "a",
+      "one",
+      0,
+      false
+    ],
+    [
+      "c",
+      "last",
+      "a",
+      "one",
+      0,
+      false
+    ],
+    [
+      "a",
+      "alpha",
+      "a",
+      "one",
+      0,
+      false
+    ],
+    [
+      "b",
+      "after",
+      "a",
+      "one",
+      0,
+      false
+    ],
+    [
+      "c",
+      "last",
+      "a",
+      "one",
+      0,
+      false
+    ],
+    [
+      "a",
+      "alpha",
+      "a",
+      "two",
+      0,
+      false
+    ],
+    [
+      "b",
+      "before",
+      "a",
+      "two",
+      0,
+      false
+    ]
+  ],
+  "invalid": [
+    [
+      "RUN_ADDITIONAL_INSTRUCTIONS_INVALID",
+      "Run additional instructions are invalid"
+    ],
+    [
+      "RUN_ADDITIONAL_INSTRUCTIONS_INVALID",
+      "Run additional instructions are invalid"
+    ]
+  ],
+  "saved": false,
+  "systems": [
+    "Focus.\n\n  HOST OVERLAY\nKeep bytes!  \n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+    "Focus.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results.",
+    "Focus.\n\nWork as a bounded tool-using agent. Use available tools proactively when they materially improve correctness. Stay within the configured iteration budget, then give the best final answer supported by the gathered results."
+  ],
+  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+  "code": "CONTEXT_SECTION_INVALID",
+  "limit": 262144
+}

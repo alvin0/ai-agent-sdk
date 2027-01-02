@@ -213,9 +213,13 @@ fn check_bounds(facts: &[u32]) -> &'static str {
     ""
 }
 
+pub(crate) fn positive_timeout(value: f64) -> bool {
+    value > 0.0
+}
+
 /// Normalize a positive finite deadline to the JavaScript timer range.
 pub fn timeout(value: f64) -> Option<f64> {
-    (value.is_finite() && value > 0.0).then(|| value.min(2_147_483_647.0))
+    (value.is_finite() && positive_timeout(value)).then(|| value.min(2_147_483_647.0))
 }
 
 /// Check numeric configuration that must survive lossless JavaScript transport.

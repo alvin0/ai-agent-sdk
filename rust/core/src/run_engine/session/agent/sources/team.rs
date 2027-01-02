@@ -72,7 +72,7 @@ impl TeamCatalog {
             definition.instructions.push_str("\n\n");
             definition.instructions.push_str(&instructions);
         }
-        let system = RequestTemplate::system_for(&definition)?;
+        let system = RequestTemplate::system_for(&definition, target.0.overlay.as_deref())?;
         session.install_catalog(definition, target.0)?;
         target.0.replace_system(system);
         *target.1 = Arc::new(handles);

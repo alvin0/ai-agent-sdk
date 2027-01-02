@@ -3,7 +3,7 @@ mod limits;
 pub(super) mod scalar;
 
 use super::{Js, JsResult, Type, sync_policy};
-use crate::agent_mode::definition;
+use crate::{agent_definition::inherit, agent_mode::definition};
 use serde_json::Value;
 use std::cell::RefCell;
 
@@ -203,35 +203,37 @@ impl<J: Js> Definition<J> {
             "inherited" => {
                 let key = self.host_value(&argument)?;
                 let override_value = self.at(overrides, &key)?;
-                Ok(self.reference(if js.nullish(&override_value) {
-                    self.at(source, &key)?
-                } else {
-                    override_value
-                }))
+                let replacement = (!js.nullish(&override_value)).then_some(Ok(override_value));
+                Ok(self.reference(inherit::field(replacement, || self.at(source, &key))?))
             }
-            "mergeCompaction" => self.merge_compaction(source, overrides, &argument),
+            "mergeCompaction" => self.merge_compaction(source, overrides),
             _ => Ok(self.hold(self.object(&argument, false)?)),
         }
     }
 
-    fn merge_compaction(&self, source: &J::Value, overrides: &J::Value, keys: &Value) -> JsResult<J, Value> {
+    fn merge_compaction(&self, source: &J::Value, overrides: &J::Value) -> JsResult<J, Value> {
         let js = self.js;
         let value = js.get(overrides, "compaction")?;
-        if !js.nullish(&value) {
-            return Ok(self.reference(value));
-        }
-        if js.equal(&js.get(source, "compaction")?, &js.boolean(false)) {
-            return Ok(self.reference(js.boolean(false)));
-        }
-        let mut entries = Vec::new();
-        for key in keys.as_array().into_iter().flatten() {
-            let key = self.host_value(key)?;
-            let value = self.at(&js.get(source, "compaction")?, &key)?;
-            if !js.is_undefined(&value) {
-                entries.push(js.array(&[key, value])?);
+        let policy = inherit::compaction(
+            (!js.nullish(&value)).then_some(value),
+            || Ok(js.equal(&js.get(source, "compaction")?, &js.boolean(false))),
+            |key| {
+                let value = self.at(&js.get(source, "compaction")?, &js.string(key))?;
+                Ok((!js.is_undefined(&value)).then_some(value))
+            },
+        )?;
+        let selected = match policy {
+            inherit::Summary::Replace(value) => value,
+            inherit::Summary::Disabled => js.boolean(false),
+            inherit::Summary::Inherit(fields) => {
+                let entries = fields
+                    .into_iter()
+                    .map(|(key, value)| js.array(&[js.string(key), value]))
+                    .collect::<Result<Vec<_>, _>>()?;
+                js.call(&js.global_value("Object")?, "fromEntries", &[js.array(&entries)?])?
             }
-        }
-        Ok(self.reference(js.call(&js.global_value("Object")?, "fromEntries", &[js.array(&entries)?])?))
+        };
+        Ok(self.reference(selected))
     }
 
     fn api(&self, name: &str, args: &[J::Value]) -> JsResult<J> {
@@ -318,26 +320,26 @@ impl<J: Js> Definition<J> {
 
     fn has_skills(&self, input: &J::Value) -> JsResult<J> {
         let js = self.js;
-        for key in ["skills", "skillIds"] {
+        let source = |key: &str| -> JsResult<J, f64> {
             let count = js.opt_get(&js.get(input, key)?, "length")?;
-            if js.numeric(&count).unwrap_or_default() > 0.0 {
-                return Ok(js.boolean(true));
-            }
-        }
-        Ok(js.boolean(false))
+            Ok(js.numeric(&count).unwrap_or_default())
+        };
+        let present = inherit::reserves_skills(source("skills")?, || source("skillIds"))?;
+        Ok(js.boolean(present))
     }
 
     fn valid_timeout(&self, row: &J::Value) -> JsResult<J> {
         let js = self.js;
-        if js.is_undefined(&js.get(row, "timeoutMs")?) {
-            return Ok(js.boolean(true));
-        }
-        let number = js.global_value("Number")?;
-        if !js.truthy(&js.call(&number, "isFinite", &[js.get(row, "timeoutMs")?])?) {
-            return Ok(js.boolean(false));
-        }
-        let value = js.invoke(&number, &js.undefined(), &[js.get(row, "timeoutMs")?])?;
-        Ok(js.boolean(js.numeric(&value).is_some_and(|n| n > 0.0)))
+        let valid = inherit::timeout(
+            js.is_undefined(&js.get(row, "timeoutMs")?),
+            || js.global_value("Number"),
+            |number| Ok(js.truthy(&js.call(number, "isFinite", &[js.get(row, "timeoutMs")?])?)),
+            |number| {
+                let value = js.invoke(number, &js.undefined(), &[js.get(row, "timeoutMs")?])?;
+                Ok(js.numeric(&value))
+            },
+        )?;
+        Ok(js.boolean(valid))
     }
 }
 

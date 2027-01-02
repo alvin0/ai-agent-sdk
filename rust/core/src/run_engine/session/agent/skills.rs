@@ -108,7 +108,7 @@ impl DiscoverSkills {
             text,
             (definition.mode.name(), definition.can_ask()),
             definition.commentary.name(),
-            None,
+            template.overlay.as_deref(),
         )?;
         template.replace_system(prompt.into());
         self.completed = true;

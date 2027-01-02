@@ -179,8 +179,13 @@
   {"audited": true, "auditedAt": "2026-12-30", "kind": "compatibility", "core": "composition/provider/model",
     "decision": "Inspect own property descriptors, rehydrate invalid model targets and preserve frozen topology objects.",
     "modules": ["core/composition_helpers/model.rs"]},
-  {"audited": true, "auditedAt": "2026-12-30", "kind": "business", "core": "agent_definition",
-    "decision": "Select non-null overrides and merge inherited compaction fields while preserving live tool identities.",
+  {"audited": true, "auditedAt": "2027-01-02", "kind": "compatibility", "core": "agent_definition/inherit",
+    "decision": "Capture live JS handles in getter order and rebuild the selected fields. Core owns override selection, compaction inheritance, skill reservations and timeout admission.",
+    "evidence": {
+      "items": ["agent_definition/inherit.rs#field", "agent_definition/inherit.rs#compaction_source", "agent_definition/inherit.rs#reserves_skills", "tool/definition.rs#positive_timeout", "agent_definition/section.rs#select"],
+      "fixtures": ["upgrade-derived-sections", "upgrade-http-route", "upgrade-context-defaults", "upgrade-agent-options"],
+      "removed": "Removed local fallback and disabled-compaction branching, field omission, length decisions and timeout checks."
+    },
     "modules": ["core/definition_host.rs"]},
   {"audited": true, "auditedAt": "2026-12-31", "kind": "compatibility", "core": "model_limits",
     "decision": "Preserve user getters, Array.some, spread order and exception classes during input projection.",

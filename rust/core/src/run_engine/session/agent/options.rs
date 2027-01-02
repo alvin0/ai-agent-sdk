@@ -6,6 +6,30 @@ use super::{Error, Limits};
 use serde::Deserialize;
 
 impl super::Definition {
+    pub(super) fn validate_model_options(&self) -> Result<(), Error> {
+        if self
+            .max_tokens
+            .is_some_and(|n| !crate::tool::definition::positive_safe_integer(n.into()))
+        {
+            return Err(Error::config(crate::agent_definition::definition::MAX_TOKENS_ERROR));
+        }
+        if let Some(format) = &self.output_format {
+            format.validate()?;
+        }
+        if self.context_window == Some(0) {
+            return Err(Error::config("context window must be positive"));
+        }
+        if let Some(items) = &self.input_modalities
+            && crate::agent_mode::definition::invalid_modalities(items.is_empty(), || {
+                let mut seen = std::collections::HashSet::new();
+                Ok::<_, Error>(items.iter().any(|item| !seen.insert(*item)))
+            })?
+        {
+            return Err(Error::config(crate::agent_definition::definition::MODALITIES_ERROR));
+        }
+        Ok(())
+    }
+
     /// Resolve the session's limits and memory setting before opening any host resource.
     pub fn resolve(&self, limits: Limits, memory: Option<bool>) -> Result<Self, Error> {
         let mut options = self.session_options();
@@ -107,26 +131,12 @@ pub(in crate::run_engine) struct Compaction {
     pub(in crate::run_engine) enabled: Option<bool>,
 }
 
-/// The compaction policy selected when a session is initialized or reset.
-#[derive(Clone, Copy, Debug, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(in crate::run_engine) enum CompactionSource {
-    /// Use the session override.
-    Session,
-    /// Inherit the definition.
-    Definition,
-    /// No compactor is needed.
-    Disabled,
-}
+pub(in crate::run_engine) use crate::agent_definition::inherit::CompactionSource;
 
 impl Compaction {
     /// Select a compactor without inspecting any host resource.
     pub(in crate::run_engine) fn source(self) -> CompactionSource {
-        match self.enabled {
-            Some(true) => CompactionSource::Session,
-            None if self.default_enabled => CompactionSource::Definition,
-            _ => CompactionSource::Disabled,
-        }
+        crate::agent_definition::inherit::compaction_source(self.enabled, self.default_enabled)
     }
 }
 

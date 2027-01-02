@@ -126,6 +126,18 @@ impl<'s> Run<'s> {
         self
     }
 
+    /// Add instructions for this run alone. By default only the session instructions apply.
+    pub fn with_additional_instructions(mut self, text: impl Into<String>) -> Result<Self, Error> {
+        if self.input.is_none() {
+            return Err(Error::config(
+                "cannot change additional instructions after a run has started",
+            ));
+        }
+        let base = self.work.template.as_ref().unwrap_or(&self.host.requests);
+        self.work.template = Some(base.with_additional_instructions(text)?);
+        Ok(self)
+    }
+
     /// Override the agent format for this invocation. Every new run inherits the definition again.
     pub fn with_output_format(mut self, format: crate::OutputFormat) -> Result<Self, Error> {
         if self.input.is_none() {

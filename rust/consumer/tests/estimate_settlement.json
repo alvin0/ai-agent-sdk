@@ -1,0 +1,95 @@
+[
+  {
+    "calls": [
+      {
+        "coverage": "missing",
+        "status": "error",
+        "reported": {},
+        "model": "test",
+        "provider": "p",
+        "linked": true,
+        "messages": 2,
+        "matches": true,
+        "interrupted": false
+      }
+    ],
+    "reported": {},
+    "estimated": {
+      "inputTokens": 17,
+      "outputTokens": 6
+    },
+    "budgetTokens": 23
+  },
+  {
+    "calls": [
+      {
+        "coverage": "partial",
+        "status": "aborted",
+        "reported": {
+          "inputTokens": 2
+        },
+        "model": "test",
+        "provider": "p",
+        "linked": true,
+        "messages": 2,
+        "matches": true,
+        "interrupted": false
+      }
+    ],
+    "reported": {
+      "inputTokens": 2
+    },
+    "estimated": {
+      "outputTokens": 6
+    },
+    "budgetTokens": 8
+  },
+  {
+    "calls": [
+      {
+        "coverage": "missing",
+        "status": "success",
+        "reported": {},
+        "model": "test",
+        "provider": "p",
+        "linked": true,
+        "messages": 2,
+        "matches": true,
+        "interrupted": false
+      }
+    ],
+    "reported": {},
+    "estimated": {
+      "inputTokens": 17,
+      "outputTokens": 6
+    },
+    "budgetTokens": 23
+  },
+  {
+    "calls": [],
+    "routes": [
+      "test",
+      "summary"
+    ]
+  },
+  {
+    "calls": [
+      {
+        "coverage": "missing",
+        "status": "success",
+        "reported": {},
+        "model": "summary",
+        "provider": "p",
+        "linked": true,
+        "messages": 3,
+        "matches": true,
+        "interrupted": false
+      }
+    ],
+    "routes": [
+      "test",
+      "summary",
+      "test"
+    ]
+  }
+]

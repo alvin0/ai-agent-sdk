@@ -202,7 +202,7 @@ impl ContextWave {
         Ok(Some(Request {
             name: format!("context-section:{}", registration.id).into(),
             adoption_text,
-            max_text_bytes: MAX_CONTEXT_SECTION_TEXT_BYTES,
+            max_text_bytes: f64::from(MAX_CONTEXT_SECTION_TEXT_BYTES),
             section: u32::try_from(self.next).map_err(|_| Fault::IdExhausted)?,
             step: steps.saturating_sub(1),
             current,
@@ -257,8 +257,7 @@ fn change(registration: &Registration, prior: Option<&mut Node>, receipt: Reply)
                 }
             }
             let bytes = crate::js_json_utf16::text_size(&text).1;
-            let below_ceiling =
-                u32::try_from(bytes).is_ok_and(|bytes| f64::from(bytes) <= MAX_CONTEXT_SECTION_TEXT_BYTES);
+            let below_ceiling = u32::try_from(bytes).is_ok_and(|bytes| bytes <= MAX_CONTEXT_SECTION_TEXT_BYTES);
             below_ceiling.then_some((text, Some(revision)))
         }
         Reply::Retract => {

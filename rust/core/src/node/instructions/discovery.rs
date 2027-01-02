@@ -26,7 +26,7 @@ fn parent<'a>(path: &'a str, sep: &str) -> Option<&'a str> {
     (prefix != path && !prefix.is_empty()).then_some(prefix)
 }
 
-fn chain<'a>(root: &str, cwd: &'a str, sep: &str) -> Option<Vec<&'a str>> {
+pub(super) fn chain<'a>(root: &str, cwd: &'a str, sep: &str) -> Option<Vec<&'a str>> {
     let mut paths = vec![cwd];
     let mut current = cwd;
     while current != root {
@@ -41,7 +41,7 @@ fn resolve(effect: &mut PolicyEffect<'_>, args: Value) -> Result<String, Value> 
     effect("resolve", args).map(|value| value.as_str().unwrap_or_default().to_owned())
 }
 
-fn descendants(base: &str, target: &str, sep: &str) -> Vec<String> {
+pub(super) fn descendants(base: &str, target: &str, sep: &str) -> Vec<String> {
     let Some(dir) = parent(target, sep) else {
         return Vec::new();
     };
@@ -69,18 +69,22 @@ pub(super) fn path_policy(operation: &str, input: &Value, effect: &mut PolicyEff
     let sep = text(input, "sep");
     if operation == "ancestors" {
         let cwd = resolve(effect, json!([field(input, "path")]))?;
-        Ok(json!(chain(&base, &cwd, sep).unwrap_or_else(|| vec![&base])))
+        Ok(json!(super::project::ancestors(&base, &cwd, sep)))
     } else {
         let target = resolve(effect, json!([base, field(input, "path")]))?;
         Ok(json!(descendants(&base, &target, sep)))
     }
 }
 
+pub(super) fn nested(config: &Value) -> bool {
+    field(config, "nested").as_bool() == Some(true)
+}
+
 pub(super) fn track(input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResult {
     let config = field(input, "config");
     let mut entry = field(input, "entry").clone();
     let mut dirs = array(&entry, "dirs").to_vec();
-    if field(config, "nested").as_bool() != Some(true) {
+    if !nested(config) {
         return Ok(entry);
     }
     let max = field(config, "maxNestedDirs").as_u64().unwrap_or_default();
@@ -91,31 +95,41 @@ pub(super) fn track(input: &Value, effect: &mut PolicyEffect<'_>) -> PolicyResul
             super::touch(touch)
         };
         let Some(path) = path.as_str() else { continue };
-        let discovered = path_policy(
-            "descendants",
-            &json!({ "base": field(config, "cwd"), "path": path, "sep": field(input, "sep") }),
-            effect,
-        )?;
-        for dir in discovered.as_array().into_iter().flatten() {
-            if dirs.len() as u64 >= max {
-                report_limit(&mut entry, max, effect)?;
-                break;
-            }
-            if !dirs.contains(dir) {
-                dirs.push(dir.clone());
-            }
+        let discovered = below(config, path, text(input, "sep"), effect)?;
+        if include(&mut entry, &mut dirs, discovered, max) {
+            effect("limit", json!(max))?;
         }
     }
-    put(&mut entry, "dirs", json!(dirs));
+    put(&mut entry, "dirs", Value::Array(dirs));
     Ok(entry)
 }
 
-fn report_limit(entry: &mut Value, max: u64, effect: &mut PolicyEffect<'_>) -> Result<(), Value> {
-    if field(entry, "reported") == false {
-        put(entry, "reported", Value::Bool(true));
-        effect("limit", json!(max))?;
+pub(super) fn below(
+    config: &Value,
+    path: &str,
+    sep: &str,
+    effect: &mut PolicyEffect<'_>,
+) -> Result<Vec<String>, Value> {
+    let base = resolve(effect, json!([field(config, "cwd")]))?;
+    let target = resolve(effect, json!([base, path]))?;
+    Ok(descendants(&base, &target, sep))
+}
+
+pub(super) fn include(entry: &mut Value, dirs: &mut Vec<Value>, paths: Vec<String>, max: u64) -> bool {
+    for path in paths {
+        if u64::try_from(dirs.len()).unwrap_or(u64::MAX) >= max {
+            if field(entry, "reported") == false {
+                put(entry, "reported", Value::Bool(true));
+                return true;
+            }
+            break;
+        }
+        let dir = Value::String(path);
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
     }
-    Ok(())
+    false
 }
 
 pub async fn run(host: &impl Host, operation: &str, input: &Value, signal: &AbortSignal) -> PolicyResult {
@@ -127,7 +141,7 @@ pub async fn run(host: &impl Host, operation: &str, input: &Value, signal: &Abor
     .await
 }
 
-async fn root<F: Future<Output = PolicyResult>>(
+pub(super) async fn root<F: Future<Output = PolicyResult>>(
     io: &impl Fn(&'static str, Value) -> F,
     cwd: &str,
     search: (&[Value], &str),

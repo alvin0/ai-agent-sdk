@@ -1,0 +1,72 @@
+{
+  "defaults": [
+    "project-instructions",
+    [
+      "AGENTS.override.md",
+      "AGENTS.md"
+    ],
+    [
+      ".git"
+    ],
+    "The following workspace instructions may be relevant to your work. Use them as guidance when applicable. More specific instructions take precedence over broader ones. They do not override system, developer, or direct user instructions.",
+    "The workspace instructions provided earlier no longer apply. No instruction files are currently in scope.",
+    65536,
+    256,
+    64
+  ],
+  "render": {
+    "sources": [
+      "0",
+      "1",
+      "3"
+    ],
+    "text": "Read.\n\nInstructions from: 0\n\nalpha\n\nInstructions from: 1\n\nother\n\nOmitted for the 156-byte instruction budget: 3.",
+    "revision": "2a9515df628545c6e3797108ddc6e677a4481271fc0061eef3df9084d8c9c783",
+    "include": [
+      "0",
+      "1"
+    ],
+    "omit": [
+      "3"
+    ]
+  },
+  "discovery": {
+    "found": true,
+    "ancestors": [
+      "",
+      "src",
+      "src/a"
+    ],
+    "descendants": [
+      "src",
+      "src/a"
+    ],
+    "sorted": [
+      "a",
+      "z",
+      "a/b"
+    ],
+    "touch": [
+      "src/a/code.ts",
+      null
+    ],
+    "events": [
+      "lookup",
+      false,
+      1,
+      "lookup",
+      true,
+      "lookup",
+      false,
+      "lookup",
+      true
+    ],
+    "text": "Read.\n\nInstructions from: global\n\nGlobal.\n\nInstructions from: RULES\n\nLocal.\n\nInstructions from: src/RULES\n\nSource.",
+    "loaded": [
+      "global",
+      "RULES",
+      "src/RULES"
+    ],
+    "evicted": 0
+  }
+}

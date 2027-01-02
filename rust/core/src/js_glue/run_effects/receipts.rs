@@ -165,7 +165,9 @@ pub(super) fn program<J: Js>(js: J, args: &J::Value) -> JsResult<J> {
     let renderers = js.new_instance("Map", &[js.get_static(args, "2")?])?;
     let freeze = js.get_static(args, "3")?;
     let reporter = js.get_static(args, "4")?;
-    let limit = js.number(crate::agent_definition::context_constants::MAX_CONTEXT_SECTION_TEXT_BYTES);
+    let limit = js.number(f64::from(
+        crate::agent_definition::context_constants::MAX_CONTEXT_SECTION_TEXT_BYTES,
+    ));
     let rules = js.record_static(&[("current", js.undefined()), ("maxTextBytes", limit)])?;
     let mut replies = Vec::new();
     for request in js.elements(&requests)? {

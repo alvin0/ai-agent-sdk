@@ -2,6 +2,14 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Context, instructions, estimation and changed copies are complete for Rust applications (2027-01-02)
+
+- **Range:** the commit after `f67514f8`. Core ABI stays 1062. Business modules in `js_glue`: 25 → 24. Matrix: 60 → 64 done (`context`, `instructions`, `estimation`, `copy`), 58 → 54 partial. 0 open faults. Area 3 of the order of 2027-01-02 is complete.
+- **Moved to the core:** which value of a changed copy replaces the one of the original, which fields of the compaction settings are inherited, when a definition reserves the skill tools, and whether the time limit of a tool is valid. `definition_host.rs` is counted as compatibility since this commit, it reads the live objects of the caller in the order of 0.1.19.
+- **New for Rust applications:** context sections as defaults of a definition, additional instructions for one run, project instructions with global files, own path hooks and callbacks, the helpers that find and render instruction files, a copy of a definition with other tools, skills or sections, and estimates that name the model call, also for failed calls and summaries.
+- **Checks of the lane:** 663 tests of the Rust consumer, 349 of the CI job "Rust (default)", 318 comparisons on 0.1.19 in 38 files, 2,656 native tests in 473 files with all upgrade specs. WASM runs on GitHub.
+- **CI of `f67514f8`:** green, all 33 jobs.
+
 ## Task memory and its stores are complete for Rust applications (2027-01-02)
 
 - **Range:** the commit after `2e12707f`. Core ABI stays 1062. Business modules in `js_glue`: 27 → 25. Matrix: 58 → 60 done (`memory`, `store`), 60 → 58 partial. 0 open faults.

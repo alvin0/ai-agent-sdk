@@ -21,14 +21,7 @@ pub fn capture(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<
     if operation == "contextDefine" {
         let id = host("id", Value::Null)?;
         let id = id.as_str().unwrap_or_default();
-        if id.is_empty()
-            || !id.split('-').all(|part| {
-                !part.is_empty()
-                    && part
-                        .bytes()
-                        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-            })
-        {
+        if !super::section::valid_id(id) {
             let received = host("displayId", Value::Null)?;
             return Err(Fault::new(
                 INVALID,
@@ -56,9 +49,7 @@ pub fn capture(operation: &str, input: &Value, host: &mut Effect<'_>) -> Result<
         return Ok(Value::Null);
     }
     while let Some(id) = host("captureNext", Value::Null)?.as_str() {
-        if !seen.insert(id.to_owned()) {
-            return Err(Fault::new(INVALID, format!("duplicate context section '{id}'")));
-        }
+        super::section::register(&mut seen, id).map_err(|message| Fault::new(INVALID, message))?;
         rows.push(json!(id));
     }
     Ok(json!(rows.len()))
@@ -99,7 +90,10 @@ struct Section<'a, H> {
 }
 
 pub async fn reconcile(host: &impl Host, signal: &AbortSignal, input: &Value) -> Result<Value, Value> {
-    let max_bytes = input.get("maxBytes").and_then(Value::as_f64).unwrap_or(DEFAULT_BYTES);
+    let max_bytes = input
+        .get("maxBytes")
+        .and_then(Value::as_f64)
+        .unwrap_or(f64::from(DEFAULT_BYTES));
     let count = input.get("count").and_then(Value::as_u64).unwrap_or_default();
     for index in 0..count {
         if call(host, signal, "aborted", Value::Null).await?.as_bool() == Some(true) {

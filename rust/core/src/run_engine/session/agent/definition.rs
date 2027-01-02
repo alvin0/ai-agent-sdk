@@ -203,6 +203,8 @@ pub struct Definition {
     pub effort: Option<String>,
     /// Output ceiling for each model step. None leaves it to the provider.
     pub max_tokens: Option<u32>,
+    /// Explicit input capabilities retained across model switches. None inherits provider metadata.
+    pub input_modalities: Option<Arc<[super::InputModality]>>,
     /// Instructions supplied by the application.
     pub instructions: String,
     /// Optional skill configuration. Absent by default.
@@ -262,6 +264,7 @@ impl Definition {
 
     /// Validate before registering any model or opening a session.
     pub fn validate(&self) -> Result<(), Error> {
+        Self::check_context(&self.context_sections)?;
         if let Some(memory) = &self.memory_config {
             memory.validate()?;
         }
@@ -287,18 +290,7 @@ impl Definition {
         {
             return Err(Error::config("agent effort must be a non-empty string"));
         }
-        if self
-            .max_tokens
-            .is_some_and(|n| !crate::tool::definition::positive_safe_integer(n.into()))
-        {
-            return Err(Error::config(crate::agent_definition::definition::MAX_TOKENS_ERROR));
-        }
-        if let Some(format) = &self.output_format {
-            format.validate()?;
-        }
-        if self.context_window == Some(0) {
-            return Err(Error::config("context window must be positive"));
-        }
+        self.validate_model_options()?;
         if let Some(policy) = &self.compaction {
             policy.validate()?;
         }

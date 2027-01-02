@@ -22,7 +22,9 @@ pub(super) fn create<J: Js>(js: J, options: &J::Value, hooks: J::Value) -> JsRes
         (
             "maxBytes",
             if js.nullish(&max_bytes) {
-                js.number(crate::agent_definition::context_constants::MAX_CONTEXT_SECTION_TEXT_BYTES)
+                js.number(f64::from(
+                    crate::agent_definition::context_constants::MAX_CONTEXT_SECTION_TEXT_BYTES,
+                ))
             } else {
                 max_bytes
             },

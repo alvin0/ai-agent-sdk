@@ -40,6 +40,11 @@ impl fmt::Debug for AgentSkills {
 }
 
 impl AgentSkills {
+    /// Remove the source list while preserving the allowlist, lookup options and discovery budgets.
+    pub fn clear_sources(&mut self) {
+        self.sources.sources.clear();
+    }
+
     /// Append one or more sources, or set candidate policy. No discovery occurs.
     pub fn configure(&mut self, edit: impl FnOnce(SkillCatalogBuilder) -> SkillCatalogBuilder) {
         self.sources = edit(std::mem::replace(&mut self.sources, SkillCatalog::builder()));
@@ -101,7 +106,10 @@ impl Definition {
             return Ok(());
         }
         config.check_sources()?;
-        if config.enabled() {
+        let sources = &config.sources;
+        if crate::agent_definition::inherit::reserves_skills(sources.sources.len(), || {
+            Ok::<_, Error>(sources.allowed.as_ref().map_or(0, Vec::len))
+        })? {
             reserved(|name| self.tools.iter().any(|tool| tool.name == name)).map_err(Error::config)?;
         }
         Ok(())

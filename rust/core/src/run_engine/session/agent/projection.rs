@@ -80,7 +80,11 @@ impl ModelRequest {
         if !media.image && !media.document {
             return Ok(());
         }
-        let Some(supported) = provider.input_modalities(&self.model) else {
+        let list = self.input_modalities.clone();
+        let supported = crate::agent_definition::inherit::field(list.as_deref().map(Some), || {
+            provider.input_modalities(&self.model)
+        });
+        let Some(supported) = supported else {
             return Ok(());
         };
         self.project_for_modalities(supported, image, document)

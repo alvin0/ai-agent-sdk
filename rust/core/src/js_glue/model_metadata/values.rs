@@ -2,7 +2,7 @@ use crate::js_glue::{Js, JsResult, Type};
 use std::cmp::Ordering;
 
 pub(super) fn nullish<J: Js>(js: J, first: J::Value, fallback: impl FnOnce() -> JsResult<J>) -> JsResult<J> {
-    if js.nullish(&first) { fallback() } else { Ok(first) }
+    crate::agent_definition::inherit::field((!js.nullish(&first)).then_some(Ok(first)), fallback)
 }
 
 pub(super) fn positive_length<J: Js>(js: J, value: &J::Value) -> JsResult<J, bool> {
