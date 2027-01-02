@@ -2,6 +2,12 @@
 
 One short block per chunk or integration, about 15 lines: the `scripts/perf/slice-report.mjs` output, the gate table and links. Details are in [slices/](slices/). The full history up to 2026-12-21 is in [archive/progress-to-2026-12-21.md](archive/progress-to-2026-12-21.md), with the [wire](archive/progress-wire.md) and [runtime](archive/progress-runtime.md) logs alongside it.
 
+## Two new differences from 0.1.19 and a green CI run (2027-01-02)
+
+- **CI:** run 53242889714 on `6395450f` is green, all 33 jobs. It covers the corrections of the test runner, the retry part and the failover part.
+- **Open faults:** 0 → 2, both confirmed by runs on 0.1.19 and on this branch. A request that is exactly as large as `maxModelRequestBytes` is refused, because the abort signal counts with 12 bytes. After `modelIdleTimeoutMs` ends a model stream, the report lacks a second error for the model call. Both are in the table of the [open faults](upgrade-check-0.1.19.md#open-faults) and are corrected with the part about limits.
+- **How they were found:** the migration of the limits recorded 0.1.19 again at its exact boundaries. The earlier tests used limits far above or far below the size of the request.
+
 ## Failover between providers is planned in the core (2027-01-02)
 
 - **Range:** the commit after `47d74a03`. Core ABI stays 1061. Business modules in `js_glue`: 40 → 37. Matrix: 49 → 52 done (`failover`, `override-model`, `effort`), 69 → 66 partial. 0 open faults.

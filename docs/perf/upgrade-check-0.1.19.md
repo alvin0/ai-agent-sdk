@@ -6,10 +6,12 @@ The first comparison ran from 2026-12-26 to 2026-12-28 on the builds of that tim
 
 ## Open faults
 
-**No confirmed difference is open since 2027-01-02, but the upgrade is not released as safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. That reading and a second pass over its notes are finished, and every difference they confirmed is corrected on this branch. None of it was ever published. What is missing is the repetition of all comparisons on the build that is released, see the [state of the whole check](#state-of-the-whole-check). A new confirmed difference goes into this table and has to be fixed before a release.
+**The upgrade is not safe yet.** Since 2026-12-31 the source of 0.1.19 was read beside the present code, area by area, because the scripts below had missed faults. Every difference of that reading and of a second pass over its notes is corrected on this branch. The rows below came up later, while the migration moved the same code. None of it was ever published. Each row has to be fixed before a release. What is missing after that is the repetition of all comparisons on the build that is released, see the [state of the whole check](#state-of-the-whole-check).
 
 | Area | 0.1.19 | This branch |
 |---|---|---|
+| `maxModelRequestBytes` set exactly to the size of the request | the request is sent, its abort signal does not count (808 bytes in the test) | the request is refused, the signal counts with 12 bytes |
+| `modelIdleTimeoutMs` ends a model stream | the report names a second error for the model call, `OPERATION_TERMINAL_MISSING`, or `MODEL_TEARDOWN_TIMEOUT` when the stream does not close in time | the second error is missing, the error of the turn is there in both |
 
 The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on purpose: it counts the CPU time of the worker, 0.1.19 counted the time of the wall clock. On a busy machine a program gets more time than before, on a quiet one the same, and `wallMs` still limits the whole program. Node versions without `process.threadCpuUsage` count the wall time as before. The project owner decides whether this stays. The other suspicions from the reading were run and behave as in 0.1.19, which rules out only the cases that were run.
 
@@ -19,7 +21,7 @@ The CPU limit of code mode (`cpuMs`) was run on 2027-01-01 and is different on p
 |---|---|
 | Exports and types, packages outside core, unchanged tests of 0.1.19, stored data, install, mixed versions, errors and defaults | compared, last on the release build of `626ca4f4`. The later reading of the source found the rows above |
 | Reading the source of 0.1.19 beside the present code, and running what it found | done for all areas |
-| Fixes | done since 2027-01-02, the table is empty |
+| Fixes | open, two rows since 2027-01-02, see the table |
 | All comparisons again on the build that is released, final gate | open, after the migration, because every part still changes code |
 | Size and start, hosts without WebAssembly | measured, a decision of the project owner, see [Size and start](#size-and-start) |
 | Upgrade guide and CHANGELOG | open |
